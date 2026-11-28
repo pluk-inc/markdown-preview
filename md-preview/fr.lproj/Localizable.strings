@@ -1,0 +1,561 @@
+/* App menu */
+"Install CLI" = "Installer l’outil en ligne de commande";
+"Settings…" = "Réglages…";
+
+/* Settings */
+"General" = "Général";
+"Privacy" = "Confidentialité";
+"About" = "À propos";
+"Appearance also applies to Quick Look previews." = "L’apparence s’applique aussi aux aperçus dans Coup d’œil.";
+"Layout" = "Mise en page";
+"Text size" = "Taille du texte";
+"Small" = "Petite";
+"Medium" = "Moyenne";
+"Large" = "Grande";
+"Content width" = "Largeur du contenu";
+"Zooming a document window with ⌘+ and ⌘− changes this same size." = "Le zoom dans une fenêtre de document avec ⌘+ et ⌘− modifie aussi cette taille.";
+"Editing" = "Édition";
+"Automatic saving" = "Enregistrement automatique";
+"Instant" = "Instantané";
+"30 seconds" = "30 secondes";
+"1 minute" = "1 minute";
+"%d minutes" = "%d minutes";
+"Hand-off" = "Ouverture dans d’autres apps";
+"Open documents in" = "Ouvrir les documents dans";
+"AI apps" = "Apps d’IA";
+"Command line tools" = "Outils en ligne de commande";
+"Install…" = "Installer…";
+"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "Ajoute mdp, md-preview et markdown-preview au PATH. Relancez l’installation après chaque mise à jour de l’app pour actualiser ces commandes.";
+"Markdown Preview" = "Markdown Preview";
+"Check for Updates" = "Rechercher les mises à jour";
+"Automatically check for updates" = "Rechercher automatiquement les mises à jour";
+"Automatically download updates" = "Télécharger automatiquement les mises à jour";
+"Last checked" = "Dernière vérification";
+"Never" = "Jamais";
+"Downloaded updates install the next time you quit Markdown Preview." = "Les mises à jour téléchargées s’installent la prochaine fois que vous quittez Markdown Preview.";
+"Colors" = "Couleurs";
+"Window background" = "Arrière-plan de la fenêtre";
+"Editor background" = "Arrière-plan de l’éditeur";
+"Code block background" = "Arrière-plan des blocs de code";
+"Text" = "Texte";
+"Link" = "Lien";
+"Presets" = "Préréglages";
+"Colors apply to the current appearance. Choose the Automatic appearance to set Light and Dark separately." = "Les couleurs s’appliquent à l’apparence actuelle. Choisissez l’apparence automatique pour régler séparément les modes clair et sombre.";
+"A preset fills every color and switches the app to its light or dark look. Adjust individual colors below afterwards." = "Un préréglage définit toutes les couleurs et bascule l’app en mode clair ou sombre. Vous pouvez ensuite ajuster les couleurs individuellement ci-dessous.";
+"Red Graphite" = "Graphite rouge";
+"Dark Graphite" = "Graphite sombre";
+"Normal" = "Standard";
+"Charcoal" = "Anthracite";
+"Solarized Light" = "Solarized clair";
+"Solarized Dark" = "Solarized sombre";
+"Dracula" = "Dracula";
+"Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "Chaque couleur a une valeur distincte en modes clair et sombre. Choisir la couleur par défaut annule la personnalisation.";
+"Reset Colors" = "Réinitialiser les couleurs";
+"Restores the default Normal theme." = "Rétablit le thème Standard par défaut.";
+"Send anonymous crash reports" = "Envoyer des rapports de plantage anonymes";
+"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "Les rapports de plantage contiennent des informations de diagnostic, comme les traces de pile et les versions de macOS et de l’app. Ils peuvent inclure des chemins de fichiers utilisés pour le diagnostic. Markdown Preview ne joint volontairement ni le contenu des documents ni des informations personnelles.";
+"Share anonymous usage analytics" = "Partager des données d’utilisation anonymes";
+"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "Lorsque cette option est activée, Markdown Preview envoie au plus un événement par jour quand l’app devient active. Cet événement est associé à un identifiant d’installation aléatoire. Il inclut les versions de l’app et de macOS, l’architecture du processeur, le pays ou la région des réglages régionaux et la langue du système. Ces données servent uniquement à compter les installations actives par jour et par mois, à évaluer la compatibilité de base et à choisir les langues dans lesquelles traduire l’app. Aucun contenu de document, nom ou chemin de fichier, action, contenu d’écran, emplacement précis, renseignement personnel ou identifiant publicitaire n’est envoyé.";
+
+/* View menu */
+"Appearance" = "Apparence";
+"Automatic" = "Automatique";
+"Light" = "Clair";
+"Dark" = "Sombre";
+"Content Width" = "Largeur du contenu";
+"Normal" = "Standard";
+"Full Width" = "Pleine largeur";
+"Toggle Sidebar" = "Afficher ou masquer la barre latérale";
+"Hide Sidebar" = "Masquer la barre latérale";
+"Table of Contents" = "Table des matières";
+"Project Navigator" = "Navigateur de projet";
+"Toggle Edit Mode" = "Basculer en mode Édition";
+"Show Markdown Source" = "Afficher la source Markdown";
+"Show Source" = "Afficher la source";
+"Show Markdown" = "Afficher le Markdown";
+
+/* File menu */
+"New Tab" = "Nouvel onglet";
+"Choose a name and location for the new Markdown file." = "Choisissez un nom et un emplacement pour le nouveau fichier Markdown.";
+
+/* Print panel */
+"Font Size:" = "Taille de la police :";
+"Font Size" = "Taille de la police";
+"%d pt" = "%d pt";
+"pt" = "pt";
+
+/* Export panel */
+"Export" = "Exporter";
+"Format:" = "Format :";
+"PDF Document" = "Document PDF";
+"HTML Document" = "Document HTML";
+"EPUB Book" = "Livre EPUB";
+"The document could not be prepared for export." = "Impossible de préparer le document pour l’exportation.";
+"The selected paper has no printable area." = "Le papier sélectionné ne comporte aucune zone imprimable.";
+
+/* Go menu */
+"Go" = "Aller";
+"Up" = "Haut";
+"Down" = "Bas";
+"Page Up" = "Page précédente";
+"Page Down" = "Page suivante";
+"Previous Item" = "Élément précédent";
+"Next Item" = "Élément suivant";
+"Top of Document" = "Début du document";
+"Bottom of Document" = "Fin du document";
+
+/* Format menu */
+"Format" = "Format";
+"Body" = "Corps du texte";
+"Heading 1" = "Titre 1";
+"Heading 2" = "Titre 2";
+"Heading 3" = "Titre 3";
+"Bold" = "Gras";
+"Italic" = "Italique";
+"Strikethrough" = "Barré";
+"Inline Code" = "Code en ligne";
+"Link" = "Lien";
+"Bulleted List" = "Liste à puces";
+"Numbered List" = "Liste numérotée";
+"Checklist" = "Liste de tâches";
+"Block Quote" = "Bloc de citation";
+
+/* Open panel */
+"Choose a Markdown file or folder" = "Choisissez un fichier Markdown ou un dossier.";
+
+/* Search toolbar */
+"Search" = "Rechercher";
+"Search in Document" = "Rechercher dans le document";
+
+/* Main toolbar */
+"Navigation" = "Navigation";
+"Back and Forward" = "Précédent et suivant";
+"Back" = "Précédent";
+"Forward" = "Suivant";
+"Sidebar" = "Barre latérale";
+"Sidebar options" = "Options de la barre latérale";
+"Inspector" = "Inspecteur";
+"Get Info" = "Lire les informations";
+"Always on Top" = "Toujours au premier plan";
+"Keep Markdown Preview windows in front of other apps" = "Garder les fenêtres de Markdown Preview devant les autres apps";
+"Show the inspector" = "Afficher l’inspecteur";
+"Share" = "Partager";
+"Share document" = "Partager le document";
+"Print" = "Imprimer";
+"Print document" = "Imprimer le document";
+"Copy" = "Copier";
+"Copy Markdown source to clipboard" = "Copier le code source Markdown dans le presse-papiers";
+"Copied" = "Copié";
+"Edit" = "Modifier";
+"Edit document" = "Modifier le document";
+"Stop editing and return to preview" = "Quitter le mode Édition et revenir à l’aperçu";
+"Open" = "Ouvrir";
+"Open document in another app" = "Ouvrir le document dans une autre app";
+"Open in %@" = "Ouvrir dans %@";
+"Open in LLM" = "Ouvrir dans une app d’IA";
+"Open document in an LLM app" = "Ouvrir le document dans une app d’IA";
+"Zoom" = "Zoom";
+"Zoom Out" = "Réduire";
+"Zoom In" = "Agrandir";
+"Open With" = "Ouvrir avec";
+"Open in another editor" = "Ouvrir dans un autre éditeur";
+
+/* Formatting toolbar */
+"Task List" = "Liste de tâches";
+"Normal Text" = "Texte normal";
+"Heading %d" = "Titre %d";
+
+/* Find bar */
+"Match:" = "Mode :";
+"Contains" = "Contient";
+"Begins With" = "Débute par";
+"Done" = "Terminé";
+"Not found" = "Aucun résultat";
+"%d of %d" = "%d sur %d";
+"Previous match" = "Résultat précédent";
+"Next match" = "Résultat suivant";
+
+/* Open With context menu */
+"Open with External Editor" = "Ouvrir dans un éditeur externe";
+"Open As" = "Ouvrir avec";
+"No editors available" = "Aucun éditeur disponible";
+
+/* Inspector */
+"Inspector tab" = "Onglet de l’inspecteur";
+"Document" = "Document";
+"Properties" = "Propriétés";
+"File Name" = "Nom du fichier";
+"Full Path" = "Chemin complet";
+"Document Type" = "Type de document";
+"Markdown Document" = "Document Markdown";
+"File Size" = "Taille du fichier";
+"Words" = "Mots";
+"Characters" = "Caractères";
+"Selected" = "Sélection";
+"Lines" = "Lignes";
+"Headings" = "Titres";
+"Links" = "Liens";
+"Images" = "Images";
+"Modified" = "Modifié";
+"No frontmatter" = "Aucune métadonnée d’en-tête";
+"Untitled" = "Sans titre";
+
+/* Document state and save dialogs */
+"Edited" = "Modifié";
+"Auto-save failed" = "Échec de l’enregistrement automatique";
+"Do you want to save your changes?" = "Voulez-vous enregistrer vos modifications ?";
+"this document" = "ce document";
+"Your changes to %@ will be lost if you don’t save them." = "Vos modifications dans %@ seront perdues si vous ne les enregistrez pas.";
+"Save" = "Enregistrer";
+"Cancel" = "Annuler";
+"Don’t Save" = "Ne pas enregistrer";
+"The file was removed while it was open." = "Le fichier a été supprimé alors qu’il était ouvert.";
+"Recreate File" = "Recréer le fichier";
+"The file could not be read to verify that it is unchanged." = "Impossible de lire le fichier pour vérifier qu’il est inchangé.";
+"Save Anyway" = "Enregistrer quand même";
+"This document changed on disk" = "Ce document a été modifié sur le disque";
+"Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "Une autre app a modifié %@. Choisissez la version à conserver. Annuler conserve vos modifications sans les enregistrer.";
+"Keep My Changes" = "Conserver mes modifications";
+"Reload from Disk" = "Recharger depuis le disque";
+"Unable to verify the document on disk" = "Impossible de vérifier le document sur le disque";
+"%@ Cancel keeps your changes unsaved." = "%@ Annuler conserve vos modifications sans les enregistrer.";
+"Markdown Preview needs your permission to save this file." = "Markdown Preview a besoin de votre autorisation pour enregistrer ce fichier.";
+"The clipboard does not contain an image." = "Le presse-papiers ne contient aucune image.";
+"The pasted image could not be placed next to the Markdown file." = "Impossible de placer l’image collée à côté du fichier Markdown.";
+"Choose the folder containing this Markdown file to save the pasted image." = "Choisissez le dossier qui contient ce fichier Markdown pour y enregistrer l’image collée.";
+"Choose the folder containing this Markdown file." = "Choisissez le dossier qui contient ce fichier Markdown.";
+"Rename Image" = "Renommer l’image";
+"Choose a new name for this image." = "Choisissez un nouveau nom pour cette image.";
+"Rename" = "Renommer";
+
+/* Open menus */
+"No document open" = "Aucun document ouvert";
+"No apps available" = "Aucune app disponible";
+"Editors" = "Éditeurs";
+"AI Apps" = "Apps d’IA";
+"No LLM apps available" = "Aucune app d’IA disponible";
+"Open in LLM…" = "Ouvrir dans une app d’IA…";
+"Open with…" = "Ouvrir avec…";
+
+/* Project navigator context menu */
+"Show in Finder" = "Afficher dans le Finder";
+"Open in New Tab" = "Ouvrir dans un nouvel onglet";
+"Open in New Window" = "Ouvrir dans une nouvelle fenêtre";
+"Copy Path" = "Copier le chemin";
+"Loading…" = "Chargement…";
+
+/* Project navigator context menu */
+"Add to Favorites" = "Ajouter aux favoris";
+
+/* Project navigator context menu */
+"Remove from Favorites" = "Retirer des favoris";
+
+/* Project navigator root menu; folder name */
+"Add “%@” to Favorites" = "Ajouter « %@ » aux favoris";
+"Remove “%@” from Favorites" = "Retirer « %@ » des favoris";
+
+/* Project navigator root menu section */
+"Recent" = "Récents";
+"Favorites" = "Favoris";
+
+/* Table editing */
+"Table" = "Tableau";
+"Row" = "Ligne";
+"Column" = "Colonne";
+"Select Row" = "Sélectionner la ligne";
+"Add Row Above" = "Ajouter une ligne au-dessus";
+"Add Row Below" = "Ajouter une ligne en dessous";
+"Duplicate Row" = "Dupliquer la ligne";
+"Delete Row" = "Supprimer la ligne";
+"Select Column" = "Sélectionner la colonne";
+"Add Column Left" = "Ajouter une colonne à gauche";
+"Add Column Right" = "Ajouter une colonne à droite";
+"Delete Column" = "Supprimer la colonne";
+"Edit Table Cell" = "Modifier la cellule";
+"Add Row" = "Ajouter une ligne";
+"Add Column" = "Ajouter une colonne";
+"Edit Table" = "Modifier le tableau";
+
+/* Rendered preview controls */
+"Heading" = "Titre";
+"Copy code" = "Copier le code";
+"Code copied" = "Code copié";
+"Mermaid diagram" = "Diagramme Mermaid";
+"%@ — Mermaid diagram" = "%@ — Diagramme Mermaid";
+"Reset zoom" = "Réinitialiser le zoom";
+"Open in Window" = "Ouvrir dans une fenêtre";
+"Mermaid renderer is unavailable.\n\n" = "Le moteur de rendu Mermaid est indisponible.\n\n";
+"This diagram type is not supported." = "Ce type de diagramme n’est pas pris en charge.";
+"The diagram has a syntax error." = "Le diagramme contient une erreur de syntaxe.";
+"The diagram is not valid." = "Le diagramme n’est pas valide.";
+"The diagram is too large to draw." = "Le diagramme est trop grand pour être affiché.";
+"The diagram could not be drawn." = "Impossible d’afficher le diagramme.";
+"This diagram is empty." = "Ce diagramme est vide.";
+"Line %d, column %d" = "Ligne %d, colonne %d";
+"Empty diagram. Click to add Mermaid source." = "Diagramme vide. Cliquez pour ajouter du code Mermaid.";
+"Footnote %d" = "Note de bas de page %d";
+"Back to reference %d" = "Revenir à l’appel de note %d";
+"KaTeX renderer is unavailable.\n\n" = "Le moteur de rendu KaTeX est indisponible.\n\n";
+
+/* URL scheme errors */
+"Cannot open link" = "Impossible d’ouvrir le lien";
+"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "Markdown Preview ne reconnaît pas le lien « %@ ». Utilisez md-preview://file/ suivi du chemin absolu du fichier, par exemple md-preview://file/Users/me/notes/README.md.";
+
+/* CLI installer errors */
+"Terminal automation failed: %@" = "Échec de l’automatisation de Terminal : %@";
+"Terminal automation failed." = "Échec de l’automatisation de Terminal.";
+"Failed to write CLI installer script: %@" = "Impossible d’écrire le script d’installation de la commande : %@";
+"The bundled Markdown Preview CLI could not be found." = "Impossible de trouver l’outil en ligne de commande fourni avec Markdown Preview.";
+
+/* Settings — Reading */
+"Reading" = "Lecture";
+"Font" = "Police";
+"System" = "Système";
+"Serif" = "Avec empattements";
+"Rounded" = "Arrondie";
+"Monospace" = "À chasse fixe";
+"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "La police s’applique aussi aux aperçus dans Coup d’œil. Le zoom dans une fenêtre de document avec ⌘+ et ⌘− modifie la taille du texte.";
+
+/* Settings — Windows */
+"Windows" = "Fenêtres";
+"Open documents in tabs" = "Ouvrir les documents dans des onglets";
+
+/* Search for Document */
+"Search for Document…" = "Rechercher un document…";
+"Search files by name" = "Rechercher des fichiers par nom";
+"No matching files" = "Aucun fichier correspondant";
+"Open a folder to search its files" = "Ouvrez un dossier pour rechercher dans ses fichiers";
+"Open Folder…" = "Ouvrir un dossier…";
+"Showing the first %d files in this project" = "Affichage des %d premiers fichiers de ce projet";
+"↑↓ browse · ↩ open · ⌘↩ new tab · ⌥↩ new window" = "↑↓ parcourir · ↩ ouvrir · ⌘↩ nouvel onglet · ⌥↩ nouvelle fenêtre";
+"Search for Document" = "Rechercher un document";
+"Search for a file by name" = "Rechercher un fichier par nom";
+
+/* Release notes */
+"Release Notes" = "Notes de version";
+"Release notes are read-only" = "Les notes de version sont en lecture seule";
+"Updated to %@" = "Mise à jour vers la version %@";
+"What’s New" = "Nouveautés";
+"What’s New in Markdown Preview %@" = "Nouveautés de Markdown Preview %@";
+"Previous releases" = "Versions précédentes";
+"Shipped by" = "Développé par";
+"Thanks to %@." = "Merci à %@.";
+
+/* Reading preferences */
+"Strict line breaks" = "Sauts de ligne stricts";
+
+/* App link approvals */
+"Reset App Link Approvals" = "Réinitialiser les autorisations des liens";
+"App links" = "Liens vers des apps";
+"Renderer" = "Moteur de rendu";
+"Use the experimental native renderer" = "Utiliser le moteur de rendu natif expérimental";
+"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, Find, or export yet, and its Edit Mode has only the basics." = "Ouvre les documents plus rapidement et utilise moins de mémoire. Il ne prend pas encore en charge les images, les formules, les diagrammes, la coloration du code, la recherche ni l’exportation. Son mode Édition offre les fonctions de base.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Redemander une confirmation avant d’ouvrir les liens personnalisés vers des apps. Les autorisations sont mémorisées par schéma d’URL et partagées avec Coup d’œil.";
+"No application can open this link" = "Aucune app ne peut ouvrir ce lien";
+"OK" = "OK";
+"Allow this document to open “%@”?" = "Autoriser ce document à ouvrir « %@ » ?";
+"Allow" = "Autoriser";
+"Always Allow" = "Toujours autoriser";
+"Allow all %@: links in documents and Quick Look." = "Autoriser tous les liens %@: dans les documents et Coup d’œil.";
+
+/* App language */
+"Language" = "Langue";
+"System Default" = "Langue du système";
+"Restart Markdown Preview to change the language?" = "Relancer Markdown Preview pour changer de langue ?";
+"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "La nouvelle langue s’appliquera aux menus, aux réglages et aux commandes des documents après la relance de l’app. Coup d’œil continuera d’utiliser la langue du système.";
+"Restart Now" = "Relancer maintenant";
+"Later" = "Plus tard";
+
+/* Settings organization */
+"Markdown" = "Markdown";
+"Outline" = "Plan";
+"Highlight outline section under the pointer" = "Mettre en surbrillance la section du plan sous le pointeur";
+"Open Markdown links in new windows" = "Ouvrir les liens Markdown dans de nouvelles fenêtres";
+"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "La taille du texte s’applique aussi aux aperçus dans Coup d’œil. Le zoom avec ⌘+ et ⌘− dans une fenêtre de document la modifie également. Les polices et la mise en page de lecture se règlent dans Apparence.";
+"Themes" = "Thèmes";
+"This theme uses a fixed appearance. Choose Original to change it." = "Ce thème utilise une apparence fixe. Sélectionnez le thème « Original » pour la modifier.";
+
+/* Reading text alignment */
+"Text alignment" = "Alignement du texte";
+"Left" = "À gauche";
+"Center" = "Centré";
+"Right" = "À droite";
+"Justified" = "Justifié";
+
+/* Paper print scale, applied before pagination. */
+"Scale:" = "Échelle :";
+"Scale" = "Échelle";
+
+/* Table fullscreen control. */
+"Expand Table" = "Agrandir le tableau";
+"Math formula. Click to edit source." = "Formule mathématique. Cliquez pour modifier la source.";
+
+/* Additional settings, navigation, formatting, and export strings. */
+"GitHub Project" = "Projet GitHub";
+"Version" = "Version";
+"Spacing" = "Espacement";
+"Updates" = "Mises à jour";
+"%@:" = "%@ :";
+"Advanced" = "Avancé";
+"Opening files" = "Ouverture des fichiers";
+"Takes effect after you reopen Markdown Preview." = "Le changement s’applique à la prochaine ouverture de Markdown Preview.";
+"Turn this off to keep every line break as written." = "Désactivez cette option pour conserver les sauts de ligne tels qu’ils sont écrits.";
+"Crash reports" = "Rapports de plantage";
+"Analytics" = "Données d’utilisation";
+"Contains technical details, not document contents." = "Contient des informations techniques, sans le contenu des documents.";
+"At most one event a day, to count active installations." = "Au plus un événement par jour pour compter les installations actives.";
+"Details" = "Détails";
+"Discord Community" = "Communauté Discord";
+"Buy Me a Coffee" = "Offrir un café";
+"Close" = "Fermer";
+"Support Markdown Preview" = "Soutenir Markdown Preview";
+"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview est gratuit et open source. En offrant un café, vous contribuez à ce qu’il le reste.";
+"Bold Text" = "Texte en gras";
+"Accessibility & Layout Options" = "Options d’accessibilité et de mise en page";
+"Customize" = "Personnaliser";
+"Line Spacing" = "Interligne";
+"Character Spacing" = "Espacement des caractères";
+"Word Spacing" = "Espacement des mots";
+"Margins" = "Marges";
+"Colors apply to the current appearance. Start with Original and choose Automatic to set Light and Dark separately." = "Les couleurs s’appliquent à l’apparence actuelle. Sélectionnez le thème Original, puis choisissez Automatique pour régler séparément les modes clair et sombre.";
+"Reset Theme" = "Réinitialiser le thème";
+"Customize Theme" = "Personnaliser le thème";
+"Themes & Settings" = "Thèmes et réglages";
+"Appearance: %@" = "Apparence : %@";
+"No recent files" = "Aucun fichier récent";
+"Recent Files" = "Fichiers récents";
+"File Results" = "Fichiers trouvés";
+"The pasted image could not be inserted into the document." = "Impossible d’insérer l’image collée dans le document.";
+"Export PDF" = "Exporter en PDF";
+"Export document as PDF" = "Exporter le document en PDF";
+"Export document" = "Exporter le document";
+"Text size, appearance, and themes" = "Taille du texte, apparence et thèmes";
+"Sidebar Mode" = "Mode de la barre latérale";
+"Show or hide the sidebar" = "Afficher ou masquer la barre latérale";
+"Text Style" = "Style du texte";
+"Lists" = "Listes";
+"More Formatting" = "Autres options de mise en forme";
+"None" = "Aucun";
+"PNG Image" = "Image PNG";
+"Wrap code" = "Renvoyer le code à la ligne";
+"Unwrap code" = "Désactiver le renvoi à la ligne du code";
+"Open Link" = "Ouvrir le lien";
+"Open Link in New Window" = "Ouvrir le lien dans une nouvelle fenêtre";
+"Copy Link" = "Copier le lien";
+"The document could not be rendered as an image." = "Impossible de convertir le document en image.";
+"The image could not be allocated." = "Impossible d’allouer la mémoire nécessaire à l’image.";
+"The image could not be encoded." = "Impossible d’encoder l’image.";
+"theme_Original" = "Original";
+"theme_Quiet" = "Discret";
+"theme_Paper" = "Papier";
+"theme_Bold" = "Audacieux";
+"theme_Calm" = "Calme";
+"theme_Focus" = "Concentration";
+"theme_Graphite" = "Graphite";
+"theme_Dusk" = "Crépuscule";
+"theme_Midnight" = "Minuit";
+"Original" = "Original";
+"Athelas" = "Athelas";
+"Charter" = "Charter";
+"Georgia" = "Georgia";
+"Iowan" = "Iowan";
+"Palatino" = "Palatino";
+"Seravek" = "Seravek";
+"Avenir Next" = "Avenir Next";
+"New York" = "New York";
+"SF Rounded" = "SF Rounded";
+"Times New Roman" = "Times New Roman";
+"The team looking after our recommendation system has been spiking out some new algorithms, and the results are promising enough that we are planning to put them in front of readers next month. Long paragraphs are what make a reading face show its character: the rhythm of the lines, how the spacing settles, where the eye lands when it returns from the end of one line to the start of the next." = "L’équipe chargée de notre système de recommandation a testé de nouveaux algorithmes. Les résultats sont assez prometteurs pour que nous prévoyions de les présenter aux lecteurs le mois prochain. Les longs paragraphes révèlent le caractère d’une police : le rythme des lignes, l’équilibre des espacements et l’endroit où se pose le regard lorsqu’il passe d’une ligne à la suivante.";
+"Nothing you change here reaches your open documents until you tap the check mark, so try a few faces and spacings, then close with the cross to leave everything exactly as you found it. The sample keeps going past the bottom of this panel, the way a page would, so the measure and the margins have somewhere to show themselves before you commit to them." = "Vos documents ouverts gardent leurs réglages tant que vous ne cliquez pas sur la coche. Essayez quelques polices et espacements, puis cliquez sur la croix si vous souhaitez conserver vos réglages actuels. L’exemple se poursuit au-delà du bas du panneau, comme sur une page, pour vous permettre de juger la largeur du texte et les marges avant de valider.";
+
+/* Share popover word count */
+"%ld words" = "%ld mots";
+
+/* Project navigator filter bar */
+"Filter" = "Filtrer";
+"Show Only Recent Files" = "Afficher uniquement les fichiers récents";
+"Add" = "Ajouter";
+"New Empty File" = "Nouveau fichier vide";
+"New File from Clipboard" = "Nouveau fichier à partir du presse-papiers";
+"New Folder" = "Nouveau dossier";
+"Add Files to “%@”…" = "Ajouter des fichiers à « %@ »…";
+"New File in “%@”" = "Nouveau fichier dans « %@ »";
+"New Folder in “%@”" = "Nouveau dossier dans « %@ »";
+"Allow Markdown Preview to make files in “%@”." = "Autorisez Markdown Preview à créer des fichiers dans « %@ ».";
+
+/* Share links */
+"Share as Link" = "Partager par lien";
+"Favorite Folders" = "Dossiers favoris";
+"Add folders you use often, and switch between them here." = "Ajoutez les dossiers que vous utilisez souvent et passez de l’un à l’autre ici.";
+"Share as Link…" = "Partager par lien…";
+"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "Le lien donne accès à ce document pendant 7 jours ou jusqu’à l’arrêt du partage. Le document est chiffré et il faut le lien pour l’ouvrir.";
+"Uploading Document…" = "Envoi du document…";
+"Could Not Create Link" = "Impossible de créer le lien";
+"Manage Shared Document…" = "Gérer le document partagé…";
+"Shared" = "Partagé";
+"Shared · Link expires %@" = "Partagé · Le lien expire le %@";
+"Permissions" = "Autorisations";
+"Anyone with the link" = "Toute personne disposant du lien";
+"People you choose" = "Personnes de votre choix";
+"can view only" = "Consultation uniquement";
+"can edit" = "Modification autorisée";
+"Stop Sharing" = "Arrêter le partage";
+"Stop sharing this document?" = "Arrêter de partager ce document ?";
+"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "Si vous arrêtez le partage, le lien ne permettra plus d’ouvrir ce document et sa copie sera supprimée du serveur.";
+"This document is too large to share as a link." = "Ce document est trop volumineux pour être partagé par lien.";
+"Too many links in a short time. Wait a minute, then try again." = "Trop de liens ont été créés en peu de temps. Réessayez dans une minute.";
+"Sharing reached its daily limit. Try again after %@." = "La limite quotidienne de partage a été atteinte. Réessayez après %@.";
+"You are offline. Connect to the internet, then try again." = "Vous êtes hors ligne. Connectez-vous à Internet, puis réessayez.";
+"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview n’a pas pu joindre le serveur de partage. Réessayez plus tard.";
+"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview n’a pas pu accéder au trousseau. Réessayez.";
+
+/* Share links */
+"Keep Document Private" = "Garder le document privé";
+
+/* Share links */
+"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview a perdu la clé de ce lien. Le partage ne peut donc plus être modifié ni arrêté. Le lien reste valide jusqu’à %@. Choisissez « Copier le lien » pour en créer un nouveau.";
+"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview a perdu la clé de ce lien. La copie du document sur le serveur ne peut donc plus être supprimée. Toute personne disposant du lien peut ouvrir le document jusqu’à %@.";
+
+/* Opening share links */
+"Enter Password" = "Saisir le mot de passe";
+"Incorrect Password" = "Mot de passe incorrect";
+"The sender protected this shared document with a password." = "L’expéditeur a protégé ce document partagé par un mot de passe.";
+"Shared Document" = "Document partagé";
+"The shared document can’t be opened." = "Impossible d’ouvrir le document partagé.";
+"This link has expired, or sharing was stopped." = "Ce lien a expiré ou le partage a été arrêté.";
+"This link is damaged, or it does not match the shared document." = "Ce lien est endommagé ou ne correspond pas au document partagé.";
+"Shared documents are read-only" = "Les documents partagés sont en lecture seule";
+"Continue" = "Continuer";
+"Read only" = "Lecture seule";
+
+/* Update capsule */
+"Version %@" = "Version %@";
+"Checking for updates" = "Recherche de mises à jour";
+"An update is available" = "Une mise à jour est disponible";
+"Downloading update" = "Téléchargement de la mise à jour";
+"Preparing update" = "Préparation de la mise à jour";
+"Update installed." = "Mise à jour installée.";
+"Installing update…" = "Installation de la mise à jour…";
+"Markdown Preview is up to date" = "Markdown Preview est à jour";
+"Update failed" = "Échec de la mise à jour";
+"Download" = "Télécharger";
+"Relaunch Now" = "Relancer maintenant";
+
+/* Edit menu and reader context menu */
+"Copy as Plain Text" = "Copier en texte brut";
+
+/* Alert after the move to a new bundle identifier */
+"Update the md-preview command?" = "Mettre à jour la commande md-preview ?";
+"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "Après cette mise à jour, la commande md-preview ne pourra plus ouvrir Markdown Preview depuis Terminal. Terminal va s’ouvrir pour réinstaller la commande.";
+"Update" = "Mettre à jour";
+
+/* Editor context menu in Markdown source: submenu with the places that show the open file */
+"Navigate" = "Naviguer";
+/* Editor context menu, Navigate submenu: show the open file in the sidebar's file tree */
+"Reveal in Project Navigator" = "Afficher dans le navigateur de projet";
+/* Editor context menu: make the paragraph a code block without a language */
+"Plain Text Block" = "Bloc de texte brut";
+/* Editor context menu: submenu with the languages for a fenced code block */
+"Code Block" = "Bloc de code";
+/* Editor context menu: insert a Markdown table */
+"Insert Table" = "Insérer un tableau";
