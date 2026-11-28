@@ -364,6 +364,15 @@ typedef struct MD_SPAN_FOOTNOTE_REF_DETAIL {
     unsigned int id;            /* 1-based identifier of the referenced footnote */
     unsigned int ref_id;        /* 1-based identifier of this reference among references to the same footnote */
     MD_ATTRIBUTE label;         /* Raw label text, e.g. "1" or "note" */
+    /* Not in upstream (MD_FLAG_FOOTNOTESINPLACE): non-zero for an inline
+     * footnote "^[text]". `label` is then its text as it is in the input,
+     * and `id` and `ref_id` are 0. */
+    int is_inline;
+    /* Not in upstream: where the label (or the text) is in the input,
+     * and its size there. `label` is a copy when it has an entity, an
+     * escape or a line break. */
+    MD_OFFSET label_offset;
+    MD_SIZE label_input_size;
 } MD_SPAN_FOOTNOTE_REF_DETAIL;
 
 /* Detailed info for MD_BLOCK_FOOTNOTE_DEF. */
@@ -406,6 +415,16 @@ typedef struct MD_BLOCK_BLANK_DETAIL {
 #define MD_FLAG_HIGHLIGHT                   0x200000 /* Enable ==highlight== spans. */
 #define MD_FLAG_PRESERVEBLANKLINES          0x400000 /* Report blank line runs as MD_BLOCK_BLANK. */
 #define MD_FLAG_INSERT                      0x800000 /* Enable insert extension. */
+/* Not in upstream md4c (see README.md of this folder). With MD_FLAG_FOOTNOTES:
+ * a footnote definition is a container block where it is in the input
+ * (MD_BLOCK_FOOTNOTE_DEF, with the blocks of its text in it, also when no
+ * reference has it), not a block at the end of the document, and there is
+ * no MD_BLOCK_FOOTNOTE_DEF_SECTION. The text of a definition is the rest of
+ * its line and each line after it that is indented by two columns more
+ * than its mark. `id` and `ref_count` of its detail are what the parser
+ * knows when it comes to the block: a reference after it is not counted.
+ * An inline footnote "^[text]" is a MD_SPAN_FOOTNOTE_REF with `is_inline`. */
+#define MD_FLAG_FOOTNOTESINPLACE            0x1000000
 
 #define MD_FLAG_PERMISSIVEAUTOLINKS         (MD_FLAG_PERMISSIVEEMAILAUTOLINKS | MD_FLAG_PERMISSIVEURLAUTOLINKS | MD_FLAG_PERMISSIVEWWWAUTOLINKS)
 #define MD_FLAG_NOHTML                      (MD_FLAG_NOHTMLBLOCKS | MD_FLAG_NOHTMLSPANS)
@@ -542,6 +561,16 @@ typedef struct MD_PARSER {
      * end of the line are after the end of the text.
      */
     void (*line_offset)(MD_OFFSET /*line*/, MD_OFFSET /*beg*/, MD_OFFSET /*end*/, void* /*userdata*/);
+
+    /* Not in upstream md4c (see README.md of this folder). Optional (may be
+     * NULL). With MD_FLAG_FOOTNOTESINPLACE.
+     *
+     * Called for a "[^label]" in the text whose label has no definition in
+     * the input: non-zero says that the label has one elsewhere (the input
+     * is a piece of a document), and the "[^label]" is a reference then,
+     * with `id` and `ref_id` 0 in its detail.
+     */
+    int (*footnote_known)(const MD_CHAR* /*label*/, MD_SIZE /*size*/, void* /*userdata*/);
 } MD_PARSER;
 
 

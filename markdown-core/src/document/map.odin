@@ -134,21 +134,10 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 	lead: int
 	text, _, _, _, _, lead = piece_text(doc, doc.source[start:end], start, end)
 	base = start - lead
-	// A piece with a footnote in it has the numbers that the document
-	// has for its footnotes (`piece_footnotes`); when the document has
-	// none that are right, all of the source is parsed.
-	notes: Footnotes
-	alone := true
-	if has_footnote(doc.source[start:end]) {
-		notes, alone = piece_footnotes(doc, text[:], lead, lead + end - start, start, end, context.temp_allocator)
-	}
-	if alone {
-		fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece_notes = notes)
-	} else {
-		// No parse has the bytes of the piece: they go.
-		delete(text)
-		text = nil
-	}
+	// The references of the piece have the numbers that the document
+	// has for them (`Piece_Notes`): the source is the one of the document.
+	had := piece_notes(doc, start, end)
+	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had)
 	// The piece must give the block as the document has it. It does not
 	// when the limit of the parser for the uses of definitions cuts a
 	// use in the piece that a parse of all keeps: then the places are

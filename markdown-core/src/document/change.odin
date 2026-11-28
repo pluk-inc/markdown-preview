@@ -271,9 +271,6 @@ Pending :: struct {
 	// started in the source before.
 	notes:        Footnotes,
 	old_start:    int,
-	// For a document with definitions: `Footnotes.bullet_lines` after
-	// the change.
-	bullet_lines: [3]int,
 	reveal:       Maybe(int), // `Document.reveal` after the edit
 }
 
@@ -462,38 +459,24 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	start := first == 0 ? 0 : block_start(doc, first)
 	old_end := end < doc.count ? block_start(doc, end) : len(doc.source)
 	piece := p.source[start:old_end + p.bytes]
-	// A piece with a footnote in it, before or after the edit, is parsed
-	// alone only when it has the footnotes that it had: then the numbers
-	// of the footnotes of the document are as they were
-	// (`piece_footnotes`).
-	noted := has_footnote(piece) || has_footnote(doc.source[start:old_end])
-	// The definitions are items of a list with a mark that no line of
-	// the source starts with: a change of the lists that makes another
-	// mark the free one is a parse of all.
-	// With no definition, the mark is only what a parse of all would
-	// choose, and it changes with the lines (`commit`).
-	p.bullet_lines = doc.notes.bullet_lines
-	if doc.notes.bullet != 0 {
-		same: bool
-		p.bullet_lines, same = bullet_after(doc, doc.source[start:old_end], piece)
-		if !same && definition_count(doc.notes.notes) > 0 {
-			return false
-		}
-	}
 
 	text, before, inside, led, trailed, lead := piece_text(doc, piece, start, old_end)
 	p.base = start - lead
 	p.old_start = start
-	if noted {
-		same: bool
-		p.notes, same = piece_footnotes(doc, text[:], lead, lead + len(piece), start, old_end)
-		if !same {
-			delete(text)
-			return false
-		}
-	}
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece_notes = p.notes)
+	// The piece is parsed alone only when it has the footnotes that it
+	// had: then the numbers of the footnotes of the document are as they
+	// were, and the parse gives each reference the number that the one at
+	// its place had (`Piece_Notes`).
+	had := piece_notes(doc, start, old_end)
+	found: Found_Notes
+	defer found_destroy(&found)
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found)
 	fresh := &p.fresh
+	same: bool
+	if p.notes, same = piece_same(had, &found); !same {
+		destroy(fresh)
+		return false
+	}
 	p.added = fresh.count - guard
 	// The definitions came out as definitions, and the ones of the piece
 	// are the ones it had, with the same text: an edit that changes one
@@ -599,11 +582,6 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		// The footnotes are the ones that the document had, at the
 		// offsets of the new source.
 		notes_commit(doc, p.notes, p.base, p.old_start, p.edit.end, p.bytes)
-		if doc.notes.bullet != 0 {
-			doc.notes.bullet_lines = p.bullet_lines
-			doc.notes.bullet = bullet_choice(p.bullet_lines)
-			doc.notes.bullet_free = p.bullet_lines[bullet_index(doc.notes.bullet)] == 0
-		}
 		doc.cells_most = max(doc.cells_most, fresh.cells_most)
 		doc.cells_cut ||= fresh.cells_cut
 		for part in fresh.parts {

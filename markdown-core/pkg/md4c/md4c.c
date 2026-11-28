@@ -2043,7 +2043,7 @@ md_is_footnote_label(MD_CTX* ctx, OFF beg, OFF* p_end)
     /* No whitespace, no nested square brackets and length below 75 characters.
      * See https://github.com/mity/md4c/issues/380 */
     while(end < ctx->size  &&  end - beg <= 75  &&
-            !ISWHITESPACE(end)  &&  !ISANYOF2(end, _T('['), _T(']')))
+            !ISWHITESPACE(end)  &&  !ISNEWLINE(end)  &&  !ISANYOF2(end, _T('['), _T(']')))
         end++;
 
     if(end - beg > 0  &&  end < ctx->size  &&  CH(end) == _T(']')) {
@@ -3877,38 +3877,69 @@ md_resolve_bracket_footnote(MD_CTX* ctx, MD_MARK* opener, MD_MARK* closer,
 
     /* Verify the label satisfies the label rules. */
     label_beg = opener->end + 1;
-    if(!md_is_footnote_label(ctx, label_beg, &label_end)  ||  label_end != closer->beg)
+    if(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE) {
+        /* In place: blanks around the label of a reference are not of
+         * the label. (Not in upstream.) */
+        OFF trimmed_end = closer->beg;
+
+        while(label_beg < trimmed_end  &&  ISBLANK(label_beg))
+            label_beg++;
+        while(trimmed_end > label_beg  &&  ISBLANK(trimmed_end - 1))
+            trimmed_end--;
+        label_end = label_beg;
+        while(label_end < trimmed_end  &&  label_end - label_beg <= 75  &&
+                !ISWHITESPACE(label_end)  &&  !ISNEWLINE(label_end)  &&
+                !ISANYOF2(label_end, _T('['), _T(']')))
+            label_end++;
+        if(label_end != trimmed_end)
+            return false;
+    } else if(!md_is_footnote_label(ctx, label_beg, &label_end)  ||  label_end != closer->beg) {
         return false;
+    }
 
     if(label_beg >= label_end)
         return false;   /* empty label */
 
     def = md_lookup_footnote_def(ctx, STR(label_beg), label_end - label_beg);
-    if(def == NULL)
-        return false;
+    if(def == NULL) {
+        /* The input can be a piece of a document that has the definition
+         * elsewhere: the host says so. (Not in upstream.) */
+        if(!(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE)  ||  ctx->parser.footnote_known == NULL  ||
+           !ctx->parser.footnote_known(STR(label_beg), label_end - label_beg, ctx->userdata))
+            return false;
+    }
 
     /* Expand the opener to eat the '^' only for a resolved footnote. */
-    opener->end = label_beg;
+    opener->end = opener->end + 1;
 
     /* Assign index on first reference. */
-    if(def->index == 0) {
-        def->index = ++ctx->next_footnote_index;
-        if(ctx->footnote_order != NULL)
-            ctx->footnote_order[def->index - 1] = def;
+    if(def != NULL) {
+        if(def->index == 0) {
+            def->index = ++ctx->next_footnote_index;
+            if(ctx->footnote_order != NULL)
+                ctx->footnote_order[def->index - 1] = def;
+        }
+        def->ref_count++;
     }
-    def->ref_count++;
 
     /* Store the public callback details in the dummy mark after the opener. */
     index_mark = opener + 1;
     MD_ASSERT(index_mark->ch == _T('D'));
-    index_mark->beg = def->index;
-    index_mark->end = def->ref_count;
+    index_mark->beg = (def != NULL ? def->index : 0);
+    index_mark->end = (def != NULL ? def->ref_count : 0);
+    index_mark->prev = 0;   /* Not an inline footnote. */
+
+    /* A mark in the label is no mark of a span. */
+    md_disable_marks(ctx, (int)(opener - ctx->marks) + 3, (int)(closer - ctx->marks));
 
     /* Mark as resolved. */
     opener->flags |= MD_MARK_OPENER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
     closer->flags |= MD_MARK_CLOSER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
-    *last_link_beg = opener->beg;
-    *last_link_end = closer->end;
+    /* In place, a footnote can be in the text of a link. */
+    if(!(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE)) {
+        *last_link_beg = opener->beg;
+        *last_link_end = closer->end;
+    }
 
     *p_closer_index = closer->next;
     return true;
@@ -4112,6 +4143,28 @@ md_resolve_brackets(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines)
         if(opener->flags & MD_MARK_BRACKET_CANBEIMAGE) {
             opener->ch = _T('!');
             opener->beg--;
+        }
+
+        /* An inline footnote "^[text]" (not in upstream): all of it is
+         * one footnote reference, whatever is in its text. */
+        if((ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE)  &&  (ctx->parser.flags & MD_FLAG_FOOTNOTES)  &&
+           opener->ch == _T('[')  &&  closer->beg > opener->end  &&
+           opener->beg > 0  &&  CH(opener->beg - 1) == _T('^')  &&
+           (opener->beg < 2  ||  CH(opener->beg - 2) != _T('\\'))  &&
+           !(opener->beg < last_link_end  &&  closer->end <= last_link_end  &&  opener->beg >= last_link_beg))
+        {
+            MD_MARK* index_mark = opener + 1;
+
+            MD_ASSERT(index_mark->ch == _T('D'));
+            index_mark->beg = 0;
+            index_mark->end = 0;
+            index_mark->prev = 1;   /* An inline footnote. */
+            md_disable_marks(ctx, opener_index + 3, closer_index);
+            opener->beg--;
+            opener->flags |= MD_MARK_OPENER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
+            closer->flags |= MD_MARK_CLOSER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
+            closer_index = next_index;
+            continue;
         }
 
         /* If nested ("[ [ ] ]"), we need to make sure that:
@@ -4852,7 +4905,8 @@ abort:
 
 static int
 md_enter_leave_span_footnote_ref(MD_CTX* ctx, unsigned int id,
-                                 unsigned int ref_id, const CHAR* label, SZ label_size)
+                                 unsigned int ref_id, const CHAR* label, SZ label_size,
+                                 int is_inline)
 {
     MD_ATTRIBUTE_BUILD label_build = { 0 };
     MD_SPAN_FOOTNOTE_REF_DETAIL det;
@@ -4861,6 +4915,9 @@ md_enter_leave_span_footnote_ref(MD_CTX* ctx, unsigned int id,
     memset(&det, 0, sizeof(MD_SPAN_FOOTNOTE_REF_DETAIL));
     det.id = id;
     det.ref_id = ref_id;
+    det.is_inline = is_inline;
+    det.label_offset = (MD_OFFSET)(label - ctx->text);
+    det.label_input_size = label_size;
     MD_CHECK(md_build_attribute(ctx, label, label_size, 0,
                                 &det.label, &label_build));
 
@@ -5059,7 +5116,8 @@ md_process_inlines(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines)
                         MD_CHECK(md_enter_leave_span_footnote_ref(ctx,
                                       (unsigned int) index_mark->beg,
                                       (unsigned int) index_mark->end,
-                                      STR(opener->end), closer->beg - opener->end));
+                                      STR(opener->end), closer->beg - opener->end,
+                                      index_mark->prev == 1));
                         /* Redirect the opener's end past the whole [^label]
                          * so that the post-switch "off = mark->end" skips
                          * the label text and the closing ]. */
@@ -5728,7 +5786,10 @@ md_process_all_blocks(MD_CTX* ctx)
             MD_BLOCK_OL_DETAIL ol;
             MD_BLOCK_LI_DETAIL li;
             MD_BLOCK_ADMONITION_DETAIL adm;
+            MD_BLOCK_FOOTNOTE_DEF_DETAIL note;
         } det;
+        MD_TEXTTYPE note_substr_types[1] = { MD_TEXT_NORMAL };
+        MD_OFFSET note_substr_offsets[2];
 
         switch(block->type) {
             case MD_BLOCK_UL:
@@ -5758,6 +5819,23 @@ md_process_all_blocks(MD_CTX* ctx)
                 det.adm.type.substr_offsets = adm_substr_offsets;
                 break;
 
+            case MD_BLOCK_FOOTNOTE_DEF:
+            {
+                /* In place (MD_FLAG_FOOTNOTESINPLACE): the label is in the
+                 * input, and the numbers are what is known by now. */
+                MD_FOOTNOTE_DEF* def = md_lookup_footnote_def(ctx, STR(block->n_lines), block->data);
+
+                note_substr_offsets[0] = 0;
+                note_substr_offsets[1] = block->data;
+                det.note.id = (def != NULL ? def->index : 0);
+                det.note.ref_count = (def != NULL ? def->ref_count : 0);
+                det.note.label.text = STR(block->n_lines);
+                det.note.label.size = block->data;
+                det.note.label.substr_types = note_substr_types;
+                det.note.label.substr_offsets = note_substr_offsets;
+                break;
+            }
+
             default:
                 /* noop */
                 break;
@@ -5768,7 +5846,8 @@ md_process_all_blocks(MD_CTX* ctx)
                 MD_LEAVE_BLOCK(block->type, &det);
 
                 if(block->type == MD_BLOCK_UL || block->type == MD_BLOCK_OL ||
-                   block->type == MD_BLOCK_QUOTE || block->type == MD_BLOCK_ADMONITION)
+                   block->type == MD_BLOCK_QUOTE || block->type == MD_BLOCK_ADMONITION ||
+                   block->type == MD_BLOCK_FOOTNOTE_DEF)
                     ctx->n_containers--;
             }
 
@@ -5780,7 +5859,8 @@ md_process_all_blocks(MD_CTX* ctx)
                 if(block->type == MD_BLOCK_UL || block->type == MD_BLOCK_OL) {
                     ctx->containers[ctx->n_containers].is_loose = (block->flags & MD_BLOCK_LOOSE_LIST) ? true : false;
                     ctx->n_containers++;
-                } else if(block->type == MD_BLOCK_QUOTE  ||  block->type == MD_BLOCK_ADMONITION) {
+                } else if(block->type == MD_BLOCK_QUOTE  ||  block->type == MD_BLOCK_ADMONITION  ||
+                          block->type == MD_BLOCK_FOOTNOTE_DEF) {
                     /* This causes that any text in a block quote, even if
                      * nested inside a tight list item, is wrapped with
                      * <p>...</p>. */
@@ -5930,6 +6010,7 @@ md_consume_link_reference_definitions(MD_CTX* ctx)
          * starting with [^, so they are not accidentally consumed as link ref
          * definitions (which would also match [^label]: url). */
         if((ctx->parser.flags & MD_FLAG_FOOTNOTES)  &&
+           !(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE)  &&
            lines[n].beg + 1 < ctx->size  &&
            CH(lines[n].beg) == _T('[')  &&  CH(lines[n].beg + 1) == _T('^'))
         {
@@ -6553,6 +6634,9 @@ md_is_container_compatible(const MD_CONTAINER* pivot, const MD_CONTAINER* contai
     /* Block quote has no "items" like lists. */
     if(container->ch == _T('>'))
         return false;
+    /* Nor has a footnote definition: each is a block of its own. */
+    if(container->ch == _T('^')  ||  pivot->ch == _T('^'))
+        return false;
 
     if(container->ch != pivot->ch)
         return false;
@@ -6624,6 +6708,19 @@ md_enter_child_containers(MD_CTX* ctx, int n_children)
                                 0, c->admonition_type, MD_BLOCK_CONTAINER_OPENER));
                 break;
 
+            case _T('^'):
+                /* A footnote definition where it is in the input: its label
+                 * is at `task_mark_off`, `start` characters long. */
+                if(md_add_label_def(ctx, &ctx->footnote_hashtable,
+                                STR(c->task_mark_off), c->start) == NULL) {
+                    ret = -1;
+                    goto abort;
+                }
+                MD_CHECK(md_push_container_bytes(ctx, MD_BLOCK_FOOTNOTE_DEF,
+                                c->task_mark_off, c->start, MD_BLOCK_CONTAINER_OPENER));
+                c->li_block_byte_end = ctx->n_block_bytes;
+                break;
+
             default:
                 MD_UNREACHABLE();
                 break;
@@ -6666,6 +6763,11 @@ md_leave_child_containers(MD_CTX* ctx, int n_keep)
                                 0, c->admonition_type, MD_BLOCK_CONTAINER_CLOSER));
                 break;
 
+            case _T('^'):
+                MD_CHECK(md_push_container_bytes(ctx, MD_BLOCK_FOOTNOTE_DEF,
+                                c->task_mark_off, c->start, MD_BLOCK_CONTAINER_CLOSER));
+                break;
+
             default:
                 MD_UNREACHABLE();
                 break;
@@ -6697,6 +6799,29 @@ md_is_container_mark(MD_CTX* ctx, unsigned indent, OFF beg, OFF* p_end, MD_CONTA
         p_container->contents_indent = indent + 1;
         *p_end = off;
         return true;
+    }
+
+    /* Check for the mark of a footnote definition, "[^label]:". Its text
+     * goes on in lines that are indented by two columns more than the
+     * mark, whatever the size of the label (see md_analyze_line()). */
+    if((ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE)  &&  (ctx->parser.flags & MD_FLAG_FOOTNOTES)  &&
+       off + 1 < ctx->size  &&  CH(off) == _T('[')  &&  CH(off+1) == _T('^'))
+    {
+        OFF label_end;
+
+        if(md_is_footnote_label(ctx, off + 2, &label_end)  &&
+           label_end + 1 < ctx->size  &&  CH(label_end + 1) == _T(':'))
+        {
+            p_container->ch = _T('^');
+            p_container->is_loose = false;
+            p_container->is_task = false;
+            p_container->mark_indent = indent;
+            p_container->contents_indent = indent + 1;
+            p_container->task_mark_off = off + 2;
+            p_container->start = label_end - (off + 2);
+            *p_end = label_end + 2;
+            return true;
+        }
     }
 
     /* Check for list item bullet mark. */
@@ -7027,6 +7152,11 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
                     line->indent--;
                 }
 
+                /* The text of a footnote definition is two columns in
+                 * from its mark, not as far in as its first text. */
+                if(container.ch == _T('^'))
+                    container.contents_indent = container.mark_indent + 2;
+
                 if(n_brothers + n_children == 0)
                     pivot_line = &md_dummy_blank_line;
 
@@ -7220,7 +7350,7 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
     /* If we belong to a list after seeing a blank line, the list is loose. */
     if(prev_line_has_list_loosening_effect  &&  line->type != MD_LINE_BLANK  &&  n_parents + n_brothers > 0) {
         MD_CONTAINER* c = &ctx->containers[n_parents + n_brothers - 1];
-        if(c->ch != _T('>')) {
+        if(c->ch != _T('>')  &&  c->ch != _T('^')) {
             MD_BLOCK* block = (MD_BLOCK*) (((char*)ctx->block_bytes) + c->block_byte_off);
             block->flags |= MD_BLOCK_LOOSE_LIST;
         }
@@ -7465,8 +7595,9 @@ md_process_doc(MD_CTX *ctx)
     MD_CHECK(md_flush_blank_lines(ctx));
     MD_CHECK(md_process_all_blocks(ctx));
 
-    /* Emit footnote definitions that were referenced, in reference order. */
-    if(ctx->parser.flags & MD_FLAG_FOOTNOTES)
+    /* Emit footnote definitions that were referenced, in reference order.
+     * In place, each was a block where it is in the input. */
+    if((ctx->parser.flags & MD_FLAG_FOOTNOTES)  &&  !(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE))
         MD_CHECK(md_process_footnote_defs(ctx));
 
     MD_LEAVE_BLOCK(MD_BLOCK_DOC, NULL);

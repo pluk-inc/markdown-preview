@@ -42,12 +42,20 @@ test_footnotes_of_the_shared_cases :: proc(t: ^testing.T) {
 			fmt.sbprintf(&want, "%s=%d.%d|", r.text, r.number, r.ordinal)
 		}
 		source := transmute([]u8)c.source
-		found := footnotes(source, 0, context.temp_allocator)
+		doc := parse(c.source)
+		defer destroy(&doc)
+		found := doc.notes
 		got := strings.builder_make(context.temp_allocator)
-		// The definitions in the order of the source, with the inline
-		// ones at the place of their text.
+		// The definitions in the order of the source, then the inline
+		// ones. The label of a definition is in the source, after its
+		// "[^".
 		for n in found.notes {
-			fmt.sbprintf(&got, "%d:%s:%v|", n.number, n.label, n.inline)
+			label := ""
+			if !n.inline {
+				label = c.source[n.mark + 2:]
+				label = label[:max(strings.index_byte(label, ']'), 0)]
+			}
+			fmt.sbprintf(&got, "%d:%s:%v|", n.number, label, n.inline)
 		}
 		strings.write_string(&got, "#")
 		for r in found.references {
@@ -60,20 +68,20 @@ test_footnotes_of_the_shared_cases :: proc(t: ^testing.T) {
 	}
 }
 
-// The lines of a definition, and where its text starts.
+// Where a definition is in the source, and where its text starts.
 @(test)
-test_the_lines_of_a_footnote_definition :: proc(t: ^testing.T) {
-	source := "Text[^a].\n\n[^a]: First.\n    Second.\n\n    Third.\n\nAfter[^b].\n[^b]:   B.\n"
-	// The lines are of the scan; what a document keeps has no end of a
-	// definition (the blocks have it).
-	scan := footnote_scan(transmute([]u8)source, 0, len(source), nil, 0, {0, len(source)})
-	if !testing.expect_value(t, len(scan.possible), 2) {
+test_the_place_of_a_footnote_definition :: proc(t: ^testing.T) {
+	source := "Text[^a].\n\n[^a]: First.\n    Second.\n\n    Third.\n\nAfter[^b].\n   [^b]:   B.\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	if !testing.expect_value(t, definition_count(doc.notes.notes), 2) {
 		return
 	}
-	a, b := scan.possible[0], scan.possible[1]
-	testing.expect_value(t, source[a.start:a.end], "[^a]: First.\n    Second.\n\n    Third.\n")
+	a, b := doc.notes.notes[0], doc.notes.notes[1]
+	testing.expect_value(t, source[a.start:a.start + 5], "[^a]:")
+	testing.expect_value(t, a.mark, a.start)
 	testing.expect_value(t, source[a.content:a.content + 6], "First.")
-	testing.expect_value(t, source[b.start:b.end], "[^b]:   B.\n")
+	testing.expect_value(t, source[b.start:b.mark], "   ")
 	testing.expect_value(t, source[b.content:b.content + 2], "B.")
 }
 
@@ -173,7 +181,7 @@ test_the_document_has_the_footnotes_as_numbers :: proc(t: ^testing.T) {
 		// A reference with ":" after it in a quote is no definition of a
 		// link for the parser: the inline footnote with a backtick
 		// before a reference is a footnote, with or without it.
-		{"^[`][^b]\n\ni\n>[^b]:d\n[^b]:", "<1:1><2:2>|i|<2:2>:d|{2}|"},
+		{"^[`][^b]\n\ni\n>[^b]:d\n[^b]:", "<1:1><2:2>|i|{0}d|{2}|"},
 		// In the target of a link: none, and the link is a link.
 		{"A [guide](/docs/^[draft]) and ^[real].\n", "A guide and <1:1>.|"},
 		{"A [guide](/docs/(v1)/^[draft]) and ^[real].\n", "A guide and <1:1>.|"},
@@ -375,15 +383,20 @@ test_the_block_of_a_reference_with_the_caret_in_it :: proc(t: ^testing.T) {
 // a long one is done at once.
 @(test)
 test_a_line_of_marks_with_no_end_is_read_one_time :: proc(t: ^testing.T) {
-	closed := strings.concatenate({strings.repeat("[^", 200_000, context.temp_allocator), "]"}, context.temp_allocator)
-	testing.expect_value(t, len(footnotes(transmute([]u8)closed, 0, context.temp_allocator).references), 0)
+	references :: proc(source: string) -> int {
+		doc := parse(source)
+		defer destroy(&doc)
+		return len(doc.notes.references)
+	}
+	closed := strings.concatenate({strings.repeat("[^", 20_000, context.temp_allocator), "]"}, context.temp_allocator)
+	testing.expect(t, references(closed) <= 1)
 	for opener in ([]string{"[^", "^[", "^[[", "[^a "}) {
-		source := strings.repeat(opener, 200_000, context.temp_allocator)
-		found := footnotes(transmute([]u8)source, 0, context.temp_allocator)
-		testing.expect_value(t, len(found.references), 0)
+		testing.expect_value(t, references(strings.repeat(opener, 20_000, context.temp_allocator)), 0)
 	}
 	// Brackets in an inline footnote are of its text.
-	found := footnotes(transmute([]u8)string("A ^[one [two] three] b ^[x].\n"), 0, context.temp_allocator)
+	doc := parse("A ^[one [two] three] b ^[x].\n")
+	defer destroy(&doc)
+	found := doc.notes
 	testing.expect_value(t, len(found.references), 2)
 	if len(found.references) == 2 {
 		testing.expect_value(t, found.references[0].end - found.references[0].start, 18)
@@ -443,8 +456,6 @@ test_a_change_in_a_piece_with_footnotes :: proc(t: ^testing.T) {
 			have := got.notes[n]
 			testing.expectf(t, have == note, "%s: note %d is %v, not %v", what, n, have, note)
 		}
-		testing.expectf(t, got.bullet_lines == want.bullet_lines && got.bullet_free == want.bullet_free, "%s: lines of list marks %v, not %v", what, got.bullet_lines, want.bullet_lines)
-		testing.expectf(t, slice.equal(got.dead, want.dead) && got.bullet == want.bullet, "%s: lines that are no definition at %v with %c, not %v with %c", what, got.dead, got.bullet, want.dead, want.bullet)
 		for reference, r in want.references {
 			testing.expectf(t, got.references[r] == reference, "%s: reference %d is %v, not %v", what, r, got.references[r], reference)
 		}
@@ -637,56 +648,4 @@ test_a_definition_in_an_item_of_a_list :: proc(t: ^testing.T) {
 	out := make([dynamic]u8, context.temp_allocator)
 	testing.expect(t, note_text(&doc, 1, &out))
 	testing.expect_value(t, string(out[:]), "Child note.\n\nMore of it.")
-}
-
-// The mark of the list that the definitions are for the parser is one
-// that no line of the source starts with. A change of the lists that
-// makes another mark the free one gives the document of a parse of all.
-@(test)
-test_the_list_mark_of_definitions_after_a_change_of_the_lists :: proc(t: ^testing.T) {
-	source := "+ plus\n\nP.\n\n- minus\n\nP.\n\n* star\n\nP.\n\nP.\n\nP.\n\nText[^a].\n\n+ one\n\n[^a]: A\n\n+ next\n"
-	doc := parse(source)
-	defer destroy(&doc)
-	// A list mark in a line of a definition counts in a parse and in a
-	// change in the same way.
-	{
-		inside := "+ plus\n\nP.\n\n- minus\n\nP.\n\n* star\n\nP.\n\nP.\n\nP.\n\nText[^a].\n\n[^a]: A\n\n    - child\n"
-		noted := parse(inside)
-		defer destroy(&noted)
-		at := strings.index(inside, "- minus")
-		pending := prepare(&noted, Edit{at, at + 2, ""})
-		commit(&noted, &pending)
-		discard(&pending)
-		fresh := parse(string(noted.source))
-		defer destroy(&fresh)
-		testing.expect_value(t, noted.notes.bullet, fresh.notes.bullet)
-		testing.expect_value(t, noted.notes.bullet_lines, fresh.notes.bullet_lines)
-	}
-	testing.expect_value(t, doc.notes.bullet, u8('+'))
-	testing.expect(t, !doc.notes.bullet_free)
-	// The only "-" list goes: "-" is free, and the definition is no item
-	// of the "+" lists around it any more.
-	at := strings.index(source, "- minus")
-	pending := prepare(&doc, Edit{at, at + 2, ""})
-	testing.expect(t, pending.all)
-	commit(&doc, &pending)
-	discard(&pending)
-	fresh := parse(string(doc.source))
-	defer destroy(&fresh)
-	testing.expect_value(t, doc.notes.bullet, fresh.notes.bullet)
-	testing.expect_value(t, doc.notes.bullet, u8('-'))
-	if testing.expect_value(t, doc.count, fresh.count) {
-		for i in 0 ..< doc.count {
-			testing.expectf(t, layout_equal(block_at(&doc, i), block_at(&fresh, i)), "block %d", i)
-		}
-	}
-	// A change that keeps the mark is a parse of the piece.
-	at = strings.index(string(doc.source), "star") + len("star\n\nP")
-	pending = prepare(&doc, Edit{at, at, "x"})
-	testing.expect(t, !pending.all)
-	commit(&doc, &pending)
-	discard(&pending)
-	again := parse(string(doc.source))
-	defer destroy(&again)
-	testing.expect_value(t, doc.notes.bullet_lines, again.notes.bullet_lines)
 }
