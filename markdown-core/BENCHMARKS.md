@@ -191,7 +191,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the method of the benchmark: two builds in turns, instructions, cases, more documents (see the section; the columns have other meanings from here) | 584 / 587 to the drawn frame, 593 / 596 to the committed one | 50 / 85, six seconds after the frame (the base too); highest 143 / 178 | 471 / 583, six seconds after the frame | 11.5 / 10.9 with the system started; the parse 0.16 / 11.6 apart | none | 0.42 / 0.35, 99 of 100 frames below 9.5 / 4.0 | 6.95 / 23.4 in a view that only this case used |
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
 | 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
-| 2026-11-28 | the warm-up of the renderer on a thread of its own at the start of the app (see the section) | 545 / 537 to the drawn frame (the base 568 / 535; not marked) | 63 / 85 (the base 60 / 82) | 478 / 487 (the base 453 / 460) | – | – | – | – |
+| 2026-11-28 | the warm-up of the renderer on a thread of its own at the start of the app (see the section) | 545 / 537 to the drawn frame (the base 568 / 535; not marked) | 63 / 85 (the base 60 / 82) | 478 / 487 (the base 453 / 460) | 11.1 / 10.9 (the base 12.2 / 10.9; the same instructions); the parse 0.14 / 12.1 apart (the base 0.16 / 12.2) | 9.56 / 1349 CPU, all laid out (the base 9.36 / 1415; the same instructions) | 0.35 / 0.34 (the base 0.40 / 0.34) | 6.92 / 20.9 (the base 6.83 / 20.9) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1905,7 +1905,10 @@ two threads). `core.py --base origin/main`, `short` / `long`, four runs
 in turns at a load of 14: one number of 60 is marked for instructions,
 a typed character at a caret in `long` with 1.3 % more (a step of 3
 million); each other one is within 1 %, the start of the system too. The
-times are of a busy Mac and say nothing. The walk of `bench.m` now
+times are of a busy Mac and say nothing. A second run on 2026-11-29,
+against `main` with the panel and the footnotes in it, at a load of 5:
+no difference that counts, and its numbers are in the table of the main
+numbers. The walk of `bench.m` now
 starts with two first views that two threads make at the same time. What the warm-up can give, from the core alone (a program of
 its own, the first view of the short document after the start of the
 system, four runs): 10.8 ms with no warm-up, 6.6 ms after a first view
@@ -1940,7 +1943,7 @@ median, and half of the range of the runs):
 | The warm-up, start to end (ms) | – | 35 ±4 |
 | The end of the warm-up, to the start of the render of the document (ms) | – | 119 ±14 |
 
-The document frame is 9 to 17 ms earlier in each of the nine pairs, and
+The document frame is 9 to 24 ms earlier in each of the nine pairs, and
 the ranges of the two builds overlap in each: it is a gain of the size
 of one frame, shown by its direction in each run and not by one run.
 The form that is in the code (a shorter text for the warm-up, and the
