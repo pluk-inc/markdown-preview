@@ -117,8 +117,10 @@ outline does not follow the pointer, which is an option of the web page.
 Links open: a click in Read mode, Command-click in Edit Mode. A link to
 an address of the web opens in the browser, one to another Markdown
 file opens that document, and one to a heading (`#its-text`) goes to
-that heading. No address shows while the pointer is on a link, and a
-link has no menu of its own yet.
+that heading. While the pointer is on a link, the place that it goes
+to shows in the lower left corner of the page: an address of the web
+as it is, and a relative link as the file that it names. A link has no
+menu of its own yet.
 
 Footnotes are in: a number in the text, and the text of each footnote
 where its definition is, in Read mode and in Edit Mode (no list at the

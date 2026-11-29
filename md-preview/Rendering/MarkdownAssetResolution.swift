@@ -368,6 +368,25 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return isMarkdownDocument(file) ? .markdownFile(reattachingFragment(of: url, to: file)) : .file(file)
     }
 
+    /// The place that a link goes to, as text for the reader: the address
+    /// of the web as it is, a file as its path (with "~" for the home
+    /// folder of the reader, `home`), and a place of the document as its
+    /// fragment.
+    func displayText(home: String) -> String {
+        switch self {
+        case .fragment(let fragment): return "#" + fragment
+        case .external(let address): return address.absoluteString
+        case .markdownFile(let file), .file(let file):
+            var path = file.path
+            let folder = home.hasSuffix("/") ? String(home.dropLast()) : home
+            if !folder.isEmpty, path == folder || path.hasPrefix(folder + "/") {
+                path = "~" + path.dropFirst(folder.count)
+            }
+            guard let fragment = file.fragment?.removingPercentEncoding, !fragment.isEmpty else { return path }
+            return path + "#" + fragment
+        }
+    }
+
     /// The same value as `MarkdownAssetScheme.vendorPathPrefix`, which the
     /// helper test target does not have.
     private static let vendorPathPrefix = "/__vendor/"

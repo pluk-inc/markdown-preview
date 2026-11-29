@@ -347,6 +347,9 @@ final class ContentViewController: NSViewController {
             renderer.scrollDidChange = { [weak self] in
                 self?.evaluateActiveHeading()
             }
+            renderer.linkDestination = { [weak self] href in
+                self?.nativeLinkDestination(href)
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             if let window = view.window,
@@ -1074,6 +1077,15 @@ final class ContentViewController: NSViewController {
             guard let self, let target = self.pendingNavigationScrollTarget else { return }
             self.attemptNavigationScrollTarget(target)
         }
+    }
+
+    /// Where a link of the native page goes, as text for the reader: the
+    /// address that a click opens, with a relative path as the file that
+    /// it names. The target as it is for one that goes nowhere.
+    private func nativeLinkDestination(_ href: String) -> String? {
+        // The home folder of the reader, not the app's container.
+        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
+        return nativeLinkTarget(href)?.displayText(home: home) ?? href
     }
 
     /// Where a link of the native page goes, from its target as the
