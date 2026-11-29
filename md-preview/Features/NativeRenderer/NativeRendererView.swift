@@ -189,6 +189,9 @@ final class NativeRendererView: NSView {
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
         super.layout()
+        // The address of a link stays in the corner of a view that has
+        // another size now.
+        linkAddress?.place(in: bounds)
         updateTopEdgePocket()
     }
 
@@ -1319,6 +1322,13 @@ private final class LinkAddressView: NSVisualEffectView {
     /// Shows a text at the lower left of `area`, which is flipped.
     func show(_ text: String, in area: NSRect) {
         if label.stringValue != text { label.stringValue = text }
+        isHidden = false
+        place(in: area)
+    }
+
+    /// Puts the text that shows at the lower left of `area`.
+    func place(in area: NSRect) {
+        guard !isHidden else { return }
         let fitted = label.fittingSize
         let widest = max(area.width - 2 * Self.margin - 2 * Self.padding.width, 40)
         let size = NSSize(width: min(fitted.width, widest), height: fitted.height)
@@ -1329,7 +1339,6 @@ private final class LinkAddressView: NSVisualEffectView {
             width: size.width + 2 * Self.padding.width,
             height: size.height + 2 * Self.padding.height
         )
-        isHidden = false
     }
 }
 
