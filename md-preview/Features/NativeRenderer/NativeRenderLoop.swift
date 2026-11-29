@@ -173,6 +173,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // this one. One more frame then makes the newest offset the last
         // one on screen.
         if olderFrameInFlight { requestFrame(at: y) }
+        // This frame can be the first one of the bounce of a match of
+        // Find: the next ones come from the clock.
+        if mdcore_find_bounces(ctx) { requestFrame(at: y) }
         return y
     }
 
@@ -276,7 +279,14 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // A draw can lay out a part of the page. Read here, where a wait
         // for the core holds nothing.
         let revision = mdcore_layout_revision(ctx)
+        // The bounce of a match of Find goes on in the next frame.
+        let bounces = mdcore_find_bounces(ctx)
+        // With no display link no clock asks for that frame.
+        if bounces, link == nil {
+            queue.asyncAfter(deadline: .now() + 1.0 / 60) { [self] in tick() }
+        }
         lock.lock()
+        if bounces { wantsFrame = true }
         tickInFlight = false
         lastFrameTime = CACurrentMediaTime()
         let layoutChanged = revision != lastRevision
