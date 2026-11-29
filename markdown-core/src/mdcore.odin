@@ -177,6 +177,12 @@ Ctx :: struct {
 	// took that match out, and the place is where the change was.
 	find_source:     int,
 	find_gone:       bool,
+	// The bounce of the match that the view went to (`bounce_show`): when
+	// it started, and how many quads the glyph list has without it (-1:
+	// the list has none of it).
+	find_bounce:     bool,
+	find_bounced:    time.Tick,
+	bounce_base:     int,
 }
 
 // The start of the runtime, one time for the process. Two threads can
@@ -229,6 +235,7 @@ show :: proc(ctx: ^Ctx) {
 	ctx.origin_px = math.floor(ctx.shown_y0 * f64(ctx.scale))
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
+	ctx.bounce_base = -1
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
 	show_selection(ctx)
@@ -359,7 +366,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
-	ctx.find_active, ctx.find_source = -1, -1
+	ctx.find_active, ctx.find_source, ctx.bounce_base = -1, -1, -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -2183,6 +2190,9 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 		if !ctx.display_valid || left_shown_part(ctx) {
 			show(ctx)
 		}
+		if ctx.find_bounce || ctx.bounce_base >= 0 {
+			bounce_show(ctx)
+		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
 		frame = renderer.frame_begin(&ctx.gpu, f32(math.floor(ctx.scroll * f64(ctx.scale)) - ctx.origin_px))
 	}
@@ -2431,7 +2441,82 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		right = end
 	}
 	x^, top^, width^, height^ = f64(left), y, f64(max(right - left, 2)), f64(line)
+	ctx.find_bounce, ctx.find_bounced = true, time.tick_now()
 	return true
+}
+
+// The bounce of the match that the view went to, as the find indicator of
+// the system has it: the match with its highlight grows to
+// `BOUNCE_SCALE` of its size and comes back, in `BOUNCE_SECONDS`, over a
+// small shadow. It is drawn after all of the page: a copy of the glyphs
+// of the match, dark on the color of the match, at the end of the glyph
+// list for the frames of the bounce. The host draws those frames
+// (mdcore_find_bounces).
+BOUNCE_SECONDS :: 0.12
+BOUNCE_SCALE :: 1.25
+BOUNCE_MARGIN :: [2]f32{2, 1} // points: the highlight is that much larger than the text
+BOUNCE_RADIUS :: 3 // points
+BOUNCE_TEXT :: base.Color{0x1d, 0x1d, 0x1f, 255}
+BOUNCE_SHADOW :: base.Color{0, 0, 0, 51}
+
+@(private)
+bounce_show :: proc(ctx: ^Ctx) {
+	if ctx.bounce_base >= 0 {
+		resize(&ctx.glyphs, ctx.bounce_base)
+		ctx.bounce_base = -1
+	}
+	at := f32(time.duration_seconds(time.tick_since(ctx.find_bounced)) / BOUNCE_SECONDS)
+	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_stale {
+		ctx.find_bounce = false
+		renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+		return
+	}
+	grown := 1 + (BOUNCE_SCALE - 1) * (at < 0.5 ? at * 2 : (1 - at) * 2)
+	lines := make([dynamic]base.Quad, context.temp_allocator)
+	layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	base_count := len(ctx.glyphs)
+	ctx.bounce_base = base_count
+	margin := BOUNCE_MARGIN * ctx.scale
+	for line in lines {
+		center := line.pos + line.size / 2
+		scaled :: proc(q: base.Quad, center: [2]f32, by: f32) -> base.Quad {
+			q := q
+			q.pos = center + (q.pos - center) * by
+			q.size *= by
+			return q
+		}
+		highlight := line
+		highlight.pos -= margin
+		highlight.size += 2 * margin
+		highlight.uv = {BOUNCE_RADIUS * ctx.scale * grown, 0}
+		shadow := highlight
+		shadow.pos += {-ctx.scale / 2, ctx.scale / 2}
+		shadow.size += {ctx.scale, ctx.scale}
+		shadow.color = BOUNCE_SHADOW
+		append(&ctx.glyphs, scaled(shadow, center, grown), scaled(highlight, center, grown))
+		for glyph in ctx.glyphs[:base_count] {
+			middle := glyph.pos + glyph.size / 2
+			if glyph.kind == .Rect || middle.x < line.pos.x || middle.x > line.pos.x + line.size.x || middle.y < line.pos.y || middle.y > line.pos.y + line.size.y {
+				continue
+			}
+			copy := scaled(glyph, center, grown)
+			if copy.kind == .Gray_Glyph {
+				copy.color = BOUNCE_TEXT
+			}
+			append(&ctx.glyphs, copy)
+		}
+	}
+	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+}
+
+// See the header.
+@(export)
+mdcore_find_bounces :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	return ctx.find_bounce || ctx.bounce_base >= 0
 }
 
 // The match that a search starts at: the first one at or after the first

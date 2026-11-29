@@ -449,6 +449,10 @@ bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // this (mdcore_page_area). The matches follow a change of the text.
 bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards,
                  long *index, long *total, double *x, double *top, double *width, double *height);
+// True while the match that mdcore_find went to has its bounce (it grows
+// and comes back, as the find indicator of the system does): the host
+// draws a frame for each refresh of the display until this is false.
+bool mdcore_find_bounces(void *ctx);
 // Which match the reader is at and how many there are, as mdcore_find
 // gives them: for a host that shows the two, after a change of the text.
 void mdcore_find_count(void *ctx, long *index, long *total);

@@ -194,9 +194,15 @@ These came from the maintainer. Do not undo one without asking.
   under it. The host has one call, with the form that the search of the
   web page has: a new text goes to the first match at or after the top
   of the view (or stays at the match that the reader is at), the same
-  text again goes to the next match. The view shows the match that it
-  goes to with the burst of the web page (`flashMatch`: the same
-  rectangle, size, and time). Two programs were read for it: an
+  text again goes to the next match. The match that the view goes to has
+  the bounce of the find indicator of the system (the maintainer's
+  choice, 2026-11-29; the burst of the web page, 1.32 of its size in
+  0.25 s, was too slow): 1.25 of its size and back in 0.12 s, with a
+  corner of 3 points and a small shadow, the numbers of the open source
+  of the system's web view. The core draws it (`bounce_show`): the
+  glyphs of the match are copied, dark, onto the color of the match
+  after all of the page, so the letters grow with the shape, and the
+  host only asks for the frames (`mdcore_find_bounces`). Two programs were read for it: an
   editor that searches its buffer on a thread in pieces and keeps each
   match as an address that moves with the text, and a terminal that
   searches what it shows, the view first and the history after it on a
