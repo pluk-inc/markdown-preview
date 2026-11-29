@@ -993,9 +993,11 @@ final class NativeRendererView: NSView {
         guard hasDocument else { return .none }
         let busy = -2, none = -1
         var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
-        if heading == none, scrollY <= topScrollY + 0.5 {
-            // The first heading starts in the lead range when a heading
-            // does (one more can start in it too).
+        if heading == none {
+            // No heading starts above the line yet. The first heading
+            // starts in the lead range when a heading does (one more can
+            // start in it too): it is then the reader's from the top of
+            // the page down to it, as in the web page.
             let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
             heading = lead >= 0 ? 0 : lead
         }
