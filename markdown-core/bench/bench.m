@@ -847,14 +847,14 @@ static bool case_find(NSData *source) {
     double bottom = go_to_end(ctx);
     usleep(200000);
     long index = 0, total = 0;
-    double left = 0, top = 0, wide = 0, high = 0;
+    double top = 0, high = 0;
     Span span = span_begin("find_ms");
-    mdcore_find(ctx, "the", 3, false, false, &index, &total, &left, &top, &wide, &high);
+    mdcore_find(ctx, "the", 3, false, false, true, &index, &total, &top, &high);
     span_print(span, WALL, 1);
     printf("find_matches %ld\n", total);
     span = span_begin("find_step_ms");
     for (int step = 0; step < STEPS; step++) {
-        mdcore_find(ctx, "the", 3, false, false, &index, &total, &left, &top, &wide, &high);
+        mdcore_find(ctx, "the", 3, false, false, true, &index, &total, &top, &high);
     }
     span_print(span, WALL, STEPS);
     draw(ctx, bottom);
@@ -937,10 +937,10 @@ static const char *two_first_views_check(NSData *source) {
 // stays that match, and a step goes on from it. (A reviewer broke a form
 // that kept the match as an address through a change: a change in its
 // block puts such an address at the start of the block.)
-static long find_index(void *ctx, const char *query, bool backwards, long *total) {
+static long find_index(void *ctx, const char *query, long *total) {
     long index = 0;
-    double x = 0, top = 0, width = 0, height = 0;
-    mdcore_find(ctx, query, (long)strlen(query), false, backwards, &index, total, &x, &top, &width, &height);
+    double top = 0, height = 0;
+    mdcore_find(ctx, query, (long)strlen(query), false, false, true, &index, total, &top, &height);
     return index;
 }
 
@@ -962,26 +962,34 @@ static const char *find_check(void) {
         {"a1\n\na2\n\na3\n", "a", 1, 4, 8, "", "a", 2, 2},
         // A change before the block of the match.
         {"x\n\nfoo foo\n", "foo", 1, 0, 0, "new\n\n", "foo", 1, 2},
+        // A change in the marks before the match is before it, not in it.
+        {"a **foo** b foo\n", "foo", 0, 4, 4, "x", "foo", 2, 2},
+        {"a [foo](u) b foo\n", "foo", 0, 3, 3, "x", "foo", 2, 2},
         // One more letter: the reader stays at the match.
         {"a wo b word c wo\n", "wo", 1, 0, 0, "", "wor", 1, 1},
         // Another text: from the top of the view, not from the old match.
         {"zz first\n\nfiller\n\nqq zz\n\nzz last\n", "qq", 0, 0, 0, "", "zz", 1, 3},
     };
+    for (int framed = 0; framed < 2; framed++) {
     for (size_t at = 0; at < sizeof checks / sizeof checks[0]; at++) {
         NSData *source = [NSData dataWithBytes:checks[at].source length:strlen(checks[at].source)];
         void *ctx = open_view(source);
         long total = 0;
-        find_index(ctx, checks[at].query, false, &total);
-        for (int step = 0; step < checks[at].steps; step++) find_index(ctx, checks[at].query, false, &total);
+        find_index(ctx, checks[at].query, &total);
+        for (int step = 0; step < checks[at].steps; step++) find_index(ctx, checks[at].query, &total);
         if (checks[at].from != checks[at].to || checks[at].text[0] != 0) {
             mdcore_replace_text(ctx, checks[at].from, checks[at].to, checks[at].text, (long)strlen(checks[at].text));
         }
-        long index = find_index(ctx, checks[at].next, false, &total);
+        // With a frame between the change and the step, as in the app
+        // (the frame finds the matches again), and with none.
+        if (framed) draw(ctx, 0);
+        long index = find_index(ctx, checks[at].next, &total);
         mdcore_destroy(ctx);
         if (index != checks[at].index || total != checks[at].total) {
-            snprintf(wrong, sizeof wrong, "check %zu: at match %ld of %ld, not %ld of %ld", at, index, total, checks[at].index, checks[at].total);
+            snprintf(wrong, sizeof wrong, "check %zu%s: at match %ld of %ld, not %ld of %ld", at, framed ? ", with a frame" : "", index, total, checks[at].index, checks[at].total);
             return wrong;
         }
+    }
     }
     // A caret that comes to the block of the match: its marks show, and
     // the text of the block is another one.
@@ -989,11 +997,11 @@ static const char *find_check(void) {
         const char *bold = "**foo foo foo**\n";
         void *ctx = open_view([NSData dataWithBytes:bold length:strlen(bold)]);
         long total = 0;
-        find_index(ctx, "foo", false, &total);
-        find_index(ctx, "foo", false, &total);
+        find_index(ctx, "foo", &total);
+        find_index(ctx, "foo", &total);
         mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT);
         draw(ctx, 0);
-        long index = find_index(ctx, "foo", false, &total);
+        long index = find_index(ctx, "foo", &total);
         mdcore_destroy(ctx);
         if (index != 3 || total != 3) {
             snprintf(wrong, sizeof wrong, "with the marks of the block shown: at match %ld of %ld, not 3 of 3", index, total);
@@ -1011,7 +1019,7 @@ static const char *find_check(void) {
     void *ctx = open_view(same);
     long total = 0;
     Span span = span_begin("find_check");
-    find_index(ctx, needle, false, &total);
+    find_index(ctx, needle, &total);
     Cost cost = span_end(span);
     mdcore_destroy(ctx);
     if (total != 0 || cost.wall_ms > 100) {

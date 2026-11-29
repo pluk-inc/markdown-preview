@@ -181,8 +181,12 @@ These came from the maintainer. Do not undo one without asking.
   the text finds all of them again before the next frame (0.6 ms more
   for a key in 1 MB with 6600 matches) and keeps no address of a match
   through the change, but for the one that the reader is at: that one
-  is known by where it starts in the source (`find_keep`), which a
-  change moves by a known number of bytes. Its address is none through
+  is known by where it is in the source (`find_keep`, from the first
+  byte of its first character: a change in the marks before it is
+  before it), which a change moves by a known number of bytes. A change
+  that takes it out leaves the reader at the match after it, and the
+  next step stays there (`find_unseen`, which a frame between the
+  change and the step does not end). Its address is none through
   a change of its block (marks that show at a caret make its byte
   another one, and the block can be two blocks after it; a reviewer
   broke a form that kept the address, and a second form that kept its
@@ -191,9 +195,10 @@ These came from the maintainer. Do not undo one without asking.
   "b" in a text of "a" was 0.4 s without it. The frame
   makes quads only for the matches in the lines that show, each found
   in the list by a search in halves; they are drawn with the selection,
-  under it. The host has one call, with the form that the search of the
-  web page has: a new text goes to the first match at or after the top
-  of the view (or stays at the match that the reader is at), the same
+  under it. The host has one call for a search, with the form that the search
+  of the web page has (and one for the count after a change of the
+  text): a new text goes to the first match at or after the first
+  line of the view (or stays at the match that the reader is at), the same
   text again goes to the next match. The match that the view goes to has
   the bounce of the find indicator of the system (the maintainer's
   choice, 2026-11-29; the burst of the web page, 1.32 of its size in
@@ -201,8 +206,10 @@ These came from the maintainer. Do not undo one without asking.
   corner of 3 points and a small shadow, the numbers of the open source
   of the system's web view. The core draws it (`bounce_show`): the
   glyphs of the match are copied, dark, onto the color of the match
-  after all of the page, so the letters grow with the shape, and the
-  host only asks for the frames (`mdcore_find_bounces`). Two programs were read for it: an
+  over the page in a list of its own, so the letters grow with the
+  shape and the display list is as it is, and the render loop of the
+  host draws one more frame while it runs (`mdcore_find_bounces`). A
+  reader who asked for less motion has no bounce. Two programs were read for it: an
   editor that searches its buffer on a thread in pieces and keeps each
   match as an address that moves with the text, and a terminal that
   searches what it shows, the view first and the history after it on a

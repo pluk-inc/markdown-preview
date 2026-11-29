@@ -1,5 +1,7 @@
 package document
 
+import "core:unicode/utf8"
+
 // Find: the places of a text in the texts of the document. The search is
 // in the text that the page shows (the text of each block and of each
 // cell of a table), not in the source: a reader finds what is on the
@@ -118,6 +120,26 @@ find_all :: proc(doc: ^Document, needle: []u8, word_start: bool, out: ^[dynamic]
 			}
 		}
 	}
+}
+
+// Where a match is in the source: from the first byte of its first
+// character to the end of its last one. Not the place where text that is
+// typed before it goes (`place_of`), which is before the marks that the
+// match is in ("**" before bold text): a change in those marks is before
+// the match, not in it. False for a match with no text in the source.
+match_source :: proc(doc: ^Document, m: Match) -> (start, end: int, ok: bool) {
+	texts := block_texts(block_at(doc, int(m.block)))
+	if int(m.cell) >= len(texts) || int(m.end) > len(texts[m.cell].bytes) || m.start >= m.end {
+		return
+	}
+	places := block_map(doc, int(m.block))
+	defer delete(places)
+	_, size := utf8.decode_rune(texts[m.cell].bytes[m.start:m.end])
+	at := match_start(m)
+	at.byte += size
+	start, _ = char_before(doc, places[:], at) or_return
+	_, end = char_before(doc, places[:], match_end(m)) or_return
+	return start, end, end > start
 }
 
 // The first of the matches that ends after an address: the match that

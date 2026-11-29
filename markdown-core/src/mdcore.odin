@@ -171,18 +171,23 @@ Ctx :: struct {
 	find_at:         document.Address,
 	find_stale:      bool,
 	// Through a change of the text, the match that the reader is at is
-	// known by where it starts in the source (-1: not taken), which a
-	// change moves by a known number of bytes; an address in a block
-	// that changed is no address in the new text. `find_gone`: a change
-	// took that match out, and the place is where the change was.
+	// known by where it is in the source (`find_source` to
+	// `find_source_end`; -1: not taken), which a change moves by a known
+	// number of bytes; an address in a block that changed is no address
+	// in the new text. `find_gone`: a change took that match out, and
+	// the place is where the change was. `find_unseen`: the reader is
+	// then at the match after it, which they did not step to: the next
+	// step forward stays at it.
 	find_source:     int,
+	find_source_end: int,
 	find_gone:       bool,
-	// The bounce of the match that the view went to (`bounce_show`): when
-	// it started, and how many quads the glyph list has without it (-1:
-	// the list has none of it).
+	find_unseen:     bool,
+	// The bounce of the match that the view went to (`bounce_show`): it
+	// runs, from this time, and the renderer has quads of it.
 	find_bounce:     bool,
 	find_bounced:    time.Tick,
-	bounce_base:     int,
+	bounce_shown:    bool,
+	bounce_quads:    [dynamic]base.Quad,
 }
 
 // The start of the runtime, one time for the process. Two threads can
@@ -235,7 +240,6 @@ show :: proc(ctx: ^Ctx) {
 	ctx.origin_px = math.floor(ctx.shown_y0 * f64(ctx.scale))
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
-	ctx.bounce_base = -1
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
 	show_selection(ctx)
@@ -281,10 +285,10 @@ find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown: int) {
 	if ctx.find_active < 0 && ctx.find_source < 0 {
 		return
 	}
-	if !ctx.find_stale {
-		ctx.find_source, ctx.find_gone = -1, false
-		if offset, ok := document.source_of(&ctx.doc, ctx.find_at); ok {
-			ctx.find_source = offset
+	if !ctx.find_stale && ctx.find_source < 0 {
+		ctx.find_gone = false
+		if start, end, ok := document.match_source(&ctx.doc, ctx.find_matches[ctx.find_active]); ok {
+			ctx.find_source, ctx.find_source_end = start, end
 		}
 	}
 	if ctx.find_source < 0 || (edit.start == edit.end && grown == 0) {
@@ -293,28 +297,29 @@ find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown: int) {
 	switch {
 	case ctx.find_source >= edit.end:
 		ctx.find_source += grown
-	case ctx.find_source + len(ctx.find_needle) <= edit.start:
+		ctx.find_source_end += grown
+	case ctx.find_source_end <= edit.start:
 	case:
-		ctx.find_source, ctx.find_gone = edit.start, true
+		ctx.find_source, ctx.find_source_end, ctx.find_gone = edit.start, edit.start, true
 	}
 }
 
 // Finds the matches of Find again after a change of the text. The reader
-// stays at the match that they were at. `gone`: that match is no more,
-// and the reader is at the one after it.
+// stays at the match that they were at, or is at the one after it when a
+// change took it out (`find_unseen`).
 @(private)
-find_refresh :: proc(ctx: ^Ctx) -> (gone: bool) {
+find_refresh :: proc(ctx: ^Ctx) {
 	if !ctx.find_stale {
 		return
 	}
 	ctx.find_stale = false
-	had, source := ctx.find_active >= 0, ctx.find_source
-	gone = ctx.find_gone
+	had, source, source_end, gone := ctx.find_active >= 0, ctx.find_source, ctx.find_source_end, ctx.find_gone
 	clear(&ctx.find_matches)
 	ctx.find_active, ctx.find_source, ctx.find_gone = -1, -1, false
 	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
 	count := len(ctx.find_matches)
 	if !had || count == 0 {
+		ctx.find_unseen = false
 		return
 	}
 	from := source >= 0 && ctx.doc.count > 0 ? document.address_of(&ctx.doc, min(source, len(ctx.doc.source))) : ctx.find_at
@@ -322,7 +327,13 @@ find_refresh :: proc(ctx: ^Ctx) -> (gone: bool) {
 	at := document.match_from(ctx.find_matches[:], from)
 	gone ||= at >= count || !find_starts(ctx.find_matches[at], from)
 	find_go(ctx, at % count)
-	return
+	if gone {
+		ctx.find_unseen = true
+	} else {
+		// The place in the source is still that of the match: the next
+		// change needs no new look for it.
+		ctx.find_source, ctx.find_source_end = source, source_end
+	}
 }
 
 // True for a match that starts at an address.
@@ -335,7 +346,7 @@ find_starts :: proc(m: document.Match, at: document.Address) -> bool {
 // The reader is at a match.
 @(private)
 find_go :: proc(ctx: ^Ctx, match: int) {
-	ctx.find_active = match
+	ctx.find_active, ctx.find_source = match, -1
 	ctx.find_at = document.match_start(ctx.find_matches[match])
 }
 
@@ -366,7 +377,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
-	ctx.find_active, ctx.find_source, ctx.bounce_base = -1, -1, -1
+	ctx.find_active, ctx.find_source = -1, -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -408,6 +419,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.clipboard)
 	delete(ctx.find_needle)
 	delete(ctx.find_matches)
+	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -2190,7 +2202,7 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 		if !ctx.display_valid || left_shown_part(ctx) {
 			show(ctx)
 		}
-		if ctx.find_bounce || ctx.bounce_base >= 0 {
+		if ctx.find_bounce || ctx.bounce_shown {
 			bounce_show(ctx)
 		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
@@ -2368,7 +2380,7 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 
 // See the header.
 @(export)
-mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards: bool, index, total: ^c.long, x, top, width, height: ^f64) -> bool {
+mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards, bounce: bool, index, total: ^c.long, top, height: ^f64) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
@@ -2381,7 +2393,9 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		// at. After a change that took that match away, the reader is
 		// at the one after it by now.
 		had := ctx.find_active >= 0
-		gone := find_refresh(ctx)
+		find_refresh(ctx)
+		gone := ctx.find_unseen
+		ctx.find_unseen = false
 		ctx.display_valid = false
 		count := len(ctx.find_matches)
 		if count == 0 {
@@ -2409,7 +2423,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 			// be large (16 bytes for each match).
 			shrink(&ctx.find_matches)
 		}
-		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone = -1, false, -1, false
+		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
 		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
 		ctx.display_valid = false
 		count := len(ctx.find_matches)
@@ -2432,31 +2446,27 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	}
 	// The reader's place, before a part gets another height.
 	take_place(ctx)
-	left, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
+	_, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
 	if !placed {
 		if layout.lay_out_block(&ctx.page, int(m.block)) {
 			layout_changed(ctx)
 		}
-		left, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
 	}
-	// To the end of the match, or to the end of the column for a match
-	// that goes on in the next line.
-	right := ctx.page.column_x + ctx.page.column
-	if end, end_y, _, ended := layout.caret_y(&ctx.page, document.match_end(m), true); ended && end_y == y && end > left {
-		right = end
+	top^, height^ = y, f64(line)
+	if bounce {
+		ctx.find_bounce, ctx.find_bounced = true, time.tick_now()
 	}
-	x^, top^, width^, height^ = f64(left), y, f64(max(right - left, 2)), f64(line)
-	ctx.find_bounce, ctx.find_bounced = true, time.tick_now()
 	return true
 }
 
 // The bounce of the match that the view went to, as the find indicator of
 // the system has it: the match with its highlight grows to
 // `BOUNCE_SCALE` of its size and comes back, in `BOUNCE_SECONDS`, over a
-// small shadow. It is drawn after all of the page: a copy of the glyphs
-// of the match, dark on the color of the match, at the end of the glyph
-// list for the frames of the bounce. The host draws those frames
-// (mdcore_find_bounces).
+// small shadow. It is drawn over the page: a copy of the glyphs of the
+// match, dark on the color of the match, in a list of its own for the
+// frames of the bounce (`renderer.set_overlay`), so the display list is
+// as it is. The host draws those frames (mdcore_find_bounces).
 BOUNCE_SECONDS :: 0.12
 BOUNCE_SCALE :: 1.25
 BOUNCE_MARGIN :: [2]f32{2, 1} // points: the highlight is that much larger than the text
@@ -2466,21 +2476,16 @@ BOUNCE_SHADOW :: base.Color{0, 0, 0, 51}
 
 @(private)
 bounce_show :: proc(ctx: ^Ctx) {
-	if ctx.bounce_base >= 0 {
-		resize(&ctx.glyphs, ctx.bounce_base)
-		ctx.bounce_base = -1
-	}
+	clear(&ctx.bounce_quads)
 	at := f32(time.duration_seconds(time.tick_since(ctx.find_bounced)) / BOUNCE_SECONDS)
-	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_stale {
-		ctx.find_bounce = false
-		renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_active >= len(ctx.find_matches) || ctx.find_stale {
+		ctx.find_bounce, ctx.bounce_shown = false, false
+		renderer.set_overlay(&ctx.gpu, nil)
 		return
 	}
 	grown := 1 + (BOUNCE_SCALE - 1) * (at < 0.5 ? at * 2 : (1 - at) * 2)
 	lines := make([dynamic]base.Quad, context.temp_allocator)
 	layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
-	base_count := len(ctx.glyphs)
-	ctx.bounce_base = base_count
 	margin := BOUNCE_MARGIN * ctx.scale
 	for line in lines {
 		center := line.pos + line.size / 2
@@ -2498,8 +2503,8 @@ bounce_show :: proc(ctx: ^Ctx) {
 		shadow.pos += {-ctx.scale / 2, ctx.scale / 2}
 		shadow.size += {ctx.scale, ctx.scale}
 		shadow.color = BOUNCE_SHADOW
-		append(&ctx.glyphs, scaled(shadow, center, grown), scaled(highlight, center, grown))
-		for glyph in ctx.glyphs[:base_count] {
+		append(&ctx.bounce_quads, scaled(shadow, center, grown), scaled(highlight, center, grown))
+		for glyph in ctx.glyphs {
 			middle := glyph.pos + glyph.size / 2
 			if glyph.kind == .Rect || middle.x < line.pos.x || middle.x > line.pos.x + line.size.x || middle.y < line.pos.y || middle.y > line.pos.y + line.size.y {
 				continue
@@ -2508,10 +2513,11 @@ bounce_show :: proc(ctx: ^Ctx) {
 			if copy.kind == .Gray_Glyph {
 				copy.color = BOUNCE_TEXT
 			}
-			append(&ctx.glyphs, copy)
+			append(&ctx.bounce_quads, copy)
 		}
 	}
-	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+	ctx.bounce_shown = true
+	renderer.set_overlay(&ctx.gpu, ctx.bounce_quads[:])
 }
 
 // See the header.
@@ -2521,7 +2527,8 @@ mdcore_find_bounces :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	return ctx.find_bounce || ctx.bounce_base >= 0
+	// Only for a view that draws: with no layout no frame ends the bounce.
+	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown)
 }
 
 // The match that a search starts at: the first one at or after the first

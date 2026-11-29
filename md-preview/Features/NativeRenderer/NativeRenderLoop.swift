@@ -276,7 +276,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // A draw can lay out a part of the page. Read here, where a wait
         // for the core holds nothing.
         let revision = mdcore_layout_revision(ctx)
+        // The bounce of a match of Find goes on in the next frame.
+        let bounces = mdcore_find_bounces(ctx)
         lock.lock()
+        if bounces { wantsFrame = true }
         tickInFlight = false
         lastFrameTime = CACurrentMediaTime()
         let layoutChanged = revision != lastRevision

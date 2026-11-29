@@ -152,12 +152,16 @@ final class NativeRendererView: NSView {
         if topEdgePocket == nil {
             guard let pocketClass = NSClassFromString("NSScrollPocket") as? NSView.Type else { return }
             let pocket = pocketClass.init(frame: .zero)
-            // NSScrollPocketEdgeTop, NSScrollPocketStyleHard.
-            for (key, value) in [("edge", 0), ("style", 2)] where pocket.responds(to: NSSelectorFromString(key)) {
-                pocket.setValue(value, forKey: key)
-            }
-            if pocket.responds(to: NSSelectorFromString("setAllowsSeparator:")) {
-                pocket.setValue(true, forKey: "allowsSeparator")
+            // The values of its two enumerations that are used here. A key
+            // is set only when the view has the setter for it: a key that
+            // it does not have raises an exception.
+            let topEdge = 0, hardStyle = 2
+            let settings: [(key: String, setter: String, value: Any)] = [
+                ("edge", "setEdge:", topEdge), ("style", "setStyle:", hardStyle),
+                ("allowsSeparator", "setAllowsSeparator:", true),
+            ]
+            for setting in settings where pocket.responds(to: NSSelectorFromString(setting.setter)) {
+                pocket.setValue(setting.value, forKey: setting.key)
             }
             addSubview(pocket, positioned: .above, relativeTo: scrollView)
             topEdgePocket = pocket
@@ -1002,9 +1006,12 @@ final class NativeRendererView: NSView {
     func find(_ query: String, backwards: Bool, mode: SearchMode) -> FindResult {
         isFinding = !query.isEmpty
         var index = 0, total = 0
-        var x = 0.0, top = 0.0, width = 0.0, height = 0.0
+        var top = 0.0, height = 0.0
+        // The match that the view goes to has the bounce of the system's
+        // find indicator, but not for a reader who asked for less motion.
+        let bounce = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let placed = query.withCString {
-            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, &index, &total, &x, &top, &width, &height)
+            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, bounce, &index, &total, &top, &height)
         }
         // The page can have another height with that part laid out.
         updatePageArea()
@@ -1015,18 +1022,9 @@ final class NativeRendererView: NSView {
                 scroll(toY: top - topInset - visibleHeight / 3)
             }
         }
+        // The frames of the bounce come from the render loop.
         setNeedsDraw()
-        if placed { drawMatchBounce() }
         return FindResult(top: nil, bottom: nil, index: index, total: total)
-    }
-
-    /// The core shows the match that the view went to with a bounce, as
-    /// the find indicator of the system does. It lasts a few frames, and
-    /// each is asked for here: the page draws only when something asks.
-    private func drawMatchBounce() {
-        guard mdcore_find_bounces(ctx) else { return }
-        setNeedsDraw()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 120) { [weak self] in self?.drawMatchBounce() }
     }
 
     /// True while the page has the matches of a search.

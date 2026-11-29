@@ -443,15 +443,17 @@ bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // same text again goes to the next match, or with `backwards` to the one
 // before, and from the last one to the first. `index` (from 1; 0 for no
 // match) and `total` say which match the reader is at. True with the
-// rectangle of the page that the match has in its first line (points),
-// for a host that scrolls to it and shows where it is: the core lays
-// that part of the page out, so the page can be another height after
-// this (mdcore_page_area). The matches follow a change of the text.
-bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards,
-                 long *index, long *total, double *x, double *top, double *width, double *height);
-// True while the match that mdcore_find went to has its bounce (it grows
-// and comes back, as the find indicator of the system does): the host
-// draws a frame for each refresh of the display until this is false.
+// range of the page that the first line of that match has (`top`,
+// `height`, points), for a host that scrolls to it: the core lays that
+// part of the page out, so the page can be another height after this
+// (mdcore_page_area). With `bounce`, the match that the call went to
+// grows and comes back in the next frames, as the find indicator of the
+// system does (a host leaves it out for a reader who asked for less
+// motion). The matches follow a change of the text.
+bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
+                 long *index, long *total, double *top, double *height);
+// True while the match that mdcore_find went to has its bounce: the host
+// draws one more frame after each frame until this is false.
 bool mdcore_find_bounces(void *ctx);
 // Which match the reader is at and how many there are, as mdcore_find
 // gives them: for a host that shows the two, after a change of the text.
