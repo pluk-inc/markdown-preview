@@ -52,6 +52,8 @@ Style :: struct {
 	rule:            Color,
 	quote_bar:       Color,
 	selection:       Color,
+	find:            Color, // the highlight of a match of Find
+	find_active:     Color, // and of the match that the reader is at
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

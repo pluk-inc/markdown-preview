@@ -54,6 +54,8 @@ typedef struct {
     mdcore_color rule;
     mdcore_color quote_bar;
     mdcore_color selection;
+    mdcore_color find;         // the highlight of a match of Find
+    mdcore_color find_active;  // and of the match that the reader is at
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
@@ -431,6 +433,32 @@ bool mdcore_note_at(void *ctx, double x, double y, long *number, bool *definitio
 // core lays that part of the page out, so the page can be another height
 // after this (mdcore_page_area). False for no such footnote.
 bool mdcore_note_top(void *ctx, long number, long reference, double *y);
+// Find. Looks for a text in the text that the page shows (not in the
+// source: the marks of Markdown are not found, but for the ones that show
+// around the caret of an editor, which are text of the page then), with small and large
+// ASCII letters as the same letter; `word_start`: only at the start of a
+// word. The matches have a highlight on the page until a call with an
+// empty text. A call with a new text (or another `word_start`) goes to
+// the first match at or after the first line of the view, or stays at the match
+// that the reader is at when the new text is there too; a call with the
+// same text again goes to the next match, or with `backwards` to the one
+// before, and from the last one to the first. `index` (from 1; 0 for no
+// match) and `total` say which match the reader is at. True with the
+// range of the page that the first line of that match has (`top`,
+// `height`, points), for a host that scrolls to it: the core lays that
+// part of the page out, so the page can be another height after this
+// (mdcore_page_area). With `bounce`, the match that the call went to
+// grows and comes back in the next frames, as the find indicator of the
+// system does (a host leaves it out for a reader who asked for less
+// motion). The matches follow a change of the text.
+bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
+                 long *index, long *total, double *top, double *height);
+// True while the match that mdcore_find went to has its bounce: the host
+// draws one more frame after each frame until this is false.
+bool mdcore_find_bounces(void *ctx);
+// Which match the reader is at and how many there are, as mdcore_find
+// gives them: for a host that shows the two, after a change of the text.
+void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
 // next call of this or of mdcore_source. NULL for no such footnote.

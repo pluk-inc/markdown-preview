@@ -120,9 +120,54 @@ final class NativeRendererView: NSView {
             // The first line that the reader sees is another one now.
             mdcore_set_top_inset(ctx, topInset)
             updateCoveredEdgeBacking()
+            updateTopEdgePocket()
             if wasAtTop { scroll(toY: topScrollY) }
             setNeedsDraw()
         }
+    }
+
+    /// A hard edge with its line under the covered strip, also with the
+    /// page at its top: for a bar of the app below the toolbar (the find
+    /// bar), as the web view has it there. The system's own backing of a
+    /// scroll view shows its line only for text that scrolled under the
+    /// strip, and no public call asks for more. This is the view that
+    /// WebKit puts over its covered strip, `NSScrollPocket`, which is
+    /// private: each use of it is asked for by name, and with none of it
+    /// (another system) the strip is as it is without.
+    var showsTopEdgeLine = false {
+        didSet {
+            guard showsTopEdgeLine != oldValue else { return }
+            updateTopEdgePocket()
+        }
+    }
+
+    private var topEdgePocket: NSView?
+
+    private func updateTopEdgePocket() {
+        guard showsTopEdgeLine, topInset > 0 else {
+            topEdgePocket?.removeFromSuperview()
+            topEdgePocket = nil
+            return
+        }
+        if topEdgePocket == nil {
+            guard let pocketClass = NSClassFromString("NSScrollPocket") as? NSView.Type else { return }
+            let pocket = pocketClass.init(frame: .zero)
+            // The values of its two enumerations that are used here. A key
+            // is set only when the view has the setter for it: a key that
+            // it does not have raises an exception.
+            let topEdge = 0, hardStyle = 2
+            let settings: [(key: String, setter: String, value: Any)] = [
+                ("edge", "setEdge:", topEdge), ("style", "setStyle:", hardStyle),
+                ("allowsSeparator", "setAllowsSeparator:", true),
+            ]
+            for setting in settings where pocket.responds(to: NSSelectorFromString(setting.setter)) {
+                pocket.setValue(setting.value, forKey: setting.key)
+            }
+            addSubview(pocket, positioned: .above, relativeTo: scrollView)
+            topEdgePocket = pocket
+        }
+        let strip = NSRect(x: 0, y: 0, width: bounds.width, height: min(topInset, bounds.height))
+        if topEdgePocket?.frame != strip { topEdgePocket?.frame = strip }
     }
 
     /// The system backs the covered top edge of a scroll view itself: the
@@ -144,6 +189,7 @@ final class NativeRendererView: NSView {
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
         super.layout()
+        updateTopEdgePocket()
     }
 
     /// The offset at the top of the page. The page does not start at 0:
@@ -647,6 +693,8 @@ final class NativeRendererView: NSView {
             clearCaret()
             placeCaretInView()
         }
+        // The matches of a search that is open are of the new text.
+        noteFindCount()
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes
@@ -952,6 +1000,50 @@ final class NativeRendererView: NSView {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Find in the native page: the core finds the matches in the text
+    /// that the page shows and gives them their highlight; the view goes
+    /// to the match that the reader is at when it is not all in view. An
+    /// empty query takes the highlights away. The result has no place:
+    /// the scroll is done here.
+    func find(_ query: String, backwards: Bool, mode: SearchMode) -> FindResult {
+        isFinding = !query.isEmpty
+        var index = 0, total = 0
+        var top = 0.0, height = 0.0
+        // The match that the view goes to has the bounce of the system's
+        // find indicator, but not for a reader who asked for less motion.
+        let bounce = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let placed = query.withCString {
+            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, bounce, &index, &total, &top, &height)
+        }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        if placed {
+            // A scroll that runs would take the match out of the view.
+            endScrollAnimation()
+            let shown = visiblePageRange
+            if top < shown.lowerBound || top + height > shown.upperBound {
+                scroll(toY: top - topInset - visibleHeight / 3)
+            }
+        }
+        // The frames of the bounce come from the render loop.
+        setNeedsDraw()
+        return FindResult(top: nil, bottom: nil, index: index, total: total)
+    }
+
+    /// True while the page has the matches of a search.
+    private var isFinding = false
+    /// Called after a change of the text while the page has the matches
+    /// of a search: the match that the reader is at, and how many there
+    /// are now.
+    var findCountDidChange: ((FindResult) -> Void)?
+
+    private func noteFindCount() {
+        guard isFinding, let findCountDidChange else { return }
+        var index = 0, total = 0
+        mdcore_find_count(ctx, &index, &total)
+        findCountDidChange(FindResult(top: nil, bottom: nil, index: index, total: total))
+    }
+
     override func selectAll(_ sender: Any?) {
         mdcore_select_all(ctx)
         updatePageArea()
@@ -1186,6 +1278,7 @@ extension NativeRendererView: DocumentEditor {
 extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// After a change of the text by the reader.
     fileprivate func didEdit() {
+        noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.
         shownMarkdown = nil
