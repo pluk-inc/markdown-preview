@@ -129,6 +129,7 @@ run.
   | `real` | 270 KB | three documents of this repository as they were at one commit |
   | `front` | 9 KB | `short` below front matter of 16 entries in 24 lines: plain values, a value of two lines, a value that is empty, and two sequences |
   | `notes` | 500 KB | text with a footnote in most paragraphs (about 700), some inline, and the definitions at the end |
+  | `prose5`, `prose10` | 4.9 MB, 9.8 MB | `prose` at 5 and 10 times its size: what grows with the size of a document. Only by name: `all` does not include them (a run of all cases takes 30 and 60 seconds for each build) |
 
 The main table below is for the direction over months only: its rows are
 from different days and loads of the Mac, and two rows that are less than
@@ -1892,3 +1893,128 @@ took 5 s (each mark is looked at one time now).
 The walk of `bench.m` also found a fault of the caret that no test had:
 Shift and a step into a reference that shows as its source, and the step
 back, did not end where they started.
+
+## A large document: the parse, a typed character, the glyphs of a frame (2026-11-29)
+
+The maintainer asked if the vectors and the columns of the language
+(`core:simd`, `#soa`) give a gain for a document of 5 or 10 MB. A
+profile of the 10 MB document came first, and it said where the time
+was: about 60 % of the parse was the core's own code around the parser
+copy, not the parser; a typed character copied all of the source into
+new memory; and a frame looked each glyph up in a hash map. So most of
+the gain is from work that is no longer done, and the vectors are a
+part of it.
+
+What changed:
+
+- **The parse.** The adapter took text a word at a time (4 million
+  calls for 10 MB); text with only single spaces now goes in as the
+  piece that the parser gives (`has_space_run`, 16 bytes in a step). A
+  text was two arrays that grew and were then copied to their exact
+  size; it is one piece of memory, made one time from a builder that
+  the parser uses again. Two loops read a line to its end or back to
+  its start for an answer that its first or last bytes give, which was
+  all of the source two more times for a document of long lines
+  (`empty_lines`, `end_spaces_line`). The count of the lines is one
+  pass with vectors (`count_line_ends`), not a search for a CR and then
+  a count.
+- **A block is 176 bytes** (272 before): a text is two slices, and the
+  cells of a table are slices of exact size. A part keeps 59 blocks, in
+  12 KB of the system's allocator and not 16 KB.
+- **An edit.** The source of an edit was all of the source in new
+  memory, which the system gives as new pages for a large size. It is
+  made in the memory of the source of before the last edit, with a copy
+  of the bytes after the place where the two start to differ
+  (`next_source`).
+- **A frame.** The glyphs of a line are a `#soa` array that the text
+  system fills a run at a time; before, each glyph was copied into a
+  record of 32 bytes. The glyph cache is a small table for each font
+  with the number of the glyph as its key, in place of a map with a
+  struct as its key. The quads of a run get their room one time.
+- **The estimated height of code** finds each line break
+  (`bytes.index_byte`), in place of a step with a number for each byte.
+
+`core.py --base origin/main` (6ee99887) with all documents and the two
+large ones, four runs, the Mac with load (4.1): judge from the
+instructions.
+
+| | `long` 1.1 MB | `prose` 1 MB | `prose5` 4.9 MB | `prose10` 9.8 MB |
+| --- | --- | --- | --- | --- |
+| Parse (ms) | 12.1 → 6.73, -41.9 % | 8.19 → 4.18, -56.8 % | 42.4 → 20.5, -60.4 % | 83.4 → 38.4, -60.4 % |
+| A typed character in the middle (CPU ms) | 0.408 → 0.342, -14.0 % | 0.373 → 0.296, -29.1 % | 0.450 → 0.340, -34.2 % | 0.722 → 0.398, -34.8 % |
+| A typed character at the end (CPU ms) | 0.983 → 1.14, -9.2 % | 0.569 → 0.672, -28.7 % | 0.912 → 0.624, -28.0 % | 1.00 → 0.427, -53.7 % |
+| A typed character at a caret (CPU ms) | 1.18 → 1.10, -24.4 % | 1.62 → 1.68, -21.1 % | 2.87 → 2.24, -18.4 % | 2.54 → 1.20, -38.4 % |
+| The first view in a later view of the process (ms) | 3.18 → 2.76, -1.6 % | 3.17 → 3.66, -2.3 % | 4.47 → 4.97, -8.5 % | 5.07 → 4.80, -14.4 % |
+| Scroll frame, glyphs ready: mean (CPU ms) | 0.379 → 0.336, -4.5 % | 0.469 → 0.426, -4.0 % | 0.434 → 0.420, -4.3 % | 0.482 → 0.464, -5.4 % |
+| CPU for the full run (ms) | 3653 → 3682, -13.0 % | 3006 → 2896, -12.3 % | 8508 → 8279, -15.0 % | 15603 → 14430, -15.4 % |
+| Heap with all of the document laid out (MB) | 20.8 → 19.9 | 18.9 → 18.0 | 56.2 → 51.4 | 102 → 92.2 |
+
+Each cell: the base, the change, and the difference of the
+instructions. The times of a typed character have a spread of 20 to
+40 % in this run, so three of them are higher with fewer instructions.
+
+The other documents, the instructions only: the parse is 43 to 60 %
+fewer in each (`short` -42.9 %, `cjk` -52.7 %, `table` -50.7 %,
+`paragraph` -46.1 %, `real` -56.6 %, `front` -42.1 %, `notes`
+-59.5 %), and a typed character 11 to 48 % fewer. No document has a
+number that is marked as higher but the two below.
+
+Two numbers that are higher, and why:
+
+- **The first view of `notes`, with fonts and glyphs new: 23 % more
+  instructions, the same time (14.8 and 14.7 ms).** The instructions
+  are of all threads of the process, and work of a thread of the system
+  that starts with the first view of the process is in the span of the
+  parse or in the span after it. The parse is 2 ms shorter, so more of
+  that work is in the next span. With a wait of 0.4 s before the two
+  spans, the base has 152 million instructions and the change 151.
+- **A change of the text in the middle of `prose10`: 3 % more
+  instructions** (78 million), the time not marked. Not looked for.
+
+The glyph cache was first a table with a page of 64 glyphs for each
+font, which this run has: it was 0.4 MB more heap for `short` and
+1.8 MB more for `cjk`, because the glyphs of a font have numbers far
+from each other (101 pages for the body font of `notes`). The table
+with a key took its place. Three documents again with it, in turns
+with the base:
+
+| | `short` | `cjk` | `prose10` |
+| --- | --- | --- | --- |
+| Heap with all of the document laid out (MB) | 6.85 → 6.71 | 44.5 → 44.1 | 102 → 91.7 |
+| A typed character in the middle (instructions) | -16.1 % | -14.9 % | -34.9 % |
+| A typed character at a caret (instructions) | -17.3 % | -11.6 % | -38.8 % |
+| Scroll frame, glyphs ready: mean (instructions) | -3.5 % | -2.3 % | -3.8 % |
+
+How the change was checked, beside the unit tests: a program that
+parses a file with the core of the base and with this one and compares
+each block (its range of the source, its shape, its texts and spans,
+its cells) gave the same for 32 files, with the documents of the
+corpus, the samples of the repository, and four made for this (CR LF,
+CR alone, mixed line ends, and runs of spaces and tabs with marks of
+quotes at the ends of lines). Screenshots of the window of the base app
+and of this one are the same pixel for pixel in four states of
+`samples/full.md`: the top, three pages down, the end, and Edit Mode
+with typed text.
+
+A trap of this work: a jump to the end lays out the last part from its
+top, so its cost is the number of blocks in the last part. A first
+form had 63 blocks in a part, and the jump to the end of `prose5` was
+81 % more instructions: the last part had 8 blocks there and 27 in the
+base, so the part before it was laid out too. With the same number as
+the base (59) the jump costs the same. A number of blocks in a part is
+a choice for the speed of a jump, not what fits in a size of memory.
+
+What stays, in the order of what it costs for a large document:
+
+- The parser copy is about half of the parse now (`md_collect_marks`,
+  `md_analyze_marks`). The core does not change it.
+- A typed character still copies the source after it: half of a
+  document for a key in its middle. A source in pieces (a rope) takes
+  that away, and is a change of each reader of the source.
+- A typed character makes the quads of all that the view keeps (five
+  screens) again and sends them in a new buffer of the GPU. Quads that
+  are kept for each line, and made again only for the lines that
+  changed, are the next step for the cost of a key.
+- The records of the layout (`layout.Line`, `Box`) are not columns. Not
+  measured: no loop over them was in the profile, because they are
+  read for the parts near the view only.

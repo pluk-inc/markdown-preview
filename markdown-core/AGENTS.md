@@ -286,8 +286,9 @@ These came from the maintainer. Do not undo one without asking.
   size of its source.
 - The glyphs of a line are columns (`text.Glyph_Buffer`, a `#soa`
   array) that the text system fills a run at a time, and the entry of a
-  glyph in the cache is two reads of memory (`Cached_Font.pages`), with
-  no hash. The loop of a frame over the glyphs that show
+  glyph in the cache is in a small table of its font
+  (`Cached_Font.slots`), found with one multiplication and no hash of a
+  struct. The loop of a frame over the glyphs that show
   (`display_part`) is the hottest loop of the core: no call for each
   glyph that is not inlined, no array that grows by one in it.
 - Every block keeps its small records (place, line ranges and widths,
@@ -676,6 +677,21 @@ document) are glyphs drawn for the first time and the first growth of the
 glyph atlas. Later passes over the same text have none.
 
 ## Open work
+
+For a large document (5 to 10 MB), from the profile of 2026-11-29, in
+the order of what it costs (`BENCHMARKS.md`, "A large document"):
+
+- The parser copy is about half of the parse (40 ms for 10 MB).
+- A typed character copies the source after it (`next_source`). A
+  source in pieces takes that away; each reader of `Document.source`
+  changes with it.
+- A typed character makes the quads of all that the view keeps again,
+  and sends them in a new buffer of the GPU (`show`,
+  `renderer.replace_quads`). The next step: quads that are kept for
+  each line, made again for the lines that changed.
+- A document that was edited keeps a second piece of memory of the size
+  of its source (`Document.spare`). Nothing gives it back while the
+  document is open.
 
 Known limits, found in review and left on purpose:
 
@@ -1940,3 +1956,29 @@ export.
   form, so it has a second change (`MD_FLAG_FOOTNOTESINPLACE`). Two
   things are not as they were: a definition in a quote is a definition,
   and `^[^]` is an inline footnote.
+- **2026-11-29** — A large document. The maintainer read an article
+  about the columns and the vectors of the language (`#soa`,
+  `core:simd`) and asked if they give a gain for a file of 5 or 10 MB,
+  with leave to change any part of the core. The first answer of the
+  agent was that a Markdown file is too small for them; the maintainer
+  said no to that, and was right. A profile of a 10 MB document showed
+  where the time was, and most of it was not a place for a vector: the
+  adapter of the parser took text a word at a time and made each text
+  in arrays that grew, two loops read all of the source again, an edit
+  copied all of the source into new memory, and a frame looked each
+  glyph up in a hash map. The parse of 10 MB went from 83 to 38 ms, a
+  typed character there from 0.72 to 0.40 ms, and the heap from 102 to
+  92 MB (`BENCHMARKS.md`, "A large document"). What the article gave:
+  the count of the lines and the check for runs of spaces read 16 bytes
+  in a step (`scan.odin`), and the glyphs of a line are a `#soa` array
+  that the text system fills. Lessons: a profile before a guess, also
+  for "this is too small to count"; a table with a page for each 64
+  glyphs was 0.4 to 1.8 MB more memory, because a font gives the
+  glyphs of a text numbers far from each other, so the cache is a
+  small table with a key; and the number of blocks in a part changes
+  the cost of a jump (a first form with 63 looked like a jump to the
+  end that was 81 % slower). The ideas of the two reference sources
+  that were read before the work: a scan of bytes in vectors with a
+  loop over the rest, runs of text in one call in place of one call
+  for each character, and columns only for what is read a field at a
+  time.
