@@ -1,0 +1,59 @@
+import XCTest
+@testable import MarkdownHelpers
+
+/// Where a click on a link goes: the rule that the web page and the
+/// native page share.
+final class MarkdownLinkTargetTests: XCTestCase {
+    private let folder = URL(fileURLWithPath: "/Users/reader/Notes/Project")
+
+    private func target(_ href: String, folder: URL? = URL(fileURLWithPath: "/Users/reader/Notes/Project")) -> MarkdownLinkTarget? {
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: folder) else { return nil }
+        return MarkdownLinkTarget.resolve(url, assetBase: folder)
+    }
+
+    func testAnAddressOfTheWebIsExternal() {
+        XCTAssertEqual(target("https://example.com/a?b=1#c"), .external(URL(string: "https://example.com/a?b=1#c")!))
+        XCTAssertEqual(target("mailto:someone@example.com"), .external(URL(string: "mailto:someone@example.com")!))
+    }
+
+    func testAFragmentIsAPlaceOfTheDocument() {
+        XCTAssertEqual(target("#the-part"), .fragment("the-part"))
+        XCTAssertEqual(target("#caf%C3%A9"), .fragment("café"))
+        XCTAssertEqual(target("#part", folder: nil), .fragment("part"))
+    }
+
+    func testARelativeMarkdownFileKeepsItsFragment() {
+        XCTAssertEqual(target("other.md"), .markdownFile(URL(fileURLWithPath: "/Users/reader/Notes/Project/other.md")))
+        let withPart = target("../Guide/setup.markdown#install")
+        guard case .markdownFile(let file)? = withPart else { return XCTFail("\(String(describing: withPart))") }
+        XCTAssertEqual(file.path, "/Users/reader/Notes/Guide/setup.markdown")
+        XCTAssertEqual(file.fragment, "install")
+        XCTAssertEqual(target("a%20note.md"), .markdownFile(URL(fileURLWithPath: "/Users/reader/Notes/Project/a note.md")))
+    }
+
+    func testAnotherFileOpensInTheSystem() {
+        XCTAssertEqual(target("images/plan.pdf"), .file(URL(fileURLWithPath: "/Users/reader/Notes/Project/images/plan.pdf")))
+    }
+
+    func testAFileOfADocumentWithNoFolderAndAVendorFileDoNothing() {
+        XCTAssertNil(target("other.md", folder: nil))
+        XCTAssertNil(target("/__vendor/script.js"))
+        XCTAssertNil(target("   "))
+    }
+
+    func testTheHeadingOfAFragment() {
+        let titles = ["Intro", "Set up: the app!", "Intro", "Intro-1", "Übersicht & Ziele", "C++ notes"]
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro", titles: titles), 0)
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "Set-up-the-app", titles: titles), 1)
+        // The second one of a text has "-1", and a text that is that
+        // already has the next free number.
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro-1", titles: titles), 2)
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro-1-1", titles: titles), 3)
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "übersicht--ziele", titles: titles), 4)
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "c-notes", titles: titles), 5)
+        XCTAssertNil(MarkdownLinkTarget.headingIndex(forFragment: "missing", titles: titles))
+        XCTAssertTrue(MarkdownLinkTarget.isTopFragment("top"))
+        XCTAssertTrue(MarkdownLinkTarget.isTopFragment(""))
+        XCTAssertFalse(MarkdownLinkTarget.isTopFragment("intro"))
+    }
+}

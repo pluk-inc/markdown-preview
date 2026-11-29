@@ -341,6 +341,9 @@ final class ContentViewController: NSViewController {
             renderer.taskCheckboxToggled = { [weak self] line, checked in
                 self?.toggleTaskCheckbox(onLine: line, checked: checked)
             }
+            renderer.linkActivated = { [weak self] href in
+                self?.activateNativeLink(href)
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             if let window = view.window,
@@ -1024,6 +1027,27 @@ final class ContentViewController: NSViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.navigationTargetRetryInterval) { [weak self] in
             guard let self, let target = self.pendingNavigationScrollTarget else { return }
             self.attemptNavigationScrollTarget(target)
+        }
+    }
+
+    /// A click on a link of the native page: the same places as a click
+    /// on that link of the web page (`MarkdownWebView.activateLink`).
+    private func activateNativeLink(_ href: String) {
+        let assetBase = exportSource?.assetBaseURL
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
+        switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
+        case .fragment(let fragment):
+            guard let renderer = nativeRenderer else { return }
+            let titles = renderer.outlineHeadings().map(\.title)
+            if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
+                renderer.scroll(toHeading: heading)
+            } else if MarkdownLinkTarget.isTopFragment(fragment) {
+                renderer.scrollToTop()
+            }
+        case .markdownFile(let file): localMarkdownLinkActivated?(file)
+        case .file(let file): NSWorkspace.shared.open(file)
+        case .external(let address): ExternalLinkOpener.open(address, window: view.window)
+        case nil: break
         }
     }
 

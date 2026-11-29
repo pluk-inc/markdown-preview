@@ -98,8 +98,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Images, math, diagrams, syntax colors, alerts, raw HTML, links
-that open, a click in the outline and its active heading (the core
+Images, math, diagrams, syntax colors, alerts, raw HTML, a click in
+the outline and its active heading (the core
 gives the headings of the outline, `mdcore_outline`), a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
@@ -109,6 +109,12 @@ finds a text in the text that the page shows, each match has a
 highlight, and the view goes to the next one and the one before. The
 limits: only small and large ASCII letters are the same letter, a match
 is in one block, and the panel of front matter is not searched.
+
+Links open: a click in Read mode, Command-click in Edit Mode. A link to
+an address of the web opens in the browser, one to another Markdown
+file opens that document, and one to a heading (`#its-text`) goes to
+that heading. No address shows while the pointer is on a link, and a
+link has no menu of its own yet.
 
 Footnotes are in: a number in the text, and the text of each footnote
 where its definition is, in Read mode and in Edit Mode (no list at the

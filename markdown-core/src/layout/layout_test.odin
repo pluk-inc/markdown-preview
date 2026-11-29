@@ -2027,3 +2027,38 @@ test_the_quads_of_the_matches_of_find :: proc(t: ^testing.T) {
 	find_quads(&f.page, nil, -1, 0, f.page.content_height, 2, 0, &quads)
 	testing.expect_value(t, len(quads), 0)
 }
+
+// The link under a point of the page, and where a heading starts.
+@(test)
+test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# One\n\nText with [a link](https://example.com/a) and [two][r] here.\n\n## Two\n\nMore text.\n\n[r]: other.md#part\n", 500)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	testing.expect_value(t, len(f.doc.links), 2)
+	// The place of the text of each link, from the carets at its ends.
+	text := string(document.block_at(&f.doc, 1).text.bytes[:])
+	for name, n in ([]string{"a link", "two"}) {
+		at := strings.index(text, name)
+		x0, top, height, part := caret_place(&f.page, {block = 1, byte = at}) or_continue
+		x1, _, _, _, _ := caret_place(&f.page, {block = 1, byte = at + len(name)}, true)
+		y := f.page.parts[part].top + f64(top + height / 2)
+		link, on_link := link_at(&f.page, (x0 + x1) / 2, y)
+		testing.expect(t, on_link)
+		testing.expect_value(t, link, n)
+		// And none right before it and right after it.
+		_, before := link_at(&f.page, x0 - 6, y)
+		_, after := link_at(&f.page, x1 + 6, y)
+		testing.expect(t, !before && !after)
+	}
+	testing.expect_value(t, f.doc.links[0], "https://example.com/a")
+	testing.expect_value(t, f.doc.links[1], "other.md#part")
+	// The headings, in their order.
+	first, _, has_first := heading_top(&f.page, 0)
+	second, _, has_second := heading_top(&f.page, 1)
+	_, _, has_third := heading_top(&f.page, 2)
+	testing.expect(t, has_first && has_second && !has_third)
+	testing.expect(t, second > first + 40)
+	top, _, _ := block_top(&f.page, 2)
+	testing.expect_value(t, second, top)
+}

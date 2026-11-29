@@ -85,6 +85,39 @@ span_under :: proc(l: ^Layout, x: f32, y: f64, styles: document.Inline_Set) -> (
 	return
 }
 
+// The link that a point of the page is on: its number in the links of
+// the document (`Document.links`). False for each other point, and for
+// what is not laid out.
+link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
+	span, _ := span_under(l, x, y, {.Link}) or_return
+	if span.link <= 0 || span.link > len(l.doc.links) {
+		return
+	}
+	return span.link - 1, true
+}
+
+// The height of the page where a heading starts, counted from 0 in the
+// order of the document (the order of `document.outline`), with its
+// part of the page laid out down to it.
+heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool) {
+	if l.doc == nil || index < 0 {
+		return
+	}
+	seen := 0
+	for part, p in l.doc.parts {
+		for &b, slot in document.part_blocks(part) {
+			if b.kind != .Heading {
+				continue
+			}
+			if seen == index {
+				return block_top(l, l.doc.starts[p] + slot)
+			}
+			seen += 1
+		}
+	}
+	return
+}
+
 // The height of the page where a block starts, with the part of the
 // block laid out down to it. `changed`: the layout made records, and
 // the page can be another height.

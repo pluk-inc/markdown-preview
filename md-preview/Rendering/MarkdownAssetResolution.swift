@@ -324,3 +324,149 @@ nonisolated private struct MarkdownImageRangeCollector: MarkupWalker {
         return String.Index(utf8Index, within: source)
     }
 }
+
+/// Where a click on a link of a document goes. The web page and the
+/// native page ask this, so a link goes to the same place in the two.
+nonisolated enum MarkdownLinkTarget: Equatable {
+    /// A place of this document: the id of an element, or the text of a
+    /// heading as GitHub writes it in an address.
+    case fragment(String)
+    /// Another Markdown document, with the place in it if the link has one.
+    case markdownFile(URL)
+    /// Another file: the system opens it.
+    case file(URL)
+    /// An address that is no file of the document's folder.
+    case external(URL)
+
+    /// The address of a link as the page resolves it: against the folder
+    /// of the document, which is the `<base>` of the web page. `nil` for
+    /// text that is no address.
+    static func url(forHref href: String, assetBase: URL?) -> URL? {
+        let base = assetBase.map { MarkdownAssetResolution.baseHref(forFolder: $0) }
+            ?? MarkdownAssetResolution.rootBaseHref
+        guard let baseURL = URL(string: base) else { return nil }
+        let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return URL(string: trimmed, relativeTo: baseURL)?.absoluteURL
+    }
+
+    /// Where a resolved address goes. `nil` for one that does nothing: a
+    /// file address of a document with no folder, and the app's own
+    /// vendor files, which are no files of the reader.
+    static func resolve(_ url: URL, assetBase: URL?) -> MarkdownLinkTarget? {
+        if let fragment = sameDocumentFragment(of: url, assetBase: assetBase) {
+            return .fragment(fragment)
+        }
+        guard url.scheme == MarkdownAssetResolution.scheme else { return .external(url) }
+        guard assetBase != nil,
+              // `/__vendor/` is a reserved namespace served from the app
+              // bundle by the scheme handler — never a filesystem path, so
+              // clicks on authored vendor links stay inert.
+              !url.path.hasPrefix(vendorPathPrefix),
+              let file = MarkdownAssetResolution.fileURL(for: url) else { return nil }
+        // fileURL(for:) works on the path alone and drops `#section`.
+        return isMarkdownDocument(file) ? .markdownFile(reattachingFragment(of: url, to: file)) : .file(file)
+    }
+
+    /// The same value as `MarkdownAssetScheme.vendorPathPrefix`, which the
+    /// helper test target does not have.
+    private static let vendorPathPrefix = "/__vendor/"
+
+    static func isMarkdownDocument(_ url: URL) -> Bool {
+        ["md", "markdown", "mdown", "mkdn", "mkd", "mdx"].contains(url.pathExtension.lowercased())
+    }
+
+    static func reattachingFragment(of source: URL, to target: URL) -> URL {
+        guard let fragment = source.fragment, !fragment.isEmpty,
+              var components = URLComponents(url: target, resolvingAgainstBaseURL: false)
+        else { return target }
+        components.fragment = fragment
+        return components.url ?? target
+    }
+
+    /// The fragment of an address that names a place of the document
+    /// itself, or `nil` for an address of something else.
+    static func sameDocumentFragment(of url: URL, assetBase: URL?) -> String? {
+        guard let fragment = url.fragment?.removingPercentEncoding,
+              !fragment.isEmpty,
+              url.query == nil else { return nil }
+
+        if url.scheme == nil {
+            return fragment
+        }
+        if url.scheme == "about", url.absoluteString.hasPrefix("about:blank#") {
+            return fragment
+        }
+        if url.scheme == MarkdownAssetResolution.scheme,
+           (url.host == nil || url.host == "") {
+            // A fragment-only href resolves against the page <base>, which
+            // names the document folder — so a URL whose path is the folder
+            // itself (or the bare root when there is no folder) points back
+            // at this document.
+            if url.path.isEmpty || url.path == "/" {
+                return fragment
+            }
+            if let folder = assetBase,
+               droppingTrailingSlash(url.path) == droppingTrailingSlash(folder.standardizedFileURL.path) {
+                return fragment
+            }
+        }
+        return nil
+    }
+
+    private static func droppingTrailingSlash(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    /// The heading that a fragment names, counted from 0 in the order of
+    /// `titles`: the first one whose text, written as GitHub writes a
+    /// heading in an address, is the fragment. The same rule as the web
+    /// page's (`MarkdownHTML.fragmentTargetScript`), with its numbers for
+    /// headings that have the same text (`Foo`, `Foo`, `Foo-1` are `foo`,
+    /// `foo-1`, `foo-1-1`). `nil` for a fragment of no heading.
+    static func headingIndex(forFragment fragment: String, titles: [String]) -> Int? {
+        let wanted = fragment.lowercased()
+        var seen: [String: Int] = [:]
+        for (index, title) in titles.enumerated() {
+            let base = slug(title)
+            var slug = base
+            if seen[slug] != nil {
+                var count = seen[base] ?? 0
+                repeat {
+                    count += 1
+                    slug = "\(base)-\(count)"
+                } while seen[slug] != nil
+                seen[base] = count
+            }
+            seen[slug] = 0
+            if slug == wanted { return index }
+        }
+        return nil
+    }
+
+    /// True for the fragment that is the top of the page, as in a browser.
+    static func isTopFragment(_ fragment: String) -> Bool {
+        fragment.isEmpty || fragment.lowercased() == "top"
+    }
+
+    /// The text of a heading as an address has it: small letters, with no
+    /// character that is no letter, digit, space, "_" or "-", and a "-"
+    /// for each space.
+    static func slug(_ title: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber:
+                scalars.append(scalar)
+            default:
+                if scalar == "_" || scalar == "-" {
+                    scalars.append(scalar)
+                } else if scalar.properties.isWhitespace {
+                    scalars.append("-")
+                }
+            }
+        }
+        return String(scalars)
+    }
+}

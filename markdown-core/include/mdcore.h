@@ -412,12 +412,25 @@ typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
     MDCORE_POINTER_BUSY = 2,
-    MDCORE_POINTER_LINK = 3, // on the number of a footnote: a click follows it
+    MDCORE_POINTER_LINK = 3, // on a link, or on the number of a footnote: a click follows it
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
-// number; it is not changed for each other point. NULL for a caller that
+// number, and -1 for a point on a link; it is not changed for each other
+// point. NULL for a caller that
 // does not need it.
 mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
+
+// Links. The target of the link that a point of the page is on, as the
+// document has it (UTF-8, not resolved: "https://…", "other.md#part",
+// "#heading"), for a host that opens it. The pointer is good until the
+// next call of this, of mdcore_note_text or of mdcore_source. NULL for a
+// point on no link.
+const char *mdcore_link_at(void *ctx, double x, double y, long *length);
+// The height of the page where a heading starts: `index` counts the
+// headings from 0 in their order, as mdcore_outline gives them. The core
+// lays that part of the page out, so the page can be another height after
+// this (mdcore_page_area). False for no such heading.
+bool mdcore_heading_top(void *ctx, long index, double *y);
 
 // Footnotes. A reference in the text shows as the number of its
 // footnote, and the text of a footnote has that number as its mark. The

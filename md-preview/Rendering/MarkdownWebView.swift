@@ -1736,24 +1736,13 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     }
 
     private func activateLink(_ url: URL) {
-            if let fragment = sameDocumentFragmentID(from: url) {
-                fragmentLinkActivated?(fragment)
-            } else if url.scheme == MarkdownAssetScheme.scheme,
-               currentAssetBase != nil,
-               // `/__vendor/` is a reserved namespace served from the app
-               // bundle by the scheme handler — never a filesystem path, so
-               // clicks on authored vendor links stay inert.
-               !url.path.hasPrefix(MarkdownAssetScheme.vendorPathPrefix),
-               let resolved = MarkdownAssetResolution.fileURL(for: url) {
-                if Self.isMarkdownDocument(resolved) {
-                    // fileURL(for:) works on the path alone and drops `#section`.
-                    localMarkdownLinkActivated?(Self.reattachingFragment(of: url, to: resolved))
-                } else {
-                    NSWorkspace.shared.open(resolved)
-                }
-            } else if url.scheme != MarkdownAssetScheme.scheme {
-                ExternalLinkOpener.open(url, window: window)
-            }
+        switch MarkdownLinkTarget.resolve(url, assetBase: currentAssetBase) {
+        case .fragment(let fragment): fragmentLinkActivated?(fragment)
+        case .markdownFile(let file): localMarkdownLinkActivated?(file)
+        case .file(let file): NSWorkspace.shared.open(file)
+        case .external(let address): ExternalLinkOpener.open(address, window: window)
+        case nil: break
+        }
     }
 
     private func showLinkContextMenu(_ source: URL) {
@@ -1806,15 +1795,11 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     }
 
     private static func isMarkdownDocument(_ url: URL) -> Bool {
-        ["md", "markdown", "mdown", "mkdn", "mkd", "mdx"].contains(url.pathExtension.lowercased())
+        MarkdownLinkTarget.isMarkdownDocument(url)
     }
 
     private static func reattachingFragment(of source: URL, to target: URL) -> URL {
-        guard let fragment = source.fragment, !fragment.isEmpty,
-              var components = URLComponents(url: target, resolvingAgainstBaseURL: false)
-        else { return target }
-        components.fragment = fragment
-        return components.url ?? target
+        MarkdownLinkTarget.reattachingFragment(of: source, to: target)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -1856,36 +1841,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     }
 
     private func sameDocumentFragmentID(from url: URL) -> String? {
-        guard let fragment = url.fragment?.removingPercentEncoding,
-              !fragment.isEmpty,
-              url.query == nil else { return nil }
-
-        if url.scheme == nil {
-            return fragment
-        }
-        if url.scheme == "about", url.absoluteString.hasPrefix("about:blank#") {
-            return fragment
-        }
-        if url.scheme == MarkdownAssetScheme.scheme,
-           (url.host == nil || url.host == "") {
-            // A fragment-only href resolves against the page <base>, which
-            // names the document folder — so a URL whose path is the folder
-            // itself (or the bare root when there is no folder) points back
-            // at this document.
-            if url.path.isEmpty || url.path == "/" {
-                return fragment
-            }
-            if let folder = currentAssetBase,
-               Self.droppingTrailingSlash(url.path)
-                == Self.droppingTrailingSlash(folder.standardizedFileURL.path) {
-                return fragment
-            }
-        }
-        return nil
-    }
-
-    private static func droppingTrailingSlash(_ path: String) -> String {
-        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        MarkdownLinkTarget.sameDocumentFragment(of: url, assetBase: currentAssetBase)
     }
 }
 

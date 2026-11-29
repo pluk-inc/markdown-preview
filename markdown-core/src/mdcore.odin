@@ -2360,11 +2360,61 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			}
 			return .Link
 		}
+		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
+			if note != nil {
+				note^ = -1
+			}
+			return .Link
+		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
 		}
 	}
 	return .Default
+}
+
+// See the header.
+@(export)
+mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	if !ctx.layout_valid {
+		return nil
+	}
+	link, on_link := layout.link_at(&ctx.page, f32(x), y)
+	if !on_link {
+		return nil
+	}
+	// A copy: the document can have other links after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ctx.doc.links[link])
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// See the header.
+@(export)
+mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The reader's place, before a part gets another height.
+	take_place(ctx)
+	top, changed, ok := layout.heading_top(&ctx.page, int(index))
+	if changed {
+		layout_changed(ctx)
+	}
+	y^ = top
+	return ok
 }
 
 // See the header.
