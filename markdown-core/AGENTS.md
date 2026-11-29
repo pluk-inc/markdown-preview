@@ -180,13 +180,23 @@ These came from the maintainer. Do not undo one without asking.
   0.8 to 1.7 ms for 1 MB, so there is no thread for it, and a change of
   the text finds all of them again before the next frame (0.6 ms more
   for a key in 1 MB with 6600 matches) and keeps no address of a match
-  through the change, but for the one that the reader is at. The frame
+  through the change, but for the one that the reader is at: that one
+  is known by where it starts in the source (`find_keep`), which a
+  change moves by a known number of bytes. Its address is none through
+  a change of its block (marks that show at a caret make its byte
+  another one, and the block can be two blocks after it; a reviewer
+  broke a form that kept the address, and a second form that kept its
+  number among the matches of its block). The search is one pass over
+  the text for each needle (`find_table`): a needle of 2000 "a" and a
+  "b" in a text of "a" was 0.4 s without it. The frame
   makes quads only for the matches in the lines that show, each found
   in the list by a search in halves; they are drawn with the selection,
   under it. The host has one call, with the form that the search of the
   web page has: a new text goes to the first match at or after the top
   of the view (or stays at the match that the reader is at), the same
-  text again goes to the next match. Two programs were read for it: an
+  text again goes to the next match. The view shows the match that it
+  goes to with the burst of the web page (`flashMatch`: the same
+  rectangle, size, and time). Two programs were read for it: an
   editor that searches its buffer on a thread in pieces and keeps each
   match as an address that moves with the text, and a terminal that
   searches what it shows, the view first and the history after it on a
@@ -862,11 +872,14 @@ The window around the page, left on purpose:
 - Find, the open parts: only small and large ASCII letters are the same
   letter ("É" does not find "é", which the web page does); a match is in
   one block; the panel of front matter is not searched; the count in
-  the find bar is the one of the last search, also after a change of the
-  text in Edit Mode; with the caret in a block, the marks that show
+  the find bar follows a change of the text, and not a caret that goes
+  to another block (the marks that show there are text that is
+  searched, so a match can come or go); such a step of the caret finds
+  all of the matches again, where the blocks that changed would do
+  (0.6 ms for 1 MB); with the caret in a block, the marks that show
   there are text that is searched; the text on a match keeps its color,
   so a dark page has darker highlights than the web page (not looked at
-  on a dark page yet); no flash on the match that the view goes to.
+  on a dark page yet).
 - Not checked on macOS 26.1 to 26.x, where the find bar is an accessory of
   the split view, and on macOS 15, where the view starts below the
   toolbar and a find bar lies over its first lines.
@@ -1373,8 +1386,8 @@ Left on purpose in the first step:
 
 - `document.locate` and `first_part_below` search all parts (a binary
   search). Fine for the 250 parts of 1 MB.
-- The search for a place in an ordered list is written out in six
-  procedures (parts, boxes, lines, spans, blocks). One helper for all is
+- The search for a place in an ordered list is written out in seven
+  procedures (parts, boxes, lines, spans, blocks, the matches of Find). One helper for all is
   not made.
 - An address has the number of its block, which is not an identity yet
   (see 2). It is the one type that the identity changes: a selection, a

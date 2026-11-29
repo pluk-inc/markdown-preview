@@ -68,3 +68,17 @@ test_the_match_from_an_address :: proc(t: ^testing.T) {
 	testing.expect_value(t, match_from(matches, {block = 4, byte = 4}), 4)
 	testing.expect_value(t, match_from(nil, {block = 4}), 0)
 }
+
+// A needle that is its own start again: each match is found, with no
+// overlap, and a place that is no start of a word does not hide the
+// match that starts in it.
+@(test)
+test_find_with_a_needle_that_repeats :: proc(t: ^testing.T) {
+	testing.expect_value(t, found("abababab\n", "abab"), "0.0:abab|0.0:abab|")
+	testing.expect_value(t, found("aab aaab\n", "aab"), "0.0:aab|0.0:aab|")
+	testing.expect_value(t, found("xaa aaa\n", "aa", true), "0.0:aa|")
+	// One pass over the text: a long needle in a text of its first letter.
+	text := strings.repeat("a", 200_000, context.temp_allocator)
+	needle := strings.concatenate({strings.repeat("a", 1000, context.temp_allocator), "b"}, context.temp_allocator)
+	testing.expect_value(t, found(text, needle), "")
+}

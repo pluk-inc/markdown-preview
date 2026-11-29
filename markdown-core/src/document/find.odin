@@ -39,32 +39,55 @@ find_needle :: proc(query: []u8, allocator := context.allocator) -> []u8 {
 	return needle
 }
 
-// Appends the matches of a needle (`find_needle`) in one text.
+// For each start of the needle, how many of its bytes are also its start
+// again: after a byte that is not the next one of the needle, the search
+// goes on from there and reads no byte of the text a second time. So a
+// search is one pass over the text, whatever the needle is (a needle of
+// 2000 "a" and a "b" in a text of "a" was 0.4 s without it).
 @(private)
-find_in :: proc(hay, needle: []u8, word_start: bool, block, cell: int, out: ^[dynamic]Match) {
+find_table :: proc(needle: []u8, allocator := context.allocator) -> []int {
+	table := make([]int, len(needle), allocator)
+	k := 0
+	for i in 1 ..< len(needle) {
+		for k > 0 && needle[i] != needle[k] {
+			k = table[k - 1]
+		}
+		if needle[i] == needle[k] {
+			k += 1
+		}
+		table[i] = k
+	}
+	return table
+}
+
+// Appends the matches of a needle (`find_needle`, with its `find_table`)
+// in one text.
+@(private)
+find_in :: proc(hay, needle: []u8, table: []int, word_start: bool, block, cell: int, out: ^[dynamic]Match) {
 	n := len(needle)
 	if n == 0 || len(hay) < n {
 		return
 	}
-	first := needle[0]
-	last := len(hay) - n
-	scan: for i := 0; i <= last; {
-		if fold(hay[i]) != first {
-			i += 1
+	k := 0
+	for ch, i in hay {
+		c := fold(ch)
+		for k > 0 && c != needle[k] {
+			k = table[k - 1]
+		}
+		if c == needle[k] {
+			k += 1
+		}
+		if k < n {
 			continue
 		}
-		for k in 1 ..< n {
-			if fold(hay[i + k]) != needle[k] {
-				i += 1
-				continue scan
-			}
-		}
-		if word_start && i > 0 && word_byte(hay[i - 1]) {
-			i += 1
+		start := i + 1 - n
+		if word_start && start > 0 && word_byte(hay[start - 1]) {
+			// No match here; one that starts in it can be.
+			k = table[n - 1]
 			continue
 		}
-		append(out, Match{block, cell, i, i + n})
-		i += n
+		append(out, Match{block, cell, start, i + 1})
+		k = 0
 	}
 }
 
@@ -74,11 +97,13 @@ find_all :: proc(doc: ^Document, needle: []u8, word_start: bool, out: ^[dynamic]
 	if len(needle) == 0 {
 		return
 	}
+	table := find_table(needle)
+	defer delete(table)
 	for part, p in doc.parts {
 		for &b, slot in part_blocks(part) {
 			block := doc.starts[p] + slot
 			for text, cell in block_texts(&b) {
-				find_in(text.bytes[:], needle, word_start, block, cell, out)
+				find_in(text.bytes[:], needle, table, word_start, block, cell, out)
 			}
 		}
 	}
@@ -91,16 +116,8 @@ match_from :: proc(matches: []Match, at: Address) -> int {
 	for low < high {
 		middle := (low + high) / 2
 		m := matches[middle]
-		ends_before: bool
-		switch {
-		case m.block != at.block:
-			ends_before = m.block < at.block
-		case m.cell != at.cell:
-			ends_before = m.cell < at.cell
-		case:
-			ends_before = m.end <= at.byte
-		}
-		if ends_before {
+		// It ends at the address or before it.
+		if !before({block = at.block, cell = at.cell, byte = at.byte}, {block = m.block, cell = m.cell, byte = m.end}) {
 			low = middle + 1
 		} else {
 			high = middle

@@ -84,6 +84,8 @@ run.
     the text, ten at a caret that a click put in the view, and ten steps
     of that caret.
   - `select`: Select All and a copy of all of the text.
+  - `find`: a search for a common word in all of the text, a step to
+    the next match, and a typed character with the matches on the page.
   - `layout`: frames through all of the document, so all of it is laid
     out, and the heap.
 

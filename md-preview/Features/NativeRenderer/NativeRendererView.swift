@@ -958,23 +958,85 @@ final class NativeRendererView: NSView {
     /// empty query takes the highlights away. The result has no place:
     /// the scroll is done here.
     func find(_ query: String, backwards: Bool, mode: SearchMode) -> FindResult {
+        isFinding = !query.isEmpty
         var index = 0, total = 0
-        var top = 0.0, bottom = 0.0
+        var x = 0.0, top = 0.0, width = 0.0, height = 0.0
         let placed = query.withCString {
-            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, &index, &total, &top, &bottom)
+            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, &index, &total, &x, &top, &width, &height)
         }
         // The page can have another height with that part laid out.
         updatePageArea()
+        pendingMatchFlash?.cancel()
         if placed {
-            let viewTop = scrollY + topInset
-            let viewBottom = scrollY + scrollView.contentView.bounds.height
-            if top < viewTop || bottom > viewBottom {
+            let shown = visiblePageRange
+            let scrolls = top < shown.lowerBound || top + height > shown.upperBound
+            if scrolls {
                 endScrollAnimation()
                 scroll(toY: top - topInset - visibleHeight / 3)
             }
+            // As the web page does: at once for a match in view, and after
+            // the page came to rest for one that the view went to.
+            let match = NSRect(x: x, y: top, width: width, height: height)
+            let work = DispatchWorkItem { [weak self] in self?.flashMatch(match) }
+            pendingMatchFlash = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + (scrolls ? 0.18 : 0), execute: work)
         }
         setNeedsDraw()
         return FindResult(top: nil, bottom: nil, index: index, total: total)
+    }
+
+    private var pendingMatchFlash: DispatchWorkItem?
+    private weak var matchFlash: NSView?
+
+    /// The burst over the match that the reader is at, with the form and
+    /// the timing of the web page's (`.md-search-burst` in the style
+    /// sheet): a rounded rectangle a little larger than the match that
+    /// grows to 1.32 of its size and comes back, in a quarter of a second.
+    private func flashMatch(_ match: NSRect) {
+        // One at a time: fast typing leaves no pile of them.
+        matchFlash?.removeFromSuperview()
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let burst = NSView(frame: match.insetBy(dx: -6, dy: -4))
+        burst.wantsLayer = true
+        guard let layer = burst.layer else { return }
+        layer.backgroundColor = NSColor(srgbRed: 1, green: 191 / 255, blue: 0, alpha: 0.5).cgColor
+        layer.cornerRadius = 6
+        layer.shadowColor = NSColor.black.cgColor
+        layer.shadowOpacity = 0.15
+        layer.shadowRadius = 3
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+        layer.masksToBounds = false
+        page.addSubview(burst)
+        matchFlash = burst
+        // About the center of the burst.
+        layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.position = CGPoint(x: burst.frame.midX, y: burst.frame.midY)
+        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
+        scale.values = [1.0, 1.32, 1.0]
+        scale.keyTimes = [0, 0.5, 1]
+        scale.timingFunctions = [
+            CAMediaTimingFunction(controlPoints: 0.55, 0, 1, 0.45),
+            CAMediaTimingFunction(controlPoints: 0, 0.55, 0.45, 1),
+        ]
+        scale.duration = 0.25
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak burst] in burst?.removeFromSuperview() }
+        layer.add(scale, forKey: "burst")
+        CATransaction.commit()
+    }
+
+    /// True while the page has the matches of a search.
+    private var isFinding = false
+    /// Called after a change of the text while the page has the matches
+    /// of a search: the match that the reader is at, and how many there
+    /// are now.
+    var findCountDidChange: ((FindResult) -> Void)?
+
+    private func noteFindCount() {
+        guard isFinding, let findCountDidChange else { return }
+        var index = 0, total = 0
+        mdcore_find_count(ctx, &index, &total)
+        findCountDidChange(FindResult(top: nil, bottom: nil, index: index, total: total))
     }
 
     override func selectAll(_ sender: Any?) {
@@ -1211,6 +1273,7 @@ extension NativeRendererView: DocumentEditor {
 extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// After a change of the text by the reader.
     fileprivate func didEdit() {
+        noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.
         shownMarkdown = nil

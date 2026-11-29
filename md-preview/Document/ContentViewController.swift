@@ -481,6 +481,8 @@ final class ContentViewController: NSViewController {
         // The native page has no web page to search: the core finds the
         // matches, and its view scrolls to the one the reader is at.
         if let native = openNativeRenderer {
+            // The find bar shows the count again after a change of the text.
+            native.findCountDidChange = completion
             completion?(native.find(query, backwards: backwards, mode: mode))
             return
         }

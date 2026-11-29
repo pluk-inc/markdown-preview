@@ -16,6 +16,7 @@ import "base"
 import "base:runtime"
 import "core:c"
 import "core:math"
+import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:time"
@@ -169,6 +170,13 @@ Ctx :: struct {
 	find_active:     int,
 	find_at:         document.Address,
 	find_stale:      bool,
+	// Through a change of the text, the match that the reader is at is
+	// known by where it starts in the source (-1: not taken), which a
+	// change moves by a known number of bytes; an address in a block
+	// that changed is no address in the new text. `find_gone`: a change
+	// took that match out, and the place is where the change was.
+	find_source:     int,
+	find_gone:       bool,
 }
 
 // The start of the runtime, one time for the process. Two threads can
@@ -253,21 +261,75 @@ show_selection :: proc(ctx: ^Ctx) {
 	renderer.set_selection(&ctx.gpu, ctx.selection_quads[:])
 }
 
-// Finds the matches of Find again after a change of the text. The reader
-// stays at the match that they were at, or is at the next one.
+// Before a change of the text: where the match that the reader is at
+// starts in the source, with the change in it. `edit` is the range of
+// the source that gets another text and `grown` how much longer the
+// source gets (none of the two for a change of what shows only: marks at
+// a caret). A match after the edit is that much later; one that the edit
+// has a byte of is gone, and the reader is where the edit was. After the
+// change the matches are old (`find_stale`), and `find_refresh` finds
+// the match of that place.
 @(private)
-find_refresh :: proc(ctx: ^Ctx) {
+find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown: int) {
+	if ctx.find_active < 0 && ctx.find_source < 0 {
+		return
+	}
+	if !ctx.find_stale {
+		ctx.find_source, ctx.find_gone = -1, false
+		if offset, ok := document.source_of(&ctx.doc, ctx.find_at); ok {
+			ctx.find_source = offset
+		}
+	}
+	if ctx.find_source < 0 || (edit.start == edit.end && grown == 0) {
+		return
+	}
+	switch {
+	case ctx.find_source >= edit.end:
+		ctx.find_source += grown
+	case ctx.find_source + len(ctx.find_needle) <= edit.start:
+	case:
+		ctx.find_source, ctx.find_gone = edit.start, true
+	}
+}
+
+// Finds the matches of Find again after a change of the text. The reader
+// stays at the match that they were at. `gone`: that match is no more,
+// and the reader is at the one after it.
+@(private)
+find_refresh :: proc(ctx: ^Ctx) -> (gone: bool) {
 	if !ctx.find_stale {
 		return
 	}
 	ctx.find_stale = false
-	had := ctx.find_active >= 0
+	had, source := ctx.find_active >= 0, ctx.find_source
+	gone = ctx.find_gone
 	clear(&ctx.find_matches)
-	ctx.find_active = -1
+	ctx.find_active, ctx.find_source, ctx.find_gone = -1, -1, false
 	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
-	if count := len(ctx.find_matches); had && count > 0 {
-		ctx.find_active = document.match_from(ctx.find_matches[:], ctx.find_at) % count
+	count := len(ctx.find_matches)
+	if !had || count == 0 {
+		return
 	}
+	from := source >= 0 && ctx.doc.count > 0 ? document.address_of(&ctx.doc, min(source, len(ctx.doc.source))) : ctx.find_at
+	from.empty, from.spaces = 0, 0
+	at := document.match_from(ctx.find_matches[:], from)
+	gone ||= at >= count || !find_starts(ctx.find_matches[at], from)
+	find_go(ctx, at % count)
+	return
+}
+
+// True for a match that starts at an address.
+@(private)
+find_starts :: proc(m: document.Match, at: document.Address) -> bool {
+	return m.block == at.block && m.cell == at.cell && m.start == at.byte
+}
+
+// The reader is at a match.
+@(private)
+find_go :: proc(ctx: ^Ctx, match: int) {
+	m := ctx.find_matches[match]
+	ctx.find_active = match
+	ctx.find_at = {block = m.block, cell = m.cell, byte = m.start}
 }
 
 // After the layout gave something a place or a height: the quads are of
@@ -297,7 +359,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
-	ctx.find_active = -1
+	ctx.find_active, ctx.find_source = -1, -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -747,6 +809,7 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
+	find_keep(ctx, pending.edit, pending.bytes)
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
@@ -756,7 +819,6 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
-	ctx.find_at, _ = document.moved(change, ctx.find_at)
 	ctx.find_stale = true
 	if ctx.place.known {
 		same: bool
@@ -823,6 +885,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	}
 	take_place(ctx)
 	pairs: [dynamic]document.Pair
+	find_keep(ctx, {}, 0)
 	places, change := document.reveal_block(&ctx.doc, block, reveal, &pairs)
 	if ctx.caret >= 0 && block == ctx.caret_at.block {
 		// The map of the block of the caret is of the new text.
@@ -836,8 +899,6 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
 	}
-	// The matches of Find in the block are in another text.
-	ctx.find_at, _ = document.moved(change, ctx.find_at)
 	ctx.find_stale = true
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
@@ -2297,7 +2358,7 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 
 // See the header.
 @(export)
-mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards: bool, index, total: ^c.long, top, bottom: ^f64) -> bool {
+mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards: bool, index, total: ^c.long, x, top, width, height: ^f64) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
@@ -2305,56 +2366,95 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	index^, total^ = 0, 0
 	needle := document.find_needle(query[:max(int(length), 0)], context.temp_allocator)
 	same := string(needle) == string(ctx.find_needle) && word_start == ctx.find_word_start
-	// A step from the match that the reader is at, or a new search: from
-	// that match too when there is one (a reader who types one more
-	// letter stays where they are), and else from the top of the view.
-	step := same && ctx.find_active >= 0
-	find_refresh(ctx)
-	from := ctx.find_at
-	if !same {
-		if ctx.find_active < 0 {
-			take_place(ctx)
-			from = ctx.place.known ? ctx.place.place.at : {}
-			from.byte, from.empty, from.spaces = 0, 0, 0
+	if same {
+		// The same text again: a step from the match that the reader is
+		// at. After a change that took that match away, the reader is
+		// at the one after it by now.
+		had := ctx.find_active >= 0
+		gone := find_refresh(ctx)
+		ctx.display_valid = false
+		count := len(ctx.find_matches)
+		if count == 0 {
+			return false
 		}
+		switch {
+		case !had || ctx.find_active < 0:
+			find_go(ctx, find_first(ctx, backwards))
+		case gone:
+			find_go(ctx, backwards ? (ctx.find_active + count - 1) % count : ctx.find_active)
+		case:
+			find_go(ctx, (ctx.find_active + (backwards ? count - 1 : 1)) % count)
+		}
+	} else {
+		// A new text. The reader stays at the match that they are at
+		// when the new text is there too (one more letter is typed);
+		// else the match is the first one from the top of the view.
+		was, had := ctx.find_at, ctx.find_active >= 0 && !ctx.find_stale
 		delete(ctx.find_needle)
-		ctx.find_needle = document.find_needle(needle)
+		ctx.find_needle = slice.clone(needle)
 		ctx.find_word_start = word_start
 		clear(&ctx.find_matches)
-		ctx.find_active = -1
+		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone = -1, false, -1, false
 		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
-	}
-	ctx.display_valid = false
-	count := len(ctx.find_matches)
-	if count == 0 {
-		ctx.find_active = -1
-		return false
-	}
-	if step {
-		ctx.find_active = (ctx.find_active + (backwards ? count - 1 : 1)) % count
-	} else {
-		// The match at the place or the next one; backwards, the one
-		// before the place.
-		next := document.match_from(ctx.find_matches[:], from)
-		ctx.find_active = (backwards ? next + count - 1 : next) % count
+		ctx.display_valid = false
+		count := len(ctx.find_matches)
+		if count == 0 {
+			return false
+		}
+		stay := -1
+		if had {
+			if at := document.match_from(ctx.find_matches[:], was); at < count && find_starts(ctx.find_matches[at], was) {
+				stay = at
+			}
+		}
+		find_go(ctx, stay >= 0 ? stay : find_first(ctx, backwards))
 	}
 	m := ctx.find_matches[ctx.find_active]
-	ctx.find_at = {block = m.block, cell = m.cell, byte = m.start}
+	count := len(ctx.find_matches)
 	index^, total^ = c.long(ctx.find_active + 1), c.long(count)
 	if !ctx.layout_valid {
 		return false
 	}
 	// The reader's place, before a part gets another height.
 	take_place(ctx)
-	_, y, height, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
+	left, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
 	if !placed {
 		if layout.lay_out_block(&ctx.page, m.block) {
 			layout_changed(ctx)
 		}
-		_, y, height = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+		left, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
 	}
-	top^, bottom^ = y, y + f64(height)
+	// To the end of the match, or to the end of the column for a match
+	// that goes on in the next line.
+	right := ctx.page.column_x + ctx.page.column
+	if end, end_y, _, ended := layout.caret_y(&ctx.page, {block = m.block, cell = m.cell, byte = m.end}, true); ended && end_y == y && end > left {
+		right = end
+	}
+	x^, top^, width^, height^ = f64(left), y, f64(max(right - left, 2)), f64(line)
 	return true
+}
+
+// The match that a search starts at: the first one at or after the first
+// line of the view, or backwards the one before it.
+@(private)
+find_first :: proc(ctx: ^Ctx, backwards: bool) -> int {
+	take_place(ctx)
+	from := ctx.place.known ? ctx.place.place.at : document.Address{}
+	from.empty, from.spaces = 0, 0
+	count := len(ctx.find_matches)
+	next := document.match_from(ctx.find_matches[:], from)
+	return (backwards ? next + count - 1 : next) % count
+}
+
+// See the header.
+@(export)
+mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	find_refresh(ctx)
+	index^, total^ = c.long(ctx.find_active + 1), c.long(len(ctx.find_matches))
 }
 
 // phase 0 = mouse down, 1 = drag. x and y are points in document space.

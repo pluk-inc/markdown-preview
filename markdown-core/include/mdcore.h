@@ -438,17 +438,20 @@ bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // ASCII letters as the same letter; `word_start`: only at the start of a
 // word. The matches have a highlight on the page until a call with an
 // empty text. A call with a new text (or another `word_start`) goes to
-// the first match at or after the top of the view, or stays at the match
+// the first match at or after the first line of the view, or stays at the match
 // that the reader is at when the new text is there too; a call with the
 // same text again goes to the next match, or with `backwards` to the one
 // before, and from the last one to the first. `index` (from 1; 0 for no
 // match) and `total` say which match the reader is at. True with the
-// range of the page that the line of that match has (`top`, `bottom`),
-// for a host that scrolls to it: the core lays that part of the page out,
-// so the page can be another height after this (mdcore_page_area). The
-// matches follow a change of the text; the host asks again for the count.
+// rectangle of the page that the match has in its first line (points),
+// for a host that scrolls to it and shows where it is: the core lays
+// that part of the page out, so the page can be another height after
+// this (mdcore_page_area). The matches follow a change of the text.
 bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards,
-                 long *index, long *total, double *top, double *bottom);
+                 long *index, long *total, double *x, double *top, double *width, double *height);
+// Which match the reader is at and how many there are, as mdcore_find
+// gives them: for a host that shows the two, after a change of the text.
+void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
 // next call of this or of mdcore_source. NULL for no such footnote.
