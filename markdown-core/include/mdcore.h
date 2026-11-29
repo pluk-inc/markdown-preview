@@ -435,7 +435,8 @@ bool mdcore_heading_top(void *ctx, long index, double *y);
 // the same count: for a host that shows in an outline where the reader
 // is. -1 for no heading there. The host asks at each step of a scroll, so
 // this never waits: -2 while a layout call or a frame works on the
-// renderer, and the host keeps what it shows.
+// renderer, and for a view with no layout yet, and the host keeps what
+// it shows.
 long mdcore_heading_at(void *ctx, double y);
 
 // Footnotes. A reference in the text shows as the number of its

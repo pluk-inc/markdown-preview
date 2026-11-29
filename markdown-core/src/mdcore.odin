@@ -2405,8 +2405,9 @@ mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
 	}
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
+	// With no layout the answer is not known, as while a frame works.
 	if !ctx.layout_valid {
-		return -1
+		return -2
 	}
 	return c.long(layout.heading_at(&ctx.page, y))
 }

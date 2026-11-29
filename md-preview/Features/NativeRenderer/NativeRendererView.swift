@@ -953,10 +953,15 @@ final class NativeRendererView: NSView {
         endScrollAnimation()
         // The page can have another height with that part laid out.
         updatePageArea()
-        scroll(toY: target - topInset - Self.noteRoom)
+        scroll(toY: target - topInset - Self.headingRoom)
         setNeedsDraw()
         return true
     }
+
+    /// Room above a heading that the view goes to: the room of the web
+    /// page, and less than `activeHeadingLine`, so the heading is then the
+    /// one that the reader is in.
+    private static let headingRoom: CGFloat = 12
 
     /// Called at each step of a scroll.
     var scrollDidChange: (() -> Void)?
@@ -965,24 +970,36 @@ final class NativeRendererView: NSView {
     /// the part of the view that shows the page.
     var scrollMetrics: (position: CGFloat, viewportHeight: CGFloat) { (scrollY, visibleHeight) }
 
-    /// The heading that the reader is in: the last one that starts above
-    /// a line a little below the top of the part of the view that shows,
-    /// counted from 0 in the order of the outline. The line is where the
-    /// web page has it. A heading right at the start of the document is
-    /// that heading from the start. `.some(nil)` for no heading above the
-    /// line; `nil` while the core works, and the caller keeps what it has.
-    func activeHeading() -> Int?? {
-        guard hasDocument else { return .some(nil) }
-        let line = scrollY + topInset + Self.activeHeadingLine
-        var heading = mdcore_heading_at(ctx, line)
-        if heading == -1, scrollY <= topScrollY + 0.5 {
-            heading = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach) == 0 ? 0 : -1
-        }
-        if heading == -2 { return nil }
-        return .some(heading >= 0 ? heading : nil)
+    /// The heading that the reader is in.
+    enum ActiveHeading: Equatable {
+        /// Counted from 0 in the order of the outline.
+        case heading(Int)
+        /// No heading starts above the reader's place.
+        case none
+        /// The core works on a frame: the caller keeps what it has and
+        /// asks again.
+        case busy
     }
 
-    /// The values of the web page's rule (`computeActiveHeadingID`).
+    /// The last heading that starts above a line a little below the top
+    /// of the part of the view that shows. The line is where the web page
+    /// has it. A heading right at the start of the document is that
+    /// heading from the start.
+    func activeHeading() -> ActiveHeading {
+        guard hasDocument else { return .none }
+        let busy = -2, none = -1
+        var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
+        if heading == none, scrollY <= topScrollY + 0.5 {
+            let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
+            heading = lead == 0 || lead == busy ? lead : none
+        }
+        if heading == busy { return .busy }
+        return heading >= 0 ? .heading(heading) : .none
+    }
+
+    /// The numbers of the web page's rule (`computeActiveHeadingID`), as
+    /// points of the view: they do not grow with the size of the text,
+    /// which they do in the web page.
     private static let activeHeadingLine: CGFloat = 20
     private static let leadHeadingReach: CGFloat = 80
 
