@@ -237,9 +237,9 @@ final class SidebarViewController: NSViewController {
         titleItem = fileName.isEmpty ? nil : TitleItem(title: fileName)
         roots = outline.map(TOCNode.init)
         outlineView.reloadData()
-        for root in roots {
-            outlineView.expandItem(root, expandChildren: true)
-        }
+        // All rows in one call: with a call for each root, the outline
+        // view looks for the row of each root among all rows.
+        outlineView.expandItem(nil, expandChildren: true)
         outlineView.deselectAll(nil)
         // The page can report its heading before a late first outline is
         // here. Not for a later outline: an edit can move the headings,
@@ -481,12 +481,17 @@ class SidebarLabelCellView: NSTableCellView {
     }
 }
 
-private final class TitleItem {
+private final class TitleItem: NSObject {
     var title: String
     init(title: String) { self.title = title }
 }
 
-final class TOCNode {
+/// A row of the outline. An `NSObject`, because the outline view compares
+/// its items with `isEqual:` when it expands rows and looks one up. For a
+/// Swift class that is no `NSObject`, each comparison is a search of the
+/// runtime for a conformance to `Equatable`: 1.9 s for a document of
+/// 15,000 headings. For an `NSObject` it compares two pointers.
+final class TOCNode: NSObject {
     let headingID: Int
     let level: Int
     let title: String
