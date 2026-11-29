@@ -210,6 +210,34 @@ heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool)
 	return
 }
 
+// The last heading that starts at a height of the page or above it, with
+// the number that `heading_top` has for it; -1 for none. It reads the
+// records that are there and lays out nothing: a heading in a part with
+// no records counts when all of the part is above the height.
+heading_at :: proc(l: ^Layout, y: f64) -> int {
+	if l.doc == nil {
+		return -1
+	}
+	last, seen := -1, 0
+	for part, p in l.doc.parts {
+		if p >= len(l.parts) || l.parts[p].top > y {
+			break
+		}
+		placed := &l.parts[p]
+		above := placed.top + f64(placed.height) <= y
+		for &b, slot in document.part_blocks(part) {
+			if b.kind != .Heading {
+				continue
+			}
+			if above || (slot < len(placed.boxes) && placed.top + f64(placed.boxes[slot].top) <= y) {
+				last = seen
+			}
+			seen += 1
+		}
+	}
+	return last
+}
+
 // The height of the page where a block starts, with the part of the
 // block laid out down to it. `changed`: the layout made records, and
 // the page can be another height.

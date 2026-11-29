@@ -2066,6 +2066,47 @@ test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 }
 
+// The heading that a height of the page is in: the last one that starts
+// at it or above it, also with parts of the page that have no records.
+@(test)
+test_the_heading_at_a_height_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Intro text.\n\n# One\n\nText.\n\n## Two\n\nMore text.\n\n### Three\n\nThe end.\n", 500)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	tops: [3]f64
+	for &top, n in tops {
+		top, _, _ = heading_top(&f.page, n)
+	}
+	testing.expect_value(t, heading_at(&f.page, 0), -1)
+	testing.expect_value(t, heading_at(&f.page, tops[0] - 1), -1)
+	testing.expect_value(t, heading_at(&f.page, tops[0]), 0)
+	testing.expect_value(t, heading_at(&f.page, tops[1] - 1), 0)
+	testing.expect_value(t, heading_at(&f.page, tops[1] + 5), 1)
+	testing.expect_value(t, heading_at(&f.page, tops[2]), 2)
+	testing.expect_value(t, heading_at(&f.page, f.page.content_height + 1000), 2)
+	// A long document: the parts above the height count with no records.
+	source := long_source(40)
+	defer delete(source)
+	far: Fixture
+	setup(&far, source, 500)
+	defer teardown(&far)
+	testing.expect(t, len(far.page.parts) > 3)
+	y := far.page.parts[3].top + 1
+	lay_out(&far.page, y, y + 400, y)
+	expect_ok(t, &far.page)
+	before := 0
+	for part in far.doc.parts[:3] {
+		for &b in document.part_blocks(part) {
+			before += int(b.kind == .Heading)
+		}
+	}
+	testing.expect(t, before > 0)
+	testing.expect(t, heading_at(&far.page, y) >= before - 1)
+	testing.expect_value(t, len(far.page.parts[0].boxes), 0)
+}
+
 // A link that goes on in the next line is found on each of its lines,
 // and a point below the last line or right of it is on no link.
 @(test)

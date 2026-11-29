@@ -2395,6 +2395,23 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	return raw_data(ctx.source_out)
 }
 
+// See the header. It never waits, as `mdcore_pointer_shape` does not.
+@(export)
+mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -2
+	}
+	defer sync.unlock(&ctx.lock)
+	context.temp_allocator = ctx.temp
+	// With no layout the answer is not known, as while a frame works.
+	if !ctx.layout_valid {
+		return -2
+	}
+	return c.long(layout.heading_at(&ctx.page, y))
+}
+
 // See the header.
 @(export)
 mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool {

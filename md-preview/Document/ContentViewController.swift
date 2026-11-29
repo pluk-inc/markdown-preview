@@ -344,6 +344,9 @@ final class ContentViewController: NSViewController {
             renderer.linkActivated = { [weak self] href in
                 self?.activateNativeLink(href)
             }
+            renderer.scrollDidChange = { [weak self] in
+                self?.evaluateActiveHeading()
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             if let window = view.window,
@@ -360,6 +363,9 @@ final class ContentViewController: NSViewController {
         LaunchSignposts.eventAfterCommit("nativePaint")
         nativeDocumentDidOpen?()
         applyPendingNavigationTargetToNativePage()
+        // The outline shows where the reader is in the new document.
+        sticky = nil
+        evaluateActiveHeading()
     }
 
     /// The native renderer has the document that `display` gave it: the
@@ -466,6 +472,17 @@ final class ContentViewController: NSViewController {
         headingOffsetsCSS = []
         sticky = nil
         notifyActiveHeading(nil)
+    }
+
+    /// The outline has new rows (another document, or a heading that the
+    /// reader typed): the row of the heading that the reader is in is
+    /// said again, also when it has the number that it had, and the pin
+    /// of a click is of the rows before.
+    func refreshActiveHeadingOfNativePage() {
+        guard openNativeRenderer != nil else { return }
+        sticky = nil
+        lastActiveHeadingID = Int.min
+        evaluateActiveHeading()
     }
 
     private func notifyActiveHeading(_ headingID: Int?) {
@@ -924,6 +941,18 @@ final class ContentViewController: NSViewController {
     }
 
     func scrollToHeading(index: Int) {
+        // The native page has its headings in the core, in the order of
+        // the outline.
+        if let native = openNativeRenderer {
+            guard native.scroll(toHeading: index) else { return }
+            // The pin of the click (`markHeadingActiveFromClick`, which
+            // comes before this) is at the place that the page went to,
+            // with no time to wait: the native page is there at once.
+            if sticky?.headingID == index {
+                sticky = StickyPin(headingID: index, holdUntil: .now(), anchor: native.scrollMetrics.position)
+            }
+            return
+        }
         webView.headingOffset(index: index) { [weak self] offset in
             guard let self, let offset else { return }
             self.webView.scrollDocument(to: offset)
@@ -1140,7 +1169,9 @@ final class ContentViewController: NSViewController {
     }
 
     private func evaluateActiveHeading() {
-        if UserDefaults.standard.bool(forKey: "MarkdownPreview.outlineFollowsPointer"),
+        // The pointer's heading comes from the web page only.
+        if openNativeRenderer == nil,
+           UserDefaults.standard.bool(forKey: "MarkdownPreview.outlineFollowsPointer"),
            let pointerHeadingID, sticky == nil {
             notifyActiveHeading(pointerHeadingID)
             return
@@ -1150,13 +1181,36 @@ final class ContentViewController: NSViewController {
             if !hasMovedFar(from: pin.anchor) { return }
             sticky = nil
         }
+        if let native = openNativeRenderer {
+            switch native.activeHeading() {
+            case .heading(let index): notifyActiveHeading(index)
+            case .none: notifyActiveHeading(nil)
+            case .busy where !activeHeadingRetryScheduled:
+                // No answer while the core works on a frame: the outline
+                // keeps its row, and one later call asks again, so the
+                // last step of a scroll is not lost.
+                activeHeadingRetryScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                    self?.activeHeadingRetryScheduled = false
+                    self?.evaluateActiveHeading()
+                }
+            case .busy: break
+            }
+            return
+        }
         notifyActiveHeading(computeActiveHeadingID())
     }
 
+    private var activeHeadingRetryScheduled = false
+
     private func hasMovedFar(from anchor: CGFloat) -> Bool {
-        let metrics = webView.scrollMetrics
-        let delta = abs(metrics.position - anchor)
-        return delta >= metrics.viewportHeight * Self.stickyReleaseFraction
+        let position, viewportHeight: CGFloat
+        if let native = openNativeRenderer {
+            (position, viewportHeight) = native.scrollMetrics
+        } else {
+            (position, viewportHeight) = (webView.scrollMetrics.position, webView.scrollMetrics.viewportHeight)
+        }
+        return abs(position - anchor) >= viewportHeight * Self.stickyReleaseFraction
     }
 
     /// Last heading whose top has scrolled above the activation line.
