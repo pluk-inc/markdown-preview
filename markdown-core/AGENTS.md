@@ -875,6 +875,15 @@ Speed and memory (the 1.1 MB document):
 
 The window around the page, left on purpose:
 
+- The line under the find bar over the native page (macOS 27) is the
+  system's, from a private view (`NSScrollPocket`, which WebKit puts
+  over the covered strip of the web view; the maintainer's choice,
+  2026-11-29, over a line that the app draws). The system's own backing
+  of a scroll view shows its line only for text that scrolled under the
+  strip; the hard edge style of the bar and the window's separator
+  style were tried, and none shows with the page at its top. The view
+  is asked for by name (`NativeRendererView.updateTopEdgePocket`): on a
+  system with none of it, the bar has no line with the page at its top.
 - Find, the open parts: only small and large ASCII letters are the same
   letter ("É" does not find "é", which the web page does); a match is in
   one block; the panel of front matter is not searched; the count in

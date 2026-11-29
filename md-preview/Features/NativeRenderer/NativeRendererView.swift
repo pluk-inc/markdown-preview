@@ -120,9 +120,50 @@ final class NativeRendererView: NSView {
             // The first line that the reader sees is another one now.
             mdcore_set_top_inset(ctx, topInset)
             updateCoveredEdgeBacking()
+            updateTopEdgePocket()
             if wasAtTop { scroll(toY: topScrollY) }
             setNeedsDraw()
         }
+    }
+
+    /// A hard edge with its line under the covered strip, also with the
+    /// page at its top: for a bar of the app below the toolbar (the find
+    /// bar), as the web view has it there. The system's own backing of a
+    /// scroll view shows its line only for text that scrolled under the
+    /// strip, and no public call asks for more. This is the view that
+    /// WebKit puts over its covered strip, `NSScrollPocket`, which is
+    /// private: each use of it is asked for by name, and with none of it
+    /// (another system) the strip is as it is without.
+    var showsTopEdgeLine = false {
+        didSet {
+            guard showsTopEdgeLine != oldValue else { return }
+            updateTopEdgePocket()
+        }
+    }
+
+    private var topEdgePocket: NSView?
+
+    private func updateTopEdgePocket() {
+        guard showsTopEdgeLine, topInset > 0 else {
+            topEdgePocket?.removeFromSuperview()
+            topEdgePocket = nil
+            return
+        }
+        if topEdgePocket == nil {
+            guard let pocketClass = NSClassFromString("NSScrollPocket") as? NSView.Type else { return }
+            let pocket = pocketClass.init(frame: .zero)
+            // NSScrollPocketEdgeTop, NSScrollPocketStyleHard.
+            for (key, value) in [("edge", 0), ("style", 2)] where pocket.responds(to: NSSelectorFromString(key)) {
+                pocket.setValue(value, forKey: key)
+            }
+            if pocket.responds(to: NSSelectorFromString("setAllowsSeparator:")) {
+                pocket.setValue(true, forKey: "allowsSeparator")
+            }
+            addSubview(pocket, positioned: .above, relativeTo: scrollView)
+            topEdgePocket = pocket
+        }
+        let strip = NSRect(x: 0, y: 0, width: bounds.width, height: min(topInset, bounds.height))
+        if topEdgePocket?.frame != strip { topEdgePocket?.frame = strip }
     }
 
     /// The system backs the covered top edge of a scroll view itself: the
@@ -144,6 +185,7 @@ final class NativeRendererView: NSView {
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
         super.layout()
+        updateTopEdgePocket()
     }
 
     /// The offset at the top of the page. The page does not start at 0:

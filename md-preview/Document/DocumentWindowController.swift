@@ -153,9 +153,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// titlebar accessory — so showing it never pushes the tab bar down.
     /// Mounted once at setup and toggled via isHidden.
     weak var findBarOverlay: NSView?
-    /// The hairline under the find bar that macOS 27 shows only over the
-    /// native page (`updateFindBarSeparator`).
-    weak var findBarHairline: NSView?
     var searchMode: SearchMode = .contains
     var pendingFindWork: DispatchWorkItem?
     /// The query of the last find, run or pending. The search field sends

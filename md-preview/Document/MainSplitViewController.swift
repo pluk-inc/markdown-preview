@@ -363,9 +363,6 @@ final class MainSplitViewController: NSSplitViewController {
         contentViewController?.currentScrollPosition ?? 0
     }
 
-    /// The page is the native renderer's, not the web view's.
-    var isShowingNativePage: Bool { contentViewController?.isShowingNativeRenderer ?? false }
-
     private var activeFindQuery = ""
     private var activeFindMode: SearchMode = .contains
     private var activeFindCompletion: ((FindResult) -> Void)?
