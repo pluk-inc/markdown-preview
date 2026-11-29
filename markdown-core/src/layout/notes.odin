@@ -89,11 +89,61 @@ span_under :: proc(l: ^Layout, x: f32, y: f64, styles: document.Inline_Set) -> (
 // the document (`Document.links`). False for each other point, and for
 // what is not laid out.
 link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
-	span, _ := span_under(l, x, y, {.Link}) or_return
-	if span.link <= 0 || span.link > len(l.doc.links) {
+	// A document with no link has none under the pointer, which asks for
+	// each of its moves.
+	if len(l.doc.links) == 0 {
 		return
 	}
-	return span.link - 1, true
+	p := first_part_below(l, y)
+	if p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+		return
+	}
+	// Only a block with a link in its text needs a look at its lines (a
+	// long code block has none).
+	b := &l.doc.parts[p].blocks[slot]
+	linked := false
+	for &t in document.block_texts(b) {
+		for span in t.spans {
+			linked ||= .Link in span.style
+		}
+	}
+	if !linked {
+		return
+	}
+	// The line that the point is on: in its height, and between the two
+	// ends of its text. So a point below a last line, or right of a short
+	// one, is on no link, and a link that goes on in the next line is
+	// found on each of its lines.
+	box := part.boxes[slot]
+	for i in box.line_first ..< box.line_end {
+		line := part.lines[i]
+		para := &part.paras[line.para]
+		if para.src == nil || from_top < line.top || from_top >= line.top + para.line_height || x < line.x || x > line.x + line.line.width {
+			continue
+		}
+		shaped := shaped_line(l, p, i)
+		// The character that the point is on: after the nearest place
+		// of a caret when the point is right of it, before it if not.
+		index := text.line_index_for_x(shaped.line, x - shaped.x)
+		if x < shaped.x + text.line_x_for_index(shaped.line, index) {
+			index -= 1
+		}
+		byte := para.base + clamp(index, shaped.line.start, max(shaped.line.end - 1, shaped.line.start))
+		if byte < 0 || byte >= len(para.src.bytes) {
+			continue
+		}
+		span := document.span_at(para.src, byte)
+		if .Link in span.style && span.link > 0 && span.link <= len(l.doc.links) {
+			return span.link - 1, true
+		}
+	}
+	return
 }
 
 // The height of the page where a heading starts, counted from 0 in the

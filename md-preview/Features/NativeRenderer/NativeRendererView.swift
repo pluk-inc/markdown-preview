@@ -828,11 +828,11 @@ final class NativeRendererView: NSView {
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
+            case MDCORE_POINTER_NOTE: cursor = .pointingHand
             case MDCORE_POINTER_LINK:
                 // In Edit mode a click on a link puts the caret in its
                 // text; with Command it opens the link.
-                let opens = note >= 0 || !isEditable || NSEvent.modifierFlags.contains(.command)
-                cursor = opens ? .pointingHand : .iBeam
+                cursor = !isEditable || NSEvent.modifierFlags.contains(.command) ? .pointingHand : .iBeam
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -848,7 +848,7 @@ final class NativeRendererView: NSView {
             }
         }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
-        hoverNote(max(note, 0), at: point)
+        hoverNote(note, at: point)
     }
 
     // MARK: - The text of a footnote beside its number
@@ -931,8 +931,7 @@ final class NativeRendererView: NSView {
         updateCaretIndicator()
     }
 
-    /// The footnote that a point of the view is on: the number of a
-    /// reference, or (`isDefinition`) the mark of the text of a footnote.
+
     /// Called with the target of a link that the reader clicked, as the
     /// document has it (not resolved against the folder of the document).
     var linkActivated: ((String) -> Void)?
@@ -965,6 +964,8 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
     }
 
+    /// The footnote that a point of the view is on: the number of a
+    /// reference, or (`isDefinition`) the mark of the text of a footnote.
     fileprivate func note(at point: NSPoint) -> (number: Int, isDefinition: Bool)? {
         var number = 0
         var isDefinition = false
@@ -986,9 +987,10 @@ final class NativeRendererView: NSView {
         // In Edit mode a click puts the caret; with Command it follows.
         guard !isEditable || withCommand else { return }
         guard let note else {
-            // A link, when the pointer is still on the one that the
-            // button went down on.
-            if let link, link == self.link(at: point) { linkActivated?(link) }
+            // The link that the button went down on. Not the one under
+            // the pointer now: in Edit mode the press put the caret in
+            // the link, its marks show, and its text is at another place.
+            if let link { linkActivated?(link) }
             return
         }
         // A key scroll in progress would go on from the new place.
@@ -1246,7 +1248,11 @@ private final class PageArea: NSView {
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
-            owner?.click(on: downNote, link: downLink, at: point,
+            // One click only: the second click of a double click selects
+            // a word and opens nothing again. And not with Control, which
+            // is the click for a menu.
+            let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
+            owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
                          withCommand: event.modifierFlags.contains(.command))
         }
         downPoint = nil
