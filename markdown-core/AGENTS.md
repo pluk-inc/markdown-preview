@@ -1977,8 +1977,4 @@ export.
   glyphs of a text numbers far from each other, so the cache is a
   small table with a key; and the number of blocks in a part changes
   the cost of a jump (a first form with 63 looked like a jump to the
-  end that was 81 % slower). The ideas of the two reference sources
-  that were read before the work: a scan of bytes in vectors with a
-  loop over the rest, runs of text in one call in place of one call
-  for each character, and columns only for what is read a field at a
-  time.
+  end that was 81 % slower).

@@ -191,6 +191,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the method of the benchmark: two builds in turns, instructions, cases, more documents (see the section; the columns have other meanings from here) | 584 / 587 to the drawn frame, 593 / 596 to the committed one | 50 / 85, six seconds after the frame (the base too); highest 143 / 178 | 471 / 583, six seconds after the frame | 11.5 / 10.9 with the system started; the parse 0.16 / 11.6 apart | none | 0.42 / 0.35, 99 of 100 frames below 9.5 / 4.0 | 6.95 / 23.4 in a view that only this case used |
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
 | 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
+| 2026-11-29 | a large document: the parse, a typed character, the glyphs of a frame (see the section) | 612 / 624 to the drawn frame, 621 / 647 to the committed one (the base 598 / 591 and 607 / 614; the Mac had load) | 60 / 79 (the base 63 / 85); highest 156 / 174 (the base 158 / 181) | 441 / 461 (the base 457 / 474) | 11.4 / 10.3 (the base 10.4 / 11.4); the parse 0.12 / 6.7 apart (the base 0.15 / 12.1) | none | 0.50 / 0.43, glyphs ready 0.29 / 0.34 (the base 0.49 / 0.42 and 0.30 / 0.38) | 6.71 / 19.9 (the base 6.85 / 20.8) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1984,6 +1985,21 @@ with the base:
 | A typed character in the middle (instructions) | -16.1 % | -14.9 % | -34.9 % |
 | A typed character at a caret (instructions) | -17.3 % | -11.6 % | -38.8 % |
 | Scroll frame, glyphs ready: mean (instructions) | -3.5 % | -2.3 % | -3.8 % |
+
+The app, `app.py` with Release builds of the base and of this one, ten
+launches each, the native renderer, the Mac with load (4.5):
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: the start of the process to the drawn frame (ms) | 545 | 554 | not marked |
+| `short`: instructions (millions) / memory (MB) | 2988 / 62.9 | 2924 / 60.3 | -2.1 % / -4.2 % |
+| `long`: the start of the process to the drawn frame (ms) | 530 | 562 | not marked |
+| `long`: instructions (millions) / memory (MB) | 3524 / 85.3 | 3340 / 79.4 | -5.2 % / -6.9 % |
+| `prose10`: the start of the process to the drawn frame (ms) | 664 | 603 | not marked (-9.2 %) |
+| `prose10`: instructions (millions) / memory (MB) | 6724 / 158 | 5786 / 141 | -14.0 % / -10.3 % |
+
+No time of a launch is marked: the spread of the launches was 8 to
+16 %. The instructions and the memory are marked for each document.
 
 How the change was checked, beside the unit tests: a program that
 parses a file with the core of the base and with this one and compares
