@@ -189,7 +189,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the corners of the card of a code block, as the web renderer has them | 579 / 591 | 52 / 86 (the base too) | 495 / 640 (the base 475 / 620) | 63 / 75 | not recorded | 0.49 / 0.40 | 7.0 / 26.3 (the base 26.4) |
 | 2026-11-27 | the method of the benchmark: two builds in turns, instructions, cases, more documents (see the section; the columns have other meanings from here) | 584 / 587 to the drawn frame, 593 / 596 to the committed one | 50 / 85, six seconds after the frame (the base too); highest 143 / 178 | 471 / 583, six seconds after the frame | 11.5 / 10.9 with the system started; the parse 0.16 / 11.6 apart | none | 0.42 / 0.35, 99 of 100 frames below 9.5 / 4.0 | 6.95 / 23.4 in a view that only this case used |
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
-| 2026-11-27 | footnotes in the native page (see the section) | 511 / 531 to the drawn frame, 519 / 551 to the committed one (the base 518 / 531 and 526 / 552) | 50 / 76 (the base 50 / 72); highest 143 / 169 (the base 143 / 165) | 414 / 458 (the base 417 / 452) | 10.4 / 10.0 (the base 10.2 / 10.0); the parse 0.20 / 17.4 apart (the base 0.13 / 10.6) | none | 0.49 / 0.42 (the base 0.51 / 0.42) | 6.79 / 20.8 (the base 6.78 / 20.7) |
+| 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1795,114 +1795,96 @@ the typesetters of the texts (with those freed after the line breaks it
 was 6.45 where it was 6.49); the lines of the texts and their strings
 are what the panel keeps.
 
-## Footnotes (2026-11-27)
+## Footnotes (2026-11-29)
 
-The native page reads footnotes. `core.py --base` against the commit
-below it (the panel of front matter), all documents, four runs of each
-build in turns; `app.py`, ten launches of each build in turns, for
-`short`, `long`, and `notes`. `notes` is new in `corpus.py` with this
-change: 500 KB of text with a footnote in most paragraphs (588
-definitions at the end, 108 inline ones). `short` has one footnote, so
-`long` has 128, and `front` one. The load of the Mac was 1.5 to 5.
+The native page reads footnotes, and the parser reads them for it
+(`pkg/md4c/README.md`). `core.py` with two bases, all documents, four
+runs of each build in turns: the commit below (the panel of front
+matter), and the first form of this change, which read the footnotes in
+a scan of the source before the parse and never was in `main`.
+`app.py`, ten launches of each build in turns, the panel build against
+this one, for `short`, `long`, and `notes`. `notes` is new in
+`corpus.py` with this change: 500 KB of text with a footnote in most
+paragraphs (588 definitions at the end, 108 inline ones). `short` has
+one footnote, so `long` has 128, and `front` one. The load of the Mac
+was 3 to 4, so the times have a wide spread: the instructions are what
+to read.
 
-What a source with footnotes pays:
+Instructions (millions):
 
-| | Base | Change | Instructions |
-| --- | --- | --- | --- |
-| Parse, `short` (ms) | 0.133 | 0.202 | +50 % |
-| Parse, `long` (ms) | 10.6 | 17.4 | +58 % |
-| Parse, `notes` (ms) | 3.30 | 6.21 | +73 % |
-| A typed character in the middle of the text, `notes` (CPU ms) | 0.414 | 0.424 | +0.5 % (not marked) |
-| A typed character at the end of the text, `notes` (CPU ms) | 0.552 | 5.32 | 13 times |
-| A typed character at a caret that a click put in the view, `notes` (CPU ms) | 2.16 | 6.53 | 10 times |
-| To the end: layout and first frame there, `notes` (ms) | 27.7 | 16.4 | -41 % |
-| Heap at the first frame, `notes` (MB) | 8.73 | 9.09 | |
-| App, `long`: instructions (millions) / memory (MB) | 3598 / 72.1 | 3736 / 76.1 | +3.8 % |
-| App, `notes`: instructions (millions) / memory (MB) | 3220 / 54.6 | 3299 / 56.3 | +2.5 % |
-| App, `notes`: launch to the drawn frame (ms) | 519 | 528 | not marked |
+| | Base | The first form | This change | |
+| --- | --- | --- | --- | --- |
+| Parse, `short` | 1.83 | 2.95 | 1.86 | +1.6 % |
+| Parse, `long` | 219 | 371 | 222 | +1.4 % |
+| Parse, `notes` | 62.5 | 132 | 77.0 | +23 % |
+| Parse, `prose` (no footnote) | 139 | 142 | 140 | in the spread (2 %) |
+| A typed character in the middle of the text, `notes` | 5.11 | 5.04 | 4.92 | -3.7 % |
+| A typed character at the end of the text, `notes` | 4.42 | 71.9 | 4.39 | the same |
+| A typed character at a caret that a click put in the view, `notes` | 9.69 | 117 | 9.01 | -7.0 % |
+| To the end: layout and first frame there, `notes` | 225 | 132 | 128 | -43 % |
+| A new width at the end, `notes` | 179 | 86.8 | 86.3 | -52 % |
+| All of the document laid out, `notes` | 3935 | 3589 | 3580 | -9.0 % |
+| The full run, `long` | 11050 | 12757 | 11093 | +0.4 % |
+| The full run, `notes` | 9396 | 11965 | 8394 | -10.7 % |
 
-- **The parse** is one more pass of the parser over the source, which
-  says what of it is a reference and a definition (`footnote_confirm`),
-  and the read of the lines before it. A source with no "[^" and no "^["
-  has none of the two: the parse of `prose` is -0.9 % instructions in
-  the case alone, and 1.3 to 1.6 % more in `table`, `paragraph`, and
-  `real` in the run of all.
-- **The two typed characters that are 10 and 13 times** are in the text
-  of a definition at the end of `notes`. The definitions are the items
-  of one list for the parser, and a change parses its piece, which
-  starts at a block in no list: all 588 definitions (59 of the 109
-  million instructions of a parse of all). A document with ten footnotes
-  has a piece of ten. Open work in `AGENTS.md` has it.
-- **To the end** is faster in `notes` because the base lays out the
-  lines of 588 definitions as paragraphs of text with their marks, and
-  the change as the items of a list.
-- **The app** shows `long` with 4 MB more at rest and 4 MB more at its
-  highest, and 3.8 % more instructions: the pass over 1.1 MB and a
-  second copy of the source for it. The launch times are in the spread
-  of the base for the three documents.
+- **The parse** of a source with footnotes is the work of the parser
+  for them: a table of the labels, and a span for each reference. In
+  `notes`, with 700 footnotes in 500 KB, that is 23 % (3.57 to 4.57 ms).
+  The first form was one more pass of the parser over the source and a
+  scan of its lines: 61 to 111 %.
+- **The two typed characters that are the same as the base** are in the
+  text of a definition at the end of `notes`. In the first form a
+  definition was an item of one list with the ones next to it, and a
+  change parsed all 588 (16 and 12 times the instructions). A piece
+  starts at a definition now.
+- **The layout rows of `notes` that are faster** than the base: the
+  base lays out the lines of 588 definitions as paragraphs of text with
+  their marks, and the change as short blocks with a number.
+- **What a document with no footnote pays**: the rows of `prose`,
+  `cjk`, `table`, `paragraph`, and `real` are within 3 % of the base in
+  instructions, most of them within 1.5 %. Known for it: the parser asks
+  at each line if it starts a definition and at each pair of brackets if
+  a "^" is before it, and the layout asks at each span if it is the
+  number of a footnote. The start of the system is 1.4 to 1.9 % more in
+  four documents and 3.5 % less in one.
+- **Rows that are more than the base**: the frame after a jump to the
+  top of `notes` (+5.0 %), the scroll frames of `notes` and `paragraph`
+  (+2.4 to +2.9 % in the mean), a step of the caret in `short` (+2.0 %),
+  and the heap of `notes` (8.71 to 8.99 MB at the first frame: the
+  footnotes that the document keeps).
+- **The copy of all of the text of `long`** is 25 % fewer instructions
+  here and was 107 % more in a run before: the instructions are of all
+  threads of the process, and work of another thread after the jump to
+  the end is in that span or not. With a wait of 0.2 s before the span,
+  the two builds were the same (4.13 million, +3.5 %). The row is no
+  measure of the copy as it is.
 
-What a document with no footnote pays: a typed character is 1.1 to 3.9 %
-more instructions in `prose`, `cjk`, `table`, `paragraph`, and `real`
-(for example 0.358 to 0.388 ms and +2.9 % in `prose`). Two things are
-known for it. The parser asks at each text that it gives if the source
-has footnotes, and the layout asks at each span if it is the number of
-one. And the display of the list at the end is a second use of the
-procedure that makes the quads of a page: with that call taken out, the
-difference in `paragraph` went from 3.4 and 3.9 % to 1.6 and 1.8 %. A
-form of the call that gives it back was not found (the call from the
-owner of the page, and the part loop inline by force, were tried). The
-scroll frames, the first frame, and the heap of these documents are not
-marked.
-
-Three faults that the benchmark showed, fixed before this record:
-
-- A key in a paragraph with a footnote parsed all of the source: 6.3 ms
-  and 20 times the instructions in `notes`. The document now keeps its
-  footnotes, and a piece that has the footnotes that it had, in their
-  order, is parsed alone (`piece_footnotes`).
-- The list at the end of the page was laid out all at one time before
-  the first frame, and the footnotes were read a second time for it:
-  the launch of `notes` was 92 ms later (515 to 607 ms), with 52 % more
-  instructions and 21 MB more. The list is laid out where the view is
-  now.
-- The footnote code used the working memory of the thread in the parse,
-  which runs beside the frames, where no one frees it: 4 MB more heap in
-  each document with a footnote. It has working memory of its own for
-  each call now.
-
-On 2026-11-28 the list at the end of a page that is read was taken out
-(the two modes show the text of a footnote in its place), with its
-second use of the procedure that makes the quads. The app numbers above
-are of a build that had the list. Measured again with it out, against
-the panel build, ten launches each in turns, load about 3:
+The app, the panel build against this one:
 
 | | Base | Change | |
 | --- | --- | --- | --- |
-| `short`: the start of the process to the drawn frame (ms) | 500 | 507 | not marked |
-| `short`: instructions (millions) | 2953 | 2920 | -1.1 % |
-| `long`: the start of the process to the drawn frame (ms) | 513 | 511 | not marked |
-| `long`: instructions (millions) / memory (MB) | 3469 / 82.0 | 3589 / 86.2 | +3.4 % |
-| `notes`: the start of the process to the drawn frame (ms) | 498 | 502 | not marked |
-| `notes`: instructions (millions) / memory (MB) | 3083 / 64.4 | 3146 / 65.2 | +2.0 % |
+| `short`: the start of the process to the drawn frame (ms) | 595 | 580 | not marked |
+| `short`: instructions (millions) / memory (MB) | 3182 / 61.1 | 3174 / 61.2 | -0.2 % |
+| `long`: the start of the process to the drawn frame (ms) | 602 | 563 | not marked |
+| `long`: instructions (millions) / memory (MB) | 3741 / 83.4 | 3732 / 83.3 | -0.2 % |
+| `notes`: the start of the process to the drawn frame (ms) | 603 | 600 | not marked |
+| `notes`: instructions (millions) / memory (MB) | 3319 / 65.1 | 3318 / 65.6 | the same |
 
-The launch to the drawn frame of `short`, with the time of the `open`
-command in it, is marked in this run (538 to 572 ms) with 1.1 % fewer
-instructions and the same time from the start of the process: the
-command, not the app. And the typed character in a document with no
-footnote, which was 1.1 to 3.9 % more instructions with the list in the
-build: `core.py --case type` against the panel commit gives -0.2 to
-+0.7 % in `prose` and `real`, and 1.2 and 1.5 % in `paragraph`.
+No row of the app is marked. The first form was 3.4 % more instructions
+and 4 MB more in `long` (the pass over 1.1 MB and a second copy of the
+source for it).
 
-After this record, the review rounds changed the scan (one set of
-masked bytes for the two passes, a look for a list mark that the source
-does not use, what is in the text of a definition from the parser). The
-cases that those changes are in, measured again against `main` (the
-panel is in the base then): the parse of `notes` is 7.0 ms (79 % more
-instructions, where the table has 73 %), of `long` 19.4 ms (63 %, where
-it has 58 %), of `prose` the same as the base; a typed character in the
-middle of `notes` is 0.8 % more; and the typed character at the end of
-`notes` is 14 times the instructions of the base, where the table has
-13.
+Faults that the benchmark and the reviews showed in the first form, and
+why it is out: a key next to a footnote parsed all of the source; the
+footnote code used the working memory of the thread where no one frees
+it (4 MB); and each review round found a source where the scan and the
+parser did not agree on what is code, raw HTML, or the target of a
+link. With one reader of the source there is no such case. A reviewer
+with the task to break this form found two faults, both fixed before
+this record: labels with letters that are not ASCII were matched by a
+rule of the core that was not the parser's (the parser is the only one
+that compares labels now), and 100 000 inline footnotes in each other
+took 5 s (each mark is looked at one time now).
 
 The walk of `bench.m` also found a fault of the caret that no test had:
 Shift and a step into a reference that shows as its source, and the step

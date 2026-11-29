@@ -194,8 +194,8 @@ These came from the maintainer. Do not undo one without asking.
   text. Each review round found a new case where the scan and the
   parser did not agree (backticks, raw HTML, the target of a link). On
   2026-11-29 the parser reads them: the parse of a source with
-  footnotes is 40 % fewer instructions, and the core is 600 lines
-  smaller. Look in `pkg/md4c/md4c.h` for a flag before a form of
+  footnotes is 1.4 to 23 % more instructions than with none (it was 61
+  to 111 %), and the core is 600 lines smaller. Look in `pkg/md4c/md4c.h` for a flag before a form of
   Markdown is read in the core.
 - **The outline of native Edit Mode comes from the core** (2026-11-26):
   `mdcore_outline` reads the heading blocks, with no parse. Its texts are
