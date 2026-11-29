@@ -224,8 +224,11 @@ walk_from :: proc(doc: ^Document, block, step: int) -> Walk {
 
 // True for a block where a parse of a piece of the source can start: it
 // is in no list and no quote, or it is the first block of one that is
+// in none, or the first block of the definition of a footnote that is
 // in none, and it is not in the paragraph of a definition of a link.
-// The lines before it do not change what it and the text after it are.
+// The lines before it do not change what it and the text after it are
+// (a definition of a footnote is no item of the one before it: a key
+// in one of many is a parse of that one).
 @(private)
 starts_piece :: proc(doc: ^Document, block: int) -> bool {
 	if block > 0 && under_def(doc, block_start(doc, block)) {
@@ -235,11 +238,26 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 	if b.list_depth == 0 && b.quote_depth == 0 {
 		return true
 	}
-	if block == 0 {
+	if block == 0 || starts_note(b) {
 		return true
 	}
 	before := block_at(doc, block - 1)
 	return before.list_depth == 0 && before.quote_depth == 0
+}
+
+// True for the first block of the definition of a footnote that is in
+// no list and no quote.
+@(private)
+starts_note :: proc(b: ^Block) -> bool {
+	return b.marker == .Note && b.spacing != .Continuation && b.list_depth == 1 && b.quote_depth == 0
+}
+
+// True for such a block right after another definition: a parse that
+// starts at it gives it the space of the next one of a run
+// (`parse_piece`, `after_note`).
+@(private)
+after_note :: proc(b: ^Block) -> bool {
+	return starts_note(b) && b.spacing == .Item
 }
 
 // True when the line before an offset is the last line of a definition
@@ -292,6 +310,11 @@ Pending :: struct {
 	// `defs_first` on, with the same text.
 	defs_first:   int,
 	all:          bool, // all of the source was parsed
+	// For a piece with footnotes: the ones of the piece, with offsets
+	// that count from `base` (`piece_same`), and where the piece
+	// started in the source before.
+	notes:        Footnotes,
+	old_start:    int,
 	reveal:       Maybe(int), // `Document.reveal` after the edit
 }
 
@@ -471,7 +494,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	// there, so no other block in a list is compared.
 	if guard > 0 {
 		after := block_at(doc, last)
-		if after.list_depth > 0 && after.spacing != .List_Start {
+		if after.list_depth > 0 && after.spacing != .List_Start && !starts_note(after) {
 			return false
 		}
 	}
@@ -483,8 +506,21 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 
 	text, before, inside, led, trailed, lead := piece_text(doc, piece, start, old_end)
 	p.base = start - lead
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0)
+	p.old_start = start
+	// The piece is parsed alone only when it has the footnotes that it
+	// had: then the numbers of the footnotes of the document are as they
+	// were, and the parse gives each reference the number that the one at
+	// its place had (`Piece_Notes`).
+	had := piece_notes(doc, start, old_end)
+	found: Found_Notes
+	defer found_destroy(&found)
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
 	fresh := &p.fresh
+	same: bool
+	if p.notes, same = piece_same(had, &found, text[:]); !same {
+		destroy(fresh)
+		return false
+	}
 	p.added = fresh.count - guard
 	// The definitions came out as definitions, and the ones of the piece
 	// are the ones it had, with the same text: an edit that changes one
@@ -510,6 +546,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	}
 	if !ok {
 		destroy(fresh)
+		notes_destroy(&p.notes)
 		return false
 	}
 	// Of the definitions, the ones of the piece stay, where the new
@@ -528,6 +565,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 // new blocks; after it, the old blocks.
 discard :: proc(p: ^Pending) {
 	destroy(&p.fresh)
+	notes_destroy(&p.notes)
 	delete(p.source)
 	p^ = {}
 }
@@ -578,18 +616,23 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		doc.hidden, doc.unclosed = fresh.hidden, fresh.unclosed
 		doc.links, fresh.links = fresh.links, doc.links
 		doc.links_parsed = len(doc.links)
+		doc.notes, fresh.notes = fresh.notes, doc.notes
+		doc.note_labels, fresh.note_labels = fresh.note_labels, doc.note_labels
 		doc.defs, fresh.defs = fresh.defs, doc.defs
 		doc.defs_marked, doc.defs_cut = fresh.defs_marked, fresh.defs_cut
 		doc.defs_used, doc.def_longest = fresh.defs_used, fresh.def_longest
 		doc.cells_most, doc.cells_cut = fresh.cells_most, fresh.cells_cut
 	} else {
+		// The footnotes are the ones that the document had, at the
+		// offsets of the new source.
+		notes_commit(doc, p.notes, p.base, p.old_start, p.edit.end, p.bytes)
 		doc.cells_most = max(doc.cells_most, fresh.cells_most)
 		doc.cells_cut ||= fresh.cells_cut
 		for part in fresh.parts {
 			for &b in part_blocks(part) {
 				for &t in block_texts(&b) {
 					for &span in t.spans {
-						span.link += span.link > 0 ? len(doc.links) : 0
+						span.link += span.link > 0 && .Note not_in span.style ? len(doc.links) : 0
 					}
 				}
 			}

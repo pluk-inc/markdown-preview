@@ -179,6 +179,7 @@ Layout :: struct {
 	column_x:       f32,
 	column:         f32,
 	fonts:          [dynamic]Sized_Font,
+	panel:          Panel, // of front matter, above the first part (panel.odin)
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -202,6 +203,7 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.column_x += inset
 	l.column -= 2 * inset
 	l.keep_y0, l.keep_y1 = 0, 1e30
+	panel_begin(l, true)
 	if doc != nil {
 		for _, p in doc.parts {
 			append(&l.parts, part_new(l, p))
@@ -228,6 +230,12 @@ part_new :: proc(l: ^Layout, part: int) -> Part {
 // stays; the owner puts the reader's place back after it
 // (`restore_place`).
 apply_change :: proc(l: ^Layout, change: document.Change) {
+	// Front matter that changed is another panel: the parts are at other
+	// heights of the page.
+	panel_changed := panel_begin(l)
+	defer if panel_changed {
+		sum_tops(l)
+	}
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
@@ -276,13 +284,20 @@ TOP_PAD :: 0.6 // the room above the first block, in page paddings
 // the page its height.
 @(private)
 sum_tops :: proc(l: ^Layout) {
-	top := l.origin
+	// The panel of front matter is above the first part.
+	top := l.origin + f64(l.panel.height)
 	for &part in l.parts {
 		part.top = top
 		top += f64(part.height)
 	}
 	if len(l.parts) == 0 {
 		top += f64(l.m.page_pad * TOP_PAD)
+		// Below a panel, the line of the caret of a document with no
+		// block is in the page: a panel higher than the view would
+		// leave it below the end of the page, where no scroll goes.
+		if l.panel.height > 0 {
+			top += f64(text_line_height(l, nil) + l.m.page_pad)
+		}
 	} else {
 		top += f64(l.m.page_pad)
 	}
@@ -407,6 +422,7 @@ reset :: proc(l: ^Layout) {
 
 destroy :: proc(l: ^Layout) {
 	reset(l)
+	panel_destroy(l)
 	for f in l.fonts {
 		text.font_release(f.font)
 	}
@@ -456,6 +472,10 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 	if .Code in style {
 		return font(l, .Mono, size * 0.9)
 	}
+	// The number of a footnote: small, and raised (`NOTE_RAISE`).
+	if .Note in style {
+		return font(l, .Regular, size * NOTE_SIZE)
+	}
 	bold := .Bold in style
 	italic := .Italic in style || .Image in style
 	switch {
@@ -487,12 +507,15 @@ done_color :: proc(l: ^Layout) -> base.Color {
 // The color of the text of a span. `done`: its block stands in a checked
 // task item. The state is read from the document when the page is drawn,
 // not kept in the layout, so a task that is checked needs no new layout.
+NOTE_SIZE :: 0.72 // of the number of a footnote in the text, in sizes of the text
+NOTE_RAISE :: 0.36 // how far its baseline is above the one of the text, in sizes of the text
+
 span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bool) -> base.Color {
 	// A mark of the source that shows at the caret.
 	if .Mark in style {
 		return l.style.secondary
 	}
-	if .Link in style {
+	if .Link in style || .Note in style {
 		return l.style.link
 	}
 	if done && !para.quote && .Image not_in style {
@@ -651,6 +674,12 @@ marker_text :: proc(b: ^document.Block) -> string {
 	#partial switch b.marker {
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
+	case .Note:
+		// The number of the footnote; none for a footnote that no text
+		// refers to.
+		if b.number > 0 {
+			return fmt.tprintf("%d.", b.number)
+		}
 	}
 	// A bullet is a circle and a task a box, with no text
 	// (`place_marker`).

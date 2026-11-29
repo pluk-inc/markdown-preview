@@ -141,11 +141,62 @@ These came from the maintainer. Do not undo one without asking.
   as spaces with its line breaks, the mark as line breaks, since spaces
   would make the first line code): they make no block and do not show,
   and each offset and line after them is as it was. The web page shows
-  front matter as a table; the native page gets one later. The document
+  front matter as a panel of keys and values, and so does the native
+  page (2026-11-27, `layout/panel.odin`): the core reads the entries
+  with the rules of the app's parser (`document.front_matter`;
+  `frontmatter_cases.json` tests the two parsers), and the panel is an
+  area of its own above the first part, with its own records
+  (`Layout.panel`; `sum_tops` starts the parts below it), so no caret
+  and no selection is in it. A reader
+  cannot change front matter in native Edit Mode. The document
   keeps where they end (`Document.hidden`, `unclosed`), so an edit in the
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with
   no block starts after them.
+- **Footnotes** (2026-11-27, `document/footnotes.odin`,
+  `layout/notes.odin`). The four forms of a footnote are read: a
+  reference `[^label]`, a definition `[^label]: text`, more lines of a
+  definition (indented by two columns or more from its mark), and an
+  inline footnote `^[text]`. A number is the order of the first
+  reference. The parser reads them (`MD_FLAG_FOOTNOTES`, with
+  `MD_FLAG_FOOTNOTESINPLACE` of our copy: `pkg/md4c/README.md`): a
+  definition is a block where it is in the source, and a reference is
+  one span, with where its label is in the input; `footnote_cases.json`
+  tests the core and the app's parser with the same cases. A reference shows as a small raised number, and as its
+  source where the caret is, as a link does. The text of a footnote is
+  where its definition is in the source, in Read mode and in Edit Mode
+  (the maintainer's choice, 2026-11-28: the two modes are the same, and
+  there is no list of the texts at the end of the page; a first form
+  had one for Read mode, as a second document with a layout of its own
+  below the last part, and it was taken out). A pointer on a number
+  shows the text in a bubble, and a click on a number goes to its text
+  and back (Command-click in Edit Mode, where a click puts the caret). The number of a footnote is of each reference before it, so
+  the document keeps its footnotes (`Document.notes`), and
+  a change of a piece is a parse of the piece only when the piece has
+  the footnotes that it had, in their order (`piece_notes`,
+  `piece_same`): then no number changes, and only the offsets of the
+  footnotes move (`notes_commit`). A change that adds, removes, or
+  renames one is a parse of all of the source. In a parse of a piece,
+  the parser asks the document if a label has a definition outside the
+  piece (`footnote_known`). Which labels are the same is the parser's
+  to say there too: the document keeps the definitions in the order of
+  the parser's hash of their labels (`Document.note_labels`) and
+  compares with the parser's function (`label_same`). A form with a
+  rule of its own in the core (small letters of the label as a key)
+  did not agree with the parser for letters that are not ASCII, and a
+  reviewer broke it. A piece can start at a definition
+  (`starts_piece`): a definition is no item of the one before it, so a
+  key in one of many definitions is a parse of that one.
+  The first form (2026-11-27) had the footnotes from a scan of the
+  source before the parse, on the wrong belief that the parser copy had
+  none: a definition was masked as a list item, a reference as a run of
+  one byte, and one more pass of the parser said which of them were
+  text. Each review round found a new case where the scan and the
+  parser did not agree (backticks, raw HTML, the target of a link). On
+  2026-11-29 the parser reads them: the parse of a source with
+  footnotes is 1.4 to 23 % more instructions than with none (it was 61
+  to 111 %), and the core is 600 lines smaller. Look in `pkg/md4c/md4c.h` for a flag before a form of
+  Markdown is read in the core.
 - **The outline of native Edit Mode comes from the core** (2026-11-26):
   `mdcore_outline` reads the heading blocks, with no parse. Its texts are
   the ones the native page shows, so they differ from the web renderer's
@@ -656,6 +707,12 @@ Known limits, found in review and left on purpose:
 - With the inspector open, each refresh of native Edit Mode still gets
   all of the text and counts it (`DocumentMetadata.make`). The core can
   give those numbers as it gives the outline.
+- The panel of front matter is laid out all at one time and keeps the
+  shaped text of each row (`layout/panel.odin`). That is right for the
+  few rows of a usual file. Front matter of thousands of rows costs its
+  layout at the first frame and keeps that memory while the document is
+  open. Form, when a file needs it: rows that are laid out and released
+  with the view, as the lines of a part are.
 - A line break of Unicode (U+2028, U+0085) in front matter is a line for
   the app's parser and none for the core: the lines of the headings after
   it differ by that many.
@@ -710,9 +767,9 @@ Design, before the features that need it:
   `quote_depth`, so a list in a quote and a quote in a list are the same
   block, the quote bar of a list in a quote is one level too far right,
   and a quote with two paragraphs has a gap in its bar. Alerts (a quote
-  with a kind and a title) and footnotes (a numbered container) do not fit
-  two integers. Form: a list of containers in the document, and a
-  container number in each block. Before alerts and footnotes.
+  with a kind and a title) do not fit two integers (footnotes are in, as
+  list items with a mark of their own). Form: a list of containers in
+  the document, and a container number in each block. Before alerts.
 - **Layout records hold resolved colors**, and `mdcore_style` is mirrored
   field by field in three places. A change of colors alone (light, dark, a
   theme) throws the layout away. Form: color roles in the records,
@@ -730,8 +787,22 @@ Design, before the features that need it:
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
 - **Images and links**: the parser counts an image but drops its source,
-  and a link's target is cloned but not used. md4c has no footnotes or
-  alerts, so both need a pass in `parse.odin` over its output.
+  and a link's target is cloned but not used. The parser copy reads
+  alerts with `MD_FLAG_ADMONITIONS`, which is off: the core has no
+  block for them yet.
+- **Footnotes, the open parts**: a definition whose first line starts a
+  list (`[^a]: - item`) shows no number, since the item has the place
+  of its mark; the mark `[^label]: ` of a definition does not show at the
+  caret in Edit Mode, and Return in a definition has no rule; no key or
+  menu command goes from a caret to the footnote text; the first line of
+  a definition is text of a paragraph (a fence of code or a heading
+  that starts there is no block); the web renderer does not read the
+  inline form, and it shows the texts in a list at the end of the page,
+  where the native page has them in place. And
+  the way back from the text of a footnote is a scroll offset that the
+  host kept: when the jump gave a part above it its real height, the
+  way back is off by the change (form: the place of the reference, kept
+  as the core keeps the place of a reader).
 - The bullet of a list item is a record of the box (`Decor`) and not a
   character: the bullet of the system font is a fifth of the size of
   the text, and each font has its own. It and the check box of a task
@@ -1314,7 +1385,7 @@ Left on purpose in the first step:
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): links that open, images, code colors, Find, the
-outline's scroll position, footnotes and alerts, VoiceOver, print and
+outline's scroll position, alerts, VoiceOver, print and
 export.
 
 ## Timeline
@@ -1829,3 +1900,43 @@ export.
   paragraph or table: 130 ms for each typed character) and one that was
   not known (the estimated height of a page of Chinese and Japanese text
   is 32 % off); the three are in Open work.
+- **2026-11-27** — The panel of front matter. The native page hid front
+  matter; it now shows the panel of the web page: the keys soft in a
+  column of a quarter of the width, the values beside them, the items
+  of a sequence as pills in the color of a link, a dash for no value,
+  and a hairline below. The reference editor has blocks that are no
+  text of the buffer, with a height and a place above a position, which
+  its map of rows counts and no caret is in; the panel is that for the
+  top of the page. A first form put its records into the first part,
+  before the ones of the first block: that needed a case of its own in
+  the check of the records, in the drawing, in the estimate, and in the
+  layout of the first block, the panel was measured and then laid out
+  again, and its texts were slices of the source, which is other memory
+  after each change (a reviewer found both). The panel is now an area
+  of the layout above the first part, laid out one time from a copy of
+  its bytes, and a document with front matter and no block has it too.
+  Not yet: text of the panel that can be selected or copied, and a way
+  to change front matter in native Edit Mode. The two parsers differ
+  where the app's one works on characters and line breaks of Unicode
+  (U+2028, U+0085, a combining mark after a quote or a "#"); the spaces
+  of Unicode at the ends of a key or a value are the same in the two.
+- **2026-11-27** — Footnotes. The native page showed the source of a
+  footnote; it now reads the four forms, numbers them, and shows a small
+  raised number in the text. The first form put the list of texts at the
+  end of the page in both modes; the maintainer said that the end of the
+  file is no easy place while a reader edits, so Edit Mode keeps each
+  definition where it is in the source and shows the text of a number
+  in a bubble under the pointer. Read mode then had the list at the
+  end, gray and smaller, with an arrow back to the number, as a second
+  document with a layout of its own below the last part. On 2026-11-28
+  the maintainer took that list out: the two modes show the text of a
+  footnote in its place, with the same bubble and the same click. A
+  reference is raw at
+  the caret through a pair of marks around its label, the same way as a
+  link. The open parts are in Open work.
+- **2026-11-29** — Footnotes from the parser. The scan of the source
+  before the parse is out: the parser copy had footnotes all the time
+  (`MD_FLAG_FOOTNOTES`), with the definitions at the end and no inline
+  form, so it has a second change (`MD_FLAG_FOOTNOTESINPLACE`). Two
+  things are not as they were: a definition in a quote is a definition,
+  and `^[^]` is an inline footnote.
