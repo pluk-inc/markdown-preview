@@ -76,6 +76,41 @@ slot_put :: proc(f: ^Cached_Font, key: u32, entry: Glyph_Entry) {
 	f.slots[at] = {key, entry}
 }
 
+// The entry of a key in the table of a font.
+@(private)
+slot_find :: #force_inline proc(f: ^Cached_Font, key: u32) -> (entry: Glyph_Entry, found: bool) #no_bounds_check {
+	if len(f.slots) == 0 {
+		return
+	}
+	mask := u32(len(f.slots) - 1)
+	for at := slot_start(f, key); f.slots[at].key != 0; at = (at + 1) & mask {
+		if f.slots[at].key == key {
+			return f.slots[at].entry, true
+		}
+	}
+	return
+}
+
+// Keeps the entry of a key that the table of a font does not have. The
+// table is two times as large when half of it is full.
+@(private)
+slot_add :: proc(f: ^Cached_Font, key: u32, entry: Glyph_Entry) {
+	if (f.count + 1) * 2 > len(f.slots) {
+		old := f.slots
+		size := max(len(old) * 2, 64)
+		f.slots = make([]Glyph_Slot, size)
+		f.shift = 32 - u32(intrinsics.count_trailing_zeros(size))
+		for slot in old {
+			if slot.key != 0 {
+				slot_put(f, slot.key, slot.entry)
+			}
+		}
+		delete(old)
+	}
+	slot_put(f, key, entry)
+	f.count += 1
+}
+
 @(private)
 slots_free :: proc(f: ^Cached_Font) {
 	delete(f.slots)
@@ -192,15 +227,8 @@ font_id :: proc(c: ^Glyph_Cache, font: base.Font) -> u16 {
 // call for each glyph it was 3 to 5 percent more instructions for the
 // frame of a typed character.
 cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
-	f := &c.fonts[fid]
-	if len(f.slots) > 0 {
-		key := slot_key(glyph, bin)
-		mask := u32(len(f.slots) - 1)
-		#no_bounds_check for at := slot_start(f, key); f.slots[at].key != 0; at = (at + 1) & mask {
-			if f.slots[at].key == key {
-				return f.slots[at].entry
-			}
-		}
+	if entry, found := slot_find(&c.fonts[fid], slot_key(glyph, bin)); found {
+		return entry
 	}
 	return cache_add(c, fid, glyph, bin)
 }
@@ -232,20 +260,6 @@ cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry
 		// pixels (w == 0), and the glyph is tried again only after the cache
 		// is emptied.
 	}
-	// The table of the font, two times as large when half of it is full.
-	if (f.count + 1) * 2 > len(f.slots) {
-		old := f.slots
-		size := max(len(old) * 2, 64)
-		f.slots = make([]Glyph_Slot, size)
-		f.shift = 32 - u32(intrinsics.count_trailing_zeros(size))
-		for slot in old {
-			if slot.key != 0 {
-				slot_put(f, slot.key, slot.entry)
-			}
-		}
-		delete(old)
-	}
-	slot_put(f, slot_key(glyph, bin), entry)
-	f.count += 1
+	slot_add(f, slot_key(glyph, bin), entry)
 	return entry
 }

@@ -241,7 +241,7 @@ def documents(names: str) -> list[tuple[str, Path]]:
     chosen = NAMES if names == "all" else tuple(names.split(","))
     unknown = [name for name in chosen if name not in MAKERS]
     if unknown:
-        raise SystemExit(f"no document {', '.join(unknown)}; the documents are: {', '.join(NAMES)}")
+        raise SystemExit(f"no document {', '.join(unknown)}; the documents are: {', '.join(MAKERS)}")
     return [(name, document(name)) for name in chosen]
 
 
