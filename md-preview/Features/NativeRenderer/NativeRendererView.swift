@@ -980,9 +980,11 @@ final class NativeRendererView: NSView {
     }
 
     @objc private func windowDidResignKey() {
+        // The pointer is not this window's now: no event says when it
+        // leaves a link.
+        hoverLink(false)
         updateCaretIndicator()
     }
-
 
     /// Called with the target of a link that the reader clicked, as the
     /// document has it (not resolved against the folder of the document),
@@ -1283,9 +1285,6 @@ private final class TaskCheckBox: NSButton {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
 
-/// The scroll view's document view: an empty area as tall as the page. It
-/// draws nothing; it gives the scroll view a size to scroll and takes the
-/// pointer events of the page.
 /// The address of the link under the pointer, in the lower left corner of
 /// the page, as a browser shows it: one line, cut in its middle when it is
 /// longer than the view. It takes no click.
@@ -1334,6 +1333,9 @@ private final class LinkAddressView: NSVisualEffectView {
     }
 }
 
+/// The scroll view's document view: an empty area as tall as the page. It
+/// draws nothing; it gives the scroll view a size to scroll and takes the
+/// pointer events of the page.
 private final class PageArea: NSView {
     weak var owner: NativeRendererView?
 

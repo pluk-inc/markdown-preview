@@ -341,6 +341,35 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), nil))
 }
 
+// The two places of a caret before the character at byte `index`: they
+// are one place in text of one direction, and two where the direction of
+// the text changes (the end of the run before it, and the start of the
+// run after it).
+line_x_pair_for_index :: proc(line: Line, index: int) -> (primary, secondary: f32) {
+	second: CG.Float
+	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), &second)
+	return f32(first), f32(second)
+}
+
+// The two edges of the character that is the bytes `from` to `to` of a
+// line, left and right: of the places of a caret before it and after it,
+// the two that are nearest to each other. With one place for each they
+// are those two; where the direction changes, a caret has a place at the
+// end of the other run too, which is no edge of this character.
+line_char_edges :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	a0, a1 := line_x_pair_for_index(line, from)
+	b0, b1 := line_x_pair_for_index(line, to)
+	left, right = a0, b0
+	for a in ([2]f32{a0, a1}) {
+		for b in ([2]f32{b0, b1}) {
+			if abs(a - b) < abs(left - right) && a != b {
+				left, right = a, b
+			}
+		}
+	}
+	return min(left, right), max(left, right)
+}
+
 // The byte offset of the caret position nearest to `x`.
 line_index_for_x :: proc(line: Line, x: f32) -> int {
 	index := CT.LineGetStringIndexForPosition(line.handle, CG.Point{f64(x), 0})

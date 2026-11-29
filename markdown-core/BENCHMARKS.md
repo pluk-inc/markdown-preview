@@ -195,6 +195,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
 | 2026-11-28 | the warm-up of the renderer on a thread of its own at the start of the app (see the section) | 545 / 537 to the drawn frame (the base 568 / 535; not marked) | 63 / 85 (the base 60 / 82) | 478 / 487 (the base 453 / 460) | 11.1 / 10.9 (the base 12.2 / 10.9; the same instructions); the parse 0.14 / 12.1 apart (the base 0.16 / 12.2) | 9.56 / 1349 CPU, all laid out (the base 9.36 / 1415; the same instructions) | 0.35 / 0.34 (the base 0.40 / 0.34) | 6.92 / 20.9 (the base 6.83 / 20.9) |
 | 2026-11-29 | Find in the native page (see the section) | 609 / 614 to the drawn frame, 616 / 637 to the committed one (the base 609 / 634 and 619 / 657; the Mac had load) | 63 / 86 (the base 63 / 86); highest 157 / 180 (the base 157 / 179) | 491 / 496 (the base 468 / 502; not marked) | 10.4 / 10.2 (the base 10.6 / 10.3); the parse 0.13 / 11.3 apart (the base 0.14 / 11.2) | none | 0.40 / 0.35 (the base 0.45 / 0.36) | 6.81 / 20.8 (the base 6.85 / 20.7) |
+| 2026-11-29 | links that open, the outline with the page, the address of a link under the pointer, a link in a new tab (see the section) | 599 / 618 to the drawn frame, 623 / 711 to the committed one (the base 603 / 628 and 627 / 714; the Mac had load) | 66 / 91 (the base 85 / 91, with a spread of 50 %); highest 160 / 185 (the base 162 / 185) | 473 / 562 (the base 472 / 564) | 9.88 / 10.4 (the base 10.5 / 10.1); the parse 0.14 / 11.2 apart (the base 0.14 / 11.0) | none | 0.43 / 0.37 (the base 0.43 / 0.36) | 6.80 / 20.8 (the base 6.81 / 20.7) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -2036,3 +2037,30 @@ Four faults that the measures showed, fixed before this record:
   runs the thread slowly for a time: the same instructions took 1.4 or
   4.5 ms from run to run, in all three rows together. The case waits
   with no sleep now, and the times are within 4 %.
+
+## Links, the outline, and the pointer on a link (2026-11-29)
+
+Four changes that are four pull requests, one on the other: links that
+open, the outline with the page, the address of a link under the
+pointer, and a link in a new tab. They were measured as one, the last
+of them against `main`: `core.py --base origin/main`, all documents,
+four runs in turns, and `app.py`, ten launches in turns, for `short` and
+`long`. The load of the Mac was 7, so the times have a wide spread and
+the instructions are what to read.
+
+No row is marked for instructions. The parse is 0.3 % more in `short`
+and 0.4 % more in `long`: the target of each link is read with its
+entities as characters (`attribute_text`), where it was a copy of the
+bytes. Three rows are marked for time only, with the same instructions
+(a scroll frame in `cjk`, a typed character in `front`, the start of
+the system in `notes`): the load. The app has no marked row (3365 and
+3377 million instructions for `short`, 4705 and 4708 for `long`).
+
+What the benchmark does not measure, because no case of it does these:
+the question of the pointer (`mdcore_pointer_shape` looks for a link
+under each move of the pointer, in a block that has a link: one line
+of text), the heading at a height for each step of a scroll
+(`mdcore_heading_at`: a count through the blocks above the height), and
+the target of a link for a click and for the address under the
+pointer. The second, third, and fourth change have no code on a path
+that a case measures: they are calls for the host, and code of the app.

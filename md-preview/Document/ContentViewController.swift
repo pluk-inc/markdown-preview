@@ -1078,20 +1078,29 @@ final class ContentViewController: NSViewController {
     /// address that a click opens, with a relative path as the file that
     /// it names. The target as it is for one that goes nowhere.
     private func nativeLinkDestination(_ href: String) -> String? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
         // The home folder of the reader, not the app's container.
         let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)?.displayText(home: home) ?? href
+        return nativeLinkTarget(href)?.displayText(home: home) ?? href
+    }
+
+    /// Where a link of the native page goes, from its target as the
+    /// document has it: resolved against the folder of the document.
+    private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
+        let assetBase = exportSource?.assetBaseURL
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
+        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
     }
 
     /// The menu of a link of the native page: the items of the web page's
     /// link menu, and one for a new tab. `nil` for a link that goes
     /// nowhere.
     private func nativeLinkMenu(for href: String) -> NSMenu? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase),
-              let target = MarkdownLinkTarget.resolve(url, assetBase: assetBase) else { return nil }
+        guard let target = nativeLinkTarget(href) else { return nil }
+        // No menu for an address that a click does not open, as the web
+        // page has none for it (`MarkdownWebView.showLinkContextMenu`).
+        if case .external(let address) = target,
+           !["https", "http", "mailto", "file"].contains(address.scheme?.lowercased() ?? ""),
+           !ExternalLinkPolicy.isExternal(address) { return nil }
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, _ object: Any) {
             let item = NSMenuItem(title: NSLocalizedString(title, comment: "Link context menu"),
@@ -1157,11 +1166,14 @@ final class ContentViewController: NSViewController {
     /// soon as it has the document.
     private func applyPendingNavigationTargetToNativePage() {
         guard openNativeRenderer != nil, displayedInNativeRenderer,
-              case .anchor(let fragment)? = pendingNavigationScrollTarget else { return }
+              let target = pendingNavigationScrollTarget else { return }
         pendingNavigationScrollTarget = nil
         shouldApplyNavigationTargetOnHeight = false
         navigationTargetRetriesLeft = 0
-        scrollNativePage(toFragment: fragment)
+        // An offset of the web page (the way back to a place) is no
+        // offset of this page: it goes, so that it is not there for a
+        // later document.
+        if case .anchor(let fragment) = target { scrollNativePage(toFragment: fragment) }
     }
 
     /// A click on a link of the native page: the same places as a click
@@ -1169,9 +1181,7 @@ final class ContentViewController: NSViewController {
     /// `inNewTab`: another Markdown document opens in a tab behind this
     /// one; each other kind of link goes where it goes with a click.
     private func activateNativeLink(_ href: String, inNewTab: Bool = false) {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
-        switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
+        switch nativeLinkTarget(href) {
         case .fragment(let fragment): scrollNativePage(toFragment: fragment)
         case .markdownFile(let file):
             if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
