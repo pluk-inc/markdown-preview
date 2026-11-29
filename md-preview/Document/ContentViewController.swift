@@ -76,6 +76,9 @@ final class ContentViewController: NSViewController {
     var selectedTextDidChange: ((String?) -> Void)?
     var zoomDidChange: ((CGFloat) -> Void)?
     var localMarkdownLinkActivated: ((URL) -> Void)?
+    /// A link of the native page to another Markdown document, opened in
+    /// a new tab behind this one.
+    var localMarkdownLinkOpenedInNewTab: ((URL) -> Void)?
     /// Fires once after a pending source scroll anchor (prepared via
     /// `prepareToRestoreSourceScrollAnchor`) has been applied to a fresh
     /// render. The edit-mode overlay uses it to hold its visibility swap until
@@ -341,8 +344,11 @@ final class ContentViewController: NSViewController {
             renderer.taskCheckboxToggled = { [weak self] line, checked in
                 self?.toggleTaskCheckbox(onLine: line, checked: checked)
             }
-            renderer.linkActivated = { [weak self] href in
-                self?.activateNativeLink(href)
+            renderer.linkActivated = { [weak self] href, inNewTab in
+                self?.activateNativeLink(href, inNewTab: inNewTab)
+            }
+            renderer.linkMenu = { [weak self] href in
+                self?.nativeLinkMenu(for: href)
             }
             renderer.scrollDidChange = { [weak self] in
                 self?.evaluateActiveHeading()
@@ -1079,6 +1085,57 @@ final class ContentViewController: NSViewController {
         return MarkdownLinkTarget.resolve(url, assetBase: assetBase)?.displayText(home: home) ?? href
     }
 
+    /// The menu of a link of the native page: the items of the web page's
+    /// link menu, and one for a new tab. `nil` for a link that goes
+    /// nowhere.
+    private func nativeLinkMenu(for href: String) -> NSMenu? {
+        let assetBase = exportSource?.assetBaseURL
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase),
+              let target = MarkdownLinkTarget.resolve(url, assetBase: assetBase) else { return nil }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, _ object: Any) {
+            let item = NSMenuItem(title: NSLocalizedString(title, comment: "Link context menu"),
+                                  action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = object
+            menu.addItem(item)
+        }
+        add("Open Link", #selector(openNativeMenuLink(_:)), href)
+        let copied: String
+        switch target {
+        case .markdownFile(let file):
+            add("Open Link in New Tab", #selector(openNativeMenuLinkInNewTab(_:)), file)
+            add("Open Link in New Window", #selector(openNativeMenuLinkInNewWindow(_:)), file)
+            copied = file.absoluteString
+        case .file(let file): copied = file.absoluteString
+        case .external(let address): copied = address.absoluteString
+        case .fragment(let fragment): copied = "#" + fragment
+        }
+        add("Copy Link", #selector(copyNativeMenuLink(_:)), copied)
+        return menu
+    }
+
+    @objc private func openNativeMenuLink(_ sender: NSMenuItem) {
+        guard let href = sender.representedObject as? String else { return }
+        activateNativeLink(href)
+    }
+
+    @objc private func openNativeMenuLinkInNewTab(_ sender: NSMenuItem) {
+        guard let file = sender.representedObject as? URL else { return }
+        localMarkdownLinkOpenedInNewTab?(file)
+    }
+
+    @objc private func openNativeMenuLinkInNewWindow(_ sender: NSMenuItem) {
+        guard let file = sender.representedObject as? URL else { return }
+        (view.window?.windowController as? DocumentWindowController)?.openInNewWindow(file)
+    }
+
+    @objc private func copyNativeMenuLink(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
     /// Goes to the place of the native page that a fragment names: a
     /// heading, by its text as an address has it, or the top of the
     /// page. False for a fragment of no place, and with no native page.
@@ -1109,12 +1166,15 @@ final class ContentViewController: NSViewController {
 
     /// A click on a link of the native page: the same places as a click
     /// on that link of the web page (`MarkdownWebView.activateLink`).
-    private func activateNativeLink(_ href: String) {
+    /// `inNewTab`: another Markdown document opens in a tab behind this
+    /// one; each other kind of link goes where it goes with a click.
+    private func activateNativeLink(_ href: String, inNewTab: Bool = false) {
         let assetBase = exportSource?.assetBaseURL
         guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
         switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
         case .fragment(let fragment): scrollNativePage(toFragment: fragment)
-        case .markdownFile(let file): localMarkdownLinkActivated?(file)
+        case .markdownFile(let file):
+            if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
         case .file(let file): NSWorkspace.shared.open(file)
         case .external(let address): ExternalLinkOpener.open(address, window: view.window)
         case nil: break

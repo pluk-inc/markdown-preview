@@ -440,6 +440,7 @@
 "Wrap code" = "Zawijaj wiersze kodu";
 "Unwrap code" = "Nie zawijaj wierszy kodu";
 "Open Link" = "Otwórz łącze";
+"Open Link in New Tab" = "Otwórz łącze w nowej karcie";
 "Open Link in New Window" = "Otwórz łącze w nowym oknie";
 "Copy Link" = "Kopiuj łącze";
 "The document could not be rendered as an image." = "Nie można wyrenderować dokumentu jako obrazka.";
