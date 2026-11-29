@@ -791,13 +791,15 @@ test_the_text_after_a_definition_in_a_definition :: proc(t: ^testing.T) {
 }
 
 // A document after an edit against a parse of its source: the blocks that
-// a layout reads, where each starts and ends in the source, and the
-// references to footnotes.
+// a layout reads, where each starts and ends in the source, and each
+// record of the footnotes and of the references to them.
 @(private = "file")
 test_expect_fresh :: proc(t: ^testing.T, doc: ^Document, what: string) {
 	fresh := parse(string(doc.source))
 	defer destroy(&fresh)
-	same := doc.count == fresh.count && len(doc.notes.references) == len(fresh.notes.references)
+	same := doc.count == fresh.count
+	testing.expectf(t, slice.equal(doc.notes.references, fresh.notes.references), "%s: the references are %v, not %v, in %q", what, doc.notes.references, fresh.notes.references, string(doc.source))
+	testing.expectf(t, slice.equal(doc.notes.notes, fresh.notes.notes), "%s: the footnotes are %v, not %v, in %q", what, doc.notes.notes, fresh.notes.notes, string(doc.source))
 	for i in 0 ..< min(doc.count, fresh.count) {
 		a, b := block_at(doc, i), block_at(&fresh, i)
 		same &&= layout_equal(a, b) && block_start(doc, i) == block_start(&fresh, i) && a.lines == b.lines && a.end_spaces == b.end_spaces && a.number == b.number
