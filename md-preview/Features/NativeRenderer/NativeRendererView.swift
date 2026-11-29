@@ -956,7 +956,12 @@ final class NativeRendererView: NSView {
 
     private func showLinkAddress() {
         linkAddressWork = nil
-        guard let window, window.isKeyWindow else { return }
+        // Not while a button is down, also one that went down after the
+        // pointer came to the link.
+        guard let window, window.isKeyWindow, NSEvent.pressedMouseButtons == 0 else {
+            linkAddress?.isHidden = true
+            return
+        }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         guard let target = link(at: point), let text = linkDestination?(target) ?? Optional(target), !text.isEmpty else {
             linkAddress?.isHidden = true
@@ -1053,9 +1058,11 @@ final class NativeRendererView: NSView {
         guard hasDocument else { return .none }
         let busy = -2, none = -1
         var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
-        if heading == none, scrollY <= topScrollY + 0.5 {
-            // The first heading starts in the lead range when a heading
-            // does (one more can start in it too).
+        if heading == none {
+            // No heading starts above the line yet. The first heading
+            // starts in the lead range when a heading does (one more can
+            // start in it too): it is then the reader's from the top of
+            // the page down to it, as in the web page.
             let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
             heading = lead >= 0 ? 0 : lead
         }
@@ -1437,7 +1444,15 @@ private final class PageArea: NSView {
     // The middle button on a link: a new tab, as in a browser.
     private var middleDown: (point: NSPoint, link: String)?
 
+    // A press of the right button, or of another one, is a press too:
+    // the bubble of a footnote and the address of a link go.
+    override func rightMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        super.rightMouseDown(with: event)
+    }
+
     override func otherMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
         let point = convert(event.locationInWindow, from: nil)
         guard event.buttonNumber == 2, let link = owner?.link(at: point) else {
             middleDown = nil
@@ -1445,6 +1460,16 @@ private final class PageArea: NSView {
             return
         }
         middleDown = (point, link)
+    }
+
+    /// A drag that comes back to where it started is no click, as with
+    /// the left button.
+    override func otherMouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let down = middleDown, abs(point.x - down.point.x) + abs(point.y - down.point.y) >= 3 {
+            middleDown = nil
+        }
+        super.otherMouseDragged(with: event)
     }
 
     override func otherMouseUp(with event: NSEvent) {

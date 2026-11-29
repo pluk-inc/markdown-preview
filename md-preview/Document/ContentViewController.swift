@@ -1168,6 +1168,12 @@ final class ContentViewController: NSViewController {
     @discardableResult
     private func scrollNativePage(toFragment fragment: String) -> Bool {
         guard let renderer = openNativeRenderer else { return false }
+        // The empty fragment is the top of the page, also when a heading
+        // has no letter and no digit, so that its name is empty too.
+        if fragment.isEmpty {
+            renderer.scrollToTop()
+            return true
+        }
         let titles = renderer.outlineHeadings().map(\.title)
         if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
             return renderer.scroll(toHeading: heading)
