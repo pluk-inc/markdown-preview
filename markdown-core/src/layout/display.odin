@@ -159,40 +159,49 @@ display_part :: proc(
 			// the item, as the circle of a bullet has (softer in a
 			// quote); text with no span is soft.
 			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-			// The same for the font: a line has a few runs of one font each.
+			// The whole pixel of the line that the text stands on: most
+			// glyphs stand on it.
+			row := f32(page_pixel(part.top, baseline, scale) - origin_y)
+			// The glyphs come in runs of one font, so the font is looked
+			// up for a run, and the quads get their room for a run.
 			run_font: base.Font
-			run_font_id: u16
-			for g in buffer.glyphs {
-				if g.font != run_font {
-					run_font = g.font
-					run_font_id = text.font_id(cache, g.font)
+			font: u16
+			for run in buffer.runs {
+				if run.font != run_font {
+					run_font = run.font
+					font = text.font_id(cache, run.font)
 				}
-				if para.src != nil {
-					index := para.base + g.index
-					if span == nil || index < span.start || index >= span.end {
-						span = document.span_at(para.src, index)
-						color = span_color(l, para, span.style, done)
+				count := len(glyphs)
+				non_zero_resize(glyphs, count + run.end - run.first)
+				#no_bounds_check for k in run.first ..< run.end {
+					if para.src != nil {
+						index := para.base + buffer.glyphs.index[k]
+						if span == nil || index < span.start || index >= span.end {
+							span = document.span_at(para.src, index)
+							color = span_color(l, para, span.style, done)
+						}
 					}
-				}
-				px := (line.x + g.x) * scale
-				py := f32(page_pixel(part.top, baseline - g.y, scale) - origin_y)
-				fx := math.floor(px)
-				bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-				e := text.cache_get(cache, run_font_id, g.id, bin)
-				if e.w == 0 {
-					continue
-				}
-				append(
-					glyphs,
-					base.Quad {
+					at := buffer.glyphs.at[k]
+					px := (line.x + f32(at.x)) * scale
+					py := at.y == 0 ? row : f32(page_pixel(part.top, baseline - f32(at.y), scale) - origin_y)
+					fx := math.floor(px)
+					bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
+					e := text.cache_get(cache, font, buffer.glyphs.id[k], bin)
+					if e.w == 0 {
+						continue
+					}
+					glyphs[count] = base.Quad {
 						pos = {fx + f32(e.left), py - f32(e.top)},
 						size = {f32(e.w), f32(e.h)},
 						uv = {f32(e.x), f32(e.y)},
 						uvsize = {f32(e.w), f32(e.h)},
 						color = color,
 						kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
-					},
-				)
+					}
+					count += 1
+				}
+				// A glyph with no pixels gave its room back.
+				non_zero_resize(glyphs, count)
 			}
 		}
 	}

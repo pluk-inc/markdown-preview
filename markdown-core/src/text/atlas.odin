@@ -24,29 +24,46 @@ Atlas :: struct {
 	generation:   int,
 }
 
-Glyph_Key :: struct {
-	font:  u16,
-	glyph: u16,
-	bin:   u8,
-}
-
 Glyph_Entry :: struct {
 	x, y, w, h: u16, // atlas px; w == 0: the glyph has no pixels
 	left, top:  i16,
 	is_color:   bool,
+	known:      bool, // the glyph was asked for; false in a page: not yet
 }
+
+// The entries of a font are in pages of this many glyphs. A text uses
+// glyphs with numbers near each other (the letters of a script), so a
+// font has a few pages.
+@(private)
+PAGE_GLYPHS :: 64
+
+// The entries of the glyphs of one page, for each place of the pen in
+// a pixel.
+@(private)
+Glyph_Page :: [PAGE_GLYPHS * SUBPIXEL_BINS]Glyph_Entry
 
 @(private)
 Cached_Font :: struct {
 	font:     base.Font,
 	is_color: bool,
+	// A page for each PAGE_GLYPHS glyph numbers, nil until one of its
+	// glyphs is asked for. So the entry of a glyph is two reads of
+	// memory: a frame asks for each glyph that it shows.
+	pages:    []^Glyph_Page,
+}
+
+@(private)
+pages_free :: proc(f: ^Cached_Font) {
+	for &page in f.pages {
+		free(page)
+		page = nil
+	}
 }
 
 // Every glyph that was drawn, at one backing scale.
 Glyph_Cache :: struct {
 	scale:      f32,
 	fonts:      [dynamic]Cached_Font,
-	entries:    map[Glyph_Key]Glyph_Entry,
 	gray:       Atlas,
 	color:      Atlas,
 	rasterizer: Rasterizer,
@@ -106,18 +123,21 @@ cache_set_scale :: proc(c: ^Glyph_Cache, scale: f32) {
 	}
 	c.scale = scale
 	rasterizer_set_scale(&c.rasterizer, scale)
-	clear(&c.entries)
+	for &f in c.fonts {
+		pages_free(&f)
+	}
 	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
 	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)
 }
 
 cache_destroy :: proc(c: ^Glyph_Cache) {
 	rasterizer_destroy(&c.rasterizer)
-	for f in c.fonts {
+	for &f in c.fonts {
 		font_release(f.font)
+		pages_free(&f)
+		delete(f.pages)
 	}
 	delete(c.fonts)
-	delete(c.entries)
 	delete(c.gray.pixels)
 	delete(c.color.pixels)
 	c^ = {}
@@ -126,25 +146,32 @@ cache_destroy :: proc(c: ^Glyph_Cache) {
 // The number of a font in the cache. A caller that draws a run of glyphs of
 // one font asks one time and uses `cache_get` with the number.
 font_id :: proc(c: ^Glyph_Cache, font: base.Font) -> u16 {
-	for f, i in c.fonts {
+	for &f, i in c.fonts {
 		if f.font == font || font_equal(f.font, font) {
 			return u16(i)
 		}
 	}
-	append(&c.fonts, Cached_Font{font_retain(font), font_has_color(font)})
+	append(&c.fonts, Cached_Font{font_retain(font), font_has_color(font), make([]^Glyph_Page, (int(max(u16)) + 1) / PAGE_GLYPHS)})
 	return u16(len(c.fonts) - 1)
 }
 
 // The place of a glyph in its atlas. The glyph is drawn the first time.
 // `bin` is the part of a pixel that the pen stands right of a pixel edge,
 // in 1/SUBPIXEL_BINS.
-cache_get :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
-	key := Glyph_Key{fid, glyph, bin}
-	if entry, ok := c.entries[key]; ok {
-		return entry
+cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
+	if page := c.fonts[fid].pages[glyph / PAGE_GLYPHS]; page != nil {
+		if entry := page[int(glyph % PAGE_GLYPHS) * SUBPIXEL_BINS + int(bin)]; entry.known {
+			return entry
+		}
 	}
+	return cache_add(c, fid, glyph, bin)
+}
+
+// Draws a glyph that was not asked for before, and keeps its entry.
+@(private)
+cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
 	cached := c.fonts[fid]
-	entry: Glyph_Entry
+	entry := Glyph_Entry{known = true}
 	if bitmap, ok := rasterize(&c.rasterizer, cached.font, glyph, bin, cached.is_color); ok {
 		atlas := cached.is_color ? &c.color : &c.gray
 		if x, y, fits := atlas_alloc(atlas, bitmap.w, bitmap.h); fits {
@@ -161,12 +188,17 @@ cache_get :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry
 				left     = i16(bitmap.left),
 				top      = i16(bitmap.top),
 				is_color = cached.is_color,
+				known    = true,
 			}
 		}
 		// Else the atlas is at its largest size: the entry stays without
 		// pixels (w == 0), and the glyph is tried again only after the cache
 		// is emptied.
 	}
-	c.entries[key] = entry
+	page := &cached.pages[glyph / PAGE_GLYPHS]
+	if page^ == nil {
+		page^ = new(Glyph_Page)
+	}
+	page^[int(glyph % PAGE_GLYPHS) * SUBPIXEL_BINS + int(bin)] = entry
 	return entry
 }

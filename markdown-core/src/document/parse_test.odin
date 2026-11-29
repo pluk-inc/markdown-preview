@@ -232,12 +232,17 @@ test_empty_and_rule :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_a_finished_text_keeps_no_spare_room :: proc(t: ^testing.T) {
+test_a_finished_text_is_one_piece_of_memory :: proc(t: ^testing.T) {
 	doc := parse("# Title\n\nPlain words and *some* in `code`.\n\n```\nline\n```\n\n| a | b |\n|---|---|\n| 1 |   |\n")
 	defer destroy(&doc)
 	check :: proc(t: ^testing.T, text: ^Text) {
-		testing.expect_value(t, cap(text.bytes), len(text.bytes))
-		testing.expect_value(t, cap(text.spans), len(text.spans))
+		// The bytes right after the spans; none of the two with no span.
+		if len(text.spans) == 0 {
+			testing.expect_value(t, len(text.bytes), 0)
+			return
+		}
+		after_spans := rawptr(uintptr(raw_data(text.spans)) + uintptr(len(text.spans) * size_of(Span)))
+		testing.expect_value(t, rawptr(raw_data(text.bytes)), after_spans)
 	}
 	texts := 0
 	for i in 0 ..< doc.count {

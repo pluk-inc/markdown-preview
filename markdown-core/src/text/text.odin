@@ -16,10 +16,31 @@ Run :: struct {
 
 // One glyph of a laid-out line.
 Glyph :: struct {
-	font:  base.Font, // owned by the line
 	id:    u16,
-	x, y:  f32, // points from the line's origin on the baseline; y goes up
+	at:    [2]f64, // points from the line's origin on the baseline; y goes up
 	index: int, // byte offset of its character
+}
+
+// The glyphs of one laid-out line: a column for each field of a glyph
+// (`#soa`), which the text system fills a run at a time with no step
+// for each glyph, and the runs of glyphs of one font. A reader goes
+// through the runs and reads the columns that it needs. The caller
+// keeps one buffer and uses it for every line (`line_glyphs`).
+Glyph_Buffer :: struct {
+	runs:   [dynamic]Glyph_Run,
+	glyphs: #soa[dynamic]Glyph,
+}
+
+// The glyphs [first, end) of a buffer: they have one font.
+Glyph_Run :: struct {
+	font:       base.Font, // owned by the line
+	first, end: int,
+}
+
+glyph_buffer_destroy :: proc(b: ^Glyph_Buffer) {
+	delete(b.runs)
+	delete(b.glyphs)
+	b^ = {}
 }
 
 Font_Kind :: enum {

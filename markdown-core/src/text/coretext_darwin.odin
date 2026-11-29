@@ -287,26 +287,17 @@ line_shaped :: proc(line: Line) -> bool {
 	return line.handle != nil
 }
 
-// The glyphs of one line, and the buffers that the backend fills them
-// from. The caller keeps one and uses it for every line.
-Glyph_Buffer :: struct {
-	glyphs:    [dynamic]Glyph,
-	ids:       [dynamic]CG.Glyph,
-	positions: [dynamic]CG.Point,
-	indices:   [dynamic]CF.Index,
-}
+// The columns of a buffer are the arrays that the text system fills.
+#assert(size_of(CG.Glyph) == size_of(u16) && size_of(CG.Point) == size_of([2]f64) && size_of(CF.Index) == size_of(int))
 
-glyph_buffer_destroy :: proc(b: ^Glyph_Buffer) {
-	delete(b.glyphs)
-	delete(b.ids)
-	delete(b.positions)
-	delete(b.indices)
-	b^ = {}
-}
-
-// Puts the glyphs of the line in `out.glyphs`.
+// Puts the glyphs of the line in `out`. The text system writes each
+// column of a run in one call; nothing here is done for each glyph, but
+// the offsets of text that is not ASCII, which the text system counts
+// in other units.
 line_glyphs :: proc(line: Line, out: ^Glyph_Buffer) {
+	clear(&out.runs)
 	clear(&out.glyphs)
+	glyphs := &out.glyphs
 	runs := CT.LineGetGlyphRuns(line.handle)
 	for r in 0 ..< CF.ArrayGetCount(runs) {
 		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
@@ -315,23 +306,16 @@ line_glyphs :: proc(line: Line, out: ^Glyph_Buffer) {
 			continue
 		}
 		font := base.Font(CF.DictionaryGetValue(CT.RunGetAttributes(run), rawptr(CT.kFontAttributeName)))
-		resize(&out.ids, n)
-		resize(&out.positions, n)
-		resize(&out.indices, n)
-		CT.RunGetGlyphs(run, CF.Range{0, 0}, raw_data(out.ids))
-		CT.RunGetPositions(run, CF.Range{0, 0}, raw_data(out.positions))
-		CT.RunGetStringIndices(run, CF.Range{0, 0}, raw_data(out.indices))
-		for k in 0 ..< n {
-			append(
-				&out.glyphs,
-				Glyph {
-					font = font,
-					id = u16(out.ids[k]),
-					x = f32(out.positions[k].x),
-					y = f32(out.positions[k].y),
-					index = to_byte(line.para, out.indices[k]),
-				},
-			)
+		first := len(glyphs)
+		non_zero_resize(glyphs, first + n)
+		CT.RunGetGlyphs(run, CF.Range{0, 0}, cast([^]CG.Glyph)&glyphs.id[first])
+		CT.RunGetPositions(run, CF.Range{0, 0}, cast([^]CG.Point)&glyphs.at[first])
+		CT.RunGetStringIndices(run, CF.Range{0, 0}, cast([^]CF.Index)&glyphs.index[first])
+		append(&out.runs, Glyph_Run{font, first, first + n})
+	}
+	if p := line.para; len(p.u16_to_byte) > 0 {
+		#no_bounds_check for k in 0 ..< len(glyphs) {
+			glyphs.index[k] = to_byte(p, CF.Index(glyphs.index[k]))
 		}
 	}
 }

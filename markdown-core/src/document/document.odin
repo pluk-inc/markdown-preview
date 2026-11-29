@@ -3,7 +3,7 @@
 package document
 
 import "../base"
-import "core:bytes"
+import "core:mem"
 
 Inline :: enum u8 {
 	Bold,
@@ -27,9 +27,13 @@ Span :: struct {
 	link:       int, // index + 1 in Document.links; 0 = no link
 }
 
+// A text does not change after the parser made it (`text_make`). Its
+// spans and its bytes are one piece of memory, the spans first, so a
+// text costs one allocation and a block has two slices for it. A text
+// with no span has no memory.
 Text :: struct {
-	bytes: [dynamic]u8, // UTF-8
-	spans: [dynamic]Span,
+	bytes: []u8, // UTF-8
+	spans: []Span,
 }
 
 Block_Kind :: enum u8 {
@@ -89,9 +93,11 @@ Block :: struct {
 	using shape: Shape,
 	text:        Text, // paragraph, heading, code
 	language:    string, // code: the info string's first word
-	// Table: row-major cells, the first row is the header.
-	cells:       [dynamic]Text,
-	aligns:      [dynamic]base.Align,
+	// Table: row-major cells, the first row is the header. Each of the
+	// two is memory of its exact size, which the parser makes when the
+	// table ends.
+	cells:       []Text,
+	aligns:      []base.Align,
 
 	// What no layout reads. A change to one of these needs no new records.
 	// The start of the block's first line in the source; for the first
@@ -190,14 +196,14 @@ def_name :: proc(def: ^Def, text: []u8) {
 	def.always = first == at || !plain_word(text[first:at])
 }
 
-// The memory of one part of the document, in bytes. A little less than
-// 16 KB, which the system's allocator gives with no room that is not
-// used; the allocator of the core puts a few bytes of its own before the
-// part. (One block more, and a part takes 20 KB from the system.)
-PART_BYTES :: 16 * 1024 - 64
-
-// How many blocks a part of the document has at most.
-PART_BLOCKS :: (PART_BYTES - 3 * size_of(int)) / size_of(Block)
+// How many blocks a part of the document has at most. The number is
+// what counts for the speed: a jump to a place lays out its part from
+// the top of the part, so a part with more blocks makes each jump
+// slower, and a part with fewer makes more parts. 59 is the number that
+// a part had when it was 16 KB of larger blocks. With a block of 176
+// bytes a part is a little over 10 KB, for which the system's allocator
+// gives 12 KB (its sizes there are 10, 12, 14, 16, and 20 KB).
+PART_BLOCKS :: 59
 
 // A part of the document: blocks that are next to each other. The blocks
 // are in parts, not in one array, so that a change to the document moves
@@ -214,7 +220,9 @@ Part :: struct {
 	line:   int,
 }
 
-#assert(size_of(Part) <= PART_BYTES)
+// A part must fit in the 12 KB that the allocator gives for it, with the
+// few bytes that the allocator of the core puts before it.
+#assert(size_of(Part) <= 12 * 1024 - 64)
 
 Document :: struct {
 	// An offset of the source whose marks show as text: each element
@@ -269,6 +277,17 @@ Document :: struct {
 	// of it (`block_source`), and a change to a block in place changes it
 	// too (`set_task_done`), so it is always the text of the blocks.
 	source: []u8,
+	// How many bytes the memory of the source has, when that is more
+	// than the source (`next_source`); 0 for no more.
+	source_room: int,
+	// The memory of the source of before the last edit, all of its
+	// room, and how many of its first bytes are the ones of the source
+	// now. The source of the next edit is made in it, with a copy of
+	// only the bytes after those: a key that is typed into a large
+	// text copies the text after the key, into memory that is there,
+	// and not all of the text into new memory.
+	spare:      []u8,
+	spare_same: int,
 }
 
 // The range of the source that a block has: from the start of its first
@@ -328,18 +347,7 @@ count_lines :: proc(source: []u8, from, to: int) -> (count: int) {
 	if first >= last {
 		return 0
 	}
-	// Most text has no CR; then this is one count of a byte.
-	if bytes.index_byte(source[first:min(last + 1, len(source))], '\r') < 0 {
-		return bytes.count(source[first:last], {'\n'})
-	}
-	#no_bounds_check for at in first ..< last {
-		ch := source[at]
-		count += int(ch == '\n')
-		if ch == '\r' && !(at + 1 < len(source) && source[at + 1] == '\n') {
-			count += 1
-		}
-	}
-	return
+	return count_line_ends(source, first, last)
 }
 
 // A walk over the lines of a part: the line of an offset, then of a
@@ -437,9 +445,42 @@ part_blocks :: proc(part: ^Part) -> []Block {
 }
 
 text_destroy :: proc(t: ^Text) {
-	delete(t.bytes)
-	delete(t.spans)
+	// The memory of a text starts at its spans.
+	free(raw_data(t.spans))
 	t^ = {}
+}
+
+// A text while the parser makes it. The parser has one for the text of
+// a block and one for a table cell, and uses them again for each text:
+// their arrays grow a few times for a document, not for each block.
+@(private)
+Builder :: struct {
+	bytes: [dynamic]u8,
+	spans: [dynamic]Span,
+}
+
+// The text that a builder holds, in memory of its exact size. The
+// builder is empty after it and keeps its room.
+@(private)
+text_make :: proc(b: ^Builder) -> (t: Text) {
+	if len(b.spans) > 0 {
+		spans_size := len(b.spans) * size_of(Span)
+		memory, _ := mem.alloc_bytes_non_zeroed(spans_size + len(b.bytes), align_of(Span))
+		t.spans = mem.slice_data_cast([]Span, memory[:spans_size])
+		t.bytes = memory[spans_size:]
+		copy(t.spans, b.spans[:])
+		copy(t.bytes, b.bytes[:])
+	}
+	clear(&b.bytes)
+	clear(&b.spans)
+	return
+}
+
+@(private)
+builder_destroy :: proc(b: ^Builder) {
+	delete(b.bytes)
+	delete(b.spans)
+	b^ = {}
 }
 
 // Sets the state of the task whose mark is on a source line, in place: the
@@ -488,6 +529,9 @@ set_task_done :: proc(doc: ^Document, line: int, done: bool, mark: ^int = nil, w
 			}
 		}
 		doc.source[counted] = done ? 'x' : ' '
+		// The memory for the source of the next edit has the byte of
+		// before: it is the same as the source only up to here.
+		doc.spare_same = min(doc.spare_same, counted)
 		// The later blocks of the same item, which can come after
 		// lists inside it. The item is over where its list is.
 		from := slot + 1
@@ -535,6 +579,7 @@ destroy :: proc(doc: ^Document) {
 	delete(doc.links)
 	delete(doc.defs)
 	delete(doc.source)
+	delete(doc.spare)
 	doc^ = {}
 }
 

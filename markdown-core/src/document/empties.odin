@@ -93,11 +93,17 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, who
 	first = min(start + int(b.lines), next)
 	at := first
 	for at < len(source) {
-		text_end, after := line_at(source, at)
-		if !blank(source[at:text_end]) {
+		// Only the white space at the start of the line is read: a line
+		// with text is not read to its end.
+		text_end := at
+		for text_end < len(source) && (source[text_end] == ' ' || source[text_end] == '\t') {
+			text_end += 1
+		}
+		if text_end < len(source) && source[text_end] != '\n' && source[text_end] != '\r' {
 			followed = true
 			break
 		}
+		_, after := line_at(source, text_end)
 		count += 1
 		at = after
 		if after == text_end {
@@ -177,6 +183,23 @@ end_spaces_line :: proc(source: []u8, b: ^Block, first, lines: int) -> (spaces: 
 		return
 	}
 	end := break_before(source, lines)
+	// Most lines end with a character of the text. Then the line is
+	// not read back to its start: the white space before the end of a
+	// line stops at the start of the line by itself, and a character
+	// that is no mark of a quote and no line under a heading is text.
+	{
+		count := 0
+		for end - count > 0 && (source[end - count - 1] == ' ' || source[end - count - 1] == '\t') {
+			count += 1
+		}
+		if last := end - count; last > 0 {
+			switch source[last - 1] {
+			case '\n', '\r', '>', '=', '-':
+			case:
+				return u16(min(count, int(max(u16)))), end
+			}
+		}
+	}
 	for {
 		start := line_start(source, end)
 		count := 0

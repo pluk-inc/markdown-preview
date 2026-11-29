@@ -20,6 +20,7 @@ package layout
 import "../base"
 import "../document"
 import "../text"
+import "core:bytes"
 import "core:fmt"
 import "core:math"
 import "core:mem"
@@ -818,16 +819,18 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
 		per_line := max(width - 2 * CODE_PAD, 20) / (MONO_CHAR * l.m.code_size)
-		lines, run: f32
-		for c in b.text.bytes {
-			if c == '\n' {
-				lines += max(math.ceil(run / per_line), 1)
-				run = 0
-			} else {
-				run += 1
+		// Each line of the code, found by its line break: a new layout
+		// does this for all of the code of the document.
+		lines: f32
+		rest := b.text.bytes
+		for {
+			end := bytes.index_byte(rest, '\n')
+			lines += max(math.ceil(f32(end < 0 ? len(rest) : end) / per_line), 1)
+			if end < 0 {
+				break
 			}
+			rest = rest[end + 1:]
 		}
-		lines += max(math.ceil(run / per_line), 1)
 		height = lines * line + 2 * CODE_PAD
 	case .Rule:
 		height = 1

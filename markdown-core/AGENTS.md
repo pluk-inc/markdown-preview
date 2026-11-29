@@ -208,6 +208,37 @@ These came from the maintainer. Do not undo one without asking.
   to one of those needs no new records.
 - A change to the parser or the layout comes with a unit test
   (`*_test.odin`), and `markdown-core/test.sh` must pass.
+- A text of the document (`document.Text`) does not change after the
+  parser made it. Its spans and its bytes are two slices of one piece
+  of memory (`text_make`), and the cells of a table are a slice of
+  exact size. The parser makes each text in a builder that it uses
+  again for the next one (`Builder`). Do not give a block an array that
+  grows: a text that changes is a new text.
+- Code that reads all of a large text does it 16 bytes in a step
+  (`src/document/scan.odin`, with `core:simd`), or with a procedure of
+  `core:bytes` that does (`index_byte`), and has a test that compares it
+  with the loop over each byte. Do not read a line to its end, or back
+  to its start, for an answer that its first or last bytes give: the
+  two loops that did (`empty_lines`, `end_spaces_line`) read all of the
+  source one more time for a document of long lines.
+- The adapter of the parser (`parse.odin`) takes text in the pieces that
+  the parser gives, not in words: text with only single spaces goes in
+  with one copy (`has_space_run`). Only a parse that notes places
+  (`block_map`) has a piece for each word and each space.
+- A part of the document has 59 blocks at most (`PART_BLOCKS`), as a
+  number, not as what fits in a size: a jump lays out its part from the
+  top of the part, so the number of blocks is the cost of a jump.
+- The source of an edit is made in the memory of the source of before
+  the last edit (`Document.spare`, `next_source`), with a copy of only
+  the bytes after the place where the two sources start to differ. A
+  document that was edited keeps that second piece of memory, of the
+  size of its source.
+- The glyphs of a line are columns (`text.Glyph_Buffer`, a `#soa`
+  array) that the text system fills a run at a time, and the entry of a
+  glyph in the cache is two reads of memory (`Cached_Font.pages`), with
+  no hash. The loop of a frame over the glyphs that show
+  (`display_part`) is the hottest loop of the core: no call for each
+  glyph that is not inlined, no array that grows by one in it.
 - Every block keeps its small records (place, line ranges and widths,
   decorations) for the full document. Only the lines near the view keep
   their shaped text, the text system's paragraph and line objects
@@ -437,9 +468,14 @@ release.
   records that are read one field at a time, an arena
   (`core:mem/virtual`) in place of many single frees, and the packages
   `core:slice`, `core:strings`, `core:unicode/utf8`, and
-  `core:container/small_array`. The core has no `#soa` array, no `union`,
-  and no arena of `core:mem/virtual` yet; measure before you move hot
-  code to one.
+  `core:container/small_array`. The core has one `#soa` array (the
+  glyphs of a line) and vectors of `core:simd` for the scans of the
+  source; it has no `union` and no arena of `core:mem/virtual` yet.
+  Measure before you move hot code to one. The records of the layout
+  (`layout.Line`, `Box`) are not columns, and that was not measured:
+  they are read whole, and only for the parts near the view, so a
+  profile of a 10 MB document showed no loop over them (Timeline,
+  2026-11-29).
 - Try a syntax or an API you are not sure of in a small package in the
   temporary folder, never in `src/`. Run `odin check <folder>` on it for a
   question about types, `odin test <folder>` for a question about
