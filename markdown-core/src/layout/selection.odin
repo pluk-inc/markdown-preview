@@ -323,6 +323,68 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 	}
 }
 
+// Makes the highlight quads of the matches of Find between y0 and y1
+// (points): the ones in the lines that show, each found among the
+// matches, which are in the order of the document. `active` is the
+// match that the reader is at; it has a color of its own.
+find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	if len(matches) == 0 {
+		return
+	}
+	for p in first_part_below(l, y0) ..< len(l.parts) {
+		part := &l.parts[p]
+		if part.top >= y1 {
+			break
+		}
+		top, bottom := f32(y0 - part.top), f32(y1 - part.top)
+		first := first_box_below(part, top)
+		for box, n in part.boxes[first:] {
+			if box.top >= bottom {
+				break
+			}
+			block := l.doc.starts[p] + first + n
+			b := &l.doc.parts[p].blocks[first + n]
+			// The matches of the block, if it has one.
+			in_block := document.match_from(matches, {block = block})
+			if in_block >= len(matches) || int(matches[in_block].block) != block {
+				continue
+			}
+			for i in box.line_first ..< box.line_end {
+				line := part.lines[i]
+				para := &part.paras[line.para]
+				if line.top + para.line_height < top || line.top > bottom || para.src == nil {
+					continue
+				}
+				cell := document.cell_of(b, para.src)
+				line_start, line_end := para.base + line.line.start, para.base + line.line.end
+				from := document.match_from(matches[in_block:], {block = block, cell = cell, byte = line_start}) + in_block
+				shaped: ^Line
+				for m, k in matches[from:] {
+					if int(m.block) != block || int(m.cell) != cell || int(m.start) >= line_end {
+						break
+					}
+					start, end := max(int(m.start), line_start), min(int(m.end), line_end)
+					if start >= end {
+						continue
+					}
+					if shaped == nil {
+						shaped = shaped_line(l, p, i)
+					}
+					x1 := text.line_x_for_index(shaped.line, start - para.base)
+					x2 := text.line_x_for_index(shaped.line, end - para.base)
+					if x2 < x1 {
+						x1, x2 = x2, x1
+					}
+					color := from + k == active ? l.style.find_active : l.style.find
+					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), para.line_height, color, FIND_RADIUS, scale, part.top, origin_y))
+				}
+			}
+		}
+	}
+}
+
+FIND_RADIUS :: 3 // points: the corners of the highlight of a match
+
 // The check box of a task on the page, for a host that puts its own
 // control on it.
 Task_Place :: struct {

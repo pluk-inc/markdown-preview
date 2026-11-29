@@ -71,6 +71,16 @@ nonisolated struct NativeRendererStyle {
         style.rule = resolved(.separatorColor)
         style.quote_bar = resolved(.quaternaryLabelColor)
         style.selection = resolved(.selectedTextBackgroundColor)
+        // The matches of Find. On a light page, the colors of the web
+        // page's style sheet (`mark.md-search-highlight`). The native page
+        // keeps the color of its text on a match, so a dark page has darker
+        // ones, which light text shows on.
+        func rgb(_ hex: Int) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+                    blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        }
+        style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
+        style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
     }
 
     /// Gives the style to a renderer of the core.
