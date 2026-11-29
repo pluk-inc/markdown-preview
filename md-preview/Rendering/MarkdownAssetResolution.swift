@@ -396,18 +396,22 @@ nonisolated enum MarkdownLinkTarget: Equatable {
     }
 
     static func reattachingFragment(of source: URL, to target: URL) -> URL {
-        guard let fragment = source.fragment, !fragment.isEmpty,
+        // As it is in the address: `fragment` of the components would
+        // encode an encoded fragment a second time ("caf%C3%A9").
+        guard let fragment = URLComponents(url: source, resolvingAgainstBaseURL: true)?.percentEncodedFragment,
+              !fragment.isEmpty,
               var components = URLComponents(url: target, resolvingAgainstBaseURL: false)
         else { return target }
-        components.fragment = fragment
+        components.percentEncodedFragment = fragment
         return components.url ?? target
     }
 
     /// The fragment of an address that names a place of the document
-    /// itself, or `nil` for an address of something else.
+    /// itself, or `nil` for an address of something else. An address
+    /// that is only "#" has the empty fragment, which is the top of the
+    /// page (`isTopFragment`), not the folder of the document.
     static func sameDocumentFragment(of url: URL, assetBase: URL?) -> String? {
         guard let fragment = url.fragment?.removingPercentEncoding,
-              !fragment.isEmpty,
               url.query == nil else { return nil }
 
         if url.scheme == nil {

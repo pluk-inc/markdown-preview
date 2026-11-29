@@ -283,7 +283,8 @@ bool mdcore_can_undo(void *ctx);
 bool mdcore_can_redo(void *ctx);
 
 // The text of the document as it is now, UTF-8: what a host saves after
-// edits. The pointer is good until the next call of this.
+// edits. The pointer is good until the next call of this, of
+// mdcore_note_text or of mdcore_link_at.
 const char *mdcore_source(void *ctx, long *length);
 
 // A heading of the document: its level (1 to 6), the source line where it
@@ -481,7 +482,8 @@ bool mdcore_find_bounces(void *ctx);
 void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
-// next call of this or of mdcore_source. NULL for no such footnote.
+// next call of this, of mdcore_source or of mdcore_link_at. NULL for no
+// such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
 // Selection. phase: 0 = mouse down, 1 = drag. x, y are in document space.
