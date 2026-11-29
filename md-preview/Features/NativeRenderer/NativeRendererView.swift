@@ -1018,9 +1018,10 @@ final class NativeRendererView: NSView {
         // The page can have another height with that part laid out.
         updatePageArea()
         if placed {
+            // A scroll that runs would take the match out of the view.
+            endScrollAnimation()
             let shown = visiblePageRange
             if top < shown.lowerBound || top + height > shown.upperBound {
-                endScrollAnimation()
                 scroll(toY: top - topInset - visibleHeight / 3)
             }
         }

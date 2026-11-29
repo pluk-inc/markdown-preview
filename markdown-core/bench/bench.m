@@ -838,6 +838,7 @@ static bool case_select(NSData *source) {
 // no symbol, and the cases that use it are left out.
 extern bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
                         long *index, long *total, double *top, double *height) __attribute__((weak_import));
+extern void mdcore_find_count(void *ctx, long *index, long *total) __attribute__((weak_import));
 
 // Find, with the view at the end: a search for a common word in all of
 // the text of the document (no layout), a step to the next match (the
