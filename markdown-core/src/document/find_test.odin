@@ -14,7 +14,7 @@ found :: proc(source, query: string, word_start := false) -> string {
 	find_all(&doc, needle, word_start, &matches)
 	b := strings.builder_make(context.temp_allocator)
 	for m in matches {
-		text := block_texts(block_at(&doc, m.block))[m.cell]
+		text := block_texts(block_at(&doc, int(m.block)))[m.cell]
 		fmt.sbprintf(&b, "%d.%d:%s|", m.block, m.cell, string(text.bytes[m.start:m.end]))
 	}
 	return strings.to_string(b)
@@ -59,6 +59,7 @@ test_find_at_the_start_of_a_word :: proc(t: ^testing.T) {
 @(test)
 test_the_match_from_an_address :: proc(t: ^testing.T) {
 	matches := []Match{{0, 0, 2, 5}, {0, 0, 8, 11}, {2, 1, 0, 3}, {4, 0, 1, 4}}
+	testing.expect_value(t, size_of(Match), 16)
 	testing.expect_value(t, match_from(matches, {}), 0)
 	testing.expect_value(t, match_from(matches, {byte = 2}), 0)
 	testing.expect_value(t, match_from(matches, {byte = 4}), 0)

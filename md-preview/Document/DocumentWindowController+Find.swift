@@ -88,6 +88,20 @@ extension DocumentWindowController {
         overlay.isHidden = !visible
         // The editor pads its page below every visible overlay.
         mainSplit?.findOverlayVisibilityChanged()
+        updateFindBarSeparator()
+    }
+
+    /// The line under the find bar. On macOS 27, WebKit supplies it over
+    /// the web page, also with the page at its top. Over the native page
+    /// the system has only its effect for text that scrolled under the
+    /// bar, and no public call asks for a line there (the hard edge style
+    /// of the accessory and the window's separator style were tried: none
+    /// shows with the page at its top). So the bar's own hairline, the
+    /// one that macOS 26 has, shows over the native page.
+    func updateFindBarSeparator() {
+        guard #available(macOS 27.0, *) else { return }
+        let overNativePage = findBarOverlay?.isHidden == false && mainSplit?.isShowingNativePage == true
+        findBarHairline?.isHidden = !overNativePage
     }
 
     /// A content overlay like the formatting bar, not a titlebar accessory:
@@ -120,17 +134,25 @@ extension DocumentWindowController {
             bar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             bar.heightAnchor.constraint(equalToConstant: FindBar.preferredHeight),
         ])
-        // macOS 27 supplies the native header edge in both read and edit modes.
-        if #unavailable(macOS 27.0) {
-            let hairline = NSBox()
-            hairline.boxType = .separator
-            hairline.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(hairline)
-            NSLayoutConstraint.activate([
-                hairline.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                hairline.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                hairline.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
+        // macOS 27 supplies the native header edge over the web page, in
+        // read and edit modes; the hairline shows there only over the
+        // native page (`updateFindBarSeparator`).
+        let hairline = NSBox()
+        hairline.boxType = .separator
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(hairline)
+        NSLayoutConstraint.activate([
+            hairline.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        ])
+        if #available(macOS 27.0, *) {
+            // Right under the bar, where the system has its line for text
+            // that scrolled under it: the two are one line then.
+            hairline.topAnchor.constraint(equalTo: container.bottomAnchor).isActive = true
+            hairline.isHidden = true
+            findBarHairline = hairline
+        } else {
+            hairline.bottomAnchor.constraint(equalTo: container.bottomAnchor).isActive = true
         }
         container.isHidden = true
         mainSplit?.installFindOverlay(container)

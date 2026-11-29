@@ -346,7 +346,7 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			b := &l.doc.parts[p].blocks[first + n]
 			// The matches of the block, if it has one.
 			in_block := document.match_from(matches, {block = block})
-			if in_block >= len(matches) || matches[in_block].block != block {
+			if in_block >= len(matches) || int(matches[in_block].block) != block {
 				continue
 			}
 			for i in box.line_first ..< box.line_end {
@@ -360,10 +360,10 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 				from := document.match_from(matches[in_block:], {block = block, cell = cell, byte = line_start}) + in_block
 				shaped: ^Line
 				for m, k in matches[from:] {
-					if m.block != block || m.cell != cell || m.start >= line_end {
+					if int(m.block) != block || int(m.cell) != cell || int(m.start) >= line_end {
 						break
 					}
-					start, end := max(m.start, line_start), min(m.end, line_end)
+					start, end := max(int(m.start), line_start), min(int(m.end), line_end)
 					if start >= end {
 						continue
 					}

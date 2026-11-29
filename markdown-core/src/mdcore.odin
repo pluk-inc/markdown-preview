@@ -328,15 +328,15 @@ find_refresh :: proc(ctx: ^Ctx) -> (gone: bool) {
 // True for a match that starts at an address.
 @(private)
 find_starts :: proc(m: document.Match, at: document.Address) -> bool {
-	return m.block == at.block && m.cell == at.cell && m.start == at.byte
+	start := document.match_start(m)
+	return start.block == at.block && start.cell == at.cell && start.byte == at.byte
 }
 
 // The reader is at a match.
 @(private)
 find_go :: proc(ctx: ^Ctx, match: int) {
-	m := ctx.find_matches[match]
 	ctx.find_active = match
-	ctx.find_at = {block = m.block, cell = m.cell, byte = m.start}
+	ctx.find_at = document.match_start(ctx.find_matches[match])
 }
 
 // After the layout gave something a place or a height: the quads are of
@@ -2404,6 +2404,11 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		ctx.find_needle = slice.clone(needle)
 		ctx.find_word_start = word_start
 		clear(&ctx.find_matches)
+		if len(needle) == 0 {
+			// The search is over: its list of matches goes, which can
+			// be large (16 bytes for each match).
+			shrink(&ctx.find_matches)
+		}
 		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone = -1, false, -1, false
 		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
 		ctx.display_valid = false
@@ -2429,7 +2434,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	take_place(ctx)
 	left, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
 	if !placed {
-		if layout.lay_out_block(&ctx.page, m.block) {
+		if layout.lay_out_block(&ctx.page, int(m.block)) {
 			layout_changed(ctx)
 		}
 		left, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
@@ -2437,7 +2442,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	// To the end of the match, or to the end of the column for a match
 	// that goes on in the next line.
 	right := ctx.page.column_x + ctx.page.column
-	if end, end_y, _, ended := layout.caret_y(&ctx.page, {block = m.block, cell = m.cell, byte = m.end}, true); ended && end_y == y && end > left {
+	if end, end_y, _, ended := layout.caret_y(&ctx.page, document.match_end(m), true); ended && end_y == y && end > left {
 		right = end
 	}
 	x^, top^, width^, height^ = f64(left), y, f64(max(right - left, 2)), f64(line)

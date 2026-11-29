@@ -389,7 +389,7 @@ final class ContentViewController: NSViewController {
     }
 
     /// True while the native renderer shows, or is about to show, the document.
-    private var isShowingNativeRenderer: Bool {
+    var isShowingNativeRenderer: Bool {
         nativeRenderer != nil || deferredNativeMarkdown != nil
     }
 

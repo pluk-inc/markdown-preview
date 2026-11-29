@@ -12,9 +12,20 @@ package document
 // overlap, and they are in the order of the document.
 
 // A match: the bytes `start` to `end` of the text of a cell of a block.
+// Numbers of 32 bits: a search for one letter in 1 MB has 80 000 matches,
+// which are 1.3 MB so and not 2.6.
 Match :: struct {
-	block, cell: int,
-	start, end:  int,
+	block, cell: i32,
+	start, end:  i32,
+}
+
+// The address where a match starts, and where it ends.
+match_start :: proc(m: Match) -> Address {
+	return {block = int(m.block), cell = int(m.cell), byte = int(m.start)}
+}
+
+match_end :: proc(m: Match) -> Address {
+	return {block = int(m.block), cell = int(m.cell), byte = int(m.end)}
 }
 
 @(private = "file")
@@ -86,7 +97,7 @@ find_in :: proc(hay, needle: []u8, table: []int, word_start: bool, block, cell: 
 			k = table[n - 1]
 			continue
 		}
-		append(out, Match{block, cell, start, i + 1})
+		append(out, Match{i32(block), i32(cell), i32(start), i32(i + 1)})
 		k = 0
 	}
 }
@@ -117,7 +128,7 @@ match_from :: proc(matches: []Match, at: Address) -> int {
 		middle := (low + high) / 2
 		m := matches[middle]
 		// It ends at the address or before it.
-		if !before({block = at.block, cell = at.cell, byte = at.byte}, {block = m.block, cell = m.cell, byte = m.end}) {
+		if !before({block = at.block, cell = at.cell, byte = at.byte}, match_end(m)) {
 			low = middle + 1
 		} else {
 			high = middle
