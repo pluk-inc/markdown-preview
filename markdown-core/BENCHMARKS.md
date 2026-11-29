@@ -194,6 +194,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
 | 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
 | 2026-11-28 | the warm-up of the renderer on a thread of its own at the start of the app (see the section) | 545 / 537 to the drawn frame (the base 568 / 535; not marked) | 63 / 85 (the base 60 / 82) | 478 / 487 (the base 453 / 460) | 11.1 / 10.9 (the base 12.2 / 10.9; the same instructions); the parse 0.14 / 12.1 apart (the base 0.16 / 12.2) | 9.56 / 1349 CPU, all laid out (the base 9.36 / 1415; the same instructions) | 0.35 / 0.34 (the base 0.40 / 0.34) | 6.92 / 20.9 (the base 6.83 / 20.9) |
+| 2026-11-29 | Find in the native page (see the section) | 609 / 614 to the drawn frame, 616 / 637 to the committed one (the base 609 / 634 and 619 / 657; the Mac had load) | 63 / 86 (the base 63 / 86); highest 157 / 180 (the base 157 / 179) | 491 / 496 (the base 468 / 502; not marked) | 10.4 / 10.2 (the base 10.6 / 10.3); the parse 0.13 / 11.3 apart (the base 0.14 / 11.2) | none | 0.40 / 0.35 (the base 0.45 / 0.36) | 6.81 / 20.8 (the base 6.85 / 20.7) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1967,3 +1968,71 @@ renderer pays none of it: the warm-up runs only with the native one.
 Seen with the parts and not looked into here: from the start of the
 render of the document to its drawn frame is 106 to 129 ms, and the
 core's part of that is about 10 ms.
+
+## Find in the native page (2026-11-29)
+
+The core finds a text in the text that the page shows. `core.py --base
+origin/main`, all documents, four runs of each build in turns, at a
+load of 3 (the times of that run have a wide spread; the instructions
+are what to read); `app.py`, ten launches of each build in turns, for
+`short` and `long`. The case `find` is new in `bench.m` with this
+change: a search for "the" in all of the text, twenty steps to the next
+match, and ten typed characters with the matches on the page. A base
+from before Find has no such call, so `bench.m` leaves the case out for
+it (the call is a weak symbol), and the CPU of the full run is 3 to 9 %
+more instructions in each document for that reason only.
+
+No row that the base has is marked for instructions: a document with no
+search pays one test of a flag in the frame and one in a change. The app
+has no marked row (3262 and 3785 million instructions for `short` and
+`long` in the two builds, and the same memory).
+
+The rows of Find, measured apart (`core.py --case find --case type`,
+four runs):
+
+| | `short` | `long` | `prose` | `cjk` | `table` | `notes` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Matches of "the" | 54 | 6658 | 2851 | 2 | 570 | 1492 |
+| A search in all of the text (ms) | 0.08 | 1.40 | 2.06 | 1.69 | 0.39 | 1.07 |
+| The same (millions of instructions) | 0.87 | 16.6 | 18.4 | 26.4 | 3.95 | 9.98 |
+| A step to the next match (ms) | 0.03 | 0.03 | 0.12 | 0 | 0.02 | 0.06 |
+| A typed character, no search (CPU ms) | 0.30 | 0.37 | 0.39 | 0.31 | 3.33 | 0.46 |
+| A typed character with the matches on the page (CPU ms) | 0.30 | 1.68 | 2.34 | 0.55 | 3.71 | 1.51 |
+
+- **A search** is one pass over the text of each block, with no layout:
+  1.4 to 2.1 ms for 1 MB, on the thread of the call. So there is no
+  thread for it. `cjk` is the most instructions for its size: each byte
+  of its text is looked at, and a text of letters with three bytes each
+  has no short word of the needle to skip.
+- **A typed character with a search open** finds all of the matches
+  again for the frame after it: 1.3 to 1.9 ms more in the 1 MB
+  documents. The form to make it less: only the blocks that changed
+  (Open work in `AGENTS.md`).
+- **The memory** of a search is its list of matches, 16 bytes each:
+  107 KB for the 6658 matches in `long`. A search for one letter that
+  is in each word ("e": 82 000 matches in `long`) is 1.3 MB while it is
+  open; the list is given back when the search ends. The bounce of a
+  match makes no glyph: it draws the glyphs that are there, larger.
+
+Four faults that the measures showed, fixed before this record:
+
+- A needle that is its own start again and again (2000 "a" and a "b"
+  in a text of "a") was 0.4 s for one search: the search went back in
+  the text after each byte that did not fit. It is one pass now, with
+  the table of the needle (a reviewer found it; the pass is 0.5 ms more
+  for 1 MB than the short loop was, 1.4 against 0.8 ms).
+- A typed character with a search open was 128 to 181 million
+  instructions in `table`, against 60 without: the match that the
+  reader is at was looked for in the source for each key, which is a
+  parse of its block, and the block there is a table of 2000 rows. The
+  match keeps its address while no change is in the lines of its block:
+  63 million now.
+- The bounce sent the display list to the GPU again for each of its
+  frames (some hundred KB). It has a list of its own with the few quads
+  of the match.
+- The first form of this case slept 0.2 s before its span, so that work
+  of another thread was not in the instructions of the span (the copy
+  row of the footnotes record has that fault). After a sleep the system
+  runs the thread slowly for a time: the same instructions took 1.4 or
+  4.5 ms from run to run, in all three rows together. The case waits
+  with no sleep now, and the times are within 4 %.

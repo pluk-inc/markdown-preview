@@ -177,13 +177,15 @@ These came from the maintainer. Do not undo one without asking.
   of a link, and the lines of a code fence are not found. It reads the
   document and needs no layout. The matches are one list in the order of
   the document (block, cell, bytes), found on the thread of the call:
-  0.8 to 1.7 ms for 1 MB, so there is no thread for it, and a change of
-  the text finds all of them again before the next frame (0.6 ms more
+  1.4 to 2.1 ms for 1 MB, so there is no thread for it, and a change of
+  the text finds all of them again before the next frame (1.3 ms more
   for a key in 1 MB with 6600 matches) and keeps no address of a match
   through the change, but for the one that the reader is at: that one
-  is known by where it is in the source (`find_keep`, from the first
-  byte of its first character: a change in the marks before it is
-  before it), which a change moves by a known number of bytes. A change
+  keeps its address while no change is in the lines of its block, and
+  is known from such a change on by where it is in the source
+  (`find_keep`, from the first byte of its first character: a change in
+  the marks before it is before it), which a change moves by a known
+  number of bytes. A change
   that takes it out leaves the reader at the match after it, and the
   next step stays there (`find_unseen`, which a frame between the
   change and the step does not end). Its address is none through
@@ -897,8 +899,8 @@ The window around the page, left on purpose:
   the find bar follows a change of the text, and not a caret that goes
   to another block (the marks that show there are text that is
   searched, so a match can come or go); such a step of the caret finds
-  all of the matches again, where the blocks that changed would do
-  (0.6 ms for 1 MB); with the caret in a block, the marks that show
+  all of the matches again, as each typed character does, where the
+  blocks that changed would do (1.3 to 1.9 ms for 1 MB); with the caret in a block, the marks that show
   there are text that is searched; the text on a match keeps its color,
   so a dark page has darker highlights than the web page (not looked at
   on a dark page yet).

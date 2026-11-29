@@ -853,7 +853,9 @@ static bool case_find(NSData *source) {
     NSData *changed = changed_source(source, &at);
     void *ctx = open_view(changed);
     double bottom = go_to_end(ctx);
-    usleep(200000);
+    // Not asleep: after a sleep the system runs the thread slowly for a
+    // time (3 times the time for the same instructions was measured).
+    for (CFTimeInterval until = CACurrentMediaTime() + 0.2; CACurrentMediaTime() < until;) {}
     long index = 0, total = 0;
     double top = 0, high = 0;
     Span span = span_begin("find_ms");
