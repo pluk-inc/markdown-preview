@@ -956,7 +956,12 @@ final class NativeRendererView: NSView {
 
     private func showLinkAddress() {
         linkAddressWork = nil
-        guard let window, window.isKeyWindow else { return }
+        // Not while a button is down, also one that went down after the
+        // pointer came to the link.
+        guard let window, window.isKeyWindow, NSEvent.pressedMouseButtons == 0 else {
+            linkAddress?.isHidden = true
+            return
+        }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         guard let target = link(at: point), let text = linkDestination?(target) ?? Optional(target), !text.isEmpty else {
             linkAddress?.isHidden = true
@@ -1423,6 +1428,18 @@ private final class PageArea: NSView {
         downPoint = nil
         downNote = nil
         downLink = nil
+    }
+
+    // A press of the right button, or of another one, is a press too:
+    // the bubble of a footnote and the address of a link go.
+    override func rightMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        super.rightMouseDown(with: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        super.otherMouseDown(with: event)
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.
