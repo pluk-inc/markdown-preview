@@ -1,6 +1,7 @@
 package layout
 
 import "core:slice"
+import "core:unicode/utf8"
 
 import "../base"
 import "../document"
@@ -80,6 +81,130 @@ span_under :: proc(l: ^Layout, x: f32, y: f64, styles: document.Inline_Set) -> (
 		x1, _, _, _, placed1 := caret_place(l, end, true)
 		if placed0 && placed1 && x >= x0 - 1 && x <= x1 + 1 {
 			return span^, src, true
+		}
+	}
+	return
+}
+
+// The link that a point of the page is on: its number in the links of
+// the document (`Document.links`). False for each other point, and for
+// what is not laid out.
+link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
+	// A document with no link has none under the pointer, which asks for
+	// each of its moves.
+	if len(l.doc.links) == 0 {
+		return
+	}
+	p := first_part_below(l, y)
+	if p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+		return
+	}
+	// Only a block with a link in its text needs a look at its lines (a
+	// long code block has none).
+	b := &l.doc.parts[p].blocks[slot]
+	linked := false
+	for &t in document.block_texts(b) {
+		for span in t.spans {
+			linked ||= .Link in span.style
+		}
+	}
+	if !linked {
+		return
+	}
+	// The line that the point is on: in its height, and between the two
+	// ends of its text. So a point below a last line, or right of a short
+	// one, is on no link, and a link that goes on in the next line is
+	// found on each of its lines.
+	box := part.boxes[slot]
+	on_line :: proc(l: ^Layout, p, i: int, x, from_top: f32) -> (link: int, ok: bool) {
+		part := &l.parts[p]
+		line := part.lines[i]
+		para := &part.paras[line.para]
+		if para.src == nil || from_top < line.top || from_top >= line.top + para.line_height || x < line.x || x > line.x + line.line.width {
+			return
+		}
+		shaped := shaped_line(l, p, i)
+		// The character that the point is on is the one before the
+		// nearest place of a caret or the one after it: the one whose
+		// two edges the point is between (`text.line_char_edges`: in
+		// text that reads from right to left the character after a
+		// place is left of it, and where the direction changes a place
+		// is at two heights of x).
+		bytes := para.src.bytes[:]
+		first_byte, end_byte := para.base + shaped.line.start, min(para.base + shaped.line.end, len(bytes))
+		under :: proc(l: ^Layout, line: ^Line, para: ^Para, bytes: []u8, first, first_byte, end_byte: int, x: f32) -> (link: int, on_char, ok: bool) {
+			first := first
+			for first > first_byte && first < end_byte && bytes[first] & 0xC0 == 0x80 {
+				first -= 1
+			}
+			if first < first_byte || first >= end_byte {
+				return
+			}
+			_, size := utf8.decode_rune(bytes[first:end_byte])
+			left, right := text.line_char_edges(line.line, first - para.base, min(first + size, end_byte) - para.base)
+			if x < line.x + left || x > line.x + right {
+				return
+			}
+			span := document.span_at(para.src, first)
+			return span.link - 1, true, .Link in span.style && span.link > 0 && span.link <= len(l.doc.links)
+		}
+		nearest := para.base + text.line_index_for_x(shaped.line, x - shaped.x)
+		for candidate in ([2]int{nearest, nearest - 1}) {
+			if found, on_char, linked := under(l, shaped, para, bytes, candidate, first_byte, end_byte, x); on_char {
+				return found, linked
+			}
+		}
+		// Where the direction changes, the nearest place can be the one
+		// of the other end of a run: then each character of the line is
+		// looked at. A line is short.
+		for at := first_byte; at < end_byte; {
+			if found, on_char, linked := under(l, shaped, para, bytes, at, first_byte, end_byte, x); on_char {
+				return found, linked
+			}
+			_, size := utf8.decode_rune(bytes[at:end_byte])
+			at += max(size, 1)
+		}
+		return
+	}
+	if b.kind == .Table {
+		// The cells of a row are side by side: each line is a candidate.
+		for i in box.line_first ..< box.line_end {
+			if link, ok = on_line(l, p, i, x, from_top); ok {
+				return
+			}
+		}
+		return
+	}
+	// The lines of a text go down the page: one of them can have the point.
+	if i := line_at_or_above(part, box, from_top); i >= text_first(part, box) {
+		return on_line(l, p, i, x, from_top)
+	}
+	return
+}
+
+// The height of the page where a heading starts, counted from 0 in the
+// order of the document (the order of `document.outline`), with its
+// part of the page laid out down to it.
+heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool) {
+	if l.doc == nil || index < 0 {
+		return
+	}
+	seen := 0
+	for part, p in l.doc.parts {
+		for &b, slot in document.part_blocks(part) {
+			if b.kind != .Heading {
+				continue
+			}
+			if seen == index {
+				return block_top(l, l.doc.starts[p] + slot)
+			}
+			seen += 1
 		}
 	}
 	return

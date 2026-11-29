@@ -283,7 +283,8 @@ bool mdcore_can_undo(void *ctx);
 bool mdcore_can_redo(void *ctx);
 
 // The text of the document as it is now, UTF-8: what a host saves after
-// edits. The pointer is good until the next call of this.
+// edits. The pointer is good until the next call of this, of
+// mdcore_note_text or of mdcore_link_at.
 const char *mdcore_source(void *ctx, long *length);
 
 // A heading of the document: its level (1 to 6), the source line where it
@@ -412,12 +413,25 @@ typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
     MDCORE_POINTER_BUSY = 2,
-    MDCORE_POINTER_LINK = 3, // on the number of a footnote: a click follows it
+    MDCORE_POINTER_LINK = 3, // on a link: a click opens it
+    MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that
 // does not need it.
 mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
+
+// Links. The target of the link that a point of the page is on, as the
+// document has it (UTF-8, not resolved: "https://…", "other.md#part",
+// "#heading"), for a host that opens it. The pointer is good until the
+// next call of this, of mdcore_note_text or of mdcore_source. NULL for a
+// point on no link.
+const char *mdcore_link_at(void *ctx, double x, double y, long *length);
+// The height of the page where a heading starts: `index` counts the
+// headings from 0 in their order, as mdcore_outline gives them. The core
+// lays that part of the page out, so the page can be another height after
+// this (mdcore_page_area). False for no such heading.
+bool mdcore_heading_top(void *ctx, long index, double *y);
 
 // Footnotes. A reference in the text shows as the number of its
 // footnote, and the text of a footnote has that number as its mark. The
@@ -461,7 +475,8 @@ bool mdcore_find_bounces(void *ctx);
 void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
-// next call of this or of mdcore_source. NULL for no such footnote.
+// next call of this, of mdcore_source or of mdcore_link_at. NULL for no
+// such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
 // Selection. phase: 0 = mouse down, 1 = drag. x, y are in document space.

@@ -119,7 +119,7 @@ Ctx :: struct {
 	// keys for the line above and below: the x that it had in the line
 	// where those keys started. Each other move of the caret ends it.
 	caret_goal:      Maybe(f32),
-	source_out:      [dynamic]u8, // the source, for `mdcore_source`
+	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -2333,7 +2333,8 @@ Pointer_Shape :: enum c.int {
 	Default = 0,
 	Text    = 1,
 	Busy    = 2, // not known now: another call works on the view
-	Link    = 3, // on the number of a footnote, which a click follows
+	Link    = 3, // on a link, which a click opens
+	Note    = 4, // on the number of a footnote, which a click follows
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2358,6 +2359,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			if note != nil && !definition {
 				note^ = c.long(number)
 			}
+			return .Note
+		}
+		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
 			return .Link
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
@@ -2365,6 +2369,50 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 	}
 	return .Default
+}
+
+// See the header.
+@(export)
+mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	if !ctx.layout_valid {
+		return nil
+	}
+	link, on_link := layout.link_at(&ctx.page, f32(x), y)
+	if !on_link {
+		return nil
+	}
+	// A copy: the document can have other links after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ctx.doc.links[link])
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// See the header.
+@(export)
+mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The reader's place, before a part gets another height.
+	take_place(ctx)
+	top, changed, ok := layout.heading_top(&ctx.page, int(index))
+	if changed {
+		layout_changed(ctx)
+	}
+	y^ = top
+	return ok
 }
 
 // See the header.

@@ -828,7 +828,11 @@ final class NativeRendererView: NSView {
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
-            case MDCORE_POINTER_LINK: cursor = .pointingHand
+            case MDCORE_POINTER_NOTE: cursor = .pointingHand
+            case MDCORE_POINTER_LINK:
+                // In Edit mode a click on a link puts the caret in its
+                // text; with Command it opens the link.
+                cursor = !isEditable || NSEvent.modifierFlags.contains(.command) ? .pointingHand : .iBeam
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -927,6 +931,39 @@ final class NativeRendererView: NSView {
         updateCaretIndicator()
     }
 
+
+    /// Called with the target of a link that the reader clicked, as the
+    /// document has it (not resolved against the folder of the document).
+    var linkActivated: ((String) -> Void)?
+
+    /// The target of the link that a point of the page is on.
+    fileprivate func link(at point: NSPoint) -> String? {
+        var length = 0
+        guard hasDocument, let target = mdcore_link_at(ctx, point.x, point.y, &length) else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: target, count: length), as: UTF8.self)
+    }
+
+    /// Scrolls to a heading, counted from 0 in the order of the outline.
+    /// False for no such heading.
+    @discardableResult
+    func scroll(toHeading index: Int) -> Bool {
+        var target = 0.0
+        guard hasDocument, mdcore_heading_top(ctx, index, &target) else { return false }
+        endScrollAnimation()
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        scroll(toY: target - topInset - Self.noteRoom)
+        setNeedsDraw()
+        return true
+    }
+
+    /// Scrolls to the top of the page.
+    func scrollToTop() {
+        endScrollAnimation()
+        scroll(toY: topScrollY)
+        setNeedsDraw()
+    }
+
     /// The footnote that a point of the view is on: the number of a
     /// reference, or (`isDefinition`) the mark of the text of a footnote.
     fileprivate func note(at point: NSPoint) -> (number: Int, isDefinition: Bool)? {
@@ -944,10 +981,18 @@ final class NativeRendererView: NSView {
     /// footnote that the point was on when the button went down: in Edit
     /// mode the caret is there after that, and a number with the caret in
     /// it shows as its source, which is no number to find.
-    fileprivate func click(on note: (number: Int, isDefinition: Bool)?, at point: NSPoint, withCommand: Bool) {
+    fileprivate func click(on note: (number: Int, isDefinition: Bool)?, link: String?, at point: NSPoint,
+                           withCommand: Bool) {
         hideNoteBubble()
         // In Edit mode a click puts the caret; with Command it follows.
-        guard !isEditable || withCommand, let note else { return }
+        guard !isEditable || withCommand else { return }
+        guard let note else {
+            // The link that the button went down on. Not the one under
+            // the pointer now: in Edit mode the press put the caret in
+            // the link, its marks show, and its text is at another place.
+            if let link { linkActivated?(link) }
+            return
+        }
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
@@ -1042,6 +1087,13 @@ final class NativeRendererView: NSView {
         var index = 0, total = 0
         mdcore_find_count(ctx, &index, &total)
         findCountDidChange(FindResult(top: nil, bottom: nil, index: index, total: total))
+    }
+
+    /// Command goes down or up over a link in Edit mode: the cursor says
+    /// if a click opens the link.
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        updatePointerShape()
     }
 
     override func selectAll(_ sender: Any?) {
@@ -1157,6 +1209,7 @@ private final class PageArea: NSView {
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
+        downLink = downNote == nil ? owner?.link(at: point) : nil
         // A press is no wait on a number: no bubble comes up in a drag.
         owner?.pointerLeftPage()
         owner?.pointer(at: point, phase: 0)
@@ -1166,6 +1219,7 @@ private final class PageArea: NSView {
     /// and the footnote that was at that point then.
     private var downPoint: NSPoint?
     private var downNote: (number: Int, isDefinition: Bool)?
+    private var downLink: String?
 
     /// The last drag event, repeated by a timer while the button is down:
     /// AppKit sends no drag events for a pointer that does not move, and a
@@ -1176,7 +1230,10 @@ private final class PageArea: NSView {
     override func mouseDragged(with event: NSEvent) {
         // A drag that comes back to where it started is no click.
         let point = convert(event.locationInWindow, from: nil)
-        if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 { downNote = nil }
+        if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
+            downNote = nil
+            downLink = nil
+        }
         lastDrag = event
         extendSelection()
         guard dragTimer == nil else { return }
@@ -1191,10 +1248,16 @@ private final class PageArea: NSView {
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
-            owner?.click(on: downNote, at: point, withCommand: event.modifierFlags.contains(.command))
+            // One click only: the second click of a double click selects
+            // a word and opens nothing again. And not with Control, which
+            // is the click for a menu.
+            let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
+            owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
+                         withCommand: event.modifierFlags.contains(.command))
         }
         downPoint = nil
         downNote = nil
+        downLink = nil
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.

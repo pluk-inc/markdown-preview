@@ -27,7 +27,7 @@ over one at a time.
 | First pull request | #665 |
 
 What works: headings, paragraphs, bold, italic, strikethrough, inline code,
-links (shown, not opened), lists with nesting, task lists with check boxes
+links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
@@ -170,6 +170,30 @@ These came from the maintainer. Do not undo one without asking.
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with
   no block starts after them.
+- **Links that open** (2026-11-29, `layout.link_at`, `mdcore_link_at`).
+  The core says which link a point of the page is on and gives its
+  target as the document has it; it resolves nothing and opens nothing.
+  The host opens it: a click in Read mode, Command-click in Edit Mode
+  (where a click puts the caret), on the mouse up, the link that the
+  button went down on, and only when the pointer did not move 3 points
+  from there (a drag that selects text opens nothing; the two
+  programs that were read for it do the same). Where a target goes is
+  one rule for the web page and the native page
+  (`MarkdownLinkTarget` in the app): an address of the web, another
+  Markdown document (with a place in it), another file, or a place of
+  this document. A place of this document is a heading, by its text as
+  GitHub writes it in an address; the app makes that from the outline
+  of the core and asks for the height of the heading by its number
+  (`mdcore_heading_top`), so the core has no rule for such names. The
+  pointer is a hand over a link (in Edit Mode with Command down). The
+  link under a point is found on the line that the point is on, between
+  the two ends of the text of that line, so a link that goes on in the
+  next line is found on each of its lines and a point below a last
+  line is on none (a reviewer broke a form that took the nearest place
+  of a caret). The open parts: a heading with an image has the text of
+  the image in its name here and not in the web page, a heading of raw
+  HTML is none here, and the ids that the web page gives its elements
+  (`#md-heading-3`) are no places here; a link has no menu.
 - **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
   `mdcore_find`). The search is in the text that the page shows (the
   text of each block and of each cell of a table), not in the source: a
@@ -782,8 +806,9 @@ Known limits, found in review and left on purpose:
   (`BENCHMARKS.md`); text of wide characters and a narrow column are
   farther off. The scroll bar moves by that difference when the reader
   comes to such a part.
-- The core has no way to call the host yet (open a link, load an image).
-  It needs a callback struct given at creation.
+- The core has no way to call the host yet (load an image). It needs a
+  callback struct given at creation. A link needs none: the host asks
+  the core which link a click is on (`mdcore_link_at`).
 
 Found by a quality review of the full core on 2026-11-23 and not done
 yet. The first group changes the design, so each needs the maintainer's
@@ -815,8 +840,7 @@ Design, before the features that need it:
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
-- **Images and links**: the parser counts an image but drops its source,
-  and a link's target is cloned but not used. The parser copy reads
+- **Images**: the parser counts an image but drops its source. The parser copy reads
   alerts with `MD_FLAG_ADMONITIONS`, which is off: the core has no
   block for them yet.
 - **Footnotes, the open parts**: a definition whose first line starts a
@@ -1428,7 +1452,7 @@ Left on purpose in the first step:
   change, also one that moved none of them.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): links that open, images, code colors, the
+the maintainer): images, code colors, the
 outline's scroll position, alerts, VoiceOver, print and
 export.
 
@@ -2003,3 +2027,6 @@ export.
   shows, and the view goes to each match. The maintainer chose: the
   first match at or after the top of the view, ASCII letters first, and
   Read mode and Edit Mode in one step.
+- **2026-11-29** — Links that open. A click on a link of the native page
+  did nothing. The core gives the link under a point, and the app opens
+  it with the rule that the web page has.
