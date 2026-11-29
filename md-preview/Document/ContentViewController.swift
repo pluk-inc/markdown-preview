@@ -341,6 +341,11 @@ final class ContentViewController: NSViewController {
             renderer.taskCheckboxToggled = { [weak self] line, checked in
                 self?.toggleTaskCheckbox(onLine: line, checked: checked)
             }
+            // A large document opens in two steps (`StagedOpen`): its
+            // outline after the first one is of its first part.
+            renderer.documentDidLoadRest = { [weak self] in
+                self?.nativeDocumentDidOpen?()
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             if let window = view.window,
@@ -359,7 +364,9 @@ final class ContentViewController: NSViewController {
     }
 
     /// The native renderer has the document that `display` gave it: the
-    /// core parsed it, so it has its headings (`currentOutline`).
+    /// core parsed it, so it has its headings (`currentOutline`). For a
+    /// large document two times: with its first part, and with all of it
+    /// (`StagedOpen`).
     var nativeDocumentDidOpen: (() -> Void)?
 
     /// True when the last `display` gave its document to the native

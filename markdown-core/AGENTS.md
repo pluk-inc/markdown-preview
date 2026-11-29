@@ -60,7 +60,11 @@ These came from the maintainer. Do not undo one without asking.
   `markdown-core`, the C prefix is `mdcore_`. The core is meant to build
   for other platforms later.
 - **The window comes first, then the document.** The host draws the native
-  view right after the window's first frame.
+  view right after the window's first frame. Of a new document of 4 MB
+  or more, the first part comes first (256 KB), and all of it right
+  after, parsed on a thread of its own (2026-11-29, `StagedOpen`): the
+  first page of a document of 50 MB is there as fast as the one of a
+  short document.
 - **The host warms the renderer while the app starts** (2026-11-28,
   `NativeRendererWarmUp`). The first view of a process pays for what
   the system makes one time: Metal and the shaders, each font in each
@@ -437,6 +441,21 @@ These came from the maintainer. Do not undo one without asking.
   and by its number (`document.block_at`) for one block. The number of a
   block is not an identity: it will change when a block is added above
   it.
+- A large new document opens in two steps (`StagedOpen`,
+  `NativeRendererView.open`, `loadRest`): the core gets its first part
+  and draws, and then all of the text on a thread of its own. The core
+  holds its lock for the source for all of that parse, so a call that
+  reads or changes the source waits there. `finishLoading` waits for
+  that thread; a new entry point of the view calls it first when it
+  changes the text, reads text of the document, or needs all of the
+  document (the end of the page, Select All, Edit Mode): a change that
+  is made to the first part before that thread has the lock is lost
+  with the full text, and the first part must never be the text that is
+  saved (`fetchMarkdown`). Only a new document opens so; the same
+  document again (`keepsScroll`) is one step. The view lets the core go
+  after that thread, and nothing of the view but the core is used on
+  it. The owner hears of the full document
+  (`documentDidLoadRest`) and makes the outline again.
 - The Swift host owns the view, the scroll position, and the events. The
   scroll bar is AppKit's: a transparent `NSScrollView` over the Metal
   layer.
@@ -934,7 +953,8 @@ what is there and what is next:
    others again; the layout keeps the records of the rest. A new
    document is the case with no block in common. Not done: the new text
    is still parsed in full (24 ms for 1 MB), because md4c reads full
-   documents only. How to parse only what changed is not decided and
+   documents only; for a new document of 4 MB or more that parse is on
+   a thread of its own, after the first part shows (`StagedOpen`). How to parse only what changed is not decided and
    must be measured first. And the blocks that are the same must be at
    the two ends: a text with two changes far from each other makes all
    between them again.
@@ -1934,3 +1954,23 @@ export.
   app. The time of all of a launch did not show the gain (it differs by
   7 to 11 % from run to run), so `bench/launch_parts.py` measures the
   parts of a launch between two signposts.
+- **2026-11-29** — A large document opens in two steps. A profile of a
+  document of 50 MB had shown the parse (0.3 to 0.4 s) on the main
+  thread before the first page. The maintainer asked to move the parse
+  off the main thread. A parse of all of the text on another thread
+  alone gives no page sooner (the page needs the parse), so the view
+  gives the core the first 256 KB, draws, and gives it all of the text
+  on a thread of its own; the core changes the document in place, so
+  the page that shows stays. Launch to the frame on screen for 50 MB:
+  3.8 s to 0.7 s (the outline held the commit of the frame before), and
+  to the drawn frame 1.1 s to 0.68 s; for 10 MB 0.88 to 0.68 s on
+  screen; a short document the same (`BENCHMARKS.md`). The first form had a wait at 14
+  entry points of the view; two reviewers found what it missed (the Go
+  menu's end of the document, Edit Mode that starts in the load and
+  keeps the outline of the first part, the view let go on the other
+  thread) and that the core's lock for the source already makes each
+  read and each change of the source wait, so the wait in the view is
+  for the moment before that thread has the lock. Not tested in the
+  running app: a window that closes in the load, and a save by the
+  keyboard in the load (a background window takes no menu key); the
+  code for the two was read by a reviewer with the task to break it.

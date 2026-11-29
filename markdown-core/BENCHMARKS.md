@@ -192,6 +192,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
 | 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
 | 2026-11-28 | the warm-up of the renderer on a thread of its own at the start of the app (see the section) | 545 / 537 to the drawn frame (the base 568 / 535; not marked) | 63 / 85 (the base 60 / 82) | 478 / 487 (the base 453 / 460) | 11.1 / 10.9 (the base 12.2 / 10.9; the same instructions); the parse 0.14 / 12.1 apart (the base 0.16 / 12.2) | 9.56 / 1349 CPU, all laid out (the base 9.36 / 1415; the same instructions) | 0.35 / 0.34 (the base 0.40 / 0.34) | 6.92 / 20.9 (the base 6.83 / 20.9) |
+| 2026-11-29 | a large new document opens in two steps: its first part, then all of it on a thread of its own (see the section) | 616 / – to the drawn frame, 640 / – to the committed one (the base 596 and 620; not marked); 10 MB: 640 and 676 (the base 697 and 877); 50 MB: 676 and 712 (the base 1122 and 3755) | 63 / – (the base too); 10 MB 181 (162); 50 MB 407 (398) | 517 / – (the base 486); 50 MB 1680 (3929) | – (no core code) | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1965,3 +1966,52 @@ renderer pays none of it: the warm-up runs only with the native one.
 Seen with the parts and not looked into here: from the start of the
 render of the document to its drawn frame is 106 to 129 ms, and the
 core's part of that is about 10 ms.
+
+## A large document in two steps (2026-11-29)
+
+A new document of 4 MB or more shows its first 256 KB at once, and a
+thread of its own gives the core all of the text right after
+(`StagedOpen`, `NativeRendererView.loadRest`). No core code changed, so
+there is no `core.py` run: it would measure the same program two times.
+
+`app.py` with Release builds of the base (a12ce0f4) and of this one, ten
+launches each in turns, the native renderer. `prose10` and `prose50` are
+`prose` of 10 and 50 MB, made for this run and not in the corpus here.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 620 / 596 | 640 / 616 | not marked (a spread of 14 to 17 %) |
+| `short`: instructions (millions) / memory (MB) | 3332 / 63.2 | 3327 / 63.4 | the same |
+| `prose10`: launch to the committed frame / the drawn frame (ms) | 877 / 697 | 676 / 640 | -22.9 % marked / -8.1 % not marked |
+| `prose10`: instructions (millions) / memory (MB) / highest memory | 8133 / 162 / 256 | 7076 / 181 / 275 | -13.0 % / +11.8 % / +7.4 % |
+| `prose50`: launch to the committed frame / the drawn frame (ms) | 3755 / 1122 | 712 / 676 | -81.0 % / -39.8 %, marked |
+| `prose50`: CPU to six seconds after the frame (ms) | 3929 | 1680 | -57.3 % |
+| `prose50`: instructions (millions) / memory (MB) / highest memory | 66104 / 398 / 617 | 20409 / 407 / 691 | -69.1 % / +2.2 % / +12.0 % |
+
+A run of the first form of the change, before its review, gave the same
+within the spread (`prose50`: 3574 / 1107 to 694 / 658 ms).
+
+What the numbers say:
+
+- **The page of a 50 MB document is on screen 3.0 s sooner.** In the
+  base the frame was drawn after the parse (1.1 s) and committed only
+  after the outline of 15,000 headings (2.7 s on the main thread, which
+  the pull request for the outline takes to 0.3 s). Now the frame is
+  drawn and committed with the first part, and the outline of all of
+  the document comes after the load.
+- **The instructions of `prose50` are 69 % fewer**, more than the parse
+  alone. The outline is made two times now (of the first part, then of
+  all), and the second time cost 1.3 s in a profile where the one of the
+  base cost 2.7 s; why it is cheaper was not looked for.
+- **Memory is a little higher**: 9 to 19 MB at rest and 19 to 74 MB at
+  the highest point, in the load, when the text, the first part, and
+  the new source are there together.
+- A short document opens in one step and shows no difference.
+
+Checked in the running app with `prose50`: the window with the outline
+open is the same pixel for pixel as the one of the base at the top,
+three pages down, at the end, and after Home, when the load is over;
+Edit Mode and typed text right after the window is there give the same
+page as in the base. Not checked in the running app: a window that
+closes in the load, and a save in the load.
+

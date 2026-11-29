@@ -344,7 +344,82 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
-        mdcore_destroy(ctx)
+        // And no parse of the rest of a large document: the core goes
+        // after it, with no wait of this thread. The core takes this call
+        // from any thread.
+        nonisolated(unsafe) let ctx = ctx
+        if let restLoad {
+            restLoad.notify(queue: .global()) { mdcore_destroy(ctx) }
+        } else {
+            mdcore_destroy(ctx)
+        }
+    }
+
+    // MARK: - A large document in two steps
+
+    /// The parse of all of a large document on a thread of its own, after
+    /// its first part is on the page (`StagedOpen`). Nil when the core has
+    /// all of the document. Read in `deinit`, which is why it is unsafe.
+    nonisolated(unsafe) private var restLoad: DispatchGroup?
+
+    /// The core has all of a document that opened in two steps. What the
+    /// owner read from the first part (the outline) is of a part only.
+    var documentDidLoadRest: (() -> Void)?
+
+    /// Gives the core a text, or its first bytes.
+    nonisolated private static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
+        text.withUTF8 { utf8 in
+            utf8.withMemoryRebound(to: CChar.self) { mdcore_set_markdown(ctx, $0.baseAddress, end ?? $0.count) }
+        }
+    }
+
+    /// Gives the core all of a document whose first part it shows. The
+    /// core takes a new text from any thread: it parses with no wait of a
+    /// frame, and then changes the document in place, so the page that
+    /// shows keeps its layout. The core holds its lock for the source for
+    /// all of that parse, so a call that reads or changes the source
+    /// waits for it there; `finishLoading` is for the moment before the
+    /// thread has that lock, and for what must come after the load.
+    private func loadRest(of markdown: String) {
+        let group = DispatchGroup()
+        restLoad = group
+        // Nothing of the view on that thread but the core: the last
+        // reference to the view must not be let go there. The view lets
+        // the core go only after this work (`deinit`).
+        nonisolated(unsafe) let ctx = ctx
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { @Sendable in
+            var text = markdown
+            Self.give(&text, to: ctx)
+        }
+        group.notify(queue: .main) { [weak self] in
+            MainActor.assumeIsolated { self?.restDidLoad(group) }
+        }
+    }
+
+    /// Waits until the core has all of the document. Each thing that reads
+    /// or changes more than the page that shows calls this first: a key, a
+    /// click, a copy, the text for a save, a new document, Edit Mode. So
+    /// no change is made to a part of the document, and no part is saved
+    /// as the document. The wait is the rest of one parse, one time.
+    /// `tellsOwner`: false when another text comes right after, so the
+    /// owner makes nothing of this one.
+    fileprivate func finishLoading(tellsOwner: Bool = true) {
+        guard let group = restLoad else { return }
+        group.wait()
+        restDidLoad(group, tellsOwner: tellsOwner)
+    }
+
+    private func restDidLoad(_ group: DispatchGroup, tellsOwner: Bool = true) {
+        // Not a second time: `finishLoading` did this already, and a newer
+        // load can be there now.
+        guard restLoad === group else { return }
+        restLoad = nil
+        // The page is as high as all of the document now, and the check
+        // boxes of the tasks are of the new layout.
+        taskBoxRange = nil
+        updatePageArea()
+        setNeedsDraw()
+        if tellsOwner { documentDidLoadRest?() }
     }
 
     /// A click on the check box of a task item: the source line of its
@@ -362,6 +437,9 @@ final class NativeRendererView: NSView {
             guard isEditable != oldValue else { return }
             markedText = nil
             if isEditable {
+                // An editor is of all of the document: its outline too,
+                // which the owner makes from the editor from here on.
+                finishLoading()
                 // The system's caret shows where the core's caret is.
                 mdcore_caret_show(ctx, false)
                 if caretIndicator.superview == nil { page.addSubview(caretIndicator) }
@@ -577,6 +655,7 @@ final class NativeRendererView: NSView {
     private var shownMarkdown: String?
 
     @objc private func taskCheckBoxClicked(_ sender: NSButton) {
+        finishLoading()
         let line = sender.tag
         let checked = sender.state == .on
         // The core changes the state of this one task in place: no new
@@ -603,6 +682,9 @@ final class NativeRendererView: NSView {
     /// text after a click on a task, a file saved by another app): the
     /// reader stays where they are.
     func open(_ markdown: String, keepsScroll: Bool) {
+        // A document whose rest is still parsed gets that text first: the
+        // new text must be the last one that the core takes.
+        finishLoading(tellsOwner: false)
         // The document that shows already: after a click on a task, the
         // saved text comes back here, and the core has that change.
         if keepsScroll, hasDocument, markdown == shownMarkdown {
@@ -621,9 +703,13 @@ final class NativeRendererView: NSView {
             inputContext?.discardMarkedText()
         }
         var text = markdown
-        text.withUTF8 { utf8 in
-            utf8.withMemoryRebound(to: CChar.self) { mdcore_set_markdown(ctx, $0.baseAddress, $0.count) }
-        }
+        // One run of bytes for the two steps below: a text that came
+        // from Objective-C is made that only one time.
+        text.makeContiguousUTF8()
+        // Of a large new document only the first part now, so its first
+        // page is there at once (`StagedOpen`); all of it right after.
+        let firstPart = keepsScroll ? nil : text.withUTF8 { StagedOpen.firstPartEnd($0) } ?? nil
+        Self.give(&text, upTo: firstPart, to: ctx)
         // Another document: Undo has no change of it, also when its text
         // is the same as the one before (two empty files).
         if !keepsScroll { mdcore_forget_history(ctx) }
@@ -647,6 +733,7 @@ final class NativeRendererView: NSView {
             clearCaret()
             placeCaretInView()
         }
+        if firstPart != nil { loadRest(of: text) }
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes
@@ -947,12 +1034,14 @@ final class NativeRendererView: NSView {
     }
 
     @objc func copy(_ sender: Any?) {
+        finishLoading()
         guard let text = selectedText else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 
     override func selectAll(_ sender: Any?) {
+        finishLoading()
         mdcore_select_all(ctx)
         updatePageArea()
         setNeedsDraw()
@@ -970,6 +1059,8 @@ final class NativeRendererView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        // A key can change the text.
+        finishLoading()
         hideNoteBubble()
         if isEditable {
             // Escape leaves Edit mode, also before a click gave a caret.
@@ -1021,6 +1112,8 @@ final class NativeRendererView: NSView {
     }
 
     override func scrollToEndOfDocument(_ sender: Any?) {
+        // The end of all of the document, not of its first part.
+        finishLoading()
         // The end of the document at its real height, not at an estimate.
         mdcore_layout_end(ctx)
         updatePageArea()
@@ -1061,6 +1154,7 @@ private final class PageArea: NSView {
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
     override func mouseDown(with event: NSEvent) {
+        owner?.finishLoading()
         let point = convert(event.locationInWindow, from: nil)
         downPoint = point
         // Before the caret goes there (see `click`).
@@ -1154,6 +1248,9 @@ extension NativeRendererView: NSMenuItemValidation {
 
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
+        // Never the first part of a document as its text: that would be
+        // saved as the document.
+        finishLoading()
         var length = 0
         let bytes = mdcore_source(ctx, &length)
         // A document with no text has no bytes, and that is its text.
@@ -1325,11 +1422,13 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        finishLoading()
         put(replacingMarked(replacementRange, with: plainText(string)))
         didEdit()
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        finishLoading()
         // The text of an input method while the reader makes it: it is in
         // the document as it is typed, and each new form takes the place
         // of the one before. It has no line under it yet.
@@ -1449,6 +1548,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     private static var killed = ""
 
     override func doCommand(by selector: Selector) {
+        finishLoading()
         if isEditable, hasCaret, let move = Self.caretMoves[selector] {
             moveCaret(move.move, extend: move.extend)
             return
@@ -1508,6 +1608,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     @objc func cut(_ sender: Any?) {
+        finishLoading()
         // The text goes to the pasteboard only when it went out of the
         // document: the core has no edit for some selections.
         guard isEditable, hasCaret, let text = selectedText else { return }
@@ -1519,6 +1620,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     override func yank(_ sender: Any?) {
+        finishLoading()
         guard isEditable, hasCaret, !Self.killed.isEmpty else { return }
         markedText = nil
         put(Self.killed, typed: false)
@@ -1526,12 +1628,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     override func transpose(_ sender: Any?) {
+        finishLoading()
         guard isEditable, hasCaret else { return }
         markedText = nil
         if mdcore_transpose(ctx) { didEdit() }
     }
 
     override func insertNewline(_ sender: Any?) {
+        finishLoading()
         guard isEditable, hasCaret else { return }
         // What Return is depends on the block of the caret (a new
         // paragraph, a new list item, a new line of code): the core
@@ -1546,6 +1650,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
+        finishLoading()
         guard isEditable, hasCaret, let text = NSPasteboard.general.string(forType: .string) else { return }
         put(text, typed: false)
         didEdit()
@@ -1563,6 +1668,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     private func stepHistory(redo: Bool) {
+        finishLoading()
         guard isEditable else { return }
         // The text of an input method that is not final is a part of the
         // last change: the input method lets it go first, while the view
