@@ -1987,3 +1987,43 @@ test_the_card_of_code_has_round_corners :: proc(t: ^testing.T) {
 	testing.expect_value(t, border.color, f.style.code_border)
 	testing.expect_value(t, card.color, f.style.code_background)
 }
+
+// The highlight of Find: one quad for each part of a match in a line
+// that shows, the match that the reader is at in its own color, and none
+// for a match outside the range.
+@(test)
+test_the_quads_of_the_matches_of_find :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "A word and a word.\n\n| word | b |\n|---|---|\n| c | Word |\n\nNo match here.\n\nThe last word.\n", 500)
+	defer teardown(&f)
+	f.style.find, f.style.find_active = {1, 2, 3, 255}, {4, 5, 6, 255}
+	f.page.style = f.style
+	step(&f.page, 1e30)
+	needle := document.find_needle(transmute([]u8)string("word"), context.temp_allocator)
+	matches: [dynamic]document.Match
+	defer delete(matches)
+	document.find_all(&f.doc, needle, false, &matches)
+	testing.expect_value(t, len(matches), 5)
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	find_quads(&f.page, matches[:], 1, 0, f.page.content_height, 2, 0, &quads)
+	testing.expect_value(t, len(quads), 5)
+	active := 0
+	for quad, i in quads {
+		testing.expect(t, quad.size.x > 10)
+		if quad.color == f.style.find_active {
+			active += 1
+			testing.expect_value(t, i, 1)
+		}
+	}
+	testing.expect_value(t, active, 1)
+	// The two in the first line are side by side.
+	testing.expect(t, quads[0].pos.y == quads[1].pos.y && quads[0].pos.x + quads[0].size.x < quads[1].pos.x)
+	// Only the ones of the lines in the range.
+	clear(&quads)
+	find_quads(&f.page, matches[:], -1, 0, 10, 2, 0, &quads)
+	testing.expect(t, len(quads) <= 2)
+	clear(&quads)
+	find_quads(&f.page, nil, -1, 0, f.page.content_height, 2, 0, &quads)
+	testing.expect_value(t, len(quads), 0)
+}

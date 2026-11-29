@@ -157,6 +157,18 @@ Ctx :: struct {
 	selection_quads: [dynamic]base.Quad,
 	glyph_buffer:    text.Glyph_Buffer,
 	clipboard:       [dynamic]u8,
+	// Find: what the reader looks for (as `document.find_needle` gives
+	// it), each place of it in the text of the document, and the one
+	// that the reader is at (-1 for none). A change of the text makes
+	// the places old (`find_stale`); they are found again before they
+	// are shown or stepped through, and the reader stays at the match
+	// that starts at `find_at`, or at the next one.
+	find_needle:     []u8,
+	find_word_start: bool,
+	find_matches:    [dynamic]document.Match,
+	find_active:     int,
+	find_at:         document.Address,
+	find_stale:      bool,
 }
 
 // The start of the runtime, one time for the process. Two threads can
@@ -187,6 +199,8 @@ default_style :: proc() -> base.Style {
 		rule = {0xdd, 0xdd, 0xe0, 255},
 		quote_bar = {0xdd, 0xdd, 0xe0, 255},
 		selection = {0xb3, 0xd7, 0xff, 255},
+		find = {0xff, 0xd8, 0x4d, 255},
+		find_active = {0xff, 0xbf, 0x00, 255},
 	}
 }
 
@@ -225,6 +239,9 @@ keep_window :: proc(ctx: ^Ctx) {
 @(private)
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
+	// The matches of Find are under the selection.
+	find_refresh(ctx)
+	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	layout.selection_quads(&ctx.page, ctx.selection, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	if ctx.caret >= 0 && !ctx.caret_hidden && ctx.layout_valid {
 		if ctx.doc.count == 0 {
@@ -234,6 +251,23 @@ show_selection :: proc(ctx: ^Ctx) {
 		}
 	}
 	renderer.set_selection(&ctx.gpu, ctx.selection_quads[:])
+}
+
+// Finds the matches of Find again after a change of the text. The reader
+// stays at the match that they were at, or is at the next one.
+@(private)
+find_refresh :: proc(ctx: ^Ctx) {
+	if !ctx.find_stale {
+		return
+	}
+	ctx.find_stale = false
+	had := ctx.find_active >= 0
+	clear(&ctx.find_matches)
+	ctx.find_active = -1
+	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
+	if count := len(ctx.find_matches); had && count > 0 {
+		ctx.find_active = document.match_from(ctx.find_matches[:], ctx.find_at) % count
+	}
 }
 
 // After the layout gave something a place or a height: the quads are of
@@ -263,6 +297,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
+	ctx.find_active = -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -302,6 +337,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.selection_quads)
 	text.glyph_buffer_destroy(&ctx.glyph_buffer)
 	delete(ctx.clipboard)
+	delete(ctx.find_needle)
+	delete(ctx.find_matches)
 	delete(ctx.source_out)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -719,6 +756,8 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
+	ctx.find_at, _ = document.moved(change, ctx.find_at)
+	ctx.find_stale = true
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -797,6 +836,9 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
 	}
+	// The matches of Find in the block are in another text.
+	ctx.find_at, _ = document.moved(change, ctx.find_at)
+	ctx.find_stale = true
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
 	if ctx.place.known {
@@ -2251,6 +2293,68 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 	}
 	y^ = top
 	return ok
+}
+
+// See the header.
+@(export)
+mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards: bool, index, total: ^c.long, top, bottom: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	index^, total^ = 0, 0
+	needle := document.find_needle(query[:max(int(length), 0)], context.temp_allocator)
+	same := string(needle) == string(ctx.find_needle) && word_start == ctx.find_word_start
+	// A step from the match that the reader is at, or a new search: from
+	// that match too when there is one (a reader who types one more
+	// letter stays where they are), and else from the top of the view.
+	step := same && ctx.find_active >= 0
+	find_refresh(ctx)
+	from := ctx.find_at
+	if !same {
+		if ctx.find_active < 0 {
+			take_place(ctx)
+			from = ctx.place.known ? ctx.place.place.at : {}
+			from.byte, from.empty, from.spaces = 0, 0, 0
+		}
+		delete(ctx.find_needle)
+		ctx.find_needle = document.find_needle(needle)
+		ctx.find_word_start = word_start
+		clear(&ctx.find_matches)
+		ctx.find_active = -1
+		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
+	}
+	ctx.display_valid = false
+	count := len(ctx.find_matches)
+	if count == 0 {
+		ctx.find_active = -1
+		return false
+	}
+	if step {
+		ctx.find_active = (ctx.find_active + (backwards ? count - 1 : 1)) % count
+	} else {
+		// The match at the place or the next one; backwards, the one
+		// before the place.
+		next := document.match_from(ctx.find_matches[:], from)
+		ctx.find_active = (backwards ? next + count - 1 : next) % count
+	}
+	m := ctx.find_matches[ctx.find_active]
+	ctx.find_at = {block = m.block, cell = m.cell, byte = m.start}
+	index^, total^ = c.long(ctx.find_active + 1), c.long(count)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The reader's place, before a part gets another height.
+	take_place(ctx)
+	_, y, height, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
+	if !placed {
+		if layout.lay_out_block(&ctx.page, m.block) {
+			layout_changed(ctx)
+		}
+		_, y, height = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+	}
+	top^, bottom^ = y, y + f64(height)
+	return true
 }
 
 // phase 0 = mouse down, 1 = drag. x and y are points in document space.

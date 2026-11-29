@@ -170,6 +170,29 @@ These came from the maintainer. Do not undo one without asking.
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with
   no block starts after them.
+- **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
+  `mdcore_find`). The search is in the text that the page shows (the
+  text of each block and of each cell of a table), not in the source: a
+  reader finds what is on the page, so the marks of Markdown, the target
+  of a link, and the lines of a code fence are not found. It reads the
+  document and needs no layout. The matches are one list in the order of
+  the document (block, cell, bytes), found on the thread of the call:
+  0.8 to 1.7 ms for 1 MB, so there is no thread for it, and a change of
+  the text finds all of them again before the next frame (0.6 ms more
+  for a key in 1 MB with 6600 matches) and keeps no address of a match
+  through the change, but for the one that the reader is at. The frame
+  makes quads only for the matches in the lines that show, each found
+  in the list by a search in halves; they are drawn with the selection,
+  under it. The host has one call, with the form that the search of the
+  web page has: a new text goes to the first match at or after the top
+  of the view (or stays at the match that the reader is at), the same
+  text again goes to the next match. Two programs were read for it: an
+  editor that searches its buffer on a thread in pieces and keeps each
+  match as an address that moves with the text, and a terminal that
+  searches what it shows, the view first and the history after it on a
+  thread. Ours is the text that shows, as the terminal has it, in one
+  sorted list for the view, as the editor has it; the two have a thread
+  because their text has no upper size that is small.
 - **Footnotes** (2026-11-27, `document/footnotes.odin`,
   `layout/notes.odin`). The four forms of a footnote are read: a
   reference `[^label]`, a definition `[^label]: text`, more lines of a
@@ -311,7 +334,7 @@ These came from the maintainer. Do not undo one without asking.
   space after its mark) has no place, and gets no caret.
 - The ends of a selection and the place of a view are addresses
   in the document (`document.Address`: block, cell, byte), not in a
-  layout. Work on the text of a range (the copied text, Select All, later
+  layout. Work on the text of a range (the copied text, Select All,
   Find) reads the document (`document.text_between`) and needs no layout;
   the selection itself is a type of the document (`document.Selection`).
   Only what is drawn (the highlight on the lines that show) reads the
@@ -836,11 +859,14 @@ Speed and memory (the 1.1 MB document):
 
 The window around the page, left on purpose:
 
-- Find does not search in the native renderer: the search runs in the web
-  view, which has no page then, and the find bar says "Not found".
-- When the reader comes back from Edit mode with the search open, the
-  page goes back to another place. Left as it is: Edit mode is to move to
-  this core.
+- Find, the open parts: only small and large ASCII letters are the same
+  letter ("É" does not find "é", which the web page does); a match is in
+  one block; the panel of front matter is not searched; the count in
+  the find bar is the one of the last search, also after a change of the
+  text in Edit Mode; with the caret in a block, the marks that show
+  there are text that is searched; the text on a match keeps its color,
+  so a dark page has darker highlights than the web page (not looked at
+  on a dark page yet); no flash on the match that the view goes to.
 - Not checked on macOS 26.1 to 26.x, where the find bar is an accessory of
   the split view, and on macOS 15, where the view starts below the
   toolbar and a find bar lies over its first lines.
@@ -856,9 +882,9 @@ Task check boxes, left on purpose:
   a list of fields kept by hand: a `Block` in two parts (what a layout
   reads, and what is read when the page is drawn) would make it one
   comparison, and gives the source range of a block its place.
-- A place is an address in the document: block, cell, byte. Find, a jump
-  to a footnote or a heading, and the way back from Edit mode can use
-  it; none of them does yet.
+- A place is an address in the document: block, cell, byte. Find and a
+  jump to a footnote use it; a jump to a heading and the way back from
+  Edit mode can, and do not yet.
 - After a click on a task the app makes the sidebar outline and the
   inspector numbers again for the full document, off the main thread
   (0.3 s of CPU for 725 KB). Neither changes with a task mark. This is in
@@ -1365,7 +1391,7 @@ Left on purpose in the first step:
   change, also one that moved none of them.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): links that open, images, code colors, Find, the
+the maintainer): links that open, images, code colors, the
 outline's scroll position, alerts, VoiceOver, print and
 export.
 
@@ -1934,3 +1960,9 @@ export.
   app. The time of all of a launch did not show the gain (it differs by
   7 to 11 % from run to run), so `bench/launch_parts.py` measures the
   parts of a launch between two signposts.
+- **2026-11-29** — Find in the native page. The search field and the
+  find bar did nothing there: the search ran in the web view, which has
+  no page then. The core finds the text now, in the text that the page
+  shows, and the view goes to each match. The maintainer chose: the
+  first match at or after the top of the view, ASCII letters first, and
+  Read mode and Edit Mode in one step.

@@ -478,6 +478,12 @@ final class ContentViewController: NSViewController {
         pasteboard.declareTypes([.string], owner: nil)
         pasteboard.setString(query, forType: .string)
         pendingFlashWork?.cancel()
+        // The native page has no web page to search: the core finds the
+        // matches, and its view scrolls to the one the reader is at.
+        if let native = openNativeRenderer {
+            completion?(native.find(query, backwards: backwards, mode: mode))
+            return
+        }
         webView.find(query, backwards: backwards, mode: mode) { [weak self] result in
             guard let self else {
                 completion?(result)

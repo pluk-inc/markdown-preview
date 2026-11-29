@@ -833,6 +833,42 @@ static bool case_select(NSData *source) {
     return true;
 }
 
+// Find, with the view at the end: a search for a common word in all of
+// the text of the document (no layout), a step to the next match (the
+// layout of its block, when it has none), and a typed character with the
+// matches on the page, which are found again for the frame after it.
+// The wait: the instructions are of all threads of the process, and work
+// that another thread has from the jump to the end is not of these.
+static bool case_find(NSData *source) {
+    enum { STEPS = 20, KEYS = 10 };
+    NSUInteger at = 0;
+    NSData *changed = changed_source(source, &at);
+    void *ctx = open_view(changed);
+    double bottom = go_to_end(ctx);
+    usleep(200000);
+    long index = 0, total = 0;
+    double top = 0, low = 0;
+    Span span = span_begin("find_ms");
+    mdcore_find(ctx, "the", 3, false, false, &index, &total, &top, &low);
+    span_print(span, WALL, 1);
+    printf("find_matches %ld\n", total);
+    span = span_begin("find_step_ms");
+    for (int step = 0; step < STEPS; step++) {
+        mdcore_find(ctx, "the", 3, false, false, &index, &total, &top, &low);
+    }
+    span_print(span, WALL, STEPS);
+    draw(ctx, bottom);
+    span = span_begin("find_type_cpu_ms");
+    for (int key = 0; key < KEYS; key++) {
+        long caret = (long)at + 4 + key;
+        mdcore_replace_text(ctx, caret, caret, "x", 1);
+        draw(ctx, bottom);
+    }
+    span_print(span, CPU, KEYS);
+    mdcore_destroy(ctx);
+    return true;
+}
+
 // All of the document laid out, by frames from the top to the end. A
 // frame lays out two and a half view heights below its scroll position,
 // so a step of two view heights reaches the end of the page. CPU time: a
@@ -902,7 +938,7 @@ static const struct {
     bool (*run)(NSData *source);
 } CASES[] = {
     {"open", case_open},     {"scroll", case_scroll}, {"end", case_end},       {"change", case_change},
-    {"type", case_type},     {"select", case_select}, {"layout", case_layout},
+    {"type", case_type},     {"select", case_select}, {"find", case_find},     {"layout", case_layout},
 };
 enum { CASE_COUNT = sizeof CASES / sizeof CASES[0] };
 

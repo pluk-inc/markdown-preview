@@ -952,6 +952,31 @@ final class NativeRendererView: NSView {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Find in the native page: the core finds the matches in the text
+    /// that the page shows and gives them their highlight; the view goes
+    /// to the match that the reader is at when it is not all in view. An
+    /// empty query takes the highlights away. The result has no place:
+    /// the scroll is done here.
+    func find(_ query: String, backwards: Bool, mode: SearchMode) -> FindResult {
+        var index = 0, total = 0
+        var top = 0.0, bottom = 0.0
+        let placed = query.withCString {
+            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, &index, &total, &top, &bottom)
+        }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        if placed {
+            let viewTop = scrollY + topInset
+            let viewBottom = scrollY + scrollView.contentView.bounds.height
+            if top < viewTop || bottom > viewBottom {
+                endScrollAnimation()
+                scroll(toY: top - topInset - visibleHeight / 3)
+            }
+        }
+        setNeedsDraw()
+        return FindResult(top: nil, bottom: nil, index: index, total: total)
+    }
+
     override func selectAll(_ sender: Any?) {
         mdcore_select_all(ctx)
         updatePageArea()
