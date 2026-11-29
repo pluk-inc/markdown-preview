@@ -128,6 +128,7 @@ run.
   | `paragraph` | 60 KB | one paragraph with no empty line |
   | `real` | 270 KB | three documents of this repository as they were at one commit |
   | `front` | 9 KB | `short` below front matter of 16 entries in 24 lines: plain values, a value of two lines, a value that is empty, and two sequences |
+  | `notes` | 500 KB | text with a footnote in most paragraphs (about 700), some inline, and the definitions at the end |
 
 The main table below is for the direction over months only: its rows are
 from different days and loads of the Mac, and two rows that are less than
@@ -188,6 +189,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-27 | the corners of the card of a code block, as the web renderer has them | 579 / 591 | 52 / 86 (the base too) | 495 / 640 (the base 475 / 620) | 63 / 75 | not recorded | 0.49 / 0.40 | 7.0 / 26.3 (the base 26.4) |
 | 2026-11-27 | the method of the benchmark: two builds in turns, instructions, cases, more documents (see the section; the columns have other meanings from here) | 584 / 587 to the drawn frame, 593 / 596 to the committed one | 50 / 85, six seconds after the frame (the base too); highest 143 / 178 | 471 / 583, six seconds after the frame | 11.5 / 10.9 with the system started; the parse 0.16 / 11.6 apart | none | 0.42 / 0.35, 99 of 100 frames below 9.5 / 4.0 | 6.95 / 23.4 in a view that only this case used |
 | 2026-11-27 | the panel of front matter at the top of the native page (see the section) | 516 / 532 to the drawn frame, 524 / 553 to the committed one (the base 520 / 524 and 528 / 544) | 50 / 72 (the base too); highest 143 / 165 | 412 / 451 (the base 415 / 450) | 10.7 / 10.1 (the base 10.9 / 9.9) | none | 0.49 / 0.43 (the base 0.51 / 0.43) | 6.78 / 20.7 (the base too) |
+| 2026-11-29 | footnotes in the native page, read by the parser (see the section) | 639 / 633 to the drawn frame, 646 / 654 to the committed one (the base 659 / 669 and 666 / 691; the Mac had load) | 61 / 83 (the base too); highest 156 / 178 (the base too) | 460 / 484 (the base 457 / 488) | 11.0 / 11.5 (the base 10.9 / 10.4, with a spread of 7 to 25 %); the parse 0.14 / 12.6 apart (the base 0.14 / 11.3) | none | 0.32 / 0.41 ready (the base 0.34 / 0.38) | 6.77 / 20.8 (the base 6.83 / 20.8) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -1792,3 +1794,101 @@ frame is as it was (6.39 MB against 5.29): it is not the fonts, and not
 the typesetters of the texts (with those freed after the line breaks it
 was 6.45 where it was 6.49); the lines of the texts and their strings
 are what the panel keeps.
+
+## Footnotes (2026-11-29)
+
+The native page reads footnotes, and the parser reads them for it
+(`pkg/md4c/README.md`). `core.py` with two bases, all documents, four
+runs of each build in turns: the commit below (the panel of front
+matter), and the first form of this change, which read the footnotes in
+a scan of the source before the parse and never was in `main`.
+`app.py`, ten launches of each build in turns, the panel build against
+this one, for `short`, `long`, and `notes`. `notes` is new in
+`corpus.py` with this change: 500 KB of text with a footnote in most
+paragraphs (588 definitions at the end, 108 inline ones). `short` has
+one footnote, so `long` has 128, and `front` one. The load of the Mac
+was 3 to 4, so the times have a wide spread: the instructions are what
+to read.
+
+Instructions (millions):
+
+| | Base | The first form | This change | |
+| --- | --- | --- | --- | --- |
+| Parse, `short` | 1.83 | 2.95 | 1.86 | +1.6 % |
+| Parse, `long` | 219 | 371 | 222 | +1.4 % |
+| Parse, `notes` | 62.5 | 132 | 77.0 | +23 % |
+| Parse, `prose` (no footnote) | 139 | 142 | 140 | in the spread (2 %) |
+| A typed character in the middle of the text, `notes` | 5.11 | 5.04 | 4.92 | -3.7 % |
+| A typed character at the end of the text, `notes` | 4.42 | 71.9 | 4.39 | the same |
+| A typed character at a caret that a click put in the view, `notes` | 9.69 | 117 | 9.01 | -7.0 % |
+| To the end: layout and first frame there, `notes` | 225 | 132 | 128 | -43 % |
+| A new width at the end, `notes` | 179 | 86.8 | 86.3 | -52 % |
+| All of the document laid out, `notes` | 3935 | 3589 | 3580 | -9.0 % |
+| The full run, `long` | 11050 | 12757 | 11093 | +0.4 % |
+| The full run, `notes` | 9396 | 11965 | 8394 | -10.7 % |
+
+- **The parse** of a source with footnotes is the work of the parser
+  for them: a table of the labels, and a span for each reference. In
+  `notes`, with 700 footnotes in 500 KB, that is 23 % (3.57 to 4.57 ms).
+  The first form was one more pass of the parser over the source and a
+  scan of its lines: 61 to 111 %.
+- **The two typed characters that are the same as the base** are in the
+  text of a definition at the end of `notes`. In the first form a
+  definition was an item of one list with the ones next to it, and a
+  change parsed all 588 (16 and 12 times the instructions). A piece
+  starts at a definition now.
+- **The layout rows of `notes` that are faster** than the base: the
+  base lays out the lines of 588 definitions as paragraphs of text with
+  their marks, and the change as short blocks with a number.
+- **What a document with no footnote pays**: the rows of `prose`,
+  `cjk`, `table`, `paragraph`, and `real` are within 3 % of the base in
+  instructions, most of them within 1.5 %. Known for it: the parser asks
+  at each line if it starts a definition and at each pair of brackets if
+  a "^" is before it, and the layout asks at each span if it is the
+  number of a footnote. The start of the system is 1.4 to 1.9 % more in
+  four documents and 3.5 % less in one.
+- **Rows that are more than the base**: the frame after a jump to the
+  top of `notes` (+5.0 %), the scroll frames of `notes` and `paragraph`
+  (+2.4 to +2.9 % in the mean), a step of the caret in `short` (+2.0 %),
+  and the heap of `notes` (8.71 to 8.99 MB at the first frame: the
+  footnotes that the document keeps).
+- **The copy of all of the text of `long`** is 25 % fewer instructions
+  here and was 107 % more in a run before: the instructions are of all
+  threads of the process, and work of another thread after the jump to
+  the end is in that span or not. With a wait of 0.2 s before the span,
+  the two builds were the same (4.13 million, +3.5 %). The row is no
+  measure of the copy as it is.
+
+The app, the panel build against this one:
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: the start of the process to the drawn frame (ms) | 595 | 580 | not marked |
+| `short`: instructions (millions) / memory (MB) | 3182 / 61.1 | 3174 / 61.2 | -0.2 % |
+| `long`: the start of the process to the drawn frame (ms) | 602 | 563 | not marked |
+| `long`: instructions (millions) / memory (MB) | 3741 / 83.4 | 3732 / 83.3 | -0.2 % |
+| `notes`: the start of the process to the drawn frame (ms) | 603 | 600 | not marked |
+| `notes`: instructions (millions) / memory (MB) | 3319 / 65.1 | 3318 / 65.6 | the same |
+
+These are the times from the start of the process. The table of the
+main numbers at the top has the same run with the time of the `open`
+command in it (639 / 633 ms for `short` / `long`, the base 659 / 669).
+No row of the app is marked. The first form was 3.4 % more instructions
+and 4 MB more in `long` (the pass over 1.1 MB and a second copy of the
+source for it).
+
+Faults that the benchmark and the reviews showed in the first form, and
+why it is out: a key next to a footnote parsed all of the source; the
+footnote code used the working memory of the thread where no one frees
+it (4 MB); and each review round found a source where the scan and the
+parser did not agree on what is code, raw HTML, or the target of a
+link. With one reader of the source there is no such case. A reviewer
+with the task to break this form found two faults, both fixed before
+this record: labels with letters that are not ASCII were matched by a
+rule of the core that was not the parser's (the parser is the only one
+that compares labels now), and 100 000 inline footnotes in each other
+took 5 s (each mark is looked at one time now).
+
+The walk of `bench.m` also found a fault of the caret that no test had:
+Shift and a step into a reference that shows as its source, and the step
+back, did not end where they started.

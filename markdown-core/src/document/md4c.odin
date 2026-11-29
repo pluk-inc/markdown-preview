@@ -116,6 +116,42 @@ MD_FLAG_TABLES :: 0x100
 MD_FLAG_STRIKETHROUGH :: 0x200
 MD_FLAG_TASKLISTS :: 0x800
 
+// The Markdown that the core reads. Each pass of the parser has these.
+MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_PERMISSIVEAUTOLINKS | MD_FLAG_FOOTNOTES | MD_FLAG_FOOTNOTESINPLACE
+
+// Footnotes, with each definition as a block in its place and the inline
+// form (the second flag is not in upstream md4c: pkg/md4c/README.md).
+MD_FLAG_FOOTNOTES :: 0x100000
+MD_FLAG_FOOTNOTESINPLACE :: 0x1000000
+
+// `id`, `ref_id`, and `label` are not read: the core counts the
+// footnotes, with the inline ones (`append_reference`).
+Md_Footnote_Ref_Detail :: struct {
+	id:         c.uint,
+	ref_id:     c.uint,
+	label:      Md_Attribute,
+	is_inline:  c.int,
+	// Where the label (or the text of an inline footnote) is in the
+	// input, with no blanks around it, and its size there.
+	offset:     c.uint,
+	size:       c.uint,
+	// All of the reference, from its "[^" or "^[" to after its "]".
+	beg, end:   c.uint,
+	// Which of the definitions of the input it is of, from 0 in their
+	// order; -1 for an inline footnote and for a label that the
+	// document knows (`on_footnote_known`).
+	definition: c.int,
+}
+
+// `id` and `ref_count` are not read: the core counts the footnotes, with
+// the inline ones (`append_reference`).
+Md_Footnote_Def_Detail :: struct {
+	id:        c.uint,
+	ref_count: c.uint,
+	label:     Md_Attribute,
+	offset:    c.uint, // where the label is in the input
+}
+
 Md_Parser :: struct {
 	abi_version: c.uint,
 	flags:       c.uint,
@@ -143,6 +179,9 @@ Md_Parser :: struct {
 	// And: each line of the text of a heading and of a paragraph, with
 	// the start of its line of the source, before the text comes.
 	line_offset:  proc "c" (line, start, end: c.uint, userdata: rawptr),
+	// And: for a "[^label]" with no definition in what is parsed, if the
+	// label has one elsewhere (what is parsed is a piece of a document).
+	footnote_known: proc "c" (label: [^]u8, size: c.uint, userdata: rawptr) -> c.int,
 }
 
 Md_Entity :: struct {
@@ -154,6 +193,12 @@ Md_Entity :: struct {
 foreign md4c_lib {
 	@(link_name = "mdcore_md_parse")
 	md_parse :: proc(text: [^]u8, size: c.uint, parser: ^Md_Parser, userdata: rawptr) -> c.int ---
+	// The parser's hash of the label of a footnote, and true for two
+	// labels that it reads as one: no second rule for that in the core.
+	@(link_name = "mdcore_md_footnote_label_hash")
+	md_footnote_label_hash :: proc(label: [^]u8, size: c.uint) -> c.uint ---
+	@(link_name = "mdcore_md_footnote_label_same")
+	md_footnote_label_same :: proc(a: [^]u8, a_size: c.uint, b: [^]u8, b_size: c.uint) -> c.int ---
 	@(link_name = "mdcore_entity_lookup")
 	entity_lookup :: proc(name: [^]u8, name_size: c.size_t) -> ^Md_Entity ---
 }
