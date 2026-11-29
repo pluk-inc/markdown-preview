@@ -1147,6 +1147,12 @@ final class ContentViewController: NSViewController {
 
     @objc private func openNativeMenuLinkInNewWindow(_ sender: NSMenuItem) {
         guard let file = sender.representedObject as? URL else { return }
+        // "Previous releases" at the end of a version's notes: the
+        // history is downloaded before it opens, as for a click.
+        if ReleaseNotes.isHistoryFile(file) {
+            (NSApp.delegate as? AppDelegate)?.openReleaseNotes()
+            return
+        }
         (view.window?.windowController as? DocumentWindowController)?.openInNewWindow(file)
     }
 
