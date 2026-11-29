@@ -431,6 +431,12 @@ const char *mdcore_link_at(void *ctx, double x, double y, long *length);
 // lays that part of the page out, so the page can be another height after
 // this (mdcore_page_area). False for no such heading.
 bool mdcore_heading_top(void *ctx, long index, double *y);
+// The last heading that starts at a height of the page or above it, with
+// the same count: for a host that shows in an outline where the reader
+// is. -1 for no heading there. The host asks at each step of a scroll, so
+// this never waits: -2 while a layout call or a frame works on the
+// renderer, and the host keeps what it shows.
+long mdcore_heading_at(void *ctx, double y);
 
 // Footnotes. A reference in the text shows as the number of its
 // footnote, and the text of a footnote has that number as its mark. The

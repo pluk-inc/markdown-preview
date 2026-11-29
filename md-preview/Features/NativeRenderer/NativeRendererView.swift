@@ -238,6 +238,7 @@ final class NativeRendererView: NSView {
         // Another place of the page is under the pointer now.
         updatePointerShape()
         updateTaskCheckBoxes()
+        scrollDidChange?()
         guard !followsRenderLoop else { return }
         setNeedsDraw()
     }
@@ -957,6 +958,34 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
         return true
     }
+
+    /// Called at each step of a scroll.
+    var scrollDidChange: (() -> Void)?
+
+    /// The offset of the page at the top of the view, and the height of
+    /// the part of the view that shows the page.
+    var scrollMetrics: (position: CGFloat, viewportHeight: CGFloat) { (scrollY, visibleHeight) }
+
+    /// The heading that the reader is in: the last one that starts above
+    /// a line a little below the top of the part of the view that shows,
+    /// counted from 0 in the order of the outline. The line is where the
+    /// web page has it. A heading right at the start of the document is
+    /// that heading from the start. `.some(nil)` for no heading above the
+    /// line; `nil` while the core works, and the caller keeps what it has.
+    func activeHeading() -> Int?? {
+        guard hasDocument else { return .some(nil) }
+        let line = scrollY + topInset + Self.activeHeadingLine
+        var heading = mdcore_heading_at(ctx, line)
+        if heading == -1, scrollY <= topScrollY + 0.5 {
+            heading = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach) == 0 ? 0 : -1
+        }
+        if heading == -2 { return nil }
+        return .some(heading >= 0 ? heading : nil)
+    }
+
+    /// The values of the web page's rule (`computeActiveHeadingID`).
+    private static let activeHeadingLine: CGFloat = 20
+    private static let leadHeadingReach: CGFloat = 80
 
     /// Scrolls to the top of the page.
     func scrollToTop() {

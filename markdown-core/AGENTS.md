@@ -170,6 +170,23 @@ These came from the maintainer. Do not undo one without asking.
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with
   no block starts after them.
+- **The outline and the page** (2026-11-29, `layout.heading_top`,
+  `layout.heading_at`). A heading is known to the host by its number in
+  the order of the document, which is the id of its row in the outline
+  (`mdcore_outline` gives them in that order). A click on a row asks
+  for the height of that heading, which lays out its part, and the view
+  goes there. For the row of the heading that the reader is in, the
+  host asks at each step of a scroll which heading a height is in: the
+  last one that starts at or above a line a little below the top of the
+  view, the line of the web page's rule. That call reads the records
+  that are there, lays out nothing, and never waits for the core (a
+  frame can have it; the host then asks again a little later). It
+  counts the headings of the blocks before the height each time, with
+  no list of them kept: 10 000 blocks are some microseconds, and a list
+  would be one more thing that each change of the document must keep
+  true. The pin of a click (the row stays the clicked one until the
+  reader scrolls a third of the view) is the host's, the same one as
+  for the web page.
 - **Links that open** (2026-11-29, `layout.link_at`, `mdcore_link_at`).
   The core says which link a point of the page is on and gives its
   target as the document has it; it resolves nothing and opens nothing.
@@ -1444,8 +1461,7 @@ Left on purpose in the first step:
   change, also one that moved none of them.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): images, code colors, the
-outline's scroll position, alerts, VoiceOver, print and
+the maintainer): images, code colors, alerts, VoiceOver, print and
 export.
 
 ## Timeline
@@ -2022,3 +2038,7 @@ export.
 - **2026-11-29** — Links that open. A click on a link of the native page
   did nothing. The core gives the link under a point, and the app opens
   it with the rule that the web page has.
+- **2026-11-29** — The outline and the native page. A click on a row of
+  the outline did nothing with the native page (the app asked the web
+  view, which has no page then), and no row showed where the reader
+  was. The two work now, in Read mode and in Edit Mode.
