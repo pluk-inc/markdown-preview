@@ -210,7 +210,12 @@ These came from the maintainer. Do not undo one without asking.
   of a caret). The open parts: a heading with an image has the text of
   the image in its name here and not in the web page, a heading of raw
   HTML is none here, and the ids that the web page gives its elements
-  (`#md-heading-3`) are no places here; a link has no menu.
+  (`#md-heading-3`) are no places here; a link has no menu. The place
+  that a link goes to shows in a corner of the view while the pointer
+  is on it (a reader asked for it, issue 632; the web page has none):
+  the host asks for the target a tenth of a second after the pointer
+  came to a link, not at each move, because that call can wait for a
+  frame.
 - **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
   `mdcore_find`). The search is in the text that the page shows (the
   text of each block and of each cell of a table), not in the source: a
