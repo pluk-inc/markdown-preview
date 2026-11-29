@@ -660,6 +660,7 @@ final class NativeRendererView: NSView {
         let line = sender.tag
         let checked = sender.state == .on
         finishLoading()
+        sender.state = checked ? .on : .off
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
         // the view shows gets the same change, so `open` knows the
