@@ -474,6 +474,17 @@ final class ContentViewController: NSViewController {
         notifyActiveHeading(nil)
     }
 
+    /// The outline has new rows (another document, or a heading that the
+    /// reader typed): the row of the heading that the reader is in is
+    /// said again, also when it has the number that it had, and the pin
+    /// of a click is of the rows before.
+    func refreshActiveHeadingOfNativePage() {
+        guard openNativeRenderer != nil else { return }
+        sticky = nil
+        lastActiveHeadingID = Int.min
+        evaluateActiveHeading()
+    }
+
     private func notifyActiveHeading(_ headingID: Int?) {
         guard headingID != lastActiveHeadingID else { return }
         lastActiveHeadingID = headingID
