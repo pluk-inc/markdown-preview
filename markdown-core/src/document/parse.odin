@@ -106,8 +106,7 @@ Parser :: struct {
 	line_waits:   bool,
 	line:         [2]int,
 	bytes:        []u8, // what is parsed
-	note_item:    bool, // the item that is open, at `note_depth` lists, is the definition of a footnote
-	note_depth:   int,
+	notes_open:   int, // how many definitions of footnotes are open, one in the other
 	after_nul:    bool, // the text before was the character for a NUL byte
 	// Table.
 	table:        Block,
@@ -379,19 +378,10 @@ take_item_position :: proc(p: ^Parser, b: ^Block) {
 		b.task_mark = p.item_mark
 		b.spacing = p.list_start ? .List_Start : .Item
 		p.list_start = false
-		// A definition is an item of a list (of the source, when its
-		// line is indented into an item of one); the items of a list in
-		// its text are of it too, and the next item of its own list or
-		// of a list around it is not.
-		if b.marker == .Note {
-			p.note_item, p.note_depth = true, len(p.lists)
-		} else if len(p.lists) <= p.note_depth {
-			p.note_item = false
-		}
 	} else {
 		b.spacing = .Continuation
 	}
-	b.noted = p.note_item
+	b.noted = p.notes_open > 0
 	p.item_blocks += 1
 }
 
@@ -437,8 +427,9 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.item_count += 1
 		p.lists[len(p.lists) - 1].item = p.item_count
 		// Each block in it is of the definition, also when a list
-		// starts in its first line and takes the place of its mark.
-		p.note_item, p.note_depth = true, len(p.lists)
+		// starts in its first line and takes the place of its mark, and
+		// after a definition in it ends.
+		p.notes_open += 1
 		note := cast(^Md_Footnote_Def_Detail)detail
 		label := note.label
 		mark := int(note.offset) - 2
@@ -539,9 +530,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			open_text(p, .Paragraph)
 			close_text(p)
 		}
-		if len(p.lists) == p.note_depth {
-			p.note_item = false
-		}
+		p.notes_open -= 1
 		pop(&p.lists)
 		// A later block of the item that the definition is in is a
 		// continuation of that item.
@@ -552,10 +541,6 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.quote -= 1
 	case .Ul, .Ol:
 		close_text(p)
-		// The list of a definition ends: what is after it is not of it.
-		if len(p.lists) == p.note_depth {
-			p.note_item = false
-		}
 		pop(&p.lists)
 	case .Li:
 		close_text(p)
@@ -1086,7 +1071,7 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 	}
 	at := p.places != nil ? start : -1
 	raw := string(p.bytes[start:end])
-	if p.note_item {
+	if p.notes_open > 0 {
 		append_collapsed(p, raw, at)
 		return
 	}

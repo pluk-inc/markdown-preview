@@ -1870,6 +1870,9 @@ The app, the panel build against this one:
 | `notes`: the start of the process to the drawn frame (ms) | 603 | 600 | not marked |
 | `notes`: instructions (millions) / memory (MB) | 3319 / 65.1 | 3318 / 65.6 | the same |
 
+These are the times from the start of the process. The table of the
+main numbers at the top has the same run with the time of the `open`
+command in it (639 / 633 ms for `short` / `long`, the base 659 / 669).
 No row of the app is marked. The first form was 3.4 % more instructions
 and 4 MB more in `long` (the pass over 1.1 MB and a second copy of the
 source for it).

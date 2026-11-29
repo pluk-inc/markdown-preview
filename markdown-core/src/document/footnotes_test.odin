@@ -774,3 +774,16 @@ test_the_mark_of_a_definition_does_not_show_at_the_caret :: proc(t: ^testing.T) 
 	defer destroy(&doc)
 	testing.expect_value(t, string(block_at(&doc, 1).text.bytes[:]), "The text.")
 }
+
+// A definition in the text of a definition: the text after the inner
+// one is of the outer one again, so a footnote in it is text.
+@(test)
+test_the_text_after_a_definition_in_a_definition :: proc(t: ^testing.T) {
+	doc := parse("T[^a][^b].\n\n[^a]: Intro.\n\n  [^b]: B.\n\n  Tail ^[inner].\n\nAfter ^[real].\n")
+	defer destroy(&doc)
+	testing.expect_value(t, len(doc.notes.references), 3)
+	tail := doc.count - 2
+	testing.expect_value(t, string(block_at(&doc, tail).text.bytes[:]), "Tail ^[inner].")
+	testing.expect(t, in_note(&doc, tail))
+	testing.expect(t, !in_note(&doc, doc.count - 1))
+}
