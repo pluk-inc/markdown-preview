@@ -191,9 +191,9 @@ These came from the maintainer. Do not undo one without asking.
   The core says which link a point of the page is on and gives its
   target as the document has it; it resolves nothing and opens nothing.
   The host opens it: a click in Read mode, Command-click in Edit Mode
-  (where a click puts the caret), on the mouse up, and only when the
-  pointer is still on the link that the button went down on and did not
-  move 3 points (a drag that selects text opens nothing; the two
+  (where a click puts the caret), on the mouse up, the link that the
+  button went down on, and only when the pointer did not move 3 points
+  from there (a drag that selects text opens nothing; the two
   programs that were read for it do the same). Where a target goes is
   one rule for the web page and the native page
   (`MarkdownLinkTarget` in the app): an address of the web, another
