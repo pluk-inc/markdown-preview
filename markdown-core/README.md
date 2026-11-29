@@ -99,10 +99,16 @@ with each change to the parser or the layout.
 ## What it does not do yet
 
 Images, math, diagrams, syntax colors, alerts, raw HTML, links
-that open, Find, a click in the outline and its active heading (the core
+that open, a click in the outline and its active heading (the core
 gives the headings of the outline, `mdcore_outline`), a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
+
+Find is in, in Read mode and in Edit Mode: the search field of the app
+finds a text in the text that the page shows, each match has a
+highlight, and the view goes to the next one and the one before. The
+limits: only small and large ASCII letters are the same letter, a match
+is in one block, and the panel of front matter is not searched.
 
 Footnotes are in: a number in the text, and the text of each footnote
 where its definition is, in Read mode and in Edit Mode (no list at the

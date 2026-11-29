@@ -485,6 +485,17 @@ final class ContentViewController: NSViewController {
         pasteboard.declareTypes([.string], owner: nil)
         pasteboard.setString(query, forType: .string)
         pendingFlashWork?.cancel()
+        // The native page has no web page to search: the core finds the
+        // matches, and its view scrolls to the one the reader is at.
+        if let native = openNativeRenderer {
+            // The find bar shows the count again after a change of the text.
+            native.findCountDidChange = completion
+            // Not as the argument of the call: with no completion, the
+            // search would not run.
+            let result = native.find(query, backwards: backwards, mode: mode)
+            completion?(result)
+            return
+        }
         webView.find(query, backwards: backwards, mode: mode) { [weak self] result in
             guard let self else {
                 completion?(result)
@@ -859,6 +870,10 @@ final class ContentViewController: NSViewController {
         // Zero too (full screen): the native view has no inset of its own
         // to fall back on, as the web view has.
         nativeRenderer?.topInset = inset
+        // The find bar is closed by a line, as it is over the web page.
+        if #available(macOS 27.0, *) {
+            nativeRenderer?.showsTopEdgeLine = findOverlay?.isHidden == false && findOverlay?.window === view.window
+        }
         guard inset > 0 else { return }
         if webView.webView.obscuredContentInsets.top != inset {
             webView.webView.obscuredContentInsets = NSEdgeInsets(
