@@ -2141,6 +2141,17 @@ in the middle -18.1 % / -15.9 % / -33.2 % / -36.8 %, at a caret
 -20.1 % / -27.8 % / -20.8 % / -40.4 %, and the heap 6.76 → 6.82 (not
 marked) / 20.8 → 19.6 / 11.7 → 11.6 / 102 → 91.8 MB.
 
+After the merge of `main` with Find in the native page (673b8e48), the
+same three documents against that base, in turns, instructions: the
+parse -43.1 % / -41.9 % / -60.2 % for `short` / `long` / `prose10`, a
+typed character in the middle -19.1 % / -16.1 % / -37.4 %, at a caret
+-21.2 % / -27.9 % / -40.9 %, the new case of a typed character with the
+matches of Find on the page -12.7 % / -3.6 % / -1.5 %, and the heap
+6.88 → 6.92 (not marked) / 20.9 → 19.6 / 102 → 91.9 MB. One number is
+higher, as before: a change of the text in the middle of `prose10`,
++3.0 % of the instructions. So the numbers of the first runs hold
+against the base that the change merges into.
+
 The app, `app.py` with Release builds of the base and of this one (the
 form before the review), ten
 launches each, the native renderer, the Mac with load (4.5):
