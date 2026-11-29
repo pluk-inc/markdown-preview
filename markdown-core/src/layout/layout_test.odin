@@ -8,6 +8,7 @@ import "core:math"
 import "core:math/rand"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 @(private = "file")
 SOURCE :: "# Title\n\nFirst paragraph with `code` and some more words to wrap over lines.\n\n- one\n- two\n\n```\nline 1\n\n\n\n\nline 6\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nLast é 😀 paragraph.\n"
@@ -2112,4 +2113,36 @@ test_a_link_over_two_lines_and_points_beside_a_link :: proc(t: ^testing.T) {
 	_, above := link_at(&f.page, x, y - f64(height))
 	_, right := link_at(&f.page, x + 200, y)
 	testing.expect(t, !above && !right)
+}
+
+// A link in text that reads from right to left: each letter of it is on
+// the link over all of its width, and the spaces beside it are on none.
+@(test)
+test_a_link_in_text_from_right_to_left :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "\u05e9\u05dc\u05d5\u05dd [\u05e2\u05d5\u05dc\u05dd \u05d9\u05e4\u05d4](u.md) \u05e1\u05d5\u05e3.\n\nStart [\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd](v.md) end\n", 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	for block in 0 ..< 2 {
+		b := document.block_at(&f.doc, block)
+		p, slot := document.locate(&f.doc, block)
+		part := &f.page.parts[p]
+		box := part.boxes[slot]
+		line := shaped_line(&f.page, p, box.line_first)^
+		y := part.top + f64(line.top + part.paras[line.para].line_height / 2)
+		bytes := b.text.bytes[:]
+		for at := line.line.start; at < line.line.end; {
+			_, size := utf8.decode_rune(bytes[at:])
+			lo, hi := text.line_char_edges(line.line, at, at + size)
+			lo, hi = line.x + lo, line.x + hi
+			linked := .Link in document.span_at(&b.text, at).style
+			if hi - lo > 2 {
+				for part_of in ([]f32{0.1, 0.5, 0.9}) {
+					_, found := link_at(&f.page, lo + (hi - lo) * part_of, y)
+					testing.expectf(t, found == linked, "block %d, byte %d at %v of its width: on a link is %v, not %v", block, at, part_of, found, linked)
+				}
+			}
+			at += size
+		}
+	}
 }
