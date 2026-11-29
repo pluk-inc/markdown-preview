@@ -365,6 +365,7 @@ final class ContentViewController: NSViewController {
         LaunchSignposts.event("nativeDraw")
         LaunchSignposts.eventAfterCommit("nativePaint")
         nativeDocumentDidOpen?()
+        applyPendingNavigationTargetToNativePage()
         // The outline shows where the reader is in the new document.
         sticky = nil
         evaluateActiveHeading()
@@ -989,12 +990,21 @@ final class ContentViewController: NSViewController {
     /// Arm the target immediately and retry until the new page has geometry.
     func scrollToAnchorWhenReady(_ fragment: String) {
         prepareToScrollAfterNavigation(to: .anchor(fragment))
+        // The native page that has the document goes there now.
+        if openNativeRenderer != nil, displayedInNativeRenderer {
+            applyPendingNavigationTargetToNativePage()
+            return
+        }
         shouldApplyNavigationTargetOnHeight = true
         scheduleNavigationTargetAttempt()
     }
 
     /// Immediate fragment scroll within the already-rendered document.
     func scrollToAnchor(_ fragment: String) {
+        if openNativeRenderer != nil {
+            scrollNativePage(toFragment: fragment)
+            return
+        }
         scrollToElement(id: fragment)
     }
 
@@ -1003,6 +1013,13 @@ final class ContentViewController: NSViewController {
     }
 
     private func attemptNavigationScrollTarget(_ target: NavigationScrollTarget) {
+        // The document is the native page's: the target waits for that
+        // page (it can come later, with the window) and not for the web
+        // view, which has no page then.
+        if displayedInNativeRenderer {
+            applyPendingNavigationTargetToNativePage()
+            return
+        }
         guard webView.isScrollGeometrySynced else {
             retryNavigationTarget()
             return
@@ -1062,20 +1079,41 @@ final class ContentViewController: NSViewController {
         return MarkdownLinkTarget.resolve(url, assetBase: assetBase)?.displayText(home: home) ?? href
     }
 
+    /// Goes to the place of the native page that a fragment names: a
+    /// heading, by its text as an address has it, or the top of the
+    /// page. False for a fragment of no place, and with no native page.
+    @discardableResult
+    private func scrollNativePage(toFragment fragment: String) -> Bool {
+        guard let renderer = openNativeRenderer else { return false }
+        let titles = renderer.outlineHeadings().map(\.title)
+        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
+            return renderer.scroll(toHeading: heading)
+        }
+        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
+        renderer.scrollToTop()
+        return true
+    }
+
+    /// The place that a navigation asked for, in the native page that has
+    /// the document now (a link to a place of another document). The web
+    /// page waits for its layout; the native page has its headings as
+    /// soon as it has the document.
+    private func applyPendingNavigationTargetToNativePage() {
+        guard openNativeRenderer != nil, displayedInNativeRenderer,
+              case .anchor(let fragment)? = pendingNavigationScrollTarget else { return }
+        pendingNavigationScrollTarget = nil
+        shouldApplyNavigationTargetOnHeight = false
+        navigationTargetRetriesLeft = 0
+        scrollNativePage(toFragment: fragment)
+    }
+
     /// A click on a link of the native page: the same places as a click
     /// on that link of the web page (`MarkdownWebView.activateLink`).
     private func activateNativeLink(_ href: String) {
         let assetBase = exportSource?.assetBaseURL
         guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
         switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
-        case .fragment(let fragment):
-            guard let renderer = nativeRenderer else { return }
-            let titles = renderer.outlineHeadings().map(\.title)
-            if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-                renderer.scroll(toHeading: heading)
-            } else if MarkdownLinkTarget.isTopFragment(fragment) {
-                renderer.scrollToTop()
-            }
+        case .fragment(let fragment): scrollNativePage(toFragment: fragment)
         case .markdownFile(let file): localMarkdownLinkActivated?(file)
         case .file(let file): NSWorkspace.shared.open(file)
         case .external(let address): ExternalLinkOpener.open(address, window: view.window)
