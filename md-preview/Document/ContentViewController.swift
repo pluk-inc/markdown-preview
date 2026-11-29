@@ -1072,11 +1072,17 @@ final class ContentViewController: NSViewController {
     /// address that a click opens, with a relative path as the file that
     /// it names. The target as it is for one that goes nowhere.
     private func nativeLinkDestination(_ href: String) -> String? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
         // The home folder of the reader, not the app's container.
         let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)?.displayText(home: home) ?? href
+        return nativeLinkTarget(href)?.displayText(home: home) ?? href
+    }
+
+    /// Where a link of the native page goes, from its target as the
+    /// document has it: resolved against the folder of the document.
+    private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
+        let assetBase = exportSource?.assetBaseURL
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
+        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
     }
 
     /// Goes to the place of the native page that a fragment names: a
@@ -1100,19 +1106,20 @@ final class ContentViewController: NSViewController {
     /// soon as it has the document.
     private func applyPendingNavigationTargetToNativePage() {
         guard openNativeRenderer != nil, displayedInNativeRenderer,
-              case .anchor(let fragment)? = pendingNavigationScrollTarget else { return }
+              let target = pendingNavigationScrollTarget else { return }
         pendingNavigationScrollTarget = nil
         shouldApplyNavigationTargetOnHeight = false
         navigationTargetRetriesLeft = 0
-        scrollNativePage(toFragment: fragment)
+        // An offset of the web page (the way back to a place) is no
+        // offset of this page: it goes, so that it is not there for a
+        // later document.
+        if case .anchor(let fragment) = target { scrollNativePage(toFragment: fragment) }
     }
 
     /// A click on a link of the native page: the same places as a click
     /// on that link of the web page (`MarkdownWebView.activateLink`).
     private func activateNativeLink(_ href: String) {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
-        switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
+        switch nativeLinkTarget(href) {
         case .fragment(let fragment): scrollNativePage(toFragment: fragment)
         case .markdownFile(let file): localMarkdownLinkActivated?(file)
         case .file(let file): NSWorkspace.shared.open(file)
