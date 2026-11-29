@@ -1751,7 +1751,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             guard currentAssetBase != nil,
                   !source.path.hasPrefix(MarkdownAssetScheme.vendorPathPrefix),
                   let file = MarkdownAssetResolution.fileURL(for: source) else { return }
-            target = Self.reattachingFragment(of: source, to: file)
+            target = MarkdownLinkTarget.reattachingFragment(of: source, to: file)
         } else {
             guard ["https", "http", "mailto", "file"].contains(source.scheme?.lowercased() ?? "")
                 || ExternalLinkPolicy.isExternal(source) else { return }
@@ -1767,7 +1767,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         }
         add("Open Link", #selector(openContextLink(_:)), url: source)
         #if !QUICK_LOOK_EXTENSION
-        if target.isFileURL && Self.isMarkdownDocument(target) && sameDocumentFragmentID(from: source) == nil {
+        if target.isFileURL && MarkdownLinkTarget.isMarkdownDocument(target) && MarkdownLinkTarget.sameDocumentFragment(of: source, assetBase: currentAssetBase) == nil {
             add("Open Link in New Window", #selector(openContextLinkInNewWindow(_:)), url: target)
         }
         #endif
@@ -1792,14 +1792,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         guard let url = sender.representedObject as? URL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
-    }
-
-    private static func isMarkdownDocument(_ url: URL) -> Bool {
-        MarkdownLinkTarget.isMarkdownDocument(url)
-    }
-
-    private static func reattachingFragment(of source: URL, to target: URL) -> URL {
-        MarkdownLinkTarget.reattachingFragment(of: source, to: target)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -1840,9 +1832,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         contentDidReplace?()
     }
 
-    private func sameDocumentFragmentID(from url: URL) -> String? {
-        MarkdownLinkTarget.sameDocumentFragment(of: url, assetBase: currentAssetBase)
-    }
 }
 
 private extension NSView {

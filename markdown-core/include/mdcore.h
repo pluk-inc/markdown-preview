@@ -412,11 +412,11 @@ typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
     MDCORE_POINTER_BUSY = 2,
-    MDCORE_POINTER_LINK = 3, // on a link, or on the number of a footnote: a click follows it
+    MDCORE_POINTER_LINK = 3, // on a link: a click opens it
+    MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
-// number, and -1 for a point on a link; it is not changed for each other
-// point. NULL for a caller that
+// number; it is not changed for each other point. NULL for a caller that
 // does not need it.
 mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
 

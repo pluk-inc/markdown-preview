@@ -2101,3 +2101,54 @@ test_the_heading_at_a_height_of_the_page :: proc(t: ^testing.T) {
 	testing.expect(t, heading_at(&far.page, y) >= before - 1)
 	testing.expect_value(t, len(far.page.parts[0].boxes), 0)
 }
+
+// A link that goes on in the next line is found on each of its lines,
+// and a point below the last line or right of it is on no link.
+@(test)
+test_a_link_over_two_lines_and_points_beside_a_link :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Start words here [a long link text that wraps to the next line still](https://w.example) end.\n\nPara.\n\n[last](u.md)\n", 260)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	part := &f.page.parts[0]
+	first := part.boxes[0]
+	testing.expect(t, first.line_end - first.line_first >= 2)
+	shown := string(document.block_at(&f.doc, 0).text.bytes[:])
+	from, to := strings.index(shown, "a long"), strings.index(shown, " end.")
+	on, off := 0, 0
+	for i in first.line_first ..< first.line_end {
+		line := shaped_line(&f.page, 0, i)^
+		y := part.top + f64(line.top + part.paras[line.para].line_height / 2)
+		for byte in line.line.start ..< line.line.end {
+			x0 := line.x + text.line_x_for_index(line.line, byte)
+			x1 := line.x + text.line_x_for_index(line.line, byte + 1)
+			// Not the space that a line ends with: it is past the end
+			// of the text of the line.
+			if x1 <= x0 + 1 || (x0 + x1) / 2 > line.x + line.line.width {
+				continue
+			}
+			_, found := link_at(&f.page, (x0 + x1) / 2, y)
+			if byte >= from && byte < to {
+				on += int(found)
+				testing.expectf(t, found, "byte %d of the link is on no link", byte)
+			} else {
+				off += int(found)
+			}
+		}
+	}
+	testing.expect(t, on > 30)
+	testing.expect_value(t, off, 0)
+	// The link in the last line of the page.
+	x, top, height, p, placed := caret_place(&f.page, {block = 2, byte = 2})
+	testing.expect(t, placed)
+	y := f.page.parts[p].top + f64(top + height / 2)
+	_, on_last := link_at(&f.page, x, y)
+	testing.expect(t, on_last)
+	for below in ([]f64{f64(height), 200, 2000}) {
+		_, found := link_at(&f.page, x, y + below)
+		testing.expectf(t, !found, "a point %v below the link is on it", below)
+	}
+	_, above := link_at(&f.page, x, y - f64(height))
+	_, right := link_at(&f.page, x + 200, y)
+	testing.expect(t, !above && !right)
+}
