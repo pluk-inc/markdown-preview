@@ -20,6 +20,10 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertEqual(target("#the-part"), .fragment("the-part"))
         XCTAssertEqual(target("#caf%C3%A9"), .fragment("café"))
         XCTAssertEqual(target("#part", folder: nil), .fragment("part"))
+        // Only "#" is the top of the page, not the folder of the document.
+        XCTAssertEqual(target("#"), .fragment(""))
+        XCTAssertEqual(target("#", folder: nil), .fragment(""))
+        XCTAssertEqual(target("other.md#"), .markdownFile(URL(fileURLWithPath: "/Users/reader/Notes/Project/other.md")))
     }
 
     func testARelativeMarkdownFileKeepsItsFragment() {
@@ -29,6 +33,10 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertEqual(file.path, "/Users/reader/Notes/Guide/setup.markdown")
         XCTAssertEqual(file.fragment, "install")
         XCTAssertEqual(target("a%20note.md"), .markdownFile(URL(fileURLWithPath: "/Users/reader/Notes/Project/a note.md")))
+        // An encoded fragment is encoded one time.
+        guard case .markdownFile(let encoded)? = target("other.md#caf%C3%A9") else { return XCTFail("no file") }
+        XCTAssertEqual(encoded.fragment, "caf%C3%A9")
+        XCTAssertEqual(encoded.fragment?.removingPercentEncoding, "café")
     }
 
     func testAnotherFileOpensInTheSystem() {

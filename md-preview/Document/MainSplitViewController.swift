@@ -208,6 +208,8 @@ final class MainSplitViewController: NSSplitViewController {
         guard let fileName = outlineFileName,
               let renderer = contentViewController?.openNativeRenderer else { return }
         sidebarViewController?.refreshOutline(outline: renderer.currentOutline() ?? [], fileName: fileName)
+        // The new rows have no active one yet.
+        contentViewController?.refreshActiveHeadingOfNativePage()
     }
 
     /// The name of the document that shows, as the outline has it. Nil
@@ -290,6 +292,9 @@ final class MainSplitViewController: NSSplitViewController {
                 outline: outline,
                 fileName: ReleaseNotes.displayName(for: fileURL)
             )
+            // The new rows have no active one yet (the native page; the
+            // web page says its own after its render).
+            contentViewController?.refreshActiveHeadingOfNativePage()
         }
         if let metadata, isInspectorVisible {
             inspectorViewController?.display(metadata: metadata)

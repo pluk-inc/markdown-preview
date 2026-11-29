@@ -189,6 +189,9 @@ final class NativeRendererView: NSView {
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
         super.layout()
+        // The address of a link stays in the corner of a view that has
+        // another size now.
+        linkAddress?.place(in: bounds)
         updateTopEdgePocket()
     }
 
@@ -268,6 +271,10 @@ final class NativeRendererView: NSView {
         // the render thread can come after a newer one. Before the step
         // of a scroll, which must be inside that range.
         updatePageArea()
+        // This frame is one whose layout changed (or a step of a scroll):
+        // a heading of a part that had no records has its place now, so
+        // the heading that the reader is in can be another one.
+        scrollDidChange?()
         // Not for a scroll that the reader took over or that another key
         // press replaced meanwhile: its last frames can come late.
         if let step, step.scroll == scrollAnimation?.scroll {
@@ -1047,8 +1054,10 @@ final class NativeRendererView: NSView {
         let busy = -2, none = -1
         var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
         if heading == none, scrollY <= topScrollY + 0.5 {
+            // The first heading starts in the lead range when a heading
+            // does (one more can start in it too).
             let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
-            heading = lead == 0 || lead == busy ? lead : none
+            heading = lead >= 0 ? 0 : lead
         }
         if heading == busy { return .busy }
         return heading >= 0 ? .heading(heading) : .none
@@ -1319,6 +1328,13 @@ private final class LinkAddressView: NSVisualEffectView {
     /// Shows a text at the lower left of `area`, which is flipped.
     func show(_ text: String, in area: NSRect) {
         if label.stringValue != text { label.stringValue = text }
+        isHidden = false
+        place(in: area)
+    }
+
+    /// Puts the text that shows at the lower left of `area`.
+    func place(in area: NSRect) {
+        guard !isHidden else { return }
         let fitted = label.fittingSize
         let widest = max(area.width - 2 * Self.margin - 2 * Self.padding.width, 40)
         let size = NSSize(width: min(fitted.width, widest), height: fitted.height)
@@ -1329,7 +1345,6 @@ private final class LinkAddressView: NSVisualEffectView {
             width: size.width + 2 * Self.padding.width,
             height: size.height + 2 * Self.padding.height
         )
-        isHidden = false
     }
 }
 
