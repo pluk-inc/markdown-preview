@@ -2036,6 +2036,7 @@ test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
 	setup(&f, "# One\n\nText with [a link](https://example.com/a) and [two][r] here.\n\n## Two\n\nMore text.\n\n[r]: other.md#part\n", 500)
 	defer teardown(&f)
 	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
 	testing.expect_value(t, len(f.doc.links), 2)
 	// The place of the text of each link, from the carets at its ends.
 	text := string(document.block_at(&f.doc, 1).text.bytes[:])
@@ -2062,6 +2063,7 @@ test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
 	testing.expect(t, second > first + 40)
 	top, _, _ := block_top(&f.page, 2)
 	testing.expect_value(t, second, top)
+	expect_ok(t, &f.page)
 }
 
 // A link that goes on in the next line is found on each of its lines,
@@ -2072,6 +2074,7 @@ test_a_link_over_two_lines_and_points_beside_a_link :: proc(t: ^testing.T) {
 	setup(&f, "Start words here [a long link text that wraps to the next line still](https://w.example) end.\n\nPara.\n\n[last](u.md)\n", 260)
 	defer teardown(&f)
 	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	first := part.boxes[0]
 	testing.expect(t, first.line_end - first.line_first >= 2)
@@ -2123,6 +2126,7 @@ test_a_link_in_text_from_right_to_left :: proc(t: ^testing.T) {
 	setup(&f, "\u05e9\u05dc\u05d5\u05dd [\u05e2\u05d5\u05dc\u05dd \u05d9\u05e4\u05d4](u.md) \u05e1\u05d5\u05e3.\n\nStart [\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd](v.md) end\n", 600)
 	defer teardown(&f)
 	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
 	for block in 0 ..< 2 {
 		b := document.block_at(&f.doc, block)
 		p, slot := document.locate(&f.doc, block)
