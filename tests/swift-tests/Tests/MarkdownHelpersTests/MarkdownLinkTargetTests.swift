@@ -63,6 +63,16 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "übersicht--ziele", titles: titles), 4)
         XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "c-notes", titles: titles), 5)
         XCTAssertNil(MarkdownLinkTarget.headingIndex(forFragment: "missing", titles: titles))
+        // As the script of the web page has them: a mark at the start
+        // goes and the space after it stays, the two small sigmas are one
+        // letter, and the spaces of the script are not all the system's.
+        XCTAssertEqual(MarkdownLinkTarget.slug("! a  b "), "-a--b")
+        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{FEFF}b"), "a-b")
+        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{0085}b"), "ab")
+        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{00A0}b\tc"), "a-b-c")
+        XCTAssertEqual(MarkdownLinkTarget.slug("cafe\u{0301}"), "cafe")
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "οδος", titles: ["ΟΔΟΣ"]), 0)
+        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "οδοσ", titles: ["ΟΔΟΣ"]), 0)
         XCTAssertTrue(MarkdownLinkTarget.isTopFragment("top"))
         XCTAssertTrue(MarkdownLinkTarget.isTopFragment(""))
         XCTAssertFalse(MarkdownLinkTarget.isTopFragment("intro"))

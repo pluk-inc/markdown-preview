@@ -826,14 +826,17 @@ final class NativeRendererView: NSView {
         var cursor = NSCursor.arrow
         // The number of the footnote whose reference the pointer is on.
         var note = 0
+        // The pointer is on a link.
+        var onLink = false
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
+            case MDCORE_POINTER_NOTE: cursor = .pointingHand
             case MDCORE_POINTER_LINK:
+                onLink = true
                 // In Edit mode a click on a link puts the caret in its
                 // text; with Command it opens the link.
-                let opens = note >= 0 || !isEditable || NSEvent.modifierFlags.contains(.command)
-                cursor = opens ? .pointingHand : .iBeam
+                cursor = !isEditable || NSEvent.modifierFlags.contains(.command) ? .pointingHand : .iBeam
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -849,8 +852,8 @@ final class NativeRendererView: NSView {
             }
         }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
-        hoverNote(max(note, 0), at: point)
-        hoverLink(note == -1)
+        hoverNote(note, at: point)
+        hoverLink(onLink)
     }
 
     // MARK: - The text of a footnote beside its number
@@ -980,8 +983,7 @@ final class NativeRendererView: NSView {
         updateCaretIndicator()
     }
 
-    /// The footnote that a point of the view is on: the number of a
-    /// reference, or (`isDefinition`) the mark of the text of a footnote.
+
     /// Called with the target of a link that the reader clicked, as the
     /// document has it (not resolved against the folder of the document).
     var linkActivated: ((String) -> Void)?
@@ -1002,10 +1004,15 @@ final class NativeRendererView: NSView {
         endScrollAnimation()
         // The page can have another height with that part laid out.
         updatePageArea()
-        scroll(toY: target - topInset - Self.noteRoom)
+        scroll(toY: target - topInset - Self.headingRoom)
         setNeedsDraw()
         return true
     }
+
+    /// Room above a heading that the view goes to: the room of the web
+    /// page, and less than `activeHeadingLine`, so the heading is then the
+    /// one that the reader is in.
+    private static let headingRoom: CGFloat = 12
 
     /// Called at each step of a scroll.
     var scrollDidChange: (() -> Void)?
@@ -1014,24 +1021,36 @@ final class NativeRendererView: NSView {
     /// the part of the view that shows the page.
     var scrollMetrics: (position: CGFloat, viewportHeight: CGFloat) { (scrollY, visibleHeight) }
 
-    /// The heading that the reader is in: the last one that starts above
-    /// a line a little below the top of the part of the view that shows,
-    /// counted from 0 in the order of the outline. The line is where the
-    /// web page has it. A heading right at the start of the document is
-    /// that heading from the start. `.some(nil)` for no heading above the
-    /// line; `nil` while the core works, and the caller keeps what it has.
-    func activeHeading() -> Int?? {
-        guard hasDocument else { return .some(nil) }
-        let line = scrollY + topInset + Self.activeHeadingLine
-        var heading = mdcore_heading_at(ctx, line)
-        if heading == -1, scrollY <= topScrollY + 0.5 {
-            heading = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach) == 0 ? 0 : -1
-        }
-        if heading == -2 { return nil }
-        return .some(heading >= 0 ? heading : nil)
+    /// The heading that the reader is in.
+    enum ActiveHeading: Equatable {
+        /// Counted from 0 in the order of the outline.
+        case heading(Int)
+        /// No heading starts above the reader's place.
+        case none
+        /// The core works on a frame: the caller keeps what it has and
+        /// asks again.
+        case busy
     }
 
-    /// The values of the web page's rule (`computeActiveHeadingID`).
+    /// The last heading that starts above a line a little below the top
+    /// of the part of the view that shows. The line is where the web page
+    /// has it. A heading right at the start of the document is that
+    /// heading from the start.
+    func activeHeading() -> ActiveHeading {
+        guard hasDocument else { return .none }
+        let busy = -2, none = -1
+        var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
+        if heading == none, scrollY <= topScrollY + 0.5 {
+            let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
+            heading = lead == 0 || lead == busy ? lead : none
+        }
+        if heading == busy { return .busy }
+        return heading >= 0 ? .heading(heading) : .none
+    }
+
+    /// The numbers of the web page's rule (`computeActiveHeadingID`), as
+    /// points of the view: they do not grow with the size of the text,
+    /// which they do in the web page.
     private static let activeHeadingLine: CGFloat = 20
     private static let leadHeadingReach: CGFloat = 80
 
@@ -1042,6 +1061,8 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
     }
 
+    /// The footnote that a point of the view is on: the number of a
+    /// reference, or (`isDefinition`) the mark of the text of a footnote.
     fileprivate func note(at point: NSPoint) -> (number: Int, isDefinition: Bool)? {
         var number = 0
         var isDefinition = false
@@ -1063,9 +1084,10 @@ final class NativeRendererView: NSView {
         // In Edit mode a click puts the caret; with Command it follows.
         guard !isEditable || withCommand else { return }
         guard let note else {
-            // A link, when the pointer is still on the one that the
-            // button went down on.
-            if let link, link == self.link(at: point) { linkActivated?(link) }
+            // The link that the button went down on. Not the one under
+            // the pointer now: in Edit mode the press put the caret in
+            // the link, its marks show, and its text is at another place.
+            if let link { linkActivated?(link) }
             return
         }
         // A key scroll in progress would go on from the new place.
@@ -1371,7 +1393,11 @@ private final class PageArea: NSView {
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
-            owner?.click(on: downNote, link: downLink, at: point,
+            // One click only: the second click of a double click selects
+            // a word and opens nothing again. And not with Control, which
+            // is the click for a menu.
+            let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
+            owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
                          withCommand: event.modifierFlags.contains(.command))
         }
         downPoint = nil

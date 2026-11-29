@@ -444,7 +444,7 @@ nonisolated enum MarkdownLinkTarget: Equatable {
     /// headings that have the same text (`Foo`, `Foo`, `Foo-1` are `foo`,
     /// `foo-1`, `foo-1-1`). `nil` for a fragment of no heading.
     static func headingIndex(forFragment fragment: String, titles: [String]) -> Int? {
-        let wanted = fragment.lowercased()
+        let wanted = foldingFinalSigma(fragment.lowercased())
         var seen: [String: Int] = [:]
         for (index, title) in titles.enumerated() {
             let base = slug(title)
@@ -470,22 +470,47 @@ nonisolated enum MarkdownLinkTarget: Equatable {
 
     /// The text of a heading as an address has it: small letters, with no
     /// character that is no letter, digit, space, "_" or "-", and a "-"
-    /// for each space.
+    /// for each space. The same text as `slugify` of the web page's
+    /// script gives (`MarkdownHTML.fragmentTargetScript`): a change of one
+    /// is a change of the other.
     static func slug(_ title: String) -> String {
+        var text = Array(foldingFinalSigma(title.lowercased()).unicodeScalars)
+        // The spaces at the two ends go first, as `trim` takes them.
+        while let last = text.last, isScriptSpace(last) { text.removeLast() }
+        let start = text.firstIndex { !isScriptSpace($0) } ?? text.endIndex
         var scalars = String.UnicodeScalarView()
-        for scalar in title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars {
+        for scalar in text[start...] {
+            if isScriptSpace(scalar) {
+                scalars.append("-")
+                continue
+            }
             switch scalar.properties.generalCategory {
             case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
                  .decimalNumber, .letterNumber, .otherNumber:
                 scalars.append(scalar)
             default:
-                if scalar == "_" || scalar == "-" {
-                    scalars.append(scalar)
-                } else if scalar.properties.isWhitespace {
-                    scalars.append("-")
-                }
+                if scalar == "_" || scalar == "-" { scalars.append(scalar) }
             }
         }
         return String(scalars)
+    }
+
+    /// A space for the script of the web page (`\\s`, and what `trim`
+    /// takes away): not the same set as the system's, which has U+0085
+    /// and has no U+FEFF.
+    private static func isScriptSpace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The small sigma at the end of a word is the same letter as the one
+    /// inside a word: the script and the system do not agree on which of
+    /// the two a large sigma becomes.
+    private static func foldingFinalSigma(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{03C2}", with: "\u{03C3}")
     }
 }

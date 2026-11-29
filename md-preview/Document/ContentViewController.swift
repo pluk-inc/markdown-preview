@@ -936,8 +936,12 @@ final class ContentViewController: NSViewController {
         // the outline.
         if let native = openNativeRenderer {
             guard native.scroll(toHeading: index) else { return }
-            // The pin of the click is at the place that the page went to.
-            sticky = StickyPin(headingID: index, holdUntil: .now(), anchor: native.scrollMetrics.position)
+            // The pin of the click (`markHeadingActiveFromClick`, which
+            // comes before this) is at the place that the page went to,
+            // with no time to wait: the native page is there at once.
+            if sticky?.headingID == index {
+                sticky = StickyPin(headingID: index, holdUntil: .now(), anchor: native.scrollMetrics.position)
+            }
             return
         }
         webView.headingOffset(index: index) { [weak self] offset in
@@ -951,8 +955,7 @@ final class ContentViewController: NSViewController {
     /// scroll movements; only a viewport-fraction scroll away from where
     /// the click landed releases it.
     func markHeadingActiveFromClick(_ headingID: Int) {
-        let anchor = openNativeRenderer?.scrollMetrics.position
-            ?? expectedScrollPosition(forHeading: headingID)
+        let anchor = expectedScrollPosition(forHeading: headingID)
             ?? webView.scrollMetrics.position
         sticky = StickyPin(headingID: headingID,
                            holdUntil: .now() + Self.stickyHoldDuration,
@@ -1129,9 +1132,10 @@ final class ContentViewController: NSViewController {
             sticky = nil
         }
         if let native = openNativeRenderer {
-            if let heading = native.activeHeading() {
-                notifyActiveHeading(heading)
-            } else if !activeHeadingRetryScheduled {
+            switch native.activeHeading() {
+            case .heading(let index): notifyActiveHeading(index)
+            case .none: notifyActiveHeading(nil)
+            case .busy where !activeHeadingRetryScheduled:
                 // No answer while the core works on a frame: the outline
                 // keeps its row, and one later call asks again, so the
                 // last step of a scroll is not lost.
@@ -1140,6 +1144,7 @@ final class ContentViewController: NSViewController {
                     self?.activeHeadingRetryScheduled = false
                     self?.evaluateActiveHeading()
                 }
+            case .busy: break
             }
             return
         }

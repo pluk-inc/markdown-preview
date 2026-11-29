@@ -412,11 +412,11 @@ typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
     MDCORE_POINTER_BUSY = 2,
-    MDCORE_POINTER_LINK = 3, // on a link, or on the number of a footnote: a click follows it
+    MDCORE_POINTER_LINK = 3, // on a link: a click opens it
+    MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
-// number, and -1 for a point on a link; it is not changed for each other
-// point. NULL for a caller that
+// number; it is not changed for each other point. NULL for a caller that
 // does not need it.
 mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
 
@@ -435,7 +435,8 @@ bool mdcore_heading_top(void *ctx, long index, double *y);
 // the same count: for a host that shows in an outline where the reader
 // is. -1 for no heading there. The host asks at each step of a scroll, so
 // this never waits: -2 while a layout call or a frame works on the
-// renderer, and the host keeps what it shows.
+// renderer, and for a view with no layout yet, and the host keeps what
+// it shows.
 long mdcore_heading_at(void *ctx, double y);
 
 // Footnotes. A reference in the text shows as the number of its

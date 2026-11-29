@@ -27,7 +27,7 @@ over one at a time.
 | First pull request | #665 |
 
 What works: headings, paragraphs, bold, italic, strikethrough, inline code,
-links (shown, not opened), lists with nesting, task lists with check boxes
+links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
@@ -202,7 +202,15 @@ These came from the maintainer. Do not undo one without asking.
   GitHub writes it in an address; the app makes that from the outline
   of the core and asks for the height of the heading by its number
   (`mdcore_heading_top`), so the core has no rule for such names. The
-  pointer is a hand over a link (in Edit Mode with Command down).
+  pointer is a hand over a link (in Edit Mode with Command down). The
+  link under a point is found on the line that the point is on, between
+  the two ends of the text of that line, so a link that goes on in the
+  next line is found on each of its lines and a point below a last
+  line is on none (a reviewer broke a form that took the nearest place
+  of a caret). The open parts: a heading with an image has the text of
+  the image in its name here and not in the web page, a heading of raw
+  HTML is none here, and the ids that the web page gives its elements
+  (`#md-heading-3`) are no places here; a link has no menu.
 - **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
   `mdcore_find`). The search is in the text that the page shows (the
   text of each block and of each cell of a table), not in the source: a

@@ -119,7 +119,7 @@ Ctx :: struct {
 	// keys for the line above and below: the x that it had in the line
 	// where those keys started. Each other move of the caret ends it.
 	caret_goal:      Maybe(f32),
-	source_out:      [dynamic]u8, // the source, for `mdcore_source`
+	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -2333,7 +2333,8 @@ Pointer_Shape :: enum c.int {
 	Default = 0,
 	Text    = 1,
 	Busy    = 2, // not known now: another call works on the view
-	Link    = 3, // on the number of a footnote, which a click follows
+	Link    = 3, // on a link, which a click opens
+	Note    = 4, // on the number of a footnote, which a click follows
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2358,12 +2359,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			if note != nil && !definition {
 				note^ = c.long(number)
 			}
-			return .Link
+			return .Note
 		}
 		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
-			if note != nil {
-				note^ = -1
-			}
 			return .Link
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
@@ -2407,8 +2405,9 @@ mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
 	}
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
+	// With no layout the answer is not known, as while a frame works.
 	if !ctx.layout_valid {
-		return -1
+		return -2
 	}
 	return c.long(layout.heading_at(&ctx.page, y))
 }
