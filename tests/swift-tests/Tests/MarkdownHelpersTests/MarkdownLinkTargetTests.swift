@@ -41,6 +41,17 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertNil(target("   "))
     }
 
+    func testTheTextOfWhereALinkGoes() {
+        let home = "/Users/reader"
+        XCTAssertEqual(target("https://example.com/a?b=1#c")?.displayText(home: home), "https://example.com/a?b=1#c")
+        XCTAssertEqual(target("#the-part")?.displayText(home: home), "#the-part")
+        XCTAssertEqual(target("../Guide/setup.md#install")?.displayText(home: home), "~/Notes/Guide/setup.md#install")
+        XCTAssertEqual(target("images/plan.pdf")?.displayText(home: home), "~/Notes/Project/images/plan.pdf")
+        // A file outside the home folder, and a folder with the same start.
+        XCTAssertEqual(target("/tmp/a.md")?.displayText(home: home), "/tmp/a.md")
+        XCTAssertEqual(target("/Users/reader2/a.md")?.displayText(home: home), "/Users/reader2/a.md")
+    }
+
     func testTheHeadingOfAFragment() {
         let titles = ["Intro", "Set up: the app!", "Intro", "Intro-1", "Übersicht & Ziele", "C++ notes"]
         XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro", titles: titles), 0)

@@ -850,6 +850,7 @@ final class NativeRendererView: NSView {
         }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(max(note, 0), at: point)
+        hoverLink(note == -1)
     }
 
     // MARK: - The text of a footnote beside its number
@@ -911,7 +912,54 @@ final class NativeRendererView: NSView {
         noteBubble = bubble
     }
 
-    fileprivate func pointerLeftPage() { hideNoteBubble() }
+    fileprivate func pointerLeftPage() {
+        hideNoteBubble()
+        hoverLink(false)
+    }
+
+    // MARK: - The address of a link under the pointer
+
+    /// The text for the reader of where a link goes, from its target as
+    /// the document has it; `nil` for a target that is no address.
+    var linkDestination: ((String) -> String?)?
+
+    private var linkAddress: LinkAddressView?
+    private var linkAddressWork: DispatchWorkItem?
+
+    /// The pointer is on a link, or on none. The address of the link shows
+    /// in a corner of the view, as a browser shows it. The target comes
+    /// from the core in a call that can wait for a frame, so it is asked
+    /// for a little later and not at each move of the pointer: one call
+    /// for each tenth of a second that the pointer is on links.
+    private func hoverLink(_ onLink: Bool) {
+        guard onLink, NSEvent.pressedMouseButtons == 0 else {
+            linkAddressWork?.cancel()
+            linkAddressWork = nil
+            linkAddress?.isHidden = true
+            return
+        }
+        guard linkAddressWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.showLinkAddress() }
+        linkAddressWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private func showLinkAddress() {
+        linkAddressWork = nil
+        guard let window, window.isKeyWindow else { return }
+        let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard let target = link(at: point), let text = linkDestination?(target) ?? Optional(target), !text.isEmpty else {
+            linkAddress?.isHidden = true
+            return
+        }
+        let address = linkAddress ?? {
+            let made = LinkAddressView()
+            addSubview(made, positioned: .above, relativeTo: scrollView)
+            linkAddress = made
+            return made
+        }()
+        address.show(text, in: bounds)
+    }
 
     private func hideNoteBubble() {
         noteBubbleWork?.cancel()
@@ -1209,6 +1257,54 @@ private final class TaskCheckBox: NSButton {
 /// The scroll view's document view: an empty area as tall as the page. It
 /// draws nothing; it gives the scroll view a size to scroll and takes the
 /// pointer events of the page.
+/// The address of the link under the pointer, in the lower left corner of
+/// the page, as a browser shows it: one line, cut in its middle when it is
+/// longer than the view. It takes no click.
+private final class LinkAddressView: NSVisualEffectView {
+    private let label = NSTextField(labelWithString: "")
+    private static let margin: CGFloat = 8
+    private static let padding = NSSize(width: 8, height: 4)
+
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        material = .menu
+        blendingMode = .withinWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.masksToBounds = true
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingMiddle
+        addSubview(label)
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The pointer goes through it to the page.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Shows a text at the lower left of `area`, which is flipped.
+    func show(_ text: String, in area: NSRect) {
+        if label.stringValue != text { label.stringValue = text }
+        let fitted = label.fittingSize
+        let widest = max(area.width - 2 * Self.margin - 2 * Self.padding.width, 40)
+        let size = NSSize(width: min(fitted.width, widest), height: fitted.height)
+        label.frame = NSRect(origin: NSPoint(x: Self.padding.width, y: Self.padding.height), size: size)
+        frame = NSRect(
+            x: area.minX + Self.margin,
+            y: area.maxY - Self.margin - size.height - 2 * Self.padding.height,
+            width: size.width + 2 * Self.padding.width,
+            height: size.height + 2 * Self.padding.height
+        )
+        isHidden = false
+    }
+}
+
 private final class PageArea: NSView {
     weak var owner: NativeRendererView?
 
