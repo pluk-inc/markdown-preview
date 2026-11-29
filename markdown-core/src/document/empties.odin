@@ -1,6 +1,5 @@
 package document
 
-import "core:bytes"
 
 // Empty paragraphs. Markdown has no paragraph with no text: lines with
 // nothing in them only end a block. For an editor, the line that Return
@@ -95,18 +94,18 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, who
 	for at < len(source) {
 		// Only the white space at the start of the line is read: a line
 		// with text is not read to its end.
-		text_end := at
-		for text_end < len(source) && (source[text_end] == ' ' || source[text_end] == '\t') {
-			text_end += 1
+		white_end := at
+		for white_end < len(source) && (source[white_end] == ' ' || source[white_end] == '\t') {
+			white_end += 1
 		}
-		if text_end < len(source) && source[text_end] != '\n' && source[text_end] != '\r' {
+		if white_end < len(source) && source[white_end] != '\n' && source[white_end] != '\r' {
 			followed = true
 			break
 		}
-		_, after := line_at(source, text_end)
+		_, after := line_at(source, white_end)
 		count += 1
 		at = after
-		if after == text_end {
+		if after == white_end {
 			// Spaces at the end of the source, with no line break.
 			whole = false
 			break
@@ -183,38 +182,38 @@ end_spaces_line :: proc(source: []u8, b: ^Block, first, lines: int) -> (spaces: 
 		return
 	}
 	end := break_before(source, lines)
-	// Most lines end with a character of the text. Then the line is
-	// not read back to its start: the white space before the end of a
-	// line stops at the start of the line by itself, and a character
-	// that is no mark of a quote and no line under a heading is text.
-	{
+	for {
+		// From the end of the line back, and no further than its text:
+		// the white space at the end, for a heading the marks of a line
+		// under it, then the marks of quotes with their white space.
+		// What stops that is text of the line, or its start; a line is
+		// not read back to its start for the answer.
 		count := 0
 		for end - count > 0 && (source[end - count - 1] == ' ' || source[end - count - 1] == '\t') {
 			count += 1
 		}
-		if last := end - count; last > 0 {
-			switch source[last - 1] {
-			case '\n', '\r', '>', '=', '-':
-			case:
-				return u16(min(count, int(max(u16)))), end
+		at := end - count
+		under := false
+		if b.kind == .Heading {
+			for at > 0 && (source[at - 1] == '=' || source[at - 1] == '-') {
+				at -= 1
+				under = true
 			}
 		}
-	}
-	for {
-		start := line_start(source, end)
-		count := 0
-		for end - count > start && (source[end - count - 1] == ' ' || source[end - count - 1] == '\t') {
-			count += 1
+		for at > 0 && (source[at - 1] == ' ' || source[at - 1] == '\t' || source[at - 1] == '>') {
+			at -= 1
 		}
-		text := bytes.trim_left(source[start:end - count], {' ', '\t', '>'})
-		under := b.kind == .Heading && len(text) > 0 && len(bytes.trim(text, {'=', '-'})) == 0
-		if (len(text) == 0 || under) && start > first {
-			// No text of the block on this line: it ends on a line
-			// before it.
-			end = break_before(source, start)
+		spaces = u16(min(count, int(max(u16))))
+		if at > 0 && source[at - 1] != '\n' && source[at - 1] != '\r' {
+			return spaces, end
+		}
+		// The line has marks only, and `at` is its start: the text of
+		// the block ends on a line before it.
+		if at > first {
+			end = break_before(source, at)
 			continue
 		}
-		return len(text) == 0 ? 0 : u16(min(count, int(max(u16)))), end
+		return under ? spaces : 0, end
 	}
 }
 

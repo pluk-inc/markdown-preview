@@ -14,7 +14,11 @@ Run :: struct {
 	font:       base.Font,
 }
 
-// One glyph of a laid-out line.
+// One glyph of a laid-out line. The fields have the types that the text
+// system of Apple writes (a glyph number of 16 bits, a point of two
+// 64-bit numbers, an index of the size of a pointer), so it fills each
+// column of `Glyph_Buffer` with one call; the backend checks that they
+// are the same. A backend of another system converts into them.
 Glyph :: struct {
 	id:    u16,
 	at:    [2]f64, // points from the line's origin on the baseline; y goes up

@@ -34,7 +34,8 @@ edit_is_empty :: proc(e: Edit) -> bool {
 }
 
 // A source with an edit, in new memory. The range of the edit is cut to
-// the source.
+// the source. For the tests, as the text that an edit must give: an
+// edit of a document makes its source with `next_source`.
 edited :: proc(source: []u8, e: Edit) -> []u8 {
 	start := clamp(e.start, 0, len(source))
 	end := clamp(e.end, start, len(source))
@@ -61,6 +62,11 @@ next_source :: proc(doc: ^Document, e: Edit) -> (out: []u8, room: int) {
 		delete(memory)
 		memory, _ = mem.alloc_bytes_non_zeroed(size + size / 16 + 1024)
 		same = 0
+	}
+	when ODIN_DEBUG {
+		// What writes the source in place writes the spare memory too
+		// (`set_task_done`).
+		assert(mem.compare(memory[:same], source[:same]) == 0, "the spare memory is not the start of the source")
 	}
 	out = memory[:size]
 	copy(out[same:e.start], source[same:e.start])
@@ -318,9 +324,11 @@ Pending :: struct {
 	reveal:       Maybe(int), // `Document.reveal` after the edit
 }
 
-// Makes ready an edit of the source of a document, and changes nothing:
-// a caller can do this beside readers of the document, and then make the
-// change with `commit` in a short time. The caller ends it with `discard`.
+// Makes ready an edit of the source of a document, and changes nothing
+// that a reader of the document reads (it takes the spare memory of the
+// document for the new source, `next_source`): a caller can do this
+// beside readers of the document, and then make the change with
+// `commit` in a short time. The caller ends it with `discard`.
 //
 // Only the blocks around the edit are parsed when that gives the same
 // document as a parse of all of the new source. The piece starts at a

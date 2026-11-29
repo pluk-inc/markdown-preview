@@ -25,11 +25,14 @@ count_line_ends :: proc "contextless" (source: []u8, first, last: int) -> (count
 	when simd.HAS_HARDWARE_SIMD {
 		lf: Bytes = '\n'
 		cr: Bytes = '\r'
-		// Each step reads the byte after its 16 too.
-		for at + 16 <= last && at + 17 <= len(source) {
-			// A lane counts down from 0 for each line end, 255 at most:
-			// so many steps, then the lanes go into the count.
+		for {
+			// Each step reads the byte after its 16 too. A lane counts
+			// down from 0 for each line end, 255 at most: so many
+			// steps, then the lanes go into the count.
 			steps := min((last - at) / 16, (len(source) - at - 1) / 16, 255)
+			if steps <= 0 {
+				break
+			}
 			ends: Bytes
 			for _ in 0 ..< steps {
 				v, next := load(source, at), load(source, at + 1)
@@ -52,29 +55,31 @@ count_line_ends :: proc "contextless" (source: []u8, first, last: int) -> (count
 	return
 }
 
-// True when the text has white space that Markdown makes one space of:
-// a tab, or two or more spaces and tabs in a row.
+// Where the next white space starts that Markdown makes one space of,
+// at `from` or after it: a tab, or two or more spaces and tabs in a
+// row. len(s) for none. `from` is not in such white space.
 @(private)
-has_space_run :: proc "contextless" (s: []u8) -> bool #no_bounds_check {
-	at := 0
+space_run_at :: proc "contextless" (s: []u8, from: int) -> int #no_bounds_check {
+	at := from
 	when simd.HAS_HARDWARE_SIMD {
 		space: Bytes = ' '
 		tab: Bytes = '\t'
+		// To the 16 bytes that have one; the loop below finds its place.
 		for ; at + 17 <= len(s); at += 16 {
 			v, next := load(s, at), load(s, at + 1)
 			tabs := simd.lanes_eq(v, tab)
 			white := simd.bit_or(simd.lanes_eq(v, space), tabs)
 			white_next := simd.bit_or(simd.lanes_eq(next, space), simd.lanes_eq(next, tab))
 			if simd.reduce_or(simd.bit_or(tabs, simd.bit_and(white, white_next))) != 0 {
-				return true
+				break
 			}
 		}
 	}
 	for ; at < len(s); at += 1 {
 		ch := s[at]
 		if ch == '\t' || (ch == ' ' && at + 1 < len(s) && (s[at + 1] == ' ' || s[at + 1] == '\t')) {
-			return true
+			return at
 		}
 	}
-	return false
+	return len(s)
 }

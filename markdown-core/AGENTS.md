@@ -290,17 +290,23 @@ These came from the maintainer. Do not undo one without asking.
   two loops that did (`empty_lines`, `end_spaces_line`) read all of the
   source one more time for a document of long lines.
 - The adapter of the parser (`parse.odin`) takes text in the pieces that
-  the parser gives, not in words: text with only single spaces goes in
-  with one copy (`has_space_run`). Only a parse that notes places
-  (`block_map`) has a piece for each word and each space.
-- A part of the document has 59 blocks at most (`PART_BLOCKS`), as a
-  number, not as what fits in a size: a jump lays out its part from the
-  top of the part, so the number of blocks is the cost of a jump.
+  the parser gives, not in words: text goes in up to the next white
+  space that becomes one space (`space_run_at`), so text with only
+  single spaces is one piece, with one place in the map of a block.
+- A part of the document has 59 blocks at most (`PART_BLOCKS`), the
+  number that it had with the larger block of before, so that this
+  change gives the numbers of the base. It is a number, not what fits
+  in a size: a jump lays out a part from its top, and the part before
+  it too when the one at the view is short, so another number moves the
+  cost of a jump for each document (Open work).
 - The source of an edit is made in the memory of the source of before
   the last edit (`Document.spare`, `next_source`), with a copy of only
   the bytes after the place where the two sources start to differ. A
   document that was edited keeps that second piece of memory, of the
-  size of its source.
+  size of its source. What writes the source in place writes the same
+  bytes there (`set_task_done`); a build with `-debug` checks it at each
+  edit. `prepare` takes that memory from the document: nothing that a
+  reader of the document reads.
 - The glyphs of a line are columns (`text.Glyph_Buffer`, a `#soa`
   array) that the text system fills a run at a time, and the entry of a
   glyph in the cache is in a small table of its font
@@ -709,6 +715,17 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 - A document that was edited keeps a second piece of memory of the size
   of its source (`Document.spare`). Nothing gives it back while the
   document is open.
+- A jump lays out all of a part from its top, and all of the part
+  before it when the last one is short: its cost is where the place
+  falls in its part. A jump that lays out only the blocks that the view
+  needs, from the place up, makes the number of blocks in a part a
+  choice of memory again.
+- A long row of random edits (40 to 80, with texts of up to 2,500
+  bytes) stops in `break_before` with an offset one past the end of the
+  source, in the base of 2026-11-29 too. Found by a program of random
+  edits, not made small, the caller not found.
+- A slot of the glyph table is 20 bytes; with the color flag of the
+  glyph read from its font it is 16.
 
 Known limits, found in review and left on purpose:
 
@@ -941,8 +958,10 @@ Task check boxes, left on purpose:
   shows 1.6 MB less heap for 1 MB of text than with one of 264 bytes (61
   in a part), on the base and on this change. The two parts are in the
   same size class of the system (16 KB), and a part with 58 blocks of 264
-  bytes does not show it. The block has 264 bytes now. Find the reason
-  before the next change to the size of a block or of a part.
+  bytes does not show it. Not found: the block has 176 bytes since
+  2026-11-29 and a part is in the 12 KB size class, with the heap 5 to
+  10 % lower for each document (`BENCHMARKS.md`, "A large document"),
+  so the numbers above are of sizes that are no more.
 - The parse of 1 MB leaves about 9 MB of memory that is free but still
   counts for the process (footprint +16 MB, in use +7 MB): what md4c
   and the growing arrays needed for a moment.

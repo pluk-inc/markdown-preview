@@ -167,8 +167,16 @@ cache_destroy :: proc(c: ^Glyph_Cache) {
 // The number of a font in the cache. A caller that draws a run of glyphs of
 // one font asks one time and uses `cache_get` with the number.
 font_id :: proc(c: ^Glyph_Cache, font: base.Font) -> u16 {
-	for &f, i in c.fonts {
-		if f.font == font || font_equal(f.font, font) {
+	// The same object first: a comparison of two fonts by what they
+	// are costs much more, and the font of a run is most often an
+	// object that the cache has.
+	for f, i in c.fonts {
+		if f.font == font {
+			return u16(i)
+		}
+	}
+	for f, i in c.fonts {
+		if font_equal(f.font, font) {
 			return u16(i)
 		}
 	}
@@ -179,6 +187,10 @@ font_id :: proc(c: ^Glyph_Cache, font: base.Font) -> u16 {
 // The place of a glyph in its atlas. The glyph is drawn the first time.
 // `bin` is the part of a pixel that the pen stands right of a pixel edge,
 // in 1/SUBPIXEL_BINS.
+// Inline by force: the compiler puts a procedure with one caller inline,
+// and this one has two (the page and the panel of front matter). As a
+// call for each glyph it was 3 to 5 percent more instructions for the
+// frame of a typed character.
 cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
 	f := &c.fonts[fid]
 	if len(f.slots) > 0 {
@@ -196,10 +208,10 @@ cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) 
 // Draws a glyph that was not asked for before, and keeps its entry.
 @(private)
 cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
-	cached := c.fonts[fid]
+	f := &c.fonts[fid]
 	entry: Glyph_Entry
-	if bitmap, ok := rasterize(&c.rasterizer, cached.font, glyph, bin, cached.is_color); ok {
-		atlas := cached.is_color ? &c.color : &c.gray
+	if bitmap, ok := rasterize(&c.rasterizer, f.font, glyph, bin, f.is_color); ok {
+		atlas := f.is_color ? &c.color : &c.gray
 		if x, y, fits := atlas_alloc(atlas, bitmap.w, bitmap.h); fits {
 			bpp := atlas.bpp
 			for row in 0 ..< bitmap.h {
@@ -213,7 +225,7 @@ cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry
 				h        = u16(bitmap.h),
 				left     = i16(bitmap.left),
 				top      = i16(bitmap.top),
-				is_color = cached.is_color,
+				is_color = f.is_color,
 			}
 		}
 		// Else the atlas is at its largest size: the entry stays without
@@ -221,7 +233,6 @@ cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry
 		// is emptied.
 	}
 	// The table of the font, two times as large when half of it is full.
-	f := &c.fonts[fid]
 	if (f.count + 1) * 2 > len(f.slots) {
 		old := f.slots
 		size := max(len(old) * 2, 64)

@@ -208,14 +208,18 @@ def_name :: proc(def: ^Def, text: []u8) {
 	def.always = first == at || !plain_word(text[first:at])
 }
 
-// How many blocks a part of the document has at most. The number is
-// what counts for the speed: a jump to a place lays out its part from
-// the top of the part, so a part with more blocks makes each jump
-// slower, and a part with fewer makes more parts. 59 is the number that
-// a part had when it was 16 KB of larger blocks. With a block of 176
-// bytes a part is a little over 10 KB, for which the system's allocator
-// gives 12 KB (its sizes there are 10, 12, 14, 16, and 20 KB).
+// How many blocks a part of the document has at most: the number that
+// a part had when it was 16 KB of larger blocks, kept so that a smaller
+// block changes no number of the layout. A jump to a place lays out a
+// part from its top, so another number moves the cost of a jump. With
+// a block of 176 bytes a part is a little over 10 KB, for which the
+// system's allocator gives `PART_ROOM`.
 PART_BLOCKS :: 59
+
+// The size of the system's allocator that a part is in (its sizes
+// there are 10, 12, 14, 16, and 20 KB), less the few bytes that the
+// allocator of the core puts before a part.
+PART_ROOM :: 12 * 1024 - 64
 
 // A part of the document: blocks that are next to each other. The blocks
 // are in parts, not in one array, so that a change to the document moves
@@ -232,9 +236,8 @@ Part :: struct {
 	line:   int,
 }
 
-// A part must fit in the 12 KB that the allocator gives for it, with the
-// few bytes that the allocator of the core puts before it.
-#assert(size_of(Part) <= 12 * 1024 - 64)
+// A larger block is a larger size of the allocator for each part.
+#assert(size_of(Part) <= PART_ROOM)
 
 Document :: struct {
 	// An offset of the source whose marks show as text: each element
@@ -550,9 +553,12 @@ set_task_done :: proc(doc: ^Document, line: int, done: bool, mark: ^int = nil, w
 			}
 		}
 		doc.source[counted] = done ? 'x' : ' '
-		// The memory for the source of the next edit has the byte of
-		// before: it is the same as the source only up to here.
-		doc.spare_same = min(doc.spare_same, counted)
+		// The memory for the source of the next edit has this byte too
+		// when it is one of the bytes that the two have in common: a
+		// write of the source in place writes there as well.
+		if counted < doc.spare_same {
+			doc.spare[counted] = doc.source[counted]
+		}
 		// The later blocks of the same item, which can come after
 		// lists inside it. The item is over where its list is.
 		from := slot + 1

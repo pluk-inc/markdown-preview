@@ -1982,14 +1982,16 @@ part of it.
 What changed:
 
 - **The parse.** The adapter took text a word at a time (4 million
-  calls for 10 MB); text with only single spaces now goes in as the
-  piece that the parser gives (`has_space_run`, 16 bytes in a step). A
+  calls for 10 MB); text now goes in up to the next white space that
+  becomes one space, so text with only single spaces is the piece that
+  the parser gives (`space_run_at`, 16 bytes in a step). A
   text was two arrays that grew and were then copied to their exact
   size; it is one piece of memory, made one time from a builder that
   the parser uses again. Two loops read a line to its end or back to
   its start for an answer that its first or last bytes give, which was
   all of the source two more times for a document of long lines
-  (`empty_lines`, `end_spaces_line`). The count of the lines is one
+  (`empty_lines`, `end_spaces_line`); each now reads only the bytes
+  that give the answer. The count of the lines is one
   pass with vectors (`count_line_ends`), not a search for a CR and then
   a count.
 - **A block is 176 bytes** (272 before): a text is two slices, and the
@@ -2059,7 +2061,17 @@ with the base:
 | A typed character at a caret (instructions) | -17.3 % | -11.6 % | -38.8 % |
 | Scroll frame, glyphs ready: mean (instructions) | -3.5 % | -2.3 % | -3.8 % |
 
-The app, `app.py` with Release builds of the base and of this one, ten
+After the review of the change (one path for text with runs of white
+space, the rule for the spaces at the end of a text as one loop, room
+for the quads of a line one time), four documents again against the
+base (a12ce0f4), instructions: the parse -43.1 % / -41.9 % / -59.5 % /
+-60.2 % for `short` / `long` / `notes` / `prose10`, a typed character
+in the middle -18.1 % / -15.9 % / -33.2 % / -36.8 %, at a caret
+-20.1 % / -27.8 % / -20.8 % / -40.4 %, and the heap 6.76 → 6.82 (not
+marked) / 20.8 → 19.6 / 11.7 → 11.6 / 102 → 91.8 MB.
+
+The app, `app.py` with Release builds of the base and of this one (the
+form before the review), ten
 launches each, the native renderer, the Mac with load (4.5):
 
 | | Base | Change | |

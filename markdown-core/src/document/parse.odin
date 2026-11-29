@@ -561,19 +561,19 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			// be a line before it (">" alone).
 			from := clamp(p.block.source, 0, len(p.bytes))
 			end := min(from + int(p.block.lines), len(p.bytes))
-			lines, opened := 0, false
-			for at := from; at < end && !opened; {
+			at, lines, opened := from, 0, false
+			for at < end && !opened {
 				line_end, next := line_at(p.bytes, at)
 				_, _, opened = fence_run(p.bytes, at, line_end)
 				at = next
-				if opened {
-					// The line of the fence and each line after it: the
-					// ones that end in the block, and a last one that the
-					// end of the source ends.
-					lines = 1 + count_line_ends(p.bytes, at, end)
-					if end > at && p.bytes[end - 1] != '\n' && p.bytes[end - 1] != '\r' {
-						lines += 1
-					}
+			}
+			if opened {
+				// The line of the fence and each line after it: the ones
+				// that end in the block, and a last one that the end of
+				// the source ends.
+				lines = 1 + count_line_ends(p.bytes, at, end)
+				if end > at && p.bytes[end - 1] != '\n' && p.bytes[end - 1] != '\r' {
+					lines += 1
 				}
 			}
 			code := p.text.bytes[:]
@@ -596,12 +596,12 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.in_html = false
 	case .Th, .Td:
 		p.cur = nil
-		// The cell of a row that is left out is no text of the table.
-		cell := text_make(&p.cell)
 		if p.skip_row || p.row_cells >= p.table.columns {
-			text_destroy(&cell)
+			// The cell of a row that is left out is no text of the table.
+			clear(&p.cell.bytes)
+			clear(&p.cell.spans)
 		} else {
-			append(&p.cells, cell)
+			append(&p.cells, text_make(&p.cell))
 			p.row_cells += 1
 		}
 	case .Tr:
@@ -1128,24 +1128,17 @@ append_collapsed :: proc(p: ^Parser, s: string, at: int) {
 	is_space :: proc(ch: u8) -> bool {
 		return ch == ' ' || ch == '\t'
 	}
-	// Most text has only single spaces: it is as the source has it, and
-	// goes in as one piece. Not for a parse that notes places, which
-	// has a place for each word and each space.
-	if !(p.places != nil && p.doc.count == p.places_block) && !has_space_run(transmute([]u8)s) {
-		append_text(p, s)
-		return
-	}
+	// Text goes in as the source has it up to white space that becomes
+	// one space: most text has only single spaces, and is one piece.
+	bytes := transmute([]u8)s
 	for i := 0; i < len(s); {
-		start := i
-		for i < len(s) && !is_space(s[i]) {
+		run := space_run_at(bytes, i)
+		append_text(p, s[i:run], at < 0 ? -1 : at + i, run - i)
+		i = run
+		for i < len(s) && is_space(s[i]) {
 			i += 1
 		}
-		append_text(p, s[start:i], at < 0 ? -1 : at + start, i - start)
-		if i < len(s) {
-			run := i
-			for i < len(s) && is_space(s[i]) {
-				i += 1
-			}
+		if i > run {
 			append_text(p, " ", at < 0 ? -1 : at + run, i - run)
 		}
 	}

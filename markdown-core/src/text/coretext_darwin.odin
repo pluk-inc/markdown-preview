@@ -313,9 +313,12 @@ line_glyphs :: proc(line: Line, out: ^Glyph_Buffer) {
 		CT.RunGetStringIndices(run, CF.Range{0, 0}, cast([^]CF.Index)&glyphs.index[first])
 		append(&out.runs, Glyph_Run{font, first, first + n})
 	}
-	if p := line.para; len(p.u16_to_byte) > 0 {
+	// The text system gives an index in its units of 16 bits; text with
+	// only ASCII has the same index in bytes.
+	if table := line.para.u16_to_byte; len(table) > 0 {
+		last := len(table) - 1
 		#no_bounds_check for k in 0 ..< len(glyphs) {
-			glyphs.index[k] = to_byte(p, CF.Index(glyphs.index[k]))
+			glyphs.index[k] = int(table[clamp(glyphs.index[k], 0, last)])
 		}
 	}
 }

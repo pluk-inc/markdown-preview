@@ -63,11 +63,22 @@ test_a_run_of_spaces_is_found_at_each_place :: proc(t: ^testing.T) {
 					b = 'x'
 				}
 			}
-			want := false
-			for ch, at in text {
-				want ||= ch == '\t' || (ch == ' ' && at + 1 < len(text) && (text[at + 1] == ' ' || text[at + 1] == '\t'))
+			// Each run of the text, from the end of the run before it.
+			for from := 0; from <= len(text); {
+				want := len(text)
+				for at in from ..< len(text) {
+					if ch := text[at]; ch == '\t' || (ch == ' ' && at + 1 < len(text) && (text[at + 1] == ' ' || text[at + 1] == '\t')) {
+						want = at
+						break
+					}
+				}
+				got := space_run_at(text, from)
+				testing.expect(t, got == want, fmt.tprintf("%q from %d: a run at %d, want %d", string(text), from, got, want))
+				from = want + 1
+				for from < len(text) && (text[from] == ' ' || text[from] == '\t') {
+					from += 1
+				}
 			}
-			testing.expect(t, has_space_run(text) == want, fmt.tprintf("%q: want %v", string(text), want))
 		}
 	}
 }
