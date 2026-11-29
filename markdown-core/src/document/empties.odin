@@ -89,7 +89,11 @@ blank :: proc(line: []u8) -> bool {
 empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, whole: bool) -> (first, count: int) {
 	whole := whole
 	followed: bool
-	first = min(start + int(b.lines), next)
+	// Not past the end of the text: a piece of a source is parsed with
+	// the definitions of footnotes of the rest of the source after it,
+	// and those make blocks. The lines of the last block of the piece
+	// can then reach the line break that stands between the two.
+	first = min(start + int(b.lines), next, len(source))
 	at := first
 	for at < len(source) {
 		// Only the white space at the start of the line is read: a line

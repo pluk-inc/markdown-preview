@@ -2,6 +2,7 @@ package document
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:math/rand"
 import "core:slice"
 import "core:strings"
 import "core:testing"
@@ -731,7 +732,8 @@ test_labels_with_other_letters_in_a_piece :: proc(t: ^testing.T) {
 		testing.expect_value(t, len(doc.notes.references), len(fresh.notes.references))
 		// And with the caret in the block, which is a parse of its piece.
 		block := block_at_offset(&doc, at)
-		reveal_block(&doc, block, nil)
+		places, _ := reveal_block(&doc, block, nil)
+		delete(places)
 		testing.expectf(t, test_texts(&doc) == test_texts(&fresh), "after the caret, %q:\n %q, not\n %q", string(doc.source), test_texts(&doc), test_texts(&fresh))
 	}
 }
@@ -786,4 +788,62 @@ test_the_text_after_a_definition_in_a_definition :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(block_at(&doc, tail).text.bytes[:]), "Tail ^[inner].")
 	testing.expect(t, in_note(&doc, tail))
 	testing.expect(t, !in_note(&doc, doc.count - 1))
+}
+
+// A document after an edit against a parse of its source: the blocks that
+// a layout reads, where each starts and ends in the source, and the
+// references to footnotes.
+@(private = "file")
+test_expect_fresh :: proc(t: ^testing.T, doc: ^Document, what: string) {
+	fresh := parse(string(doc.source))
+	defer destroy(&fresh)
+	same := doc.count == fresh.count && len(doc.notes.references) == len(fresh.notes.references)
+	for i in 0 ..< min(doc.count, fresh.count) {
+		a, b := block_at(doc, i), block_at(&fresh, i)
+		same &&= layout_equal(a, b) && block_start(doc, i) == block_start(&fresh, i) && a.lines == b.lines && a.end_spaces == b.end_spaces && a.number == b.number
+	}
+	testing.expectf(t, same, "%s: the document is not the one of its source %q", what, string(doc.source))
+}
+
+@(test)
+test_an_edit_before_a_definition_that_ends_a_piece :: proc(t: ^testing.T) {
+	// The piece that the edit parses ends with the definition of a
+	// footnote, and the definitions of the rest of the source are parsed
+	// after it, where they make blocks. The lines of the last block of
+	// the piece then reach the line break between the two: one byte
+	// past the text that the empty lines and the spaces at the end are
+	// counted in. A program of random edits found it; the core stopped
+	// at a read past the end of the text.
+	doc := parse("\n~~~ \n~~~\ns\n[^1]:.\r```\n```\n- [x] [^1]:t")
+	defer destroy(&doc)
+	apply(&doc, Edit{4, 5, "[\r"})
+	test_expect_fresh(t, &doc, "an edit in the fence")
+}
+
+@(test)
+test_random_edits_of_a_source_with_footnotes :: proc(t: ^testing.T) {
+	PIECES := []string {
+		"word ", "a b c ", "\n", "\n\n", "\r\n", "\r", "# ", "- ", "- [x] ", "> ", "1. ", "```\n", "~~~\n", "---\n",
+		"| a | b |\n|---|---|\n", "[^1]", "[^2]", "[^1]: note\n", "[^2]: other\n", "[^1]:.", "^[inline]", "[a]", "[a]: /u\n",
+		"*it*", "`co`", "  ", "\t", "<div>\n", "[", "]", ":", "&amp;", "\\",
+	}
+	// The same numbers each run.
+	state := rand.create(0xf00d)
+	context.random_generator = rand.default_random_generator(&state)
+	for round in 0 ..< 300 {
+		b := strings.builder_make(context.temp_allocator)
+		for _ in 0 ..< 4 + rand.int_max(40) {
+			strings.write_string(&b, PIECES[rand.int_max(len(PIECES))])
+		}
+		doc := parse(strings.to_string(b))
+		defer destroy(&doc)
+		for step in 0 ..< 20 {
+			e: Edit
+			e.start = rand.int_max(len(doc.source) + 1)
+			e.end = min(e.start + (rand.int_max(3) == 0 ? rand.int_max(12) : 0), len(doc.source))
+			e.text = rand.int_max(4) == 0 ? "" : PIECES[rand.int_max(len(PIECES))]
+			apply(&doc, e)
+			test_expect_fresh(t, &doc, fmt.tprintf("round %d, edit %d", round, step))
+		}
+	}
 }

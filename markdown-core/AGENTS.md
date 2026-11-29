@@ -720,10 +720,6 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
   falls in its part. A jump that lays out only the blocks that the view
   needs, from the place up, makes the number of blocks in a part a
   choice of memory again.
-- A long row of random edits (40 to 80, with texts of up to 2,500
-  bytes) stops in `break_before` with an offset one past the end of the
-  source, in the base of 2026-11-29 too. Found by a program of random
-  edits, not made small, the caller not found.
 - A slot of the glyph table is 20 bytes; with the color flag of the
   glyph read from its font it is 16.
 
@@ -2027,3 +2023,20 @@ export.
   small table with a key; and the number of blocks in a part changes
   the cost of a jump (a first form with 63 looked like a jump to the
   end that was 81 % slower).
+- **2026-11-29** — An edit before the definition of a footnote stopped
+  the core. A program of random edits found it in the review of the
+  large document work, in the base too. Made small, it is 39 bytes: an
+  edit whose piece ends with the definition of a footnote, in a source
+  with one more definition. The definitions of the rest of the source
+  are parsed after the piece and make blocks, so the lines of the last
+  block of the piece reach the line break between the two, one byte
+  past the text that `count_empties` reads; `empty_lines` now ends the
+  lines of a block at the end of that text. The same run of the program
+  showed a test that did not free the places that `reveal_block` gives
+  (five leaks in each run of the tests). Its third report was no fault:
+  a document after an edit "is not the one of a new parse" in one of
+  eight steps, because the program compared the numbers of the list
+  items, which are other ones after an edit by design. The tests now
+  have random edits of sources with footnotes
+  (`test_random_edits_of_a_source_with_footnotes`); the test of random
+  edits that was there has no footnote in its texts.
