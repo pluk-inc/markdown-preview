@@ -833,6 +833,12 @@ static bool case_select(NSData *source) {
     return true;
 }
 
+// Find is not in a core from before it, which this program is also built
+// with as the base of a comparison (`core.py --base`): the call is then
+// no symbol, and the cases that use it are left out.
+extern bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
+                        long *index, long *total, double *top, double *height) __attribute__((weak_import));
+
 // Find, with the view at the end: a search for a common word in all of
 // the text of the document (no layout), a step to the next match (the
 // layout of its block, when it has none), and a typed character with the
@@ -841,6 +847,8 @@ static bool case_select(NSData *source) {
 // that another thread has from the jump to the end is not of these.
 static bool case_find(NSData *source) {
     enum { STEPS = 20, KEYS = 10 };
+    // A base from before Find has no such call: the case is left out.
+    if (mdcore_find == NULL) return true;
     NSUInteger at = 0;
     NSData *changed = changed_source(source, &at);
     void *ctx = open_view(changed);
@@ -965,6 +973,12 @@ static const char *find_check(void) {
         // A change in the marks before the match is before it, not in it.
         {"a **foo** b foo\n", "foo", 0, 4, 4, "x", "foo", 2, 2},
         {"a [foo](u) b foo\n", "foo", 0, 3, 3, "x", "foo", 2, 2},
+        // A change in the first line of the block after the match: the
+        // block of the match is parsed again with no edit in its lines.
+        {"foo foo\n\nnext\n", "foo", 0, 9, 9, "x", "foo", 2, 2},
+        {"| foo | foo |\n|---|---|\n| a | foo |\n\nnext\n", "foo", 1, 39, 39, "x", "foo", 3, 3},
+        // And two blocks that become one, with the match in the second.
+        {"foo\n\nb foo foo\n", "foo", 1, 3, 5, " ", "foo", 3, 3},
         // One more letter: the reader stays at the match.
         {"a wo b word c wo\n", "wo", 1, 0, 0, "", "wor", 1, 1},
         // Another text: from the top of the view, not from the old match.

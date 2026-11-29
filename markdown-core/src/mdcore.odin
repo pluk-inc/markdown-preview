@@ -171,15 +171,21 @@ Ctx :: struct {
 	find_at:         document.Address,
 	find_stale:      bool,
 	// Through a change of the text, the match that the reader is at is
-	// known by where it is in the source (`find_source` to
+	// known by its address while no change is in its block (the address
+	// moves with the blocks, `find_moved`), and from a change in its
+	// block on by where it is in the source (`find_source` to
 	// `find_source_end`; -1: not taken), which a change moves by a known
-	// number of bytes; an address in a block that changed is no address
+	// number of bytes: an address in a block that changed is no address
 	// in the new text. `find_gone`: a change took that match out, and
 	// the place is where the change was. `find_unseen`: the reader is
 	// then at the match after it, which they did not step to: the next
 	// step forward stays at it.
 	find_source:     int,
 	find_source_end: int,
+	// For one change: where the block of that match starts in the source
+	// after it, when the change parses the block again with no edit in
+	// its lines (-1: none).
+	find_block_at:   int,
 	find_gone:       bool,
 	find_unseen:     bool,
 	// The bounce of the match that the view went to (`bounce_show`): it
@@ -281,20 +287,40 @@ show_selection :: proc(ctx: ^Ctx) {
 // change the matches are old (`find_stale`), and `find_refresh` finds
 // the match of that place.
 @(private)
-find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown: int) {
-	if ctx.find_active < 0 && ctx.find_source < 0 {
+find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown, first, count: int, shows := false) {
+	if ctx.find_active < 0 {
 		return
 	}
-	if !ctx.find_stale && ctx.find_source < 0 {
-		ctx.find_gone = false
-		if start, end, ok := document.match_source(&ctx.doc, ctx.find_matches[ctx.find_active]); ok {
-			ctx.find_source, ctx.find_source_end = start, end
+	if ctx.find_source < 0 {
+		// A match in no block of the change keeps its address, with
+		// the number that its block has after it (`find_moved`): no
+		// look at the source, which is a parse of its block.
+		at := ctx.find_at
+		if at.block < first || at.block >= first + count || at.block >= ctx.doc.count {
+			return
 		}
-	}
-	if ctx.find_source < 0 || (edit.start == edit.end && grown == 0) {
-		return
+		// Its block is parsed again, but the edit is after its lines:
+		// the block starts where it started, and the text that it had
+		// is the start of its text (a table of 2000 rows before the
+		// paragraph that is typed in is parsed with it, and a look at
+		// its source was two more parses of it for each key). Not so
+		// for an edit before its lines: the block can be the end of the
+		// block before it then.
+		if !shows {
+			start := document.block_start(&ctx.doc, at.block)
+			if edit.start >= start + int(document.block_at(&ctx.doc, at.block).lines) {
+				ctx.find_block_at = start
+				return
+			}
+		}
+		start, end, ok := document.match_source(&ctx.doc, {i32(at.block), i32(at.cell), i32(at.byte), i32(at.byte + len(ctx.find_needle))})
+		if !ok {
+			return
+		}
+		ctx.find_source, ctx.find_source_end, ctx.find_gone = start, end, false
 	}
 	switch {
+	case edit.start == edit.end && grown == 0:
 	case ctx.find_source >= edit.end:
 		ctx.find_source += grown
 		ctx.find_source_end += grown
@@ -302,6 +328,22 @@ find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown: int) {
 	case:
 		ctx.find_source, ctx.find_source_end, ctx.find_gone = edit.start, edit.start, true
 	}
+}
+
+// After the change: the matches are of the text before it, and a match
+// that is known by its address has the number that its block has now.
+@(private)
+find_moved :: proc(ctx: ^Ctx, change: document.Change) {
+	switch {
+	case ctx.find_block_at >= 0:
+		if ctx.doc.count > 0 {
+			ctx.find_at.block = document.block_at_offset(&ctx.doc, min(ctx.find_block_at, len(ctx.doc.source)))
+		}
+		ctx.find_block_at = -1
+	case ctx.find_source < 0:
+		ctx.find_at, _ = document.moved(change, ctx.find_at)
+	}
+	ctx.find_stale = true
 }
 
 // Finds the matches of Find again after a change of the text. The reader
@@ -313,7 +355,7 @@ find_refresh :: proc(ctx: ^Ctx) {
 		return
 	}
 	ctx.find_stale = false
-	had, source, source_end, gone := ctx.find_active >= 0, ctx.find_source, ctx.find_source_end, ctx.find_gone
+	had, source, gone := ctx.find_active >= 0, ctx.find_source, ctx.find_gone
 	clear(&ctx.find_matches)
 	ctx.find_active, ctx.find_source, ctx.find_gone = -1, -1, false
 	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
@@ -327,13 +369,7 @@ find_refresh :: proc(ctx: ^Ctx) {
 	at := document.match_from(ctx.find_matches[:], from)
 	gone ||= at >= count || !find_starts(ctx.find_matches[at], from)
 	find_go(ctx, at % count)
-	if gone {
-		ctx.find_unseen = true
-	} else {
-		// The place in the source is still that of the match: the next
-		// change needs no new look for it.
-		ctx.find_source, ctx.find_source_end = source, source_end
-	}
+	ctx.find_unseen ||= gone
 }
 
 // True for a match that starts at an address.
@@ -377,7 +413,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
-	ctx.find_active, ctx.find_source = -1, -1
+	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -828,7 +864,7 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
-	find_keep(ctx, pending.edit, pending.bytes)
+	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count)
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
@@ -838,7 +874,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
-	ctx.find_stale = true
+	find_moved(ctx, change)
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -904,7 +940,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	}
 	take_place(ctx)
 	pairs: [dynamic]document.Pair
-	find_keep(ctx, {}, 0)
+	find_keep(ctx, {}, 0, block, 1, shows = true)
 	places, change := document.reveal_block(&ctx.doc, block, reveal, &pairs)
 	if ctx.caret >= 0 && block == ctx.caret_at.block {
 		// The map of the block of the caret is of the new text.
@@ -918,7 +954,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
 	}
-	ctx.find_stale = true
+	find_moved(ctx, change)
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
 	if ctx.place.known {
