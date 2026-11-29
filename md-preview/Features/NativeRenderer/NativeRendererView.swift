@@ -655,9 +655,11 @@ final class NativeRendererView: NSView {
     private var shownMarkdown: String?
 
     @objc private func taskCheckBoxClicked(_ sender: NSButton) {
-        finishLoading()
+        // What the reader clicked, before the wait: the end of a load
+        // gives each box the state of the document again.
         let line = sender.tag
         let checked = sender.state == .on
+        finishLoading()
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
         // the view shows gets the same change, so `open` knows the
