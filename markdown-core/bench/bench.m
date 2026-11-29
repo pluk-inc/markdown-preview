@@ -981,6 +981,14 @@ static const char *find_check(void) {
         {"| foo | foo |\n|---|---|\n| a | foo |\n\nnext\n", "foo", 1, 39, 39, "x", "foo", 3, 3},
         // And two blocks that become one, with the match in the second.
         {"foo\n\nb foo foo\n", "foo", 1, 3, 5, " ", "foo", 3, 3},
+        // The definition of a link after the block of the match goes:
+        // the text of that block is another one.
+        {"[foo][r] foo foo\n\n[r]: /u\n", "foo", 2, 18, 26, "", "foo", 1, 3},
+        // The same text with other large letters is a new text: no step.
+        {"cats cats\n", "cat", 1, 0, 0, "", "CAT", 2, 2},
+        // A new text after a change, with no frame between: from the
+        // match that the reader is at.
+        {"cats cats\n\nend\n", "cat", 1, 11, 11, "x", "cats", 2, 2},
         // One more letter: the reader stays at the match.
         {"a wo b word c wo\n", "wo", 1, 0, 0, "", "wor", 1, 1},
         // Another text: from the top of the view, not from the old match.
@@ -1006,6 +1014,21 @@ static const char *find_check(void) {
             return wrong;
         }
     }
+    }
+    // A text that has no match gets one: the reader is at it.
+    {
+        const char *none = "abc\n";
+        void *ctx = open_view([NSData dataWithBytes:none length:strlen(none)]);
+        long index = 0, total = 0;
+        find_index(ctx, "zz", &total);
+        mdcore_replace_text(ctx, 0, 0, "zz ", 3);
+        draw(ctx, 0);
+        mdcore_find_count(ctx, &index, &total);
+        mdcore_destroy(ctx);
+        if (index != 1 || total != 1) {
+            snprintf(wrong, sizeof wrong, "a first match from a change: %ld of %ld, not 1 of 1", index, total);
+            return wrong;
+        }
     }
     // A caret that comes to the block of the match: its marks show, and
     // the text of the block is another one.

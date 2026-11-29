@@ -483,7 +483,10 @@ final class ContentViewController: NSViewController {
         if let native = openNativeRenderer {
             // The find bar shows the count again after a change of the text.
             native.findCountDidChange = completion
-            completion?(native.find(query, backwards: backwards, mode: mode))
+            // Not as the argument of the call: with no completion, the
+            // search would not run.
+            let result = native.find(query, backwards: backwards, mode: mode)
+            completion?(result)
             return
         }
         webView.find(query, backwards: backwards, mode: mode) { [weak self] result in

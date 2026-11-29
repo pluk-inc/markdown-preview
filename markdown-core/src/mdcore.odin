@@ -165,6 +165,7 @@ Ctx :: struct {
 	// are shown or stepped through, and the reader stays at the match
 	// that starts at `find_at`, or at the next one.
 	find_needle:     []u8,
+	find_query:      []u8, // as the host gave it: the same one again is a step
 	find_word_start: bool,
 	find_matches:    [dynamic]document.Match,
 	find_active:     int,
@@ -287,7 +288,7 @@ show_selection :: proc(ctx: ^Ctx) {
 // change the matches are old (`find_stale`), and `find_refresh` finds
 // the match of that place.
 @(private)
-find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown, first, count: int, shows := false) {
+find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown, first, count: int, shows := false, whole := false) {
 	if ctx.find_active < 0 {
 		return
 	}
@@ -305,8 +306,10 @@ find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown, first, count: int, show
 		// paragraph that is typed in is parsed with it, and a look at
 		// its source was two more parses of it for each key). Not so
 		// for an edit before its lines: the block can be the end of the
-		// block before it then.
-		if !shows {
+		// block before it then. And not for a parse of all of the source
+		// (`whole`): a change of the definition of a link after the
+		// block changes the text of the block.
+		if !shows && !whole {
 			start := document.block_start(&ctx.doc, at.block)
 			if edit.start >= start + int(document.block_at(&ctx.doc, at.block).lines) {
 				ctx.find_block_at = start
@@ -360,8 +363,17 @@ find_refresh :: proc(ctx: ^Ctx) {
 	ctx.find_active, ctx.find_source, ctx.find_gone = -1, -1, false
 	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
 	count := len(ctx.find_matches)
-	if !had || count == 0 {
+	if count == 0 {
 		ctx.find_unseen = false
+		return
+	}
+	if !had {
+		// The text has the needle now, and had none of it: the reader
+		// is at the first match from their place, with no step to it.
+		at := ctx.place.known ? ctx.place.place.at : document.Address{}
+		at.empty, at.spaces = 0, 0
+		find_go(ctx, document.match_from(ctx.find_matches[:], at) % count)
+		ctx.find_unseen = true
 		return
 	}
 	from := source >= 0 && ctx.doc.count > 0 ? document.address_of(&ctx.doc, min(source, len(ctx.doc.source))) : ctx.find_at
@@ -454,6 +466,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	text.glyph_buffer_destroy(&ctx.glyph_buffer)
 	delete(ctx.clipboard)
 	delete(ctx.find_needle)
+	delete(ctx.find_query)
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
@@ -864,7 +877,7 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
-	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count)
+	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
@@ -2422,8 +2435,11 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	index^, total^ = 0, 0
-	needle := document.find_needle(query[:max(int(length), 0)], context.temp_allocator)
-	same := string(needle) == string(ctx.find_needle) && word_start == ctx.find_word_start
+	asked := query[:max(int(length), 0)]
+	needle := document.find_needle(asked, context.temp_allocator)
+	// The same text as it was given: one with other large letters is a
+	// new text, which stays at the match that the reader is at.
+	same := string(asked) == string(ctx.find_query) && word_start == ctx.find_word_start
 	if same {
 		// The same text again: a step from the match that the reader is
 		// at. After a change that took that match away, the reader is
@@ -2449,9 +2465,13 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		// A new text. The reader stays at the match that they are at
 		// when the new text is there too (one more letter is typed);
 		// else the match is the first one from the top of the view.
-		was, had := ctx.find_at, ctx.find_active >= 0 && !ctx.find_stale
+		// That match, in the text as it is now.
+		find_refresh(ctx)
+		was, had := ctx.find_at, ctx.find_active >= 0
 		delete(ctx.find_needle)
+		delete(ctx.find_query)
 		ctx.find_needle = slice.clone(needle)
+		ctx.find_query = slice.clone(asked)
 		ctx.find_word_start = word_start
 		clear(&ctx.find_matches)
 		if len(needle) == 0 {
@@ -2490,8 +2510,11 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
 	}
 	top^, height^ = y, f64(line)
+	// A call with no bounce ends the one that runs: the next frame takes
+	// its quads away.
+	ctx.find_bounce = bounce
 	if bounce {
-		ctx.find_bounce, ctx.find_bounced = true, time.tick_now()
+		ctx.find_bounced = time.tick_now()
 	}
 	return true
 }

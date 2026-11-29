@@ -693,6 +693,8 @@ final class NativeRendererView: NSView {
             clearCaret()
             placeCaretInView()
         }
+        // The matches of a search that is open are of the new text.
+        noteFindCount()
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes

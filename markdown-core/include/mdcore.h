@@ -434,7 +434,8 @@ bool mdcore_note_at(void *ctx, double x, double y, long *number, bool *definitio
 // after this (mdcore_page_area). False for no such footnote.
 bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // Find. Looks for a text in the text that the page shows (not in the
-// source: the marks of Markdown are not found), with small and large
+// source: the marks of Markdown are not found, but for the ones that show
+// around the caret of an editor, which are text of the page then), with small and large
 // ASCII letters as the same letter; `word_start`: only at the start of a
 // word. The matches have a highlight on the page until a call with an
 // empty text. A call with a new text (or another `word_start`) goes to
