@@ -998,10 +998,13 @@ final class NativeRendererView: NSView {
         updateCaretIndicator()
     }
 
-
     /// Called with the target of a link that the reader clicked, as the
-    /// document has it (not resolved against the folder of the document).
-    var linkActivated: ((String) -> Void)?
+    /// document has it (not resolved against the folder of the document),
+    /// and true for a click that asks for a new tab (Command in Read mode,
+    /// or the middle button).
+    var linkActivated: ((String, Bool) -> Void)?
+    /// The menu for a link, from its target; `nil` for none.
+    var linkMenu: ((String) -> NSMenu?)?
 
     /// The target of the link that a point of the page is on.
     fileprivate func link(at point: NSPoint) -> String? {
@@ -1098,15 +1101,18 @@ final class NativeRendererView: NSView {
     /// mode the caret is there after that, and a number with the caret in
     /// it shows as its source, which is no number to find.
     fileprivate func click(on note: (number: Int, isDefinition: Bool)?, link: String?, at point: NSPoint,
-                           withCommand: Bool) {
+                           withCommand: Bool, inNewTab: Bool = false) {
         hideNoteBubble()
         // In Edit mode a click puts the caret; with Command it follows.
-        guard !isEditable || withCommand else { return }
+        // The middle button puts no caret: it opens in the two modes.
+        guard !isEditable || withCommand || inNewTab else { return }
         guard let note else {
             // The link that the button went down on. Not the one under
             // the pointer now: in Edit mode the press put the caret in
             // the link, its marks show, and its text is at another place.
-            if let link { linkActivated?(link) }
+            // In Read mode Command asks for a new tab; in Edit mode it is
+            // what makes the click open the link.
+            if let link { linkActivated?(link, inNewTab || (withCommand && !isEditable)) }
             return
         }
         // A key scroll in progress would go on from the new place.
@@ -1375,6 +1381,11 @@ private final class PageArea: NSView {
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
     override func mouseDown(with event: NSEvent) {
+        // Control and a click on a link is the click for its menu.
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         downPoint = point
         // Before the caret goes there (see `click`).
@@ -1430,6 +1441,9 @@ private final class PageArea: NSView {
         downLink = nil
     }
 
+    // The middle button on a link: a new tab, as in a browser.
+    private var middleDown: (point: NSPoint, link: String)?
+
     // A press of the right button, or of another one, is a press too:
     // the bubble of a footnote and the address of a link go.
     override func rightMouseDown(with event: NSEvent) {
@@ -1439,7 +1453,43 @@ private final class PageArea: NSView {
 
     override func otherMouseDown(with event: NSEvent) {
         owner?.pointerLeftPage()
-        super.otherMouseDown(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        guard event.buttonNumber == 2, let link = owner?.link(at: point) else {
+            middleDown = nil
+            super.otherMouseDown(with: event)
+            return
+        }
+        middleDown = (point, link)
+    }
+
+    /// A drag that comes back to where it started is no click, as with
+    /// the left button.
+    override func otherMouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let down = middleDown, abs(point.x - down.point.x) + abs(point.y - down.point.y) >= 3 {
+            middleDown = nil
+        }
+        super.otherMouseDragged(with: event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        defer { middleDown = nil }
+        guard event.buttonNumber == 2, let down = middleDown else {
+            super.otherMouseUp(with: event)
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        if abs(point.x - down.point.x) + abs(point.y - down.point.y) < 3 {
+            owner?.click(on: nil, link: down.link, at: point, withCommand: false, inNewTab: true)
+        }
+    }
+
+    /// The menu of the link under the pointer (the right button, or
+    /// Control and a click).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        if let link = owner?.link(at: point), let menu = owner?.linkMenu?(link) { return menu }
+        return super.menu(for: event)
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.

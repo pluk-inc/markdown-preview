@@ -440,6 +440,7 @@
 "Wrap code" = "Code umbrechen";
 "Unwrap code" = "Codeumbruch entfernen";
 "Open Link" = "Link öffnen";
+"Open Link in New Tab" = "Link in neuem Tab öffnen";
 "Open Link in New Window" = "Link in neuem Fenster öffnen";
 "Copy Link" = "Link kopieren";
 "The document could not be rendered as an image." = "Das Dokument konnte nicht als Bild gerendert werden.";

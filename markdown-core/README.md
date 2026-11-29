@@ -115,12 +115,15 @@ the active one while the page scrolls (the core gives the headings,
 outline does not follow the pointer, which is an option of the web page.
 
 Links open: a click in Read mode, Command-click in Edit Mode. A link to
+another Markdown file opens in a new tab behind the one that shows with
+Command-click in Read mode and with the middle button, and a link has
+a menu (the right button, or Control and a click): Open Link, Open Link
+in New Tab, Open Link in New Window, Copy Link. A link to
 an address of the web opens in the browser, one to another Markdown
 file opens that document, and one to a heading (`#its-text`) goes to
 that heading. While the pointer is on a link, the place that it goes
 to shows in the lower left corner of the page: an address of the web
-as it is, and a relative link as the file that it names. A link has no
-menu of its own yet.
+as it is, and a relative link as the file that it names.
 
 Footnotes are in: a number in the text, and the text of each footnote
 where its definition is, in Read mode and in Edit Mode (no list at the

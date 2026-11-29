@@ -210,7 +210,13 @@ These came from the maintainer. Do not undo one without asking.
   of a caret). The open parts: a heading with an image has the text of
   the image in its name here and not in the web page, a heading of raw
   HTML is none here, and the ids that the web page gives its elements
-  (`#md-heading-3`) are no places here; a link has no menu. The place
+  (`#md-heading-3`) are no places here. A link to another Markdown
+  document opens in a new tab behind the one that shows with
+  Command-click in Read mode and with the middle button, and a link has
+  a menu with that and the items of the web page's link menu (a reader
+  asked for the tab, issue 631; the web page has no item for it). In
+  Edit Mode Command-click is the click that opens a link, so the new
+  tab is the middle button and the menu there. The place
   that a link goes to shows in a corner of the view while the pointer
   is on it (a reader asked for it, issue 632; the web page has none):
   the host asks for the target a tenth of a second after the pointer
