@@ -154,6 +154,44 @@ def paragraph(target_bytes: int) -> str:
     return until(target_bytes, Text(4).sentence, "\n")
 
 
+def front() -> str:
+    """The short document below front matter: the panel of keys and values
+    is above the first block, with plain values, a value of two lines, a
+    value that is empty, and two sequences."""
+    text = Text(5)
+    rows = [f"title: {text.words(3, 6)}", f"author: {text.words(2, 2)}", "date: 2026-11-27", "draft: false",
+            f"tags: [{', '.join(text.word() for _ in range(6))}]", f"summary: {text.words(8, 12)}", f"  {text.words(8, 12)}",
+            "license:", "aliases:"] + [f"  - {text.words(1, 3)}" for _ in range(4)]
+    rows += [f"{text.word()}: {text.words(1, 5)}" for _ in range(8)]
+    return "---\n" + "\n".join(rows) + "\n---\n\n" + SHORT.read_text()
+
+
+def notes(target_bytes: int) -> str:
+    """Text with a footnote in most paragraphs: references with a number
+    or a name, inline footnotes, and the definitions at the end, some of
+    more than one paragraph."""
+    text = Text(6)
+    definitions = []
+
+    def block() -> str:
+        paragraph = text.paragraph()
+        kind = text.random.random()
+        if kind < 0.6:
+            number = len(definitions) + 1
+            label = str(number) if text.random.random() < 0.5 else f"note-{number}"
+            body = text.paragraph()
+            if text.random.random() < 0.15:
+                body += "\n\n    " + text.paragraph()
+            definitions.append(f"[^{label}]: {body}")
+            return f"{paragraph}[^{label}]"
+        if kind < 0.7:
+            return f"{paragraph} ^[{text.words(3, 9)}]"
+        return paragraph
+
+    body = until(target_bytes, block, "\n\n")
+    return body + "\n\n" + "\n".join(definitions) + "\n"
+
+
 def real() -> str:
     """Documents of this repository as they were at one commit."""
     parts = []
@@ -176,6 +214,8 @@ MAKERS = {
     "table": lambda: table(2000),
     "paragraph": lambda: paragraph(60_000),
     "real": real,
+    "front": front,
+    "notes": lambda: notes(300_000),
 }
 NAMES = tuple(MAKERS)
 

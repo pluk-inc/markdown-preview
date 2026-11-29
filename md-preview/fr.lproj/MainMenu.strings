@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>1UK-8n-QPP.title</key>
+	<string>Personnaliser la barre d’outils…</string>
+	<key>1Xt-HY-uBw.title</key>
+	<string>Markdown Preview</string>
+	<key>1b7-l0-nxx.title</key>
+	<string>Rechercher</string>
+	<key>2oI-Rn-ZJC.title</key>
+	<string>Transformations</string>
+	<key>3IN-sU-3Bg.title</key>
+	<string>Orthographe</string>
+	<key>3rS-ZA-NoH.title</key>
+	<string>Parole</string>
+	<key>4EN-yA-p0u.title</key>
+	<string>Rechercher</string>
+	<key>4J7-dP-txa.title</key>
+	<string>Activer le mode plein écran</string>
+	<key>4sb-4s-VLi.title</key>
+	<string>Quitter Markdown Preview</string>
+	<key>5QF-Oa-p0T.title</key>
+	<string>Édition</string>
+	<key>5kV-Vb-QxS.title</key>
+	<string>À propos de Markdown Preview</string>
+	<key>6dh-zS-Vam.title</key>
+	<string>Rétablir</string>
+	<key>78Y-hA-62v.title</key>
+	<string>Corriger l’orthographe automatiquement</string>
+	<key>9ic-FL-obx.title</key>
+	<string>Substitutions</string>
+	<key>9yt-4B-nSM.title</key>
+	<string>Copier-coller intelligent</string>
+	<key>AYu-sK-qS6.title</key>
+	<string>Menu principal</string>
+	<key>Bw7-FT-i3A.title</key>
+	<string>Enregistrer sous…</string>
+	<key>DVo-aG-piG.title</key>
+	<string>Fermer</string>
+	<key>Dv1-io-Yv7.title</key>
+	<string>Orthographe et grammaire</string>
+	<key>Ex0-fm-F00.title</key>
+	<string>Exporter…</string>
+	<key>Ex1-pd-F01.title</key>
+	<string>Exporter au format PDF…</string>
+	<key>F2S-fz-NVQ.title</key>
+	<string>Aide</string>
+	<key>FKE-Sm-Kum.title</key>
+	<string>Aide Markdown Preview</string>
+	<key>FeM-D8-WVr.title</key>
+	<string>Substitutions</string>
+	<key>H8h-7b-M4v.title</key>
+	<string>Présentation</string>
+	<key>HFQ-gK-NFA.title</key>
+	<string>Remplacement de texte</string>
+	<key>HFo-cy-zxI.title</key>
+	<string>Afficher l’orthographe et la grammaire</string>
+	<key>HyV-fh-RgO.title</key>
+	<string>Présentation</string>
+	<key>IAo-SY-fd9.title</key>
+	<string>Ouvrir…</string>
+	<key>KaW-ft-85H.title</key>
+	<string>Revenir à la version enregistrée</string>
+	<key>Kd2-mp-pUS.title</key>
+	<string>Tout afficher</string>
+	<key>LE2-aR-0XJ.title</key>
+	<string>Tout ramener au premier plan</string>
+	<key>NMo-om-nkz.title</key>
+	<string>Services</string>
+	<key>OY7-WF-poV.title</key>
+	<string>Réduire</string>
+	<key>Olw-nP-bQN.title</key>
+	<string>Masquer Markdown Preview</string>
+	<key>OwM-mh-QMV.title</key>
+	<string>Rechercher le précédent</string>
+	<key>Oyz-dy-DGm.title</key>
+	<string>Arrêter la lecture</string>
+	<key>R4o-n2-Eq4.title</key>
+	<string>Zoom</string>
+	<key>Ruw-6m-B2m.title</key>
+	<string>Tout sélectionner</string>
+	<key>S0p-oC-mLd.title</key>
+	<string>Aller à la sélection</string>
+	<key>Td7-aD-5lo.title</key>
+	<string>Fenêtre</string>
+	<key>UEZ-Bs-lqG.title</key>
+	<string>Mettre les initiales en majuscules</string>
+	<key>Vdr-fp-XzO.title</key>
+	<string>Masquer les autres</string>
+	<key>W48-6f-4Dl.title</key>
+	<string>Édition</string>
+	<key>Was-JA-tGl.title</key>
+	<string>Nouveau</string>
+	<key>WeT-3V-zwk.title</key>
+	<string>Coller et faire correspondre au style</string>
+	<key>Xz5-n4-O0W.title</key>
+	<string>Rechercher…</string>
+	<key>YEy-JH-Tfz.title</key>
+	<string>Rechercher et remplacer…</string>
+	<key>Ynk-f8-cLZ.title</key>
+	<string>Commencer la lecture</string>
+	<key>aTl-1u-JFS.title</key>
+	<string>Imprimer…</string>
+	<key>aUF-d1-5bR.title</key>
+	<string>Fenêtre</string>
+	<key>bib-Uj-vzu.title</key>
+	<string>Fichier</string>
+	<key>buJ-ug-pKt.title</key>
+	<string>Utiliser la sélection pour la recherche</string>
+	<key>c8a-y6-VQd.title</key>
+	<string>Transformations</string>
+	<key>cwL-P1-jid.title</key>
+	<string>Liens intelligents</string>
+	<key>d9M-CD-aMd.title</key>
+	<string>Mettre en minuscules</string>
+	<key>dMs-cI-mzQ.title</key>
+	<string>Fichier</string>
+	<key>dRJ-4n-Yzg.title</key>
+	<string>Annuler</string>
+	<key>gVA-U4-sdL.title</key>
+	<string>Coller</string>
+	<key>hQb-2v-fYv.title</key>
+	<string>Guillemets intelligents</string>
+	<key>hz2-CU-CR7.title</key>
+	<string>Vérifier le document maintenant</string>
+	<key>hz9-B4-Xy5.title</key>
+	<string>Services</string>
+	<key>kIP-vf-haE.title</key>
+	<string>Afficher la barre latérale</string>
+	<key>mK6-2p-4JG.title</key>
+	<string>Vérifier la grammaire et l’orthographe</string>
+	<key>mdp-aot-itm.title</key>
+	<string>Toujours au premier plan</string>
+	<key>mdp-zi-itm.title</key>
+	<string>Agrandir</string>
+	<key>mdp-zo-itm.title</key>
+	<string>Réduire</string>
+	<key>mdp-zr-itm.title</key>
+	<string>Taille réelle</string>
+	<key>oas-Oc-fiZ.title</key>
+	<string>Ouvrir les éléments récents</string>
+	<key>pa3-QI-u2k.title</key>
+	<string>Supprimer</string>
+	<key>pxx-59-PXV.title</key>
+	<string>Enregistrer…</string>
+	<key>q09-fT-Sye.title</key>
+	<string>Rechercher le suivant</string>
+	<key>rbD-Rh-wIN.title</key>
+	<string>Vérifier l’orthographe lors de la frappe</string>
+	<key>rgM-f4-ycn.title</key>
+	<string>Tirets intelligents</string>
+	<key>snW-S8-Cw5.title</key>
+	<string>Afficher la barre d’outils</string>
+	<key>spk-cu-itm.title</key>
+	<string>Rechercher les mises à jour…</string>
+	<key>tRr-pd-1PS.title</key>
+	<string>Détecteurs de données</string>
+	<key>mdp-sbr-add.title</key>
+	<string>Ajouter aux favoris</string>
+	<key>tXI-mr-wws.title</key>
+	<string>Ouvrir les éléments récents</string>
+	<key>uQy-DD-JDr.title</key>
+	<string>Markdown Preview</string>
+	<key>uRl-iY-unG.title</key>
+	<string>Couper</string>
+	<key>vNY-rz-j42.title</key>
+	<string>Effacer le menu</string>
+	<key>vmV-6d-7jI.title</key>
+	<string>Mettre en majuscules</string>
+	<key>wpr-3q-Mcd.title</key>
+	<string>Aide</string>
+	<key>x3v-GG-iWU.title</key>
+	<string>Copier</string>
+	<key>xrE-MZ-jX0.title</key>
+	<string>Parole</string>
+	<key>z6F-FW-3nz.title</key>
+	<string>Afficher les substitutions</string>
+</dict>
+</plist>
