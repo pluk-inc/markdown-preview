@@ -2035,6 +2035,11 @@ struct MD_FOOTNOTE_DEF_tag {
     MD_SIZE n_content_lines;
 };
 
+/* A character of the label of a footnote. (Upstream has the line break
+ * as one; a label is in one line here.) */
+#define MD_IS_FOOTNOTE_LABEL_CHAR(off)                                      \
+    (!ISWHITESPACE(off)  &&  !ISNEWLINE(off)  &&  !ISANYOF2((off), _T('['), _T(']')))
+
 static int
 md_is_footnote_label(MD_CTX* ctx, OFF beg, OFF* p_end)
 {
@@ -2042,8 +2047,7 @@ md_is_footnote_label(MD_CTX* ctx, OFF beg, OFF* p_end)
 
     /* No whitespace, no nested square brackets and length below 75 characters.
      * See https://github.com/mity/md4c/issues/380 */
-    while(end < ctx->size  &&  end - beg <= 75  &&
-            !ISWHITESPACE(end)  &&  !ISNEWLINE(end)  &&  !ISANYOF2(end, _T('['), _T(']')))
+    while(end < ctx->size  &&  end - beg <= 75  &&  MD_IS_FOOTNOTE_LABEL_CHAR(end))
         end++;
 
     if(end - beg > 0  &&  end < ctx->size  &&  CH(end) == _T(']')) {
@@ -2156,6 +2160,19 @@ md_is_footnote_definition(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines)
 abort:
     free(content_lines);
     return ret;
+}
+
+/* Not in upstream: see md4c.h. */
+unsigned
+md_footnote_label_hash(const MD_CHAR* label, MD_SIZE size)
+{
+    return md_label_hash(label, size);
+}
+
+int
+md_footnote_label_same(const MD_CHAR* a, MD_SIZE a_size, const MD_CHAR* b, MD_SIZE b_size)
+{
+    return md_label_cmp(a, a_size, b, b_size) == 0;
 }
 
 static MD_FOOTNOTE_DEF*
@@ -3865,6 +3882,7 @@ md_resolve_bracket_footnote(MD_CTX* ctx, MD_MARK* opener, MD_MARK* closer,
                             int* p_closer_index)
 {
     MD_MARK* index_mark;
+    MD_MARK* label_mark;
     MD_FOOTNOTE_DEF* def;
     OFF label_beg, label_end;
 
@@ -3888,8 +3906,7 @@ md_resolve_bracket_footnote(MD_CTX* ctx, MD_MARK* opener, MD_MARK* closer,
             trimmed_end--;
         label_end = label_beg;
         while(label_end < trimmed_end  &&  label_end - label_beg <= 75  &&
-                !ISWHITESPACE(label_end)  &&  !ISNEWLINE(label_end)  &&
-                !ISANYOF2(label_end, _T('['), _T(']')))
+                MD_IS_FOOTNOTE_LABEL_CHAR(label_end))
             label_end++;
         if(label_end != trimmed_end)
             return false;
@@ -3928,6 +3945,14 @@ md_resolve_bracket_footnote(MD_CTX* ctx, MD_MARK* opener, MD_MARK* closer,
     index_mark->beg = (def != NULL ? def->index : 0);
     index_mark->end = (def != NULL ? def->ref_count : 0);
     index_mark->prev = 0;   /* Not an inline footnote. */
+
+    /* And where the label is, and which definition it is of (from 1; 0
+     * for none in the input), in the second dummy. (Not in upstream.) */
+    label_mark = opener + 2;
+    MD_ASSERT(label_mark->ch == _T('D'));
+    label_mark->beg = label_beg;
+    label_mark->end = label_end;
+    label_mark->prev = (def != NULL ? (int)(def - ctx->footnote_hashtable.footnote_defs) + 1 : 0);
 
     /* A mark in the label is no mark of a span. */
     md_disable_marks(ctx, (int)(opener - ctx->marks) + 3, (int)(closer - ctx->marks));
@@ -4154,12 +4179,37 @@ md_resolve_brackets(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines)
            !(opener->beg < last_link_end  &&  closer->end <= last_link_end  &&  opener->beg >= last_link_beg))
         {
             MD_MARK* index_mark = opener + 1;
+            MD_MARK* label_mark = opener + 2;
+            int i;
 
             MD_ASSERT(index_mark->ch == _T('D'));
+            MD_ASSERT(label_mark->ch == _T('D'));
             index_mark->beg = 0;
             index_mark->end = 0;
             index_mark->prev = 1;   /* An inline footnote. */
-            md_disable_marks(ctx, opener_index + 3, closer_index);
+            label_mark->beg = opener->end;
+            label_mark->end = closer->beg;
+            label_mark->prev = 0;
+            /* No mark in its text is a mark. A footnote in it has its own
+             * marks disabled by now: from its opener to its closer in one
+             * step, so the marks of footnotes in footnotes are each
+             * looked at one time. */
+            for(i = opener_index + 3; i < closer_index; i++) {
+                MD_MARK* inner = &ctx->marks[i];
+
+                if((inner->flags & (MD_MARK_OPENER | MD_MARK_BRACKET_FOOTNOTEREF)) ==
+                            (MD_MARK_OPENER | MD_MARK_BRACKET_FOOTNOTEREF)  &&  inner->ch != _T('D')  &&
+                   inner->next > i  &&  inner->next < closer_index)
+                {
+                    int inner_closer = inner->next;
+
+                    md_disable_marks(ctx, i, i + 3);
+                    i = inner_closer;
+                    inner = &ctx->marks[i];
+                }
+                inner->ch = 'D';
+                inner->flags = 0;
+            }
             opener->beg--;
             opener->flags |= MD_MARK_OPENER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
             closer->flags |= MD_MARK_CLOSER | MD_MARK_RESOLVED | MD_MARK_BRACKET_FOOTNOTEREF;
@@ -4906,7 +4956,7 @@ abort:
 static int
 md_enter_leave_span_footnote_ref(MD_CTX* ctx, unsigned int id,
                                  unsigned int ref_id, const CHAR* label, SZ label_size,
-                                 int is_inline)
+                                 int is_inline, OFF beg, OFF end, int definition)
 {
     MD_ATTRIBUTE_BUILD label_build = { 0 };
     MD_SPAN_FOOTNOTE_REF_DETAIL det;
@@ -4918,6 +4968,9 @@ md_enter_leave_span_footnote_ref(MD_CTX* ctx, unsigned int id,
     det.is_inline = is_inline;
     det.label_offset = (MD_OFFSET)(label - ctx->text);
     det.label_input_size = label_size;
+    det.beg = beg;
+    det.end = end;
+    det.definition = definition;
     MD_CHECK(md_build_attribute(ctx, label, label_size, 0,
                                 &det.label, &label_build));
 
@@ -5111,13 +5164,23 @@ md_process_inlines(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines)
                      * is guaranteed to be skipped by the off-advance below. */
                     if(opener->flags & MD_MARK_BRACKET_FOOTNOTEREF) {
                         MD_MARK* index_mark = (MD_MARK*) opener + 1;
+                        MD_MARK* label_mark = (MD_MARK*) opener + 2;
                         MD_ASSERT(mark->ch != ']');
                         MD_ASSERT(index_mark->ch == 'D');
-                        MD_CHECK(md_enter_leave_span_footnote_ref(ctx,
-                                      (unsigned int) index_mark->beg,
-                                      (unsigned int) index_mark->end,
-                                      STR(opener->end), closer->beg - opener->end,
-                                      index_mark->prev == 1));
+                        if(ctx->parser.flags & MD_FLAG_FOOTNOTESINPLACE) {
+                            MD_CHECK(md_enter_leave_span_footnote_ref(ctx,
+                                          (unsigned int) index_mark->beg,
+                                          (unsigned int) index_mark->end,
+                                          STR(label_mark->beg), label_mark->end - label_mark->beg,
+                                          index_mark->prev == 1,
+                                          opener->beg, closer->end, label_mark->prev - 1));
+                        } else {
+                            MD_CHECK(md_enter_leave_span_footnote_ref(ctx,
+                                          (unsigned int) index_mark->beg,
+                                          (unsigned int) index_mark->end,
+                                          STR(opener->end), closer->beg - opener->end,
+                                          false, opener->beg, closer->end, -1));
+                        }
                         /* Redirect the opener's end past the whole [^label]
                          * so that the post-switch "off = mark->end" skips
                          * the label text and the closing ]. */
@@ -5833,6 +5896,7 @@ md_process_all_blocks(MD_CTX* ctx)
                 det.note.label.size = block->data;
                 det.note.label.substr_types = note_substr_types;
                 det.note.label.substr_offsets = note_substr_offsets;
+                det.note.label_offset = (OFF) block->n_lines;
                 break;
             }
 
@@ -7126,7 +7190,8 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
            md_is_container_mark(ctx, line->indent, off, &off, &container))
         {
             if(pivot_line->type == MD_LINE_TEXT  &&  n_parents == ctx->n_containers  &&
-                        (off >= ctx->size || ISNEWLINE(off))  &&  container.ch != _T('>'))
+                        (off >= ctx->size || ISNEWLINE(off))  &&  container.ch != _T('>')  &&
+                        container.ch != _T('^'))
             {
                 /* Noop. List mark followed by a blank line cannot interrupt a paragraph. */
             } else if(pivot_line->type == MD_LINE_TEXT  &&  n_parents == ctx->n_containers  &&

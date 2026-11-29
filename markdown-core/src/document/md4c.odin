@@ -124,20 +124,32 @@ MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG
 MD_FLAG_FOOTNOTES :: 0x100000
 MD_FLAG_FOOTNOTESINPLACE :: 0x1000000
 
+// `id`, `ref_id`, and `label` are not read: the core counts the
+// footnotes, with the inline ones (`append_reference`).
 Md_Footnote_Ref_Detail :: struct {
-	id:        c.uint,
-	ref_id:    c.uint,
-	label:     Md_Attribute, // the label, or the text of an inline footnote
-	is_inline: c.int,
-	// Where the label is in the input, and its size there.
-	offset:    c.uint,
-	size:      c.uint,
+	id:         c.uint,
+	ref_id:     c.uint,
+	label:      Md_Attribute,
+	is_inline:  c.int,
+	// Where the label (or the text of an inline footnote) is in the
+	// input, with no blanks around it, and its size there.
+	offset:     c.uint,
+	size:       c.uint,
+	// All of the reference, from its "[^" or "^[" to after its "]".
+	beg, end:   c.uint,
+	// Which of the definitions of the input it is of, from 0 in their
+	// order; -1 for an inline footnote and for a label that the
+	// document knows (`on_footnote_known`).
+	definition: c.int,
 }
 
+// `id` and `ref_count` are not read: the core counts the footnotes, with
+// the inline ones (`append_reference`).
 Md_Footnote_Def_Detail :: struct {
 	id:        c.uint,
 	ref_count: c.uint,
 	label:     Md_Attribute,
+	offset:    c.uint, // where the label is in the input
 }
 
 Md_Parser :: struct {
@@ -181,6 +193,12 @@ Md_Entity :: struct {
 foreign md4c_lib {
 	@(link_name = "mdcore_md_parse")
 	md_parse :: proc(text: [^]u8, size: c.uint, parser: ^Md_Parser, userdata: rawptr) -> c.int ---
+	// The parser's hash of the label of a footnote, and true for two
+	// labels that it reads as one: no second rule for that in the core.
+	@(link_name = "mdcore_md_footnote_label_hash")
+	md_footnote_label_hash :: proc(label: [^]u8, size: c.uint) -> c.uint ---
+	@(link_name = "mdcore_md_footnote_label_same")
+	md_footnote_label_same :: proc(a: [^]u8, a_size: c.uint, b: [^]u8, b_size: c.uint) -> c.int ---
 	@(link_name = "mdcore_entity_lookup")
 	entity_lookup :: proc(name: [^]u8, name_size: c.size_t) -> ^Md_Entity ---
 }

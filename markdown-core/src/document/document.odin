@@ -250,12 +250,12 @@ Document :: struct {
 	// The footnotes of the document, from the last parse of all of the
 	// source. A change of a piece keeps them: it is a parse of the piece
 	// only when the piece has the footnotes that it had, in their order,
-	// and then only their offsets change (`piece_footnotes`,
-	// `notes_commit`). The labels are in `note_keys`.
+	// and then only their offsets change (`piece_notes`,
+	// `notes_commit`).
 	notes:       Footnotes,
-	// For the label of each definition among them (as `footnote_key`
-	// makes it), which of the notes it is. The document has the strings.
-	note_keys:   map[string]int,
+	// The definitions among them in the order of the parser's hash of
+	// their labels: for a label, if a definition has it (`label_known`).
+	note_labels: []Note_Label,
 	// How many links the last parse of all of the source gave. An edit
 	// adds the links of its blocks and takes none out; see `prepare`.
 	links_parsed: int,
@@ -543,7 +543,8 @@ block_destroy :: proc(b: ^Block) {
 
 destroy :: proc(doc: ^Document) {
 	notes_destroy(&doc.notes)
-	note_keys_destroy(doc)
+	delete(doc.note_labels)
+	doc.note_labels = nil
 	for part in doc.parts {
 		for &b in part_blocks(part) {
 			block_destroy(&b)

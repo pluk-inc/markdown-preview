@@ -3,6 +3,7 @@ package document
 import "../base"
 import "base:runtime"
 import "core:fmt"
+import "core:bytes"
 import "core:c"
 import "core:slice"
 import "core:strconv"
@@ -44,9 +45,10 @@ Parser :: struct {
 	// document the ones that the piece had (`Piece_Notes`).
 	found:        ^Found_Notes,
 	piece:        ^Piece_Notes,
-	// For a parse of all of a source: the number of the footnote of each
-	// label that had a reference, and the last number that was given.
-	numbers:      map[string]int,
+	// For a parse of all of a source: the number of each definition
+	// that had a reference (0 for none yet), and the last number that
+	// was given.
+	numbers:      [dynamic]int,
 	last_number:  int,
 	// How many blocks the document had when the last definition ended,
 	// and in how many lists: a definition right after it is the next
@@ -133,9 +135,11 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // `end`, `followed`, and `followed_in_list`: see `count_empties`; with
 // none, the piece is all of a source. `at_start`: the piece starts at the
 // start of the source, where the bytes of `hidden_start` (front matter)
-// are no Markdown: the parser reads them as blank lines.
+// are no Markdown: the parser reads them as blank lines. `after_note`:
+// the piece starts at the definition of a footnote that is right after
+// another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -168,7 +172,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		bytes        = bytes,
 		found        = found,
 		piece        = piece,
-		note_closed  = -1,
+		note_closed  = after_note ? 0 : -1,
 	}
 	defer delete(p.numbers)
 	md := Md_Parser {
@@ -432,24 +436,23 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.item_number = 0
 		p.item_count += 1
 		p.lists[len(p.lists) - 1].item = p.item_count
-		label := (cast(^Md_Footnote_Def_Detail)detail).label
-		mark := int(uintptr(label.text) - uintptr(raw_data(p.bytes))) - 2
+		// Each block in it is of the definition, also when a list
+		// starts in its first line and takes the place of its mark.
+		p.note_item, p.note_depth = true, len(p.lists)
+		note := cast(^Md_Footnote_Def_Detail)detail
+		label := note.label
+		mark := int(note.offset) - 2
 		if mark >= 0 && mark < len(p.bytes) {
 			start := mark
 			for start > 0 && p.bytes[start - 1] != '\n' && p.bytes[start - 1] != '\r' {
 				start -= 1
 			}
-			content := mark + 2 + int(label.size) + 2
-			for content < len(p.bytes) && (p.bytes[content] == ' ' || p.bytes[content] == '\t') {
-				content += 1
-			}
-			content = min(content, len(p.bytes))
 			// In a piece, the number of the definition that was at
 			// its place (`piece_same` looks if it is the same one).
 			if piece := p.piece; piece != nil && piece.d0 + len(p.found.definitions) < piece.d1 {
 				p.item_number = piece.doc.notes.notes[piece.d0 + len(p.found.definitions)].number
 			}
-			append(&p.found.definitions, Found_Definition{footnote_key(attribute(label), context.allocator), start, mark, content, -1})
+			append(&p.found.definitions, Found_Definition{start, mark + 2, int(label.size), -1})
 		}
 	case .Quote:
 		p.quote += 1
@@ -806,8 +809,8 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 
 // Where the marks of list items end in the first line of a block: after
 // the marks of quotes before them, each bullet or number of the lists
-// that start on the line ("- - text"), the check box of a task, and the
-// spaces after them.
+// that start on the line ("- - text"), the "[^label]:" of the definition
+// of a footnote, the check box of a task, and the spaces after them.
 @(private)
 after_item_mark :: proc(p: ^Parser, mark, text: int) -> int {
 	at := mark
@@ -816,6 +819,13 @@ after_item_mark :: proc(p: ^Parser, mark, text: int) -> int {
 		// the ones before the text: those show.
 		next := skip_quote_marks(p.bytes, at, text)
 		end, _, found := list_mark_at(p.bytes, next, text)
+		// The "[^label]:" of the definition of a footnote is the mark
+		// of its item.
+		if !found && p.block.marker == .Note && next + 1 < text && p.bytes[next] == '[' && p.bytes[next + 1] == '^' {
+			if close := bytes.index(p.bytes[next:text], {']', ':'}); close >= 0 {
+				end, found = next + close + 2, true
+			}
+		}
 		if !found || end > text || (end < text && p.bytes[end] != ' ' && p.bytes[end] != '\t') {
 			break
 		}
@@ -1070,11 +1080,10 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 // what it is in the source: such a text has no footnote.
 @(private)
 append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
-	inside := int(detail.offset)
-	if inside < 2 || inside > len(p.bytes) || !text_open(p) {
+	start, end := int(detail.beg), int(detail.end)
+	if start < 0 || end > len(p.bytes) || end - start < 3 || !text_open(p) {
 		return
 	}
-	start, end := inside - 2, min(inside + int(detail.size) + 1, len(p.bytes))
 	at := p.places != nil ? start : -1
 	raw := string(p.bytes[start:end])
 	if p.note_item {
@@ -1085,22 +1094,25 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 	// place (`piece_same` looks if it is the same one); in all of a
 	// source, the one of its label, or the next one for a label with no
 	// reference before and for an inline footnote.
-	key := detail.is_inline != 0 ? "" : footnote_key(string(p.bytes[inside:end - 1]), context.allocator)
+	inline, definition := detail.is_inline != 0, int(detail.definition)
 	number := 0
 	if piece := p.piece; piece != nil {
 		if at := piece.r0 + len(p.found.references); at < piece.r1 {
 			number = piece.doc.notes.references[at].number
 		}
-	} else if known, has := p.numbers[key]; has && key != "" {
-		number = known
+	} else if !inline && definition >= 0 && definition < len(p.numbers) && p.numbers[definition] > 0 {
+		number = p.numbers[definition]
 	} else {
 		p.last_number += 1
 		number = p.last_number
-		if key != "" {
-			p.numbers[key] = number
+		if !inline && definition >= 0 {
+			for len(p.numbers) <= definition {
+				append(&p.numbers, 0)
+			}
+			p.numbers[definition] = number
 		}
 	}
-	append(&p.found.references, Found_Reference{start, end, key, number})
+	append(&p.found.references, Found_Reference{start, end, inline, int(detail.offset), int(detail.size), definition, number})
 	// With the caret in it, the reference shows as it is in the source,
 	// as the marks of a style do: a reader changes its label there. Its
 	// two marks are the "[^" (or "^[") and the "]", around its label or
@@ -1127,9 +1139,7 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 on_footnote_known :: proc "c" (label: [^]u8, size: c.uint, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
 	context = p.ctx
-	buffer: [128]u8
-	key := footnote_key_in(buffer[:], string(label[:size])) or_else ""
-	return c.int(key != "" && p.piece != nil && key in p.piece.doc.note_keys)
+	return c.int(label_known(p.piece.doc, label[:size]))
 }
 
 // Appends normal text. A run of spaces and tabs becomes one space, as it

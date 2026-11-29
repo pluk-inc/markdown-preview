@@ -53,11 +53,13 @@ for arch in $ARCHS; do
     esac
     odin build "$WORK/src" -build-mode:static -no-entry-point -o:speed \
         -target:"$target" -minimum-os-version:"$MIN_OS" -out:"$WORK/odin-$arch.a"
-    # The parser, with its two public names changed so that a host app with
+    # The parser, with its public names changed so that a host app with
     # its own copy has no symbol conflict.
     for file in md4c entity; do
         xcrun -sdk macosx clang -c -O2 -arch "$arch" -mmacosx-version-min="$MIN_OS" \
             -Dmd_parse=mdcore_md_parse -Dentity_lookup=mdcore_entity_lookup \
+            -Dmd_footnote_label_hash=mdcore_md_footnote_label_hash \
+            -Dmd_footnote_label_same=mdcore_md_footnote_label_same \
             "$SRC/pkg/md4c/$file.c" -o "$WORK/$file-$arch.o"
     done
     libtool -static -no_warning_for_no_symbols -o "$WORK/libmdcore-$arch.a" \

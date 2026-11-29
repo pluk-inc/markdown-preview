@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:slice"
 import "core:strings"
 import "core:testing"
+import "core:time"
 
 // The cases that the footnotes of the app's web renderer are tested with
 // too (footnote_cases.json, beside this file; a case with `web` false is
@@ -52,7 +53,7 @@ test_footnotes_of_the_shared_cases :: proc(t: ^testing.T) {
 		for n in found.notes {
 			label := ""
 			if !n.inline {
-				label = c.source[n.mark + 2:]
+				label = strings.trim_left_space(c.source[n.start:])[2:]
 				label = label[:max(strings.index_byte(label, ']'), 0)]
 			}
 			fmt.sbprintf(&got, "%d:%s:%v|", n.number, label, n.inline)
@@ -79,10 +80,7 @@ test_the_place_of_a_footnote_definition :: proc(t: ^testing.T) {
 	}
 	a, b := doc.notes.notes[0], doc.notes.notes[1]
 	testing.expect_value(t, source[a.start:a.start + 5], "[^a]:")
-	testing.expect_value(t, a.mark, a.start)
-	testing.expect_value(t, source[a.content:a.content + 6], "First.")
-	testing.expect_value(t, source[b.start:b.mark], "   ")
-	testing.expect_value(t, source[b.content:b.content + 2], "B.")
+	testing.expect_value(t, source[b.start:b.start + 8], "   [^b]:")
 }
 
 // What the document has for footnotes: a reference is the number of its
@@ -379,7 +377,7 @@ test_the_block_of_a_reference_with_the_caret_in_it :: proc(t: ^testing.T) {
 	testing.expect_value(t, second, 1)
 }
 
-// A line of many "[^" or "^[" with no "]" is read one time: the scan of
+// A line of many "[^" or "^[" with no "]" is read one time: the read of
 // a long one is done at once.
 @(test)
 test_a_line_of_marks_with_no_end_is_read_one_time :: proc(t: ^testing.T) {
@@ -528,7 +526,7 @@ test_a_change_in_a_piece_with_footnotes :: proc(t: ^testing.T) {
 		same(t, &doc, fmt.tprintf("step %d at %d", step, at))
 	}
 	testing.expect(t, alone > 100)
-	// The same with text that is hard for the scan: marks of footnotes,
+	// The same with text that is hard for a reader of footnotes: marks of footnotes,
 	// backticks, fences, quotes, raw HTML, and line breaks go in at
 	// places that a seed gives, in sources with a label that is in a
 	// code block, front matter, and line breaks of two bytes. (A
@@ -538,6 +536,7 @@ test_a_change_in_a_piece_with_footnotes :: proc(t: ^testing.T) {
 		"Intro.\n\n[^x`y] `q [^a] q\n\nMid ^[i].\n\n[^a]: A\n\n~~~\n[^x`y]: dead\n~~~\n\nEnd.\n",
 		"---\nt: 1\n---\nA [^1] b [^2].\n\n[^1]: one\n\n\tcode?\n\n[^2]: two\nlazy\n\nEnd [^1].\n",
 		"Intro.\r\n\r\nP [^a] q.\r\n\r\n[^a]: A\r\n  more\r\n\r\nEnd [^a].\r\n",
+		"T [^a] [^b] [^x] [^a].\n\n[^a]: A\n[^b]: B\n  more\n[^x]: X\n\n  para\n[^c]: C\n[^d]:\n[^e]: E\nlazy\n[^f]: F\n",
 	}
 	alphabet := []string{"[", "]", "^", ":", " ", "`", "\n", "\t", "a", "b", "x", "~", ">", "-", "+", "(", ")", "  ", "\n\n", "[^a]", "^[", "[^b]: ", "<div>", "```"}
 	for hard, which in sources {
@@ -648,4 +647,130 @@ test_a_definition_in_an_item_of_a_list :: proc(t: ^testing.T) {
 	out := make([dynamic]u8, context.temp_allocator)
 	testing.expect(t, note_text(&doc, 1, &out))
 	testing.expect_value(t, string(out[:]), "Child note.\n\nMore of it.")
+}
+
+// A key in the text of one of many definitions is a parse of that one,
+// not of all of them: a definition is no item of the one before it.
+@(private = "file")
+test_source_of_many_definitions :: proc() -> string {
+	b := strings.builder_make(context.temp_allocator)
+	strings.write_string(&b, "Text")
+	for n in 0 ..< 50 {
+		fmt.sbprintf(&b, "[^n%d]", n)
+	}
+	strings.write_string(&b, ".\n\n")
+	for n in 0 ..< 50 {
+		fmt.sbprintf(&b, "[^n%d]: The text of %d.\n", n, n)
+	}
+	return strings.to_string(b)
+}
+
+@(test)
+test_a_key_in_one_of_many_definitions_is_a_parse_of_that_one :: proc(t: ^testing.T) {
+	source := test_source_of_many_definitions()
+	doc := parse(source)
+	defer destroy(&doc)
+	for label in ([]string{"The text of 0.", "The text of 25.", "The text of 49."}) {
+		at := strings.index(string(doc.source), label) + len("The text")
+		pending := prepare(&doc, Edit{at, at, "x"})
+		testing.expect(t, !pending.all)
+		testing.expectf(t, pending.count <= 2, "%s: a piece of %d blocks", label, pending.count)
+		commit(&doc, &pending)
+		discard(&pending)
+		fresh := parse(string(doc.source))
+		defer destroy(&fresh)
+		testing.expect_value(t, doc.count, fresh.count)
+		for i in 0 ..< min(doc.count, fresh.count) {
+			a, b := block_at(&doc, i), block_at(&fresh, i)
+			testing.expectf(t, layout_equal(a, b) && a.number == b.number, "block %d is %q", i, string(a.text.bytes[:]))
+		}
+	}
+}
+
+// The texts of the blocks of a document, one after the other.
+@(private = "file")
+test_texts :: proc(doc: ^Document) -> string {
+	b := strings.builder_make(context.temp_allocator)
+	for i in 0 ..< doc.count {
+		strings.write_string(&b, string(block_at(doc, i).text.bytes[:]))
+		strings.write_string(&b, "|")
+	}
+	return strings.to_string(b)
+}
+
+// Which labels are the same is the parser's to say, in a parse of all
+// and in a parse of a piece: letters that are not ASCII, and letters
+// that become others in small form. (A reviewer broke a form that had a
+// rule of its own for that in the core.)
+@(test)
+test_labels_with_other_letters_in_a_piece :: proc(t: ^testing.T) {
+	pre, post := "Intro.\n\nP2.\n\nP3.\n\n", "\n\nP5.\n\nP6.\n\nP7.\n\n"
+	Case :: struct {
+		source:        string,
+		find, replace: string,
+	}
+	cases := []Case {
+		{"A" + "|" + "[^é]: e\n\nEnd.\n", "A", "A [^é]"},
+		{"A [^straße]" + "|" + "[^strasse]: s\n\nEnd.\n", "A ", "Ax "},
+		{"A [^İ]" + "|" + "[^İ]: s\n\nEnd.\n", "İ]", "i]"},
+		{"A [^a\u00a0]" + "|" + "[^a\u00a0]: s\n\nEnd.\n", "\u00a0]", "]"},
+		{"A [^É] b" + "|" + "[^é]: e\n\nEnd.\n", " b", " c"},
+	}
+	for c in cases {
+		parts := strings.split(c.source, "|", context.temp_allocator)
+		source := strings.concatenate({pre, parts[0], post, parts[1]}, context.temp_allocator)
+		doc := parse(source)
+		defer destroy(&doc)
+		at := strings.index(source, c.find)
+		pending := prepare(&doc, Edit{at, at + len(c.find), c.replace})
+		commit(&doc, &pending)
+		discard(&pending)
+		fresh := parse(string(doc.source))
+		defer destroy(&fresh)
+		testing.expectf(t, test_texts(&doc) == test_texts(&fresh), "%q:\n %q, not\n %q", string(doc.source), test_texts(&doc), test_texts(&fresh))
+		testing.expect_value(t, len(doc.notes.references), len(fresh.notes.references))
+		// And with the caret in the block, which is a parse of its piece.
+		block := block_at_offset(&doc, at)
+		reveal_block(&doc, block, nil)
+		testing.expectf(t, test_texts(&doc) == test_texts(&fresh), "after the caret, %q:\n %q, not\n %q", string(doc.source), test_texts(&doc), test_texts(&fresh))
+	}
+}
+
+// Footnotes in footnotes, many deep: each mark is looked at one time.
+@(test)
+test_inline_footnotes_in_each_other_are_read_one_time :: proc(t: ^testing.T) {
+	deep :: 100_000
+	source := strings.concatenate({strings.repeat("^[", deep, context.temp_allocator), strings.repeat("]", deep, context.temp_allocator)}, context.temp_allocator)
+	start := time.tick_now()
+	doc := parse(source)
+	defer destroy(&doc)
+	// A read of each mark for each footnote around it was 5 s here.
+	testing.expect(t, time.tick_since(start) < 2 * time.Second)
+	testing.expect_value(t, len(doc.notes.references), 1)
+}
+
+// A definition with no text right after a paragraph is a definition,
+// and each block of a definition is of it when a list starts in its
+// first line.
+@(test)
+test_definitions_with_no_text_of_their_own :: proc(t: ^testing.T) {
+	doc := parse("x[^a]\n[^a]:\n")
+	defer destroy(&doc)
+	testing.expect_value(t, definition_count(doc.notes.notes), 1)
+	testing.expect_value(t, len(doc.notes.references), 1)
+	list := parse("T[^a].\n\n[^a]: - item\n  - two\n\nAfter.\n")
+	defer destroy(&list)
+	testing.expect_value(t, len(list.notes.references), 1)
+	testing.expect(t, in_note(&list, 1))
+	testing.expect(t, in_note(&list, 2))
+	testing.expect(t, !in_note(&list, 3))
+}
+
+// The mark of a definition is no text of its block with the caret in it.
+@(test)
+test_the_mark_of_a_definition_does_not_show_at_the_caret :: proc(t: ^testing.T) {
+	source := "T[^a].\n\n[^a]: The text.\n"
+	doc := parse_owned(slice.clone(transmute([]u8)source), reveal = strings.index(source, "The") + 1)
+	defer destroy(&doc)
+	testing.expect_value(t, string(block_at(&doc, 1).text.bytes[:]), "The text.")
 }

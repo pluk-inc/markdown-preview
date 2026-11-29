@@ -13,6 +13,8 @@ trap 'rm -rf "$WORK"' EXIT
 for file in md4c entity; do
     xcrun -sdk macosx clang -c -O2 \
         -Dmd_parse=mdcore_md_parse -Dentity_lookup=mdcore_entity_lookup \
+        -Dmd_footnote_label_hash=mdcore_md_footnote_label_hash \
+        -Dmd_footnote_label_same=mdcore_md_footnote_label_same \
         "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
 done
 libtool -static -o "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"

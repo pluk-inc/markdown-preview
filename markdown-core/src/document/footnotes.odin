@@ -1,6 +1,7 @@
 package document
 
-import "core:strings"
+import "core:c"
+import "core:slice"
 
 // The footnotes of a document: the references in its text and the texts
 // that they refer to. The parser reads them (`MD_FLAG_FOOTNOTES`, with the
@@ -13,7 +14,7 @@ import "core:strings"
 // - A definition is a line "[^label]: text", with no more than three
 //   spaces before it. It is a block with blocks in it, as a list item
 //   is: its text goes on in the lines after it that are indented by
-//   `FOOTNOTE_INDENT` columns more than its mark, also after an empty
+//   two columns more than its mark, also after an empty
 //   line, and in a line with no indent that goes on in its paragraph.
 // - An inline footnote is "^[text]" in the text: a reference with its
 //   text in it.
@@ -23,18 +24,26 @@ import "core:strings"
 //   has is a definition with no number (its number is 0): its text
 //   shows in its place, with no mark. The last definition of a label is
 //   the one of its references.
-
-FOOTNOTE_INDENT :: 2
+// - Which labels are the same is the parser's to say too
+//   (`label_same`, `label_known`): small and large letters are, as for
+//   the name of the definition of a link.
 
 Footnote :: struct {
 	number:    int, // from 1; 0 for a definition with no reference
 	inline:    bool,
-	// A definition: the start of its line, where its "[" is (`mark`), and
-	// where its text starts in that line. An inline footnote: the "^[" to
-	// the "]" (`start`, `end`), and its text after "^[".
+	// A definition: the start of its line. An inline footnote: the "^["
+	// to the "]" (`start`, `end`).
 	start, end: int,
-	content:   int,
-	mark:      int,
+	// A definition: where its label is, from `start`, and its size.
+	label:      int,
+	label_size: int,
+}
+
+// A definition among the footnotes of a document, with the parser's
+// hash of its label.
+Note_Label :: struct {
+	hash: u32,
+	note: int,
 }
 
 Footnote_Reference :: struct {
@@ -62,27 +71,24 @@ Found_Notes :: struct {
 
 @(private)
 Found_Definition :: struct {
-	key:            string, // of its label (`footnote_key`); memory of the parse
-	start, mark:    int,
-	content:        int,
-	block:          int, // its first block; -1 before it has one
+	start:      int, // of its line
+	label:      int, // where its label is, and its size
+	label_size: int,
+	block:      int, // its first block; -1 before it has one
 }
 
 @(private)
 Found_Reference :: struct {
 	start, end: int,
-	key:        string, // of its label; "" for an inline footnote
+	inline:     bool,
+	label:      int, // where its label is, and its size
+	label_size: int,
+	definition: int, // which of the definitions of the parse it is of; -1 for one outside a piece
 	number:     int, // that the text shows for it
 }
 
 @(private)
 found_destroy :: proc(found: ^Found_Notes) {
-	for definition in found.definitions {
-		delete(definition.key)
-	}
-	for reference in found.references {
-		delete(reference.key)
-	}
 	delete(found.definitions)
 	delete(found.references)
 	found^ = {}
@@ -97,27 +103,57 @@ found_destroy :: proc(found: ^Found_Notes) {
 found_keep :: proc(doc: ^Document, found: ^Found_Notes) {
 	notes := make([dynamic]Footnote, 0, len(found.definitions))
 	references := make([dynamic]Footnote_Reference, 0, len(found.references))
+	labels := make([]Note_Label, len(found.definitions))
 	for definition, n in found.definitions {
-		append(&notes, Footnote{start = definition.start, mark = definition.mark, content = definition.content})
-		// The last definition of a label is the one of its references.
-		// The map keeps the string of a label that is new to it.
-		if definition.key in doc.note_keys {
-			doc.note_keys[definition.key] = n
-		} else {
-			doc.note_keys[strings.clone(definition.key)] = n
+		append(&notes, Footnote{start = definition.start, label = definition.label - definition.start, label_size = definition.label_size})
+		labels[n] = {label_hash(doc.source[definition.label:][:definition.label_size]), n}
+	}
+	slice.sort_by(labels, proc(a, b: Note_Label) -> bool {
+		return a.hash < b.hash || (a.hash == b.hash && a.note < b.note)
+	})
+	doc.note_labels = labels
+	// The last definition of a label is the one of its references; the
+	// parser gives the first one. The ones of a label are next to each
+	// other in the order of the hashes, but for two labels with one hash.
+	last := make([]int, len(labels))
+	defer delete(last)
+	for &of, n in last {
+		of = n
+	}
+	for i := len(labels) - 1; i >= 0; {
+		// A run of one hash, from its end: most times one label.
+		tail := labels[i]
+		run := i
+		for run >= 0 && labels[run].hash == tail.hash {
+			if label_same(note_label_in(doc.source, notes[labels[run].note]), note_label_in(doc.source, notes[tail.note])) {
+				last[labels[run].note] = tail.note
+			} else {
+				// Two labels with one hash: the last one after it.
+				for b in labels[run + 1:i + 1] {
+					if label_same(note_label_in(doc.source, notes[labels[run].note]), note_label_in(doc.source, notes[b.note])) {
+						last[labels[run].note] = b.note
+					}
+				}
+			}
+			run -= 1
 		}
+		i = run
 	}
 	ordinals := make([dynamic]int, len(notes))
 	defer delete(ordinals)
 	for reference in found.references {
 		note: int
-		if reference.key == "" {
+		if reference.inline {
 			note = len(notes)
-			append(&notes, Footnote{inline = true, start = reference.start, end = reference.end, content = reference.start + 2})
+			append(&notes, Footnote{inline = true, start = reference.start, end = reference.end})
 			append(&ordinals, 0)
 		} else {
-			// The parser says that a definition has the label.
-			note = doc.note_keys[reference.key] or_continue
+			// The parser says which definition has the label.
+			note = reference.definition
+			if note < 0 || note >= len(found.definitions) {
+				continue
+			}
+			note = last[note]
 		}
 		notes[note].number = reference.number
 		ordinals[note] += 1
@@ -148,10 +184,10 @@ piece_notes :: proc(doc: ^Document, old_start, old_end: int) -> Piece_Notes {
 	definitions := doc.notes.notes[:definition_count(doc.notes.notes)]
 	return {
 		doc,
-		definition_from(definitions, old_start),
-		definition_from(definitions, old_end),
-		reference_from(doc.notes.references, old_start),
-		reference_from(doc.notes.references, old_end),
+		first_from(definitions, old_start),
+		first_from(definitions, old_end),
+		first_from(doc.notes.references, old_start),
+		first_from(doc.notes.references, old_end),
 	}
 }
 
@@ -160,31 +196,33 @@ piece_notes :: proc(doc: ^Document, old_start, old_end: int) -> Piece_Notes {
 // result has them with the offsets of the parse, for `notes_commit`: the
 // definitions, and the references. The memory is of `allocator`.
 @(private)
-piece_same :: proc(piece: Piece_Notes, found: ^Found_Notes, allocator := context.allocator) -> (now: Footnotes, ok: bool) {
+piece_same :: proc(piece: Piece_Notes, found: ^Found_Notes, text: []u8, allocator := context.allocator) -> (now: Footnotes, ok: bool) {
 	doc := piece.doc
 	old := doc.notes
 	if len(found.definitions) != piece.d1 - piece.d0 || len(found.references) != piece.r1 - piece.r0 {
 		return
 	}
+	// With the same labels, each reference of the document is of the
+	// definition that it was of.
 	for definition, n in found.definitions {
-		if (doc.note_keys[definition.key] or_return) != piece.d0 + n {
+		if !label_same(text[definition.label:][:definition.label_size], note_label(doc, old.notes[piece.d0 + n])) {
 			return
 		}
 	}
 	for reference, n in found.references {
 		was := old.references[piece.r0 + n]
-		if reference.key == "" {
-			if !old.notes[was.note].inline {
-				return
-			}
-		} else if old.notes[was.note].inline || (doc.note_keys[reference.key] or_return) != was.note {
+		of := old.notes[was.note]
+		if reference.inline != of.inline {
+			return
+		}
+		if !reference.inline && !label_same(text[reference.label:][:reference.label_size], note_label(doc, of)) {
 			return
 		}
 	}
 	notes := make([]Footnote, len(found.definitions), allocator)
 	references := make([]Footnote_Reference, len(found.references), allocator)
 	for definition, n in found.definitions {
-		notes[n] = {number = old.notes[piece.d0 + n].number, start = definition.start, mark = definition.mark, content = definition.content}
+		notes[n] = {number = old.notes[piece.d0 + n].number, start = definition.start, label = definition.label - definition.start, label_size = definition.label_size}
 	}
 	for reference, n in found.references {
 		was := old.references[piece.r0 + n]
@@ -201,13 +239,50 @@ notes_destroy :: proc(notes: ^Footnotes) {
 	notes^ = {}
 }
 
+// The label of a definition of the document, as it is in the source.
 @(private)
-note_keys_destroy :: proc(doc: ^Document) {
-	for key in doc.note_keys {
-		delete(key)
+note_label :: proc(doc: ^Document, note: Footnote) -> []u8 {
+	return note_label_in(doc.source, note)
+}
+
+@(private)
+note_label_in :: proc(source: []u8, note: Footnote) -> []u8 {
+	return source[note.start + note.label:][:note.label_size]
+}
+
+// The parser's hash of a label, and true for two labels that are the
+// same one for the parser.
+@(private)
+label_hash :: proc(label: []u8) -> u32 {
+	return u32(md_footnote_label_hash(raw_data(label), c.uint(len(label))))
+}
+
+@(private)
+label_same :: proc(a, b: []u8) -> bool {
+	return md_footnote_label_same(raw_data(a), c.uint(len(a)), raw_data(b), c.uint(len(b))) != 0
+}
+
+// True for a label that a definition of the document has.
+@(private)
+label_known :: proc(doc: ^Document, label: []u8) -> bool {
+	hash := label_hash(label)
+	labels := doc.note_labels
+	low, high := 0, len(labels)
+	for low < high {
+		middle := (low + high) / 2
+		if labels[middle].hash < hash {
+			low = middle + 1
+		} else {
+			high = middle
+		}
 	}
-	delete(doc.note_keys)
-	doc.note_keys = nil
+	for low < len(labels) && labels[low].hash == hash {
+		if label_same(label, note_label(doc, doc.notes.notes[labels[low].note])) {
+			return true
+		}
+		low += 1
+	}
+	return false
 }
 
 // How many of the footnotes of a document are definitions: they are the
@@ -220,28 +295,14 @@ definition_count :: proc(notes: []Footnote) -> (count: int) {
 	return
 }
 
-// The first of the definitions, and of the references, that starts at
+// The first of the definitions, or of the references, that starts at
 // an offset of the source or after it.
 @(private)
-definition_from :: proc(notes: []Footnote, offset: int) -> int {
-	low, high := 0, len(notes)
+first_from :: proc(items: []$T, offset: int) -> int {
+	low, high := 0, len(items)
 	for low < high {
 		middle := (low + high) / 2
-		if notes[middle].start < offset {
-			low = middle + 1
-		} else {
-			high = middle
-		}
-	}
-	return low
-}
-
-@(private)
-reference_from :: proc(references: []Footnote_Reference, offset: int) -> int {
-	low, high := 0, len(references)
-	for low < high {
-		middle := (low + high) / 2
-		if references[middle].start < offset {
+		if items[middle].start < offset {
 			low = middle + 1
 		} else {
 			high = middle
@@ -251,8 +312,8 @@ reference_from :: proc(references: []Footnote_Reference, offset: int) -> int {
 }
 
 // After a change of a piece of the source: the footnotes of the document
-// with the offsets of the new source. `piece` is what `piece_footnotes`
-// gave for the piece (nothing for a piece with no footnote), `base` is
+// with the offsets of the new source. `piece` is what `piece_same`
+// gave for the piece, `base` is
 // where its offsets count from in the new source, `old_start` is where
 // the piece was, and the source is `grown` bytes longer from `edit_end`
 // on.
@@ -263,24 +324,21 @@ notes_commit :: proc(doc: ^Document, piece: Footnotes, base, old_start, edit_end
 	// The ones of the piece are where the piece has them now: they are
 	// the same ones in the same order. Found by where they were, so
 	// before the others move.
-	d := definition_from(notes[:definitions], old_start)
-	r := reference_from(references, old_start)
+	d := first_from(notes[:definitions], old_start)
+	r := first_from(references, old_start)
 	// The ones after the edit are that much later. The definitions, the
 	// inline footnotes, and the references are each in the order of the
 	// source: the ones before the edit are not looked at.
 	later :: proc(notes: []Footnote, edit_end, grown: int) {
-		for &note in notes[definition_from(notes, edit_end):] {
+		for &note in notes[first_from(notes, edit_end):] {
 			note.start += grown
-			note.content += grown
-			// A mark is of a definition, and an end of an inline
-			// footnote.
-			note.mark += note.inline ? 0 : grown
+			// An end is of an inline footnote.
 			note.end += note.inline ? grown : 0
 		}
 	}
 	later(notes[:definitions], edit_end, grown)
 	later(notes[definitions:], edit_end, grown)
-	for &reference in references[reference_from(references, edit_end):] {
+	for &reference in references[first_from(references, edit_end):] {
 		reference.start += grown
 		reference.end += grown
 	}
@@ -289,15 +347,13 @@ notes_commit :: proc(doc: ^Document, piece: Footnotes, base, old_start, edit_end
 		notes[d] = note
 		notes[d].number = number
 		notes[d].start += base
-		notes[d].content += base
-		notes[d].mark += base
 		d += 1
 	}
 	for reference in piece.references {
 		was := &references[r]
 		was.start, was.end = reference.start + base, reference.end + base
 		if of := &notes[was.note]; of.inline {
-			of.start, of.end, of.content = was.start, was.end, was.start + 2
+			of.start, of.end = was.start, was.end
 		}
 		r += 1
 	}
@@ -368,7 +424,7 @@ note_text :: proc(doc: ^Document, number: int, out: ^[dynamic]u8) -> bool {
 	found := doc.notes
 	for note in found.notes {
 		if note.inline && note.number == number {
-			append(out, ..doc.source[note.content:note.end - 1])
+			append(out, ..doc.source[note.start + 2:note.end - 1])
 			return true
 		}
 	}
@@ -394,30 +450,4 @@ note_end :: proc(doc: ^Document, block: int) -> int {
 		end += 1
 	}
 	return end
-}
-
-// The label of a footnote as its references find it: with no spaces
-// around it, and in small letters.
-@(private)
-footnote_key :: proc(label: string, allocator := context.temp_allocator) -> string {
-	return strings.to_lower(strings.trim_space(label), allocator)
-}
-
-// The same in memory of the caller, for a label of ASCII letters: no
-// memory is made for each label that the parser asks about. False for a
-// label that is too long or has other letters (the caller does not know
-// it then, and a parse of all of the source finds it).
-@(private)
-footnote_key_in :: proc(buffer: []u8, label: string) -> (key: string, ok: bool) {
-	label := strings.trim_space(label)
-	if len(label) > len(buffer) {
-		return
-	}
-	for ch, i in transmute([]u8)label {
-		if ch >= 0x80 {
-			return
-		}
-		buffer[i] = ch >= 'A' && ch <= 'Z' ? ch + 32 : ch
-	}
-	return string(buffer[:len(label)]), true
 }

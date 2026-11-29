@@ -369,10 +369,17 @@ typedef struct MD_SPAN_FOOTNOTE_REF_DETAIL {
      * and `id` and `ref_id` are 0. */
     int is_inline;
     /* Not in upstream: where the label (or the text) is in the input,
-     * and its size there. `label` is a copy when it has an entity, an
-     * escape or a line break. */
+     * with no blanks around it, and its size there (`label` is a copy
+     * when it has an entity, an escape or a line break); where all of
+     * the reference is, from its "[^" or "^[" to after its "]"; and
+     * which of the definitions of the input it is of, counted from 0 in
+     * their order (-1 for an inline footnote, and for a label that only
+     * `footnote_known` knows). */
     MD_OFFSET label_offset;
     MD_SIZE label_input_size;
+    MD_OFFSET beg;
+    MD_OFFSET end;
+    int definition;
 } MD_SPAN_FOOTNOTE_REF_DETAIL;
 
 /* Detailed info for MD_BLOCK_FOOTNOTE_DEF. */
@@ -380,6 +387,8 @@ typedef struct MD_BLOCK_FOOTNOTE_DEF_DETAIL {
     unsigned int id;            /* 1-based identifier of this footnote */
     unsigned int ref_count;     /* Number of references to this footnote */
     MD_ATTRIBUTE label;         /* Raw label text */
+    /* Not in upstream: where the label is in the input. */
+    MD_OFFSET label_offset;
 } MD_BLOCK_FOOTNOTE_DEF_DETAIL;
 
 /* Detailed info for MD_BLOCK_BLANK. */
@@ -589,6 +598,13 @@ typedef MD_PARSER MD_RENDERER;
  * returning non-zero, the return value of the callback is returned.
  */
 int md_parse(const MD_CHAR* text, MD_SIZE size, const MD_PARSER* parser, void* userdata);
+
+/* Not in upstream. For a host that keeps the labels of the footnote
+ * definitions of a document (see MD_PARSER::footnote_known): the hash of
+ * a label, and non-zero for two labels that the parser reads as the same
+ * one. The parser is then the only one that says which labels match. */
+unsigned md_footnote_label_hash(const MD_CHAR* label, MD_SIZE size);
+int md_footnote_label_same(const MD_CHAR* a, MD_SIZE a_size, const MD_CHAR* b, MD_SIZE b_size);
 
 
 #ifdef __cplusplus

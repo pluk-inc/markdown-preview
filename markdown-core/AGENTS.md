@@ -156,14 +156,13 @@ These came from the maintainer. Do not undo one without asking.
 - **Footnotes** (2026-11-27, `document/footnotes.odin`,
   `layout/notes.odin`). The four forms of a footnote are read: a
   reference `[^label]`, a definition `[^label]: text`, more lines of a
-  definition (indented by `FOOTNOTE_INDENT` spaces or more), and an
+  definition (indented by two columns or more from its mark), and an
   inline footnote `^[text]`. A number is the order of the first
-  reference. md4c has no footnotes, so a definition is masked as a list
-  item for it (with a list mark that no line of the source starts with,
-  when one of the three is free, so no list of the source takes it as
-  its item) and a reference is one span that the core adds after the
-  parse; `footnote_cases.json` tests the core and the app's parser with
-  the same cases. A reference shows as a small raised number, and as its
+  reference. The parser reads them (`MD_FLAG_FOOTNOTES`, with
+  `MD_FLAG_FOOTNOTESINPLACE` of our copy: `pkg/md4c/README.md`): a
+  definition is a block where it is in the source, and a reference is
+  one span, with where its label is in the input; `footnote_cases.json`
+  tests the core and the app's parser with the same cases. A reference shows as a small raised number, and as its
   source where the caret is, as a link does. The text of a footnote is
   where its definition is in the source, in Read mode and in Edit Mode
   (the maintainer's choice, 2026-11-28: the two modes are the same, and
@@ -172,29 +171,32 @@ These came from the maintainer. Do not undo one without asking.
   below the last part, and it was taken out). A pointer on a number
   shows the text in a bubble, and a click on a number goes to its text
   and back (Command-click in Edit Mode, where a click puts the caret). The number of a footnote is of each reference before it, so
-  the document keeps its footnotes (`Document.notes`, `note_keys`), and
-  a change of a piece with footnote syntax is a parse of the piece only
-  when the piece has the footnotes that it had, in their order
-  (`piece_footnotes`): then no number changes, and only the offsets of
-  the footnotes move (`notes_commit`). A change that adds, removes, or
-  renames one is a parse of all of the source. What is a
-  reference is the parser's choice and not a second set of rules for
-  code and raw HTML: one pass of the parser with no document, over the
-  source with each possible reference masked, says which of them it
-  reads as text, and which definition it reads the text of
-  (`footnote_confirm`); a block knows that it is of a definition
-  (`Shape.noted`, from the parser). The mask (a run of one byte that is
-  no mark of Markdown) is in the parse of the document too, so a
-  reference or an inline footnote with styles in it is one run of text.
-  The two passes get the same bytes (`Footnotes.items`, `masks`): with
-  other bytes they pair backticks in other ways, and what one pass says
-  is not true for the other (a reviewer broke it with a label that has
-  a backtick). A line that has the form of a definition and is none (in
-  a code block) is kept apart (`Footnotes.dead`): a change of a piece
-  with one is a parse of all.
-  The footnote code has working memory of its own for each call: a
-  parse runs beside the frames (`prepare`), where no one frees the
-  working memory of the thread.
+  the document keeps its footnotes (`Document.notes`), and
+  a change of a piece is a parse of the piece only when the piece has
+  the footnotes that it had, in their order (`piece_notes`,
+  `piece_same`): then no number changes, and only the offsets of the
+  footnotes move (`notes_commit`). A change that adds, removes, or
+  renames one is a parse of all of the source. In a parse of a piece,
+  the parser asks the document if a label has a definition outside the
+  piece (`footnote_known`). Which labels are the same is the parser's
+  to say there too: the document keeps the definitions in the order of
+  the parser's hash of their labels (`Document.note_labels`) and
+  compares with the parser's function (`label_same`). A form with a
+  rule of its own in the core (small letters of the label as a key)
+  did not agree with the parser for letters that are not ASCII, and a
+  reviewer broke it. A piece can start at a definition
+  (`starts_piece`): a definition is no item of the one before it, so a
+  key in one of many definitions is a parse of that one.
+  The first form (2026-11-27) had the footnotes from a scan of the
+  source before the parse, on the wrong belief that the parser copy had
+  none: a definition was masked as a list item, a reference as a run of
+  one byte, and one more pass of the parser said which of them were
+  text. Each review round found a new case where the scan and the
+  parser did not agree (backticks, raw HTML, the target of a link). On
+  2026-11-29 the parser reads them: the parse of a source with
+  footnotes is 40 % fewer instructions, and the core is 600 lines
+  smaller. Look in `pkg/md4c/md4c.h` for a flag before a form of
+  Markdown is read in the core.
 - **The outline of native Edit Mode comes from the core** (2026-11-26):
   `mdcore_outline` reads the heading blocks, with no parse. Its texts are
   the ones the native page shows, so they differ from the web renderer's
@@ -749,22 +751,18 @@ Design, before the features that need it:
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
 - **Images and links**: the parser counts an image but drops its source,
-  and a link's target is cloned but not used. md4c has no alerts, so
-  they need a pass in `parse.odin` over its output, as footnotes have.
-- **Footnotes, the open parts**: the parse of a source with footnotes
-  is one more pass of the parser (`footnote_confirm`: 7 ms more for the
-  1 MB document, of 11; form: one pass, with the numbers put into the
-  texts after it); a key in the text of a definition parses each
-  definition that is next to it, since they are one list for the parser
-  (5 ms with 588 of them; a document with ten pays nothing that
-  counts); the mark `[^label]: ` of a definition does not show at the
+  and a link's target is cloned but not used. The parser copy reads
+  alerts with `MD_FLAG_ADMONITIONS`, which is off: the core has no
+  block for them yet.
+- **Footnotes, the open parts**: a definition whose first line starts a
+  list (`[^a]: - item`) shows no number, since the item has the place
+  of its mark; the mark `[^label]: ` of a definition does not show at the
   caret in Edit Mode, and Return in a definition has no rule; no key or
   menu command goes from a caret to the footnote text; the first line of
   a definition is text of a paragraph (a fence of code or a heading
   that starts there is no block); the web renderer does not read the
   inline form, and it shows the texts in a list at the end of the page,
-  where the native page has them in place. An inline footnote that is in a
-  larger one that is no footnote (its "^[" is in code) is not read. And
+  where the native page has them in place. And
   the way back from the text of a footnote is a scroll offset that the
   host kept: when the jump gave a part above it its real height, the
   way back is off by the change (form: the place of the reference, kept
@@ -1900,3 +1898,9 @@ export.
   reference is raw at
   the caret through a pair of marks around its label, the same way as a
   link. The open parts are in Open work.
+- **2026-11-29** — Footnotes from the parser. The scan of the source
+  before the parse is out: the parser copy had footnotes all the time
+  (`MD_FLAG_FOOTNOTES`), with the definitions at the end and no inline
+  form, so it has a second change (`MD_FLAG_FOOTNOTESINPLACE`). Two
+  things are not as they were: a definition in a quote is a definition,
+  and `^[^]` is an inline footnote.
