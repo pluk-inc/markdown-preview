@@ -451,13 +451,15 @@ frame_draw :: proc(f: ^Frame, with_window: bool) {
 		// A texture in each place that the shader has, also with no picture.
 		enc->setFragmentTexture(f.gray.texture, 2)
 		draw_quads(enc, &f.rects)
-		// Each picture is a draw of one quad with its texture.
+		draw_quads(enc, &f.selection)
+		// Each picture is a draw of one quad with its texture. Over the
+		// selection, as the text is: a selection that has a picture in
+		// it shows around the picture and does not cover it.
 		for draw in f.draws {
 			enc->setVertexBuffer(f.pictures.buffer, NS.UInteger(draw.quad * size_of(base.Quad)), 0)
 			enc->setFragmentTexture(draw.texture, 2)
 			enc->drawPrimitives(.TriangleStrip, 0, 4, 1)
 		}
-		draw_quads(enc, &f.selection)
 		draw_quads(enc, &f.glyphs)
 		draw_quads(enc, &f.overlay)
 	}

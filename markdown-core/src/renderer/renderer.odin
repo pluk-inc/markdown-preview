@@ -30,7 +30,7 @@
 //   frame_draw(frame, with_window)         draws it and waits for the display
 //                                          if it must
 //
-// A frame draws the rectangles, then the pictures, then the selection,
+// A frame draws the rectangles, then the selection, then the pictures,
 // then the glyphs, then the overlay. The
 // two steps are apart so that the caller can let other threads use the
 // view's state while the frame waits for the display.
