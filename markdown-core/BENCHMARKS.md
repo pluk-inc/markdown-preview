@@ -2522,5 +2522,24 @@ for the new size that the base draws too.
 
 A scroll moves the view of the layer one time for each step (one
 comparison of two rectangles and one new frame of a view that AppKit
-never draws); the frame itself comes from the render loop as before. Not
-measured: frames a second of a scroll on the real screen.
+never draws); the frame itself comes from the render loop as before.
+
+The scroll on the real screen, because the scroll path changed: Release
+builds of the base and of this one in turns on the built-in 120 Hz
+display, a keyboard scroll of 18 pages, a capture of the window at 120
+samples a second (ScreenCaptureKit). A gap is the time between two
+frames in which the window changed; the gaps inside the scroll
+animations are counted (below 40 ms). The test windows were not the
+front window, and the Mac was in use (load 4 to 5).
+
+| | Base | Change |
+| --- | --- | --- |
+| 1.1 MB document: updates a second while it moves, four runs | 57, 85, 86, 85 | 74, 90, 84, 85 |
+| 1.1 MB document: gaps of one refresh (8.3 ms), the last two runs | 571 of 725, 567 of 739 | 581 of 746, 570 of 733 |
+| 9 KB document: updates a second while it moves, two runs | 73, 77 | 74, 79 |
+| 9 KB document: gaps of one refresh (8.3 ms) | 432 of 649, 491 of 686 | 436 of 653, 480 of 669 |
+
+The two builds are the same: the runs of one build are farther apart
+than the two builds are (the first run of each build on the long
+document is the low one). Not measured: a trackpad scroll in the front
+window.
