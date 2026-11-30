@@ -200,6 +200,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-29 | links that open, the outline with the page, the address of a link under the pointer, a link in a new tab (see the section) | 599 / 618 to the drawn frame, 623 / 711 to the committed one (the base 603 / 628 and 627 / 714; the Mac had load) | 66 / 91 (the base 85 / 91, with a spread of 50 %); highest 160 / 185 (the base 162 / 185) | 473 / 562 (the base 472 / 564) | 9.88 / 10.4 (the base 10.5 / 10.1); the parse 0.14 / 11.2 apart (the base 0.14 / 11.0) | none | 0.43 / 0.37 (the base 0.43 / 0.36) | 6.80 / 20.8 (the base 6.81 / 20.7) |
 | 2026-11-29 | a large document: the parse, a typed character, the glyphs of a frame (see the section) | 612 / 624 to the drawn frame, 621 / 647 to the committed one (the base 598 / 591 and 607 / 614; the Mac had load) | 60 / 79 (the base 63 / 85); highest 156 / 174 (the base 158 / 181) | 441 / 461 (the base 457 / 474) | 11.4 / 10.3 (the base 10.4 / 11.4); the parse 0.12 / 6.7 apart (the base 0.15 / 12.1) | none | 0.50 / 0.43, glyphs ready 0.29 / 0.34 (the base 0.49 / 0.42 and 0.30 / 0.38) | 6.71 / 19.9 (the base 6.85 / 20.8) |
 | 2026-11-29 | a large new document opens in two steps: its first part, then all of it on a thread of its own (see the section) | 616 / – to the drawn frame, 640 / – to the committed one (the base 596 and 620; not marked); 10 MB: 640 and 676 (the base 697 and 877); 50 MB: 676 and 712 (the base 1122 and 3755) | 63 / – (the base too); 10 MB 181 (162); 50 MB 407 (398) | 517 / – (the base 486); 50 MB 1680 (3929) | – (no core code) | – | – | – |
+| 2026-11-30 | no web view in a native window; the pictures of menu items after the first frame (see the section) | 556 / 536 to the drawn frame, 563 / 554 to the committed one (the base 573 / 556 and 581 / 575; not marked) | 72 / 91 (the base 76 / 95); highest 167 / 186 (the base 172 / 190) | 518 / 527 (the base 507 / 517; not marked) | none (the core is the same) | none | none | none |
 | 2026-11-30 | the Metal layer in the scroll view's document view, so the system's edge under the toolbar and the tab bar covers the page (see the section) | 588 / 622 to the drawn frame, 598 / 644 to the committed one (the base 558 / 600 and 566 / 622; not marked, the Mac had load) | 57 / 95 (the base 65 / 95); highest 150 / 190 (the base too) | 448 / 489 (the base 457 / 494) | – (no core code) | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
@@ -2484,6 +2485,72 @@ as a document with no picture after some scrolls), not of the pictures.
 Not measured: an animation of the web, more than two animations in the
 view, and the cost of the frame of all the view that each new picture
 asks for.
+
+## A launch with nothing in the disk cache (2026-11-30)
+
+A launch right after the file cache of the system was emptied
+(`sudo purge`), which is near a launch after a restart of the Mac. No
+program of `bench/` measures it: `app.py` does not count the first
+launch of a build. Measured with a recorder of the screen: from the
+`open` command to the first frame after which no later frame of the
+window differs from the last one by more than 0.5 % (the window with its
+open animation done). A document of 20 KB, Release builds, the two builds
+in turns, 8 launches of each, the load of the Mac 2.5 to 3.7.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| The window covers its place (ms) | 1215 | 1099 | -9.5 % |
+| The window is complete (ms) | 1476 (1342 to 1498) | 1349 (1245 to 1389) | -8.6 % |
+
+The same launch with the cache full takes about 950 ms in this measure
+for both builds, and the core's work for the document is about 11 ms of
+it: a launch from a cold cache is the time to read what the launch uses
+from the disk. The process read about 100 MB before its first frame: 74
+MB of the system's libraries, 15.6 MB of the system's symbol pictures,
+and the 14 MB of the app in one read of 10 ms.
+
+What the change removes:
+
+- **The web view of a native window.** `ContentViewController` made a
+  `WKWebView` in each window, hidden under the native page. With it WebKit
+  and JavaScriptCore start, and a helper process. A test app with one
+  window measured it alone: 788 ms with no web view, 875 ms with a hidden
+  one, from a cold cache (with a full cache 20 to 30 ms). The web view
+  is now made when the web renderer, the web editor's hand-off, or a
+  received share in the web renderer needs it. A native launch starts
+  no helper process, and the text size is the native view's until a web
+  view is there.
+- **The pictures of menu items before the first frame.** The app set
+  them in `applicationDidFinishLaunching`: a read of 5.6 MB of the symbol
+  file in about 40 ms of disk time, for menus that are closed. They are
+  set with the other work that waits 0.75 s, or when a menu opens before
+  that.
+
+The two were measured together, not each alone. Not a cause, measured
+with the same test app: the frameworks that the app links (WebKit,
+SwiftUI, TipKit, and nine more) cost nothing until they are used (776 ms
+with none of them, 737 ms with all).
+
+`app.py`, ten launches of each build (the launch with a full cache; the
+load of the Mac 4.6):
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 581 / 573 | 563 / 556 | -3.0 %, not marked |
+| `short`: CPU, 6 s after the frame (ms) / instructions (millions) | 507 / 3065 | 518 / 2912 | CPU not marked; instructions -5.0 % ** |
+| `short`: memory (MB) / highest memory | 76.2 / 172 | 72.1 / 167 | -5.4 % ** / -2.7 % ** |
+| `long`: launch to the committed frame / the drawn frame (ms) | 575 / 556 | 554 / 536 | -3.6 %, not marked |
+| `long`: CPU, 6 s after the frame (ms) / instructions (millions) | 517 / 3458 | 527 / 3312 | CPU not marked; instructions -4.2 % ** |
+| `long`: memory (MB) / highest memory | 94.6 / 190 | 91.2 / 186 | -3.6 % ** / -2.2 % ** |
+
+A trap of the measure: a copy of the app with an ad hoc signature cannot
+read the app group, and each read of a shared setting then waits for the
+settings daemon (39 ms of the main thread in a profile of such a copy, 4
+ms in a build with the team's signature). Profile a build with the
+team's signature.
+
+Not measured: a launch after a restart of the Mac, and each of the two
+changes alone.
 
 ## The Metal layer in the scroll view (2026-11-30)
 

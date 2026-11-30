@@ -18,7 +18,15 @@ final class ContentViewController: NSViewController {
 
     private static let pageZoomDefaultsKey = TextSizeSetting.defaultsKey
 
-    private var webView: MarkdownWebView!
+    /// The web view, once something needs it. A window that shows its
+    /// document in the native renderer never makes one: a WKWebView starts
+    /// WebKit and its helper processes, which made a cold launch about
+    /// 0.1 s slower for a page that nobody sees.
+    private var installedWebView: MarkdownWebView?
+    /// The web view, made and installed the first time it is used: for
+    /// the paths of the web renderer only. A path that the native page
+    /// can reach reads `installedWebView`.
+    private var webView: MarkdownWebView { installedWebView ?? installWebView() }
     private let toolbarPocketSpan = ToolbarPocketSpan()
     private var webViewTopConstraint: NSLayoutConstraint?
     private var webViewChromeTopConstraint: NSLayoutConstraint?
@@ -89,10 +97,32 @@ final class ContentViewController: NSViewController {
         let container = DocumentBackgroundView(frame: .zero)
         container.translatesAutoresizingMaskIntoConstraints = false
         view = container
+        NotificationCenter.default.addObserver(self, selector: #selector(updatePointerTracking),
+                                               name: UserDefaults.didChangeNotification, object: nil)
+        container.appearanceDidChange = { [weak self] in
+            self?.updateUnderPageBackgroundColor()
+        }
+        if RendererSetting.current == .web {
+            installWebView()
+        }
+    }
 
-        webView = SpareReaderPool.shared.takeReader()
+    /// Makes the web view and puts it in the page, with the zoom, the
+    /// width, and the insets that it would have had from the start.
+    @discardableResult
+    private func installWebView() -> MarkdownWebView {
+        // First: loading the view can install the web view (`loadView`).
+        let container = view as! DocumentBackgroundView
+        if let installedWebView { return installedWebView }
+        // The text size of the window, which the native page had until now.
+        let zoom = pageZoom
+        let webView = SpareReaderPool.shared.takeReader()
+        installedWebView = webView
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.suppressesPageLoads = RendererSetting.current == .native
+        // Not visible under a native page: a visible WKWebView keeps
+        // WebKit's GPU process busy for nothing.
+        webView.isHidden = isShowingNativeRenderer
         webView.heightDidChange = { [weak self] _ in
             guard let self else { return }
             // Image load / font reflow shifted layout — re-measure offsets.
@@ -114,8 +144,6 @@ final class ContentViewController: NSViewController {
             self.handleFirstDocumentPaint()
             SpareReaderPool.shared.documentDidPaint()
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(updatePointerTracking),
-                                               name: UserDefaults.didChangeNotification, object: nil)
         webView.taskCheckboxToggled = { [weak self] line, checked in
             self?.toggleTaskCheckbox(onLine: line, checked: checked)
         }
@@ -142,13 +170,12 @@ final class ContentViewController: NSViewController {
             // Reads pageZoom then, so a burst of steps lands on the last.
             self?.webView.afterNextPagePaint { [weak self] in
                 guard let self else { return }
+                // `self.`: the web view of this function would stay alive
+                // in its own closure.
                 webViewCenteredLeadingConstraint?.constant =
-                    -MarkdownHTML.preferredPageWidth * webView.pageZoom / 2
+                    -MarkdownHTML.preferredPageWidth * self.webView.pageZoom / 2
             }
-            // The web view keeps the zoom also while the native renderer
-            // shows the document, which takes it as its text size.
-            self?.nativeRenderer?.textZoom = zoom
-            self?.zoomDidChange?(zoom)
+            self?.zoomChanged(to: zoom)
         }
         webView.scrollDidChange = { [weak self] in
             self?.evaluateActiveHeading()
@@ -157,8 +184,10 @@ final class ContentViewController: NSViewController {
             self?.spanToolbarPocket()
         }
         webView.enablePersistentZoom(defaultsKey: Self.pageZoomDefaultsKey)
+        webView.applyPageZoom(zoom)
 
-        container.addSubview(webView)
+        // Under the native renderer's view, when that view is there.
+        container.addSubview(webView, positioned: .below, relativeTo: nil)
         // In normal-width mode the web view starts at the centered article's
         // leading edge, leaving a native gutter between it and the split-view
         // divider. Keep that gutter part of the page's scrolling surface.
@@ -212,10 +241,11 @@ final class ContentViewController: NSViewController {
             webView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
         ])
         applyContentWidthMode()
-        container.appearanceDidChange = { [weak self] in
-            self?.updateUnderPageBackgroundColor()
-        }
         updateUnderPageBackgroundColor()
+        if view.window != nil {
+            updateObscuredContentInsets()
+        }
+        return webView
     }
 
     func display(
@@ -230,8 +260,9 @@ final class ContentViewController: NSViewController {
         pendingShareDisplay?.cancel()
         pendingShareDisplay = nil
         if !ShareLinkOpener.isReceivedCopy(sourceURL) {
-            webView.remoteContentBlocker = nil
-        } else if webView.remoteContentBlocker == nil {
+            installedWebView?.remoteContentBlocker = nil
+        } else if RendererSetting.current == .web, webView.remoteContentBlocker == nil {
+            // The rules are for the web page; the native page has none.
             pendingShareDisplay = Task { @MainActor [weak self] in
                 guard let blocker = await ShareLinkOpener.remoteContentBlocker(),
                       !Task.isCancelled, let self else { return }
@@ -241,7 +272,7 @@ final class ContentViewController: NSViewController {
             }
             return
         }
-        if !webView.hasRequestedDocument, let sourceURL {
+        if installedWebView?.hasRequestedDocument != true, let sourceURL {
             snapshotSource = (sourceURL, DocumentSnapshotCache.hash(markdown))
         }
         // The same file again (a task was checked, another app saved it):
@@ -294,9 +325,9 @@ final class ContentViewController: NSViewController {
 
     private func showNativeRenderer(markdown: String, keepsScroll: Bool) {
         displayedInNativeRenderer = true
-        webView.suppressesPageLoads = true
+        installedWebView?.suppressesPageLoads = true
         // A visible WKWebView keeps WebKit's GPU process busy for nothing.
-        webView.isHidden = true
+        installedWebView?.isHidden = true
         guard view.window?.isVisible == true else {
             deferredNativeMarkdown = (markdown, keepsScroll)
             // The window controller draws it right after its first frame.
@@ -320,7 +351,7 @@ final class ContentViewController: NSViewController {
     private func drawNativeRenderer(markdown: String, keepsScroll: Bool) {
         if nativeRenderer == nil {
             let renderer = NativeRendererView(frame: view.bounds)
-            renderer.textZoom = webView.pageZoom
+            renderer.textZoom = pageZoom
             renderer.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(renderer)
             // Under the toolbar on macOS 26, where the page shows through
@@ -372,9 +403,10 @@ final class ContentViewController: NSViewController {
             }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
-            if let window = view.window,
-               window.firstResponder === window
-                || (window.firstResponder as? NSView)?.isDescendant(of: webView) == true {
+            let responderIsInWebView = installedWebView.flatMap {
+                (view.window?.firstResponder as? NSView)?.isDescendant(of: $0)
+            } ?? false
+            if let window = view.window, window.firstResponder === window || responderIsInWebView {
                 window.makeFirstResponder(renderer)
             }
         }
@@ -440,7 +472,7 @@ final class ContentViewController: NSViewController {
         pendingShareDisplay = nil
         exportSource = nil
         resetScrollspy()
-        webView.clearContent()
+        installedWebView?.clearContent()
         deferredNativeMarkdown = nil
         nativeRenderer?.assetBaseURL = nil
         nativeRenderer?.open("", keepsScroll: false)
@@ -488,7 +520,7 @@ final class ContentViewController: NSViewController {
     /// heading doesn't briefly stay marked.
     @objc private func updatePointerTracking() {
         let enabled = UserDefaults.standard.bool(forKey: "MarkdownPreview.outlineFollowsPointer")
-        webView.webView.evaluateJavaScript("window.mdPreviewPointerTracking = \(enabled ? "true" : "false");", completionHandler: nil)
+        installedWebView?.webView.evaluateJavaScript("window.mdPreviewPointerTracking = \(enabled ? "true" : "false");", completionHandler: nil)
         if !enabled {
             pointerHeadingID = nil
             evaluateActiveHeading()
@@ -540,6 +572,11 @@ final class ContentViewController: NSViewController {
             completion?(result)
             return
         }
+        // A native page that waits for the window's first frame.
+        guard !isShowingNativeRenderer else {
+            completion?(.none)
+            return
+        }
         webView.find(query, backwards: backwards, mode: mode) { [weak self] result in
             guard let self else {
                 completion?(result)
@@ -584,7 +621,7 @@ final class ContentViewController: NSViewController {
     }
 
     func exportDocument() {
-        guard let window = view.window, let source = exportSource else { return }
+        guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
         webView.exportDocument(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
@@ -594,7 +631,7 @@ final class ContentViewController: NSViewController {
     }
 
     func exportPDF() {
-        guard let window = view.window, let source = exportSource else { return }
+        guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
         webView.exportPDF(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
@@ -603,21 +640,56 @@ final class ContentViewController: NSViewController {
         )
     }
 
-    func zoomIn() { webView.zoomIn() }
-    func zoomOut() { webView.zoomOut() }
-    func resetZoom() { webView.resetZoom() }
-    var pageZoom: CGFloat { webView.pageZoom }
+    func zoomIn() { stepZoom(increasing: true) }
+    func zoomOut() { stepZoom(increasing: false) }
+
+    func resetZoom() {
+        guard let installedWebView else { return setZoomWithoutWebView(1.0) }
+        installedWebView.resetZoom()
+    }
+
+    /// The text size of the window. The web view has it when there is one,
+    /// and the native page when there is none.
+    var pageZoom: CGFloat {
+        installedWebView?.pageZoom ?? nativeRenderer?.textZoom ?? TextSizeSetting.currentZoom
+    }
+
+    private func stepZoom(increasing: Bool) {
+        guard let installedWebView else {
+            return setZoomWithoutWebView(MarkdownWebView.nextZoomStep(from: pageZoom, increasing: increasing))
+        }
+        if increasing { installedWebView.zoomIn() } else { installedWebView.zoomOut() }
+    }
+
+    /// A zoom step of a window with no web view, with the rules of the web
+    /// view's (`MarkdownWebView.setPageZoom`).
+    private func setZoomWithoutWebView(_ value: CGFloat, persist: Bool = true) {
+        let zoom = MarkdownWebView.clampedZoom(value)
+        guard abs(zoom - pageZoom) > 0.001 else { return }
+        if persist {
+            MarkdownWebView.storeZoom(zoom, forKey: Self.pageZoomDefaultsKey)
+        }
+        zoomChanged(to: zoom)
+    }
+
+    /// The window has a new text size: the native page takes it, and the
+    /// toolbar shows it.
+    private func zoomChanged(to zoom: CGFloat) {
+        nativeRenderer?.textZoom = zoom
+        zoomDidChange?(zoom)
+    }
 
     /// Normalized top-of-viewport position used when handing the document to
     /// the editor, whose content height differs slightly from the preview.
     var scrollProgress: CGFloat {
-        let metrics = webView.scrollMetrics
+        guard let metrics = installedWebView?.scrollMetrics else { return 0 }
         let maxY = max(metrics.documentHeight - metrics.viewportHeight, 0)
         guard maxY > 0 else { return 0 }
         return min(max(metrics.position / maxY, 0), 1)
     }
 
     func sourceScrollAnchor(completion: @escaping (SourceScrollAnchor?) -> Void) {
+        guard let webView = installedWebView else { return completion(nil) }
         let visibleTop = webView.scrollMetrics.position
         webView.sourceAnchor(atDocumentY: visibleTop / webView.pageZoom, completion: completion)
     }
@@ -628,6 +700,10 @@ final class ContentViewController: NSViewController {
 
     func restoreSourceScrollAnchor(_ anchor: SourceScrollAnchor,
                                    completion: (() -> Void)? = nil) {
+        guard let webView = installedWebView else {
+            completion?()
+            return
+        }
         webView.sourceOffset(forPosition: anchor.sourcePosition) { [weak self] sourceTop in
             guard let self, let sourceTop else {
                 completion?()
@@ -781,7 +857,7 @@ final class ContentViewController: NSViewController {
             return
         }
         nativeRenderer?.applyStyle()
-        webView.reloadPreviewForSettingChange()
+        installedWebView?.reloadPreviewForSettingChange()
     }
 
     /// Repaints the native page background and restyles the loaded preview
@@ -789,7 +865,7 @@ final class ContentViewController: NSViewController {
 
     func applyReaderLayout() {
         nativeRenderer?.applyStyle()
-        webView.applyReaderLayout()
+        installedWebView?.applyReaderLayout()
     }
 
     func applyThemeColors() {
@@ -797,7 +873,7 @@ final class ContentViewController: NSViewController {
         updateUnderPageBackgroundColor()
         updateObscuredContentInsets()
         nativeRenderer?.applyStyle()
-        webView.applyThemeColors()
+        installedWebView?.applyThemeColors()
     }
 
     override func viewDidLayout() {
@@ -883,6 +959,7 @@ final class ContentViewController: NSViewController {
     /// The window keeps .fullSizeContentView, so only the web view moves —
     /// the sidebar still spans full height, the way Finder and Preview do.
     private func pinWebViewBelowChrome() {
+        guard let webView = installedWebView else { return }
         if webViewChromeTopConstraint == nil,
            let guide = view.window?.contentLayoutGuide as? NSLayoutGuide {
             webViewTopConstraint?.isActive = false
@@ -919,7 +996,7 @@ final class ContentViewController: NSViewController {
         if #available(macOS 27.0, *) {
             nativeRenderer?.showsTopEdgeLine = findOverlay?.isHidden == false && findOverlay?.window === view.window
         }
-        guard inset > 0 else { return }
+        guard inset > 0, let webView = installedWebView else { return }
         if webView.webView.obscuredContentInsets.top != inset {
             webView.webView.obscuredContentInsets = NSEdgeInsets(
                 top: inset, left: 0, bottom: 0, right: 0
@@ -932,7 +1009,8 @@ final class ContentViewController: NSViewController {
     /// and with it the toolbar strip WebKit draws for the obscured inset.
     /// Carry that strip across the gutter so the toolbar has one backing.
     private func spanToolbarPocket() {
-        toolbarPocketSpan.update(pocketIn: webView.webView, spanning: view)
+        guard let installedWebView else { return }
+        toolbarPocketSpan.update(pocketIn: installedWebView.webView, spanning: view)
     }
 
     /// The scroll pocket WebKit draws for the obscured strip takes its color
@@ -948,13 +1026,17 @@ final class ContentViewController: NSViewController {
         let color = ThemeColorsSetting.current.color(
             .windowBackground, isDark ? .dark : .light
         ) ?? .clear
+        guard let webView = installedWebView else { return }
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             webView.webView.underPageBackgroundColor = color.usingColorSpace(.sRGB) ?? color
         }
     }
 
     func applyTextSizeSetting() {
-        webView.applyPersistedZoom()
+        guard let installedWebView else {
+            return setZoomWithoutWebView(TextSizeSetting.currentZoom, persist: false)
+        }
+        installedWebView.applyPersistedZoom()
     }
 
     /// Swaps the web view between the AppKit-centered page column and a
@@ -984,6 +1066,7 @@ final class ContentViewController: NSViewController {
             }
             return
         }
+        guard !isShowingNativeRenderer else { return }
         webView.headingOffset(index: index) { [weak self] offset in
             guard let self, let offset else { return }
             self.webView.scrollDocument(to: offset)
@@ -996,7 +1079,7 @@ final class ContentViewController: NSViewController {
     /// the click landed releases it.
     func markHeadingActiveFromClick(_ headingID: Int) {
         let anchor = expectedScrollPosition(forHeading: headingID)
-            ?? webView.scrollMetrics.position
+            ?? currentScrollPosition
         sticky = StickyPin(headingID: headingID,
                            holdUntil: .now() + Self.stickyHoldDuration,
                            anchor: anchor)
@@ -1048,7 +1131,7 @@ final class ContentViewController: NSViewController {
     }
 
     var currentScrollPosition: CGFloat {
-        webView.scrollMetrics.position
+        installedWebView?.scrollMetrics.position ?? 0
     }
 
     private func attemptNavigationScrollTarget(_ target: NavigationScrollTarget) {
@@ -1241,6 +1324,8 @@ final class ContentViewController: NSViewController {
     }
 
     private func scrollToElement(id: String) {
+        // Not for a native page that waits for the window's first frame.
+        guard !isShowingNativeRenderer else { return }
         webView.elementOffset(id: id) { [weak self] offset in
             guard let self, let offset else { return }
             self.webView.scrollDocument(to: offset)
@@ -1315,7 +1400,8 @@ final class ContentViewController: NSViewController {
         if let native = openNativeRenderer {
             (position, viewportHeight) = native.scrollMetrics
         } else {
-            (position, viewportHeight) = (webView.scrollMetrics.position, webView.scrollMetrics.viewportHeight)
+            guard let metrics = installedWebView?.scrollMetrics else { return false }
+            (position, viewportHeight) = (metrics.position, metrics.viewportHeight)
         }
         return abs(position - anchor) >= viewportHeight * Self.stickyReleaseFraction
     }
