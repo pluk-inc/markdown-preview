@@ -182,6 +182,9 @@ html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
 		target.height, _ = html_length(height)
 	}
 	append(&p.doc.links, target)
+	if p.images != nil && p.doc.count == p.places_block && at >= 0 {
+		append(p.images, Image_Source{start = at, end = at + length, html = true})
+	}
 	append_text(p, OBJECT, p.places != nil ? at : -1, length, whole = true, image = u32(len(p.doc.links)))
 	if p.in_table {
 		p.table.pictured = true

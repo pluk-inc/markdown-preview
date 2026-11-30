@@ -88,3 +88,21 @@ test_the_names_of_the_tags :: proc(t: ^testing.T) {
 	testing.expect(t, html_is_void(.Br))
 	testing.expect(t, !html_is_void(.A))
 }
+
+@(test)
+test_a_tag_with_another_attribute :: proc(t: ^testing.T) {
+	check :: proc(t: ^testing.T, tag, name, value, want: string, loc := #caller_location) {
+		testing.expect_value(t, html_tag_with(tag, name, value, context.temp_allocator), want, loc)
+	}
+	check(t, "<img src=\"a.png\" width=\"20\">", "src", "b c.png", "<img src=\"b c.png\" width=\"20\">")
+	check(t, "<img src=a.png width=20>", "src", "b.png", "<img src=\"b.png\" width=20>")
+	check(t, "<IMG SRC='a.png'/>", "src", "b.png", "<IMG src=\"b.png\"/>")
+	// A new attribute goes after the last one.
+	check(t, "<img src=\"a.png\">", "alt", "a \"cat\" & <dog>", "<img src=\"a.png\" alt=\"a &quot;cat&quot; &amp; &lt;dog&gt;\">")
+	check(t, "<img src=\"a.png\" />", "alt", "x", "<img src=\"a.png\" alt=\"x\" />")
+	check(t, "<img>", "alt", "x", "<img alt=\"x\">")
+	check(t, "<img alt src=a.png>", "alt", "x", "<img alt=\"x\" src=a.png>")
+	// What is no start tag stays.
+	check(t, "</img>", "alt", "x", "</img>")
+	check(t, "text", "alt", "x", "text")
+}

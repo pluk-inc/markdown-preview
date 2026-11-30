@@ -1039,6 +1039,9 @@ Image_Source :: struct {
 	start, end:             int,
 	label_start, label_end: int,
 	title:                  string,
+	// The image is a tag of raw HTML ("<img src="a.png">"), from `start`
+	// to `end`: it has no parts but its attributes.
+	html:                   bool,
 }
 
 image_sources_delete :: proc(images: ^[dynamic]Image_Source) {

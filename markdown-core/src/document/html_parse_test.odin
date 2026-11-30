@@ -145,3 +145,42 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// The popover of a picture changes an image of raw HTML as one of
+// Markdown: its text and its address are attributes of its tag, and the
+// rest of the tag stays.
+@(test)
+test_an_image_of_html_gets_another_text_and_another_address :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:  string,
+		alt:     Maybe(string),
+		address: Maybe(string),
+		want:    string,
+	}
+	cases := [?]Case {
+		{"<p align=\"center\">\n  <img src=\"a.png\" width=\"128\" alt=\"old\" />\n</p>\n", "new", nil, "<p align=\"center\">\n  <img src=\"a.png\" width=\"128\" alt=\"new\" />\n</p>\n"},
+		{"text <img src=\"a.png\" width=\"20\"> end\n", "a & b", "notes-pictures/1.png", "text <img src=\"notes-pictures/1.png\" width=\"20\" alt=\"a &amp; b\"> end\n"},
+		{"<p><img src=a.png></p>\n", nil, "b.png", "<p><img src=\"b.png\"></p>\n"},
+	}
+	for c in cases {
+		doc := parse(c.source)
+		defer destroy(&doc)
+		start := -1
+		for i in 0 ..< len(c.source) - 3 {
+			if c.source[i:i + 4] == "<img" {
+				start = i
+				break
+			}
+		}
+		parts, found := image_parts(&doc, start)
+		testing.expectf(t, found && parts.html, "no image at %d of %q", start, c.source)
+		testing.expect(t, image_has_address(&doc, parts))
+		edit, ok := image_edit(&doc, start, c.alt, c.address)
+		testing.expectf(t, ok, "no edit for %q", c.source)
+		if ok {
+			apply(&doc, edit)
+			testing.expect_value(t, string(doc.source), c.want)
+			delete(edit.text)
+		}
+	}
+}

@@ -304,6 +304,13 @@ through :: proc(s: string, from: int, mark: string) -> int {
 // after its "=", with its entities not decoded. `has` with no value for
 // an attribute that is only a name ("<details open>").
 html_attribute :: proc(attributes: string, name: string) -> (value: string, has: bool) {
+	value, _, _, has = html_attribute_at(attributes, name)
+	return
+}
+
+// `html_attribute`, with where the attribute is in the text of the
+// attributes: from its name to the end of its value.
+html_attribute_at :: proc(attributes: string, name: string) -> (value: string, start, end: int, has: bool) {
 	i := 0
 	for i < len(attributes) {
 		for i < len(attributes) && (is_html_space(attributes[i]) || attributes[i] == '/') {
@@ -319,10 +326,12 @@ html_attribute :: proc(attributes: string, name: string) -> (value: string, has:
 			continue
 		}
 		found := same_letters(attributes[name_start:i], name)
+		name_end := i
 		for i < len(attributes) && is_html_space(attributes[i]) {
 			i += 1
 		}
 		this: string
+		this_end := name_end
 		if i < len(attributes) && attributes[i] == '=' {
 			i += 1
 			for i < len(attributes) && is_html_space(attributes[i]) {
@@ -344,11 +353,64 @@ html_attribute :: proc(attributes: string, name: string) -> (value: string, has:
 				}
 				this = attributes[value_start:i]
 			}
+			this_end = i
 		}
 		if found {
 			// The first one with the name, as in a browser.
-			return this, true
+			return this, name_start, this_end, true
 		}
 	}
 	return
+}
+
+// The text of a start tag with another value for an attribute, or with
+// the attribute as a new one at its end. The value goes in as text: in
+// double quotes, with the characters that end a value or start an
+// entity as entities. `tag` for what is no start tag. Memory of
+// `allocator`.
+html_tag_with :: proc(tag: string, name, value: string, allocator := context.allocator) -> string {
+	at := 0
+	token, ok := html_next(tag, &at)
+	out := make([dynamic]u8, 0, len(tag) + len(name) + len(value) + 8, allocator)
+	if !ok || token.kind != .Open || token.end != len(tag) {
+		append(&out, tag)
+		return string(out[:])
+	}
+	// Where the attributes are in the tag: after "<" and the name.
+	from := 1 + len(token.name)
+	_, start, end, has := html_attribute_at(token.attributes, name)
+	if !has {
+		// After the last attribute, before the spaces and the "/" at
+		// the end of the tag.
+		start = len(token.attributes)
+		for start > 0 && is_html_space(token.attributes[start - 1]) {
+			start -= 1
+		}
+		end = start
+	}
+	append(&out, tag[:from + start])
+	if !has {
+		append(&out, ' ')
+	}
+	append(&out, name)
+	append(&out, "=\"")
+	for i in 0 ..< len(value) {
+		switch value[i] {
+		case '&':
+			append(&out, "&amp;")
+		case '"':
+			append(&out, "&quot;")
+		case '<':
+			append(&out, "&lt;")
+		case '>':
+			append(&out, "&gt;")
+		case '\n', '\r':
+			append(&out, ' ')
+		case:
+			append(&out, value[i])
+		}
+	}
+	append(&out, '"')
+	append(&out, tag[from + end:])
+	return string(out[:])
 }
