@@ -2535,3 +2535,62 @@ Not measured: a long block of HTML (a table of many lines written in
 HTML). The reader of a block finds the line of each word from the line
 of the word before it, so its work is the size of the block; no
 document of the benchmark has such a block.
+
+## Raw HTML with its source at the caret, and SVG that the core draws (2026-11-30)
+
+The same pull request as the record before this one, at its end: a
+block of HTML shows as its source at the caret in Edit Mode, a tag
+whose text does not show hides to its end tag, the core draws and plays
+an SVG with an animation, and the store makes the pixels of a picture
+outside its own turn.
+
+`core.py --base origin/main --documents all` (four runs). A document
+with no HTML: no marked difference in the instructions of a case but
+one, the parse of `pictures` (0.274 to 0.281 ms, +1.2 %); the parse of
+`long` has +2.2 % of instructions and is not marked. `real`, which has
+raw HTML that shows now, is as in the record before:
+
+| `real` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 0.954 | 0.966 | +2.1 % |
+| To the end: layout and first frame there (ms) | 10.4 | 10.8 | +22.5 % |
+| A new width at the end: layout and frame (ms) | 8.48 | 8.21 | +35.1 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 0.330 | 0.379 | +4.1 % |
+| A typed character at a caret that a click put in the view (CPU ms) | 0.684 | 1.36 | +4.5 % (the times have a spread of 50 %) |
+| Find: a search for a common word in all of the text (ms) | 0.611 | 0.603 | -4.8 % |
+| Heap with all of the document laid out (MB) | 10.4 | 10.7 | +3.0 % |
+
+`app.py` with Release builds of main and of this branch, ten launches
+each in turns, the native renderer. A window of a test build with an
+animation in it was open on the Mac during the run.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 583 / 556 | 546 / 537 | not marked |
+| `short`: instructions (millions) / memory (MB) / highest memory | 3463 / 74.7 / 169 | 3114 / 75.8 / 171 | -10.1 % / +1.5 % / +1.3 %, marked |
+| `real`: launch to the committed frame / the drawn frame (ms) | 597 / 571 | 561 / 551 | -6.1 % marked / not marked |
+| `real`: instructions (millions) / memory (MB) / highest memory | 3623 / 73.3 / 167 | 3551 / 80.9 / 176 | not marked |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 567 / 552 | 534 / 525 | not marked |
+| `pictures`: instructions (millions) / memory (MB) / highest memory | 4578 / 122 / 220 | 3791 / 123 / 232 | -17.2 % / +1.1 % / +5.4 %, marked |
+
+The base copy has more instructions in `short` and `pictures` again,
+as in the record before, and with a spread of 12 % where the change has
+none. The cause is not found (the base is built from another checkout
+of the same commit of main); the lower numbers of the change are not a
+gain of this work. What is of this work: the highest memory of
+`pictures` is 12 MB more, because the pixels of pictures are made at
+the same time now and not one after the other.
+
+Measured by hand, not by a program of the benchmark:
+
+| | Before | After |
+| --- | --- | --- |
+| The first draw of the README logo (an SVG with nine masks of 20000 by 20000 units), by the system | 16.5 s | 0.1 to 0.6 s with the regions of the masks limited |
+| All pictures of the README there after launch, on the hidden display | not after 9 s | in the first capture, 2.6 s (with the move of the window) |
+| One frame of the README logo by the core's own SVG code, in a loop of the core alone | – | 2.4 ms at 256 px, 5.6 ms at 512 px |
+| The README with its logo in the view, the app (CPU of one processor) | 0 % (a still picture, and a wrong one) | 30 to 35 % at 30 frames a second, 13 to 19 % at 20, which is what the app has |
+| The same with the logo out of the view | 0 % | 0 % |
+
+Not measured: the change of a block of HTML to its source and back (a
+parse of its piece and a new layout of it for each), and a document
+with many animated SVG files.
