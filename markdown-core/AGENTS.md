@@ -616,8 +616,13 @@ These came from the maintainer. Do not undo one without asking.
   it. The owner hears of the full document
   (`documentDidLoadRest`) and makes the outline again.
 - The Swift host owns the view, the scroll position, and the events. The
-  scroll bar is AppKit's: a transparent `NSScrollView` over the Metal
-  layer.
+  scroll bar is AppKit's: an `NSScrollView` that paints the page color,
+  with the Metal layer in its document view, over the part that shows
+  (`NativeRendererView.placeCanvas`). The system makes the edge under
+  the toolbar and the tab bar from the content and the background of a
+  scroll view only: a layer behind the scroll view showed through the
+  tab bar, and a scroll view with no background has a plain header with
+  no blur of the page when the tab bar shows.
 - The host draws one frame for each refresh of the display, never one for
   each event. An event calls `setNeedsDraw()`, which asks the render loop
   (`NativeRenderLoop`) for a frame at the scroll offset; a newer request
@@ -1086,14 +1091,17 @@ Speed and memory (the 1.1 MB document):
 The window around the page, left on purpose:
 
 - The line under the find bar over the native page (macOS 27) is the
-  system's, from a private view (`NSScrollPocket`, which WebKit puts
-  over the covered strip of the web view; the maintainer's choice,
-  2026-11-29, over a line that the app draws). The system's own backing
-  of a scroll view shows its line only for text that scrolled under the
-  strip; the hard edge style of the bar and the window's separator
-  style were tried, and none shows with the page at its top. The view
-  is asked for by name (`NativeRendererView.updateTopEdgePocket`): on a
-  system with none of it, the bar has no line with the page at its top.
+  system's, from a private view (`NSScrollPocket`, the edge view of a
+  scroll view; the maintainer's choice, 2026-11-29, over a line that
+  the app draws). The system's own edge is soft below the title bar;
+  the hard edge style of the bar and the window's separator style were
+  tried, and none changes it. The scroll view's own edge view is found
+  by name and gets the hard style while the bar shows
+  (`NativeRendererView.updateTopEdgePocket`): on a system with none of
+  it, the bar has the soft edge. A second view of that class over the
+  scroll view is not the way: its blur of the page is darker than the
+  edge under the title bar, so the find bar did not match the tab bar
+  above it.
 - Find, the open parts: only small and large ASCII letters are the same
   letter ("É" does not find "é", which the web page does); a match is in
   one block; the panel of front matter is not searched; the count in
