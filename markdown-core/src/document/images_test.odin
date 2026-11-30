@@ -158,3 +158,20 @@ test_the_source_of_an_image_in_a_link_keeps_the_addresses :: proc(t: ^testing.T)
 		delete(places)
 	}
 }
+
+// An image keeps its alternative text when a link with its address has
+// no text in the text that shows the marks.
+@(test)
+test_the_source_of_an_image_keeps_the_text_of_another :: proc(t: ^testing.T) {
+	source := "[![](a.png)](b.png) ![B](b.png)\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	places, _ := reveal_block(&doc, 0, 3)
+	delete(places)
+	places, _ = reveal_block(&doc, 0, nil)
+	delete(places)
+	out: [dynamic]u8
+	defer delete(out)
+	selection_text(&doc, select_all(&doc), &out)
+	testing.expect_value(t, string(out[:]), " B")
+}

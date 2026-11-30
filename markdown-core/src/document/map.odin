@@ -45,7 +45,7 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 	// The links and the images of the new text are ones that the text
 	// had: each gets the number that the document has for it, the one
 	// of a link or an image of the text before with the same address
-	// that no other one took. Not by their order: an image that shows
+	// and the same alternative text that no other one took. Not by their order: an image that shows
 	// as its source in a link, with no text of its own, leaves the link
 	// with no text that has it.
 	numbers := make([dynamic]int, context.temp_allocator)
@@ -68,7 +68,7 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 		if now[link] == 0 {
 			target := fresh.links[link - 1]
 			for had, i in numbers {
-				if !taken[i] && doc.links[had - 1].address == target.address {
+				if !taken[i] && doc.links[had - 1] == target {
 					taken[i] = true
 					now[link] = had
 					break
