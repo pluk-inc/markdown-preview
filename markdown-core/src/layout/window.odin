@@ -77,7 +77,7 @@ trim :: proc(l: ^Layout, part: ^Part, from, to: int) -> (first, end: int) {
 		if para.handle == nil {
 			continue
 		}
-		if part.lines[stop - 1].top + para.line_height > keep_y0 && part.lines[start].top < keep_y1 {
+		if part.lines[stop - 1].top + part.lines[stop - 1].height > keep_y0 && part.lines[start].top < keep_y1 {
 			first, end = min(first, start), max(end, stop)
 			continue
 		}

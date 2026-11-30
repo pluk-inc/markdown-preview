@@ -12,6 +12,17 @@ import "../base"
 Run :: struct {
 	start, end: int,
 	font:       base.Font,
+	// The run is one thing that is no text (a picture), of this size:
+	// the line gives it that room and has no glyph to draw for it. Its
+	// text is one character.
+	object:     Maybe(Object),
+}
+
+// The room of a thing in a line that is no text, in points: how wide it
+// is, how far it goes up from the line that the text stands on, and how
+// far down.
+Object :: struct {
+	width, ascent, descent: f32,
 }
 
 // One glyph of a laid-out line. The fields have the types that the text

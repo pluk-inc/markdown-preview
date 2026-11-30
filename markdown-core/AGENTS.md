@@ -29,6 +29,7 @@ over one at a time.
 What works: headings, paragraphs, bold, italic, strikethrough, inline code,
 links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
+images from files of the folder of the document,
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -211,8 +212,9 @@ These came from the maintainer. Do not undo one without asking.
   the two ends of the text of that line, so a link that goes on in the
   next line is found on each of its lines and a point below a last
   line is on none (a reviewer broke a form that took the nearest place
-  of a caret). The open parts: a heading with an image has the text of
-  the image in its name here and not in the web page, a heading of raw
+  of a caret). The open parts: a heading with an image has the
+  alternative text of the image in its name here and not in the web
+  page, a heading of raw
   HTML is none here, and the ids that the web page gives its elements
   (`#md-heading-3`) are no places here. A link to another Markdown
   document opens in a new tab behind the one that shows with
@@ -918,9 +920,11 @@ Known limits, found in review and left on purpose:
   (`BENCHMARKS.md`); text of wide characters and a narrow column are
   farther off. The scroll bar moves by that difference when the reader
   comes to such a part.
-- The core has no way to call the host yet (load an image). It needs a
-  callback struct given at creation. A link needs none: the host asks
-  the core which link a click is on (`mdcore_link_at`).
+- The core has no way to call the host yet. It needs a callback struct
+  given at creation. A link needs none: the host asks the core which
+  link a click is on (`mdcore_link_at`). An image needs none either:
+  the host asks which pictures the core wants (`mdcore_image_wanted`)
+  after a layout and after a frame.
 
 Found by a quality review of the full core on 2026-11-23 and not done
 yet. The first group changes the design, so each needs the maintainer's
@@ -952,9 +956,38 @@ Design, before the features that need it:
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
-- **Images**: the parser counts an image but drops its source. The parser copy reads
-  alerts with `MD_FLAG_ADMONITIONS`, which is off: the core has no
-  block for them yet.
+- **Images, the open parts** (`README.md` has the list for a reader):
+  pictures of the web and SVG (the host loads none), the alternative
+  text in the box of an image with no picture, animations, a picture
+  that follows the zoom, a file that changes on the disk, a click and
+  a menu on a picture, a pasted picture in Edit Mode. Not measured: the
+  memory of a document that is full of pictures after a scroll through
+  all of it, and how much of its memory is the decoder's
+  (`BENCHMARKS.md`, "Images"). In the core, from the review of the
+  first form: the answers of the host
+  (`mdcore_set_image_sizes`) find the blocks with their pictures by a
+  pass of all blocks of the document, one pass for a call; an answer
+  and its ask go together by the address, and the host counts the
+  folders so that an answer for the folder before is dropped (a number
+  that the core gives with each ask would take that from each host,
+  and an address that is no valid UTF-8 comes back as another one and
+  stays a box); the address and the alternative text of an image are
+  in the list of the links of the document, which keeps the ones of
+  each edit until a parse of all, and a comparison of two blocks needs
+  the two lists (`layout_equal`) where the text itself could have
+  them; the decorations of the text of a line with a picture (the box
+  of code, the line through text) are placed from the font of the
+  paragraph, not from the fonts of the line (`place_para`); a frame
+  with pictures has a small piece of memory of its own for their list
+  and a reference to each texture (`frame_begin`), where one counted
+  list for each display list would do; `pictures_trim` goes through
+  all textures for each display list; the render loop asks the core
+  after each frame if it wants pictures (`mdcore_wants_images`), one
+  more take of its lock; the pictures that the core knows
+  (`layout.Pictures`) stay for the life of the view, a few bytes for
+  each address.
+- The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
+  off: the core has no block for them yet.
 - **Footnotes, the open parts**: a definition whose first line starts a
   list (`[^a]: - item`) shows no number, since the item has the place
   of its mark; the mark `[^label]: ` of a definition does not show at the
@@ -1423,11 +1456,6 @@ The order of the next steps, from the review of the second step:
   no number (`place_marker`). A task keeps its check box: its mark
   ends before the "[". The mark is in the column of the text, so the
   text of the item goes to the right while it shows.
-- An element with marks and no text that shows (an image with no
-  text, as the only thing of a list item) makes a block when an offset
-  in it shows its marks, and a parse with no marks has no block for
-  it. No caret gets to such an offset now (the image has no place);
-  a caret that can be at an image must not have this.
 - Not done for the marks of a line: the ">" of the later lines of a
   quote, the fence lines of code, the line under a heading, a rule,
   an item of a list with no text, and a table cell that shows its
@@ -1567,7 +1595,7 @@ Left on purpose in the first step:
   change, also one that moved none of them.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): images, code colors, alerts, VoiceOver, print and
+the maintainer): code colors, alerts, VoiceOver, print and
 export.
 
 ## Timeline
@@ -2227,3 +2255,48 @@ export.
   one before (8 in the last page, and up to 328 pt in the middle), and
   none after. The steps of the frames are more even too (about 290 pt
   each, where they were 90 and 380 in turns).
+- **2026-11-30** — Images. The maintainer chose them as the next large
+  step. The plan: the place and the size first, then the pixels of
+  files (these two are done), then the web and SVG, then what Edit
+  Mode needs more. Not decided by the maintainer yet: if pictures of
+  the web load with no question (the web page does that, but for a
+  received share), and if an HTML `<img>` is part of this or of raw
+  HTML. An image is
+  one character of the text of its block (`document.OBJECT`) with its
+  address and its alternative text in the list of the links
+  (`document.Target`, `Span.image`), as the number of a footnote is one
+  thing for all of its source: so the caret, a selection, a delete, and
+  Undo had nothing new to learn, and an image with no text has a place
+  (the note above this said that it had none). With the caret at it, an
+  image shows as its source, which is the rule of the web editor. The
+  text system gives the character the room of the picture (a run
+  delegate, `text.Object`), so an image stands between words and a row
+  of badges is one line; a line has a height of its own for it
+  (`layout.Line.height`, in the room that the number of its paragraph
+  had: a line is no larger). The layout keeps no record of an image:
+  its place is the place of its character, and the display list makes
+  its quad from that. The host reads the sizes from the headers of the
+  files and gives them in one call; the core makes the blocks with
+  them again in one pass, and the reader's place stays. The pixels are a texture for each picture, at the size that
+  the page shows (a screenshot of 3024 px in a column of 520 points is
+  decoded at 1040 px), drawn by one draw for each with the quad shader
+  (`Quad_Kind.Picture`); the textures of pictures that the display list
+  does not have go over 64 MB, the oldest first, and the host is
+  asked again. Which picture has pixels is known in one place, the
+  renderer: the layout gives each picture of the display list with
+  the pixels that its place shows, and the owner draws a box for one
+  with none and asks the host (`show_pictures`). The copy of pixels to
+  the GPU is made before the view's state is taken, so a frame does
+  not wait for it. Read in the two reference sources first: one texture for
+  each picture and a state for each, a load off the main thread with
+  one entry for each address, and no layout that jumps when a picture
+  comes (one of them has that). The benchmark is in `BENCHMARKS.md`
+  ("Images"), with a new document that is full of images
+  (`pictures`): the first frame comes at the same time, a document
+  with no image costs nothing more, and the pictures of that document
+  cost 64 MB six seconds after its frame. The caret walk of `bench.m` goes
+  through a document with images; with an image at the end of the
+  first paragraph it stops at the check of a typed space, where the
+  source of the image goes back to its picture and the caret is more
+  to the left (a link at that place stops the walk of the commit
+  before too).

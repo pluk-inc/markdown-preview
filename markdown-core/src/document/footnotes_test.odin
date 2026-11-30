@@ -244,7 +244,7 @@ test_an_edit_at_a_footnote_is_a_parse_of_all :: proc(t: ^testing.T) {
 		}
 		for i in 0 ..< doc.count {
 			a, b := block_at(&doc, i), block_at(&fresh, i)
-			testing.expectf(t, layout_equal(a, b) && a.number == b.number, "edit %v: block %d is %q, not %q", edit, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
+			testing.expectf(t, layout_equal(a, b, nil, nil) && a.number == b.number, "edit %v: block %d is %q, not %q", edit, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
 		}
 	}
 }
@@ -445,7 +445,7 @@ test_a_change_in_a_piece_with_footnotes :: proc(t: ^testing.T) {
 		}
 		for i in 0 ..< doc.count {
 			a, b := block_at(doc, i), block_at(&fresh, i)
-			testing.expectf(t, layout_equal(a, b) && a.number == b.number, "%s: block %d is %q, not %q", what, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
+			testing.expectf(t, layout_equal(a, b, nil, nil) && a.number == b.number, "%s: block %d is %q, not %q", what, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
 		}
 		got, want := doc.notes, fresh.notes
 		if !testing.expectf(t, len(got.notes) == len(want.notes) && len(got.references) == len(want.references), "%s: %d notes and %d references, not %d and %d", what, len(got.notes), len(got.references), len(want.notes), len(want.references)) {
@@ -592,7 +592,7 @@ test_a_label_of_a_line_that_is_no_definition :: proc(t: ^testing.T) {
 		}
 		for i in 0 ..< doc.count {
 			a, b := block_at(&doc, i), block_at(&fresh, i)
-			testing.expectf(t, layout_equal(a, b) && a.number == b.number, "%q: block %d is %q, not %q", c.source, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
+			testing.expectf(t, layout_equal(a, b, nil, nil) && a.number == b.number, "%q: block %d is %q, not %q", c.source, i, string(a.text.bytes[:]), string(b.text.bytes[:]))
 		}
 		testing.expect_value(t, len(doc.notes.references), len(fresh.notes.references))
 		for reference, r in fresh.notes.references {
@@ -607,7 +607,7 @@ test_a_label_of_a_line_that_is_no_definition :: proc(t: ^testing.T) {
 			places, _ := reveal_block(&doc, block, offset)
 			delete(places)
 			all := parse_owned(slice.clone(doc.source), offset)
-			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block)), "%q, the caret at %d: %q, not %q", c.source, offset, string(block_at(&doc, block).text.bytes[:]), string(block_at(&all, block).text.bytes[:]))
+			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block), nil, nil), "%q, the caret at %d: %q, not %q", c.source, offset, string(block_at(&doc, block).text.bytes[:]), string(block_at(&all, block).text.bytes[:]))
 			destroy(&all)
 			places, _ = reveal_block(&doc, block, nil)
 			delete(places)
@@ -683,7 +683,7 @@ test_a_key_in_one_of_many_definitions_is_a_parse_of_that_one :: proc(t: ^testing
 		testing.expect_value(t, doc.count, fresh.count)
 		for i in 0 ..< min(doc.count, fresh.count) {
 			a, b := block_at(&doc, i), block_at(&fresh, i)
-			testing.expectf(t, layout_equal(a, b) && a.number == b.number, "block %d is %q", i, string(a.text.bytes[:]))
+			testing.expectf(t, layout_equal(a, b, nil, nil) && a.number == b.number, "block %d is %q", i, string(a.text.bytes[:]))
 		}
 	}
 }
@@ -802,7 +802,7 @@ test_expect_fresh :: proc(t: ^testing.T, doc: ^Document, what: string) {
 	testing.expectf(t, slice.equal(doc.notes.notes, fresh.notes.notes), "%s: the footnotes are %v, not %v, in %q", what, doc.notes.notes, fresh.notes.notes, string(doc.source))
 	for i in 0 ..< min(doc.count, fresh.count) {
 		a, b := block_at(doc, i), block_at(&fresh, i)
-		same &&= layout_equal(a, b) && block_start(doc, i) == block_start(&fresh, i) && a.lines == b.lines && a.end_spaces == b.end_spaces && a.number == b.number
+		same &&= layout_equal(a, b, nil, nil) && block_start(doc, i) == block_start(&fresh, i) && a.lines == b.lines && a.end_spaces == b.end_spaces && a.number == b.number
 	}
 	testing.expectf(t, same, "%s: the document is not the one of its source %q", what, string(doc.source))
 }

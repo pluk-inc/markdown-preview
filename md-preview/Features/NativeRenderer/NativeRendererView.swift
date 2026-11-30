@@ -71,6 +71,9 @@ final class NativeRendererView: NSView {
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
+        renderLoop.didWantImages = { [weak self] in
+            self?.loadWantedImages()
+        }
         applyStyle()
 
         page.owner = self
@@ -368,6 +371,9 @@ final class NativeRendererView: NSView {
             page.setBoundsOrigin(frame.origin)
         }
         if moved {
+            // A new layout can have met images whose pictures it does
+            // not know.
+            loadWantedImages()
             updateTaskCheckBoxes()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
@@ -628,6 +634,84 @@ final class NativeRendererView: NSView {
     /// The range of the page that has its check boxes, and the layout
     /// that the core gave them for (`layoutRevision`). Nil: ask again.
     private var taskBoxRange: (top: CGFloat, bottom: CGFloat, revision: Int)?
+
+    // MARK: - Images
+
+    /// The folder of the document: an image with a relative address is a
+    /// file in it. Set before the document is opened. `nil` for a
+    /// document with no file, which has no pictures.
+    var assetBaseURL: URL? {
+        didSet {
+            if assetBaseURL != oldValue { imagesAreOfAnotherFolder = true }
+        }
+    }
+    /// The pictures that the core has are of the folder before.
+    private var imagesAreOfAnotherFolder = false
+    /// Counts the folders: an answer for an address of the folder before
+    /// is the answer for another file.
+    private var imageFolderNumber = 0
+
+    /// After a document was given to the core: with another folder, the
+    /// same address is another file.
+    private func forgetImagesOfAnotherFolder() {
+        guard imagesAreOfAnotherFolder else { return }
+        imagesAreOfAnotherFolder = false
+        imageFolderNumber += 1
+        mdcore_forget_images(ctx)
+    }
+
+    /// For a document that stays and whose file is in another folder now
+    /// (the reader moved it): its pictures are read again from there.
+    func reloadImagesOfAnotherFolder() {
+        guard imagesAreOfAnotherFolder, hasDocument else { return }
+        forgetImagesOfAnotherFolder()
+        setNeedsDraw()
+        updatePageArea()
+    }
+
+    /// Reads what the core asks for of the pictures of its images, off
+    /// the main thread, and gives it to the core when it is there: the
+    /// sizes of all pictures of one ask at one time (the images then get
+    /// their places in one new layout), and the pixels of each picture.
+    private func loadWantedImages() {
+        var length = 0, pixelWidth = 0, pixelHeight = 0
+        var unsized: [String] = []
+        let folder = imageFolderNumber
+        while let bytes = mdcore_image_wanted(ctx, &length, &pixelWidth, &pixelHeight) {
+            let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+            guard pixelWidth > 0, pixelHeight > 0 else {
+                unsized.append(address)
+                continue
+            }
+            NativeImageLoader.loadPixels(ofImageAt: address, assetBase: assetBaseURL,
+                                         width: pixelWidth, height: pixelHeight) { [weak self] pixels in
+                guard let self, folder == self.imageFolderNumber, let pixels else { return }
+                pixels.bytes.withUnsafeBytes {
+                    mdcore_set_image_pixels(self.ctx, address, address.utf8.count, $0.baseAddress,
+                                            pixels.width, pixels.height, pixels.bytesPerRow)
+                }
+                self.setNeedsDraw()
+            }
+        }
+        guard !unsized.isEmpty else { return }
+        NativeImageLoader.loadSizes(ofImagesAt: unsized, assetBase: assetBaseURL) { [weak self] sizes in
+            guard let self, folder == self.imageFolderNumber else { return }
+            // The addresses as C strings that live for the call.
+            let names = unsized.map { strdup($0) }
+            defer { names.forEach { free($0) } }
+            let answers = zip(zip(unsized, names), sizes).map { entry, size in
+                // The file of a picture has a pixel for each point.
+                mdcore_image_size(address: entry.1, length: entry.0.utf8.count,
+                                  width: Double(size?.width ?? 0), height: Double(size?.height ?? 0),
+                                  pixels_wide: Int(size?.width ?? 0))
+            }
+            mdcore_set_image_sizes(self.ctx, answers, answers.count)
+            // The page has another height, and the text below the images
+            // another place.
+            self.setNeedsDraw()
+            self.updatePageArea()
+        }
+    }
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 
     /// Puts a check box on each task near the visible part of the page.
@@ -756,6 +840,8 @@ final class NativeRendererView: NSView {
         // The document that shows already: after a click on a task, the
         // saved text comes back here, and the core has that change.
         if keepsScroll, hasDocument, markdown == shownMarkdown {
+            // The same text from another folder has other pictures.
+            reloadImagesOfAnotherFolder()
             // A click that changed nothing (the app could not find the
             // task in its text) changed the button itself all the same.
             // The boxes take their state from the document again.
@@ -770,6 +856,9 @@ final class NativeRendererView: NSView {
             markedText = nil
             inputContext?.discardMarkedText()
         }
+        // Another document reads its pictures again, also from the same
+        // folder: a file of a picture can be another one by now.
+        if !keepsScroll { imagesAreOfAnotherFolder = true }
         var text = markdown
         // One run of bytes for the two steps below: a text that came
         // from Objective-C is made that only one time.
@@ -778,6 +867,7 @@ final class NativeRendererView: NSView {
         // page is there at once (`StagedOpen`); all of it right after.
         let firstPart = keepsScroll ? nil : text.withUTF8 { StagedOpen.firstPartEnd($0) } ?? nil
         Self.give(&text, upTo: firstPart, to: ctx)
+        forgetImagesOfAnotherFolder()
         // Another document: Undo has no change of it, also when its text
         // is the same as the one before (two empty files).
         if !keepsScroll { mdcore_forget_history(ctx) }
@@ -1661,6 +1751,7 @@ extension NativeRendererView: DocumentEditor {
     }
 
     func load(markdown: String, assetBaseURL: URL?) {
+        self.assetBaseURL = assetBaseURL
         open(markdown, keepsScroll: true)
     }
 

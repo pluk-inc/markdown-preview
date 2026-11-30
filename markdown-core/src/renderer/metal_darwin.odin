@@ -96,6 +96,28 @@ Atlas_Texture :: struct {
 	generation: int,
 }
 
+// The pixels of a picture on the GPU: a texture of its own, not a place
+// in an atlas, so a picture of any size is one more texture and goes
+// when it is not shown.
+Picture_Texture :: struct {
+	texture:       ^MTL.Texture,
+	width, height: int, // px
+	used:          u64, // the display list that had it last (`Renderer.shown`)
+}
+
+// One picture of a display list: its texture, and its quad in the buffer
+// of the picture quads.
+@(private)
+Picture_Draw :: struct {
+	texture: ^MTL.Texture,
+	quad:    int,
+}
+
+// The memory of the textures of pictures that the display list does not
+// have, at most: a reader who goes back finds them. The pictures of the
+// display list are not counted.
+PICTURES_KEPT :: 64 * 1024 * 1024
+
 Renderer :: struct {
 	layer:         ^CA.MetalLayer,
 	width, height: f32, // points
@@ -107,6 +129,13 @@ Renderer :: struct {
 	overlay:       Quad_Buffer,
 	gray:          Atlas_Texture,
 	color:         Atlas_Texture,
+	// The pictures: their textures by number, the quads of the ones in
+	// the display list, and which texture each quad draws. `shown`
+	// counts the display lists.
+	textures:      map[u32]Picture_Texture,
+	pictures:      Quad_Buffer,
+	draws:         [dynamic]Picture_Draw,
+	shown:         u64,
 }
 
 init :: proc(r: ^Renderer, surface: rawptr) {
@@ -119,6 +148,9 @@ init :: proc(r: ^Renderer, surface: rawptr) {
 
 destroy :: proc(r: ^Renderer) {
 	release_objects(r)
+	pictures_clear(r)
+	delete(r.textures)
+	delete(r.draws)
 	r^ = {}
 }
 
@@ -148,9 +180,115 @@ replace_quads :: proc(q: ^Quad_Buffer, quads: []base.Quad) {
 	q.buffer, q.count = fresh, len(quads)
 }
 
-set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad) {
+set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.Shown_Picture) {
 	replace_quads(&r.rects, rects)
 	replace_quads(&r.glyphs, glyphs)
+	r.shown += 1
+	clear(&r.draws)
+	quads := make([]base.Quad, len(pictures), context.temp_allocator)
+	for picture, i in pictures {
+		quads[i] = picture.quad
+		if entry, has := &r.textures[picture.id]; has {
+			entry.used = r.shown
+			append(&r.draws, Picture_Draw{entry.texture, i})
+		}
+	}
+	replace_quads(&r.pictures, quads)
+	// With no room for the new quads the buffer is the one of before:
+	// no picture is drawn from it with the numbers of the new list.
+	if r.pictures.count != len(quads) {
+		clear(&r.draws)
+	}
+}
+
+// Makes the pixels of a picture on the GPU: rows of premultiplied BGRA
+// from the top down, `stride` bytes from one row to the next. With no
+// renderer: the caller does this copy with no view's state held, and
+// gives the result to a renderer (`picture_put`). A new texture each
+// time, so a frame that the GPU still draws keeps the pixels that it
+// has. No texture in the result when the GPU has no room.
+picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Picture_Texture) {
+	if pixels == nil || width <= 0 || height <= 0 {
+		return
+	}
+	shared_init()
+	desc := MTL.TextureDescriptor.texture2DDescriptorWithPixelFormat(.BGRA8Unorm, NS.UInteger(width), NS.UInteger(height), false)
+	texture := shared.device->newTextureWithDescriptor(desc)
+	if texture == nil {
+		return
+	}
+	region := MTL.Region{{0, 0, 0}, {NS.UInteger(width), NS.UInteger(height), 1}}
+	texture->replaceRegion(region, 0, pixels, NS.UInteger(stride))
+	return {texture = texture, width = width, height = height}
+}
+
+// Gives a renderer the pixels of the picture with a number, in the
+// place of the ones that it had. False for pixels that could not be
+// made, and for fewer pixels than it has: those are freed.
+picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> bool {
+	if picture.texture == nil {
+		return false
+	}
+	if old, has := r.textures[id]; has {
+		// An answer that comes late, after one with more pixels (the
+		// window got wider while it was made): the sharper one stays.
+		if old.width >= picture.width {
+			objc_release(picture.texture)
+			return false
+		}
+		objc_release(old.texture)
+	}
+	picture := picture
+	picture.used = r.shown
+	r.textures[id] = picture
+	return true
+}
+
+// Frees pixels that no renderer took.
+picture_drop :: proc(picture: Picture_Texture) {
+	if picture.texture != nil {
+		objc_release(picture.texture)
+	}
+}
+
+// The size of the pixels that the renderer has for a picture, in px.
+picture_size :: proc(r: ^Renderer, id: u32) -> (width, height: int, has: bool) {
+	entry := r.textures[id] or_return
+	return entry.width, entry.height, true
+}
+
+// Frees the textures of pictures that the display list does not have,
+// the ones that were shown longest ago first, until the rest of them is
+// in the limit (`PICTURES_KEPT`). `evicted` gets their numbers.
+pictures_trim :: proc(r: ^Renderer, evicted: ^[dynamic]u32) {
+	kept := 0
+	for _, entry in r.textures {
+		if entry.used != r.shown {
+			kept += entry.width * entry.height * 4
+		}
+	}
+	for kept > PICTURES_KEPT {
+		oldest: u32
+		used := r.shown
+		for id, entry in r.textures {
+			if entry.used < used {
+				oldest, used = id, entry.used
+			}
+		}
+		entry := r.textures[oldest]
+		kept -= entry.width * entry.height * 4
+		objc_release(entry.texture)
+		delete_key(&r.textures, oldest)
+		append(evicted, oldest)
+	}
+}
+
+pictures_clear :: proc(r: ^Renderer) {
+	for _, entry in r.textures {
+		objc_release(entry.texture)
+	}
+	clear(&r.textures)
+	clear(&r.draws)
 }
 
 set_selection :: proc(r: ^Renderer, quads: []base.Quad) {
@@ -217,14 +355,20 @@ draw_quads :: proc(enc: ^MTL.RenderCommandEncoder, q: ^Quad_Buffer) {
 // holds the view's state and drawn after, so the wait for a drawable holds
 // no other call.
 Frame :: struct {
+	// The list of the pictures (`draws`) is a copy, memory of the frame,
+	// with a reference to each texture; the textures by number are not
+	// the frame's.
 	using state: Renderer,
 	scroll_px:   f32,
 }
 
-// The GPU objects that a renderer, or a frame, has a reference to.
+// The GPU objects that a renderer, or a frame, has a reference to: the
+// buffers and the textures of the glyphs. The textures of the pictures
+// are the renderer's (`Renderer.textures`); a frame has its own
+// references to the ones that it draws.
 @(private)
-objects :: proc(r: ^Renderer) -> [6]rawptr {
-	return {r.rects.buffer, r.selection.buffer, r.glyphs.buffer, r.overlay.buffer, r.gray.texture, r.color.texture}
+objects :: proc(r: ^Renderer) -> [7]rawptr {
+	return {r.rects.buffer, r.selection.buffer, r.glyphs.buffer, r.overlay.buffer, r.gray.texture, r.color.texture, r.pictures.buffer}
 }
 
 @(private)
@@ -242,7 +386,26 @@ frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
 			objc_retain(object)
 		}
 	}
-	return Frame{state = r^, scroll_px = scroll_px}
+	frame := Frame{state = r^, scroll_px = scroll_px}
+	frame.textures, frame.draws = nil, nil
+	if len(r.draws) > 0 {
+		frame.draws = make([dynamic]Picture_Draw, len(r.draws))
+		copy(frame.draws[:], r.draws[:])
+		for draw in frame.draws {
+			objc_retain(draw.texture)
+		}
+	}
+	return frame
+}
+
+@(private)
+frame_release :: proc(f: ^Frame) {
+	release_objects(&f.state)
+	for draw in f.draws {
+		objc_release(draw.texture)
+	}
+	delete(f.draws)
+	f.draws = nil
 }
 
 // Draws the frame and gives its references back. `with_window`: the frame
@@ -251,7 +414,7 @@ frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
 // not at once. This is state of the layer, set for each frame: the caller
 // lets one frame at a time run for a layer.
 frame_draw :: proc(f: ^Frame, with_window: bool) {
-	defer release_objects(&f.state)
+	defer frame_release(f)
 	if shared.pipeline == nil || f.width <= 0 || f.height <= 0 {
 		return
 	}
@@ -285,8 +448,18 @@ frame_draw :: proc(f: ^Frame, with_window: bool) {
 		enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
 		enc->setFragmentTexture(f.gray.texture, 0)
 		enc->setFragmentTexture(f.color.texture != nil ? f.color.texture : f.gray.texture, 1)
+		// A texture in each place that the shader has, also with no picture.
+		enc->setFragmentTexture(f.gray.texture, 2)
 		draw_quads(enc, &f.rects)
 		draw_quads(enc, &f.selection)
+		// Each picture is a draw of one quad with its texture. Over the
+		// selection, as the text is: a selection that has a picture in
+		// it shows around the picture and does not cover it.
+		for draw in f.draws {
+			enc->setVertexBuffer(f.pictures.buffer, NS.UInteger(draw.quad * size_of(base.Quad)), 0)
+			enc->setFragmentTexture(draw.texture, 2)
+			enc->drawPrimitives(.TriangleStrip, 0, 4, 1)
+		}
 		draw_quads(enc, &f.glyphs)
 		draw_quads(enc, &f.overlay)
 	}

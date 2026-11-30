@@ -32,7 +32,7 @@ note_at :: proc(l: ^Layout, x: f32, y: f64) -> (number: int, definition: bool, o
 	// the number and the text.
 	if box := part.boxes[slot]; b.marker == .Note && b.number > 0 && box.line_end > box.line_first {
 		mark := part.lines[box.line_first]
-		if part.paras[mark.para].src == nil && x >= mark.x - 1 && x <= mark.x + mark.line.width + 1 && from_top >= mark.top && from_top < mark.top + part.paras[mark.para].line_height {
+		if part.paras[mark.para].src == nil && x >= mark.x - 1 && x <= mark.x + mark.line.width + 1 && from_top >= mark.top && from_top < mark.top + mark.height {
 			return b.number, true, true
 		}
 	}
@@ -126,7 +126,7 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 		part := &l.parts[p]
 		line := part.lines[i]
 		para := &part.paras[line.para]
-		if para.src == nil || from_top < line.top || from_top >= line.top + para.line_height || x < line.x || x > line.x + line.line.width {
+		if para.src == nil || from_top < line.top || from_top >= line.top + line.height || x < line.x || x > line.x + line.line.width {
 			return
 		}
 		shaped := shaped_line(l, p, i)

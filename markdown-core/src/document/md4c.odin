@@ -111,6 +111,11 @@ Md_A_Detail :: struct {
 	is_autolink: c.int,
 }
 
+Md_Img_Detail :: struct {
+	src:   Md_Attribute,
+	title: Md_Attribute,
+}
+
 MD_FLAG_PERMISSIVEAUTOLINKS :: 0x4 | 0x8 | 0x400
 MD_FLAG_TABLES :: 0x100
 MD_FLAG_STRIKETHROUGH :: 0x200

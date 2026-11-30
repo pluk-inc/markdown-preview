@@ -56,6 +56,10 @@ the name. Everything else is the same on every platform.
 | `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
 | `renderer` | `renderer.odin` (what a backend must have) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
+The pictures of images come from the host, which has the files and the
+decoders of its platform: on Apple systems
+`md-preview/Features/NativeRenderer/NativeImageLoader.swift` (ImageIO).
+
 A port to another platform adds one file to each of the two. The text
 backend works in UTF-8 byte offsets for the rest of the core, whatever its
 own text system counts in.
@@ -98,9 +102,27 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Images, math, diagrams, syntax colors, alerts, raw HTML, a change to front
+Math, diagrams, syntax colors, alerts, raw HTML, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
+
+Images are in, for the files of the folder of the document: a picture
+stands in the line of its text (between words, in a row, or alone in a
+paragraph), at its own size and not wider than the text, with the round
+corners of the web page. The core reads no file: it asks the host for
+the size of each picture and then for its pixels at the size that the
+page shows, and frees the pixels of pictures far from the view
+(`include/mdcore.h`, "Images"). The formats are the ones that the system
+reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF). In Edit
+Mode an image is one thing for the caret, and it shows as its source
+while the caret is at it, as in the web editor. The limits: an image of
+the web shows as a small box (the host loads no address of the web
+yet), and so does a file that is no picture and an SVG file; the box has
+no alternative text in it; an animation does not move; a picture does
+not get larger or smaller with the zoom of the page; a picture of a file
+that changes on the disk stays as it was until the document is opened
+again (a new text of the same document keeps its pictures); a click on a picture does nothing; a picture has no menu; and an
+HTML `<img>` is raw HTML, which does not show.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a
@@ -151,7 +173,8 @@ takes the line of the source out. Undo and Redo (Command-Z and
 Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. It does not have the
-formatting bar, images that are pasted, or a caret in a table cell with
+formatting bar, images that are pasted (the paste of a picture does
+nothing), or a caret in a table cell with
 no text. Some selections have no edit yet, so typed text, a paste,
 Return, Delete, and Cut do nothing with them: one with an end in code
 or in a table and the other end in another block, and one over two

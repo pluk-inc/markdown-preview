@@ -67,6 +67,10 @@ Ctx :: struct {
 	doc:             document.Document,
 	style:           base.Style,
 	page:            layout.Layout,
+	// What the host told of the pictures of the images, by address
+	// (`mdcore_set_image_sizes`). The layout reads it.
+	pictures:        layout.Pictures,
+	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -248,9 +252,43 @@ show :: proc(ctx: ^Ctx) {
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
-	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+	show_pictures(ctx)
+	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
+	// The pixels of pictures that are far from the view go, over a limit
+	// of memory: the host is asked again when the view has them again.
+	evicted := make([dynamic]u32, context.temp_allocator)
+	renderer.pictures_trim(&ctx.gpu, &evicted)
+	for id in evicted {
+		layout.picture_numbered(&ctx.pictures, id).asked = {}
+	}
 	show_selection(ctx)
 	ctx.display_valid = true
+}
+
+// A picture of the display list with fewer pixels at the renderer than
+// its place shows by this part is asked for: a window that grows a
+// little shows the pixels that it has, a little larger.
+PIXELS_ENOUGH :: 0.9
+
+// For each picture of the display list: a box in its place while the
+// renderer has no pixels for it, and a note for the host when it has too
+// few for the size that the place shows and the host was not asked for
+// that size before.
+@(private)
+show_pictures :: proc(ctx: ^Ctx) {
+	for shown in ctx.page.shown {
+		wide, _, drawn := renderer.picture_size(&ctx.gpu, shown.id)
+		if !drawn {
+			box := shown.quad
+			box.kind = .Rect
+			append(&ctx.rects, box)
+		}
+		record := layout.picture_numbered(&ctx.pictures, shown.id)
+		if f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
+			record.asked = shown.pixels
+			layout.picture_want(&ctx.pictures, record, shown.pixels)
+		}
+	}
 }
 
 // The lines around the scroll position keep their shaped text. The window
@@ -427,6 +465,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.caret = -1
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
+	ctx.page.pictures = &ctx.pictures
 	renderer.init(&ctx.gpu, surface)
 	return ctx
 }
@@ -456,6 +495,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.draw_lock)
 	sync.lock(&ctx.lock)
 	layout.destroy(&ctx.page)
+	layout.pictures_destroy(&ctx.pictures)
+	delete(ctx.address_out)
 	document.destroy(&ctx.doc)
 	text.cache_destroy(&ctx.cache)
 	renderer.destroy(&ctx.gpu)
@@ -2312,6 +2353,122 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 
 // See the header.
 @(export)
+mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_height: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	length^, pixel_width^, pixel_height^ = 0, 0, 0
+	if len(ctx.pictures.wanted) == 0 {
+		return nil
+	}
+	// A copy: the address is memory of the pictures, which the next
+	// call can free.
+	wanted := ctx.pictures.wanted[0]
+	ordered_remove(&ctx.pictures.wanted, 0)
+	clear(&ctx.address_out)
+	append(&ctx.address_out, wanted.address)
+	length^ = c.long(len(ctx.address_out))
+	pixel_width^, pixel_height^ = c.long(wanted.pixels[0]), c.long(wanted.pixels[1])
+	// An address with no byte is an address too.
+	if len(ctx.address_out) == 0 {
+		reserve(&ctx.address_out, 1)
+	}
+	return raw_data(ctx.address_out)
+}
+
+// See the header.
+@(export)
+mdcore_wants_images :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return len(ctx.pictures.wanted) > 0
+}
+
+// The size of the picture of an address, from the host: the same as
+// `mdcore_image_size` in the header, field by field.
+Host_Image_Size :: struct {
+	address:       [^]u8,
+	length:        c.long,
+	width, height: f64,
+	pixels_wide:   c.long,
+}
+
+// See the header.
+@(export)
+mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, count: c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	changed := false
+	for size in sizes[:max(count, 0)] {
+		name := size.length > 0 ? string(size.address[:size.length]) : ""
+		if size.width > 0 && size.height > 0 {
+			changed |= layout.picture_set(&ctx.pictures, name, .Sized, f32(size.width), f32(size.height), i32(max(size.pixels_wide, 0)))
+		} else {
+			changed |= layout.picture_set(&ctx.pictures, name, .Failed)
+		}
+	}
+	if !changed || !ctx.layout_valid {
+		return
+	}
+	// The blocks with these pictures get another height, in one pass
+	// for all of them: the text that the reader is at stays where it is.
+	take_place(ctx)
+	if layout.pictures_apply(&ctx.page) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	// The copy of the pixels to the GPU, before the view's state is
+	// taken: a frame does not wait for it.
+	picture := renderer.picture_make(pixels, int(width), int(height), int(bytes_per_row))
+	hold(ctx)
+	name := length > 0 ? string(address[:length]) : ""
+	// Of a picture that the core knows: pixels for an address of a
+	// document before (`mdcore_forget_images`) are of no picture.
+	record, known := ctx.pictures.by_address[name]
+	if !known {
+		renderer.picture_drop(picture)
+		return
+	}
+	if renderer.picture_put(&ctx.gpu, record.id, picture) {
+		// The next frame has the picture in the place of its box.
+		ctx.display_valid = false
+	}
+}
+
+// See the header.
+@(export)
+mdcore_forget_images :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	renderer.pictures_clear(&ctx.gpu)
+	ctx.display_valid = false
+	if !ctx.layout_valid {
+		layout.pictures_destroy(&ctx.pictures)
+		return
+	}
+	take_place(ctx)
+	if layout.pictures_forget(&ctx.page) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
 mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
@@ -2390,7 +2547,7 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	}
 	// A copy: the document can have other links after the next change.
 	clear(&ctx.source_out)
-	append(&ctx.source_out, ctx.doc.links[link])
+	append(&ctx.source_out, ctx.doc.links[link].address)
 	length^ = c.long(len(ctx.source_out))
 	return raw_data(ctx.source_out)
 }

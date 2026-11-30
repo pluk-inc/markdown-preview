@@ -93,6 +93,24 @@ Paragraph :: struct {
 	// Empty for ASCII text, where a byte offset is the UTF-16 offset.
 	byte_to_16:  []i32, // len + 1 entries
 	u16_to_byte: []i32, // len16 + 1 entries
+	// The rooms of its runs that are no text (`Run.object`). The text
+	// system asks for them by their address.
+	objects:     []Object,
+}
+
+// What the text system asks of a run that is no text.
+@(private)
+object_callbacks := CT.RunDelegateCallbacks {
+	version = CT.kRunDelegateCurrentVersion,
+	getAscent = proc "c" (object: rawptr) -> CG.Float {
+		return CG.Float((cast(^Object)object).ascent)
+	},
+	getDescent = proc "c" (object: rawptr) -> CG.Float {
+		return CG.Float((cast(^Object)object).descent)
+	},
+	getWidth = proc "c" (object: rawptr) -> CG.Float {
+		return CG.Float((cast(^Object)object).width)
+	},
 }
 
 @(private)
@@ -180,10 +198,25 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 	}
 	p.astr = CF.AttributedStringCreateMutable(nil, 0)
 	CF.AttributedStringReplaceString(p.astr, CF.Range{0, 0}, str)
+	objects := 0
+	for run in runs {
+		objects += int(run.object != nil)
+	}
+	if objects > 0 {
+		p.objects = make([]Object, objects)
+		objects = 0
+	}
 	for run in runs {
 		start, end := to_16(p, run.start), to_16(p, run.end)
 		if end > start && run.font != nil {
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kFontAttributeName, CF.TypeRef(rawptr(run.font)))
+		}
+		if object, is_object := run.object.?; is_object && end > start {
+			p.objects[objects] = object
+			delegate := CT.RunDelegateCreate(&object_callbacks, &p.objects[objects])
+			objects += 1
+			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kRunDelegateAttributeName, CF.TypeRef(rawptr(delegate)))
+			CF.Release(CF.TypeRef(rawptr(delegate)))
 		}
 	}
 	return p
@@ -197,6 +230,7 @@ paragraph_destroy :: proc(p: ^Paragraph) {
 		CF.Release(CF.TypeRef(p.typesetter))
 	}
 	CF.Release(CF.TypeRef(p.astr))
+	delete(p.objects)
 	delete(p.byte_to_16)
 	delete(p.u16_to_byte)
 	free(p)

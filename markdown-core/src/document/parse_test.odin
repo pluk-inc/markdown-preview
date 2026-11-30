@@ -30,7 +30,7 @@ mark_of_task :: proc(doc: ^Document, block: int) -> int {
 // The target of the link of a span; "" for no link.
 @(private = "file")
 target :: proc(doc: ^Document, span: Span) -> string {
-	return span.link > 0 ? doc.links[span.link - 1] : ""
+	return span.link > 0 ? doc.links[span.link - 1].address : ""
 }
 
 // Makes the source of a document another text, as the core does it.
@@ -69,7 +69,7 @@ test_spans_cover_the_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, at, len(text.bytes))
 	link := span_at(text, 2)
 	testing.expect_value(t, link.style, Inline_Set{.Link})
-	testing.expect_value(t, doc.links[link.link - 1], "https://example.com")
+	testing.expect_value(t, doc.links[link.link - 1].address, "https://example.com")
 }
 
 @(test)
@@ -491,7 +491,7 @@ expect_document :: proc(t: ^testing.T, doc: ^Document, source: string, loc := #c
 	defer delete(back)
 	for i in 0 ..< min(doc.count, want.count) {
 		a, b := block_at(doc, i), block_at(&want, i)
-		testing.expect(t, layout_equal(a, b), loc = loc)
+		testing.expect(t, layout_equal(a, b, nil, nil), loc = loc)
 		testing.expect_value(t, block_start(doc, i), block_start(&want, i), loc)
 		testing.expect_value(t, line_of_task(doc, i), line_of_task(&want, i), loc)
 		testing.expect_value(t, mark_of_task(doc, i), mark_of_task(&want, i), loc)

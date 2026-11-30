@@ -6,10 +6,10 @@ using namespace metal;
 struct Instance {
     packed_float2 pos;
     packed_float2 size;
-    packed_float2 uv;      // glyphs: atlas origin in px. rects: x = corner radius in px
+    packed_float2 uv;      // glyphs: atlas origin in px. rects and pictures: x = corner radius in px
     packed_float2 uvsize;
     uint color;            // r,g,b,a bytes
-    uint kind;             // 0 solid rect, 1 gray glyph, 2 color glyph
+    uint kind;             // 0 solid rect, 1 gray glyph, 2 color glyph, 3 picture
 };
 
 struct Uniforms {
@@ -41,14 +41,15 @@ vertex VOut vs_main(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.size = size;
     o.color = float4(float(i.color & 0xff), float((i.color >> 8) & 0xff),
                      float((i.color >> 16) & 0xff), float(i.color >> 24)) / 255.0;
-    o.radius = i.kind == 0 ? i.uv.x : 0.0;
+    o.radius = i.kind == 0 || i.kind == 3 ? i.uv.x : 0.0;
     o.kind = i.kind;
     return o;
 }
 
 fragment float4 fs_main(VOut in [[stage_in]],
                         texture2d<float> gray [[texture(0)]],
-                        texture2d<float> color [[texture(1)]]) {
+                        texture2d<float> color [[texture(1)]],
+                        texture2d<float> picture [[texture(2)]]) {
     if (in.kind == 1) {
         float a = gray.read(uint2(in.uv)).r * in.color.a;
         return float4(in.color.rgb * a, a);
@@ -56,12 +57,19 @@ fragment float4 fs_main(VOut in [[stage_in]],
     if (in.kind == 2) {
         return color.read(uint2(in.uv));
     }
-    float a = in.color.a;
+    // How much of the pixel is inside the round corners.
+    float inside = 1.0;
     if (in.radius > 0.0) {
         float2 half_size = in.size * 0.5;
         float2 q = abs(in.local - half_size) - (half_size - in.radius);
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - in.radius;
-        a *= clamp(0.5 - d, 0.0, 1.0);
+        inside = clamp(0.5 - d, 0.0, 1.0);
     }
+    if (in.kind == 3) {
+        // All of the texture in the quad. The pixels are premultiplied.
+        constexpr sampler smooth(address::clamp_to_edge, filter::linear);
+        return picture.sample(smooth, in.local / in.size) * inside;
+    }
+    float a = in.color.a * inside;
     return float4(in.color.rgb * a, a);
 }

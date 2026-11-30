@@ -11,9 +11,9 @@ test_the_target_of_a_link_has_its_entities_as_characters :: proc(t: ^testing.T) 
 	if !testing.expect_value(t, len(doc.links), 5) {
 		return
 	}
-	testing.expect_value(t, doc.links[0], "https://x.example/?a=1&b=2")
-	testing.expect_value(t, doc.links[1], "caf\u00e9.md")
-	testing.expect_value(t, doc.links[2], "a&b")
-	testing.expect_value(t, doc.links[3], "plain.md")
-	testing.expect_value(t, doc.links[4], "https://auto.example/a?b=1&c=2")
+	testing.expect_value(t, doc.links[0].address, "https://x.example/?a=1&b=2")
+	testing.expect_value(t, doc.links[1].address, "caf\u00e9.md")
+	testing.expect_value(t, doc.links[2].address, "a&b")
+	testing.expect_value(t, doc.links[3].address, "plain.md")
+	testing.expect_value(t, doc.links[4].address, "https://auto.example/a?b=1&c=2")
 }

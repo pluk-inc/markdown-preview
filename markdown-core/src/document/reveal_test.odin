@@ -119,7 +119,7 @@ test_the_marks_of_the_element_of_an_offset_are_text :: proc(t: ^testing.T) {
 // all of the new source gives.
 @(test)
 test_a_block_with_marks_as_text_has_its_places :: proc(t: ^testing.T) {
-	source := "# Head *h*\n\nx\n\na **bc** and `d` [e](https://e.com) f\n\n- item _g_\n\n  more of it\n- [ ] task\n\n> quote\n> two\n\n1. n\n\n### Last\n"
+	source := "# Head *h* ![i](h.png)\n\nx\n\na **bc** and `d` [e](https://e.com) f ![p *q*](p.png) g [![b](b.svg)](https://l.com)![](e.png)\n\n- item _g_\n\n  more of it\n- [ ] task\n\n> quote\n> two\n\n1. n\n\n### Last\n"
 	for at in 0 ..= len(source) {
 		doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
 		defer destroy(&doc)
@@ -155,7 +155,7 @@ test_a_block_with_marks_as_text_has_its_places :: proc(t: ^testing.T) {
 		defer destroy(&all)
 		testing.expectf(t, doc.count == all.count, "reveal %d: %d blocks after a typed character, not %d", at, doc.count, all.count)
 		for block in 0 ..< min(doc.count, all.count) {
-			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block)), "reveal %d: block %d after a typed character is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
+			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block), nil, nil), "reveal %d: block %d after a typed character is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
 		}
 	}
 }
@@ -165,7 +165,7 @@ test_a_block_with_marks_as_text_has_its_places :: proc(t: ^testing.T) {
 // with the links of the text as they were.
 @(test)
 test_one_block_gets_its_marks_and_loses_them :: proc(t: ^testing.T) {
-	source := "## T [t](https://t.com)\n\nx [a](https://a.com)\n\na **bc** and `d` [e](https://e.com) f [g](https://g.com)\n\n- item _g_\n\n| a | **b** |\n|---|---|\n| c | d |\n"
+	source := "## T [t](https://t.com)\n\nx ![p](p.png) [a](https://a.com)\n\na **bc** ![](e.png)![q](q.png) and `d` [e](https://e.com) f [![b](b.svg)](https://l.com) [g](https://g.com)\n\n- item _g_\n\n| a | **b** ![c](c.png) |\n|---|---|\n| c | d |\n"
 	plain := parse(source)
 	defer destroy(&plain)
 	for at in 0 ..= len(source) {
@@ -177,7 +177,7 @@ test_one_block_gets_its_marks_and_loses_them :: proc(t: ^testing.T) {
 		testing.expect_value(t, change.first, block)
 		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
 		defer destroy(&all)
-		same := layout_equal(block_at(&doc, block), block_at(&all, block))
+		same := layout_equal(block_at(&doc, block), block_at(&all, block), nil, nil)
 		testing.expectf(t, same, "reveal %d: block %d is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
 		testing.expect_value(t, doc.reveal != nil, all.reveal != nil)
 		for &text, cell in block_texts(block_at(&doc, block)) {
@@ -186,12 +186,13 @@ test_one_block_gets_its_marks_and_loses_them :: proc(t: ^testing.T) {
 					break
 				}
 				want := block_texts(block_at(&all, block))[cell].spans[i]
-				testing.expectf(t, (span.link == 0) == (want.link == 0) && (span.link == 0 || doc.links[span.link - 1] == all.links[want.link - 1]), "reveal %d: a span of block %d has another link", at, block)
+				testing.expectf(t, (span.link == 0) == (want.link == 0) && (span.link == 0 || doc.links[span.link - 1].address == all.links[want.link - 1].address), "reveal %d: a span of block %d has another link", at, block)
+				testing.expectf(t, (span.image == 0) == (want.image == 0) && (span.image == 0 || doc.links[span.image - 1] == all.links[want.image - 1]), "reveal %d: a span of block %d has another image", at, block)
 			}
 		}
 		places, _ = reveal_block(&doc, block, nil)
 		delete(places)
-		testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&plain, block)), "reveal %d: block %d with no marks again is %q", at, block, block_at(&doc, block).text.bytes[:])
+		testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&plain, block), nil, nil), "reveal %d: block %d with no marks again is %q", at, block, block_at(&doc, block).text.bytes[:])
 		testing.expect(t, doc.reveal == nil)
 	}
 }

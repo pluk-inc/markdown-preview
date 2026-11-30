@@ -10,8 +10,8 @@ Heading :: struct {
 }
 
 // The headings of the document in their order, with the text that shows
-// for each one, with no marks (also while the marks at a caret show) and
-// no spaces at its ends. An empty heading is one too. It reads the
+// for each one, with no marks (also while the marks at a caret show), the
+// alternative text of an image for the image, and no spaces at its ends. An empty heading is one too. It reads the
 // records of the blocks, with no parse.
 outline :: proc(doc: ^Document, titles: ^[dynamic]u8, out: ^[dynamic]Heading) {
 	for part in doc.parts {
@@ -23,7 +23,13 @@ outline :: proc(doc: ^Document, titles: ^[dynamic]u8, out: ^[dynamic]Heading) {
 			line := line_to(doc, &lines, part.source + b.source)
 			start := len(titles)
 			for span in b.text.spans {
-				if .Mark not_in span.style {
+				if is_object(span) {
+					// An image has its alternative text in the name of
+					// its heading, as it has while it shows as source.
+					if target, has := image_target(doc, span); has {
+						append(titles, target.alt)
+					}
+				} else if .Mark not_in span.style {
 					append(titles, ..b.text.bytes[span.start:span.end])
 				}
 			}

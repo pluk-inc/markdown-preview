@@ -74,13 +74,13 @@ place_at :: proc(l: ^Layout, y: f64) -> (place: Place, ok: bool) {
 			}
 			for line in part.lines[from:box.line_end] {
 				para := &part.paras[line.para]
-				if para.src == nil || line.top + para.line_height <= y {
+				if para.src == nil || line.top + line.height <= y {
 					continue
 				}
 				// Not limited above the line: the room above it can be many
 				// lines high (blank lines of a code block have no line of
 				// their own), and all of it is a place.
-				fraction := (y - line.top) / para.line_height
+				fraction := (y - line.top) / line.height
 				return {{block = l.doc.starts[p] + i, cell = document.cell_of(b, para.src), byte = para.base + line.line.start}, fraction}, true
 			}
 			// A block with no text (a rule): the next one.
@@ -140,7 +140,7 @@ place_y :: proc(l: ^Layout, place: Place) -> (y: f64, ok: bool) {
 		return part.top + f64(box.top), true
 	}
 	line := part.lines[found]
-	return part.top + f64(line.top + place.fraction * part.paras[line.para].line_height), true
+	return part.top + f64(line.top + place.fraction * line.height), true
 }
 
 // True when a point of the page is on a line of text: in its height, not
@@ -163,7 +163,7 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 	box := part.boxes[i]
 	on_line :: proc(l: ^Layout, part: ^Part, line: Line, x, y: f32) -> bool {
 		para := &part.paras[line.para]
-		if para.src == nil || y < line.top || y >= line.top + para.line_height || x < line.x {
+		if para.src == nil || y < line.top || y >= line.top + line.height || x < line.x {
 			return false
 		}
 		return x <= max(l.column_x + l.column, line.x + line.line.width)
@@ -224,7 +224,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 				continue
 			}
 			top := part.top + f64(line.top)
-			bottom := top + f64(para.line_height)
+			bottom := top + f64(line.height)
 			right := line.x + line.line.width
 			dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
 			dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
@@ -307,7 +307,7 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			for i in box.line_first ..< box.line_end {
 				line := part.lines[i]
 				para := &part.paras[line.para]
-				if line.top + para.line_height < top || line.top > bottom {
+				if line.top + line.height < top || line.top > bottom {
 					continue // a long block: only its lines in the range
 				}
 				start, end := selected_part(para, b, block, line, from, to) or_continue
@@ -317,7 +317,7 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 				if x2 < x1 {
 					x1, x2 = x2, x1
 				}
-				append(out, rect_quad(line.x + x1, line.top, max(x2 - x1, 2), para.line_height, l.style.selection, 0, scale, part.top, origin_y))
+				append(out, rect_quad(line.x + x1, line.top, max(x2 - x1, 2), line.height, l.style.selection, 0, scale, part.top, origin_y))
 			}
 		}
 	}
@@ -352,7 +352,7 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			for i in box.line_first ..< box.line_end {
 				line := part.lines[i]
 				para := &part.paras[line.para]
-				if line.top + para.line_height < top || line.top > bottom || para.src == nil {
+				if line.top + line.height < top || line.top > bottom || para.src == nil {
 					continue
 				}
 				cell := document.cell_of(b, para.src)
@@ -376,7 +376,7 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 						x1, x2 = x2, x1
 					}
 					color := from + k == active ? l.style.find_active : l.style.find
-					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), para.line_height, color, FIND_RADIUS, scale, part.top, origin_y))
+					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), shaped.height, color, FIND_RADIUS, scale, part.top, origin_y))
 				}
 			}
 		}
@@ -610,7 +610,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	}
 	line := shaped_line(l, p, found)^
 	para := &part.paras[line.para]
-	height = para.line_height
+	height = line.height
 	end := para.base + line.line.end
 	if at.byte > end && para.mono {
 		// An empty line of a code block has no line record: it is below
@@ -654,7 +654,7 @@ caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32) -> f32 {
 	if count <= 0 {
 		return 0
 	}
-	runs := [1]text.Run{{0, 1, block_font(l, document.block_at(l.doc, at.block))}}
+	runs := [1]text.Run{{start = 0, end = 1, font = block_font(l, document.block_at(l.doc, at.block))}}
 	space := text.paragraph_create(" ", runs[:])
 	defer text.paragraph_destroy(space)
 	return clamp(f32(count) * text.paragraph_natural_width(space), 0, max(l.column_x + l.column - x, 0))
@@ -677,8 +677,9 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 	// A point above the line or below it; then farther, over what is
 	// between two blocks, until the nearest text is of another line.
 	// The steps are less than a line, so no line is left out: a block
-	// with no text is found only by a point in it.
-	reach := f64(max(height / 2, 4))
+	// with no text is found only by a point in it. Less than a line of
+	// text also from a line that a picture made higher.
+	reach := f64(max(min(height, text_line_height(l, nil)) / 2, 4))
 	for probe := down ? here + f64(height) + 1 : here - 1; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
 		next, next_upstream = caret_hit(l, goal, probe) or_return
 		_, y, _ := caret_y(l, next, next_upstream) or_return

@@ -384,6 +384,67 @@ long mdcore_tasks(void *ctx, double top, double bottom, mdcore_task *out, long c
 // again. False when no task has its mark on that line.
 bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 
+// Images. An image of the document has its place in the line of its text
+// (between words, in a row, or alone in a paragraph), and that place has
+// the size of its picture. The core reads no file and no address: it
+// asks the host for the picture of each image by the address that the
+// image has in the source ("pic.png", "../a/b.jpg", "https://..."), as
+// its layout meets it, and the host answers when it knows. Until then,
+// and for an image with no picture, the place is a small box.
+//
+// The next address that the core wants something for, not ended by a
+// zero byte, and its length; null when it wants nothing now. With a
+// pixel size of 0, it wants the size of the picture
+// (mdcore_set_image_sizes); with another one, the pixels of the picture
+// at that size (mdcore_set_image_pixels): the size that the page shows
+// it at, never more than its file has. An address comes one time for its
+// size, also when many images have it, and one time for each size of
+// pixels (a wider window, a picture that comes back into the view after
+// its pixels were freed). The bytes are valid until the next call for
+// the same renderer. Ask after each new layout (mdcore_layout_revision)
+// and after each frame that showed more of the page.
+const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long *pixel_height);
+
+// True when mdcore_image_wanted has an address to give: a host looks
+// after each frame, which can show an image for the first time.
+bool mdcore_wants_images(void *ctx);
+
+// The size of the picture of an address.
+typedef struct {
+    const char *address;   // as mdcore_image_wanted gave it
+    long length;
+    // In points of the page: for a picture of pixels, a pixel of its file
+    // is a point, as it is in a web page. A width or a height of 0: the
+    // address has no picture.
+    double width, height;
+    // How many pixels its file has across: the core asks for no more. 0
+    // for a picture that the host can make at any size (a drawing of
+    // lines and curves).
+    long pixels_wide;
+} mdcore_image_size;
+
+// The sizes of the pictures of some addresses, in one call: the blocks
+// with these images get their new height in one pass, and the text that
+// the reader is at stays where it is in the view. A host that has many
+// answers at one time gives them in one call. An answer for an address
+// that the core did not ask for is kept too.
+void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long count);
+
+// The pixels of the picture of an address: rows from the top down, 4
+// bytes for each pixel in the order blue, green, red, alpha, with the
+// colors multiplied by the alpha, in the color space of the page's
+// colors (sRGB). `bytes_per_row`: from the start of one row to the next.
+// The core copies them in this call. The place of the image shows them
+// in the next frame, in all of its size: the host can give fewer pixels
+// than were asked for. The core frees the pixels of pictures far from
+// the view when they are many, and asks again.
+void mdcore_set_image_pixels(void *ctx, const char *address, long length, const void *pixels, long width, long height, long bytes_per_row);
+
+// Forgets each picture: for a document whose addresses are of other
+// files than before (another folder). Call it after mdcore_set_markdown
+// with that document; the core then asks for each picture again.
+void mdcore_forget_images(void *ctx);
+
 // The core keeps the reader's place: the first line of text that the view
 // shows. A new layout of the same document (another width, another style)
 // puts that line at the height of the page that it had, so the host draws

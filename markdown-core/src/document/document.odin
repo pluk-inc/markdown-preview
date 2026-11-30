@@ -10,7 +10,11 @@ Inline :: enum u8 {
 	Italic,
 	Code,
 	Link,
-	Image, // the alternative text of an image
+	// An image. With `Span.image`, the span is the one character that
+	// stands for the image in the text (`OBJECT`): a layout puts the
+	// picture in its place. With no `Span.image`, the alternative text of
+	// an image that shows as its source, at the caret (`Document.reveal`).
+	Image,
 	Strike,
 	// The number of a footnote, in the place of its reference in the
 	// source ("[^label]", "^[text]"). `Span.link` is that number.
@@ -27,7 +31,38 @@ Inline_Set :: bit_set[Inline;u8]
 Span :: struct {
 	start, end: int, // byte offsets in Text.bytes
 	style:      Inline_Set,
+	// An image: index + 1 in Document.links; 0 = no image. The first
+	// span of an image has it: the character that stands for the image,
+	// or the "![" of an image that shows as its source.
+	image:      u32,
 	link:       int, // index + 1 in Document.links; 0 = no link
+}
+
+// A span is no larger for its image.
+#assert(size_of(Span) == 32)
+
+// The character that stands for an image in the text of a block: one
+// thing of the text for all of the source of the image, as a caret and
+// a selection see it. A layout gives it the size of the picture.
+OBJECT :: "\uFFFC"
+
+// True for the span of the character that stands for an image.
+is_object :: proc(span: Span) -> bool {
+	return .Image in span.style && span.image > 0
+}
+
+// What the image of a span names. False for a span with no image.
+image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
+	if span.image == 0 || int(span.image) > len(doc.links) {
+		return
+	}
+	return doc.links[span.image - 1], true
+}
+
+// What a link or an image of the document names.
+Target :: struct {
+	address: string,
+	alt:     string, // of an image: its alternative text
 }
 
 // A text does not change after the parser made it (`text_make`). Its
@@ -123,6 +158,9 @@ Block :: struct {
 	task_mark:   int,
 	done:        bool, // the block stands directly in a checked task item
 	fenced:      bool, // code: between two fence lines, not code by its indent
+	// A text of the block has an image (`is_object`): a layout looks
+	// for the sizes of the pictures of such a block only.
+	pictured:    bool,
 	// Code in a fence that has its closing fence: the last line of the
 	// block. The parser says: a line of the block after the fence that
 	// is no line of the code.
@@ -257,7 +295,9 @@ Document :: struct {
 	parts:  [dynamic]^Part,
 	starts: [dynamic]int, // for each part, the number of its first block
 	count:  int, // the blocks of all parts
-	links:  [dynamic]string,
+	// What the links and the images of the texts name (`Span.link`,
+	// `Span.image`).
+	links:  [dynamic]Target,
 	// The footnotes of the document, from the last parse of all of the
 	// source. A change of a piece keeps them: it is a parse of the piece
 	// only when the piece has the footnotes that it had, in their order,
@@ -604,7 +644,8 @@ destroy :: proc(doc: ^Document) {
 	delete(doc.parts)
 	delete(doc.starts)
 	for link in doc.links {
-		delete(link)
+		delete(link.address)
+		delete(link.alt)
 	}
 	delete(doc.links)
 	delete(doc.defs)
