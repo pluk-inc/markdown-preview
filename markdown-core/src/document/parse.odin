@@ -387,6 +387,37 @@ attribute :: proc(a: Md_Attribute) -> string {
 	return a.text == nil ? "" : string(a.text[:a.size])
 }
 
+// The text of an attribute with its entities as the characters that
+// they are ("a&amp;b" is "a&b"): the target of a link as a reader of the
+// page has it. The parser gives the pieces; memory of `allocator`.
+@(private)
+attribute_text :: proc(a: Md_Attribute, allocator := context.allocator) -> string {
+	if a.text == nil || a.size == 0 {
+		return ""
+	}
+	size := int(a.size)
+	out := make([dynamic]u8, 0, size, allocator)
+	if a.substr_offsets == nil || a.substr_types == nil {
+		append(&out, string(a.text[:size]))
+		return string(out[:])
+	}
+	for i := 0; int(a.substr_offsets[i]) < size; i += 1 {
+		piece := string(a.text[a.substr_offsets[i]:min(int(a.substr_offsets[i + 1]), size)])
+		#partial switch a.substr_types[i] {
+		case .Entity:
+			if text, n, known := entity_text(piece); known {
+				append(&out, ..text[:n])
+				continue
+			}
+		case .Nullchar:
+			append(&out, "\uFFFD")
+			continue
+		}
+		append(&out, piece)
+	}
+	return string(out[:])
+}
+
 @(private)
 enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
@@ -956,7 +987,7 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	}
 	note_mark(p, type, true, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
-		append(&p.doc.links, strings.clone(attribute((cast(^Md_A_Detail)detail).href)))
+		append(&p.doc.links, attribute_text((cast(^Md_A_Detail)detail).href))
 		p.link = len(p.doc.links)
 	} else if counter := span_counter(p, type); counter != nil {
 		counter^ += 1
@@ -1148,6 +1179,18 @@ append_collapsed :: proc(p: ^Parser, s: string, at: int) {
 // text when it names no character.
 @(private)
 append_entity :: proc(p: ^Parser, s: string, at: int) {
+	if text, n, known := entity_text(s); known {
+		// One piece of text, also for an entity of two characters.
+		append_text(p, string(text[:n]), at, len(s), whole = true)
+		return
+	}
+	append_text(p, s, at, len(s))
+}
+
+// The characters that an entity is ("&amp;", "&#38;", "&#x26;"), as
+// UTF-8. False for a name that is no entity: it is text as it is.
+@(private)
+entity_text :: proc(s: string) -> (text: [8]u8, n: int, known: bool) {
 	if len(s) > 3 && s[1] == '#' {
 		digits := s[2:len(s) - 1]
 		radix := 10
@@ -1169,21 +1212,19 @@ append_entity :: proc(p: ^Parser, s: string, at: int) {
 			value = min(value * radix + digit, 0x110000)
 		}
 		valid := value > 0 && value < 0x110000 && !(value >= 0xd800 && value < 0xe000)
-		append_rune(p, valid ? rune(value) : utf8.RUNE_ERROR, at, len(s), whole = true)
-		return
+		bytes, size := utf8.encode_rune(valid ? rune(value) : utf8.RUNE_ERROR)
+		copy(text[:], bytes[:size])
+		return text, size, true
 	}
 	if entity := entity_lookup(raw_data(s), c.size_t(len(s))); entity != nil {
-		// One piece of text, also for an entity of two characters.
-		both: [8]u8
-		first, n := utf8.encode_rune(rune(entity.codepoints[0]))
-		copy(both[:], first[:n])
+		first, size := utf8.encode_rune(rune(entity.codepoints[0]))
+		copy(text[:], first[:size])
 		if entity.codepoints[1] != 0 {
 			second, m := utf8.encode_rune(rune(entity.codepoints[1]))
-			copy(both[n:], second[:m])
-			n += m
+			copy(text[size:], second[:m])
+			size += m
 		}
-		append_text(p, string(both[:n]), at, len(s), whole = true)
-		return
+		return text, size, true
 	}
-	append_text(p, s, at, len(s))
+	return
 }

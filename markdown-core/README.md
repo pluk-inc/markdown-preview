@@ -98,9 +98,7 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Images, math, diagrams, syntax colors, alerts, raw HTML, links
-that open, a click in the outline and its active heading (the core
-gives the headings of the outline, `mdcore_outline`), a change to front
+Images, math, diagrams, syntax colors, alerts, raw HTML, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 
@@ -109,6 +107,23 @@ finds a text in the text that the page shows, each match has a
 highlight, and the view goes to the next one and the one before. The
 limits: only small and large ASCII letters are the same letter, a match
 is in one block, and the panel of front matter is not searched.
+
+The outline of the sidebar works with the page: a click on a heading
+goes to it, and the row of the heading that the reader is in shows as
+the active one while the page scrolls (the core gives the headings,
+`mdcore_outline`, where each starts, and which one a height is in). The
+outline does not follow the pointer, which is an option of the web page.
+
+Links open: a click in Read mode, Command-click in Edit Mode. A link to
+another Markdown file opens in a new tab behind the one that shows with
+Command-click in Read mode and with the middle button, and a link has
+a menu (the right button, or Control and a click): Open Link, Open Link
+in New Tab, Open Link in New Window, Copy Link. A link to
+an address of the web opens in the browser, one to another Markdown
+file opens that document, and one to a heading (`#its-text`) goes to
+that heading. While the pointer is on a link, the place that it goes
+to shows in the lower left corner of the page: an address of the web
+as it is, and a relative link as the file that it names.
 
 Footnotes are in: a number in the text, and the text of each footnote
 where its definition is, in Read mode and in Edit Mode (no list at the

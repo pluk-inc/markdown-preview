@@ -8,6 +8,7 @@ import "core:math"
 import "core:math/rand"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 @(private = "file")
 SOURCE :: "# Title\n\nFirst paragraph with `code` and some more words to wrap over lines.\n\n- one\n- two\n\n```\nline 1\n\n\n\n\nline 6\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nLast é 😀 paragraph.\n"
@@ -2026,4 +2027,167 @@ test_the_quads_of_the_matches_of_find :: proc(t: ^testing.T) {
 	clear(&quads)
 	find_quads(&f.page, nil, -1, 0, f.page.content_height, 2, 0, &quads)
 	testing.expect_value(t, len(quads), 0)
+}
+
+// The link under a point of the page, and where a heading starts.
+@(test)
+test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# One\n\nText with [a link](https://example.com/a) and [two][r] here.\n\n## Two\n\nMore text.\n\n[r]: other.md#part\n", 500)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, len(f.doc.links), 2)
+	// The place of the text of each link, from the carets at its ends.
+	text := string(document.block_at(&f.doc, 1).text.bytes[:])
+	for name, n in ([]string{"a link", "two"}) {
+		at := strings.index(text, name)
+		x0, top, height, part := caret_place(&f.page, {block = 1, byte = at}) or_continue
+		x1, _, _, _, _ := caret_place(&f.page, {block = 1, byte = at + len(name)}, true)
+		y := f.page.parts[part].top + f64(top + height / 2)
+		link, on_link := link_at(&f.page, (x0 + x1) / 2, y)
+		testing.expect(t, on_link)
+		testing.expect_value(t, link, n)
+		// And none right before it and right after it.
+		_, before := link_at(&f.page, x0 - 6, y)
+		_, after := link_at(&f.page, x1 + 6, y)
+		testing.expect(t, !before && !after)
+	}
+	testing.expect_value(t, f.doc.links[0], "https://example.com/a")
+	testing.expect_value(t, f.doc.links[1], "other.md#part")
+	// The headings, in their order.
+	first, _, has_first := heading_top(&f.page, 0)
+	second, _, has_second := heading_top(&f.page, 1)
+	_, _, has_third := heading_top(&f.page, 2)
+	testing.expect(t, has_first && has_second && !has_third)
+	testing.expect(t, second > first + 40)
+	top, _, _ := block_top(&f.page, 2)
+	testing.expect_value(t, second, top)
+	expect_ok(t, &f.page)
+}
+
+// The heading that a height of the page is in: the last one that starts
+// at it or above it, also with parts of the page that have no records.
+@(test)
+test_the_heading_at_a_height_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Intro text.\n\n# One\n\nText.\n\n## Two\n\nMore text.\n\n### Three\n\nThe end.\n", 500)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	tops: [3]f64
+	for &top, n in tops {
+		top, _, _ = heading_top(&f.page, n)
+	}
+	testing.expect_value(t, heading_at(&f.page, 0), -1)
+	testing.expect_value(t, heading_at(&f.page, tops[0] - 1), -1)
+	testing.expect_value(t, heading_at(&f.page, tops[0]), 0)
+	testing.expect_value(t, heading_at(&f.page, tops[1] - 1), 0)
+	testing.expect_value(t, heading_at(&f.page, tops[1] + 5), 1)
+	testing.expect_value(t, heading_at(&f.page, tops[2]), 2)
+	testing.expect_value(t, heading_at(&f.page, f.page.content_height + 1000), 2)
+	// A long document: the parts above the height count with no records.
+	source := long_source(40)
+	defer delete(source)
+	far: Fixture
+	setup(&far, source, 500)
+	defer teardown(&far)
+	testing.expect(t, len(far.page.parts) > 3)
+	y := far.page.parts[3].top + 1
+	lay_out(&far.page, y, y + 400, y)
+	expect_ok(t, &far.page)
+	before := 0
+	for part in far.doc.parts[:3] {
+		for &b in document.part_blocks(part) {
+			before += int(b.kind == .Heading)
+		}
+	}
+	testing.expect(t, before > 0)
+	testing.expect(t, heading_at(&far.page, y) >= before - 1)
+	testing.expect_value(t, len(far.page.parts[0].boxes), 0)
+}
+
+// A link that goes on in the next line is found on each of its lines,
+// and a point below the last line or right of it is on no link.
+@(test)
+test_a_link_over_two_lines_and_points_beside_a_link :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Start words here [a long link text that wraps to the next line still](https://w.example) end.\n\nPara.\n\n[last](u.md)\n", 260)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	part := &f.page.parts[0]
+	first := part.boxes[0]
+	testing.expect(t, first.line_end - first.line_first >= 2)
+	shown := string(document.block_at(&f.doc, 0).text.bytes[:])
+	from, to := strings.index(shown, "a long"), strings.index(shown, " end.")
+	on, off := 0, 0
+	for i in first.line_first ..< first.line_end {
+		line := shaped_line(&f.page, 0, i)^
+		y := part.top + f64(line.top + part.paras[line.para].line_height / 2)
+		for byte in line.line.start ..< line.line.end {
+			x0 := line.x + text.line_x_for_index(line.line, byte)
+			x1 := line.x + text.line_x_for_index(line.line, byte + 1)
+			// Not the space that a line ends with: it is past the end
+			// of the text of the line.
+			if x1 <= x0 + 1 || (x0 + x1) / 2 > line.x + line.line.width {
+				continue
+			}
+			_, found := link_at(&f.page, (x0 + x1) / 2, y)
+			if byte >= from && byte < to {
+				on += int(found)
+				testing.expectf(t, found, "byte %d of the link is on no link", byte)
+			} else {
+				off += int(found)
+			}
+		}
+	}
+	testing.expect(t, on > 30)
+	testing.expect_value(t, off, 0)
+	// The link in the last line of the page.
+	x, top, height, p, placed := caret_place(&f.page, {block = 2, byte = 2})
+	testing.expect(t, placed)
+	y := f.page.parts[p].top + f64(top + height / 2)
+	_, on_last := link_at(&f.page, x, y)
+	testing.expect(t, on_last)
+	for below in ([]f64{f64(height), 200, 2000}) {
+		_, found := link_at(&f.page, x, y + below)
+		testing.expectf(t, !found, "a point %v below the link is on it", below)
+	}
+	_, above := link_at(&f.page, x, y - f64(height))
+	_, right := link_at(&f.page, x + 200, y)
+	testing.expect(t, !above && !right)
+}
+
+// A link in text that reads from right to left: each letter of it is on
+// the link over all of its width, and the spaces beside it are on none.
+@(test)
+test_a_link_in_text_from_right_to_left :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "\u05e9\u05dc\u05d5\u05dd [\u05e2\u05d5\u05dc\u05dd \u05d9\u05e4\u05d4](u.md) \u05e1\u05d5\u05e3.\n\nStart [\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd](v.md) end\n", 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	for block in 0 ..< 2 {
+		b := document.block_at(&f.doc, block)
+		p, slot := document.locate(&f.doc, block)
+		part := &f.page.parts[p]
+		box := part.boxes[slot]
+		line := shaped_line(&f.page, p, box.line_first)^
+		y := part.top + f64(line.top + part.paras[line.para].line_height / 2)
+		bytes := b.text.bytes[:]
+		for at := line.line.start; at < line.line.end; {
+			_, size := utf8.decode_rune(bytes[at:])
+			lo, hi := text.line_char_edges(line.line, at, at + size)
+			lo, hi = line.x + lo, line.x + hi
+			linked := .Link in document.span_at(&b.text, at).style
+			if hi - lo > 2 {
+				for part_of in ([]f32{0.1, 0.5, 0.9}) {
+					_, found := link_at(&f.page, lo + (hi - lo) * part_of, y)
+					testing.expectf(t, found == linked, "block %d, byte %d at %v of its width: on a link is %v, not %v", block, at, part_of, found, linked)
+				}
+			}
+			at += size
+		}
+	}
 }

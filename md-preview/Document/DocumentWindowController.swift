@@ -245,6 +245,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                 self?.present(url: url)
             }
         }
+        split.onOpenMarkdownLinkInNewTab = { [weak self] url in
+            if ReleaseNotes.isHistoryFile(url) {
+                appDelegate?.openReleaseNotes()
+                return
+            }
+            self?.openInNewTab(url, inBackground: true)
+        }
         documentWindow.contentViewController = split
         if let updates = appDelegate?.updaterController.model, updates.phase != .idle {
             split.installUpdatePill(updates)

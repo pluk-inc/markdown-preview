@@ -14,12 +14,23 @@ extension DocumentWindowController {
         let appURL: URL
     }
 
-    func openInNewTab(_ fileURL: URL) {
+    /// `inBackground`: the tab opens behind this one, which stays the tab
+    /// that shows (a link that the reader opens to read later).
+    func openInNewTab(_ fileURL: URL, inBackground: Bool = false) {
         Self.markNextWindowAsTab()
-        openDocumentWindow(for: fileURL) {
+        openDocumentWindow(for: fileURL) { [weak self] in
             // If the document was already open, no window was created and
             // the override wasn't consumed — don't let it leak to the next one.
             Self.nextWindowRequestsTab = false
+            guard inBackground, let self else { return }
+            // The new tab is in this window's group and is the one that
+            // shows: this one comes back. A document that was open in
+            // another window stays where it is, and comes to the front.
+            if let group = self.documentWindow.tabGroup, group.windows.count > 1,
+               group.selectedWindow !== self.documentWindow {
+                group.selectedWindow = self.documentWindow
+                self.documentWindow.makeKeyAndOrderFront(nil)
+            }
         }
     }
 
