@@ -103,7 +103,11 @@ html_hidden_end :: proc(s: string, from: int, tag: Html_Tag) -> int {
 	name := html_tag_names[tag]
 	for i := from; i + 2 + len(name) <= len(s); i += 1 {
 		if s[i] == '<' && s[i + 1] == '/' && same_letters(s[i + 2:i + 2 + len(name)], name) {
-			return i
+			// All of the name: "</scripts>" is no end of a script.
+			after := i + 2 + len(name)
+			if after >= len(s) || !is_name_byte(s[after]) {
+				return i
+			}
 		}
 	}
 	return len(s)

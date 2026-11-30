@@ -42,6 +42,7 @@ test_raw_html_is_tags_and_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, pieces("<img src=\"a.png\"/><img src='a.png' />"), "open img [ src=\"a.png\"] closed\n" + "open img [ src='a.png' ] closed\n")
 	testing.expect_value(t, html_hidden_end("if (a<b) x(\"</p>\") </SCRIPT> y", 0, .Script), 19)
 	testing.expect_value(t, html_hidden_end("no end", 0, .Script), 6)
+	testing.expect_value(t, html_hidden_end("a</scripts>b</script >c", 0, .Script), 12)
 }
 
 @(test)

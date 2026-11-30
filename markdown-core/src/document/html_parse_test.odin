@@ -130,6 +130,7 @@ test_what_html_does_not_show :: proc(t: ^testing.T) {
 	// The text of a script has "<" and ">" that are no tags.
 	expect_shown(t, "<div><script>if (a<b) x(\"</p>\")</script>shown</div>\n", "p Left: shown|")
 	expect_shown(t, "a <script>if (a<b && c>d) x()</script> shown\n", "p Left: a  shown|")
+	expect_shown(t, "a <script>b</scripts>c</script> shown\n", "p Left: a  shown|")
 	// A block that is no block does not take the block of a footnote.
 	expect_shown(t, "<template>\n\n[^x]: hidden\n\n</template>\n\n7. visible\n", "p Left: visible|")
 }
