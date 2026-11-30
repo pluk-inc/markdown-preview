@@ -656,6 +656,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		doc.note_labels, fresh.note_labels = fresh.note_labels, doc.note_labels
 		doc.defs, fresh.defs = fresh.defs, doc.defs
 		doc.defs_marked, doc.defs_cut = fresh.defs_marked, fresh.defs_cut
+		doc.hides = fresh.hides
 		doc.defs_used, doc.def_longest = fresh.defs_used, fresh.def_longest
 		doc.cells_most, doc.cells_cut = fresh.cells_most, fresh.cells_cut
 	} else {

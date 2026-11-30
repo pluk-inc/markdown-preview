@@ -248,3 +248,31 @@ test_an_image_of_html_gets_another_text_and_another_address :: proc(t: ^testing.
 		}
 	}
 }
+
+// A tag whose text does not show that comes with one edit, and its end
+// tag far below it with the next edit: each edit gives what a parse of
+// all the source gives, also the edits after the tag is gone again.
+@(test)
+test_edits_one_after_the_other_with_a_hidden_tag :: proc(t: ^testing.T) {
+	doc := parse("a\n\nb\n\nc\n\nd\n\ne\n\nz\n\ny\n")
+	defer destroy(&doc)
+	step :: proc(t: ^testing.T, doc: ^Document, find, text: string, want: string, loc := #caller_location) {
+		at := 0
+		for at + len(find) <= len(doc.source) && string(doc.source[at:at + len(find)]) != find {
+			at += 1
+		}
+		apply(doc, Edit{at, at + len(find), text})
+		fresh := parse(string(doc.source))
+		defer destroy(&fresh)
+		testing.expect_value(t, shown(doc), shown(&fresh), loc)
+		testing.expect_value(t, shown(doc), want, loc)
+	}
+	// With no end tag: only the text of its own paragraph.
+	step(t, &doc, "a", "a <script>", "p Left: a |p Left: b|p Left: c|p Left: d|p Left: e|p Left: z|p Left: y|")
+	// The end tag, far below.
+	step(t, &doc, "e\n\nz", "e\n\n</script>\n\nz", "p Left: a |p Left: z|p Left: y|")
+	step(t, &doc, "y", "yes", "p Left: a |p Left: z|p Left: yes|")
+	// The start tag goes: all shows again, and the next edit too.
+	step(t, &doc, " <script>", "", "p Left: a|p Left: b|p Left: c|p Left: d|p Left: e|p Left: z|p Left: yes|")
+	step(t, &doc, "c", "cc", "p Left: a|p Left: b|p Left: cc|p Left: d|p Left: e|p Left: z|p Left: yes|")
+}
