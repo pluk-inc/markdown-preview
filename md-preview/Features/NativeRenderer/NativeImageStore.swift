@@ -29,7 +29,8 @@ import ImageIO
 /// One load for an address at a time: an ask for an address that is
 /// loaded waits for that load. For the size of a picture of the web the
 /// store reads only the start of it, so a document with many pictures
-/// loads in full only the ones that the page shows.
+/// loads in full only the ones that the page shows. A few loads of the
+/// web go on at one time, and `close` stops all of them.
 actor NativeImageStore {
     /// The size of a picture.
     struct Size: Sendable {
@@ -79,6 +80,19 @@ actor NativeImageStore {
 
     // MARK: - What the view asks for
 
+    /// The document of the store shows no more: its loads stop, and each
+    /// ask that waits or comes later has no answer.
+    func close() {
+        closed = true
+        sizes.values.forEach { $0.cancel() }
+        loads.values.forEach { $0.cancel() }
+        let waiting = downloadWaiters
+        downloadWaiters = []
+        waiting.forEach { $0.resume() }
+    }
+
+    private var closed = false
+
     /// The sizes of the pictures of some addresses, given to `answer` on
     /// the main thread: the ones of files in one call, so the page gets
     /// one new layout for all of them; then the one of each picture of
@@ -114,6 +128,7 @@ actor NativeImageStore {
     }
 
     private func size(of address: String) async -> Size? {
+        guard !closed else { return nil }
         if let known = sizes[address] { return await known.value }
         let read = Task { await self.readSize(of: address) }
         sizes[address] = read
@@ -172,6 +187,35 @@ actor NativeImageStore {
                                               .first?.appendingPathComponent("NativeImages", isDirectory: true))
         return URLSession(configuration: configuration)
     }()
+
+    /// How many loads of the web go on at one time. A server that gives
+    /// all of a picture when only its start is asked for makes each load
+    /// for a size a load of a whole picture: the limit is also one of
+    /// the memory of the loads together.
+    private static let mostDownloads = 6
+    private var downloads = 0
+    private var downloadWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// `download`, when one of the few places for a load is free.
+    private func queuedDownload(_ url: URL, first limit: Int? = nil) async -> (data: Data, whole: Bool, isDrawing: Bool)? {
+        if downloads >= Self.mostDownloads {
+            // The load that ends gives its place to the first that waits.
+            await withCheckedContinuation { downloadWaiters.append($0) }
+            // `close` ended the wait, with no place.
+            guard !closed else { return nil }
+        } else {
+            downloads += 1
+        }
+        defer {
+            if downloadWaiters.isEmpty {
+                downloads -= 1
+            } else {
+                downloadWaiters.removeFirst().resume()
+            }
+        }
+        guard !closed else { return nil }
+        return await Self.download(url, first: limit)
+    }
 
     /// The bytes of an address of the web, or only its first `limit`
     /// bytes. `whole`: the bytes are all of the picture (also for a
@@ -274,6 +318,13 @@ actor NativeImageStore {
         /// first one.
         func pixels(width: Int, height: Int) -> Pixels? {
             guard width > 0, height > 0 else { return nil }
+            // A very high picture in a narrow place (a drawing that says
+            // it is a thousand times as high as wide) gets fewer pixels
+            // than its place has, with the same proportions: the page
+            // makes them larger.
+            let most = Self.mostPixelsOnASide
+            let less = min(1, Double(most) / Double(max(width, height)))
+            let width = max(Int(Double(width) * less), 1), height = max(Int(Double(height) * less), 1)
             switch form {
             case .pixels(let source):
                 let options: [CFString: Any] = [
@@ -300,6 +351,10 @@ actor NativeImageStore {
             }
         }
 
+        /// No picture has more pixels on a side: 256 MB of pixels at
+        /// the most, and a size that the GPU takes as one texture.
+        private static let mostPixelsOnASide = 8192
+
         private static func bitmap(width: Int, height: Int, draw: (CGContext, CGRect) -> Void) -> Pixels? {
             guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
             let bytesPerRow = width * 4
@@ -319,6 +374,7 @@ actor NativeImageStore {
 
     /// The picture of an address: the one that the store has, or a load.
     private func picture(of address: String) async -> Picture? {
+        guard !closed else { return nil }
         if let kept = pictures.object(forKey: address as NSString) { return kept }
         if let load = loads[address] { return await load.value }
         let load = Task { await self.load(address) }
@@ -336,7 +392,7 @@ actor NativeImageStore {
         case .bytes(let data, let isDrawing):
             return keep(Picture(bytes: data, isDrawing: isDrawing), for: address, cost: data.count)
         case .web(let url):
-            guard let loaded = await Self.download(url) else { return nil }
+            guard let loaded = await queuedDownload(url) else { return nil }
             return keep(Picture(bytes: loaded.data, isDrawing: loaded.isDrawing), for: address, cost: loaded.data.count)
         case nil:
             return nil
@@ -355,7 +411,7 @@ actor NativeImageStore {
         guard case .web(let url) = source(of: address), pictures.object(forKey: address as NSString) == nil else {
             return await picture(of: address)?.size
         }
-        guard let start = await Self.download(url, first: Self.startLength) else { return nil }
+        guard let start = await queuedDownload(url, first: Self.startLength) else { return nil }
         if start.whole {
             // All of it came: a small picture, or a server with no parts.
             return keep(Picture(bytes: start.data, isDrawing: start.isDrawing), for: address, cost: start.data.count)?.size

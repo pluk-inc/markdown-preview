@@ -412,6 +412,8 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
+        // And no load of a picture for a page that is gone.
+        Task { [imageStore] in await imageStore.close() }
         // And no parse of the rest of a large document: the core goes
         // after it, with no wait of this thread. The core takes this call
         // from any thread.
@@ -678,12 +680,20 @@ final class NativeRendererView: NSView {
     /// store before is the answer for another file.
     private var imageStore = NativeImageStore(assetBase: nil, loadsWebImages: true)
 
+    /// The loads of the store before are for a page that shows no more:
+    /// they stop.
+    private func replaceImageStore(with store: NativeImageStore) {
+        let old = imageStore
+        imageStore = store
+        Task { await old.close() }
+    }
+
     /// After a document was given to the core: with another folder, the
     /// same address is another file.
     private func forgetImagesOfAnotherFolder() {
         guard imagesAreOfAnotherFolder else { return }
         imagesAreOfAnotherFolder = false
-        imageStore = NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages)
+        replaceImageStore(with: NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages))
         pendingImageSizes = []
         mdcore_forget_images(ctx)
     }
