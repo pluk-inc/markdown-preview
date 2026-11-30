@@ -175,3 +175,24 @@ test_the_source_of_an_image_keeps_the_text_of_another :: proc(t: ^testing.T) {
 	selection_text(&doc, select_all(&doc), &out)
 	testing.expect_value(t, string(out[:]), " B")
 }
+
+// The alternative text of an image is the same text as a picture and as
+// its source, also with the marks of a style in it at the caret: the
+// caret that comes and goes adds nothing to the links of the document.
+@(test)
+test_the_alternative_text_is_the_same_in_the_two_forms :: proc(t: ^testing.T) {
+	source := "![a *caption* `c`](p.png)\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	links := len(doc.links)
+	for at in 0 ..= len(source) - 1 {
+		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
+		testing.expect_value(t, all.links[0], Target{"p.png", "a caption c"})
+		destroy(&all)
+		places, _ := reveal_block(&doc, 0, at)
+		delete(places)
+		places, _ = reveal_block(&doc, 0, nil)
+		delete(places)
+	}
+	testing.expect_value(t, len(doc.links), links)
+}

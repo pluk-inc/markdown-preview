@@ -1131,8 +1131,17 @@ leave_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	if type == .Img && p.image == 1 && p.image_link > 0 {
 		// Of an image that shows as its source: the alternative text is
 		// the text of the block from the "![" to here.
-		if p.cur != nil && p.cur == p.image_cur && p.source_alt <= len(p.cur.bytes) {
-			p.doc.links[p.image_link - 1].alt = strings.clone(string(p.cur.bytes[p.source_alt:]))
+		// With no mark that shows in it ("*" of a style at the caret):
+		// the same text that the image has as a picture.
+		if t := p.cur; t != nil && t == p.image_cur && p.source_alt <= len(t.bytes) {
+			alt := make([dynamic]u8, 0, len(t.bytes) - p.source_alt)
+			for span in t.spans {
+				if span.end > p.source_alt && .Mark not_in span.style {
+					append(&alt, ..t.bytes[max(span.start, p.source_alt):span.end])
+				}
+			}
+			shrink(&alt)
+			p.doc.links[p.image_link - 1].alt = string(alt[:])
 		}
 		p.image_link = 0
 		image_mark_close(p)
