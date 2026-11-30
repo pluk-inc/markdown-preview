@@ -2370,18 +2370,24 @@ character for it each time, with no pair of marks. The core gives the
 image under a point (`mdcore_image_at`), and the pointer over a picture
 is found before the text under it (`mdcore_pointer_shape`).
 
-`core.py --base feature/native-images --documents short,long,pictures`
-(the base is the pull request below this one, four runs). Each marked
-difference is in `pictures`, and is less work:
+`core.py --base feature/native-images --documents all` (the base is the
+pull request below this one, four runs). The marked differences are in
+`pictures` and are less work, but one step of the caret:
 
 | | Base | Change | Instructions |
 | --- | --- | --- | --- |
-| `pictures`: to the end, layout and first frame there (ms) | 17.8 | 18.8 | -2.7 % |
-| `pictures`: a new width at the end, layout and frame (ms) | 8.79 | 8.53 | -2.3 % |
-| `pictures`: a typed character at a caret that a click put in the view (CPU ms) | 1.83 | 1.82 | -2.5 % |
-| `pictures`: all of the document laid out, by frames through it (CPU ms) | 30.9 | 29.7 | -1.2 % |
+| `pictures`: parse (ms) | 0.295 | 0.264 | -1.2 % |
+| `pictures`: to the end, layout and first frame there (ms) | 20.1 | 19.7 | -2.7 % |
+| `pictures`: a new width at the end, layout and frame (ms) | 8.87 | 8.79 | -2.2 % |
+| `pictures`: a typed character at a caret that a click put in the view (CPU ms) | 1.22 | 1.84 | -1.4 % |
+| `pictures`: a step of the caret to the left or to the right (CPU ms) | 0.329 | 0.397 | +1.4 % |
+| `pictures`: all of the document laid out, by frames through it (CPU ms) | 29.7 | 30.8 | -1.1 % |
+| `cjk`: a step of the caret to the left or to the right (CPU ms) | 0.496 | 0.412 | -2.0 % |
 
-`short` and `long` have no marked difference.
+`short`, `long`, `prose`, `table`, `paragraph`, `real`, `front`, and
+`notes` have no marked difference. The times of the two steps of the
+caret and of the typed character differ more than their instructions:
+the Mac was in use for this run.
 
 `app.py` with Release builds of the base and of this one, ten launches
 each in turns, the native renderer: no marked difference.
