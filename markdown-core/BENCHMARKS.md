@@ -2090,6 +2090,15 @@ launches each in turns, the native renderer. `prose10` and `prose50` are
 A run of the first form of the change, before its review, gave the same
 within the spread (`prose50`: 3574 / 1107 to 694 / 658 ms).
 
+After the merge of `main` with Find and the links of the native page
+(e16423d1), the same run against that base, with the final form of the
+change: `short` 671 / 640 to 655 / 625 ms (committed / drawn, not
+marked); `prose10` 930 / 749 to 684 / 648 ms (-26.5 % / -13.5 %),
+instructions -12.8 %, memory 162 to 180 MB; `prose50` 3649 / 1151 to
+721 / 684 ms (-80.2 % / -40.5 %), CPU 3684 to 1651 ms, instructions
+-68.2 %, memory 398 to 407 MB, the highest 619 to 691 MB. The numbers of
+the first run hold against the base that the change merges into.
+
 What the numbers say:
 
 - **The frame of a 50 MB document is committed 3.0 s sooner** (the signpost is the commit to the window server, not a measure of the screen). In the
