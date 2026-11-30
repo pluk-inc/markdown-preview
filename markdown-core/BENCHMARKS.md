@@ -2180,6 +2180,14 @@ higher, as before: a change of the text in the middle of `prose10`,
 +3.0 % of the instructions. So the numbers of the first runs hold
 against the base that the change merges into.
 
+The app with the final form of the change, `app.py` against `main` at
+e16423d1, ten launches each in turns: `short` 628 to 594 ms to the drawn
+frame (not marked), the same instructions and memory; `long` 650 to
+616 ms (not marked), instructions -2.7 %; `prose10` 707 to 639 ms to the
+drawn frame and 885 to 811 ms to the committed one (-9.6 % / -8.3 %,
+marked), CPU -5.4 %, instructions -10.7 %, memory 154 to 140 MB, the
+highest 247 to 233 MB.
+
 The app, `app.py` with Release builds of the base and of this one (the
 form before the review), ten
 launches each, the native renderer, the Mac with load (4.5):
