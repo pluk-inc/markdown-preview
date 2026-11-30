@@ -225,9 +225,9 @@ nonisolated enum MarkdownAssetResolution {
     /// The "]" that closes the alternative text of an image whose text
     /// starts at `start`, before `end`. A bracket in the text has its
     /// own closing one, a bracket after a backslash is a character, and
-    /// a bracket in code is no bracket of the image: code goes from a
-    /// run of backticks to the next run of as many, and backticks with
-    /// no such end are text.
+    /// a bracket in code or in an HTML tag is no bracket of the image:
+    /// code goes from a run of backticks to the next run of as many, and
+    /// backticks with no such end are text.
     private static func imageLabelEnd(in markdown: String, from start: String.Index, upTo end: String.Index) -> String.Index? {
         var index = start
         var depth = 1
@@ -237,6 +237,16 @@ nonisolated enum MarkdownAssetResolution {
                 index = markdown.index(after: index)
                 if index < end { index = markdown.index(after: index) }
                 continue
+            case "<":
+                // An HTML tag: a backtick or a bracket in it (in the value
+                // of an attribute) is no Markdown. A "<" that starts no
+                // tag is a character.
+                let next = markdown.index(after: index)
+                if next < end, markdown[next].isLetter || markdown[next] == "/",
+                   let close = markdown[next..<end].firstIndex(of: ">") {
+                    index = markdown.index(after: close)
+                    continue
+                }
             case "`":
                 var ticks = index
                 while ticks < end, markdown[ticks] == "`" { ticks = markdown.index(after: ticks) }

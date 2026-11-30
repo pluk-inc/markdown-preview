@@ -503,6 +503,14 @@ final class MarkdownAssetResolutionTests: XCTestCase {
             MarkdownAssetResolution.replacingImageDestination(inImage: "![`](fake.png)`](real.png)", with: "q.png"),
             "![`](fake.png)`](q.png)"
         )
+        // A backtick in an HTML tag in the text starts no code.
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(
+                inImage: #"![<span title="`">cat</span>](notes-pictures/1.png "`")"#, with: "q.png"),
+            #"![<span title="`">cat</span>](q.png "`")"#
+        )
+        // A "<" that starts no tag is a character.
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDestination(inImage: "![a < b](p.png)", with: "q.png"), "![a < b](q.png)")
         // An image that takes its address from a definition has none here.
         XCTAssertNil(MarkdownAssetResolution.replacingImageDestination(inImage: "![a][ref]", with: "p/3.png"))
     }
