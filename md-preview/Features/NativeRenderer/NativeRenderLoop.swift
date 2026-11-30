@@ -210,6 +210,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         defer { lock.unlock() }
         animation = nil
         defer { lastStepY = nil }
+        // A frame that was asked for in the scroll has the caller's offset
+        // (`requestFrame`). If it is still wanted, it is drawn at the
+        // newest frame, where the caller goes now.
+        if let lastStepY { scrollY = lastStepY }
         return lastStepY
     }
 
