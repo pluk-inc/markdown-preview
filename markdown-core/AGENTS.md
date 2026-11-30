@@ -2235,6 +2235,26 @@ export.
   running app: a window that closes in the load, and a save by the
   keyboard in the load (a background window takes no menu key); the
   code for the two was read by a reviewer with the task to break it.
+- **2026-11-30** — A scroll key that repeats. The maintainer held Page
+  Down and saw the text go back and forth at the end of a document; one
+  press at a time did not show it. Each frame of a key scroll is drawn
+  by the render loop, and the scroll view takes its offset after it, on
+  the main thread. A key that came in a scroll ended it and started the
+  next one from the offset of the scroll view, one frame behind the page
+  on the screen: a step back for each repeat, which the motion hides in
+  the middle of a document and which is all of the motion near its end.
+  The loop now gives the offset of the newest frame of a scroll when
+  the scroll ends early, and the scroll view goes there
+  (`NativeRenderLoop.cancelScrollAnimation`,
+  `NativeRendererView.endScrollAnimation`): for a key that repeats, and
+  for each other end of a key scroll (the wheel, a jump to a heading, a
+  new size). A first form gave only the next key scroll the offset of
+  the loop; a reviewer saw that each other end kept the step. Measured on the
+  hidden display with a temporary log of the offset of each frame, 24
+  presses a second through a document of 223 KB: 13 frames behind the
+  one before (8 in the last page, and up to 328 pt in the middle), and
+  none after. The steps of the frames are more even too (about 290 pt
+  each, where they were 90 and 380 in turns).
 - **2026-11-30** — Images. The maintainer chose them as the next large
   step. The plan: the place and the size first, then the pixels of
   files (these two are done), then the web and SVG, then what Edit
