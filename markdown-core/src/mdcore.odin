@@ -2472,10 +2472,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		return false
 	}
 	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
-	after := at
-	after.byte += len(document.OBJECT)
-	start := document.source_of(&ctx.doc, at) or_return
-	end := document.source_of(&ctx.doc, after) or_return
+	start, end := document.image_source(&ctx.doc, at) or_return
 	span := document.span_at(document.text_at(&ctx.doc, at), at.byte)
 	target := document.image_target(&ctx.doc, span^) or_return
 	// Copies: the document can have other links after the next change.

@@ -177,15 +177,17 @@ nonisolated enum MarkdownAssetResolution {
     // MARK: - One image of a document
 
     /// The source of an image (`![text](address)`, all of it) with another
-    /// alternative text. The text goes in as text: a bracket or a
-    /// backslash in it is no Markdown. `nil` for a source that is no
-    /// image.
+    /// alternative text. The text goes in as text: a character of it
+    /// that Markdown reads as a mark (a bracket, a star, a backtick, the
+    /// bar of a table cell) has a backslash before it. `nil` for a source
+    /// that is no image.
     static func replacingImageDescription(inImage image: String, with description: String) -> String? {
         guard let label = imageLabelRange(inImage: image) else { return nil }
         var escaped = ""
         for character in description {
             switch character {
-            case "[", "]", "\\": escaped += "\\" + String(character)
+            case "[", "]", "\\", "`", "*", "_", "<", "&", "|", "~":
+                escaped += "\\" + String(character)
             // A line break would end the image, or its paragraph.
             case "\n", "\r": escaped += " "
             default: escaped.append(character)

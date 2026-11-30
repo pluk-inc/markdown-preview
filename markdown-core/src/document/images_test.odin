@@ -148,3 +148,44 @@ test_the_marks_of_a_link_around_an_image :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(out[:]), " B c")
 }
 
+// The range of the source of an image is the image only, also beside a
+// mark that does not show.
+@(test)
+test_the_source_of_an_image_is_the_image_only :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		block:  int,
+		cell:   int,
+	}
+	cases := []Case {
+		{"a ![alt](pic.png) b\n", 0, 0},
+		{"<http://x.io>![a](b.png)\n", 0, 0},
+		{"x**![a](b.png)**y\n", 0, 0},
+		{"see [![a *b*](b.png \"t\")](https://u.io) end\n", 0, 0},
+		{"- item\n\n  > `c`![a](b.png)\n", 1, 0},
+		{"| h | i |\n|---|---|\n| x | **![a](b.png)** |\n", 0, 3},
+	}
+	for c in cases {
+		doc := parse(c.source)
+		defer destroy(&doc)
+		text := block_texts(block_at(&doc, c.block))[c.cell]
+		found := false
+		for span in text.spans {
+			if !is_object(span) {
+				continue
+			}
+			found = true
+			start, end, ok := image_source(&doc, {block = c.block, cell = c.cell, byte = span.start})
+			testing.expectf(t, ok, "%q: no source for its image", c.source)
+			if ok {
+				image := c.source[start:end]
+				testing.expectf(t, image[:2] == "![" && image[len(image) - 1] == ')' && len(image) < len(c.source) - 1, "%q: the source of its image is %q", c.source, image)
+			}
+		}
+		testing.expectf(t, found, "%q: no image", c.source)
+		// No image at the address of a letter.
+		_, _, at_letter := image_source(&doc, {block = c.block, cell = c.cell, byte = len(text.bytes)})
+		testing.expect(t, !at_letter)
+	}
+}
+

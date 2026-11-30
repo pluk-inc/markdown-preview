@@ -502,6 +502,7 @@ final class NativeRendererView: NSView {
         didSet {
             guard isEditable != oldValue else { return }
             markedText = nil
+            discardImagePopover()
             if isEditable {
                 // An editor is of all of the document: its outline too,
                 // which the owner makes from the editor from here on.
@@ -639,6 +640,8 @@ final class NativeRendererView: NSView {
     /// place for a file.
     var imageFileChooser: ((@escaping (String?) -> Void) -> Void)?
     fileprivate var editedImage: EditedImage?
+    /// The change of the text that goes on is the one of the popover.
+    fileprivate var changesImage = false
     /// The picture that the system's preview panel shows: its file, and
     /// its place on the page.
     fileprivate var previewedImage: (file: URL, frame: NSRect)?
@@ -858,6 +861,7 @@ final class NativeRendererView: NSView {
             return
         }
         shownMarkdown = markdown
+        discardImagePopover()
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
         if markedText != nil {
@@ -1603,8 +1607,17 @@ private final class PageArea: NSView {
         downLink = downNote == nil ? owner?.link(at: point) : nil
         // A press is no wait on a number: no bubble comes up in a drag.
         owner?.pointerLeftPage()
-        owner?.pointer(at: point, phase: 0)
+        // In Edit mode a press on a picture puts no caret: a click there
+        // opens what changes the picture, and the marks of a link around
+        // it must not show and move it before the button goes up. The
+        // press starts a selection only when the pointer moves.
+        downOnImage = owner?.editsImage(at: point) ?? false
+        if !downOnImage { owner?.pointer(at: point, phase: 0) }
     }
+
+    /// The button went down on a picture in Edit mode, and the press was
+    /// not given to the core as the start of a selection.
+    private var downOnImage = false
 
     /// Where the button went down, for a click (a mouse up at that place),
     /// and the footnote that was at that point then.
@@ -1624,6 +1637,11 @@ private final class PageArea: NSView {
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
+            // A drag from a picture selects from where it started.
+            if downOnImage {
+                downOnImage = false
+                owner?.pointer(at: down, phase: 0)
+            }
         }
         lastDrag = event
         extendSelection()
@@ -1648,6 +1666,7 @@ private final class PageArea: NSView {
             // The second click of a double click on a picture.
             if event.clickCount == 2 { owner?.doubleClick(at: point) }
         }
+        downOnImage = false
         downPoint = nil
         downNote = nil
         downLink = nil
@@ -1760,7 +1779,9 @@ extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconc
     /// mode a click opens what changes the picture.
     fileprivate func doubleClick(at point: NSPoint) {
         var found = mdcore_image()
-        guard !isEditable, hasDocument, mdcore_image_at(ctx, point.x, point.y, &found) else { return }
+        // Not a picture in a link: its first click followed the link.
+        guard !isEditable, hasDocument, link(at: point) == nil,
+              mdcore_image_at(ctx, point.x, point.y, &found) else { return }
         let address = String(decoding: UnsafeRawBufferPointer(start: found.address, count: found.address == nil ? 0 : found.address_length), as: UTF8.self)
         // Only a file: an image of the web has none to show.
         guard let file = imageFile(at: address), FileManager.default.fileExists(atPath: file.path) else { return }
@@ -1821,6 +1842,10 @@ private final class ImageRingView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    // The color comes in `updateLayer`, so it follows the accent color
+    // and the appearance.
+    override var wantsUpdateLayer: Bool { true }
+
     override func updateLayer() {
         layer?.borderColor = NSColor.controlAccentColor.cgColor
     }
@@ -1841,6 +1866,9 @@ extension NativeRendererView: NSPopoverDelegate {
     /// Opens the popover of the image at a point of the page. False for a
     /// point on no image.
     fileprivate func showImagePopover(at point: NSPoint) -> Bool {
+        // The popover of another picture first: a description that was
+        // typed in it changes the text, and the ranges after it.
+        closeImagePopover()
         var found = mdcore_image()
         guard hasDocument, mdcore_image_at(ctx, point.x, point.y, &found) else { return false }
         func text(_ bytes: UnsafePointer<CChar>?, _ length: Int) -> String {
@@ -1848,7 +1876,6 @@ extension NativeRendererView: NSPopoverDelegate {
         }
         let address = text(found.address, found.address_length)
         let description = text(found.alt, found.alt_length)
-        closeImagePopover()
         editedImage = EditedImage(start: found.source_start, end: found.source_end, address: address)
 
         let file = imageFile(at: address)
@@ -1859,7 +1886,8 @@ extension NativeRendererView: NSPopoverDelegate {
             description: description, fileName: name,
             // An image with no address of its own takes it from a
             // definition, which this does not change.
-            canReplace: imageFileChooser != nil && imageSource().flatMap {
+            // A document with no file has no folder for a picture.
+            canReplace: imageFileChooser != nil && assetBaseURL != nil && imageSource().flatMap {
                 MarkdownAssetResolution.replacingImageDestination(inImage: $0, with: "x")
             } != nil,
             hasFile: file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
@@ -1891,6 +1919,23 @@ extension NativeRendererView: NSPopoverDelegate {
     fileprivate func closeImagePopover() {
         imagePopover?.close()
         imageDidClose()
+    }
+
+    /// True when the page has a picture at a point that a click changes:
+    /// in Edit mode only.
+    fileprivate func editsImage(at point: NSPoint) -> Bool {
+        var found = mdcore_image()
+        return isEditable && hasDocument && mdcore_image_at(ctx, point.x, point.y, &found)
+    }
+
+    /// The document is another one, or changed outside the popover: the
+    /// range of the image is of the text before. The popover goes, and a
+    /// description that was typed in it goes with it.
+    fileprivate func discardImagePopover() {
+        guard editedImage != nil || imagePopover != nil else { return }
+        (imagePopover?.contentViewController as? NativeImagePopoverController)?.discardDescription()
+        editedImage = nil
+        closeImagePopover()
     }
 
     private func imageDidClose() {
@@ -1928,12 +1973,16 @@ extension NativeRendererView: NSPopoverDelegate {
 
     /// Puts another Markdown in the place of the image: one step for Undo.
     private func replaceImageSource(with markdown: String) {
-        guard var image = editedImage else { return }
+        // Only while the range is the image: not the text of a document
+        // that changed under the popover.
+        guard var image = editedImage, imageSource()?.hasPrefix("![") == true else { return }
         mdcore_end_undo_group(ctx)
         mdcore_replace_text(ctx, image.start, image.end, markdown, markdown.utf8.count)
         mdcore_end_undo_group(ctx)
         image.end = image.start + markdown.utf8.count
         editedImage = image
+        changesImage = true
+        defer { changesImage = false }
         didEdit()
         setNeedsDraw()
         updatePageArea()
@@ -2009,6 +2058,9 @@ extension NativeRendererView: DocumentEditor {
 extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// After a change of the text by the reader.
     fileprivate func didEdit() {
+        // A change from outside the popover of an image (a key, Undo): the
+        // image is at another place of the text, or is none.
+        if !changesImage { discardImagePopover() }
         noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.

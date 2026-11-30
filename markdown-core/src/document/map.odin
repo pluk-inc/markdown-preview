@@ -125,6 +125,23 @@ links_in :: proc(b: ^Block) -> (count: int) {
 	return
 }
 
+// Where all of an image is in the source, from its "!" to after its
+// ")": the place of the character that stands for it, at an address.
+// Not from the places of a caret before it and after it: a mark that
+// does not show between the image and the text beside it (the "**" of
+// bold text, the "<" of an address) is no part of the image. False for
+// an address of no image.
+image_source :: proc(doc: ^Document, at: Address) -> (start, end: int, ok: bool) {
+	places := block_map(doc, at.block)
+	defer delete(places)
+	for place in places {
+		if place.cell == at.cell && place.text == at.byte && place.whole && place.text_len == len(OBJECT) && place.source >= 0 {
+			return place.source, place.source + place.source_len, true
+		}
+	}
+	return
+}
+
 // How many images the texts of a block have (`Span.image`).
 @(private)
 images_in :: proc(b: ^Block) -> (count: int) {

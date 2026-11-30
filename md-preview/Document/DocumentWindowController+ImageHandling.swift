@@ -198,7 +198,13 @@ extension DocumentWindowController {
             let imageURL = try MarkdownAssetResolution.saveImageFile(copyOf: chosen, forMarkdownFile: markdownURL)
             completion(MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL))
         } catch {
-            guard asksForFolder else {
+            // Only a copy that the sandbox refused is helped by the folder
+            // of the document; a full disk or a file that cannot be read
+            // is an error to show.
+            let refused = (error as? CocoaError).map {
+                [.fileWriteNoPermission, .fileReadNoPermission].contains($0.code)
+            } ?? false
+            guard asksForFolder, refused else {
                 presentImageError(error)
                 completion(nil)
                 return
@@ -216,7 +222,19 @@ extension DocumentWindowController {
                 comment: "Message of the folder chooser when a replaced image cannot be saved"
             )
             panel.beginSheetModal(for: documentWindow) { [weak self] response in
-                guard let self, response == .OK, panel.url?.standardizedFileURL == parentDirectory else {
+                guard let self, response == .OK, let folder = panel.url else {
+                    completion(nil)
+                    return
+                }
+                guard folder.standardizedFileURL == parentDirectory else {
+                    self.presentImageError(
+                        NSError(domain: "MarkdownPreview.ImagePaste", code: 3, userInfo: [
+                            NSLocalizedDescriptionKey: NSLocalizedString(
+                                "Choose the folder containing this Markdown file.",
+                                comment: "Image paste folder validation error"
+                            )
+                        ])
+                    )
                     completion(nil)
                     return
                 }

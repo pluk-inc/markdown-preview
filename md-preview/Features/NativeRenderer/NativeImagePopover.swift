@@ -124,6 +124,21 @@ final class NativeImagePopoverController: NSViewController, NSTextFieldDelegate 
         commitDescription()
     }
 
+    /// The text of the field is not for the document: Escape, or a
+    /// document that changed under the popover.
+    func discardDescription() {
+        descriptionField.stringValue = shownDescription
+    }
+
+    /// Escape in the field takes the typed text back; the popover then
+    /// closes as for each Escape.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            discardDescription()
+        }
+        return false
+    }
+
     @objc private func replace(_ sender: Any?) {
         commitDescription()
         replaceRequested?()

@@ -462,6 +462,11 @@ final class MarkdownAssetResolutionTests: XCTestCase {
             MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "x] [y \\ z\nw"),
             #"![x\] \[y \\ z w](a.png)"#
         )
+        // What Markdown reads as a mark, also the bar of a table cell.
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "a|b `c` 2 * 3 _d_ <e> &amp; ~f~"),
+            #"![a\|b \`c\` 2 \* 3 \_d\_ \<e> \&amp; \~f\~](a.png)"#
+        )
         XCTAssertNil(MarkdownAssetResolution.replacingImageDescription(inImage: "[a](a.png)", with: "x"))
     }
 
