@@ -108,6 +108,10 @@ test_a_link_and_a_line_break_of_html :: proc(t: ^testing.T) {
 		"one<br>\ntwo <a href=\"/x\">link</a> and <img src=\"i.png\" width=\"20\"> end\n",
 		"p Left: one\ntwo [link](/x) and {i.png \"\" 20 0 0} end|",
 	)
+	// A line break at the start of a text is an empty line.
+	expect_shown(t, "<p><br>text</p>\n", "p Left: \ntext|")
+	// What is no entity is text: a number with a letter in it.
+	expect_shown(t, "<p>a&#12z;b &#120; &#x78; &bogus; <img src=\"a&#12z;.png\"></p>\n", "p Left: a&#12z;b x x &bogus; {a&#12z;.png \"\" 0 0 0}|")
 	// The text of a tag that the page does not know stays.
 	expect_shown(t, "a <blink>b</blink> <kbd>c</kbd>\n", "p Left: a b c|")
 }
@@ -122,15 +126,23 @@ test_what_html_does_not_show :: proc(t: ^testing.T) {
 	// To the end tag, also after an empty line, where the block of HTML
 	// ends for the parser: the Markdown between the two is no block.
 	expect_shown(t, "before\n\n<template>\n\nsecret *text*\n\n- item\n\n---\n\n| a |\n| - |\n\n```\ncode\n```\n\n</template>\n\nafter\n", "p Left: before|p Left: after|")
+	expect_shown(t, "<div><script>\n\nalert(1)\n\n</script>shown</div>\n", "p Left: shown|")
 	// (A paragraph that starts in the tag is `inside`: a parse from its
 	// first line would show its hidden text.)
-	expect_shown(t, "<div><script>\n\nalert(1)\n\n</script>shown</div>\n", "p Left inside: shown|")
+	expect_shown(t, "<div><script>\n\nalert(1)\nmore</script>shown</div>\n", "p Left inside: shown|")
 	expect_shown(t, "a <script>b</script> c\n", "p Left: a  c|")
 	expect_shown(t, "<title>\n\nhidden</title> shown\n", "p Left inside:  shown|")
 	// The text of a script has "<" and ">" that are no tags.
 	expect_shown(t, "<div><script>if (a<b) x(\"</p>\")</script>shown</div>\n", "p Left: shown|")
 	expect_shown(t, "a <script>if (a<b && c>d) x()</script> shown\n", "p Left: a  shown|")
 	expect_shown(t, "a <script>b</scripts>c</script> shown\n", "p Left: a  shown|")
+	// A tag with no end tag that the reader finds hides its own block
+	// only, and one with its end tag in the lines of code hides to
+	// there: the rest of the document shows.
+	expect_shown(t, "<template>\n\nafter\n", "p Left: after|")
+	expect_shown(t, "<title>\nhidden\n\nafter\n", "p Left: after|")
+	expect_shown(t, "a <script> b\n\nafter\n", "p Left: a |p Left: after|")
+	expect_shown(t, "<template>\n\n```\n</template>\n```\n\nafter\n", "p Left: after|")
 	// A block that is no block does not take the block of a footnote.
 	expect_shown(t, "<template>\n\n[^x]: hidden\n\n</template>\n\n7. visible\n", "p Left: visible|")
 }
@@ -172,6 +184,8 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a<br>\nb <a href=\"/x\">c</a> <img src=\"i.png\">\n\n<center>mid</center>\n<p>next</p>\n\nend\n",
 		"a\n\n<template>\n\nhid\n\nden\n\n</template>\n\nb\n\nc\n\nd\n",
 		"a\n\n<title>\n\nhidden\n</title> shown\n\nb\n\nc\n\nd\n",
+		"a\n\n<template>\n\nx\n\n```\n</template>\n```\n\nb\n\nc\n\nd\n",
+		"a <script> b\n\nc\n\n<title>\n\nd\n\ne\n\nf\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.

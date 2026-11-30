@@ -2488,3 +2488,14 @@ export.
   length of the tag as the parser gave it (line breaks of two bytes,
   the marks of a quote). An image with a width as a part of the text
   and a height has its place before its picture is there.
+  From the later rounds: the text of a hidden tag is not read as tags
+  (a script has "<" that starts none; the reader looks for the end tag
+  of the name, `html_hidden_end`); a block that starts in a hidden tag
+  and goes on after it is `inside`; a tag in the text of a paragraph
+  that goes on in the next line is joined from its lines
+  (`Html_State.pending`). And a hidden tag knows where it ends in the
+  source when it starts (`html_hide`, `hidden_end`): at its end tag,
+  or with none at the end of its own block, and what starts there or
+  later shows (`html_hidden_to`). Before that, a `<template>` with no
+  end tag, or with its end tag in the lines of a code block, hid the
+  rest of the document.

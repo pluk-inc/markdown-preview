@@ -359,6 +359,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		_, end = line_at(p.bytes, p.at)
 	}
 	b.lines = u32(max(end - p.at, 0))
+	html_hidden_to(p, p.at)
 	b.align, b.inside = html_align(p)
 	// A block that starts in a tag whose text does not show and goes on
 	// after the end of the tag has text that a parse from its first

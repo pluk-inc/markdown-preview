@@ -158,7 +158,9 @@ link, `<br>` is a line break, and an entity (`&nbsp;`) is its
 character. These three also work in the text of a paragraph of
 Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
-the end tag: also the Markdown blocks between the two tags.
+the end tag: also the Markdown blocks between the two tags. Such a tag
+with no end tag hides only the block that it is in, not the rest of
+the document.
 Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
 `<details>`: no style and no closed part yet). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link

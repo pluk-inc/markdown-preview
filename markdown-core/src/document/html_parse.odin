@@ -49,6 +49,12 @@ Html_State :: struct {
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
 	hidden: Html_Tag,
+	// Where that tag ends in what is parsed: the start of its end tag,
+	// or with no end tag the end of the block that it is in. What
+	// starts there or later shows, also when the end tag was not read
+	// as HTML (in the lines of a code block): a tag with no end that
+	// the reader finds does not hide the rest of the document.
+	hidden_end: int,
 	// A tag in the text of a paragraph that did not end on its line: the
 	// parser gives the lines of it one by one. Its bytes so far, and
 	// where it starts in what is parsed.
@@ -79,6 +85,29 @@ html_align :: proc(p: ^Parser) -> (align: base.Align, said: bool) {
 	return .Left, false
 }
 
+// The text of a tag does not show from here: to its end tag after an
+// offset of what is parsed, or with none to `block_end`.
+@(private)
+html_hide :: proc(p: ^Parser, tag: Html_Tag, from, block_end: int) {
+	h := &p.html
+	h.hidden = tag
+	h.hidden_end = block_end
+	if from >= 0 {
+		if end := html_hidden_end(string(p.bytes), from, tag); end < len(p.bytes) {
+			h.hidden_end = end
+		}
+	}
+}
+
+// What starts at an offset of what is parsed is after the tag whose
+// text does not show: it shows.
+@(private)
+html_hidden_to :: proc(p: ^Parser, offset: int) {
+	if p.html.hidden != .Unknown && offset >= p.html.hidden_end {
+		p.html.hidden = .Unknown
+	}
+}
+
 // The text of the value of an attribute with its entities as the
 // characters that they are. Memory of `allocator`.
 @(private)
@@ -105,11 +134,31 @@ html_entity_end :: proc(s: string, at: int) -> int {
 	if at >= len(s) || s[at] != '&' {
 		return at
 	}
-	for i := at + 1; i < len(s) && i < at + 34; i += 1 {
+	// "&#123;" and "&#x7b;" have digits only; a name has letters and
+	// digits.
+	first := at + 1
+	number, hex := false, false
+	if first < len(s) && s[first] == '#' {
+		number = true
+		first += 1
+		if first < len(s) && (s[first] == 'x' || s[first] == 'X') {
+			hex = true
+			first += 1
+		}
+	}
+	for i := first; i < len(s) && i < at + 34; i += 1 {
 		switch s[i] {
 		case ';':
-			return i > at + 1 ? i + 1 : at
-		case 'a' ..= 'z', 'A' ..= 'Z', '0' ..= '9', '#':
+			return i > first ? i + 1 : at
+		case '0' ..= '9':
+		case 'a' ..= 'f', 'A' ..= 'F':
+			if number && !hex {
+				return at
+			}
+		case 'g' ..= 'z', 'G' ..= 'Z':
+			if number {
+				return at
+			}
 		case:
 			return at
 		}
@@ -265,7 +314,10 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 		case .Open:
 			if html_text_is_hidden(tag) {
 				if !token.closed {
-					h.hidden = tag
+					// With no end tag: to the end of the lines of the
+					// block that the text is in.
+					last := place(h, source, before, token.end - 1)
+					html_hide(p, tag, last < 0 ? -1 : last + 1, p.cur != nil ? p.block.source + int(p.block.lines) : len(p.bytes))
 				}
 				continue
 			}
@@ -289,6 +341,7 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 @(private)
 html_block_start :: proc(p: ^Parser) {
 	h := &p.html
+	html_hidden_to(p, h.range[0])
 	h.outer, h.line = len(h.open), 0
 	clear(&h.text)
 	clear(&h.lines)
@@ -515,7 +568,8 @@ html_block_end :: proc(p: ^Parser) {
 			switch {
 			case html_text_is_hidden(tag):
 				if !token.closed {
-					h.hidden = tag
+					// With no end tag: to the end of this block of HTML.
+					html_hide(p, tag, html_block_source(p, token.end - 1) + 1, h.range[1])
 				}
 			case html_is_block(tag):
 				html_run_end(p, &run)
@@ -527,7 +581,9 @@ html_block_end :: proc(p: ^Parser) {
 					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
 				}
 			case tag == .Br:
-				if p.cur != nil && !run.ended {
+				// Also at the start of a text: an empty line, as in a
+				// browser.
+				if html_run_text(p, &run, token.start) {
 					append_text(p, "\n", line_break = true)
 					run.space = -1
 				}
