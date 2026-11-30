@@ -663,18 +663,28 @@ final class NativeRendererView: NSView {
             if assetBaseURL != oldValue { imagesAreOfAnotherFolder = true }
         }
     }
+    /// Pictures of the web are loaded, in each document. With false, an
+    /// image with an address of the web shows as its box. Set before the
+    /// document is opened.
+    var loadsWebImages = true {
+        didSet {
+            if loadsWebImages != oldValue { imagesAreOfAnotherFolder = true }
+        }
+    }
     /// The pictures that the core has are of the folder before.
     private var imagesAreOfAnotherFolder = false
-    /// Counts the folders: an answer for an address of the folder before
-    /// is the answer for another file.
-    private var imageFolderNumber = 0
+    /// The pictures of the document that shows. Another document, or the
+    /// same one in another folder, gets a new store: an answer of the
+    /// store before is the answer for another file.
+    private var imageStore = NativeImageStore(assetBase: nil, loadsWebImages: true)
 
     /// After a document was given to the core: with another folder, the
     /// same address is another file.
     private func forgetImagesOfAnotherFolder() {
         guard imagesAreOfAnotherFolder else { return }
         imagesAreOfAnotherFolder = false
-        imageFolderNumber += 1
+        imageStore = NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages)
+        pendingImageSizes = []
         mdcore_forget_images(ctx)
     }
 
@@ -689,21 +699,24 @@ final class NativeRendererView: NSView {
 
     /// Reads what the core asks for of the pictures of its images, off
     /// the main thread, and gives it to the core when it is there: the
-    /// sizes of all pictures of one ask at one time (the images then get
-    /// their places in one new layout), and the pixels of each picture.
+    /// sizes of the pictures of files in one call (the images then get
+    /// their places in one new layout), the size of each picture of the
+    /// web when it comes, and the pixels of each picture.
     private func loadWantedImages() {
         var length = 0, pixelWidth = 0, pixelHeight = 0
         var unsized: [String] = []
-        let folder = imageFolderNumber
+        let store = imageStore
         while let bytes = mdcore_image_wanted(ctx, &length, &pixelWidth, &pixelHeight) {
             let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
             guard pixelWidth > 0, pixelHeight > 0 else {
                 unsized.append(address)
                 continue
             }
-            NativeImageLoader.loadPixels(ofImageAt: address, assetBase: assetBaseURL,
-                                         width: pixelWidth, height: pixelHeight) { [weak self] pixels in
-                guard let self, folder == self.imageFolderNumber, let pixels else { return }
+            let width = pixelWidth, height = pixelHeight
+            Task { [weak self] in
+                // Not for a store of the document before.
+                guard let pixels = await store.pixels(of: address, width: width, height: height),
+                      let self, store === self.imageStore else { return }
                 pixels.bytes.withUnsafeBytes {
                     mdcore_set_image_pixels(self.ctx, address, address.utf8.count, $0.baseAddress,
                                             pixels.width, pixels.height, pixels.bytesPerRow)
@@ -712,22 +725,41 @@ final class NativeRendererView: NSView {
             }
         }
         guard !unsized.isEmpty else { return }
-        NativeImageLoader.loadSizes(ofImagesAt: unsized, assetBase: assetBaseURL) { [weak self] sizes in
-            guard let self, folder == self.imageFolderNumber else { return }
-            // The addresses as C strings that live for the call.
-            let names = sizes.map { strdup($0.address) }
-            defer { names.forEach { free($0) } }
-            let answers = zip(sizes, names).map { entry, name in
-                mdcore_image_size(address: name, length: entry.address.utf8.count,
-                                  width: entry.size?.width ?? 0, height: entry.size?.height ?? 0,
-                                  pixels_wide: entry.size?.pixelsWide ?? 0)
+        Task { [weak self] in
+            await store.sizes(of: unsized) { answers in
+                guard let self, store === self.imageStore else { return }
+                self.pendingImageSizes += answers
+                // The answers of one turn of the main thread in one call:
+                // the pictures of the web come one at a time, and each
+                // call is a new layout.
+                guard !self.imageSizesScheduled else { return }
+                self.imageSizesScheduled = true
+                DispatchQueue.main.async { [weak self] in self?.giveImageSizes() }
             }
-            mdcore_set_image_sizes(self.ctx, answers, answers.count)
-            // The page has another height, and the text below the images
-            // another place.
-            self.setNeedsDraw()
-            self.updatePageArea()
         }
+    }
+
+    private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
+    private var imageSizesScheduled = false
+
+    private func giveImageSizes() {
+        imageSizesScheduled = false
+        let sizes = pendingImageSizes
+        pendingImageSizes = []
+        guard !sizes.isEmpty else { return }
+        // The addresses as C strings that live for the call.
+        let names = sizes.map { strdup($0.address) }
+        defer { names.forEach { free($0) } }
+        let answers = zip(sizes, names).map { entry, name in
+            mdcore_image_size(address: name, length: entry.address.utf8.count,
+                              width: entry.size?.width ?? 0, height: entry.size?.height ?? 0,
+                              pixels_wide: entry.size?.pixelsWide ?? 0)
+        }
+        mdcore_set_image_sizes(ctx, answers, answers.count)
+        // The page has another height, and the text below the images
+        // another place.
+        setNeedsDraw()
+        updatePageArea()
     }
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 

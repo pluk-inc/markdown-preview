@@ -1,0 +1,370 @@
+//
+//  NativeImageStore.swift
+//  md-preview
+//
+//  The pictures of the images of one document of the native page: read
+//  from files or from the web, off the main thread.
+//
+
+import AppKit
+import ImageIO
+
+/// The core reads no file and no address: it asks for the picture of an
+/// image by the address that the image has in the source
+/// (`mdcore_image_wanted`), first for its size and later for its pixels,
+/// and the view answers from a store. A store is of one document in one
+/// folder; another document gets a new one.
+///
+/// An address is one of three things. A file of the document's folder is
+/// the one that the web page loads for it: resolved against that folder,
+/// and only a file that the page may load (`MarkdownAssetResolution`). An
+/// address of the web is loaded with the cache of the system for such
+/// loads, so a picture that was seen comes from the disk the next time.
+/// And an address can have the picture in it (`data:`).
+///
+/// A picture is pixels (PNG, JPEG, and what else the system reads) or a
+/// drawing of lines and curves (SVG), which has no pixels of its own: it
+/// is drawn at each size that the page asks for.
+///
+/// One load for an address at a time: an ask for an address that is
+/// loaded waits for that load. For the size of a picture of the web the
+/// store reads only the start of it, so a document with many pictures
+/// loads in full only the ones that the page shows.
+actor NativeImageStore {
+    /// The size of a picture.
+    struct Size: Sendable {
+        /// In points of the page. A pixel of a file is a point.
+        var width: Double
+        var height: Double
+        /// How many pixels its file has across; 0 for a drawing, which
+        /// has as many as are asked for.
+        var pixelsWide: Int
+    }
+
+    /// The pixels of a picture, as the core takes them
+    /// (`mdcore_set_image_pixels`): rows from the top down, 4 bytes for
+    /// each pixel (blue, green, red, alpha), colors multiplied by the
+    /// alpha, sRGB.
+    struct Pixels: Sendable {
+        let bytes: Data
+        let width: Int
+        let height: Int
+        let bytesPerRow: Int
+    }
+
+    private let assetBase: URL?
+    private let loadsWebImages: Bool
+    /// The size of each address that was asked for, or the read that
+    /// gets it.
+    private var sizes: [String: Task<Size?, Never>] = [:]
+    /// The loads of pictures that go on.
+    private var loads: [String: Task<Picture?, Never>] = [:]
+    /// The pictures that were loaded, while the system has room for them:
+    /// an ask for other pixels of one (a wider window) needs no new load.
+    private let pictures: NSCache<NSString, Picture> = {
+        let cache = NSCache<NSString, Picture>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+
+    /// - Parameters:
+    ///   - assetBase: the folder of the document. `nil` for a document
+    ///     with no file, which has no pictures of files.
+    ///   - loadsWebImages: pictures of the web are loaded. With false,
+    ///     an image with such an address has no picture.
+    init(assetBase: URL?, loadsWebImages: Bool) {
+        self.assetBase = assetBase
+        self.loadsWebImages = loadsWebImages
+    }
+
+    // MARK: - What the view asks for
+
+    /// The sizes of the pictures of some addresses, given to `answer` on
+    /// the main thread: the ones of files in one call, so the page gets
+    /// one new layout for all of them; then the one of each picture of
+    /// the web in a call of its own, when the read of its start ends.
+    /// `nil` for an address with no picture.
+    func sizes(of addresses: [String], answer: @escaping @MainActor @Sendable ([(address: String, size: Size?)]) -> Void) async {
+        var local: [(address: String, size: Size?)] = []
+        var web: [String] = []
+        for address in addresses {
+            if case .web = source(of: address) {
+                web.append(address)
+            } else {
+                local.append((address, await size(of: address)))
+            }
+        }
+        if !local.isEmpty {
+            let answers = local
+            await MainActor.run { answer(answers) }
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for address in web {
+                group.addTask {
+                    let size = await self.size(of: address)
+                    await MainActor.run { answer([(address, size)]) }
+                }
+            }
+        }
+    }
+
+    /// The pixels of the picture of an address at a size.
+    func pixels(of address: String, width: Int, height: Int) async -> Pixels? {
+        await picture(of: address)?.pixels(width: width, height: height)
+    }
+
+    private func size(of address: String) async -> Size? {
+        if let known = sizes[address] { return await known.value }
+        let read = Task { await self.readSize(of: address) }
+        sizes[address] = read
+        return await read.value
+    }
+
+    // MARK: - Where the bytes of a picture are
+
+    private enum Source {
+        case file(URL)
+        case web(URL)
+        /// A picture in its address, with the type that the address names.
+        case bytes(Data, isDrawing: Bool)
+    }
+
+    private func source(of address: String) -> Source? {
+        guard let url = MarkdownLinkTarget.url(forHref: address, assetBase: assetBase) else { return nil }
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            // An address with no TLS as one with it: the system loads no
+            // other, and most hosts of pictures have the two.
+            guard loadsWebImages, let secure = ShareLinkAssets.secureURL(url.absoluteString) else { return nil }
+            return .web(secure)
+        case "data":
+            // The system reads the address: its bytes.
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return .bytes(data, isDrawing: address.lowercased().hasPrefix("data:image/svg+xml"))
+        case MarkdownAssetResolution.scheme:
+            // A document with no folder has no files, as in the web page.
+            guard assetBase != nil, let file = MarkdownAssetResolution.servableFile(for: url) else { return nil }
+            return .file(file.url)
+        default:
+            return nil
+        }
+    }
+
+    // MARK: - Loads of the web
+
+    /// A picture of the web larger than this is not loaded: the page
+    /// shows its box.
+    private static let largestDownload = 64 * 1024 * 1024
+    /// How much of a picture of the web is read for its size.
+    private static let startLength = 64 * 1024
+
+    /// With the system's cache for loads on the disk, and with no cookie,
+    /// so a server of pictures cannot follow a reader from one document
+    /// to the next.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 30
+        // On the disk only: the store keeps what it uses in memory.
+        configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 256 * 1024 * 1024,
+                                          directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+                                              .first?.appendingPathComponent("NativeImages", isDirectory: true))
+        return URLSession(configuration: configuration)
+    }()
+
+    /// The bytes of an address of the web, or only its first `limit`
+    /// bytes. `whole`: the bytes are all of the picture (also for a
+    /// server that gives all of it when only its start is asked for).
+    /// `nil` for a load that failed, an answer that is no success, and a
+    /// picture that is too large; the body of such an answer is not read.
+    private static func download(_ url: URL, first limit: Int? = nil) async -> (data: Data, whole: Bool, isDrawing: Bool)? {
+        var request = URLRequest(url: url)
+        if let limit { request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range") }
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200..<300).contains(status), response.expectedContentLength <= Int64(largestDownload) else { return nil }
+        var data = Data()
+        data.reserveCapacity(max(0, min(Int(response.expectedContentLength), largestDownload)))
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > largestDownload { return nil }
+            }
+        } catch {
+            return nil
+        }
+        guard !data.isEmpty else { return nil }
+        // 206: the server gave the part that was asked for.
+        return (data, status != 206, response.mimeType?.lowercased() == "image/svg+xml")
+    }
+
+    // MARK: - A picture
+
+    /// A picture that is read: pixels, or a drawing. Only the store uses
+    /// it, one call at a time.
+    private final class Picture: @unchecked Sendable {
+        private enum Form {
+            case pixels(CGImageSource)
+            case drawing(NSImage)
+        }
+
+        private let form: Form
+
+        /// From a file of pixels, read from the disk as far as an ask
+        /// needs it (its start for its size), or from an SVG file.
+        init?(file: URL) {
+            if let pixels = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(pixels) > 0 {
+                form = .pixels(pixels)
+            } else if file.pathExtension.lowercased() == "svg", let data = try? Data(contentsOf: file),
+                      let drawing = Self.drawing(data) {
+                form = .drawing(drawing)
+            } else {
+                return nil
+            }
+        }
+
+        /// From the bytes of a picture. `isDrawing`: their type says that
+        /// they are SVG; with false, bytes that start as SVG are read as
+        /// one too (a server that names no type).
+        init?(bytes: Data, isDrawing: Bool) {
+            if !isDrawing, let pixels = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(pixels) > 0 {
+                form = .pixels(pixels)
+            } else if isDrawing || String(decoding: bytes.prefix(4096), as: UTF8.self).contains("<svg"),
+                      let drawing = Self.drawing(bytes) {
+                form = .drawing(drawing)
+            } else {
+                return nil
+            }
+        }
+
+        /// An SVG drawing from its bytes. Not each format that the system
+        /// reads here (a PDF), which the web page shows as no picture:
+        /// the caller knows that the bytes are SVG.
+        private static func drawing(_ data: Data) -> NSImage? {
+            guard let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+            return image
+        }
+
+        var size: Size? {
+            switch form {
+            case .drawing(let image):
+                return Size(width: image.size.width, height: image.size.height, pixelsWide: 0)
+            case .pixels(let source):
+                return Self.size(of: source)
+            }
+        }
+
+        static func size(of source: CGImageSource) -> Size? {
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+                  let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+                  width > 0, height > 0 else { return nil }
+            // The orientations 5 to 8 turn the picture by a quarter: a
+            // photo that the camera held on its side is upright.
+            let turned = (5...8).contains((properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1)
+            return Size(width: turned ? height : width, height: turned ? width : height,
+                        pixelsWide: Int(turned ? height : width))
+        }
+
+        /// The picture at a size in pixels, upright. A file of pixels is
+        /// decoded at that size, not at its own and then made smaller, so
+        /// a large photo costs the memory of what the page shows. An
+        /// image with more than one picture (an animation) gives its
+        /// first one.
+        func pixels(width: Int, height: Int) -> Pixels? {
+            guard width > 0, height > 0 else { return nil }
+            switch form {
+            case .pixels(let source):
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+                ]
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                // The decoder gives the size that it has for the limit,
+                // with the proportions of the file. Each pixel is copied,
+                // in the form that the core takes.
+                return Self.bitmap(width: image.width, height: image.height) { context, all in
+                    context.interpolationQuality = .none
+                    context.draw(image, in: all)
+                }
+            case .drawing(let drawing):
+                // A drawing is drawn at the size that is asked for.
+                return Self.bitmap(width: width, height: height) { context, all in
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                    drawing.draw(in: all, from: .zero, operation: .sourceOver, fraction: 1)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            }
+        }
+
+        private static func bitmap(width: Int, height: Int, draw: (CGContext, CGRect) -> Void) -> Pixels? {
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+            let bytesPerRow = width * 4
+            var bytes = Data(count: bytesPerRow * height)
+            let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+                guard let context = CGContext(
+                    data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                ) else { return false }
+                draw(context, CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            return drawn ? Pixels(bytes: bytes, width: width, height: height, bytesPerRow: bytesPerRow) : nil
+        }
+    }
+
+    /// The picture of an address: the one that the store has, or a load.
+    private func picture(of address: String) async -> Picture? {
+        if let kept = pictures.object(forKey: address as NSString) { return kept }
+        if let load = loads[address] { return await load.value }
+        let load = Task { await self.load(address) }
+        loads[address] = load
+        let picture = await load.value
+        loads[address] = nil
+        return picture
+    }
+
+    private func load(_ address: String) async -> Picture? {
+        switch source(of: address) {
+        case .file(let file):
+            // Not kept: a file is opened again with no cost.
+            return Picture(file: file)
+        case .bytes(let data, let isDrawing):
+            return keep(Picture(bytes: data, isDrawing: isDrawing), for: address, cost: data.count)
+        case .web(let url):
+            guard let loaded = await Self.download(url) else { return nil }
+            return keep(Picture(bytes: loaded.data, isDrawing: loaded.isDrawing), for: address, cost: loaded.data.count)
+        case nil:
+            return nil
+        }
+    }
+
+    private func keep(_ picture: Picture?, for address: String, cost: Int) -> Picture? {
+        if let picture { pictures.setObject(picture, forKey: address as NSString, cost: cost) }
+        return picture
+    }
+
+    /// The size of the picture of an address. Of a picture of the web
+    /// from its start only, when the server gives a part of a picture
+    /// and the start has the size; if not, from all of it.
+    private func readSize(of address: String) async -> Size? {
+        guard case .web(let url) = source(of: address), pictures.object(forKey: address as NSString) == nil else {
+            return await picture(of: address)?.size
+        }
+        guard let start = await Self.download(url, first: Self.startLength) else { return nil }
+        if start.whole {
+            // All of it came: a small picture, or a server with no parts.
+            return keep(Picture(bytes: start.data, isDrawing: start.isDrawing), for: address, cost: start.data.count)?.size
+        }
+        if !start.isDrawing {
+            let source = CGImageSourceCreateIncremental(nil)
+            CGImageSourceUpdateData(source, start.data as CFData, false)
+            if let size = Picture.size(of: source) { return size }
+        }
+        return await picture(of: address)?.size
+    }
+}

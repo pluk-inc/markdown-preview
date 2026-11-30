@@ -58,7 +58,7 @@ the name. Everything else is the same on every platform.
 
 The pictures of images come from the host, which has the files and the
 decoders of its platform: on Apple systems
-`md-preview/Features/NativeRenderer/NativeImageLoader.swift` (ImageIO).
+`md-preview/Features/NativeRenderer/NativeImageStore.swift` (ImageIO).
 
 A port to another platform adds one file to each of the two. The text
 backend works in UTF-8 byte offsets for the rest of the core, whatever its

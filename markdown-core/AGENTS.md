@@ -975,6 +975,17 @@ Design, before the features that need it:
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
+- **Pictures of the web, the open parts** (from the review of the first
+  form): a load that fails (no network, a timeout) is "no picture" for
+  the core until the document is opened again, the same as an address
+  with no picture; a call that forgets one address
+  (`mdcore_forget_image`) would let the host try again when the network
+  is back, and would serve a file that changes on the disk too. The
+  store reads a picture of the web with a loop of its own, beside the
+  one of Share as Link (`ShareLinkAssets.fetchWebImage`), which has
+  another limit and no cache: one function with the session and the
+  limit as its inputs would serve the two. An SVG has the size that the
+  system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
   the alternative
   text in the box of an image with no picture, animations, a picture
@@ -2340,12 +2351,20 @@ export.
   gives only the offset where the image starts; with no image there
   (the text changed under the popover) the call changes nothing.
 - **2026-11-30** — Pictures of the web, and SVG. All of it is in the
-  host (`NativeImageLoader`): the core asks by the address as before.
-  An address of the web is loaded with a session of its own, with the
-  system's cache on the disk and no cookie; the bytes of a load stay
-  for a short time, because the size of a picture and its pixels are
-  two asks. The sizes of the files of a document still come in one
-  call; the one of each picture of the web comes when its load ends.
+  host (`NativeImageStore`): the core asks by the address as before.
+  A view has a store for the pictures of its document, and a new one
+  for each other document. An address of the web is loaded with a
+  session of its own, with the system's cache on the disk and no
+  cookie, and an address with no TLS as one with it (the system loads
+  no other). One load goes on for an address at a time, and a load
+  stops when it gets larger than 64 MB. For the size of a picture of
+  the web the store reads its first 64 KB (a request for a part): a
+  document with many pictures of the web loads in full only the ones
+  near the view, when the core asks for their pixels. A server that
+  gives no part gives all of the picture, which the store keeps. The
+  sizes of the files of a document still come in one call; the ones of
+  pictures of the web come as their reads end, and the answers of one
+  turn of the main thread go to the core in one call.
   SVG is read and drawn by the system's image class (the decoder for
   pixels reads none): it has no pixels of its own, so its size goes to
   the core with 0 for the pixels of its file, and it is drawn again at
