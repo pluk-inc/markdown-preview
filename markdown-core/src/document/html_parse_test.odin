@@ -186,10 +186,13 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a\n\n<title>\n\nhidden\n</title> shown\n\nb\n\nc\n\nd\n",
 		"a\n\n<template>\n\nx\n\n```\n</template>\n```\n\nb\n\nc\n\nd\n",
 		"a <script> b\n\nc\n\n<title>\n\nd\n\ne\n\nf\n",
+		// An end tag that an edit far from the start tag completes.
+		"a <script>\n\nb\n\nc\n\nd\n\ne\n\n</scrip>\n\nz\n\ny\n",
+		"a\n\nb\n\nc\n\nd\n\ne\n\n</script>\n\nz\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
-		edits := [?]Edit{{0, 0, "x"}, {0, 0, "<"}, {0, 1, ""}}
+		edits := [?]Edit{{0, 0, "x"}, {0, 0, "<"}, {0, 0, "t"}, {0, 0, "<script>"}, {0, 1, ""}}
 		for at in 0 ..= len(source) {
 			for edit in edits {
 				change := Edit{at + edit.start, min(at + edit.end, len(source)), edit.text}

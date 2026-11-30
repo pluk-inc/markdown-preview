@@ -55,6 +55,11 @@ Html_State :: struct {
 	// as HTML (in the lines of a code block): a tag with no end that
 	// the reader finds does not hide the rest of the document.
 	hidden_end: int,
+	// For each such tag: 1 + an offset of what is parsed with no end
+	// tag of it at that offset or later, from a search that found none;
+	// 0 for no such search. A source with many of these tags and no end
+	// tags is searched one time for each kind of tag.
+	no_end:     [Html_Tag]int,
 	// A tag in the text of a paragraph that did not end on its line: the
 	// parser gives the lines of it one by one. Its bytes so far, and
 	// where it starts in what is parsed.
@@ -92,10 +97,14 @@ html_hide :: proc(p: ^Parser, tag: Html_Tag, from, block_end: int) {
 	h := &p.html
 	h.hidden = tag
 	h.hidden_end = block_end
-	if from >= 0 {
-		if end := html_hidden_end(string(p.bytes), from, tag); end < len(p.bytes) {
-			h.hidden_end = end
-		}
+	p.doc.hides = true
+	if from < 0 || (h.no_end[tag] > 0 && from >= h.no_end[tag] - 1) {
+		return
+	}
+	if end := html_hidden_end(string(p.bytes), from, tag); end < len(p.bytes) {
+		h.hidden_end = end
+	} else {
+		h.no_end[tag] = from + 1
 	}
 }
 

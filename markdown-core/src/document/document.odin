@@ -338,6 +338,12 @@ Document :: struct {
 	// edit adds to the first and takes nothing off; see `prepare`.
 	defs_used:   int,
 	defs_cut:    bool,
+	// The source has a tag of raw HTML whose text does not show
+	// ("<script>", "<template>"). Where such a tag ends is its end tag,
+	// which can be far from it: an edit of such a document is a parse
+	// of all of it, since an edit at the end tag changes what shows at
+	// the start tag.
+	hides:       bool,
 	def_longest: int,
 	// The list items so far: an item gets the next number, and no item
 	// of the document has the number of another, also after edits.

@@ -2499,3 +2499,9 @@ export.
   later shows (`html_hidden_to`). Before that, a `<template>` with no
   end tag, or with its end tag in the lines of a code block, hid the
   rest of the document.
+  A document with such a tag (`Document.hides`) is parsed in all after
+  each edit, and a piece that gets one with the edit is no piece: the
+  end tag can be far from the start tag, so an edit there changes what
+  shows at the start tag, which no piece around the edit has. A search
+  for an end tag that finds none is not made again for that kind of
+  tag from a later offset (`Html_State.no_end`).
