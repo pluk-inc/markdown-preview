@@ -141,7 +141,13 @@ actor NativeImageStore {
     /// picture of an animation, where the one after the last is the
     /// first; each other picture has only one.
     func pixels(of address: String, width: Int, height: Int, frame: Int = 0) async -> Pixels? {
-        await picture(of: address)?.pixels(width: width, height: height, frame: frame)
+        guard let picture = await picture(of: address) else { return nil }
+        // Not in the turn of the store: a picture that the system draws
+        // slowly (a drawing with many parts, a very large photo) does not
+        // hold the sizes and the pixels of the other pictures.
+        return await Task.detached(priority: .userInitiated) {
+            picture.pixels(width: width, height: height, frame: frame)
+        }.value
     }
 
     private func size(of address: String) async -> Size? {
@@ -263,7 +269,9 @@ actor NativeImageStore {
     // MARK: - A picture
 
     /// A picture that is read: pixels, or a drawing. Only the store uses
-    /// it, one call at a time.
+    /// it. Its pixels are made outside the turn of the store, so it has
+    /// a lock: one call at a time for one picture, and the calls of two
+    /// pictures at the same time.
     private final class Picture: @unchecked Sendable {
         private enum Form {
             case pixels(CGImageSource)
@@ -271,6 +279,7 @@ actor NativeImageStore {
         }
 
         private let form: Form
+        private let lock = NSLock()
 
         /// From a file of pixels, read from the disk as far as an ask
         /// needs it (its start for its size), or from an SVG file.
@@ -303,11 +312,16 @@ actor NativeImageStore {
         /// reads here (a PDF), which the web page shows as no picture:
         /// the caller knows that the bytes are SVG.
         private static func drawing(_ data: Data) -> NSImage? {
-            guard let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+            // With the regions of its masks near the picture: the system
+            // draws a mask of all of a very large region, in seconds.
+            guard let image = NSImage(data: NativeSVGMasks.limited(data)), image.size.width > 0,
+                  image.size.height > 0 else { return nil }
             return image
         }
 
         var size: Size? {
+            lock.lock()
+            defer { lock.unlock() }
             switch form {
             case .drawing(let image):
                 return Size(width: image.size.width, height: image.size.height, pixelsWide: 0)
@@ -334,6 +348,8 @@ actor NativeImageStore {
         /// `frame`: which picture of an animation.
         func pixels(width: Int, height: Int, frame: Int = 0) -> Pixels? {
             guard width > 0, height > 0 else { return nil }
+            lock.lock()
+            defer { lock.unlock() }
             // A very high picture in a narrow place (a drawing that says
             // it is a thousand times as high as wide) gets fewer pixels
             // than its place has, with the same proportions: the page
@@ -417,7 +433,11 @@ actor NativeImageStore {
         }()
 
         /// It has more than one picture, each with its time.
-        var isAnimation: Bool { timing != nil }
+        var isAnimation: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return timing != nil
+        }
 
         /// One picture of an animation, complete (the decoder puts a
         /// picture that has only what changed on the ones before it),

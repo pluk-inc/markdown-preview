@@ -2505,3 +2505,31 @@ export.
   shows at the start tag, which no piece around the edit has. A search
   for an end tag that finds none is not made again for that kind of
   tag from a later offset (`Html_State.no_end`).
+- **2026-11-30** — A slow SVG held all pictures (found by the
+  maintainer with the README of this repository in the first test of
+  raw HTML: no picture came for many seconds, and they came after a
+  change to Edit Mode). The logo of the README is an `<img>` of raw
+  HTML, so it showed for the first time. It is an SVG that a tool
+  exported, with nine masks that each say a region of 20000 by 20000
+  units around a picture of 1272 by 1283. The system draws a mask as a
+  bitmap of all of its region: 16.5 seconds for this file at each size
+  (also for 32 pixels, also with no filters and no animations; 8 ms
+  with no masks, but then the picture is wrong). Two changes in the
+  app. `NativeSVGMasks.limited` makes the region of a very large mask
+  (`maskUnits="userSpaceOnUse"`, more than 16 times the area of the
+  view box) the picture and one picture more on each side: 125 ms to
+  623 ms for this file, with the same pixels as the slow picture
+  (compared byte by byte). And the store makes the pixels of a picture
+  outside its own turn (`Task.detached` in `NativeImageStore.pixels`,
+  a lock in each picture), so a picture that is slow for another
+  reason does not hold the sizes and the pixels of the others: the
+  actor ran each draw in its turn before, and the sizes of the web
+  pictures waited behind the logo. After the two, all pictures of the
+  README are there in the first capture after launch. Open: the logo
+  shows as a white tile with no glass on it. The file is an animation
+  (SMIL: 279 `animateTransform` and 80 `animate`, most with
+  `repeatCount="indefinite"`, and `display` that changes with time),
+  and the system draws the drawing with no animation. A static picture
+  of it needs the values of each animation at a time (a small reader
+  of SMIL), or a browser view that draws it; the end values alone give
+  the same white tile (tried).

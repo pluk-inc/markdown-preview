@@ -145,7 +145,10 @@ opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
 web (a new file keeps the title, in double quotes), and Replace… is off
 for an image that takes its address from a definition
-(`![text][name]`); and a picture has no menu.
+(`![text][name]`); a picture has no menu; and an SVG with an
+animation in it (a logo that moves in a browser) shows as the system
+draws it, which is its first moment: a part that the animation brings
+in later is not there.
 
 Raw HTML is in, in its first form: what the top of a README has. A
 block of HTML shows as paragraphs and headings (`<p>`, `<div>`,
