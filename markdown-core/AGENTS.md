@@ -117,8 +117,8 @@ These came from the maintainer. Do not undo one without asking.
   one of a received share link, where the web renderer loads none (its
   block stays: the web renderer is not changed). The maintainer: the
   sender of a link is a person that the reader knows. Animations (GIF)
-  are to move, as a step of this work; an HTML `<img>` comes with raw
-  HTML.
+  are to move, as a step of this work (done, see the timeline); an HTML
+  `<img>` comes with raw HTML.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -988,7 +988,7 @@ Design, before the features that need it:
   system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
   the alternative
-  text in the box of an image with no picture, animations, a picture
+  text in the box of an image with no picture, a picture
   that follows the zoom, a file that changes on the disk, a click and
   a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
@@ -2372,3 +2372,55 @@ export.
   badges of the web in a row, a file of SVG, a picture of the web with
   a clear background, a picture in a `data:` address, and an address
   with no picture.
+- **2026-11-30** — Pictures that move (animated GIF, PNG, WebP). The
+  maintainer asked for them in this work. The animation is all in the
+  host: the core got two calls and no state. `mdcore_set_image_frame`
+  is `mdcore_set_image_pixels`, but the pixels take the place of the
+  ones before at each size (the other call keeps the sharper ones):
+  one entry of the renderer for the two (`picture_put`, `sharper_stays`).
+  No new display list for other pixels of a picture that shows: the
+  draw list of the renderer has the number of each picture, and a
+  frame takes the texture of that number when it starts (`frame_begin`).
+  A first form had the texture in the draw list, and pixels that came
+  with no new display list left a freed texture there: the app stopped
+  in the first run. A second form gave an animation two textures that
+  took the pictures in turns; a new texture for each picture costs the
+  same (16 % and 16 %, the two builds in turns), so the simple form
+  stayed. `mdcore_image_shown` says if the picture of an address is in
+  the view, with the pixels of its place. In the app,
+  `NativeImageAnimator.swift` has the state: one timer for the next
+  picture that is due. The store gives each picture complete, with its
+  time and the number of plays (`NativeImageStore.Animation`), reads
+  the times of a file one time, and keeps the decoder of an animated
+  file, because a new decoder makes picture N from picture 0 (38 % of
+  a processor before, in a Debug build). The rules: an animation moves
+  only in the view (no timer runs with none there; a draw starts it
+  again), only in a window that shows (not minimized, not all covered),
+  and not with the system's setting for less motion; a file that says a
+  number of plays stops on its last picture; a time of a hundredth of a
+  second or less is a tenth, as in a browser; an animation with more
+  than 4096 by 4096 pixels does not move (each of its pictures is
+  decoded at the size of the file). The number of plays is the one that
+  the system gives: one for a GIF that says nothing, and one more than
+  the number of a GIF that says how many times it starts again. The
+  timer runs for the earliest picture that is due: a first form kept a
+  timer that ran, so a fast animation waited for the time of a slow one
+  beside it (a reviewer found it). `NativeImageStoreAnimationTests`
+  checks what the store gives; the timer is checked in the app (a fast
+  and a slow GIF in one line). The reference editor
+  moves pictures only in the active window; this one moves them in each
+  window that shows, as a browser, so a document beside another app
+  still moves. The maintainer did not decide this: ask if it is a
+  problem. Measured on the hidden display, Release, from the CPU time
+  of the process: a GIF of 800 by 600 at 20 pictures a second with a
+  small one beside it costs 15 to 16 % of one processor (the copies of
+  the pixels, the decoder, and a frame of all the view for each
+  picture); 0 % with no animation in the view and in a minimized
+  window. Not done: a frame draws all of the view for one new picture;
+  the pixels of a picture are copied on the way to the texture (the
+  decoder, the form of the core, the GPU); a still picture of a file is
+  opened again for each ask and an animated one is kept, so the two
+  differ when the file changes on the disk; the preview panel shows an
+  animation as the system does. Not tried: an animated HEIC, and the
+  setting for less motion (it changes the reader's system; the code is
+  one condition).

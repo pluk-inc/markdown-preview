@@ -75,6 +75,10 @@ final class NativeRendererView: NSView {
         renderLoop.didWantImages = { [weak self] in
             self?.loadWantedImages()
         }
+        imageAnimator.ctx = ctx
+        imageAnimator.reset(store: imageStore)
+        imageAnimator.canMove = { [weak self] in self?.imagesMove ?? false }
+        imageAnimator.didShow = { [weak self] in self?.setNeedsDraw() }
         applyStyle()
 
         page.owner = self
@@ -103,6 +107,12 @@ final class NativeRendererView: NSView {
         NotificationCenter.default.addObserver(
             self, selector: #selector(userWillScroll),
             name: NSScrollView.willStartLiveScrollNotification, object: scrollView
+        )
+        // The reader can ask the system for less motion: pictures that
+        // move stop then.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(imagesCanMoveChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
     }
 
@@ -265,6 +275,8 @@ final class NativeRendererView: NSView {
     private func setNeedsDraw(soon: Bool = false) {
         guard hasPageToDraw else { return }
         renderLoop.requestFrame(at: scrollY, soon: soon)
+        // The draw can show a picture that moves.
+        imageAnimator.play()
     }
 
     /// After a frame that was a step of a key scroll or that made the page
@@ -279,6 +291,8 @@ final class NativeRendererView: NSView {
         // a heading of a part that had no records has its place now, so
         // the heading that the reader is in can be another one.
         scrollDidChange?()
+        // And a picture that moves can be in the view now.
+        imageAnimator.play()
         // Not for a scroll that the reader took over or that another key
         // press replaced meanwhile: its last frames can come late.
         if let step, step.scroll == scrollAnimation?.scroll {
@@ -685,6 +699,7 @@ final class NativeRendererView: NSView {
     private func replaceImageStore(with store: NativeImageStore) {
         let old = imageStore
         imageStore = store
+        imageAnimator.reset(store: store)
         Task { await old.close() }
     }
 
@@ -723,14 +738,14 @@ final class NativeRendererView: NSView {
                 continue
             }
             let width = pixelWidth, height = pixelHeight
+            // Of an animation that plays: the picture that it is at.
+            let frame = imageAnimator.frame(of: address)
             Task { [weak self] in
                 // Not for a store of the document before.
-                guard let pixels = await store.pixels(of: address, width: width, height: height),
+                guard let pixels = await store.pixels(of: address, width: width, height: height, frame: frame),
                       let self, store === self.imageStore else { return }
-                pixels.bytes.withUnsafeBytes {
-                    mdcore_set_image_pixels(self.ctx, address, address.utf8.count, $0.baseAddress,
-                                            pixels.width, pixels.height, pixels.bytesPerRow)
-                }
+                pixels.give(to: self.ctx, for: address)
+                if let animation = pixels.animation { self.imageAnimator.start(address, after: animation.delay) }
                 self.setNeedsDraw()
             }
         }
@@ -747,6 +762,21 @@ final class NativeRendererView: NSView {
                 DispatchQueue.main.async { [weak self] in self?.giveImageSizes() }
             }
         }
+    }
+
+    /// The pictures of the document that move (`NativeImageAnimator`).
+    private let imageAnimator = NativeImageAnimator()
+
+    /// Pictures move only in a window that the reader can see, and not
+    /// when the reader asked the system for less motion: the first
+    /// picture of each stays then.
+    private var imagesMove: Bool {
+        hasDocument && window?.occlusionState.contains(.visible) == true
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    @objc private func imagesCanMoveChanged() {
+        imageAnimator.play()
     }
 
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
@@ -1041,6 +1071,7 @@ final class NativeRendererView: NSView {
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         if let window {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowDidBecomeKey),
@@ -1054,6 +1085,11 @@ final class NativeRendererView: NSView {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(followDisplay),
                 name: NSWindow.didChangeScreenNotification, object: window
+            )
+            // The pictures that move stop in a window that does not show.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(imagesCanMoveChanged),
+                name: NSWindow.didChangeOcclusionStateNotification, object: window
             )
         }
         followDisplay()

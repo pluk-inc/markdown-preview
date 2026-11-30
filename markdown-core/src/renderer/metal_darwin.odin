@@ -105,12 +105,16 @@ Picture_Texture :: struct {
 	used:          u64, // the display list that had it last (`Renderer.shown`)
 }
 
-// One picture of a display list: its texture, and its quad in the buffer
-// of the picture quads.
+// One picture of a display list: its number, and its quad in the buffer
+// of the picture quads. `texture`: only in the list of a frame, the
+// pixels that the picture had when the frame started; the renderer's
+// list has the number only, so other pixels for a picture need no new
+// list.
 @(private)
 Picture_Draw :: struct {
-	texture: ^MTL.Texture,
+	id:      u32,
 	quad:    int,
+	texture: ^MTL.Texture,
 }
 
 // The memory of the textures of pictures that the display list does not
@@ -190,7 +194,7 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.S
 		quads[i] = picture.quad
 		if entry, has := &r.textures[picture.id]; has {
 			entry.used = r.shown
-			append(&r.draws, Picture_Draw{entry.texture, i})
+			append(&r.draws, Picture_Draw{id = picture.id, quad = i})
 		}
 	}
 	replace_quads(&r.pictures, quads)
@@ -223,25 +227,31 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 }
 
 // Gives a renderer the pixels of the picture with a number, in the
-// place of the ones that it had. False for pixels that could not be
-// made, and for fewer pixels than it has: those are freed.
-picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> bool {
+// place of the ones that it had: the display list draws them with no
+// change. With `sharper_stays`, fewer pixels than it has are freed and
+// not taken; with false they are taken at each size (the next picture
+// of an animation). True for a picture that had no pixels: it is in no
+// display list, and the caller makes a new one.
+picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture, sharper_stays := true) -> (first: bool) {
 	if picture.texture == nil {
 		return false
 	}
-	if old, has := r.textures[id]; has {
+	old, has := r.textures[id]
+	if has {
 		// An answer that comes late, after one with more pixels (the
 		// window got wider while it was made): the sharper one stays.
-		if old.width >= picture.width {
+		if sharper_stays && old.width >= picture.width {
 			objc_release(picture.texture)
 			return false
 		}
+		// A frame that the GPU still draws has its own reference.
 		objc_release(old.texture)
 	}
 	picture := picture
-	picture.used = r.shown
+	// A picture that is not in the display list now keeps its age.
+	picture.used = has ? old.used : r.shown
 	r.textures[id] = picture
-	return true
+	return !has
 }
 
 // Frees pixels that no renderer took.
@@ -389,10 +399,12 @@ frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
 	frame := Frame{state = r^, scroll_px = scroll_px}
 	frame.textures, frame.draws = nil, nil
 	if len(r.draws) > 0 {
-		frame.draws = make([dynamic]Picture_Draw, len(r.draws))
-		copy(frame.draws[:], r.draws[:])
-		for draw in frame.draws {
-			objc_retain(draw.texture)
+		frame.draws = make([dynamic]Picture_Draw, 0, len(r.draws))
+		for draw in r.draws {
+			if entry, has := r.textures[draw.id]; has {
+				objc_retain(entry.texture)
+				append(&frame.draws, Picture_Draw{draw.id, draw.quad, entry.texture})
+			}
 		}
 	}
 	return frame

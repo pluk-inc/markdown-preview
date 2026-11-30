@@ -440,6 +440,21 @@ void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long coun
 // the view when they are many, and asks again.
 void mdcore_set_image_pixels(void *ctx, const char *address, long length, const void *pixels, long width, long height, long bytes_per_row);
 
+// A picture that moves (an animated GIF) is the work of the host: it
+// gives the pixels of each next picture of the animation at its time
+// with mdcore_set_image_frame, which is mdcore_set_image_pixels but the
+// pixels take the place of the ones before at each size (not only when
+// they are more), and then asks for a frame. The core knows nothing of
+// the animation, and makes no new display list for the pixels.
+void mdcore_set_image_frame(void *ctx, const char *address, long length, const void *pixels, long width, long height, long bytes_per_row);
+
+// True when the picture of an address has a place in the view now, with
+// the pixels that the place shows (of its widest place when it has more
+// than one). False for a picture above or below the view, and before
+// the first frame: a host gives no next picture of an animation that
+// the reader does not see.
+bool mdcore_image_shown(void *ctx, const char *address, long length, long *pixel_width, long *pixel_height);
+
 // An image of the page.
 typedef struct {
     double x, y, width, height;     // its place: x in the view, y in document space
