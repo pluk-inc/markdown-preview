@@ -124,9 +124,12 @@ final class MainSplitViewController: NSSplitViewController {
             self?.onOpenMarkdownLinkInNewTab?(url)
         }
         contentViewController?.nativeDocumentDidOpen = { [weak self] in
-            // Not while the document is edited: the sidebar is of the
-            // editor's text then.
-            guard let self, !self.isEditingDocument else { return }
+            // Not while the web editor has the document: the sidebar is
+            // of the editor's text then. In the native view's Edit mode
+            // the editor is the renderer, and its outline is this one:
+            // the rest of a large document can come in while it is
+            // edited (`StagedOpen`).
+            guard let self, !self.isEditingDocument || self.isNativeEditing else { return }
             self.showOutlineOfNativeRenderer()
         }
         contentViewController?.documentRendererDidChange = { [weak self] markdown, url in

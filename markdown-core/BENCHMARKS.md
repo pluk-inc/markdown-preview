@@ -198,6 +198,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-29 | Find in the native page (see the section) | 609 / 614 to the drawn frame, 616 / 637 to the committed one (the base 609 / 634 and 619 / 657; the Mac had load) | 63 / 86 (the base 63 / 86); highest 157 / 180 (the base 157 / 179) | 491 / 496 (the base 468 / 502; not marked) | 10.4 / 10.2 (the base 10.6 / 10.3); the parse 0.13 / 11.3 apart (the base 0.14 / 11.2) | none | 0.40 / 0.35 (the base 0.45 / 0.36) | 6.81 / 20.8 (the base 6.85 / 20.7) |
 | 2026-11-29 | links that open, the outline with the page, the address of a link under the pointer, a link in a new tab (see the section) | 599 / 618 to the drawn frame, 623 / 711 to the committed one (the base 603 / 628 and 627 / 714; the Mac had load) | 66 / 91 (the base 85 / 91, with a spread of 50 %); highest 160 / 185 (the base 162 / 185) | 473 / 562 (the base 472 / 564) | 9.88 / 10.4 (the base 10.5 / 10.1); the parse 0.14 / 11.2 apart (the base 0.14 / 11.0) | none | 0.43 / 0.37 (the base 0.43 / 0.36) | 6.80 / 20.8 (the base 6.81 / 20.7) |
 | 2026-11-29 | a large document: the parse, a typed character, the glyphs of a frame (see the section) | 612 / 624 to the drawn frame, 621 / 647 to the committed one (the base 598 / 591 and 607 / 614; the Mac had load) | 60 / 79 (the base 63 / 85); highest 156 / 174 (the base 158 / 181) | 441 / 461 (the base 457 / 474) | 11.4 / 10.3 (the base 10.4 / 11.4); the parse 0.12 / 6.7 apart (the base 0.15 / 12.1) | none | 0.50 / 0.43, glyphs ready 0.29 / 0.34 (the base 0.49 / 0.42 and 0.30 / 0.38) | 6.71 / 19.9 (the base 6.85 / 20.8) |
+| 2026-11-29 | a large new document opens in two steps: its first part, then all of it on a thread of its own (see the section) | 616 / – to the drawn frame, 640 / – to the committed one (the base 596 and 620; not marked); 10 MB: 640 and 676 (the base 697 and 877); 50 MB: 676 and 712 (the base 1122 and 3755) | 63 / – (the base too); 10 MB 181 (162); 50 MB 407 (398) | 517 / – (the base 486); 50 MB 1680 (3929) | – (no core code) | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -2237,3 +2238,61 @@ What stays, in the order of what it costs for a large document:
 - The records of the layout (`layout.Line`, `Box`) are not columns. Not
   measured: no loop over them was in the profile, because they are
   read for the parts near the view only.
+
+## A large document in two steps (2026-11-29)
+
+A new document of 4 MB or more shows its first 256 KB at once, and a
+thread of its own gives the core all of the text right after
+(`StagedOpen`, `NativeRendererView.loadRest`). No core code changed, so
+there is no `core.py` run: it would measure the same program two times.
+
+`app.py` with Release builds of the base (a12ce0f4) and of this one, ten
+launches each in turns, the native renderer. `prose10` and `prose50` are
+`prose` of 10 and 50 MB, made for this run and not in the corpus here.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 620 / 596 | 640 / 616 | not marked (a spread of 14 to 17 %) |
+| `short`: instructions (millions) / memory (MB) | 3332 / 63.2 | 3327 / 63.4 | the same |
+| `prose10`: launch to the committed frame / the drawn frame (ms) | 877 / 697 | 676 / 640 | -22.9 % marked / -8.1 % not marked |
+| `prose10`: instructions (millions) / memory (MB) / highest memory | 8133 / 162 / 256 | 7076 / 181 / 275 | -13.0 % / +11.8 % / +7.4 % |
+| `prose50`: launch to the committed frame / the drawn frame (ms) | 3755 / 1122 | 712 / 676 | -81.0 % / -39.8 %, marked |
+| `prose50`: CPU to six seconds after the frame (ms) | 3929 | 1680 | -57.3 % |
+| `prose50`: instructions (millions) / memory (MB) / highest memory | 66104 / 398 / 617 | 20409 / 407 / 691 | -69.1 % / +2.2 % / +12.0 % |
+
+A run of the first form of the change, before its review, gave the same
+within the spread (`prose50`: 3574 / 1107 to 694 / 658 ms).
+
+After the merge of `main` with Find and the links of the native page
+(e16423d1), the same run against that base, with the final form of the
+change: `short` 671 / 640 to 655 / 625 ms (committed / drawn, not
+marked); `prose10` 930 / 749 to 684 / 648 ms (-26.5 % / -13.5 %),
+instructions -12.8 %, memory 162 to 180 MB; `prose50` 3649 / 1151 to
+721 / 684 ms (-80.2 % / -40.5 %), CPU 3684 to 1651 ms, instructions
+-68.2 %, memory 398 to 407 MB, the highest 619 to 691 MB. The numbers of
+the first run hold against the base that the change merges into.
+
+What the numbers say:
+
+- **The frame of a 50 MB document is committed 3.0 s sooner** (the signpost is the commit to the window server, not a measure of the screen). In the
+  base the frame was drawn after the parse (1.1 s) and committed only
+  after the outline of 15,000 headings (2.7 s on the main thread, which
+  the pull request for the outline takes to 0.3 s). Now the frame is
+  drawn and committed with the first part, and the outline of all of
+  the document comes after the load.
+- **The instructions of `prose50` are 69 % fewer**, more than the parse
+  alone. The outline is made two times now (of the first part, then of
+  all), and the second time cost 1.3 s in a profile where the one of the
+  base cost 2.7 s; why it is cheaper was not looked for.
+- **Memory is a little higher**: 9 to 19 MB at rest and 19 to 74 MB at
+  the highest point, in the load, when the text, the first part, and
+  the new source are there together.
+- A short document opens in one step and shows no difference.
+
+Checked in the running app with `prose50`: the window with the outline
+open is the same pixel for pixel as the one of the base at the top,
+three pages down, at the end, and after Home, when the load is over;
+Edit Mode and typed text right after the window is there give the same
+page as in the base. Not checked in the running app: a window that
+closes in the load, and a save in the load.
+
