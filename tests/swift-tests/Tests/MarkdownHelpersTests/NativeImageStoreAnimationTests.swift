@@ -33,20 +33,38 @@ final class NativeImageStoreAnimationTests: XCTestCase {
                 blocks.append(UInt8(block.count))
                 blocks += block
             }
-            return blocks + [0]
+            blocks.append(0)
+            return blocks
         }
         var palette = [UInt8](repeating: 0, count: 256 * 3)
         palette.replaceSubrange(0..<6, with: [255, 0, 0, 0, 0, 255])
-        var file = Array("GIF89a".utf8) + le(width) + le(height) + [0xF7, 0, 0] + palette
-        if let plays { file += [0x21, 0xFF, 0x0B] + Array("NETSCAPE2.0".utf8) + [3, 1] + le(plays) + [0] }
+        // One part in each statement: the compiler of the test machines
+        // cannot find the type of a long sum of arrays.
+        var file: [UInt8] = Array("GIF89a".utf8)
+        file += le(width)
+        file += le(height)
+        file += [0xF7, 0, 0] as [UInt8]
+        file += palette
+        if let plays {
+            file += [0x21, 0xFF, 0x0B] as [UInt8]
+            file += Array("NETSCAPE2.0".utf8)
+            file += [3, 1] as [UInt8]
+            file += le(plays)
+            file.append(0)
+        }
         for frame in 0..<frames {
-            file += [0x21, 0xF9, 4, 0x04] + le(delay) + [0, 0]
+            file += [0x21, 0xF9, 4, 0x04] as [UInt8]
+            file += le(delay)
+            file += [0, 0] as [UInt8]
             let whole = frame == 0
             let (wide, high) = whole ? (width, height) : (max(min(width, 16) / 4, 1), max(min(height, 16) / 4, 1))
-            file += [0x2C] + le(0) + le(0) + le(wide) + le(high) + [0]
+            file.append(0x2C)
+            for value in [0, 0, wide, high] { file += le(value) }
+            file.append(0)
             file += lzw([UInt8](repeating: whole ? 0 : 1, count: wide * high))
         }
-        return Data(file + [0x3B])
+        file.append(0x3B)
+        return Data(file)
     }
 
     private func address(_ data: Data, type: String = "image/gif") -> String {
