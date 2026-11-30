@@ -445,7 +445,7 @@ void mdcore_set_image_pixels(void *ctx, const char *address, long length, const 
 // with mdcore_set_image_frame, which is mdcore_set_image_pixels but the
 // pixels take the place of the ones before at each size (not only when
 // they are more), and then asks for a frame. The core knows nothing of
-// the animation.
+// the animation, and makes no new display list for the pixels.
 void mdcore_set_image_frame(void *ctx, const char *address, long length, const void *pixels, long width, long height, long bytes_per_row);
 
 // True when the picture of an address has a place in the view now, with

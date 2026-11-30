@@ -2375,21 +2375,25 @@ export.
 - **2026-11-30** — Pictures that move (animated GIF, PNG, WebP). The
   maintainer asked for them in this work. The animation is all in the
   host: the core got two calls and no state. `mdcore_set_image_frame`
-  gives the next picture of an animation, which takes the place of the
-  pixels before at each size (`mdcore_set_image_pixels` keeps the
-  sharper ones), with no new display list: the renderer gives an
-  animation two textures and each next picture goes to the one that
-  does not show (`picture_frame`), and the draw list follows
-  (`draws_follow`; a first form made a texture for each picture and
-  left the draw list with a freed one, which stopped the app in the
-  first run). `mdcore_image_shown` says if the picture of an address is
-  in the view, with the pixels of its place. The view has one timer for
-  the next picture that is due (`playImageAnimations`,
-  `showDueImageFrames` in `NativeRendererView.swift`); the store gives
-  each picture complete, with its time and the number of plays
-  (`NativeImageStore.Animation`), and keeps the decoder of an animated
-  file, because a new decoder makes picture N from picture 0 (38 % of a
-  processor before, in a Debug build). The rules: an animation moves
+  is `mdcore_set_image_pixels`, but the pixels take the place of the
+  ones before at each size (the other call keeps the sharper ones):
+  one entry of the renderer for the two (`picture_put`, `sharper_stays`).
+  No new display list for other pixels of a picture that shows: the
+  draw list of the renderer has the number of each picture, and a
+  frame takes the texture of that number when it starts (`frame_begin`).
+  A first form had the texture in the draw list, and pixels that came
+  with no new display list left a freed texture there: the app stopped
+  in the first run. A second form gave an animation two textures that
+  took the pictures in turns; a new texture for each picture costs the
+  same (16 % and 16 %, the two builds in turns), so the simple form
+  stayed. `mdcore_image_shown` says if the picture of an address is in
+  the view, with the pixels of its place. In the app,
+  `NativeImageAnimator.swift` has the state: one timer for the next
+  picture that is due. The store gives each picture complete, with its
+  time and the number of plays (`NativeImageStore.Animation`), reads
+  the times of a file one time, and keeps the decoder of an animated
+  file, because a new decoder makes picture N from picture 0 (38 % of
+  a processor before, in a Debug build). The rules: an animation moves
   only in the view (no timer runs with none there; a draw starts it
   again), only in a window that shows (not minimized, not all covered),
   and not with the system's setting for less motion; a file that says a
@@ -2398,13 +2402,16 @@ export.
   moves pictures only in the active window; this one moves them in each
   window that shows, as a browser, so a document beside another app
   still moves. The maintainer did not decide this: ask if it is a
-  problem. Measured on the hidden display, Release: a GIF of 800 by 600
-  at 20 pictures a second with a small one beside it costs 11 to 12 %
-  of one processor (the copies of the pixels, the decoder, and a frame
-  of all the view for each picture); 0 % with no animation in the view
-  and in a minimized window. Not done: a frame draws all of the view
-  for one new picture; the pixels of a picture are copied three times
-  on the way to the texture (the decoder, the form of the core, the
-  GPU); the preview panel and the popover show an animation as the
-  system does. Not tried: an animated HEIC, and the setting for less
-  motion (it changes the reader's system; the code is one condition).
+  problem. Measured on the hidden display, Release, from the CPU time
+  of the process: a GIF of 800 by 600 at 20 pictures a second with a
+  small one beside it costs 15 to 16 % of one processor (the copies of
+  the pixels, the decoder, and a frame of all the view for each
+  picture); 0 % with no animation in the view and in a minimized
+  window. Not done: a frame draws all of the view for one new picture;
+  the pixels of a picture are copied on the way to the texture (the
+  decoder, the form of the core, the GPU); a still picture of a file is
+  opened again for each ask and an animated one is kept, so the two
+  differ when the file changes on the disk; the preview panel shows an
+  animation as the system does. Not tried: an animated HEIC, and the
+  setting for less motion (it changes the reader's system; the code is
+  one condition).

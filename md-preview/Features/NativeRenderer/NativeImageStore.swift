@@ -62,8 +62,6 @@ actor NativeImageStore {
     struct Animation: Sendable {
         /// Which picture of the animation this is, from 0.
         let frame: Int
-        /// How many pictures the animation has.
-        let frames: Int
         /// How long this picture shows, in seconds.
         let delay: Double
         /// How many times the animation plays; 0 for one with no end.
@@ -309,12 +307,6 @@ actor NativeImageStore {
             return image
         }
 
-        /// It has more than one picture, each with its time.
-        var isAnimation: Bool {
-            guard case .pixels(let source) = form else { return false }
-            return Self.animation(of: source, frame: 0) != nil
-        }
-
         var size: Size? {
             switch form {
             case .drawing(let image):
@@ -339,9 +331,7 @@ actor NativeImageStore {
         /// The picture at a size in pixels, upright. A file of pixels is
         /// decoded at that size, not at its own and then made smaller, so
         /// a large photo costs the memory of what the page shows.
-        /// `frame`: which picture of an animation, each one complete
-        /// (the decoder puts a picture that has only what changed on
-        /// the ones before it).
+        /// `frame`: which picture of an animation.
         func pixels(width: Int, height: Int, frame: Int = 0) -> Pixels? {
             guard width > 0, height > 0 else { return nil }
             // A very high picture in a narrow place (a drawing that says
@@ -352,24 +342,22 @@ actor NativeImageStore {
             let less = min(1, Double(most) / Double(max(width, height)))
             let width = max(Int(Double(width) * less), 1), height = max(Int(Double(height) * less), 1)
             switch form {
+            case .pixels(let source) where timing != nil:
+                return animationPixels(of: source, width: width, height: height, frame: frame)
             case .pixels(let source):
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: max(width, height),
                 ]
-                let animation = Self.animation(of: source, frame: frame)
-                guard let image = CGImageSourceCreateThumbnailAtIndex(source, animation?.frame ?? 0,
-                                                                      options as CFDictionary) else { return nil }
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
                 // The decoder gives the size that it has for the limit,
                 // with the proportions of the file. Each pixel is copied,
                 // in the form that the core takes.
-                var pixels = Self.bitmap(width: image.width, height: image.height) { context, all in
+                return Self.bitmap(width: image.width, height: image.height) { context, all in
                     context.interpolationQuality = .none
                     context.draw(image, in: all)
                 }
-                pixels?.animation = animation
-                return pixels
             case .drawing(let drawing):
                 // A drawing is drawn at the size that is asked for.
                 return Self.bitmap(width: width, height: height) { context, all in
@@ -392,24 +380,54 @@ actor NativeImageStore {
              kCGImagePropertyWebPDelayTime, kCGImagePropertyWebPLoopCount),
         ]
 
-        /// What a picture of an animation says of itself. `nil` for a
-        /// file with one picture, for a file with many that is no
-        /// animation (the pages of a TIFF, the sizes of an icon).
-        private static func animation(of source: CGImageSource, frame: Int) -> Animation? {
+        /// The times of the pictures of an animation and how many times
+        /// it plays (0: with no end), read from the file one time.
+        private struct Timing {
+            let delays: [Double]
+            let plays: Int
+        }
+
+        /// `nil` for a file with one picture, and for a file with many
+        /// that is no animation (the pages of a TIFF, the sizes of an
+        /// icon).
+        private lazy var timing: Timing? = {
+            guard case .pixels(let source) = form else { return nil }
             let frames = CGImageSourceGetCount(source)
-            guard frames > 1 else { return nil }
-            let frame = max(frame, 0) % frames
-            guard let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
-                  let picture = CGImageSourceCopyPropertiesAtIndex(source, frame, nil) as? [CFString: Any] else { return nil }
-            for keys in animated {
-                guard let ofPicture = picture[keys.format] as? [CFString: Any],
-                      let delay = ((ofPicture[keys.delay] ?? ofPicture[keys.clampedDelay]) as? NSNumber)?.doubleValue else { continue }
-                let plays = ((file[keys.format] as? [CFString: Any])?[keys.plays] as? NSNumber)?.intValue ?? 0
+            guard frames > 1, let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+                  let keys = Self.animated.first(where: { file[$0.format] != nil }) else { return nil }
+            var delays: [Double] = []
+            for frame in 0..<frames {
+                guard let picture = (CGImageSourceCopyPropertiesAtIndex(source, frame, nil) as? [CFString: Any])?[keys.format]
+                        as? [CFString: Any],
+                      let delay = ((picture[keys.delay] ?? picture[keys.clampedDelay]) as? NSNumber)?.doubleValue else { return nil }
                 // A time of a hundredth of a second or less is a tenth,
                 // as in each browser: such files were made for that.
-                return Animation(frame: frame, frames: frames, delay: delay < 0.011 ? 0.1 : delay, plays: max(plays, 0))
+                delays.append(delay < 0.011 ? 0.1 : delay)
             }
-            return nil
+            let plays = ((file[keys.format] as? [CFString: Any])?[keys.plays] as? NSNumber)?.intValue ?? 0
+            return Timing(delays: delays, plays: max(plays, 0))
+        }()
+
+        /// It has more than one picture, each with its time.
+        var isAnimation: Bool { timing != nil }
+
+        /// One picture of an animation, complete (the decoder puts a
+        /// picture that has only what changed on the ones before it),
+        /// drawn one time into the form that the core takes. The picture
+        /// after the last is the first.
+        private func animationPixels(of source: CGImageSource, width: Int, height: Int, frame: Int) -> Pixels? {
+            guard let timing else { return nil }
+            let frame = max(frame, 0) % timing.delays.count
+            guard let image = CGImageSourceCreateImageAtIndex(source, frame, nil) else { return nil }
+            // In the size that is asked for, and not larger than the file.
+            let less = min(1, Double(max(width, height)) / Double(max(image.width, image.height)))
+            var pixels = Self.bitmap(width: max(Int((Double(image.width) * less).rounded()), 1),
+                                     height: max(Int((Double(image.height) * less).rounded()), 1)) { context, all in
+                context.interpolationQuality = less == 1 ? .none : .medium
+                context.draw(image, in: all)
+            }
+            pixels?.animation = Animation(frame: frame, delay: timing.delays[frame], plays: timing.plays)
+            return pixels
         }
 
         /// No picture has more pixels on a side: 256 MB of pixels at
