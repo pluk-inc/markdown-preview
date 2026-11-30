@@ -320,6 +320,9 @@ actor NativeImageStore {
 
         /// How many pictures a second an animation of a drawing has.
         private static let vectorFramesPerSecond = 20.0
+        /// No animation of a drawing is longer, in seconds (the core
+        /// takes none; this is for the count of its pictures).
+        private static let vectorLongest = 600.0
 
         /// An SVG drawing from its bytes. Not each format that the system
         /// reads here (a PDF), which the web page shows as no picture:
@@ -401,9 +404,12 @@ actor NativeImageStore {
                 // At the size that is asked for, at the time of the
                 // picture of its animation: so many pictures a second,
                 // and after the last one the first.
-                let frames = max(Int((vector.duration * Self.vectorFramesPerSecond).rounded(.up)), 1)
+                // One that plays one time has one picture more: its end.
+                let duration = min(max(vector.duration, 0), Self.vectorLongest)
+                let frames = max(Int((duration * Self.vectorFramesPerSecond).rounded(.up)), 1) + (vector.repeats ? 0 : 1)
                 let frame = max(frame, 0) % frames
-                guard let bytes = vector.draw(time: Double(frame) / Self.vectorFramesPerSecond, width: width, height: height) else { return nil }
+                let time = min(Double(frame) / Self.vectorFramesPerSecond, duration)
+                guard let bytes = vector.draw(time: time, width: width, height: height) else { return nil }
                 var pixels = Pixels(bytes: bytes, width: width, height: height, bytesPerRow: width * 4)
                 if vector.duration > 0 {
                     pixels.animation = Animation(frame: frame, delay: 1 / Self.vectorFramesPerSecond, plays: vector.repeats ? 0 : 1)

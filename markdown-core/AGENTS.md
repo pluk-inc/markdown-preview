@@ -383,9 +383,10 @@ These came from the maintainer. Do not undo one without asking.
 
 ## Rules for the code
 
-- Platform code goes only in `text/*_darwin.odin` and
-  `renderer/*_darwin.odin`. No CoreText, CoreGraphics, or Metal type
-  anywhere else, and none in the document model.
+- Platform code goes only in `text/*_darwin.odin`,
+  `renderer/*_darwin.odin`, and `svg/*_darwin.odin`. No CoreText,
+  CoreGraphics, or Metal type anywhere else, and none in the document
+  model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `document`, `text`,
   `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them.

@@ -43,10 +43,12 @@ nonisolated enum NativeSVGMasks {
             let tag = String(text[open.lowerBound..<close.upperBound])
             // Only a region in the units of the drawing: the other form
             // is a part of the thing that has the mask.
+            // With the four numbers of its region written: one that is
+            // not there cannot get another value here.
             guard attribute("maskUnits", of: tag) == "userSpaceOnUse",
                   let width = number(attribute("width", of: tag)), let height = number(attribute("height", of: tag)),
+                  let x = number(attribute("x", of: tag)), let y = number(attribute("y", of: tag)),
                   width * height > largeArea * box.width * box.height else { continue }
-            let x = number(attribute("x", of: tag)) ?? 0, y = number(attribute("y", of: tag)) ?? 0
             // The part of its region that is near the picture.
             let left = max(x, box.x - margin * box.width), top = max(y, box.y - margin * box.height)
             let right = min(x + width, box.x + (1 + margin) * box.width)

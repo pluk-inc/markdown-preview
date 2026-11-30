@@ -544,6 +544,9 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 	open_text(p, .Paragraph)
 	p.block.html, p.block.html_source = true, true
 	p.block.card = true
+	// The source shows also when a tag in it hides the text after it
+	// (a `<script>` with no end in the block): it is no hidden block.
+	p.html.drops = false
 	// Its lines stand at the left, also in a tag that says another
 	// place: it is the source.
 	p.block.align = .Left

@@ -3126,7 +3126,7 @@ mdcore_svg_open :: proc "c" (bytes: [^]u8, length: c.long) -> rawptr {
 @(export)
 mdcore_svg_info :: proc "c" (handle: rawptr, width, height, duration: ^f64, repeats: ^bool) {
 	drawing := cast(^svg.Svg)handle
-	width^, height^ = drawing.box[2], drawing.box[3]
+	width^, height^ = drawing.size[0], drawing.size[1]
 	duration^, repeats^ = drawing.duration, drawing.repeats
 }
 

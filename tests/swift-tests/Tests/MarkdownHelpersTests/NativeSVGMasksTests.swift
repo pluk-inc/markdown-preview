@@ -33,6 +33,8 @@ final class NativeSVGMasksTests: XCTestCase {
             #"<svg viewBox="0 0 100 100"><mask x="-10000" y="-10000" width="20000" height="20000" id="m"/></svg>"#,
             // No view box to compare with.
             #"<svg width="100" height="100"><mask maskUnits="userSpaceOnUse" x="-10000" y="-10000" width="20000" height="20000"/></svg>"#,
+            // A region with no x or y written: nothing to change.
+            #"<svg viewBox="1000 0 100 100"><mask maskUnits="userSpaceOnUse" width="20000" height="20000" id="m"/></svg>"#,
             // No mask, and a name that starts as one.
             #"<svg viewBox="0 0 100 100"><masked maskUnits="userSpaceOnUse" width="20000" height="20000"/></svg>"#,
         ]

@@ -93,6 +93,16 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><use href="#a"/></svg>`,
 		`<svg width="10" height="10"><rect width="5" height="5" fill="#000"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="fill" dur="1s" values="#000;#fff"/></rect></svg>`,
+		// A mask in a mask, which can be the same mask with no end.
+		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" mask-type="alpha"><g mask="url(#m)"><rect width="5" height="5" fill="#000"/></g></mask></defs><rect mask="url(#m)" width="5" height="5" fill="#000"/></svg>`,
+		// A gradient in parts of its shape (it says no units).
+		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs><rect width="5" height="5" fill="url(#g)"/></svg>`,
+		// A shape of a clip path with a transform.
+		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5" transform="translate(3,0)"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9" fill="#000"/></svg>`,
+		// Times with no loop that the code plays.
+		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="x" dur="1e100s" begin="0s" values="0;5" repeatCount="indefinite"/></rect></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="x" dur="2s" begin="0s" values="0;5" repeatCount="indefinite"/><animate attributeName="y" dur="0.7s" begin="0s" values="0;5" repeatCount="indefinite"/></rect></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="x" dur="2s" begin="0s" values="0;5" repeatCount="indefinite"/><animate attributeName="y" dur="1s" begin="0s" values="0;5" fill="freeze"/></rect></svg>`,
 		`not an svg`,
 		`<html></html>`,
 	}
@@ -116,4 +126,34 @@ test_the_state_of_a_wait_is_the_same :: proc(t: ^testing.T) {
 	testing.expect(t, state(s, 0.2) != state(s, 0.4))
 	testing.expect_value(t, state(s, 1.2), state(s, 1.7))
 	testing.expect_value(t, state(s, 0.25), state(s, 2.25))
+}
+
+@(test)
+test_the_size_of_a_drawing :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		source: string,
+		size:   [2]f64,
+	} {
+		{`<svg width="20" height="30" viewBox="0 0 100 100"><rect width="5" height="5" fill="#000"/></svg>`, {20, 30}},
+		{`<svg width="20px" height="30px" viewBox="0 0 100 100"><rect width="5" height="5" fill="#000"/></svg>`, {20, 30}},
+		{`<svg width="100%" height="100%" viewBox="0 0 100 50"><rect width="5" height="5" fill="#000"/></svg>`, {100, 50}},
+		{`<svg viewBox="0 0 100 50"><rect width="5" height="5" fill="#000"/></svg>`, {100, 50}},
+	}
+	for c in cases {
+		s, ok := open(transmute([]u8)c.source)
+		testing.expect(t, ok)
+		if ok {
+			testing.expect_value(t, s.size, c.size)
+			close(s)
+		}
+	}
+}
+
+@(test)
+test_a_turn_around_a_point :: proc(t: ^testing.T) {
+	// A square at the top left, turned by a half around the middle of
+	// the picture: it is at the bottom right.
+	source := `<svg viewBox="0 0 100 100"><g transform="rotate(180 50 50)"><rect x="0" y="0" width="20" height="20" fill="#ff0000"/></g></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 90, 90), RED)
+	testing.expect_value(t, pixel(t, source, 0, 10, 10), CLEAR)
 }

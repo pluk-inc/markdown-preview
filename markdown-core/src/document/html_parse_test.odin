@@ -282,6 +282,21 @@ test_a_block_of_html_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
 	testing.expect_value(t, shown(&doc), "p Left: before|p Center: {a.png \"\" 20 0 0} one|p Left: after|")
 }
 
+// The source of a block with a tag that hides the text after it still
+// shows, and the tag still hides.
+@(test)
+test_the_source_of_a_block_that_hides_text_shows :: proc(t: ^testing.T) {
+	doc := parse("<div>visible<script>\n\nhidden\n\n</script>\n\nend\n")
+	defer destroy(&doc)
+	testing.expect_value(t, shown(&doc), "p Left: visible|p Left: end|")
+	show_at(&doc, 0, 6)
+	testing.expect_value(t, doc.count, 2)
+	testing.expect_value(t, text_of(&block_at(&doc, 0).text), "<div>visible<script>")
+	testing.expect_value(t, text_of(&block_at(&doc, 1).text), "end")
+	show_at(&doc, 0, nil)
+	testing.expect_value(t, shown(&doc), "p Left: visible|p Left: end|")
+}
+
 // A tag that goes on after its block of HTML says the same of the
 // Markdown blocks after it while its own block shows as its source.
 @(test)
