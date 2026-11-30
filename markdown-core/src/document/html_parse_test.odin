@@ -57,6 +57,13 @@ test_a_block_of_html_is_paragraphs_and_headings :: proc(t: ^testing.T) {
 	// And on one line: one block, since a block has lines of its own.
 	expect_shown(t, "<h2>Head</h2><p>Text</p>\n", "h2 Left: Head\nText|")
 	expect_shown(t, "<center>mid</center>\n\nafter\n", "p Center: mid|p Left: after|")
+	// A space before the end tag on the line of the text is text, so a
+	// space that a reader types at the end of the text is a place for
+	// the caret.
+	expect_shown(t, "<p>one </p>\n", "p Left: one |")
+	expect_shown(t, "<p> one   </p>\n", "p Left: one |")
+	expect_shown(t, "<p>\n  one \n</p>\n", "p Left: one |")
+	expect_shown(t, "<p>\n  one\n</p>\n", "p Left: one|")
 	// Text with no tag around it.
 	expect_shown(t, "<div>\nplain *text*\n</div>\n", "p Left: plain *text*|")
 }

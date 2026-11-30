@@ -294,6 +294,10 @@ html_block_end :: proc(p: ^Parser) {
 	// A space that the text has before its next word: it is text only
 	// with a word after it, so no text starts or ends with a space.
 	space, space_at, space_end := false, 0, 0
+	// Where the spaces and tabs at the start of that space end: before
+	// its first line break. They are the spaces after a word on the line
+	// of the word.
+	space_first := 0
 	// The tag whose text does not show, to its end tag.
 	hidden := Html_Tag.Unknown
 	// The run of text that is open ends before the next text: a later
@@ -366,6 +370,18 @@ html_block_end :: proc(p: ^Parser) {
 		append_text(p, " ", from, from >= 0 && to > from ? to - from : space_end - space_at, whole = true)
 	}
 
+	// A run of text ends at a tag. The spaces after its last word, on
+	// the line of the word, are one space of the text: a reader who
+	// types a space at the end of the text has the caret after it, and
+	// the next word after that. A line break before the tag (the tag on
+	// a line of its own) is no text.
+	text_end :: proc(p: ^Parser, space: ^bool, space_at, space_first: int, ended: bool) {
+		if space_first > space_at && !ended {
+			space_text(p, space, space_at, space_first)
+		}
+		space^ = false
+	}
+
 	word :: proc(p: ^Parser, s: string, from, to: int, whole := false, replaced := "") {
 		source := p.places != nil ? html_block_source(p, from) : -1
 		append_text(p, replaced != "" ? replaced : s[from:to], source, to - from, whole = whole)
@@ -384,7 +400,10 @@ html_block_end :: proc(p: ^Parser) {
 				c := s[i]
 				if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' {
 					if !space {
-						space, space_at = true, i
+						space, space_at, space_first = true, i, i
+					}
+					if space_first == i && (c == ' ' || c == '\t') {
+						space_first = i + 1
 					}
 					i += 1
 					space_end = i
@@ -421,8 +440,8 @@ html_block_end :: proc(p: ^Parser) {
 			}
 			#partial switch tag {
 			case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
+				text_end(p, &space, space_at, space_first, ended)
 				ended = p.cur != nil
-				space = false
 				// A paragraph or a heading ends where the next block
 				// starts, with no end tag too.
 				html_close_text_tags(h)
@@ -466,8 +485,8 @@ html_block_end :: proc(p: ^Parser) {
 			}
 			#partial switch tag {
 			case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
+				text_end(p, &space, space_at, space_first, ended)
 				ended = p.cur != nil
-				space = false
 				// To the tag that it ends, with the tags in that one;
 				// nothing for an end tag with no start.
 				#reverse for open, i in h.open {
@@ -481,6 +500,7 @@ html_block_end :: proc(p: ^Parser) {
 			}
 		}
 	}
+	text_end(p, &space, space_at, space_first, ended)
 	html_link_close(p)
 	close_text(p)
 	// A paragraph and a heading do not go on after their block of HTML:
