@@ -53,7 +53,7 @@ check :: proc(l: ^Layout) -> string {
 				return "a box has records that its part does not have"
 			}
 			for line in part.lines[box.line_first:box.line_end] {
-				if line.para < box.para_first || line.para >= box.para_end {
+				if int(line.para) < box.para_first || int(line.para) >= box.para_end {
 					return "a line of a paragraph of another box"
 				}
 			}
@@ -72,7 +72,7 @@ check :: proc(l: ^Layout) -> string {
 			return "a part with no records does not have its estimated height"
 		}
 		for line, i in part.lines {
-			if line.para < 0 || line.para >= len(part.paras) {
+			if line.para < 0 || int(line.para) >= len(part.paras) {
 				return "a line of no paragraph"
 			}
 			if text.line_shaped(line.line) && (i < part.live_first || i >= part.live_end) {

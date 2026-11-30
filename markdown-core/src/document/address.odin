@@ -152,11 +152,34 @@ text_ends :: proc(doc: ^Document) -> (first, last: Address, ok: bool) {
 	return
 }
 
+// Appends the bytes of a text of a block as a reader copies them: an
+// image is its alternative text, not the character that stands for it.
+@(private)
+append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, out: ^[dynamic]u8) {
+	if !b.pictured {
+		append(out, ..text.bytes[start:end])
+		return
+	}
+	for span in text.spans {
+		from, to := max(span.start, start), min(span.end, end)
+		if from >= to {
+			continue
+		}
+		if is_object(span) {
+			if int(span.image) <= len(doc.links) {
+				append(out, doc.links[span.image - 1].alt)
+			}
+			continue
+		}
+		append(out, ..text.bytes[from:to])
+	}
+}
+
 // Appends the text between two addresses to `out` as UTF-8, `from` before
 // `to`. Each text (a paragraph, a cell) starts a new line; the lines of a
 // code block are in its text already. A text with nothing in the range
 // gives no line at the two ends of the result, and an empty line between
-// two texts that have something.
+// two texts that have something. An image gives its alternative text.
 text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 	if doc.count == 0 || from.block < 0 || from.block >= doc.count {
 		return
@@ -185,7 +208,7 @@ text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 							append(out, '\n')
 						}
 					}
-					append(out, ..text.bytes[start:end])
+					append_copied(doc, &b, text, start, end, out)
 					wrote, owed = true, 0
 				}
 				owed += 1

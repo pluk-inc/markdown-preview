@@ -67,6 +67,10 @@ Ctx :: struct {
 	doc:             document.Document,
 	style:           base.Style,
 	page:            layout.Layout,
+	// What the host told of the pictures of the images, by address
+	// (`mdcore_set_image_size`). The layout reads it.
+	pictures:        layout.Pictures,
+	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -248,7 +252,16 @@ show :: proc(ctx: ^Ctx) {
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
-	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:])
+	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
+	// The pixels of pictures that are far from the view go, over a limit
+	// of memory: the display list asks for them again when it has them.
+	evicted := make([dynamic]u32, context.temp_allocator)
+	renderer.pictures_trim(&ctx.gpu, &evicted)
+	for id in evicted {
+		if record, known := &ctx.pictures.by_address[ctx.pictures.addresses[id - 1]]; known {
+			record.drawn, record.pixels = false, {}
+		}
+	}
 	show_selection(ctx)
 	ctx.display_valid = true
 }
@@ -427,6 +440,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.caret = -1
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
+	ctx.page.pictures = &ctx.pictures
 	renderer.init(&ctx.gpu, surface)
 	return ctx
 }
@@ -456,6 +470,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.draw_lock)
 	sync.lock(&ctx.lock)
 	layout.destroy(&ctx.page)
+	layout.pictures_destroy(&ctx.pictures)
+	delete(ctx.address_out)
 	document.destroy(&ctx.doc)
 	text.cache_destroy(&ctx.cache)
 	renderer.destroy(&ctx.gpu)
@@ -2312,6 +2328,107 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 
 // See the header.
 @(export)
+mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_height: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	length^, pixel_width^, pixel_height^ = 0, 0, 0
+	if len(ctx.pictures.wanted) == 0 {
+		return nil
+	}
+	// A copy: the address is memory of the pictures, which the next
+	// call can free.
+	wanted := ctx.pictures.wanted[0]
+	ordered_remove(&ctx.pictures.wanted, 0)
+	clear(&ctx.address_out)
+	append(&ctx.address_out, wanted.address)
+	length^ = c.long(len(ctx.address_out))
+	pixel_width^, pixel_height^ = c.long(wanted.pixels[0]), c.long(wanted.pixels[1])
+	// An address with no byte is an address too.
+	if len(ctx.address_out) == 0 {
+		reserve(&ctx.address_out, 1)
+	}
+	return raw_data(ctx.address_out)
+}
+
+// See the header.
+@(export)
+mdcore_wants_images :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return len(ctx.pictures.wanted) > 0
+}
+
+// See the header.
+@(export)
+mdcore_set_image_size :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, width, height: f64) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	name := length > 0 ? string(address[:length]) : ""
+	changed: bool
+	if width > 0 && height > 0 {
+		changed = layout.picture_set(&ctx.pictures, name, .Sized, f32(width), f32(height))
+	} else {
+		changed = layout.picture_set(&ctx.pictures, name, .Failed)
+	}
+	if !changed || !ctx.layout_valid {
+		return
+	}
+	// The blocks with the picture get another height: the text that the
+	// reader is at stays where it is.
+	take_place(ctx)
+	if layout.picture_changed(&ctx.page, name) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	name := length > 0 ? string(address[:length]) : ""
+	// Of a picture that the core knows: pixels for an address of a
+	// document before (`mdcore_forget_images`) are of no picture.
+	record, known := &ctx.pictures.by_address[name]
+	if !known || pixels == nil || !renderer.picture_put(&ctx.gpu, record.id, pixels, int(width), int(height), int(bytes_per_row)) {
+		return
+	}
+	record.drawn = true
+	record.pixels = {i32(width), i32(height)}
+	// The next frame has the picture in the place of its box.
+	ctx.display_valid = false
+}
+
+// See the header.
+@(export)
+mdcore_forget_images :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	renderer.pictures_clear(&ctx.gpu)
+	ctx.display_valid = false
+	if !ctx.layout_valid {
+		layout.pictures_destroy(&ctx.pictures)
+		return
+	}
+	take_place(ctx)
+	if layout.pictures_forget(&ctx.page) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
 mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
@@ -2390,7 +2507,7 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	}
 	// A copy: the document can have other links after the next change.
 	clear(&ctx.source_out)
-	append(&ctx.source_out, ctx.doc.links[link])
+	append(&ctx.source_out, ctx.doc.links[link].address)
 	length^ = c.long(len(ctx.source_out))
 	return raw_data(ctx.source_out)
 }

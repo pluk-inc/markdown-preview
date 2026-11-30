@@ -144,7 +144,7 @@ panel_text :: proc(l: ^Layout, label: string, size, line_height: f32, color: bas
 		return y + line_height
 	}
 	panel := &l.panel
-	runs := [1]text.Run{{0, len(label), font(l, .Regular, size)}}
+	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Regular, size)}}
 	shaped := text.paragraph_create(label, runs[:])
 	append(&panel.texts, Panel_Text{shaped, color, line_height})
 	bottom := y

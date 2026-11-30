@@ -276,6 +276,7 @@ test_each_range_of_a_document_has_an_edit_in_the_source :: proc(t: ^testing.T) {
 		"Head\n====\n\ntext **b**\n\n\n- one\n- two\n\n  more\n\n> quote\n> line\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| c | d |\n\n[d]: https://e.com\n\nlast [z][d]\n\n\n",
 		"Sub\n---\n\n\n\n# Top\n\n1. a\n2. b\n\n---\n\nend",
 		"\n\nHead\r\n====\r\n\r\ntext\r\n\r\n\r\n",
+		"# H ![h](h.png)\n\na ![p *q*](p.png) b [![b](b.svg)](https://l.com)![](e.png)\n\n![](only.png)\n\n- ![i](i.png)\n\n| a | ![c](c.png) |\n|---|---|\n| c | d |\n",
 	}
 	for source in sources {
 		doc := parse(source)

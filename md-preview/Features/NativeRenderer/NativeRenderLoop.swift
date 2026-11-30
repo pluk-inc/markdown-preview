@@ -37,6 +37,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// or that made the page taller.
     nonisolated(unsafe) var didDraw: (@MainActor (ScrollStep?) -> Void)?
 
+    /// Called on the main thread after a frame that showed an image whose
+    /// picture the core does not have (`mdcore_image_wanted`).
+    nonisolated(unsafe) var didWantImages: (@MainActor () -> Void)?
+
     private static let scrollAnimationDuration: CFTimeInterval = 0.2
     /// Refreshes with nothing to draw before the link stops. A stop and a
     /// start cost more than a few empty calls, and a scroll asks for frames
@@ -169,6 +173,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         lock.lock()
         lastFrameTime = CACurrentMediaTime()
         lock.unlock()
+        if mdcore_wants_images(ctx) {
+            MainActor.assumeIsolated { didWantImages?() }
+        }
         // A frame of the link that took an older offset can be drawn after
         // this one. One more frame then makes the newest offset the last
         // one on screen.
@@ -279,6 +286,12 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // A draw can lay out a part of the page. Read here, where a wait
         // for the core holds nothing.
         let revision = mdcore_layout_revision(ctx)
+        // And it can show an image for the first time.
+        if mdcore_wants_images(ctx) {
+            DispatchQueue.main.async { [weak self] in
+                self?.didWantImages?()
+            }
+        }
         // The bounce of a match of Find goes on in the next frame.
         let bounces = mdcore_find_bounces(ctx)
         // With no display link no clock asks for that frame.

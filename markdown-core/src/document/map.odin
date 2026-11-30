@@ -42,41 +42,52 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 		}
 		change.text_was, change.text_grew = len(before), len(after) - len(before)
 	}
-	// The links of the new text, in their order, are the links that the
-	// text had: each gets the number that the document has for it.
-	// The numbers that the document has for them, in the order of the
-	// text; and for each link of the new text, which of those it is.
+	// The links and the images of the new text, in their order, are the
+	// ones that the text had: each gets the number that the document
+	// has for it. The numbers that the document has for them, in the
+	// order of the text; and for each one of the new text, which of
+	// those it is.
 	numbers := make([dynamic]int, context.temp_allocator)
 	seen := make([]bool, len(doc.links) + 1, context.temp_allocator)
+	had :: proc(doc: ^Document, number: int, seen: []bool, numbers: ^[dynamic]int) {
+		if number > 0 && number <= len(doc.links) && !seen[number] {
+			seen[number] = true
+			append(numbers, number)
+		}
+	}
 	for &t in block_texts(old) {
 		for span in t.spans {
+			had(doc, int(span.image), seen, &numbers)
 			// The number of a footnote is no link (`Span.link`).
-			if .Note not_in span.style && span.link > 0 && span.link <= len(doc.links) && !seen[span.link] {
-				seen[span.link] = true
-				append(&numbers, span.link)
+			if .Note not_in span.style {
+				had(doc, span.link, seen, &numbers)
 			}
 		}
 	}
 	order := make([]int, len(fresh.links) + 1, context.temp_allocator)
 	count := 0
+	// The number of the document for a link or an image of the new text.
+	number :: proc(doc, fresh: ^Document, link: int, order: []int, count: ^int, numbers: ^[dynamic]int) -> int {
+		if link <= 0 || link > len(fresh.links) {
+			return 0
+		}
+		if order[link] == 0 {
+			count^ += 1
+			order[link] = count^
+			if count^ > len(numbers) {
+				target := fresh.links[link - 1]
+				append(&doc.links, Target{strings.clone(target.address), strings.clone(target.alt)})
+				append(numbers, len(doc.links))
+			}
+		}
+		return numbers[order[link] - 1]
+	}
 	for &t in block_texts(new) {
 		for &span in t.spans {
-			if .Note in span.style {
-				continue
+			span.image = u32(number(doc, &fresh, int(span.image), order, &count, &numbers))
+			if .Note not_in span.style {
+				span.link = number(doc, &fresh, span.link, order, &count, &numbers)
 			}
-			if span.link <= 0 || span.link > len(fresh.links) {
-				span.link = 0
-				continue
-			}
-			if order[span.link] == 0 {
-				count += 1
-				order[span.link] = count
-				if count > len(numbers) {
-					append(&doc.links, strings.clone(fresh.links[span.link - 1]))
-					append(&numbers, len(doc.links))
-				}
-			}
-			span.link = numbers[order[span.link] - 1]
 		}
 	}
 	old.text, new.text = new.text, old.text
@@ -162,7 +173,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 			shape.typed = a.typed
 			same = a.shape == shape && len(a.cells) == len(b.cells) && links_in(a) == links_in(b)
 		} else {
-			same = layout_equal(a, b)
+			same = layout_equal(a, b, doc.links[:], fresh.links[:])
 		}
 	}
 	if !same {

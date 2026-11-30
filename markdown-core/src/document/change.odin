@@ -131,7 +131,7 @@ moved :: proc(change: Change, at: Address) -> (now: Address, same: bool) {
 }
 
 @(private)
-text_equal :: proc(a, b: ^Text) -> bool {
+text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 	if string(a.bytes[:]) != string(b.bytes[:]) || len(a.spans) != len(b.spans) {
 		return false
 	}
@@ -142,6 +142,16 @@ text_equal :: proc(a, b: ^Text) -> bool {
 		if span.start != other.start || span.end != other.end || span.style != other.style {
 			return false
 		}
+		// An image has the size of its picture: another address is
+		// another picture.
+		if (span.image > 0) != (other.image > 0) {
+			return false
+		}
+		if span.image > 0 && a_links != nil && b_links != nil {
+			if int(span.image) > len(a_links) || int(other.image) > len(b_links) || a_links[span.image - 1].address != b_links[other.image - 1].address {
+				return false
+			}
+		}
 	}
 	return true
 }
@@ -149,9 +159,10 @@ text_equal :: proc(a, b: ^Text) -> bool {
 // True when a layout gives two blocks the same records: the two have the
 // same shape and the same texts. What else a block says (its place in the
 // source, its task mark, its state in a checked item) is not read by a
-// layout.
+// layout. With the links of the document of each block, the images of
+// the two are also the same pictures; with none, that is not looked at.
 @(private)
-layout_equal :: proc(a, b: ^Block) -> bool {
+layout_equal :: proc(a, b: ^Block, a_links: []Target = nil, b_links: []Target = nil) -> bool {
 	if a.shape != b.shape ||
 	   a.language != b.language ||
 	   len(a.cells) != len(b.cells) ||
@@ -159,11 +170,11 @@ layout_equal :: proc(a, b: ^Block) -> bool {
 		return false
 	}
 	for &cell, i in a.cells {
-		if !text_equal(&cell, &b.cells[i]) {
+		if !text_equal(&cell, &b.cells[i], a_links, b_links) {
 			return false
 		}
 	}
-	return text_equal(&a.text, &b.text)
+	return text_equal(&a.text, &b.text, a_links, b_links)
 }
 
 // Gives a block of the document the content of an equal block of the new
@@ -550,7 +561,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	// The blocks after the edit, as they were, at their place.
 	for i := 0; ok && i < guard; i += 1 {
 		old, new := last + i, fresh.count - guard + i
-		ok = layout_equal(block_at(doc, old), block_at(fresh, new)) && block_start(doc, old) + p.bytes == p.base + block_start(fresh, new)
+		ok = layout_equal(block_at(doc, old), block_at(fresh, new), doc.links[:], fresh.links[:]) && block_start(doc, old) + p.bytes == p.base + block_start(fresh, new)
 	}
 	if !ok {
 		destroy(fresh)
@@ -641,6 +652,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 				for &t in block_texts(&b) {
 					for &span in t.spans {
 						span.link += span.link > 0 && .Note not_in span.style ? len(doc.links) : 0
+						span.image += span.image > 0 ? u32(len(doc.links)) : 0
 					}
 				}
 			}
@@ -667,12 +679,15 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	p.source = nil
 
 	// The same blocks at the start, and at the end of what is left. Each
-	// is taken over as it is found.
+	// is taken over as it is found. The images of the blocks that the
+	// document had are in the list that it had: after a parse of all,
+	// that list is with the new document.
+	links_before := p.all ? fresh.links[:] : doc.links[:]
 	shortest := min(p.count, p.added)
 	head, tail := 0, 0
 	for old, new := walk_from(doc, p.first, 1), walk(fresh, 1); head < shortest; head += 1 {
 		a, b := walk_block(&old), walk_block(&new)
-		if !layout_equal(a, b) {
+		if !layout_equal(a, b, links_before, doc.links[:]) {
 			break
 		}
 		adopt(a, b)
@@ -681,7 +696,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	}
 	for old, new := walk_from(doc, end - 1, -1), walk_from(fresh, p.added - 1, -1); tail < shortest - head; tail += 1 {
 		a, b := walk_block(&old), walk_block(&new)
-		if !layout_equal(a, b) {
+		if !layout_equal(a, b, links_before, doc.links[:]) {
 			break
 		}
 		adopt(a, b)

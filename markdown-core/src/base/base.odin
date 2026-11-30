@@ -18,6 +18,7 @@ Quad_Kind :: enum u32 {
 	Rect       = 0, // solid color; uv.x = corner radius in px
 	Gray_Glyph = 1, // coverage from the gray atlas, tinted with the color
 	Color_Glyph = 2, // premultiplied BGRA from the color atlas
+	Picture    = 3, // all of the texture of a picture; uv.x = corner radius in px
 }
 
 // What the renderer draws: one instance for each rectangle or glyph.
@@ -30,6 +31,13 @@ Quad :: struct #packed {
 	uvsize: [2]f32,
 	color:  Color,
 	kind:   Quad_Kind,
+}
+
+// A picture that a frame draws: the number of its pixels at the renderer,
+// and where it is (a quad of the kind `.Picture`).
+Shown_Picture :: struct {
+	id:   u32,
+	quad: Quad,
 }
 
 // The reader style that the host gives the core. It mirrors `mdcore_style`

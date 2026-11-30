@@ -66,10 +66,17 @@ Para :: struct {
 }
 
 Line :: struct {
-	para:   int, // in the paragraphs of its part
+	para:   i32, // in the paragraphs of its part
+	// How high the line is, in points: the line height of its paragraph
+	// (`Text_Look.line_height`), or more for a line with a picture that
+	// is higher than that.
+	height: f32,
 	line:   text.Line,
 	x, top: f32, // points; the top counts from the top of its part
 }
+
+// A line is no larger for its height.
+#assert(size_of(Line) == 64)
 
 // A background, a border, or a rule, in points. y counts from the top of
 // its part.
@@ -180,6 +187,11 @@ Layout :: struct {
 	column:         f32,
 	fonts:          [dynamic]Sized_Font,
 	panel:          Panel, // of front matter, above the first part (panel.odin)
+	// What the owner knows of the pictures of the images (images.odin).
+	// Nil: no picture has a size.
+	pictures:       ^Pictures,
+	// The pictures of the last display list (`display`).
+	shown:          [dynamic]base.Shown_Picture,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -427,6 +439,7 @@ destroy :: proc(l: ^Layout) {
 		text.font_release(f.font)
 	}
 	delete(l.fonts)
+	delete(l.shown)
 	delete(l.parts)
 	work_delete(&l.work)
 	work_delete(&l.below)
@@ -538,6 +551,9 @@ Text_Look :: struct {
 	heading:     bool, // the base weight is semibold
 	mono:        bool, // a line of a code block
 	quote:       bool,
+	// How wide a picture in the text can be at most, in points: the
+	// room of the text. 0: the column.
+	limit:       f32,
 }
 
 // The place of the check box of a task item. The layout draws nothing
@@ -582,7 +598,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	from, to := para.base, para.base + para.len
 	runs := make([dynamic]text.Run, 0, 8, context.temp_allocator)
 	if para.mono {
-		append(&runs, text.Run{0, to - from, font(l, .Mono, para.size)})
+		append(&runs, text.Run{start = 0, end = to - from, font = font(l, .Mono, para.size)})
 	} else {
 		for span in para.src.spans {
 			if span.end <= from {
@@ -591,7 +607,11 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			if span.start >= to {
 				break
 			}
-			append(&runs, text.Run{max(span.start, from) - from, min(span.end, to) - from, span_font(l, span.style, para.size, para.heading)})
+			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
+			if document.is_object(span) {
+				run.object = image_room(l, para.look, span.image)
+			}
+			append(&runs, run)
 		}
 	}
 	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
@@ -599,7 +619,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
-	runs := [1]text.Run{{0, len(label), font(l, .Regular, para.size)}}
+	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Regular, para.size)}}
 	para.handle = text.paragraph_create(label, runs[:])
 }
 
@@ -613,6 +633,13 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
+	// The size of the text of the paragraph above and below the line that
+	// it stands on, for a line with a picture.
+	ascent, descent: f32
+	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	if pictured {
+		ascent, descent, _ = text.font_metrics(font(l, .Regular, para.size))
+	}
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, 20)) or_break
 		lx := x
@@ -623,11 +650,23 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		case .Right:
 			lx += width - line.width
 		}
-		append(&l.work.lines, Line{index, line, lx, y})
-		if para.src != nil {
-			decorate_line(l, para, line, lx, y)
+		// A line with a picture that is higher than the lines of the
+		// paragraph is as high as it must be for the picture.
+		height := para.line_height
+		if pictured {
+			height = max(height, math.ceil(line.ascent + line.descent))
 		}
-		y += para.line_height
+		append(&l.work.lines, Line{para = i32(index), height = height, line = line, x = lx, top = y})
+		if para.src != nil {
+			// The decorations of the text are where they are in a line
+			// with no picture whose text stands on the same line.
+			text_top := y
+			if height > para.line_height {
+				text_top = line_baseline(y, height, line.ascent, line.descent) - line_baseline(0, para.line_height, ascent, descent)
+			}
+			decorate_line(l, para, line, lx, text_top)
+		}
+		y += height
 		start = line.end
 	}
 	return y
@@ -845,6 +884,8 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 		line := text_line_height(l, b)
 		lines := math.ceil(f32(len(b.text.bytes)) * CHAR * size / width)
 		height = max(lines, 1) * line
+		// And what its pictures are higher than a line.
+		height += estimate_images(l, b, {size = size, line_height = line, limit = width})
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
 		per_line := max(width - 2 * CODE_PAD, 20) / (MONO_CHAR * l.m.code_size)
@@ -987,6 +1028,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				line_height = text_line_height(l, b),
 				heading     = b.kind == .Heading,
 				quote       = b.quote_depth > 0,
+				limit       = width,
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			l.y = place_para(l, para, x, l.y, width)
@@ -1169,7 +1211,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 		box.para_end += paras - b.para_end
 	}
 	for &line in work.lines[lines:] {
-		line.para += paras - b.para_end
+		line.para += i32(paras - b.para_end)
 		line.top += down
 	}
 	for &d in work.decor[decor:] {
@@ -1338,6 +1380,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
 		size        = l.m.body,
 		line_height = math.round(l.m.body * l.m.line_height),
 		quote       = b.quote_depth > 0,
+		limit       = max(width - 2 * CELL_PAD_X, 20),
 	}
 	head_look := body_look
 	head_look.heading = true

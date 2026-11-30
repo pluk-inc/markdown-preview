@@ -83,10 +83,10 @@ mark_baseline :: proc(l: ^Layout, p: int, box: Box, d: Decor) -> f32 {
 	for i in box.line_first ..< box.line_end {
 		if para := &part.paras[part.lines[i].para]; para.src != nil {
 			line := shaped_line(l, p, i)
-			if placed < line.top || placed >= line.top + para.line_height {
+			if placed < line.top || placed >= line.top + line.height {
 				break
 			}
-			return line_baseline(line.top, para.line_height, line.line.ascent, line.line.descent)
+			return line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
 		}
 	}
 	return placed
@@ -103,6 +103,7 @@ display :: proc(
 	rects, glyphs: ^[dynamic]base.Quad,
 	buffer: ^text.Glyph_Buffer,
 ) {
+	clear(&l.shown)
 	panel_display(l, cache, y0, y1, origin_y, rects, glyphs, buffer)
 	for p in first_part_below(l, y0) ..< len(l.parts) {
 		part := &l.parts[p]
@@ -147,16 +148,17 @@ display_part :: proc(
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
-			if line.top + para.line_height < from || line.top > to {
+			if line.top + line.height < from || line.top > to {
 				continue
 			}
 			line = shaped_line(l, p, i)^
-			baseline := line_baseline(line.top, para.line_height, line.line.ascent, line.line.descent)
+			baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
 			text.line_glyphs(line.line, buffer)
 			// Glyphs come in runs of one span, so the color is looked up
 			// only when the span changes.
 			span: ^document.Span
 			raise: f32
+			object := false // the span is the character of an image
 			// The number of a list item has the color of the text of
 			// the item, as the circle of a bullet has (softer in a
 			// quote); text with no span is soft.
@@ -184,6 +186,15 @@ display_part :: proc(
 							color = span_color(l, para, span.style, done)
 							// The number of a footnote stands above the line.
 							raise = .Note in span.style ? NOTE_RAISE * para.size : 0
+							// An image: its picture in the room of its
+							// character, which has no glyph to draw.
+							object = document.is_object(span^)
+							if object {
+								image_show(l, para.look, span.image, line.x + f32(buffer.glyphs.at[k].x), baseline, scale, part.top, origin_y, rects)
+							}
+						}
+						if object {
+							continue
 						}
 					}
 					at := buffer.glyphs.at[k]

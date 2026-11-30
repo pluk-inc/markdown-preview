@@ -2053,8 +2053,8 @@ test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
 		_, after := link_at(&f.page, x1 + 6, y)
 		testing.expect(t, !before && !after)
 	}
-	testing.expect_value(t, f.doc.links[0], "https://example.com/a")
-	testing.expect_value(t, f.doc.links[1], "other.md#part")
+	testing.expect_value(t, f.doc.links[0].address, "https://example.com/a")
+	testing.expect_value(t, f.doc.links[1].address, "other.md#part")
 	// The headings, in their order.
 	first, _, has_first := heading_top(&f.page, 0)
 	second, _, has_second := heading_top(&f.page, 1)

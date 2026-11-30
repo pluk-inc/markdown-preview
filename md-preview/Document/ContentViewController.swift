@@ -371,6 +371,7 @@ final class ContentViewController: NSViewController {
                 window.makeFirstResponder(renderer)
             }
         }
+        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.
@@ -434,6 +435,7 @@ final class ContentViewController: NSViewController {
         resetScrollspy()
         webView.clearContent()
         deferredNativeMarkdown = nil
+        nativeRenderer?.assetBaseURL = nil
         nativeRenderer?.open("", keepsScroll: false)
     }
 
