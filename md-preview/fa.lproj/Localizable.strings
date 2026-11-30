@@ -440,6 +440,7 @@
 "Wrap code" = "شکستن خطوط کد";
 "Unwrap code" = "لغو شکستن خطوط کد";
 "Open Link" = "باز کردن پیوند";
+"Open Link in New Tab" = "باز کردن پیوند در زبانهٔ جدید";
 "Open Link in New Window" = "باز کردن پیوند در پنجرهٔ جدید";
 "Copy Link" = "کپی پیوند";
 "The document could not be rendered as an image." = "رندر کردن سند به‌صورت تصویر امکان‌پذیر نبود.";
