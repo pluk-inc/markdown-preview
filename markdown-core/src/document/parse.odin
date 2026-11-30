@@ -36,6 +36,8 @@ Parser :: struct {
 	cur:          ^Builder,
 	in_code:      bool,
 	in_html:      bool,
+	// Raw HTML (`html_parse.odin`).
+	html:         Html_State,
 	// Inline state.
 	bold:         int,
 	italic:       int,
@@ -219,6 +221,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 	close_text(&p)
 	delete(p.lists)
 	delete(p.pairs_open)
+	html_state_destroy(&p.html)
 	builder_destroy(&p.text)
 	builder_destroy(&p.cell)
 	builder_destroy(&p.alt)
@@ -346,7 +349,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 @(private)
 start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	b := Block {
-		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote},
+		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote, align = html_align(p), inside = len(p.html.open) > 0},
 		source = p.at,
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
@@ -524,6 +527,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.in_code = true
 	case .Html:
 		p.in_html = true
+		html_block_start(p)
 	case .Table:
 		p.table = start_block(p, .Table)
 		p.table.columns = int((cast(^Md_Table_Detail)detail).col_count)
@@ -645,6 +649,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		push_block(p)
 	case .Html:
 		p.in_html = false
+		html_block_end(p)
 	case .Th, .Td:
 		p.cur = nil
 		if p.skip_row || p.row_cells >= p.table.columns {
@@ -680,8 +685,9 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 on_block_offset :: proc "c" (type: Md_Block, beg, end: c.uint, userdata: rawptr) {
 	p := cast(^Parser)userdata
 	// Raw HTML is no block of the document: its lines go with the block
-	// before it.
+	// before it, but the ones of its text that shows (`html_block_end`).
 	if type == .Html {
+		p.html.range = {int(beg), int(end)}
 		return
 	}
 	if !p.at_known {
@@ -1137,14 +1143,23 @@ text_open :: proc(p: ^Parser) -> bool {
 on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
 	context = p.ctx
-	// Raw HTML is not shown.
-	if p.in_html || type == .Html {
+	s := string(text[:size])
+	// Raw HTML: the lines of a block of it are read when the block ends,
+	// and a tag in the text of a paragraph is read here.
+	if p.in_html {
+		html_block_piece(p, text, s, type)
+		return 0
+	}
+	// A line break of the source right after "<br>" is no space.
+	broke := p.html.broke
+	p.html.broke = false
+	if type == .Html {
+		html_inline(p, text, s)
 		return 0
 	}
 	if !text_open(p) {
 		return 0
 	}
-	s := string(text[:size])
 	// Where the text is in what is parsed, for a parse that notes
 	// places; -1 for text that the parser made.
 	at := -1
@@ -1162,7 +1177,9 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	case .Br:
 		append_text(p, "\n", line_break = true)
 	case .Softbr:
-		append_text(p, " ", line_break = true)
+		if !broke {
+			append_text(p, " ", line_break = true)
+		}
 	case .Entity:
 		append_entity(p, s, at)
 	case .Normal:

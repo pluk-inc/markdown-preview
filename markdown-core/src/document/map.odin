@@ -84,7 +84,9 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 				}
 			}
 			if now[link] == 0 {
-				append(&doc.links, Target{strings.clone(target.address), strings.clone(target.alt)})
+				fresh := target
+				fresh.address, fresh.alt = strings.clone(target.address), strings.clone(target.alt)
+				append(&doc.links, fresh)
 				now[link] = len(doc.links)
 			}
 		}

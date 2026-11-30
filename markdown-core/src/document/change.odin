@@ -148,7 +148,12 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 			return false
 		}
 		if span.image > 0 && a_links != nil && b_links != nil {
-			if int(span.image) > len(a_links) || int(other.image) > len(b_links) || a_links[span.image - 1].address != b_links[other.image - 1].address {
+			if int(span.image) > len(a_links) || int(other.image) > len(b_links) {
+				return false
+			}
+			// And another size that its tag asks for is another room.
+			one, two := a_links[span.image - 1], b_links[other.image - 1]
+			if one.address != two.address || one.width != two.width || one.height != two.height || one.width_part != two.width_part {
 				return false
 			}
 		}
@@ -253,6 +258,11 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 		return false
 	}
 	b := block_at(doc, block)
+	// What raw HTML before the block said of it is not in its lines.
+	// (The first block has the lines of that HTML in its range.)
+	if b.inside && block > 0 {
+		return false
+	}
 	if b.list_depth == 0 && b.quote_depth == 0 {
 		return true
 	}

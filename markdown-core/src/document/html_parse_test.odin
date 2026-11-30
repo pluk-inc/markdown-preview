@@ -1,0 +1,140 @@
+package document
+
+
+import "core:fmt"
+import "core:testing"
+
+// The blocks of a document as one line for each: its kind (a heading
+// with its level), where its lines stand, and its text. An image is
+// "{address alt width height part}", the text of a link is in "[...]"
+// with its address after it, and a line break is "\n".
+@(private = "file")
+shown :: proc(doc: ^Document) -> string {
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(doc, i)
+		kind := b.kind == .Heading ? fmt.tprintf("h%d", b.level) : b.kind == .Paragraph ? "p" : fmt.tprintf("%v", b.kind)
+		append(&out, fmt.tprintf("%s %v%s: ", kind, b.align, b.inside ? " inside" : ""))
+		for span in b.text.spans {
+			text := string(b.text.bytes[span.start:span.end])
+			if is_object(span) {
+				target := doc.links[span.image - 1]
+				text = fmt.tprintf("{{%s %q %v %v %v}}", target.address, target.alt, target.width, target.height, target.width_part)
+			}
+			if span.link > 0 {
+				text = fmt.tprintf("[%s](%s)", text, doc.links[span.link - 1].address)
+			}
+			append(&out, text)
+		}
+		append(&out, "|")
+	}
+	return string(out[:])
+}
+
+@(private = "file")
+expect_shown :: proc(t: ^testing.T, source, want: string, loc := #caller_location) {
+	doc := parse(source)
+	defer destroy(&doc)
+	testing.expect_value(t, shown(&doc), want, loc)
+}
+
+// The top of a README: a heading and paragraphs of raw HTML at the
+// middle of the page, with a picture that has a width.
+@(test)
+test_a_block_of_html_is_paragraphs_and_headings :: proc(t: ^testing.T) {
+	expect_shown(t, "<h1 align=\"center\">Title &amp; more</h1>\n", "h1 Center: Title & more|")
+	expect_shown(
+		t,
+		"<p align=\"center\">\n  <img src=\"logo.svg\" width=\"128\" alt=\"The &quot;logo&quot;\" />\n</p>\n",
+		"p Center: {logo.svg \"The \\\"logo\\\"\" 128 0 0}|",
+	)
+	// Spaces and line breaks of the source are one space, and none at
+	// the start and at the end of a text.
+	expect_shown(t, "<p align=right>\n  one   two\n  three\n</p>\n", "p Right: one two three|")
+	// Two runs of text of one block of HTML, each on lines of its own.
+	expect_shown(t, "<h2>Head</h2>\n<p>Text</p>\n", "h2 Left: Head|p Left inside: Text|")
+	// And on one line: one block, since a block has lines of its own.
+	expect_shown(t, "<h2>Head</h2><p>Text</p>\n", "h2 Left: Head\nText|")
+	expect_shown(t, "<center>mid</center>\n\nafter\n", "p Center: mid|p Left: after|")
+	// Text with no tag around it.
+	expect_shown(t, "<div>\nplain *text*\n</div>\n", "p Left: plain *text*|")
+}
+
+@(test)
+test_the_size_of_an_image_of_html :: proc(t: ^testing.T) {
+	expect_shown(t, "<p><img src=a.png width=50% height=\"40px\"></p>\n", "p Left: {a.png \"\" 0 40 0.5}|")
+	expect_shown(t, "<p><img src='a.png' width=\"x\" height=\"-3\"></p>\n", "p Left: {a.png \"\" 0 0 0}|")
+	// No address: no image.
+	expect_shown(t, "<p>a <img alt=\"x\"> b</p>\n", "p Left: a b|")
+}
+
+@(test)
+test_a_link_and_a_line_break_of_html :: proc(t: ^testing.T) {
+	expect_shown(
+		t,
+		"<p>\n  <a href=\"https://a.com/?x=1&amp;y=2\"><img src=\"b.svg\" alt=\"b\"></a>&nbsp;\n  <a href=\"/c\">see c</a><br>\n  next\n</p>\n",
+		"p Left: [{b.svg \"b\" 0 0 0}](https://a.com/?x=1&y=2)\u00a0 [see c](/c)\nnext|",
+	)
+	// In the text of a paragraph of Markdown.
+	expect_shown(
+		t,
+		"one<br>\ntwo <a href=\"/x\">link</a> and <img src=\"i.png\" width=\"20\"> end\n",
+		"p Left: one\ntwo [link](/x) and {i.png \"\" 20 0 0} end|",
+	)
+	// The text of a tag that the page does not know stays.
+	expect_shown(t, "a <blink>b</blink> <kbd>c</kbd>\n", "p Left: a b c|")
+}
+
+@(test)
+test_what_html_does_not_show :: proc(t: ^testing.T) {
+	expect_shown(t, "<!-- a comment -->\n\ntext\n", "p Left: text|")
+	expect_shown(t, "<script>\nalert(1)\n</script>\n\ntext\n", "p Left: text|")
+	expect_shown(t, "<style>p { color: red }</style>\n\ntext\n", "p Left: text|")
+	expect_shown(t, "<div>a<!-- b -->c<script>d</script>e</div>\n", "p Left: ace|")
+	expect_shown(t, "text <!-- not shown --> more\n", "p Left: text  more|")
+}
+
+// A tag with blocks in it stays open after its block of HTML: the
+// Markdown blocks to its end tag are in it.
+@(test)
+test_markdown_in_a_tag_of_html :: proc(t: ^testing.T) {
+	expect_shown(
+		t,
+		"<div align=\"center\">\n\n# Title\n\ntext **bold**\n\n</div>\n\nafter\n",
+		"h1 Center inside: Title|p Center inside: text bold|p Left: after|",
+	)
+	// The inner tag says where the lines stand; after its end, the
+	// outer one.
+	expect_shown(
+		t,
+		"<div align=\"center\">\n<div align=\"right\">\n\none\n\n</div>\n\ntwo\n\n</div>\n",
+		"p Right inside: one|p Center inside: two|",
+	)
+	// A paragraph of HTML does not go on after its block.
+	expect_shown(t, "<p align=\"center\">\n\ntext\n", "p Left: text|")
+	// An end tag with no start changes nothing.
+	expect_shown(t, "</div>\n\ntext\n", "p Left: text|")
+}
+
+// A parse of a part of the source after an edit gives what a parse of
+// all of it gives: a block in a tag of HTML does not start such a part.
+@(test)
+test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
+	sources := [?]string {
+		"before\n\n<div align=\"center\">\n\n# Title\n\ntext\n\n</div>\n\nafter\n\nlast\n",
+		"<h1 align=\"center\">T</h1>\n<p align=\"center\">one\ntwo</p>\n\nafter\n",
+		"a\n\n<p align=\"center\">\n  <img src=\"x.png\" width=\"10\">\n  text\n</p>\n\nb\n",
+	}
+	for source in sources {
+		for at in 0 ..= len(source) {
+			doc := parse(source)
+			change := Edit{at, at, "x"}
+			apply(&doc, change)
+			fresh := parse(string(doc.source))
+			testing.expectf(t, shown(&doc) == shown(&fresh), "an \"x\" at %d of %q:\n %s, not\n %s", at, source, shown(&doc), shown(&fresh))
+			destroy(&fresh)
+			destroy(&doc)
+		}
+	}
+}

@@ -59,6 +59,12 @@ image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
 Target :: struct {
 	address: string,
 	alt:     string, // of an image: its alternative text
+	// Of an image of raw HTML ("<img width="128">"): the size that its
+	// tag asks for in points, 0 for none, and its width as a part of
+	// the width of the text ("50%" is 0.5), 0 for none. An image with
+	// one of the two keeps its proportions.
+	width, height: f32,
+	width_part:    f32,
 }
 
 // A text does not change after the parser made it (`text_make`). Its
@@ -128,6 +134,16 @@ Shape :: struct {
 	// no list item yet (`typed_mark`). A layout draws no bullet and no
 	// number for it and puts it where its line starts.
 	typed:       bool,
+	// Where the lines of a paragraph or a heading stand in its width:
+	// raw HTML says it ("<p align="center">", "<center>"), for its own
+	// text and for the Markdown blocks in it.
+	align:       base.Align,
+	// The block is in raw HTML that says something of it: in a
+	// container that started before it ("<div align="center">" and
+	// Markdown after an empty line), or it is a later block of one
+	// block of HTML. A parse that starts at such a block does not know
+	// what the HTML before it said (`starts_piece`).
+	inside:      bool,
 }
 
 Block :: struct {

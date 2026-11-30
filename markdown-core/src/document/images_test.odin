@@ -21,21 +21,21 @@ test_an_image_is_one_object_of_the_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 0).text.bytes[:]), "a " + OBJECT + " b")
 	span, target := image(&doc, 0)
 	testing.expect_value(t, span.end - span.start, len(OBJECT))
-	testing.expect_value(t, target, Target{"pic.png", "alt x y"})
+	testing.expect_value(t, target, Target{address = "pic.png", alt = "alt x y"})
 	// No text of its own: the image is the text.
 	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 1).text.bytes[:]), OBJECT)
 	_, target = image(&doc, 1)
-	testing.expect_value(t, target, Target{"e.png", ""})
+	testing.expect_value(t, target, Target{address = "e.png", alt = ""})
 	// In a link: the image is the text of the link.
 	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 2).text.bytes[:]), OBJECT)
 	span, target = image(&doc, 2)
-	testing.expect_value(t, target, Target{"b.svg", "badge"})
+	testing.expect_value(t, target, Target{address = "b.svg", alt = "badge"})
 	testing.expect(t, .Link in span.style && span.link > 0)
 	testing.expect_value(t, doc.links[span.link - 1].address, "https://l.com")
 	// An image in the text of an image is text of that text.
 	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 3).text.bytes[:]), OBJECT)
 	_, target = image(&doc, 3)
-	testing.expect_value(t, target, Target{"x.png", "one two end"})
+	testing.expect_value(t, target, Target{address = "x.png", alt = "one two end"})
 }
 
 // Two images next to each other are two objects, and text after an
@@ -78,7 +78,7 @@ test_an_image_stays_a_picture_at_the_caret :: proc(t: ^testing.T) {
 		text := fmt.tprintf("%s", block_at(&doc, 0).text.bytes[:])
 		testing.expectf(t, text == "a " + OBJECT + " b", "at %d: %q", at, text)
 		testing.expect(t, block_at(&doc, 0).pictured && doc.reveal == nil)
-		testing.expect_value(t, doc.links[0], Target{"pic.png", "alt x"})
+		testing.expect_value(t, doc.links[0], Target{address = "pic.png", alt = "alt x"})
 		pairs: [dynamic]Pair
 		places := block_map(&doc, 0, &pairs)
 		testing.expect_value(t, len(pairs), 0)
@@ -202,31 +202,31 @@ test_an_image_gets_another_text_and_another_address :: proc(t: ^testing.T) {
 		target:  Target, // what a parse of the new source gives
 	}
 	cases := []Case {
-		{"a ![old [x] text](a/b.png \"title\") b\n", "new", nil, "![new](a/b.png \"title\")", {"a/b.png", "new"}},
-		{"![](a.png)\n", "cat", nil, "![cat](a.png)", {"a.png", "cat"}},
+		{"a ![old [x] text](a/b.png \"title\") b\n", "new", nil, "![new](a/b.png \"title\")", {address = "a/b.png", alt = "new"}},
+		{"![](a.png)\n", "cat", nil, "![cat](a.png)", {address = "a.png", alt = "cat"}},
 		// The text goes in as text.
-		{"![a](a.png)\n", "x] [y \\ z\nw", nil, "![x\\] \\[y \\\\ z w](a.png)", {"a.png", "x] [y \\ z w"}},
-		{"![a](a.png)\n", "a|b `c` 2 * 3 _d_ <e> &amp; ~f~", nil, "![a\\|b \\`c\\` 2 \\* 3 \\_d\\_ \\<e> \\&amp; \\~f\\~](a.png)", {"a.png", "a|b `c` 2 * 3 _d_ <e> &amp; ~f~"}},
+		{"![a](a.png)\n", "x] [y \\ z\nw", nil, "![x\\] \\[y \\\\ z w](a.png)", {address = "a.png", alt = "x] [y \\ z w"}},
+		{"![a](a.png)\n", "a|b `c` 2 * 3 _d_ <e> &amp; ~f~", nil, "![a\\|b \\`c\\` 2 \\* 3 \\_d\\_ \\<e> \\&amp; \\~f\\~](a.png)", {address = "a.png", alt = "a|b `c` 2 * 3 _d_ <e> &amp; ~f~"}},
 		// The text that it had can have code, HTML, and a title with marks.
-		{"![a `x]` b](p.png)\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
-		{"![<cat](p.png \"x>]\")\n", "new", nil, "![new](p.png \"x>]\")", {"p.png", "new"}},
-		{"![<span title=\"`\">cat</span>](p.png \"`\")\n", "new", nil, "![new](p.png \"`\")", {"p.png", "new"}},
+		{"![a `x]` b](p.png)\n", "new", nil, "![new](p.png)", {address = "p.png", alt = "new"}},
+		{"![<cat](p.png \"x>]\")\n", "new", nil, "![new](p.png \"x>]\")", {address = "p.png", alt = "new"}},
+		{"![<span title=\"`\">cat</span>](p.png \"`\")\n", "new", nil, "![new](p.png \"`\")", {address = "p.png", alt = "new"}},
 		// An address in "<" and ">" with a bracket in it, and a tag over
 		// two lines with the line ending of Windows.
-		{"![<https://example.com/a]b>](p.png)\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
-		{"![<span\r\ntitle=\"]\">cat</span>](p.png)\r\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
-		{"![<https://example.com/a]b>](p.png)\n", nil, "q.png", "![<https://example.com/a]b>](q.png)", {"q.png", "https://example.com/a]b"}},
+		{"![<https://example.com/a]b>](p.png)\n", "new", nil, "![new](p.png)", {address = "p.png", alt = "new"}},
+		{"![<span\r\ntitle=\"]\">cat</span>](p.png)\r\n", "new", nil, "![new](p.png)", {address = "p.png", alt = "new"}},
+		{"![<https://example.com/a]b>](p.png)\n", nil, "q.png", "![<https://example.com/a]b>](q.png)", {address = "q.png", alt = "https://example.com/a]b"}},
 		// Another address: the text and the title stay.
-		{"![a \\] b](old/1.png \"t\")\n", nil, "notes-pictures/2.jpg", "![a \\] b](notes-pictures/2.jpg \"t\")", {"notes-pictures/2.jpg", "a ] b"}},
-		{"![a `x]` b](<my pic.png> 'its')\n", nil, "p/3.png", "![a `x]` b](p/3.png \"its\")", {"p/3.png", "a x] b"}},
-		{"![a](p.png '\"q\" \\\\')\n", nil, "my pic (1).png", "![a](<my pic (1).png> \"\\\"q\\\" \\\\\")", {"my pic (1).png", "a"}},
-		{"![a](p.png)\n", "b", "q.png", "![b](q.png)", {"q.png", "b"}},
+		{"![a \\] b](old/1.png \"t\")\n", nil, "notes-pictures/2.jpg", "![a \\] b](notes-pictures/2.jpg \"t\")", {address = "notes-pictures/2.jpg", alt = "a ] b"}},
+		{"![a `x]` b](<my pic.png> 'its')\n", nil, "p/3.png", "![a `x]` b](p/3.png \"its\")", {address = "p/3.png", alt = "a x] b"}},
+		{"![a](p.png '\"q\" \\\\')\n", nil, "my pic (1).png", "![a](<my pic (1).png> \"\\\"q\\\" \\\\\")", {address = "my pic (1).png", alt = "a"}},
+		{"![a](p.png)\n", "b", "q.png", "![b](q.png)", {address = "q.png", alt = "b"}},
 		// A title with entities: the same text after the edit, on one line.
-		{"| h |\n|---|\n| ![x](p.png \"a&#10;b &amp;amp; c\") |\n", nil, "q.png", "![x](q.png \"a&#10;b &amp;amp; c\")", {"q.png", "x"}},
+		{"| h |\n|---|\n| ![x](p.png \"a&#10;b &amp;amp; c\") |\n", nil, "q.png", "![x](q.png \"a&#10;b &amp;amp; c\")", {address = "q.png", alt = "x"}},
 		// With the name of a definition: the text changes, the name stays.
-		{"![cat][]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
-		{"![cat]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
-		{"![cat][ref]\n\n[ref]: c.png\n", "dog", nil, "![dog][ref]", {"c.png", "dog"}},
+		{"![cat][]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {address = "c.png", alt = "dog"}},
+		{"![cat]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {address = "c.png", alt = "dog"}},
+		{"![cat][ref]\n\n[ref]: c.png\n", "dog", nil, "![dog][ref]", {address = "c.png", alt = "dog"}},
 		// No address of its own to change.
 		{"![cat][ref]\n\n[ref]: c.png\n", nil, "q.png", "", {}},
 	}

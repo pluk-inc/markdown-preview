@@ -609,7 +609,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
 			if document.is_object(span) {
-				run.object, _ = image_room(l, para.look, image_picture(l, span))
+				run.object, _ = image_room(l, para.look, image_picture(l, span), image_asked(l, span))
 			}
 			append(&runs, run)
 		}
@@ -1022,7 +1022,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			text_lines := len(work.lines)
-			l.y = place_para(l, para, x, l.y, width)
+			l.y = place_para(l, para, x, l.y, width, b.align)
 			if b.pictured {
 				settle_marker(l, slot, text_lines)
 			}
