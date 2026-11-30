@@ -5,13 +5,14 @@
 //  The experimental native renderer's view (`RendererSetting.native`). The
 //  Markdown core in `markdown-core/` (Odin) does the work: md4c parses,
 //  CoreText shapes the text and breaks the lines, and Metal draws one quad
-//  per glyph into this view's layer. This view owns the layer, the scroll
-//  position, and the input.
+//  per glyph into a layer of this view. This view owns the layer, the
+//  scroll position, and the input.
 //
-//  Scrolling is AppKit's: a transparent `NSScrollView` lies over the Metal
-//  layer, with an empty document view as tall as the page. It gives the
-//  scroll bar, momentum, and the elastic ends; this view reads its offset
-//  and draws the page there.
+//  Scrolling is AppKit's: an `NSScrollView` that paints the page color,
+//  with an empty document view as tall as the page. It gives the scroll
+//  bar, momentum, and the elastic ends; this view reads its offset and
+//  draws the page there. The Metal layer is in the document view, over
+//  the part that shows, so the system's edge under the toolbar covers it.
 //
 //  Drawing follows the display, not the events: a scroll or a selection
 //  change only asks the render loop for a frame, and the loop draws one
@@ -50,24 +51,20 @@ final class NativeRendererView: NSView {
     private var laidOutPageWidth: CGFloat = 0
     private var laidOutScale = 0.0
 
+    /// The Metal layer that the core draws the page into.
+    private let canvas = PageCanvas()
+
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
-    override func makeBackingLayer() -> CALayer {
-        let layer = CAMetalLayer()
-        layer.maximumDrawableCount = 2
-        // Transparent: the document background view behind it paints the
-        // page color, with the theme and the appearance it already follows.
-        layer.isOpaque = false
-        return layer
-    }
-
     override init(frame: NSRect) {
         super.init(frame: frame)
+        // This view's own layer is plain and shows nothing (the Metal
+        // layer is the canvas's): AppKit never draws it (`updateLayer`).
         wantsLayer = true
-        layerContentsRedrawPolicy = .duringViewResize
-        ctx = mdcore_create(Unmanaged.passUnretained(layer!).toOpaque())
+        layerContentsRedrawPolicy = .never
+        ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
@@ -84,14 +81,20 @@ final class NativeRendererView: NSView {
         page.owner = self
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.width, .height]
-        scrollView.drawsBackground = false
+        // The page color (`applyStyle`).
+        scrollView.drawsBackground = true
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         // The owner says how much of the view is covered at its top (`topInset`).
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.documentView = page
+        // First, so it is under the caret, the check boxes, and the rings.
+        page.addSubview(canvas)
         addSubview(scrollView)
+        // A view that is made at its last size gets no new size and can
+        // open a document that does not scroll.
+        placeCanvas()
         scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(pageDidScroll),
@@ -140,14 +143,16 @@ final class NativeRendererView: NSView {
         }
     }
 
-    /// A hard edge with its line under the covered strip, also with the
-    /// page at its top: for a bar of the app below the toolbar (the find
-    /// bar), as the web view has it there. The system's own backing of a
-    /// scroll view shows its line only for text that scrolled under the
-    /// strip, and no public call asks for more. This is the view that
-    /// WebKit puts over its covered strip, `NSScrollPocket`, which is
-    /// private: each use of it is asked for by name, and with none of it
-    /// (another system) the strip is as it is without.
+    /// A hard edge with its line under the covered strip: for a bar of the
+    /// app below the toolbar (the find bar), as the web view has it there.
+    /// The system's own edge of a scroll view is soft below the title bar,
+    /// so the page shows sharp behind such a bar, and no public call asks
+    /// for more. The edge is a view of the scroll view, `NSScrollPocket`,
+    /// which is private: it is found by name, and its style is set only
+    /// when it has the setter. With none of it (another system) the strip
+    /// is as it is without. A second view of that class over the scroll
+    /// view is not the way: its blur of the page is darker than the edge
+    /// under the title bar, so the rows of the header do not match.
     var showsTopEdgeLine = false {
         didSet {
             guard showsTopEdgeLine != oldValue else { return }
@@ -155,33 +160,18 @@ final class NativeRendererView: NSView {
         }
     }
 
-    private var topEdgePocket: NSView?
-
     private func updateTopEdgePocket() {
-        guard showsTopEdgeLine, topInset > 0 else {
-            topEdgePocket?.removeFromSuperview()
-            topEdgePocket = nil
-            return
+        guard let pocketClass = NSClassFromString("NSScrollPocket") else { return }
+        // The values of its two enumerations that are used here.
+        let topEdge = 0, softStyle = 0, hardStyle = 2
+        let style = showsTopEdgeLine && topInset > 0 ? hardStyle : softStyle
+        for pocket in scrollView.subviews where pocket.isKind(of: pocketClass) {
+            // A key that the view does not have raises an exception.
+            guard pocket.responds(to: NSSelectorFromString("edge")),
+                  pocket.responds(to: NSSelectorFromString("setStyle:")),
+                  pocket.value(forKey: "edge") as? Int == topEdge else { continue }
+            pocket.setValue(style, forKey: "style")
         }
-        if topEdgePocket == nil {
-            guard let pocketClass = NSClassFromString("NSScrollPocket") as? NSView.Type else { return }
-            let pocket = pocketClass.init(frame: .zero)
-            // The values of its two enumerations that are used here. A key
-            // is set only when the view has the setter for it: a key that
-            // it does not have raises an exception.
-            let topEdge = 0, hardStyle = 2
-            let settings: [(key: String, setter: String, value: Any)] = [
-                ("edge", "setEdge:", topEdge), ("style", "setStyle:", hardStyle),
-                ("allowsSeparator", "setAllowsSeparator:", true),
-            ]
-            for setting in settings where pocket.responds(to: NSSelectorFromString(setting.setter)) {
-                pocket.setValue(setting.value, forKey: setting.key)
-            }
-            addSubview(pocket, positioned: .above, relativeTo: scrollView)
-            topEdgePocket = pocket
-        }
-        let strip = NSRect(x: 0, y: 0, width: bounds.width, height: min(topInset, bounds.height))
-        if topEdgePocket?.frame != strip { topEdgePocket?.frame = strip }
     }
 
     /// The system backs the covered top edge of a scroll view itself: the
@@ -246,7 +236,18 @@ final class NativeRendererView: NSView {
         return max(bounds.width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy), 1)
     }
 
+    /// Keeps the canvas over the part of the page that shows, as large as
+    /// this view, so it stays in place on the screen while the page under
+    /// it scrolls. The page's coordinates are the clip view's (its bounds
+    /// start at its frame), so that part starts at the offset. In the same
+    /// transaction as the scroll, so the canvas does not move for a frame.
+    private func placeCanvas() {
+        let frame = NSRect(x: 0, y: scrollY, width: bounds.width, height: bounds.height)
+        if canvas.frame != frame { canvas.frame = frame }
+    }
+
     @objc private func pageDidScroll() {
+        placeCanvas()
         // The core takes the reader's place from the last offset that it
         // heard of, when the layout changes.
         mdcore_note_scroll(ctx, scrollY)
@@ -412,6 +413,13 @@ final class NativeRendererView: NSView {
     /// with them. For a change of a setting, the theme, or the appearance.
     func applyStyle() {
         NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom).apply(to: ctx)
+        // The scroll view paints the page color. The system makes its edge
+        // under the toolbar from that background: with none (the Metal
+        // layer is transparent), the header is a plain color with no blur
+        // of the page when the tab bar shows.
+        let scheme: ThemeColorScheme = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+        scrollView.backgroundColor = ThemeColorsSetting.current.color(.windowBackground, scheme)
+            ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
         relayout(force: true)
     }
 
@@ -1051,12 +1059,18 @@ final class NativeRendererView: NSView {
         }
     }
 
-    override func updateLayer() {
-        drawNow()
-    }
+    /// Nothing: the layer of this view is empty, and `wantsUpdateLayer`
+    /// keeps AppKit from giving it a bitmap. A frame comes from the render
+    /// loop and from a new size (`relayout`), not from here: the system
+    /// asks a plain layer to show itself at each step of the change to
+    /// full screen and back, and a frame that is drawn then waits for a
+    /// drawable of a window that is not on the screen, which held the
+    /// window for most of a second.
+    override func updateLayer() {}
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        placeCanvas()
         relayout()
     }
 
@@ -1658,6 +1672,40 @@ private final class LinkAddressView: NSVisualEffectView {
             height: size.height + 2 * Self.padding.height
         )
     }
+}
+
+/// The view of the Metal layer that the core draws the page into. It is in
+/// the scroll view's page, over the part that shows
+/// (`NativeRendererView.placeCanvas`). The system covers the strip under
+/// the toolbar and the tab bar with the content of the scroll view only:
+/// a layer behind the scroll view showed through the tab bar.
+private final class PageCanvas: NSView {
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        // Metal gives the layer its pictures; AppKit never draws it.
+        layerContentsRedrawPolicy = .never
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func makeBackingLayer() -> CALayer {
+        let layer = CAMetalLayer()
+        layer.maximumDrawableCount = 2
+        // Transparent: the scroll view's background behind it paints the
+        // page color (`NativeRendererView.applyStyle`).
+        layer.isOpaque = false
+        return layer
+    }
+
+    override func updateLayer() {}
+
+    /// The page area under it takes the pointer.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The scroll view's document view: an empty area as tall as the page. It

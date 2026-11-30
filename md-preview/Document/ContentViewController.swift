@@ -991,6 +991,7 @@ final class ContentViewController: NSViewController {
         // Zero too (full screen): the native view has no inset of its own
         // to fall back on, as the web view has.
         nativeRenderer?.topInset = inset
+        (findOverlay as? DocumentWindowController.EditAccessoryContainerView)?.isOverNativePage = nativeRenderer != nil
         // The find bar is closed by a line, as it is over the web page.
         if #available(macOS 27.0, *) {
             nativeRenderer?.showsTopEdgeLine = findOverlay?.isHidden == false && findOverlay?.window === view.window

@@ -201,6 +201,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-29 | a large document: the parse, a typed character, the glyphs of a frame (see the section) | 612 / 624 to the drawn frame, 621 / 647 to the committed one (the base 598 / 591 and 607 / 614; the Mac had load) | 60 / 79 (the base 63 / 85); highest 156 / 174 (the base 158 / 181) | 441 / 461 (the base 457 / 474) | 11.4 / 10.3 (the base 10.4 / 11.4); the parse 0.12 / 6.7 apart (the base 0.15 / 12.1) | none | 0.50 / 0.43, glyphs ready 0.29 / 0.34 (the base 0.49 / 0.42 and 0.30 / 0.38) | 6.71 / 19.9 (the base 6.85 / 20.8) |
 | 2026-11-29 | a large new document opens in two steps: its first part, then all of it on a thread of its own (see the section) | 616 / – to the drawn frame, 640 / – to the committed one (the base 596 and 620; not marked); 10 MB: 640 and 676 (the base 697 and 877); 50 MB: 676 and 712 (the base 1122 and 3755) | 63 / – (the base too); 10 MB 181 (162); 50 MB 407 (398) | 517 / – (the base 486); 50 MB 1680 (3929) | – (no core code) | – | – | – |
 | 2026-11-30 | no web view in a native window; the pictures of menu items after the first frame (see the section) | 556 / 536 to the drawn frame, 563 / 554 to the committed one (the base 573 / 556 and 581 / 575; not marked) | 72 / 91 (the base 76 / 95); highest 167 / 186 (the base 172 / 190) | 518 / 527 (the base 507 / 517; not marked) | none (the core is the same) | none | none | none |
+| 2026-11-30 | the Metal layer in the scroll view's document view, so the system's edge under the toolbar and the tab bar covers the page (see the section) | 588 / 622 to the drawn frame, 598 / 644 to the committed one (the base 558 / 600 and 566 / 622; not marked, the Mac had load) | 57 / 95 (the base 65 / 95); highest 150 / 190 (the base too) | 448 / 489 (the base 457 / 494) | – (no core code) | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -2550,3 +2551,62 @@ team's signature.
 
 Not measured: a launch after a restart of the Mac, and each of the two
 changes alone.
+
+## The Metal layer in the scroll view (2026-11-30)
+
+The native page showed sharp behind the tab bar: the system makes its
+edge under the toolbar and the tab bar from the content and the
+background of a scroll view, and the Metal layer was behind the scroll
+view. The layer is now a view in the scroll view's document view, moved
+to the part that shows at each scroll, and the scroll view paints the
+page color. No file of the core changed, so `core.py` would measure the
+same program two times and is left out.
+
+`app.py` with Release builds of the base (`c1266714`) and of this one,
+ten launches each in turns, the native renderer: no marked difference.
+The Mac was in use for this run (load 10; the spread of the launch is 15
+to 33 %), so judge it from the instructions, which are 0.3 % and 0.5 %
+apart.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 566 / 558 | 598 / 588 | +5.5 %, not marked (a spread of 28 to 33 %) |
+| `short`: CPU, 6 s after the frame (ms) / instructions (millions) | 457 / 3189 | 448 / 3179 | not marked (-0.3 % of the instructions) |
+| `short`: memory (MB) / highest memory | 64.8 / 150 | 56.6 / 150 | not marked (the base has a spread of 41 %) |
+| `long`: launch to the committed frame / the drawn frame (ms) | 622 / 600 | 644 / 622 | +3.5 %, not marked |
+| `long`: CPU, 6 s after the frame (ms) / instructions (millions) | 494 / 3529 | 489 / 3545 | not marked (+0.5 % of the instructions) |
+| `long`: memory (MB) / highest memory | 94.9 / 190 | 95.2 / 190 | the same |
+
+The change to full screen and back, which no program of the benchmark
+runs, measured with `sample` on the hidden display (the time of the main
+thread in `-[CAMetalLayer nextDrawable]` during the change): none on the
+base. With the layer moved and `updateLayer` of the view still drawing a
+frame, 377 ms on the way in and 772 ms on the way out: the view's own
+layer is a plain one then, and the system asks a plain layer to show
+itself at each step of the change, for a window that is not on the
+screen. With an empty `updateLayer`, 17 ms and 8 ms, which is the frame
+for the new size that the base draws too.
+
+A scroll moves the view of the layer one time for each step (one
+comparison of two rectangles and one new frame of a view that AppKit
+never draws); the frame itself comes from the render loop as before.
+
+The scroll on the real screen, because the scroll path changed: Release
+builds of the base and of this one in turns on the built-in 120 Hz
+display, a keyboard scroll of 18 pages, a capture of the window at 120
+samples a second (ScreenCaptureKit). A gap is the time between two
+frames in which the window changed; the gaps inside the scroll
+animations are counted (below 40 ms). The test windows were not the
+front window, and the Mac was in use (load 4 to 5).
+
+| | Base | Change |
+| --- | --- | --- |
+| 1.1 MB document: updates a second while it moves, four runs | 57, 85, 86, 85 | 74, 90, 84, 85 |
+| 1.1 MB document: gaps of one refresh (8.3 ms), the last two runs | 571 of 725, 567 of 739 | 581 of 746, 570 of 733 |
+| 9 KB document: updates a second while it moves, two runs | 73, 77 | 74, 79 |
+| 9 KB document: gaps of one refresh (8.3 ms) | 432 of 649, 491 of 686 | 436 of 653, 480 of 669 |
+
+The two builds are the same: the runs of one build are farther apart
+than the two builds are (the first run of each build on the long
+document is the low one). Not measured: a trackpad scroll in the front
+window.
