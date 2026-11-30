@@ -2477,3 +2477,14 @@ export.
   "two spaces" for a first block of HTML and at the delete after
   Return for a `<br>` and for two blocks of HTML on lines next to each
   other (the delete leaves an empty line between them).
+- **2026-11-30** — Raw HTML, from the first review. The text of a tag
+  that does not show (`<template>`, a `<script>` in a `<div>`) is
+  hidden to its end tag also after an empty line, where the parser
+  ends the block of HTML and reads Markdown again: the tag stays in
+  the state of the parser (`Html_State.hidden`), text is not taken
+  while it is set, and a block that started and ended in it is no
+  block (`add_block`). The range of an `<img>` on more than one line
+  is from the map of the lines of its block of HTML, not from the
+  length of the tag as the parser gave it (line breaks of two bytes,
+  the marks of a quote). An image with a width as a part of the text
+  and a height has its place before its picture is there.

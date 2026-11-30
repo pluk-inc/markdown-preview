@@ -45,6 +45,13 @@ Html_State :: struct {
 	broke:  bool,
 	// The link of an "<a href>" is open (`Parser.link`).
 	linked: bool,
+	// The tag whose text does not show (`html_text_is_hidden`), to its
+	// end tag: also in a later block of HTML, with the Markdown blocks
+	// between the two, which are no blocks of the document.
+	hidden: Html_Tag,
+	// The block that the parser is in started in such a tag: with its
+	// end in the tag too, it is no block (`add_block`).
+	drops:  bool,
 }
 
 @(private)
@@ -142,9 +149,10 @@ html_align_of :: proc(attributes: string) -> Maybe(base.Align) {
 
 // The image of an "<img>": one object of the text, as an image of
 // Markdown is (`object_open`), for all of its tag. `at`: where the tag
-// is in what is parsed, -1 for a tag of no place.
+// is in what is parsed, -1 for a tag of no place, and how many bytes
+// it has there.
 @(private)
-html_image :: proc(p: ^Parser, token: Html_Token, at: int) {
+html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
 	src, has := html_attribute(token.attributes, "src")
 	if !has || len(src) == 0 || p.object > 0 || !text_open(p) {
 		return
@@ -163,7 +171,6 @@ html_image :: proc(p: ^Parser, token: Html_Token, at: int) {
 		target.height, _ = html_length(height)
 	}
 	append(&p.doc.links, target)
-	length := token.end - token.start
 	if p.images != nil && p.doc.count == p.places_block && at >= 0 {
 		append(p.images, Image_Source{start = at, end = at + length, html = true})
 	}
@@ -204,12 +211,22 @@ html_inline :: proc(p: ^Parser, text: [^]u8, s: string) {
 	for {
 		token := html_next(s, &at) or_break
 		tag := html_tag(token.name)
+		if p.html.hidden != .Unknown {
+			if token.kind == .Close && tag == p.html.hidden {
+				p.html.hidden = .Unknown
+			}
+			continue
+		}
 		#partial switch token.kind {
 		case .Close:
 			if tag == .A {
 				html_link_close(p)
 			}
 		case .Open:
+			if html_text_is_hidden(tag) && !token.closed {
+				p.html.hidden = tag
+				continue
+			}
 			#partial switch tag {
 			case .Br:
 				if text_open(p) {
@@ -219,7 +236,7 @@ html_inline :: proc(p: ^Parser, text: [^]u8, s: string) {
 			case .A:
 				html_link_open(p, token)
 			case .Img:
-				html_image(p, token, source < 0 ? -1 : source + token.start)
+				html_image(p, token, source < 0 ? -1 : source + token.start, token.end - token.start)
 			}
 		}
 	}
@@ -406,15 +423,13 @@ html_block_end :: proc(p: ^Parser) {
 		first = p.doc.count,
 		space = -1,
 	}
-	// The tag whose text does not show, to its end tag.
-	hidden := Html_Tag.Unknown
 	at := 0
 	for {
 		token := html_next(s, &at) or_break
 		tag := html_tag(token.name)
-		if hidden != .Unknown {
-			if token.kind == .Close && tag == hidden {
-				hidden = .Unknown
+		if h.hidden != .Unknown {
+			if token.kind == .Close && tag == h.hidden {
+				h.hidden = .Unknown
 			}
 			continue
 		}
@@ -454,7 +469,7 @@ html_block_end :: proc(p: ^Parser) {
 			switch {
 			case html_text_is_hidden(tag):
 				if !token.closed {
-					hidden = tag
+					h.hidden = tag
 				}
 			case html_is_block(tag):
 				html_run_end(p, &run)
@@ -479,7 +494,11 @@ html_block_end :: proc(p: ^Parser) {
 			case tag == .Img:
 				if html_run_text(p, &run, token.start) {
 					html_space(p, &run, run.space_end)
-					html_image(p, token, html_block_source(p, token.start))
+					// A tag on more than one line has more bytes in the
+					// source than here: the line breaks as they are, and
+					// the marks of a quote at the start of a line.
+					from := html_block_source(p, token.start)
+					html_image(p, token, from, html_block_source(p, token.end - 1) + 1 - from)
 				}
 			}
 		case .Close:

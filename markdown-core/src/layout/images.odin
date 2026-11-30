@@ -220,11 +220,12 @@ IMAGE_EMPTY :: 1.0
 @(private)
 image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
 	limit := look.limit > 0 ? look.limit : l.column
+	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
 	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
 		// With the two sizes from its tag, the place of a picture is
 		// right before its picture is there.
-		if asked.width > 0 && asked.height > 0 {
-			width, height = asked.width, asked.height
+		if wide > 0 && asked.height > 0 {
+			width, height = wide, asked.height
 			if width > limit {
 				height *= limit / width
 				width = limit
@@ -235,7 +236,6 @@ image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked =
 		return side, side, false
 	}
 	width, height = record.width, record.height
-	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
 	switch {
 	case wide > 0 && asked.height > 0:
 		width, height = wide, asked.height

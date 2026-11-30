@@ -157,7 +157,8 @@ points, or the width as a part of the text: `50%`), `<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
 character. These three also work in the text of a paragraph of
 Markdown. A comment does not show, and the text of `<script>`,
-`<style>`, `<template>`, `<textarea>`, and `<title>` does not show.
+`<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
+the end tag: also the Markdown blocks between the two tags.
 Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
 `<details>`: no style and no closed part yet). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link

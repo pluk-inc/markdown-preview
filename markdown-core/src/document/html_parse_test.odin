@@ -72,6 +72,22 @@ test_a_block_of_html_is_paragraphs_and_headings :: proc(t: ^testing.T) {
 test_the_size_of_an_image_of_html :: proc(t: ^testing.T) {
 	expect_shown(t, "<p><img src=a.png width=50% height=\"40px\"></p>\n", "p Left: {a.png \"\" 0 40 0.5}|")
 	expect_shown(t, "<p><img src='a.png' width=\"x\" height=\"-3\"></p>\n", "p Left: {a.png \"\" 0 0 0}|")
+	// A tag on more than one line, in a quote and with the line breaks
+	// of Windows: the image is all of its tag in the source.
+	for source in ([?]string{"> <p><img\n> src=\"a.png\"\n> alt=\"x\"></p>\n", "<p><img\r\n  src=\"a.png\"\r\n  alt=\"x\"></p>\r\n"}) {
+		doc := parse(source)
+		defer destroy(&doc)
+		start := 0
+		for start + 4 <= len(source) && source[start:start + 4] != "<img" {
+			start += 1
+		}
+		parts, found := image_parts(&doc, start)
+		testing.expectf(t, found, "no image in %q", source)
+		if found {
+			tag := source[parts.start:parts.end]
+			testing.expect_value(t, tag[len(tag) - 8:], "alt=\"x\">")
+		}
+	}
 	// No address: no image.
 	expect_shown(t, "<p>a <img alt=\"x\"> b</p>\n", "p Left: a b|")
 }
@@ -100,6 +116,12 @@ test_what_html_does_not_show :: proc(t: ^testing.T) {
 	expect_shown(t, "<style>p { color: red }</style>\n\ntext\n", "p Left: text|")
 	expect_shown(t, "<div>a<!-- b -->c<script>d</script>e</div>\n", "p Left: ace|")
 	expect_shown(t, "text <!-- not shown --> more\n", "p Left: text  more|")
+	// To the end tag, also after an empty line, where the block of HTML
+	// ends for the parser: the Markdown between the two is no block.
+	expect_shown(t, "before\n\n<template>\n\nsecret *text*\n\n- item\n\n---\n\n| a |\n| - |\n\n```\ncode\n```\n\n</template>\n\nafter\n", "p Left: before|p Left: after|")
+	expect_shown(t, "<div><script>\n\nalert(1)\n\n</script>shown</div>\n", "p Left: shown|")
+	expect_shown(t, "a <script>b</script> c\n", "p Left: a  c|")
+	expect_shown(t, "<title>\n\nhidden</title> shown\n", "p Left:  shown|")
 }
 
 // A tag with blocks in it stays open after its block of HTML: the
@@ -137,6 +159,7 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a\n\n<p align=\"center\">\n  <img src=\"x.png\" width=\"10\">\n  text\n</p>\n\nb\n",
 		"<div>\n\none\n\n<div align=\"right\">\n\ntwo\n\n</div>\n\nthree\n\n</div>\n\nfour\n\nfive\n",
 		"a<br>\nb <a href=\"/x\">c</a> <img src=\"i.png\">\n\n<center>mid</center>\n<p>next</p>\n\nend\n",
+		"a\n\n<template>\n\nhid\n\nden\n\n</template>\n\nb\n\nc\n\nd\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.

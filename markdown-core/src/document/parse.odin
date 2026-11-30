@@ -360,6 +360,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	}
 	b.lines = u32(max(end - p.at, 0))
 	b.align, b.inside = html_align(p)
+	p.html.drops = p.html.hidden != .Unknown
 	p.at_known, p.at_end_known = false, false
 	take_item_position(p, &b)
 	return b
@@ -369,9 +370,24 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 @(private)
 push_block :: proc(p: ^Parser) {
 	p.block.text = text_make(&p.text)
-	append_block(p.doc, p.block)
+	add_block(p, p.block)
 	p.block = {}
 	p.cur = nil
+}
+
+// A block that is done goes into the document. Not one that started
+// and ended in a tag of raw HTML whose text does not show
+// (`Html_State.hidden`): it is no block, and its lines go with the
+// block before it, as the lines of raw HTML do. (A paragraph with the
+// end tag in it has the text after that tag.)
+@(private)
+add_block :: proc(p: ^Parser, b: Block) {
+	if p.html.drops && p.html.hidden != .Unknown {
+		b := b
+		block_destroy(&b)
+		return
+	}
+	append_block(p.doc, b)
 }
 
 // Gives a block its marker and its place in the open list item.
@@ -515,7 +531,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.item_count += 1
 		p.lists[len(p.lists) - 1].item = p.item_count
 	case .Hr:
-		append_block(p.doc, start_block(p, .Rule))
+		add_block(p, start_block(p, .Rule))
 	case .H:
 		open_text(p, .Heading, clamp(int((cast(^Md_H_Detail)detail).level), 1, 6))
 	case .P:
@@ -676,7 +692,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		clear(&p.aligns)
 		p.in_table = false
 		p.doc.cells_most = max(p.doc.cells_most, len(p.table.cells))
-		append_block(p.doc, p.table)
+		add_block(p, p.table)
 		p.table = {}
 	}
 	return 0
@@ -936,7 +952,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 	if autolink {
 		end = start
 	}
-	if shows && end > start && reveal >= p.element[0] && reveal <= p.element[1] && !p.in_html && text_open(p) {
+	if shows && end > start && reveal >= p.element[0] && reveal <= p.element[1] && !p.in_html && p.html.hidden == .Unknown && text_open(p) {
 		// Of the mark of code only the backticks: the parser gives the
 		// space beside them with the mark, and a line break with the
 		// mark of a quote after it when the code goes on in a next line.
@@ -1007,7 +1023,9 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	p := cast(^Parser)userdata
 	context = p.ctx
 	if type == .Footnote_Ref {
-		append_reference(p, cast(^Md_Footnote_Ref_Detail)detail)
+		if p.html.hidden == .Unknown {
+			append_reference(p, cast(^Md_Footnote_Ref_Detail)detail)
+		}
 		return 0
 	}
 	// In the alternative text of an image that is one object, nothing
@@ -1061,7 +1079,7 @@ image_sources_delete :: proc(images: ^[dynamic]Image_Source) {
 // text goes (raw HTML, no block).
 @(private)
 object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
-	if p.in_html || !text_open(p) {
+	if p.in_html || p.html.hidden != .Unknown || !text_open(p) {
 		return false
 	}
 	append(&p.doc.links, Target{address = attribute_text(detail.src)})
@@ -1176,6 +1194,10 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	p.html.broke = false
 	if type == .Html {
 		html_inline(p, text, s)
+		return 0
+	}
+	// In a tag whose text does not show.
+	if p.html.hidden != .Unknown {
 		return 0
 	}
 	if !text_open(p) {
