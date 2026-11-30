@@ -2440,3 +2440,46 @@ outside that folder, and check that the memory of `pictures` is near
 
 Not measured: the time from the frame to a shown picture of the web. It
 is the time of the network.
+
+## Pictures that move (2026-11-30)
+
+An animated GIF, PNG, or WebP moves. The host gives the core each next
+picture (`mdcore_set_image_frame`); the draw list of the renderer has
+the number of each picture, and a frame takes the texture of that number
+when it starts.
+
+`core.py --base feature/native-web-images` (the pull request below this
+one, four runs, `short` and `long`): no marked difference in a case.
+
+`app.py` with Release builds of the base and of this one, ten launches
+each in turns, the native renderer: no marked difference. The Mac was in
+use for this run (the spread of the launch is 10 to 15 %, and the memory
+of `pictures` was read while the system had a part of it compressed), so
+the table shows that the two are the same, not what the numbers are.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 581 / 571 | 625 / 617 | +7.7 % / +8.0 %, not marked (a spread of 10 to 15 %) |
+| `short`: CPU, 6 s after the frame (ms) / instructions (millions) | 508 / 3125 | 513 / 3112 | not marked |
+| `short`: memory (MB) / highest memory | 75.9 / 172 | 76.0 / 172 | the same |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 573 / 563 | 552 / 542 | -3.7 %, not marked |
+| `pictures`: CPU, 6 s after the frame (ms) / instructions (millions) | 537 / 4047 | 523 / 4044 | not marked |
+| `pictures`: memory (MB) / highest memory | 65.2 / 165 | 65.3 / 166 | the same |
+
+No document of the benchmark has an animation. Measured by hand on the
+hidden display, a Release build, from the CPU time of the process in
+windows of 8 to 10 seconds: a document with a GIF of 800 by 600 at 20
+pictures a second (60 pictures, each a part of the picture before) and a
+small one of 240 by 160 at 12 a second costs 15 to 16 % of one processor
+while the two are in the view, and 0 % with the two out of the view and
+in a minimized window. A form with two textures for an animation, which
+took the pictures in turns, cost the same (16 %, the two builds in
+turns): a new texture for each picture is not what costs. Before the
+store kept the decoder of an animated file, the same document cost 38 %
+in a Debug build (20 % after). The memory is that of a document that is
+drawn again and again (about 90 MB of surfaces of the window, the same
+as a document with no picture after some scrolls), not of the pictures.
+
+Not measured: an animation of the web, more than two animations in the
+view, and the cost of the frame of all the view that each new picture
+asks for.
