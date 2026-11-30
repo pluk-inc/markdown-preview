@@ -54,7 +54,7 @@ enum TextSizeSetting: CaseIterable {
         }
     }
 
-    /// Stored zoom, or 1.0 when the key is absent — `persistPageZoom` removes
+    /// Stored zoom, or 1.0 when the key is absent — `MarkdownWebView.storeZoom` removes
     /// it at the default rather than writing 1.0.
     static var currentZoom: CGFloat {
         guard let stored = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber else {
@@ -72,10 +72,6 @@ enum TextSizeSetting: CaseIterable {
     }
 
     static func store(_ setting: TextSizeSetting) {
-        if setting == .medium {
-            UserDefaults.standard.removeObject(forKey: defaultsKey)
-        } else {
-            UserDefaults.standard.set(Double(setting.zoom), forKey: defaultsKey)
-        }
+        MarkdownWebView.storeZoom(setting.zoom, forKey: defaultsKey)
     }
 }
