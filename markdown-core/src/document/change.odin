@@ -1,6 +1,7 @@
 package document
 
 import "core:bytes"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 
@@ -33,7 +34,8 @@ edit_is_empty :: proc(e: Edit) -> bool {
 }
 
 // A source with an edit, in new memory. The range of the edit is cut to
-// the source.
+// the source. For the tests, as the text that an edit must give: an
+// edit of a document makes its source with `next_source`.
 edited :: proc(source: []u8, e: Edit) -> []u8 {
 	start := clamp(e.start, 0, len(source))
 	end := clamp(e.end, start, len(source))
@@ -42,6 +44,35 @@ edited :: proc(source: []u8, e: Edit) -> []u8 {
 	copy(out[start:], e.text)
 	copy(out[start + len(e.text):], source[end:])
 	return out
+}
+
+// The source of a document with an edit, for `prepare`: in the memory
+// of the source of before the last edit when the document has it and
+// it has the room (`Document.spare`), else in new memory with some room
+// to grow. The document gives that memory away. The range of the edit
+// is in the source. `room` is how many bytes the memory of the result
+// has.
+@(private)
+next_source :: proc(doc: ^Document, e: Edit) -> (out: []u8, room: int) {
+	source := doc.source
+	size := e.start + len(e.text) + len(source) - e.end
+	memory, same := doc.spare, min(doc.spare_same, e.start)
+	doc.spare, doc.spare_same = nil, 0
+	if len(memory) < size {
+		delete(memory)
+		memory, _ = mem.alloc_bytes_non_zeroed(size + size / 16 + 1024)
+		same = 0
+	}
+	when ODIN_DEBUG {
+		// What writes the source in place writes the spare memory too
+		// (`set_task_done`).
+		assert(mem.compare(memory[:same], source[:same]) == 0, "the spare memory is not the start of the source")
+	}
+	out = memory[:size]
+	copy(out[same:e.start], source[same:e.start])
+	copy(out[e.start:], e.text)
+	copy(out[e.start + len(e.text):], source[e.end:])
+	return out, len(memory)
 }
 
 // A change of a document, as the range of its blocks that became other
@@ -268,7 +299,8 @@ GUARD_BLOCKS :: 2
 Pending :: struct {
 	edit:         Edit, // cut to the source; its text is not kept
 	bytes:        int, // how much longer the source gets
-	source:       []u8, // the new source; after `commit`, the old one
+	source:       []u8, // the new source; none after `commit`
+	source_room:  int, // of its memory (`Document.source_room`)
 	// The first `added` blocks of `fresh` take the place of `count`
 	// blocks from `first` on. The blocks of `fresh` after them were
 	// parsed only to be compared; the document keeps its own.
@@ -292,9 +324,11 @@ Pending :: struct {
 	reveal:       Maybe(int), // `Document.reveal` after the edit
 }
 
-// Makes ready an edit of the source of a document, and changes nothing:
-// a caller can do this beside readers of the document, and then make the
-// change with `commit` in a short time. The caller ends it with `discard`.
+// Makes ready an edit of the source of a document, and changes nothing
+// that a reader of the document reads (it takes the spare memory of the
+// document for the new source, `next_source`): a caller can do this
+// beside readers of the document, and then make the change with
+// `commit` in a short time. The caller ends it with `discard`.
 //
 // Only the blocks around the edit are parsed when that gives the same
 // document as a parse of all of the new source. The piece starts at a
@@ -314,7 +348,7 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 	p.edit.start = clamp(edit.start, 0, len(doc.source))
 	p.edit.end = clamp(edit.end, p.edit.start, len(doc.source))
 	p.bytes = len(edit.text) - (p.edit.end - p.edit.start)
-	p.source = edited(doc.source, {p.edit.start, p.edit.end, edit.text})
+	p.source, p.source_room = next_source(doc, {p.edit.start, p.edit.end, edit.text})
 	// The list of links gets the links of each edit and loses none; a
 	// parse of all makes it small again.
 	// A table that has all of its rows keeps them in a source of the new
@@ -536,7 +570,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 }
 
 // Frees what is left of an edit: before `commit`, the new source and the
-// new blocks; after it, the old ones.
+// new blocks; after it, the old blocks.
 discard :: proc(p: ^Pending) {
 	destroy(&p.fresh)
 	notes_destroy(&p.notes)
@@ -624,7 +658,13 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		doc.defs_used += fresh.defs_used
 	}
 	doc.items = fresh.items
-	doc.source, p.source = p.source, doc.source
+	// The memory of the source of before is the room for the source of
+	// the next edit: the two are the same up to the start of this edit.
+	delete(doc.spare)
+	doc.spare = raw_data(doc.source)[:max(doc.source_room, len(doc.source))]
+	doc.spare_same = p.edit.start
+	doc.source, doc.source_room = p.source, p.source_room
+	p.source = nil
 
 	// The same blocks at the start, and at the end of what is left. Each
 	// is taken over as it is found.

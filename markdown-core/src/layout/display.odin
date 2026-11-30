@@ -161,67 +161,58 @@ display_part :: proc(
 			// the item, as the circle of a bullet has (softer in a
 			// quote); text with no span is soft.
 			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-			// The same for the font: a line has a few runs of one font each.
-			run_font: base.Font
-			run_font_id: u16
-			for g in buffer.glyphs {
-				if g.font != run_font {
-					run_font = g.font
-					run_font_id = text.font_id(cache, g.font)
-				}
-				if para.src != nil {
-					index := para.base + g.index
-					if span == nil || index < span.start || index >= span.end {
-						span = document.span_at(para.src, index)
-						color = span_color(l, para, span.style, done)
-						// The number of a footnote stands above the line.
-						raise = .Note in span.style ? NOTE_RAISE * para.size : 0
+			// The whole pixel of the line that the text stands on: most
+			// glyphs stand on it.
+			row := f32(page_pixel(part.top, baseline, scale) - origin_y)
+			// Room for a quad of each glyph of the line, one time; the
+			// array grows as `append` makes it grow, not to the exact
+			// size.
+			count := len(glyphs)
+			if need := count + len(buffer.glyphs); cap(glyphs^) < need {
+				reserve(glyphs, max(need, 2 * cap(glyphs^)))
+			}
+			non_zero_resize(glyphs, count + len(buffer.glyphs))
+			// The glyphs come in runs of one font, so the font is looked
+			// up for a run.
+			for run in buffer.runs {
+				font := text.font_id(cache, run.font)
+				#no_bounds_check for k in run.first ..< run.end {
+					if para.src != nil {
+						index := para.base + buffer.glyphs.index[k]
+						if span == nil || index < span.start || index >= span.end {
+							span = document.span_at(para.src, index)
+							color = span_color(l, para, span.style, done)
+							// The number of a footnote stands above the line.
+							raise = .Note in span.style ? NOTE_RAISE * para.size : 0
+						}
+					}
+					at := buffer.glyphs.at[k]
+					px := (line.x + f32(at.x)) * scale
+					py := at.y == 0 && raise == 0 ? row : f32(page_pixel(part.top, baseline - raise - f32(at.y), scale) - origin_y)
+					if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
+						glyphs[count] = quad
+						count += 1
 					}
 				}
-				px := (line.x + g.x) * scale
-				py := f32(page_pixel(part.top, baseline - raise - g.y, scale) - origin_y)
-				fx := math.floor(px)
-				bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-				// Inline by force: the compiler puts a procedure with one
-				// caller inline, and the panel is a second caller of this
-				// one. As a call for each glyph it was 3 to 5 percent more
-				// instructions for the frame of a typed character.
-				e := #force_inline text.cache_get(cache, run_font_id, g.id, bin)
-				if e.w == 0 {
-					continue
-				}
-				append(
-					glyphs,
-					base.Quad {
-						pos = {fx + f32(e.left), py - f32(e.top)},
-						size = {f32(e.w), f32(e.h)},
-						uv = {f32(e.x), f32(e.y)},
-						uvsize = {f32(e.w), f32(e.h)},
-						color = color,
-						kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
-					},
-				)
 			}
+			// A glyph with no pixels gave its room back.
+			non_zero_resize(glyphs, count)
 		}
 	}
 }
 
-// The quad of one glyph of a line at `x`, whose text stands on
-// `baseline` (points from `top`, a height of the page).
-@(private)
-glyph_quad :: proc(cache: ^text.Glyph_Cache, glyphs: ^[dynamic]base.Quad, font_id: u16, g: text.Glyph, x: f32, top: f64, baseline: f32, origin_y: f64, color: base.Color) {
-	scale := cache.scale
-	px := (x + g.x) * scale
-	py := f32(page_pixel(top, baseline - g.y, scale) - origin_y)
+// The quad of a glyph of a font of the cache, with its pen at `px` and
+// the line that it stands on at the whole pixel `py` (device pixels).
+// False for a glyph with no pixels. Inline by force: it is the work of
+// the loop over the glyphs of a frame.
+glyph_quad :: #force_inline proc(cache: ^text.Glyph_Cache, font: u16, id: u16, px, py: f32, color: base.Color) -> (quad: base.Quad, ok: bool) {
 	fx := math.floor(px)
 	bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-	e := text.cache_get(cache, font_id, g.id, bin)
+	e := text.cache_get(cache, font, id, bin)
 	if e.w == 0 {
 		return
 	}
-	append(
-		glyphs,
-		base.Quad {
+	return base.Quad {
 			pos = {fx + f32(e.left), py - f32(e.top)},
 			size = {f32(e.w), f32(e.h)},
 			uv = {f32(e.x), f32(e.y)},
@@ -229,5 +220,5 @@ glyph_quad :: proc(cache: ^text.Glyph_Cache, glyphs: ^[dynamic]base.Quad, font_i
 			color = color,
 			kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
 		},
-	)
+		true
 }

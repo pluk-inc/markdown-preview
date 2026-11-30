@@ -30,7 +30,10 @@ Parser :: struct {
 	max_cells:    int,
 	// The block that takes text now. `cur` is nil between blocks.
 	block:        Block,
-	cur:          ^Text,
+	// The text of that block until the block is done, and where text
+	// goes now: there or to the cell of a table.
+	text:         Builder,
+	cur:          ^Builder,
 	in_code:      bool,
 	in_html:      bool,
 	// Inline state.
@@ -111,7 +114,10 @@ Parser :: struct {
 	// Table.
 	table:        Block,
 	in_table:     bool,
-	cell:         Text,
+	cell:         Builder,
+	// The cells and the alignments of the table so far.
+	cells:        [dynamic]Text,
+	aligns:       [dynamic]base.Align,
 	row_cells:    int,
 	skip_row:     bool,
 }
@@ -194,6 +200,10 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 	close_text(&p)
 	delete(p.lists)
 	delete(p.pairs_open)
+	builder_destroy(&p.text)
+	builder_destroy(&p.cell)
+	delete(p.cells)
+	delete(p.aligns)
 	doc.source = kept
 	// The document keeps the footnotes of a parse of all of its source.
 	if whole {
@@ -261,7 +271,7 @@ append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_b
 	start := len(t.bytes)
 	append(&t.bytes, s)
 	if p.places != nil && p.doc.count == p.places_block {
-		cell := p.in_table && p.cur == &p.cell ? len(p.table.cells) : 0
+		cell := p.in_table && p.cur == &p.cell ? len(p.cells) : 0
 		append(p.places, Place{cell, start, len(s), source, source_len, whole || source < 0 || source_len != len(s), source < 0, line_break, nul})
 	}
 	// A mark that shows has no style of the text around it.
@@ -308,7 +318,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 	close_text(p)
 	p.block = start_block(p, kind)
 	p.block.level = level
-	p.cur = &p.block.text
+	p.cur = &p.text
 }
 
 // A new block in the containers that are open now. It takes the marker of
@@ -334,31 +344,10 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 // Ends the block with text that is in progress: it goes into the document.
 @(private)
 push_block :: proc(p: ^Parser) {
-	text_fit(&p.block.text)
+	p.block.text = text_make(&p.text)
 	append_block(p.doc, p.block)
 	p.block = {}
 	p.cur = nil
-}
-
-// Gives back the room that the arrays of a finished text grew ahead. Most
-// texts have one span, and the first one reserves room for eight.
-@(private)
-text_fit :: proc(t: ^Text) {
-	fit(&t.bytes)
-	fit(&t.spans)
-}
-
-// Makes an array as large as what it holds, in new memory: the system
-// keeps the room of an array that is made smaller in place.
-@(private)
-fit :: proc(array: ^[dynamic]$T) {
-	if cap(array) == len(array) {
-		return
-	}
-	exact := make([dynamic]T, len(array), len(array))
-	copy(exact[:], array[:])
-	delete(array^)
-	array^ = exact
 }
 
 // Gives a block its marker and its place in the open list item.
@@ -511,7 +500,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.block = start_block(p, .Code)
 		p.block.language = strings.clone(attribute((cast(^Md_Code_Detail)detail).lang))
 		p.block.fenced = (cast(^Md_Code_Detail)detail).fence_char != 0
-		p.cur = &p.block.text
+		p.cur = &p.text
 		p.in_code = true
 	case .Html:
 		p.in_html = true
@@ -521,10 +510,9 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.in_table = true
 	case .Tr:
 		p.row_cells = 0
-		p.skip_row = len(p.table.cells) + p.table.columns > p.max_cells
+		p.skip_row = len(p.cells) + p.table.columns > p.max_cells
 		p.doc.cells_cut ||= p.skip_row
 	case .Th, .Td:
-		p.cell = {}
 		p.cur = &p.cell
 		if type == .Th {
 			align: base.Align
@@ -534,7 +522,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			case .Right:
 				align = .Right
 			}
-			append(&p.table.aligns, align)
+			append(&p.aligns, align)
 		}
 	}
 	return 0
@@ -604,29 +592,32 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			// be a line before it (">" alone).
 			from := clamp(p.block.source, 0, len(p.bytes))
 			end := min(from + int(p.block.lines), len(p.bytes))
-			lines, opened := 0, false
-			for at := from; at < end; {
+			at, lines, opened := from, 0, false
+			for at < end && !opened {
 				line_end, next := line_at(p.bytes, at)
-				if !opened {
-					_, _, opened = fence_run(p.bytes, at, line_end)
-				}
-				lines += int(opened)
+				_, _, opened = fence_run(p.bytes, at, line_end)
 				at = next
 			}
-			code := p.block.text.bytes[:]
-			code_lines := 0
-			for ch in code {
-				code_lines += int(ch == '\n')
+			if opened {
+				// The line of the fence and each line after it: the ones
+				// that end in the block, and a last one that the end of
+				// the source ends.
+				lines = 1 + count_line_ends(p.bytes, at, end)
+				if end > at && p.bytes[end - 1] != '\n' && p.bytes[end - 1] != '\r' {
+					lines += 1
+				}
 			}
+			code := p.text.bytes[:]
+			code_lines := count_line_ends(code, 0, len(code))
 			if n := len(code); n > 0 && code[n - 1] != '\n' {
 				code_lines += 1
 			}
 			p.block.closed = lines - 1 - code_lines >= 1
 		}
 		// The last line break is the end of the block, not a line of it.
-		if n := len(p.block.text.bytes); n > 0 && p.block.text.bytes[n - 1] == '\n' {
-			pop(&p.block.text.bytes)
-			if spans := &p.block.text.spans; len(spans) > 0 {
+		if n := len(p.text.bytes); n > 0 && p.text.bytes[n - 1] == '\n' {
+			pop(&p.text.bytes)
+			if spans := &p.text.spans; len(spans) > 0 {
 				spans[len(spans) - 1].end = n - 1
 			}
 		}
@@ -637,23 +628,26 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Th, .Td:
 		p.cur = nil
 		if p.skip_row || p.row_cells >= p.table.columns {
-			text_destroy(&p.cell)
+			// The cell of a row that is left out is no text of the table.
+			clear(&p.cell.bytes)
+			clear(&p.cell.spans)
 		} else {
-			text_fit(&p.cell)
-			append(&p.table.cells, p.cell)
+			append(&p.cells, text_make(&p.cell))
 			p.row_cells += 1
 		}
-		p.cell = {}
 	case .Tr:
 		// Every row has one cell for each column.
 		for !p.skip_row && p.row_cells < p.table.columns {
-			append(&p.table.cells, Text{})
+			append(&p.cells, Text{})
 			p.row_cells += 1
 		}
 	case .Table:
-		for len(p.table.aligns) < p.table.columns {
-			append(&p.table.aligns, base.Align.Left)
+		for len(p.aligns) < p.table.columns {
+			append(&p.aligns, base.Align.Left)
 		}
+		p.table.cells, p.table.aligns = slice.clone(p.cells[:]), slice.clone(p.aligns[:])
+		clear(&p.cells)
+		clear(&p.aligns)
 		p.in_table = false
 		p.doc.cells_most = max(p.doc.cells_most, len(p.table.cells))
 		append_block(p.doc, p.table)
@@ -1165,17 +1159,17 @@ append_collapsed :: proc(p: ^Parser, s: string, at: int) {
 	is_space :: proc(ch: u8) -> bool {
 		return ch == ' ' || ch == '\t'
 	}
+	// Text goes in as the source has it up to white space that becomes
+	// one space: most text has only single spaces, and is one piece.
+	bytes := transmute([]u8)s
 	for i := 0; i < len(s); {
-		start := i
-		for i < len(s) && !is_space(s[i]) {
+		run := space_run_at(bytes, i)
+		append_text(p, s[i:run], at < 0 ? -1 : at + i, run - i)
+		i = run
+		for i < len(s) && is_space(s[i]) {
 			i += 1
 		}
-		append_text(p, s[start:i], at < 0 ? -1 : at + start, i - start)
-		if i < len(s) {
-			run := i
-			for i < len(s) && is_space(s[i]) {
-				i += 1
-			}
+		if i > run {
 			append_text(p, " ", at < 0 ? -1 : at + run, i - run)
 		}
 	}

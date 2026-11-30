@@ -216,8 +216,12 @@ MAKERS = {
     "real": real,
     "front": front,
     "notes": lambda: notes(300_000),
+    "prose5": lambda: prose(5_000_000),
+    "prose10": lambda: prose(10_000_000),
 }
-NAMES = tuple(MAKERS)
+# The two largest take minutes for a run of all cases: only by name.
+LARGE = ("prose5", "prose10")
+NAMES = tuple(name for name in MAKERS if name not in LARGE)
 
 
 def document(name: str) -> Path:
@@ -237,16 +241,17 @@ def documents(names: str) -> list[tuple[str, Path]]:
     chosen = NAMES if names == "all" else tuple(names.split(","))
     unknown = [name for name in chosen if name not in MAKERS]
     if unknown:
-        raise SystemExit(f"no document {', '.join(unknown)}; the documents are: {', '.join(NAMES)}")
+        raise SystemExit(f"no document {', '.join(unknown)}; the documents are: {', '.join(MAKERS)}")
     return [(name, document(name)) for name in chosen]
 
 
 def add_argument(parser) -> None:
     """The --documents option of a benchmark program."""
     parser.add_argument("--documents", default="short,long",
-                        help=f"a list of {', '.join(NAMES)}, or all (default short,long)")
+                        help=f"a list of {', '.join(NAMES)}, or all (default short,long); "
+                        f"also {' and '.join(LARGE)} (5 and 10 MB), which all does not include")
 
 
 if __name__ == "__main__":
-    for name, path in documents("all"):
+    for name, path in documents(",".join(MAKERS)):
         print(f"{name:10} {path.stat().st_size / 1024:8.0f} KB  {path}")

@@ -19,7 +19,7 @@ for file in md4c entity; do
 done
 libtool -static -o "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-for package in document layout history; do
+for package in document text layout history; do
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     odin test "$SRC/src/$package" -out:"$WORK/$package-tests" -debug \
