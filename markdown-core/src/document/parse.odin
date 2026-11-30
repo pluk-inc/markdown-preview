@@ -52,6 +52,7 @@ Parser :: struct {
 	image_cur:      ^Builder,
 	object_block:   int,
 	object_element: [2]int,
+	object_noted:   bool, // its parts are noted in `images`
 	alt:            Builder,
 	strike:       int,
 	link:         int, // index + 1 in doc.links
@@ -105,6 +106,9 @@ Parser :: struct {
 	// have no end yet, and the mark that the parser is at: its range,
 	// and how much of it the spans so far took.
 	pairs:        ^[dynamic]Pair,
+	// And where the parts of the source of each of its images are
+	// (`Image_Source`). Nil for a parse that does not ask.
+	images:       ^[dynamic]Image_Source,
 	pairs_open:   [dynamic]int,
 	mark:         [2]int,
 	mark_at:      int,
@@ -156,7 +160,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -185,6 +189,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		places       = places,
 		places_block = places_block,
 		pairs        = pairs,
+		images       = images,
 		reveal       = reveal,
 		bytes        = bytes,
 		found        = found,
@@ -1017,6 +1022,27 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	return 0
 }
 
+// Where the parts of the source of an image are: all of it from `start`
+// to `end`, and its alternative text from `label_start` to `label_end`
+// (between its "![" and the "]" that closes it), as the parser read
+// them. `title`: its title with no marks, memory of its own. What is
+// from `label_end` to `end` is its address, in one of the three forms:
+// "](address "title")", "][name]", or "]" and "][]" for an image that
+// takes its address from the definition with the name of its text.
+Image_Source :: struct {
+	start, end:             int,
+	label_start, label_end: int,
+	title:                  string,
+}
+
+image_sources_delete :: proc(images: ^[dynamic]Image_Source) {
+	for image in images {
+		delete(image.title)
+	}
+	delete(images^)
+	images^ = nil
+}
+
 // Starts an image: one object of the text of its block, the character
 // `OBJECT`, for all of the source of the image. Its alternative text
 // goes to the image (`Target.alt`), not to the text. An image has no
@@ -1032,6 +1058,11 @@ object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
 	p.image_link = len(p.doc.links)
 	p.object = 1
 	p.object_element = p.element
+	// The parser is at the "![" of the image: its text starts after it.
+	p.object_noted = p.images != nil && p.doc.count == p.places_block
+	if p.object_noted {
+		append(p.images, Image_Source{start = p.element[0], label_start = p.mark[1], title = attribute_text(detail.title)})
+	}
 	p.image_cur, p.cur = p.cur, &p.alt
 	p.object_block, p.places_block = p.places_block, -1
 	return true
@@ -1044,6 +1075,12 @@ object_close :: proc(p: ^Parser) {
 	p.doc.links[p.image_link - 1].alt = strings.clone(string(p.alt.bytes[:]))
 	clear(&p.alt.bytes)
 	clear(&p.alt.spans)
+	// The parser is at the mark that closes the image: its "]" and what
+	// comes after it.
+	if p.object_noted {
+		image := &p.images[len(p.images) - 1]
+		image.label_end, image.end = p.mark[0], p.mark[1]
+	}
 	at := p.places != nil ? p.object_element[0] : -1
 	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true, image = u32(p.image_link))
 	if p.in_table {

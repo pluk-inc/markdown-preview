@@ -189,3 +189,101 @@ test_the_source_of_an_image_is_the_image_only :: proc(t: ^testing.T) {
 	}
 }
 
+
+// Another text or another address for an image: the edit is the image
+// with that part changed, as a parse of the new source reads it.
+@(test)
+test_an_image_gets_another_text_and_another_address :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:  string,
+		alt:     Maybe(string),
+		address: Maybe(string),
+		image:   string, // the source of the image after the edit; "" for no edit
+		target:  Target, // what a parse of the new source gives
+	}
+	cases := []Case {
+		{"a ![old [x] text](a/b.png \"title\") b\n", "new", nil, "![new](a/b.png \"title\")", {"a/b.png", "new"}},
+		{"![](a.png)\n", "cat", nil, "![cat](a.png)", {"a.png", "cat"}},
+		// The text goes in as text.
+		{"![a](a.png)\n", "x] [y \\ z\nw", nil, "![x\\] \\[y \\\\ z w](a.png)", {"a.png", "x] [y \\ z w"}},
+		{"![a](a.png)\n", "a|b `c` 2 * 3 _d_ <e> &amp; ~f~", nil, "![a\\|b \\`c\\` 2 \\* 3 \\_d\\_ \\<e> \\&amp; \\~f\\~](a.png)", {"a.png", "a|b `c` 2 * 3 _d_ <e> &amp; ~f~"}},
+		// The text that it had can have code, HTML, and a title with marks.
+		{"![a `x]` b](p.png)\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
+		{"![<cat](p.png \"x>]\")\n", "new", nil, "![new](p.png \"x>]\")", {"p.png", "new"}},
+		{"![<span title=\"`\">cat</span>](p.png \"`\")\n", "new", nil, "![new](p.png \"`\")", {"p.png", "new"}},
+		// Another address: the text and the title stay.
+		{"![a \\] b](old/1.png \"t\")\n", nil, "notes-pictures/2.jpg", "![a \\] b](notes-pictures/2.jpg \"t\")", {"notes-pictures/2.jpg", "a ] b"}},
+		{"![a `x]` b](<my pic.png> 'its')\n", nil, "p/3.png", "![a `x]` b](p/3.png \"its\")", {"p/3.png", "a x] b"}},
+		{"![a](p.png '\"q\" \\\\')\n", nil, "my pic (1).png", "![a](<my pic (1).png> \"\\\"q\\\" \\\\\")", {"my pic (1).png", "a"}},
+		{"![a](p.png)\n", "b", "q.png", "![b](q.png)", {"q.png", "b"}},
+		// With the name of a definition: the text changes, the name stays.
+		{"![cat][]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
+		{"![cat]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
+		{"![cat][ref]\n\n[ref]: c.png\n", "dog", nil, "![dog][ref]", {"c.png", "dog"}},
+		// No address of its own to change.
+		{"![cat][ref]\n\n[ref]: c.png\n", nil, "q.png", "", {}},
+	}
+	for c in cases {
+		doc := parse(c.source)
+		defer destroy(&doc)
+		start := 0
+		for start < len(c.source) && c.source[start] != '!' {
+			start += 1
+		}
+		edit, ok := image_edit(&doc, start, c.alt, c.address, context.temp_allocator)
+		testing.expectf(t, ok == (c.image != ""), "%q: an edit is %v", c.source, ok)
+		if !ok || c.image == "" {
+			continue
+		}
+		testing.expectf(t, edit.text == c.image, "%q: the image is %q, not %q", c.source, edit.text, c.image)
+		now := parse(fmt.tprintf("%s%s%s", doc.source[:edit.start], edit.text, doc.source[edit.end:]))
+		defer destroy(&now)
+		found := false
+		for span in block_at(&now, 0).text.spans {
+			if target, has := image_target(&now, span); has {
+				found = true
+				testing.expectf(t, target == c.target, "%q: the image is %v after the edit, not %v", c.source, target, c.target)
+			}
+		}
+		testing.expectf(t, found, "%q: no image after the edit: %q", c.source, edit.text)
+	}
+	// No image at the offset of a letter, and none for an image in code.
+	doc := parse("a ![x](p.png) `![y](q.png)`\n")
+	defer destroy(&doc)
+	_, at_letter := image_edit(&doc, 0, "n", nil, context.temp_allocator)
+	_, in_code := image_edit(&doc, 15, "n", nil, context.temp_allocator)
+	testing.expect(t, !at_letter && !in_code)
+}
+
+// The parts of each image of a block, also in a list, a quote, and a
+// table, and with a second image in the same text.
+@(test)
+test_the_parts_of_an_image_are_from_the_parser :: proc(t: ^testing.T) {
+	source := "x\n\n- > a ![one](1.png) **![two *2*](<2 b.png> \"t\")**\n\n| h |\n|---|\n| ![three][r] |\n\n[r]: 3.png\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	count := 0
+	for start in 0 ..< len(source) {
+		parts, ok := image_parts(&doc, start)
+		if !ok {
+			continue
+		}
+		defer delete(parts.title)
+		count += 1
+		image := source[parts.start:parts.end]
+		testing.expectf(t, image[:2] == "![" && source[parts.label_end] == ']', "the image at %d is %q", start, image)
+		testing.expect_value(t, parts.label_start, parts.start + 2)
+		switch count {
+		case 1:
+			testing.expect_value(t, image, "![one](1.png)")
+			testing.expect(t, image_has_address(&doc, parts))
+		case 2:
+			testing.expect_value(t, image, "![two *2*](<2 b.png> \"t\")")
+			testing.expect_value(t, parts.title, "t")
+		case 3:
+			testing.expect_value(t, image, "![three][r]")
+			testing.expect(t, !image_has_address(&doc, parts))
+		}
+	}
+	testing.expect_value(t, count, 3)
+}

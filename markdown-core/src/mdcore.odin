@@ -2457,6 +2457,7 @@ Host_Image :: struct {
 	alt:                      [^]u8,
 	alt_length:               c.long,
 	source:                   [^]u8,
+	has_address:              bool,
 }
 
 // See the header.
@@ -2480,6 +2481,9 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	start, end := document.image_source(&ctx.doc, at) or_return
 	span := document.span_at(document.text_at(&ctx.doc, at), at.byte)
 	target := document.image_target(&ctx.doc, span^) or_return
+	parts := document.image_parts(&ctx.doc, start) or_return
+	has_address := document.image_has_address(&ctx.doc, parts)
+	delete(parts.title)
 	// Copies: the document can have other links after the next change.
 	// One piece of memory for the three texts.
 	clear(&ctx.address_out)
@@ -2502,7 +2506,51 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		alt            = bytes[len(target.address):],
 		alt_length     = c.long(len(target.alt)),
 		source         = bytes[len(target.address) + len(target.alt):],
+		has_address    = has_address,
 	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_image :: proc "c" (handle: rawptr, source_start: c.long, alt: [^]u8, alt_length: c.long, address: [^]u8, address_length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	defer free_all(context.temp_allocator)
+	text :: proc(bytes: [^]u8, length: c.long) -> Maybe(string) {
+		if length < 0 {
+			return nil
+		}
+		return length > 0 ? string(bytes[:length]) : ""
+	}
+	edit, ok := document.image_edit(&ctx.doc, int(source_start), text(alt, alt_length), text(address, address_length))
+	if !ok {
+		return false
+	}
+	defer delete(edit.text)
+	command(ctx, .Replace)
+	defer command_end(ctx)
+	typed(ctx, edit.text, edit.start, edit.end)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	parts, ok := document.image_parts(&ctx.doc, int(source_start))
+	if !ok {
+		return false
+	}
+	delete(parts.title)
+	command(ctx, .Replace)
+	defer command_end(ctx)
+	typed(ctx, "", parts.start, parts.end)
 	return true
 }
 

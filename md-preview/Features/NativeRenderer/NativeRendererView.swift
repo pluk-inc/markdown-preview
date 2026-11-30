@@ -1801,10 +1801,11 @@ private struct PageImage {
     var frame: NSRect
     /// Where all of it is in the text of the document.
     var start: Int
-    /// Its Markdown, and the parts of it that the core read.
-    var source: String
+    /// Its address as the source has it, and its alternative text.
     var address: String
     var description: String
+    /// Its address is in its own source: a reader can give it another.
+    var hasAddress: Bool
 }
 
 extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
@@ -1818,9 +1819,9 @@ extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconc
         }
         return PageImage(frame: NSRect(x: found.x, y: found.y, width: found.width, height: found.height),
                          start: found.source_start,
-                         source: text(found.source, found.source_end - found.source_start),
                          address: text(found.address, found.address_length),
-                         description: text(found.alt, found.alt_length))
+                         description: text(found.alt, found.alt_length),
+                         hasAddress: found.has_address)
     }
 
     /// True when the page has a picture at a point that a click changes:
@@ -1934,8 +1935,7 @@ extension NativeRendererView: NSPopoverDelegate {
             // A document with no file has no folder for a picture, and
             // an image with no address of its own takes it from a
             // definition, which this does not change.
-            canReplace: imageFileChooser != nil && assetBaseURL != nil
-                && MarkdownAssetResolution.replacingImageDestination(inImage: image.source, with: "x") != nil,
+            canReplace: imageFileChooser != nil && assetBaseURL != nil && image.hasAddress,
             hasFile: file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
         content.descriptionChanged = { [weak self] in self?.setImageDescription($0) }
         content.replaceRequested = { [weak self] in self?.replaceImageFile() }
@@ -2020,29 +2020,38 @@ extension NativeRendererView: NSPopoverDelegate {
         editedImage = nil
     }
 
-    /// Puts another Markdown in the place of the image: one step for Undo.
-    private func replaceImageSource(with markdown: String) {
-        guard var image = editedImage else { return }
-        mdcore_end_undo_group(ctx)
-        mdcore_replace_text(ctx, image.start, image.start + image.source.utf8.count, markdown, markdown.utf8.count)
-        mdcore_end_undo_group(ctx)
-        image.source = markdown
-        editedImage = image
+    /// After the core changed the image of the popover.
+    private func imageDidChange() {
         didEdit(fromImagePopover: true)
         setNeedsDraw()
         updatePageArea()
     }
 
+    /// Gives the image another description, another address, or the two.
+    /// The core writes the Markdown. With no image at its place any more
+    /// (the text changed under the popover), nothing changes.
+    private func setImage(description: String? = nil, address: String? = nil) {
+        guard let image = editedImage else { return }
+        mdcore_end_undo_group(ctx)
+        let changed = mdcore_set_image(ctx, image.start, description, description?.utf8.count ?? -1,
+                                       address, address?.utf8.count ?? -1)
+        mdcore_end_undo_group(ctx)
+        if changed { imageDidChange() }
+    }
+
     private func setImageDescription(_ description: String) {
-        guard let image = editedImage,
-              let changed = MarkdownAssetResolution.replacingImageDescription(inImage: image.source, with: description) else { return }
-        replaceImageSource(with: changed)
+        setImage(description: description)
     }
 
     private func removeImage() {
         // Not the description of the field: the image goes.
         (imagePopover?.contentViewController as? NativeImagePopoverController)?.discardDescription()
-        replaceImageSource(with: "")
+        if let image = editedImage {
+            mdcore_end_undo_group(ctx)
+            let removed = mdcore_remove_image(ctx, image.start)
+            mdcore_end_undo_group(ctx)
+            if removed { imageDidChange() }
+        }
         closeImagePopover()
     }
 
@@ -2056,9 +2065,8 @@ extension NativeRendererView: NSPopoverDelegate {
         chooser { [weak self] path in
             guard let self else { return }
             defer { self.editedImage = nil }
-            guard let path, let image = self.editedImage,
-                  let changed = MarkdownAssetResolution.replacingImageDestination(inImage: image.source, with: path) else { return }
-            self.replaceImageSource(with: changed)
+            guard let path else { return }
+            self.setImage(address: path)
         }
     }
 }

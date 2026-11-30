@@ -16,9 +16,17 @@ import "core:unicode/utf8"
 // the order of the text. The caller deletes the result. With `pairs`,
 // also the marks of the styles of the text, in the order of their first
 // marks.
-block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place) {
-	fresh, _, text, base := block_parse(doc, block, &places, pairs, false)
+block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, images: ^[dynamic]Image_Source = nil) -> (places: [dynamic]Place) {
+	fresh, _, text, base := block_parse(doc, block, &places, pairs, false, images)
 	block_places(doc, block, &places, pairs, text[:], base)
+	if images != nil {
+		for &image in images {
+			image.start += base
+			image.end += base
+			image.label_start += base
+			image.label_end += base
+		}
+	}
 	destroy(&fresh)
 	return
 }
@@ -126,12 +134,33 @@ links_in :: proc(b: ^Block) -> (count: int) {
 	return
 }
 
-// Where all of an image is in the source, from its "!" to after its
-// ")": the place of the character that stands for it, at an address.
-// Not from the places of a caret before it and after it: a mark that
-// does not show between the image and the text beside it (the "**" of
-// bold text, the "<" of an address) is no part of the image. False for
-// an address of no image.
+// The parts of the source of the image that starts at an offset of the
+// source (its "!"), from a parse of the lines around its block. The
+// caller deletes the title. False for an offset where no image starts.
+image_parts :: proc(doc: ^Document, start: int) -> (parts: Image_Source, ok: bool) {
+	if doc.count == 0 || start < 0 || start >= len(doc.source) {
+		return
+	}
+	images: [dynamic]Image_Source
+	defer image_sources_delete(&images)
+	places := block_map(doc, block_at_offset(doc, start), nil, &images)
+	delete(places)
+	for &image in images {
+		if image.start == start && image.end > image.label_end && image.label_end >= image.label_start {
+			parts = image
+			image.title = ""
+			return parts, true
+		}
+	}
+	return
+}
+
+// Where all of the image at an address of the document is in the
+// source, from its "!" to after its last byte: the place of the
+// character that stands for it. Not from the places of a caret before
+// it and after it: a mark that does not show between the image and the
+// text beside it (the "**" of bold text, the "<" of an address) is no
+// part of the image. False for an address of no image.
 image_source :: proc(doc: ^Document, at: Address) -> (start, end: int, ok: bool) {
 	places := block_map(doc, at.block)
 	defer delete(places)
@@ -141,6 +170,83 @@ image_source :: proc(doc: ^Document, at: Address) -> (start, end: int, ok: bool)
 		}
 	}
 	return
+}
+
+// True for an image whose source has its address in it ("](address)"),
+// not the name of a definition.
+image_has_address :: proc(doc: ^Document, parts: Image_Source) -> bool {
+	return parts.label_end + 1 < parts.end && doc.source[parts.label_end + 1] == '('
+}
+
+// The edit that gives the image that starts at an offset another
+// alternative text, another address, or the two. The alternative text
+// goes in as text: each character that Markdown reads as a mark has a
+// backslash before it, and a line break is a space. An image that takes
+// its address from the definition with the name of its text keeps that
+// name for the definition ("![new][name]"). The address goes in as it
+// is given (a path with its characters encoded, as an address has
+// them), in "<" and ">" when it has a space or a bracket. False for an
+// offset of no image, and for a new address of an image that has none
+// of its own. The text of the edit is memory of `allocator`.
+image_edit :: proc(doc: ^Document, start: int, alt: Maybe(string), address: Maybe(string), allocator := context.allocator) -> (edit: Edit, ok: bool) {
+	parts := image_parts(doc, start) or_return
+	defer delete(parts.title)
+	source := doc.source
+	label := string(source[parts.label_start:parts.label_end])
+	tail := string(source[parts.label_end:parts.end])
+	out := strings.builder_make(allocator)
+	strings.write_string(&out, "![")
+	if text, changes := alt.?; changes {
+		for i := 0; i < len(text); i += 1 {
+			switch text[i] {
+			case '[', ']', '\\', '`', '*', '_', '<', '&', '|', '~':
+				strings.write_byte(&out, '\\')
+				strings.write_byte(&out, text[i])
+			case '\n', '\r':
+				strings.write_byte(&out, ' ')
+			case:
+				strings.write_byte(&out, text[i])
+			}
+		}
+		if tail == "]" || tail == "][]" {
+			tail = strings.concatenate({"][", label, "]"}, context.temp_allocator)
+		}
+	} else {
+		strings.write_string(&out, label)
+	}
+	if target, changes := address.?; changes {
+		if !image_has_address(doc, parts) {
+			strings.builder_destroy(&out)
+			return
+		}
+		strings.write_string(&out, "](")
+		if target == "" || strings.contains_any(target, " \t()<>") {
+			strings.write_byte(&out, '<')
+			for i := 0; i < len(target); i += 1 {
+				if target[i] == '<' || target[i] == '>' || target[i] == '\\' {
+					strings.write_byte(&out, '\\')
+				}
+				strings.write_byte(&out, target[i] == '\n' || target[i] == '\r' ? ' ' : target[i])
+			}
+			strings.write_byte(&out, '>')
+		} else {
+			strings.write_string(&out, target)
+		}
+		if parts.title != "" {
+			strings.write_string(&out, " \"")
+			for i := 0; i < len(parts.title); i += 1 {
+				if parts.title[i] == '"' || parts.title[i] == '\\' {
+					strings.write_byte(&out, '\\')
+				}
+				strings.write_byte(&out, parts.title[i])
+			}
+			strings.write_byte(&out, '"')
+		}
+		strings.write_byte(&out, ')')
+	} else {
+		strings.write_string(&out, tail)
+	}
+	return {parts.start, parts.end, strings.to_string(out)}, true
 }
 
 // How many images the texts of a block have (`Span.image`).
@@ -160,7 +266,7 @@ images_in :: proc(b: ^Block) -> (count: int) {
 // `base` of the source. With `retext`, the block of the document can
 // have another text than the parse gives (`reveal_block`).
 @(private)
-block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
+block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool, images: ^[dynamic]Image_Source = nil) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
 	// From a block where a parse can start to the next such block.
 	first := block
 	for !starts_piece(doc, first) {
@@ -178,7 +284,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 	// The references of the piece have the numbers that the document
 	// has for them (`Piece_Notes`): the source is the one of the document.
 	had := piece_notes(doc, start, end)
-	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)))
+	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = images)
 	// The piece must give the block as the document has it. It does not
 	// when the limit of the parser for the uses of definitions cuts a
 	// use in the piece that a parse of all keeps: then the places are
@@ -212,9 +318,15 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 		if pairs != nil {
 			clear(pairs)
 		}
+		if images != nil {
+			for image in images {
+				delete(image.title)
+			}
+			clear(images)
+		}
 		text = make([dynamic]u8, len(doc.source))
 		copy(text[:], doc.source)
-		fresh = parse_piece(text[:], 0, len(doc.source), places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true)
+		fresh = parse_piece(text[:], 0, len(doc.source), places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true, images = images)
 		base, index = 0, block
 	}
 	return

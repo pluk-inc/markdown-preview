@@ -175,52 +175,7 @@ nonisolated enum MarkdownAssetResolution {
         return result
     }
 
-    // MARK: - One image of a document
-
-    /// The source of an image (`![text](address)`, all of it) with another
-    /// alternative text. The text goes in as text: a character of it
-    /// that Markdown reads as a mark (a bracket, a star, a backtick, the
-    /// bar of a table cell) has a backslash before it. `nil` for a source
-    /// that is no image.
-    static func replacingImageDescription(inImage image: String, with description: String) -> String? {
-        guard let label = imageLabelRange(inImage: image) else { return nil }
-        var escaped = ""
-        for character in description {
-            switch character {
-            case "[", "]", "\\", "`", "*", "_", "<", "&", "|", "~":
-                escaped += "\\" + String(character)
-            // A line break would end the image, or its paragraph.
-            case "\n", "\r": escaped += " "
-            default: escaped.append(character)
-            }
-        }
-        // An image that finds its address by its text (`![cat]` or
-        // `![cat][]` with a definition `[cat]: …`) keeps that name for
-        // the definition: the new text is only what a reader sees.
-        let rest = image[image.index(after: label.upperBound)...]
-        if rest.isEmpty || rest == "[]" {
-            return "![" + escaped + "][" + image[label] + "]"
-        }
-        return image.replacingCharacters(in: label, with: escaped)
-    }
-
-    /// The source of an image with another address, which is a relative
-    /// path as `markdownPath(for:from:)` gives it. `nil` for a source
-    /// with no address of its own (`![text][name]`).
-    static func replacingImageDestination(inImage image: String, with path: String) -> String? {
-        let all = NSRange(image.startIndex..<image.endIndex, in: image)
-        guard let destination = imageDestinationRange(in: image, imageRange: all),
-              let range = Range(destination, in: image) else { return nil }
-        return image.replacingCharacters(in: range, with: path)
-    }
-
-    /// The alternative text in the source of an image: between its "!["
-    /// and the "]" that closes it.
-    private static func imageLabelRange(inImage image: String) -> Range<String.Index>? {
-        guard image.hasPrefix("![") else { return nil }
-        let start = image.index(image.startIndex, offsetBy: 2)
-        return imageLabelEnd(in: image, from: start, upTo: image.endIndex).map { start..<$0 }
-    }
+    // MARK: - The source of an image
 
     /// The "]" that closes the alternative text of an image whose text
     /// starts at `start`, before `end`. A bracket in the text has its

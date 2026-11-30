@@ -446,93 +446,30 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         )
     }
 
-    // MARK: one image
+    // MARK: the address of an image with code or HTML in its text
 
-    func testReplacingImageDescriptionKeepsAddressAndTitle() {
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: #"![old [x] text](a/b.png "title")"#, with: "new"),
-            #"![new](a/b.png "title")"#
-        )
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![](a.png)", with: "cat"), "![cat](a.png)")
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![a][ref]", with: ""), "![][ref]")
-    }
-
-    func testReplacingImageDescriptionKeepsTheNameOfADefinition() {
-        // The text of these images is the name of their definition.
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![cat][]", with: "dog"), "![dog][cat]")
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![cat]", with: "dog"), "![dog][cat]")
-    }
-
-    func testReplacingImageDescriptionSkipsBracketsInCode() {
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: "![a `x]` b ``y ] ` z`` c](p.png)", with: "new"),
-            "![new](p.png)"
-        )
-        // Backticks with no end are text.
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![a ` b](p.png)", with: "new"), "![new](p.png)")
-    }
-
-    func testReplacingImageDescriptionWritesTextAsText() {
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "x] [y \\ z\nw"),
-            #"![x\] \[y \\ z w](a.png)"#
-        )
-        // What Markdown reads as a mark, also the bar of a table cell.
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "a|b `c` 2 * 3 _d_ <e> &amp; ~f~"),
-            #"![a\|b \`c\` 2 \* 3 \_d\_ \<e> \&amp; \~f\~](a.png)"#
-        )
-        XCTAssertNil(MarkdownAssetResolution.replacingImageDescription(inImage: "[a](a.png)", with: "x"))
-    }
-
-    func testReplacingImageDestinationKeepsTextAndTitle() {
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(inImage: #"![a \] b](old/1.png "t")"#, with: "notes-pictures/2.jpg"),
-            #"![a \] b](notes-pictures/2.jpg "t")"#
-        )
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(inImage: "![a](<my pic.png>)", with: "p/3.png"),
-            "![a](<p/3.png>)"
-        )
+    func testReplacingImagePathGoesOverCodeAndTagsInTheText() {
         // A bracket in code in the text is no end of the text.
         XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(inImage: "![a `x]` b](p.png)", with: "q.png"),
+            MarkdownAssetResolution.replacingImagePath(in: "![a `x]` b](p.png)", from: "p.png", to: "q.png"),
             "![a `x]` b](q.png)"
-        )
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(inImage: "![`](fake.png)`](real.png)", with: "q.png"),
-            "![`](fake.png)`](q.png)"
         )
         // A backtick in an HTML tag in the text starts no code.
         XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(
-                inImage: #"![<span title="`">cat</span>](notes-pictures/1.png "`")"#, with: "q.png"),
+            MarkdownAssetResolution.replacingImagePath(
+                in: #"![<span title="`">cat</span>](p.png "`")"#, from: "p.png", to: "q.png"),
             #"![<span title="`">cat</span>](q.png "`")"#
         )
-        // A "<" with a letter after it that is no complete tag is text:
-        // the ">" of the title is no end of it.
+        // A "<" that starts no complete tag is a character: the ">" of
+        // the title is no end of it.
         XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: #"![<cat](p.png "x>]")"#, with: "new"),
-            #"![new](p.png "x>]")"#
-        )
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(inImage: #"![x<y](a.png "a>b]c")"#, with: "new"),
-            #"![new](a.png "a>b]c")"#
-        )
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDestination(inImage: #"![x<y](a.png "a>b")"#, with: "q.png"),
+            MarkdownAssetResolution.replacingImagePath(in: #"![x<y](p.png "a>b")"#, from: "p.png", to: "q.png"),
             #"![x<y](q.png "a>b")"#
         )
-        // Complete tags of each form, with a bracket and a ">" in a value.
         XCTAssertEqual(
-            MarkdownAssetResolution.replacingImageDescription(
-                inImage: #"![<b class='a]>'>x</b ><br/><i data-x=1 hidden>y</i>](p.png)"#, with: "new"),
-            "![new](p.png)"
+            MarkdownAssetResolution.replacingImagePath(in: "![a < b](p.png)", from: "p.png", to: "q.png"),
+            "![a < b](q.png)"
         )
-        // A "<" that starts no tag is a character.
-        XCTAssertEqual(MarkdownAssetResolution.replacingImageDestination(inImage: "![a < b](p.png)", with: "q.png"), "![a < b](q.png)")
-        // An image that takes its address from a definition has none here.
-        XCTAssertNil(MarkdownAssetResolution.replacingImageDestination(inImage: "![a][ref]", with: "p/3.png"))
     }
 
     func testSaveImageFileCopiesWithTheNextNumber() throws {

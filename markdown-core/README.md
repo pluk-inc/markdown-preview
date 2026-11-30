@@ -131,8 +131,9 @@ that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key
 opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
-web, and Replace… is off for an image that takes its address from a
-definition (`![text][name]`); a picture has no menu; and an HTML `<img>` is raw HTML, which does
+web (a new file keeps the title, in double quotes), and Replace… is off
+for an image that takes its address from a definition
+(`![text][name]`); a picture has no menu; and an HTML `<img>` is raw HTML, which does
 not show.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app

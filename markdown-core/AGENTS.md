@@ -975,13 +975,7 @@ Design, before the features that need it:
   that follows the zoom, a file that changes on the disk, a click and
   a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
-  a reviewer asked for a key for readers who use no mouse), and the
-  host writes the new Markdown of an image itself
-  (`MarkdownAssetResolution.replacingImageDescription`,
-  `replacingImageDestination`), with a scan of its own for the end of
-  the alternative text. A call of the core that sets the text or the
-  address of an image would take that scan from each host, and could
-  change an image that has its address from a definition. Not measured: the
+  a reviewer asked for a key for readers who use no mouse). Not measured: the
   memory of a document that is full of pictures after a scroll through
   all of it, and how much of its memory is the decoder's
   (`BENCHMARKS.md`, "Images"). In the core, from the review of the
@@ -2323,3 +2317,19 @@ export.
   source of the image goes back to its picture and the caret is more
   to the left (a link at that place stops the walk of the commit
   before too).
+- **2026-11-30** — The core writes the Markdown of an image. In the
+  step before this one the host put a new description or a new address
+  into the Markdown of an image with a scan of its own for the end of
+  the alternative text. Three rounds of review each found a text that
+  the scan read in another way than the parser (a bracket in code, a
+  backtick in an HTML tag, a "<" that starts no tag, a title with a
+  ">"), and one of them could take the address out of an image. The
+  parser now notes the parts of each image of the block that is
+  mapped, from its own marks (`Image_Source`, `image_parts`), and the
+  core makes the edit (`image_edit`, `mdcore_set_image`,
+  `mdcore_remove_image`): the text that stays is copied as it is, the
+  new text is written with a backslash before each mark, and a new
+  address comes with the title that the parser read. No scan of
+  Markdown is left on this path, in the core or in the host. The host
+  gives only the offset where the image starts; with no image there
+  (the text changed under the popover) the call changes nothing.

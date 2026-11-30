@@ -449,18 +449,35 @@ typedef struct {
     const char *alt;                // its alternative text, with no marks; not ended by a zero byte
     long alt_length;
     const char *source;             // the text of the document from source_start to source_end
+    bool has_address;               // its address is in its source, not in a definition with a name
 } mdcore_image;
 
 // The image at a point (x in the view, y in document space). False for a
 // point on no image. An image is one thing of the text for a caret, and
 // it shows as its picture also with the caret at it: a host that lets a
-// reader change an image (another text, another file, none) puts
-// another text in the place of the range of its source
-// (mdcore_replace_text). With a null `out` the call only says if an
+// reader change an image uses mdcore_set_image and mdcore_remove_image
+// with its source_start. With a null `out` the call only says if an
 // image is there, with no look at the source. The three texts are valid
 // until the next call of mdcore_image_at or mdcore_image_wanted for the
 // same renderer.
 bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
+
+// Gives the image whose source starts at an offset of the text another
+// alternative text, another address, or the two; a length below 0
+// leaves that part as it is. The core writes the Markdown: the
+// alternative text goes in as text (a character that Markdown reads as
+// a mark gets a backslash), and the title of the image stays. The
+// address is a path or an address as a source has it, with its
+// characters encoded. One step for Undo. False, with no change, when no
+// image starts at the offset (the text changed since mdcore_image_at),
+// and for a new address of an image that has none of its own
+// (has_address).
+bool mdcore_set_image(void *ctx, long source_start, const char *alt, long alt_length,
+                      const char *address, long address_length);
+
+// Takes the image whose source starts at an offset out of the text. One
+// step for Undo. False, with no change, when no image starts there.
+bool mdcore_remove_image(void *ctx, long source_start);
 
 // Forgets each picture: for a document whose addresses are of other
 // files than before (another folder). Call it after mdcore_set_markdown
