@@ -406,15 +406,15 @@ Html_Run :: struct {
 	// with a space.
 	space:       int,
 	space_end:   int,
-	// Where the spaces and tabs at the start of that white space end:
-	// before its first line break. They are the spaces after a word on
-	// the line of the word.
-	space_first: int,
 	// The run that is open ended at a tag: the next text starts another
 	// one.
 	ended:       bool,
 	// The line of the source that the open run started at.
 	line:        int,
+	// The block of HTML shows as its source (the caret is in it): its
+	// tags are read for what they say of the blocks after it, and no
+	// text of it is made.
+	source:      bool,
 }
 
 // The white space that waits becomes one space of the text, for the
@@ -441,16 +441,10 @@ html_space :: proc(p: ^Parser, run: ^Html_Run, end: int) {
 	append_text(p, " ", source, length, whole = true)
 }
 
-// A run of text ends at a tag. The spaces after its last word, on the
-// line of the word, are one space of the text: a reader who types a
-// space at the end of the text has the caret after it, and the next
-// word after that. A line break before the tag (the tag on a line of
-// its own) is no text.
+// A run of text ends at a tag: the white space after its last word is
+// no text.
 @(private = "file")
 html_run_end :: proc(p: ^Parser, run: ^Html_Run) {
-	if run.space >= 0 && run.space_first > run.space && !run.ended {
-		html_space(p, run, run.space_first)
-	}
 	run.space = -1
 	run.ended = p.cur != nil
 }
@@ -460,6 +454,9 @@ html_run_end :: proc(p: ^Parser, run: ^Html_Run) {
 // no text goes.
 @(private = "file")
 html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
+	if run.source {
+		return false
+	}
 	if p.cur != nil && !run.ended {
 		return true
 	}
@@ -500,11 +497,69 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
 	open_text(p, level > 0 ? .Heading : .Paragraph, level)
+	p.block.html = true
+	html_note_block(p)
 	// The tags of its own block of HTML are in the lines of the first
 	// run; a later run does not have them.
 	p.block.inside = later || html_outer_says(h)
 	run.line = line
 	return true
+}
+
+// The block of HTML of the block that is open, for the caret: a caret
+// at an offset of it makes it show as its source (the core looks for a
+// pair of marks with the offset, `Pair.from` and `Pair.to`). Its first
+// byte is the mark, and it has no second mark.
+@(private = "file")
+html_note_block :: proc(p: ^Parser) {
+	if p.pairs == nil || p.doc.count != p.places_block {
+		return
+	}
+	from, to := p.html.range[0], p.html.range[1]
+	// Not the line break after its last line: a caret there is in the
+	// empty line after it.
+	for to > from && (p.bytes[to - 1] == '\n' || p.bytes[to - 1] == '\r') {
+		to -= 1
+	}
+	// (`whole`: a selection in the source keeps it shown; its bytes are
+	// text only as the source.)
+	append(p.pairs, Pair{from, min(from + 1, to), -1, to, false, from, to, true, true})
+}
+
+// A block of HTML as its source: one block with each line of it as it
+// is, in the font of code. Each byte of the text is the byte of the
+// source, so a caret in it changes the HTML as text.
+@(private = "file")
+html_source_block :: proc(p: ^Parser, reveal: int) {
+	h := &p.html
+	if len(h.lines) == 0 || p.in_table {
+		return
+	}
+	close_text(p)
+	if !p.at_known {
+		p.at, p.at_known, p.at_depth = h.range[0], true, p.open
+	}
+	p.at_end, p.at_end_known = h.range[1], true
+	p.first_line, p.line_waits = false, false
+	open_text(p, .Paragraph)
+	p.block.html, p.block.html_source = true, true
+	// Its lines stand at the left, also in a tag that says another
+	// place: it is the source.
+	p.block.align = .Left
+	p.block.inside = html_outer_says(h)
+	html_note_block(p)
+	p.code += 1
+	for line, i in h.lines {
+		if i > 0 {
+			append_text(p, "\n", line_break = true)
+		}
+		if line[2] > 0 {
+			append_text(p, string(h.text[line[0]:line[0] + line[2]]), p.places != nil ? line[1] : -1, line[2])
+		}
+	}
+	p.code -= 1
+	close_text(p)
+	p.doc.reveal = reveal
 }
 
 // True when a tag that was open before the block of HTML says where
@@ -529,6 +584,10 @@ html_block_end :: proc(p: ^Parser) {
 		first = p.doc.count,
 		space = -1,
 	}
+	// With the caret in the block of HTML (in Edit Mode, where marks
+	// show at the caret), it shows as its source.
+	reveal, shows := p.reveal.?
+	run.source = shows && reveal >= h.range[0] && reveal <= h.range[1] && h.hidden == .Unknown && len(h.lines) > 0
 	at := 0
 	for {
 		if h.hidden != .Unknown {
@@ -547,10 +606,7 @@ html_block_end :: proc(p: ^Parser) {
 			for i := token.start; i < token.end; {
 				if is_html_space(s[i]) {
 					if run.space < 0 {
-						run.space, run.space_first = i, i
-					}
-					if run.space_first == i && (s[i] == ' ' || s[i] == '\t') {
-						run.space_first = i + 1
+						run.space = i
 					}
 					i += 1
 					run.space_end = i
@@ -589,6 +645,8 @@ html_block_end :: proc(p: ^Parser) {
 					align := html_align_of(token.attributes)
 					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
 				}
+			case run.source:
+				// Only the tags that say something of later blocks.
 			case tag == .Br:
 				// Also at the start of a text: an empty line, as in a
 				// browser.
@@ -632,6 +690,9 @@ html_block_end :: proc(p: ^Parser) {
 	html_run_end(p, &run)
 	html_link_close(p)
 	close_text(p)
+	if run.source {
+		html_source_block(p, reveal)
+	}
 	// A paragraph and a heading do not go on after their block of HTML:
 	// the Markdown after it is other blocks.
 	html_close_text_tags(h)

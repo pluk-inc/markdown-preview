@@ -168,14 +168,20 @@ Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
 `<details>`: no style and no closed part yet). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
-Mode a block of HTML looks as in Read mode (a decision of the
-maintainer): its text is typed in place, the popover of a picture
-changes the `alt` and `src` of its tag, and its tags do not show, so
-a tag or an attribute is changed in another editor. The limits: text
+Mode a block of HTML shows as what it says while the caret is out of
+it, and as its source while the caret is in it (a click on it, or the
+keys): each line of the HTML as it is, in the font of code, and the
+reader changes it as text. Return there is a line break. The page has
+no other way to change raw HTML: the popover of a picture is for an
+image of Markdown, not for an `<img>` (a decision of the maintainer:
+raw HTML with no handling, as other editors with a live preview do
+it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`) does
+not show its source yet. The limits: text
 of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
-is a heading with two lines); a second space typed at the end of the
-text of a tag is no place for the caret; Return right before a `<br>`
-and a delete after it take the `<br>` out; `style` attributes are not
+is a heading with two lines); the blocks below move when a block of
+HTML changes to its source, which has other lines; a selection that
+starts in the source of a block and ends in another block shows the
+block as what it says again, and its end can be at another place; `style` attributes are not
 read; lists, tables, and quotes written in HTML show as text.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app

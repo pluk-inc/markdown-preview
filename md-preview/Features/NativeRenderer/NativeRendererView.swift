@@ -1883,6 +1883,8 @@ private struct PageImage {
     var description: String
     /// Its address is in its own source: a reader can give it another.
     var hasAddress: Bool
+    /// It is a tag of raw HTML (`<img>`), not an image of Markdown.
+    var isHTML: Bool
 }
 
 extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
@@ -1898,13 +1900,17 @@ extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconc
                          start: found.source_start,
                          address: text(found.address, found.address_length),
                          description: text(found.alt, found.alt_length),
-                         hasAddress: found.has_address)
+                         hasAddress: found.has_address,
+                         isHTML: found.html)
     }
 
-    /// True when the page has a picture at a point that a click changes:
-    /// in Edit mode only. A look only, with no read of the document.
+    /// True when the page has a picture at a point that a click changes
+    /// with its popover: in Edit mode only, and not an image of raw HTML.
+    /// A click on that one puts the caret in its block, which then shows
+    /// as its source: the tag is changed there as text.
     fileprivate func editsImage(at point: NSPoint) -> Bool {
-        isEditable && hasDocument && mdcore_image_at(ctx, point.x, point.y, nil)
+        guard isEditable, let image = image(at: point) else { return false }
+        return !image.isHTML
     }
 
     /// The file of an address of the document, when it is one of the

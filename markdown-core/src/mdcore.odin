@@ -968,7 +968,9 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	if start, end := document.block_source(&ctx.doc, block); start < len(ctx.doc.source) {
 		line := document.block_start(&ctx.doc, block)
 		line_end, _ := document.line_at(ctx.doc.source, line)
-		if document.bare_mark_line(ctx.doc.source, line, line_end) {
+		// And a block of raw HTML is other blocks as its source (one for
+		// all of it) than as what it says.
+		if document.bare_mark_line(ctx.doc.source, line, line_end) || document.block_at(&ctx.doc, block).html {
 			same := strings.clone(string(ctx.doc.source[start:end]))
 			defer delete(same)
 			pending := document.prepare(&ctx.doc, {start, end, same}, reveal)
@@ -2513,6 +2515,7 @@ Host_Image :: struct {
 	alt_length:               c.long,
 	source:                   [^]u8,
 	has_address:              bool,
+	html:                     bool,
 }
 
 // See the header.
@@ -2562,6 +2565,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		alt_length     = c.long(len(target.alt)),
 		source         = bytes[len(target.address) + len(target.alt):],
 		has_address    = has_address,
+		html           = parts.html,
 	}
 	return true
 }
@@ -2603,6 +2607,10 @@ mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
 		return false
 	}
 	delete(parts.title)
+	// A tag of raw HTML is changed as text, in its source.
+	if parts.html {
+		return false
+	}
 	command(ctx, .Replace)
 	defer command_end(ctx)
 	typed(ctx, "", parts.start, parts.end)

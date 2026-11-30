@@ -121,13 +121,17 @@ These came from the maintainer. Do not undo one without asking.
   sender of a link is a person that the reader knows. Animations (GIF)
   are to move, as a step of this work (done, see the timeline); an HTML
   `<img>` comes with raw HTML.
-- **A block of HTML looks the same in Edit Mode** (2026-11-30). The
-  maintainer chose from three forms: the same as Read mode with the
-  text typed in place and the tags not shown (chosen); the tags as
-  gray text at the caret, as the marks of bold text; the source of the
-  block in a code font in Edit Mode. So a tag or an attribute is not
-  changed in the page, but the `alt` and `src` of a picture by its
-  popover.
+- **A block of HTML shows as its source at the caret** (2026-11-30).
+  The maintainer first chose "the same as Read mode, the text typed in
+  place, the tags not shown", saw it, and changed it the same day:
+  "for html i want that whole row on edit mode to change to code
+  instead of specialized handling you did for image and stuff. for
+  html i want them to see raw html without any handling", "like how
+  obsidian is doing". So in Edit Mode a block of HTML is what it says
+  while the caret is out of it and its source, as code, while the
+  caret is in it; nothing else changes raw HTML (no popover for an
+  `<img>`, no typing in the text that shows). This is a layout rule of
+  Edit Mode only, which the maintainer asked for.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -2533,3 +2537,33 @@ export.
   of it needs the values of each animation at a time (a small reader
   of SMIL), or a browser view that draws it; the end values alone give
   the same white tile (tried).
+- **2026-11-30** — A block of HTML as its source at the caret (the
+  decision above). The mechanism is the one of the marks at the caret:
+  the parser notes a pair for each block of text of a block of HTML
+  (`html_note_block`: `from` and `to` are the lines of the block of
+  HTML, `line` and `whole`), so the core asks for the marks of a caret
+  in it (`pair_has`, `reveal_update`), and a parse with that offset
+  (`Parser.reveal` in the range of the block of HTML) makes one block
+  with each line of the source as it is, in the code style
+  (`html_source_block`, `Block.html_source`). The tags of the block
+  are still read for what they say of the blocks after it. The source
+  is other blocks than what it says (one for all of the HTML), so the
+  core parses the blocks again with the same source, as for a mark of
+  a list that is being typed (`reveal_block`, `Block.html`). Return in
+  the source is one line break (`line_break`). `whole` keeps the
+  source for a selection in it. Out with it: the edit of an `<img>`
+  by the popover (`html_tag_with`), and the rule that kept a space
+  before an end tag as text. The image of a point says that it is of
+  raw HTML (`mdcore_image.html`), and the app opens no popover for it:
+  the click puts the caret in the block. Checked with tests of the
+  document (`test_a_block_of_html_shows_as_its_source_at_the_caret`)
+  and the caret walk, NOT in the app with the keys: the hidden display
+  gives no key focus. The caret walk passes for a document with a
+  `<div>` around Markdown, with a link, and with an image in the text
+  of a paragraph, and stops in others at rules that hold for Markdown
+  and not for a block that changes its lines at the caret: "a line
+  down that is higher" (the lines below move when the source shows),
+  the caret after Return and a delete at the end of a source (it goes
+  to the end of the text that shows, then the source shows again),
+  and a step with the selection from the end of a source into the next
+  block. Look at these with the maintainer's test.

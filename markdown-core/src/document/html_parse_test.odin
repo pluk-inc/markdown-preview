@@ -1,6 +1,7 @@
 package document
 
 
+import "../base"
 import "core:fmt"
 import "core:testing"
 
@@ -57,13 +58,9 @@ test_a_block_of_html_is_paragraphs_and_headings :: proc(t: ^testing.T) {
 	// And on one line: one block, since a block has lines of its own.
 	expect_shown(t, "<h2>Head</h2><p>Text</p>\n", "h2 Left: Head\nText|")
 	expect_shown(t, "<center>mid</center>\n\nafter\n", "p Center: mid|p Left: after|")
-	// A space before the end tag on the line of the text is text, so a
-	// space that a reader types at the end of the text is a place for
-	// the caret.
-	expect_shown(t, "<p>one </p>\n", "p Left: one |")
-	expect_shown(t, "<p> one   </p>\n", "p Left: one |")
-	expect_shown(t, "<p>\n  one \n</p>\n", "p Left: one |")
-	expect_shown(t, "<p>\n  one\n</p>\n", "p Left: one|")
+	// No space at the start and at the end of a text, as in a browser.
+	expect_shown(t, "<p> one   </p>\n", "p Left: one|")
+	expect_shown(t, "<p>\n  one \n</p>\n", "p Left: one|")
 	// Text with no tag around it.
 	expect_shown(t, "<div>\nplain *text*\n</div>\n", "p Left: plain *text*|")
 }
@@ -210,69 +207,120 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 	}
 }
 
-// The popover of a picture changes an image of raw HTML as one of
-// Markdown: its text and its address are attributes of its tag, and the
-// rest of the tag stays.
+// An image of raw HTML is known as one (for the preview of a picture in
+// Read mode), and no call changes its tag: in Edit Mode its block shows
+// as its source at the caret, and the tag is changed there as text.
 @(test)
-test_an_image_of_html_gets_another_text_and_another_address :: proc(t: ^testing.T) {
-	Case :: struct {
-		source:  string,
-		alt:     Maybe(string),
-		address: Maybe(string),
-		want:    string,
-	}
-	cases := [?]Case {
-		{"<p align=\"center\">\n  <img src=\"a.png\" width=\"128\" alt=\"old\" />\n</p>\n", "new", nil, "<p align=\"center\">\n  <img src=\"a.png\" width=\"128\" alt=\"new\" />\n</p>\n"},
-		{"text <img src=\"a.png\" width=\"20\"> end\n", "a & b", "notes-pictures/1.png", "text <img src=\"notes-pictures/1.png\" width=\"20\" alt=\"a &amp; b\"> end\n"},
-		{"<p><img src=a.png></p>\n", nil, "b.png", "<p><img src=\"b.png\"></p>\n"},
-	}
-	for c in cases {
-		doc := parse(c.source)
-		defer destroy(&doc)
-		start := -1
-		for i in 0 ..< len(c.source) - 3 {
-			if c.source[i:i + 4] == "<img" {
-				start = i
-				break
-			}
-		}
-		parts, found := image_parts(&doc, start)
-		testing.expectf(t, found && parts.html, "no image at %d of %q", start, c.source)
-		testing.expect(t, image_has_address(&doc, parts))
-		edit, ok := image_edit(&doc, start, c.alt, c.address)
-		testing.expectf(t, ok, "no edit for %q", c.source)
-		if ok {
-			apply(&doc, edit)
-			testing.expect_value(t, string(doc.source), c.want)
-			delete(edit.text)
-		}
-	}
+test_an_image_of_html_is_changed_as_text :: proc(t: ^testing.T) {
+	doc := parse("text <img src=\"a.png\" width=\"20\"> end\n")
+	defer destroy(&doc)
+	parts, found := image_parts(&doc, 5)
+	testing.expect(t, found && parts.html)
+	testing.expect(t, image_has_address(&doc, parts))
+	_, ok := image_edit(&doc, 5, "new", nil)
+	testing.expect(t, !ok)
 }
 
-// A tag whose text does not show that comes with one edit, and its end
-// tag far below it with the next edit: each edit gives what a parse of
-// all the source gives, also the edits after the tag is gone again.
+// In Edit Mode a block of HTML shows as its source while the caret is
+// in it, and as what it says when the caret is out of it: the blocks
+// are parsed again with the offset of the caret, as for a mark that is
+// being typed.
+@(private = "file")
+show_at :: proc(doc: ^Document, block: int, reveal: Maybe(int)) {
+	start, end := block_source(doc, block)
+	pending := prepare(doc, {start, end, string(doc.source[start:end])}, reveal)
+	defer discard(&pending)
+	commit(doc, &pending)
+}
+
 @(test)
-test_edits_one_after_the_other_with_a_hidden_tag :: proc(t: ^testing.T) {
-	doc := parse("a\n\nb\n\nc\n\nd\n\ne\n\nz\n\ny\n")
+test_a_block_of_html_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
+	source := "before\n\n<p align=\"center\">\n  <img src=\"a.png\" width=\"20\"> one\n</p>\n\nafter\n"
+	doc := parse(source)
 	defer destroy(&doc)
-	step :: proc(t: ^testing.T, doc: ^Document, find, text: string, want: string, loc := #caller_location) {
-		at := 0
-		for at + len(find) <= len(doc.source) && string(doc.source[at:at + len(find)]) != find {
-			at += 1
-		}
-		apply(doc, Edit{at, at + len(find), text})
-		fresh := parse(string(doc.source))
-		defer destroy(&fresh)
-		testing.expect_value(t, shown(doc), shown(&fresh), loc)
-		testing.expect_value(t, shown(doc), want, loc)
+	testing.expect_value(t, shown(&doc), "p Left: before|p Center: {a.png \"\" 20 0 0} one|p Left: after|")
+	testing.expect(t, block_at(&doc, 1).html && !block_at(&doc, 1).html_source)
+	// The block says where the caret makes it show as its source: all
+	// of its lines, not the empty line after them.
+	pairs: [dynamic]Pair
+	defer delete(pairs)
+	places := block_map(&doc, 1, &pairs)
+	delete(places)
+	from, to := 8, 8 + len("<p align=\"center\">\n  <img src=\"a.png\" width=\"20\"> one\n</p>")
+	found := false
+	for pair in pairs {
+		found ||= pair.line && pair.from == from && pair.to == to
 	}
-	// With no end tag: only the text of its own paragraph.
-	step(t, &doc, "a", "a <script>", "p Left: a |p Left: b|p Left: c|p Left: d|p Left: e|p Left: z|p Left: y|")
-	// The end tag, far below.
-	step(t, &doc, "e\n\nz", "e\n\n</script>\n\nz", "p Left: a |p Left: z|p Left: y|")
-	step(t, &doc, "y", "yes", "p Left: a |p Left: z|p Left: yes|")
-	// The start tag goes: all shows again, and the next edit too.
-	step(t, &doc, " <script>", "", "p Left: a|p Left: b|p Left: c|p Left: d|p Left: e|p Left: z|p Left: yes|")
-	step(t, &doc, "c", "cc", "p Left: a|p Left: b|p Left: cc|p Left: d|p Left: e|p Left: z|p Left: yes|")
+	testing.expectf(t, found, "no pair from %d to %d in %v", from, to, pairs)
+	// With the caret in it: one block, each line of the source as it
+	// is, at the left.
+	show_at(&doc, 1, from + 30)
+	testing.expect_value(t, doc.count, 3)
+	b := block_at(&doc, 1)
+	testing.expect(t, b.html && b.html_source)
+	testing.expect_value(t, b.align, base_left())
+	testing.expect_value(t, text_of(&b.text), "<p align=\"center\">\n  <img src=\"a.png\" width=\"20\"> one\n</p>")
+	for span in b.text.spans {
+		testing.expect(t, .Code in span.style || text_of(&b.text)[span.start:span.end] == "\n")
+		testing.expect(t, !is_object(span))
+	}
+	testing.expect_value(t, text_of(&block_at(&doc, 2).text), "after")
+	// Return in it is one line break of the source, so it stays one
+	// block of HTML.
+	places = block_map(&doc, 1)
+	at := Address{block = 1, byte = len("<p align=\"center\">")}
+	start, end, text, _, ok := line_break(&doc, places[:], at)
+	delete(places)
+	testing.expect(t, ok)
+	testing.expect_value(t, text, "\n")
+	testing.expect_value(t, start, from + len("<p align=\"center\">"))
+	testing.expect_value(t, end, start)
+	delete(text)
+	// With the caret out of it: what it says again.
+	show_at(&doc, 1, nil)
+	testing.expect_value(t, shown(&doc), "p Left: before|p Center: {a.png \"\" 20 0 0} one|p Left: after|")
+}
+
+// A tag that goes on after its block of HTML says the same of the
+// Markdown blocks after it while its own block shows as its source.
+@(test)
+test_the_source_of_a_tag_still_says_where_the_blocks_stand :: proc(t: ^testing.T) {
+	doc := parse("<div align=\"center\">\n\n# Title\n\n</div>\n\n<h2>a</h2>\n<p>b</p>\n\nend\n")
+	defer destroy(&doc)
+	testing.expect_value(t, shown(&doc), "h1 Center inside: Title|h2 Left: a|p Left inside: b|p Left: end|")
+	// The caret in the first line: the tag as its source, and the
+	// heading stays in the middle.
+	show_at(&doc, 0, 3)
+	testing.expect_value(t, text_of(&block_at(&doc, 0).text), "<div align=\"center\">")
+	testing.expect_value(t, block_at(&doc, 1).align, base_center())
+	testing.expect_value(t, text_of(&block_at(&doc, 1).text), "Title")
+	show_at(&doc, 0, nil)
+	testing.expect_value(t, shown(&doc), "h1 Center inside: Title|h2 Left: a|p Left inside: b|p Left: end|")
+	// Two runs of one block of HTML are one block of source.
+	second := block_start(&doc, 1)
+	_ = second
+	at := 0
+	for at + 4 <= len(doc.source) && string(doc.source[at:at + 4]) != "<h2>" {
+		at += 1
+	}
+	show_at(&doc, 1, at + 1)
+	testing.expect_value(t, doc.count, 3)
+	testing.expect_value(t, text_of(&block_at(&doc, 1).text), "<h2>a</h2>\n<p>b</p>")
+	show_at(&doc, 1, nil)
+	testing.expect_value(t, shown(&doc), "h1 Center inside: Title|h2 Left: a|p Left inside: b|p Left: end|")
+}
+
+@(private = "file")
+base_left :: proc() -> base.Align {
+	return .Left
+}
+
+@(private = "file")
+base_center :: proc() -> base.Align {
+	return .Center
+}
+
+@(private = "file")
+text_of :: proc(t: ^Text) -> string {
+	return string(t.bytes[:])
 }

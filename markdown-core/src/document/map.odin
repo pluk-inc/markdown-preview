@@ -197,17 +197,9 @@ image_edit :: proc(doc: ^Document, start: int, alt: Maybe(string), address: Mayb
 	parts := image_parts(doc, start) or_return
 	defer delete(parts.title)
 	source := doc.source
+	// A tag of raw HTML is changed as text, in its source.
 	if parts.html {
-		// A tag of raw HTML: the two are its attributes "alt" and "src",
-		// and the rest of the tag stays (its width, its other names).
-		tag := string(source[parts.start:parts.end])
-		if text, changes := alt.?; changes {
-			tag = html_tag_with(tag, "alt", text, context.temp_allocator)
-		}
-		if target, changes := address.?; changes {
-			tag = html_tag_with(tag, "src", target, context.temp_allocator)
-		}
-		return Edit{parts.start, parts.end, strings.clone(tag, allocator)}, true
+		return
 	}
 	label := string(source[parts.label_start:parts.label_end])
 	tail := string(source[parts.label_end:parts.end])

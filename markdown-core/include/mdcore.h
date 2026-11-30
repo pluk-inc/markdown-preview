@@ -465,6 +465,7 @@ typedef struct {
     long alt_length;
     const char *source;             // the text of the document from source_start to source_end
     bool has_address;               // its address is in its source, not in a definition with a name
+    bool html;                      // it is a tag of raw HTML: mdcore_set_image and mdcore_remove_image do not change it
 } mdcore_image;
 
 // The image at a point (x in the view, y in document space). False for a
