@@ -27,7 +27,7 @@ over one at a time.
 | First pull request | #665 |
 
 What works: headings, paragraphs, bold, italic, strikethrough, inline code,
-links (shown, not opened), lists with nesting, task lists with check boxes
+links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
@@ -170,6 +170,106 @@ These came from the maintainer. Do not undo one without asking.
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with
   no block starts after them.
+- **The outline and the page** (2026-11-29, `layout.heading_top`,
+  `layout.heading_at`). A heading is known to the host by its number in
+  the order of the document, which is the id of its row in the outline
+  (`mdcore_outline` gives them in that order). A click on a row asks
+  for the height of that heading, which lays out its part, and the view
+  goes there. For the row of the heading that the reader is in, the
+  host asks at each step of a scroll which heading a height is in: the
+  last one that starts at or above a line a little below the top of the
+  view, the line of the web page's rule. That call reads the records
+  that are there, lays out nothing, and never waits for the core (a
+  frame can have it; the host then asks again a little later). It
+  counts the headings of the blocks before the height each time, with
+  no list of them kept: 10 000 blocks are some microseconds, and a list
+  would be one more thing that each change of the document must keep
+  true. The pin of a click (the row stays the clicked one until the
+  reader scrolls a third of the view) is the host's, the same one as
+  for the web page.
+- **Links that open** (2026-11-29, `layout.link_at`, `mdcore_link_at`).
+  The core says which link a point of the page is on and gives its
+  target as the document has it; it resolves nothing and opens nothing.
+  The host opens it: a click in Read mode, Command-click in Edit Mode
+  (where a click puts the caret), on the mouse up, the link that the
+  button went down on, and only when the pointer did not move 3 points
+  from there (a drag that selects text opens nothing; the two
+  programs that were read for it do the same). Where a target goes is
+  one rule for the web page and the native page
+  (`MarkdownLinkTarget` in the app): an address of the web, another
+  Markdown document (with a place in it), another file, or a place of
+  this document. A place of this document is a heading, by its text as
+  GitHub writes it in an address; the app makes that from the outline
+  of the core and asks for the height of the heading by its number
+  (`mdcore_heading_top`), so the core has no rule for such names. The
+  pointer is a hand over a link (in Edit Mode with Command down). The
+  link under a point is found on the line that the point is on, between
+  the two ends of the text of that line, so a link that goes on in the
+  next line is found on each of its lines and a point below a last
+  line is on none (a reviewer broke a form that took the nearest place
+  of a caret). The open parts: a heading with an image has the text of
+  the image in its name here and not in the web page, a heading of raw
+  HTML is none here, and the ids that the web page gives its elements
+  (`#md-heading-3`) are no places here. A link to another Markdown
+  document opens in a new tab behind the one that shows with
+  Command-click in Read mode and with the middle button, and a link has
+  a menu with that and the items of the web page's link menu (a reader
+  asked for the tab, issue 631; the web page has no item for it). In
+  Edit Mode Command-click is the click that opens a link, so the new
+  tab is the middle button and the menu there. The place
+  that a link goes to shows in a corner of the view while the pointer
+  is on it (a reader asked for it, issue 632; the web page has none):
+  the host asks for the target a tenth of a second after the pointer
+  came to a link, not at each move, because that call can wait for a
+  frame.
+- **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
+  `mdcore_find`). The search is in the text that the page shows (the
+  text of each block and of each cell of a table), not in the source: a
+  reader finds what is on the page, so the marks of Markdown, the target
+  of a link, and the lines of a code fence are not found. It reads the
+  document and needs no layout. The matches are one list in the order of
+  the document (block, cell, bytes), found on the thread of the call:
+  1.4 to 2.1 ms for 1 MB, so there is no thread for it, and a change of
+  the text finds all of them again before the next frame (1.3 ms more
+  for a key in 1 MB with 6600 matches) and keeps no address of a match
+  through the change, but for the one that the reader is at: that one
+  keeps its address while no change is in the lines of its block, and
+  is known from such a change on by where it is in the source
+  (`find_keep`, from the first byte of its first character: a change in
+  the marks before it is before it), which a change moves by a known
+  number of bytes. A change
+  that takes it out leaves the reader at the match after it, and the
+  next step stays there (`find_unseen`, which a frame between the
+  change and the step does not end). Its address is none through
+  a change of its block (marks that show at a caret make its byte
+  another one, and the block can be two blocks after it; a reviewer
+  broke a form that kept the address, and a second form that kept its
+  number among the matches of its block). The search is one pass over
+  the text for each needle (`find_table`): a needle of 2000 "a" and a
+  "b" in a text of "a" was 0.4 s without it. The frame
+  makes quads only for the matches in the lines that show, each found
+  in the list by a search in halves; they are drawn with the selection,
+  under it. The host has one call for a search, with the form that the search
+  of the web page has (and one for the count after a change of the
+  text): a new text goes to the first match at or after the first
+  line of the view (or stays at the match that the reader is at), the same
+  text again goes to the next match. The match that the view goes to has
+  the bounce of the find indicator of the system (the maintainer's
+  choice, 2026-11-29; the burst of the web page, 1.32 of its size in
+  0.25 s, was too slow): 1.25 of its size and back in 0.12 s, with a
+  corner of 3 points and a small shadow, the numbers of the open source
+  of the system's web view. The core draws it (`bounce_show`): the
+  glyphs of the match are copied, dark, onto the color of the match
+  over the page in a list of its own, so the letters grow with the
+  shape and the display list is as it is, and the render loop of the
+  host draws one more frame while it runs (`mdcore_find_bounces`). A
+  reader who asked for less motion has no bounce. Two programs were read for it: an
+  editor that searches its buffer on a thread in pieces and keeps each
+  match as an address that moves with the text, and a terminal that
+  searches what it shows, the view first and the history after it on a
+  thread. Ours is the text that shows, as the terminal has it, in one
+  sorted list for the view, as the editor has it; the two have a thread
+  because their text has no upper size that is small.
 - **Footnotes** (2026-11-27, `document/footnotes.odin`,
   `layout/notes.odin`). The four forms of a footnote are read: a
   reference `[^label]`, a definition `[^label]: text`, more lines of a
@@ -311,7 +411,7 @@ These came from the maintainer. Do not undo one without asking.
   space after its mark) has no place, and gets no caret.
 - The ends of a selection and the place of a view are addresses
   in the document (`document.Address`: block, cell, byte), not in a
-  layout. Work on the text of a range (the copied text, Select All, later
+  layout. Work on the text of a range (the copied text, Select All,
   Find) reads the document (`document.text_between`) and needs no layout;
   the selection itself is a type of the document (`document.Selection`).
   Only what is drawn (the highlight on the lines that show) reads the
@@ -734,8 +834,9 @@ Known limits, found in review and left on purpose:
   (`BENCHMARKS.md`); text of wide characters and a narrow column are
   farther off. The scroll bar moves by that difference when the reader
   comes to such a part.
-- The core has no way to call the host yet (open a link, load an image).
-  It needs a callback struct given at creation.
+- The core has no way to call the host yet (load an image). It needs a
+  callback struct given at creation. A link needs none: the host asks
+  the core which link a click is on (`mdcore_link_at`).
 
 Found by a quality review of the full core on 2026-11-23 and not done
 yet. The first group changes the design, so each needs the maintainer's
@@ -767,8 +868,7 @@ Design, before the features that need it:
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
-- **Images and links**: the parser counts an image but drops its source,
-  and a link's target is cloned but not used. The parser copy reads
+- **Images**: the parser counts an image but drops its source. The parser copy reads
   alerts with `MD_FLAG_ADMONITIONS`, which is off: the core has no
   block for them yet.
 - **Footnotes, the open parts**: a definition whose first line starts a
@@ -836,11 +936,26 @@ Speed and memory (the 1.1 MB document):
 
 The window around the page, left on purpose:
 
-- Find does not search in the native renderer: the search runs in the web
-  view, which has no page then, and the find bar says "Not found".
-- When the reader comes back from Edit mode with the search open, the
-  page goes back to another place. Left as it is: Edit mode is to move to
-  this core.
+- The line under the find bar over the native page (macOS 27) is the
+  system's, from a private view (`NSScrollPocket`, which WebKit puts
+  over the covered strip of the web view; the maintainer's choice,
+  2026-11-29, over a line that the app draws). The system's own backing
+  of a scroll view shows its line only for text that scrolled under the
+  strip; the hard edge style of the bar and the window's separator
+  style were tried, and none shows with the page at its top. The view
+  is asked for by name (`NativeRendererView.updateTopEdgePocket`): on a
+  system with none of it, the bar has no line with the page at its top.
+- Find, the open parts: only small and large ASCII letters are the same
+  letter ("É" does not find "é", which the web page does); a match is in
+  one block; the panel of front matter is not searched; the count in
+  the find bar follows a change of the text, and not a caret that goes
+  to another block (the marks that show there are text that is
+  searched, so a match can come or go); such a step of the caret finds
+  all of the matches again, as each typed character does, where the
+  blocks that changed would do (1.3 to 1.9 ms for 1 MB); with the caret in a block, the marks that show
+  there are text that is searched; the text on a match keeps its color,
+  so a dark page has darker highlights than the web page (not looked at
+  on a dark page yet).
 - Not checked on macOS 26.1 to 26.x, where the find bar is an accessory of
   the split view, and on macOS 15, where the view starts below the
   toolbar and a find bar lies over its first lines.
@@ -856,9 +971,9 @@ Task check boxes, left on purpose:
   a list of fields kept by hand: a `Block` in two parts (what a layout
   reads, and what is read when the page is drawn) would make it one
   comparison, and gives the source range of a block its place.
-- A place is an address in the document: block, cell, byte. Find, a jump
-  to a footnote or a heading, and the way back from Edit mode can use
-  it; none of them does yet.
+- A place is an address in the document: block, cell, byte. Find and a
+  jump to a footnote use it; a jump to a heading and the way back from
+  Edit mode can, and do not yet.
 - After a click on a task the app makes the sidebar outline and the
   inspector numbers again for the full document, off the main thread
   (0.3 s of CPU for 725 KB). Neither changes with a task mark. This is in
@@ -1347,8 +1462,8 @@ Left on purpose in the first step:
 
 - `document.locate` and `first_part_below` search all parts (a binary
   search). Fine for the 250 parts of 1 MB.
-- The search for a place in an ordered list is written out in six
-  procedures (parts, boxes, lines, spans, blocks). One helper for all is
+- The search for a place in an ordered list is written out in seven
+  procedures (parts, boxes, lines, spans, blocks, the matches of Find). One helper for all is
   not made.
 - An address has the number of its block, which is not an identity yet
   (see 2). It is the one type that the identity changes: a selection, a
@@ -1365,8 +1480,7 @@ Left on purpose in the first step:
   change, also one that moved none of them.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): links that open, images, code colors, Find, the
-outline's scroll position, alerts, VoiceOver, print and
+the maintainer): images, code colors, alerts, VoiceOver, print and
 export.
 
 ## Timeline
@@ -1934,3 +2048,16 @@ export.
   app. The time of all of a launch did not show the gain (it differs by
   7 to 11 % from run to run), so `bench/launch_parts.py` measures the
   parts of a launch between two signposts.
+- **2026-11-29** — Find in the native page. The search field and the
+  find bar did nothing there: the search ran in the web view, which has
+  no page then. The core finds the text now, in the text that the page
+  shows, and the view goes to each match. The maintainer chose: the
+  first match at or after the top of the view, ASCII letters first, and
+  Read mode and Edit Mode in one step.
+- **2026-11-29** — Links that open. A click on a link of the native page
+  did nothing. The core gives the link under a point, and the app opens
+  it with the rule that the web page has.
+- **2026-11-29** — The outline and the native page. A click on a row of
+  the outline did nothing with the native page (the app asked the web
+  view, which has no page then), and no row showed where the reader
+  was. The two work now, in Read mode and in Edit Mode.

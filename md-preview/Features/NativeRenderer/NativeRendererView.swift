@@ -120,9 +120,54 @@ final class NativeRendererView: NSView {
             // The first line that the reader sees is another one now.
             mdcore_set_top_inset(ctx, topInset)
             updateCoveredEdgeBacking()
+            updateTopEdgePocket()
             if wasAtTop { scroll(toY: topScrollY) }
             setNeedsDraw()
         }
+    }
+
+    /// A hard edge with its line under the covered strip, also with the
+    /// page at its top: for a bar of the app below the toolbar (the find
+    /// bar), as the web view has it there. The system's own backing of a
+    /// scroll view shows its line only for text that scrolled under the
+    /// strip, and no public call asks for more. This is the view that
+    /// WebKit puts over its covered strip, `NSScrollPocket`, which is
+    /// private: each use of it is asked for by name, and with none of it
+    /// (another system) the strip is as it is without.
+    var showsTopEdgeLine = false {
+        didSet {
+            guard showsTopEdgeLine != oldValue else { return }
+            updateTopEdgePocket()
+        }
+    }
+
+    private var topEdgePocket: NSView?
+
+    private func updateTopEdgePocket() {
+        guard showsTopEdgeLine, topInset > 0 else {
+            topEdgePocket?.removeFromSuperview()
+            topEdgePocket = nil
+            return
+        }
+        if topEdgePocket == nil {
+            guard let pocketClass = NSClassFromString("NSScrollPocket") as? NSView.Type else { return }
+            let pocket = pocketClass.init(frame: .zero)
+            // The values of its two enumerations that are used here. A key
+            // is set only when the view has the setter for it: a key that
+            // it does not have raises an exception.
+            let topEdge = 0, hardStyle = 2
+            let settings: [(key: String, setter: String, value: Any)] = [
+                ("edge", "setEdge:", topEdge), ("style", "setStyle:", hardStyle),
+                ("allowsSeparator", "setAllowsSeparator:", true),
+            ]
+            for setting in settings where pocket.responds(to: NSSelectorFromString(setting.setter)) {
+                pocket.setValue(setting.value, forKey: setting.key)
+            }
+            addSubview(pocket, positioned: .above, relativeTo: scrollView)
+            topEdgePocket = pocket
+        }
+        let strip = NSRect(x: 0, y: 0, width: bounds.width, height: min(topInset, bounds.height))
+        if topEdgePocket?.frame != strip { topEdgePocket?.frame = strip }
     }
 
     /// The system backs the covered top edge of a scroll view itself: the
@@ -144,6 +189,10 @@ final class NativeRendererView: NSView {
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
         super.layout()
+        // The address of a link stays in the corner of a view that has
+        // another size now.
+        linkAddress?.place(in: bounds)
+        updateTopEdgePocket()
     }
 
     /// The offset at the top of the page. The page does not start at 0:
@@ -192,6 +241,7 @@ final class NativeRendererView: NSView {
         // Another place of the page is under the pointer now.
         updatePointerShape()
         updateTaskCheckBoxes()
+        scrollDidChange?()
         guard !followsRenderLoop else { return }
         setNeedsDraw()
     }
@@ -221,6 +271,10 @@ final class NativeRendererView: NSView {
         // the render thread can come after a newer one. Before the step
         // of a scroll, which must be inside that range.
         updatePageArea()
+        // This frame is one whose layout changed (or a step of a scroll):
+        // a heading of a part that had no records has its place now, so
+        // the heading that the reader is in can be another one.
+        scrollDidChange?()
         // Not for a scroll that the reader took over or that another key
         // press replaced meanwhile: its last frames can come late.
         if let step, step.scroll == scrollAnimation?.scroll {
@@ -647,6 +701,8 @@ final class NativeRendererView: NSView {
             clearCaret()
             placeCaretInView()
         }
+        // The matches of a search that is open are of the new text.
+        noteFindCount()
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes
@@ -777,10 +833,17 @@ final class NativeRendererView: NSView {
         var cursor = NSCursor.arrow
         // The number of the footnote whose reference the pointer is on.
         var note = 0
+        // The pointer is on a link.
+        var onLink = false
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
-            case MDCORE_POINTER_LINK: cursor = .pointingHand
+            case MDCORE_POINTER_NOTE: cursor = .pointingHand
+            case MDCORE_POINTER_LINK:
+                onLink = true
+                // In Edit mode a click on a link puts the caret in its
+                // text; with Command it opens the link.
+                cursor = !isEditable || NSEvent.modifierFlags.contains(.command) ? .pointingHand : .iBeam
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -797,6 +860,7 @@ final class NativeRendererView: NSView {
         }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
+        hoverLink(onLink)
     }
 
     // MARK: - The text of a footnote beside its number
@@ -858,7 +922,59 @@ final class NativeRendererView: NSView {
         noteBubble = bubble
     }
 
-    fileprivate func pointerLeftPage() { hideNoteBubble() }
+    fileprivate func pointerLeftPage() {
+        hideNoteBubble()
+        hoverLink(false)
+    }
+
+    // MARK: - The address of a link under the pointer
+
+    /// The text for the reader of where a link goes, from its target as
+    /// the document has it; `nil` for a target that is no address.
+    var linkDestination: ((String) -> String?)?
+
+    private var linkAddress: LinkAddressView?
+    private var linkAddressWork: DispatchWorkItem?
+
+    /// The pointer is on a link, or on none. The address of the link shows
+    /// in a corner of the view, as a browser shows it. The target comes
+    /// from the core in a call that can wait for a frame, so it is asked
+    /// for a little later and not at each move of the pointer: one call
+    /// for each tenth of a second that the pointer is on links.
+    private func hoverLink(_ onLink: Bool) {
+        guard onLink, NSEvent.pressedMouseButtons == 0 else {
+            linkAddressWork?.cancel()
+            linkAddressWork = nil
+            linkAddress?.isHidden = true
+            return
+        }
+        guard linkAddressWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.showLinkAddress() }
+        linkAddressWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private func showLinkAddress() {
+        linkAddressWork = nil
+        // Not while a button is down, also one that went down after the
+        // pointer came to the link.
+        guard let window, window.isKeyWindow, NSEvent.pressedMouseButtons == 0 else {
+            linkAddress?.isHidden = true
+            return
+        }
+        let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard let target = link(at: point), let text = linkDestination?(target) ?? Optional(target), !text.isEmpty else {
+            linkAddress?.isHidden = true
+            return
+        }
+        let address = linkAddress ?? {
+            let made = LinkAddressView()
+            addSubview(made, positioned: .above, relativeTo: scrollView)
+            linkAddress = made
+            return made
+        }()
+        address.show(text, in: bounds)
+    }
 
     private func hideNoteBubble() {
         noteBubbleWork?.cancel()
@@ -876,7 +992,95 @@ final class NativeRendererView: NSView {
     }
 
     @objc private func windowDidResignKey() {
+        // The pointer is not this window's now: no event says when it
+        // leaves a link.
+        hoverLink(false)
         updateCaretIndicator()
+    }
+
+    /// Called with the target of a link that the reader clicked, as the
+    /// document has it (not resolved against the folder of the document),
+    /// and true for a click that asks for a new tab (Command in Read mode,
+    /// or the middle button).
+    var linkActivated: ((String, Bool) -> Void)?
+    /// The menu for a link, from its target; `nil` for none.
+    var linkMenu: ((String) -> NSMenu?)?
+
+    /// The target of the link that a point of the page is on.
+    fileprivate func link(at point: NSPoint) -> String? {
+        var length = 0
+        guard hasDocument, let target = mdcore_link_at(ctx, point.x, point.y, &length) else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: target, count: length), as: UTF8.self)
+    }
+
+    /// Scrolls to a heading, counted from 0 in the order of the outline.
+    /// False for no such heading.
+    @discardableResult
+    func scroll(toHeading index: Int) -> Bool {
+        var target = 0.0
+        guard hasDocument, mdcore_heading_top(ctx, index, &target) else { return false }
+        endScrollAnimation()
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        scroll(toY: target - topInset - Self.headingRoom)
+        setNeedsDraw()
+        return true
+    }
+
+    /// Room above a heading that the view goes to: the room of the web
+    /// page, and less than `activeHeadingLine`, so the heading is then the
+    /// one that the reader is in.
+    private static let headingRoom: CGFloat = 12
+
+    /// Called at each step of a scroll.
+    var scrollDidChange: (() -> Void)?
+
+    /// The offset of the page at the top of the view, and the height of
+    /// the part of the view that shows the page.
+    var scrollMetrics: (position: CGFloat, viewportHeight: CGFloat) { (scrollY, visibleHeight) }
+
+    /// The heading that the reader is in.
+    enum ActiveHeading: Equatable {
+        /// Counted from 0 in the order of the outline.
+        case heading(Int)
+        /// No heading starts above the reader's place.
+        case none
+        /// The core works on a frame: the caller keeps what it has and
+        /// asks again.
+        case busy
+    }
+
+    /// The last heading that starts above a line a little below the top
+    /// of the part of the view that shows. The line is where the web page
+    /// has it. A heading right at the start of the document is that
+    /// heading from the start.
+    func activeHeading() -> ActiveHeading {
+        guard hasDocument else { return .none }
+        let busy = -2, none = -1
+        var heading = mdcore_heading_at(ctx, scrollY + topInset + Self.activeHeadingLine)
+        if heading == none {
+            // No heading starts above the line yet. The first heading
+            // starts in the lead range when a heading does (one more can
+            // start in it too): it is then the reader's from the top of
+            // the page down to it, as in the web page.
+            let lead = mdcore_heading_at(ctx, page.frame.minY + Self.leadHeadingReach)
+            heading = lead >= 0 ? 0 : lead
+        }
+        if heading == busy { return .busy }
+        return heading >= 0 ? .heading(heading) : .none
+    }
+
+    /// The numbers of the web page's rule (`computeActiveHeadingID`), as
+    /// points of the view: they do not grow with the size of the text,
+    /// which they do in the web page.
+    private static let activeHeadingLine: CGFloat = 20
+    private static let leadHeadingReach: CGFloat = 80
+
+    /// Scrolls to the top of the page.
+    func scrollToTop() {
+        endScrollAnimation()
+        scroll(toY: topScrollY)
+        setNeedsDraw()
     }
 
     /// The footnote that a point of the view is on: the number of a
@@ -896,10 +1100,21 @@ final class NativeRendererView: NSView {
     /// footnote that the point was on when the button went down: in Edit
     /// mode the caret is there after that, and a number with the caret in
     /// it shows as its source, which is no number to find.
-    fileprivate func click(on note: (number: Int, isDefinition: Bool)?, at point: NSPoint, withCommand: Bool) {
+    fileprivate func click(on note: (number: Int, isDefinition: Bool)?, link: String?, at point: NSPoint,
+                           withCommand: Bool, inNewTab: Bool = false) {
         hideNoteBubble()
         // In Edit mode a click puts the caret; with Command it follows.
-        guard !isEditable || withCommand, let note else { return }
+        // The middle button puts no caret: it opens in the two modes.
+        guard !isEditable || withCommand || inNewTab else { return }
+        guard let note else {
+            // The link that the button went down on. Not the one under
+            // the pointer now: in Edit mode the press put the caret in
+            // the link, its marks show, and its text is at another place.
+            // In Read mode Command asks for a new tab; in Edit mode it is
+            // what makes the click open the link.
+            if let link { linkActivated?(link, inNewTab || (withCommand && !isEditable)) }
+            return
+        }
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
@@ -950,6 +1165,57 @@ final class NativeRendererView: NSView {
         guard let text = selectedText else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Find in the native page: the core finds the matches in the text
+    /// that the page shows and gives them their highlight; the view goes
+    /// to the match that the reader is at when it is not all in view. An
+    /// empty query takes the highlights away. The result has no place:
+    /// the scroll is done here.
+    func find(_ query: String, backwards: Bool, mode: SearchMode) -> FindResult {
+        isFinding = !query.isEmpty
+        var index = 0, total = 0
+        var top = 0.0, height = 0.0
+        // The match that the view goes to has the bounce of the system's
+        // find indicator, but not for a reader who asked for less motion.
+        let bounce = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let placed = query.withCString {
+            mdcore_find(ctx, $0, query.utf8.count, mode == .beginsWith, backwards, bounce, &index, &total, &top, &height)
+        }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        if placed {
+            // A scroll that runs would take the match out of the view.
+            endScrollAnimation()
+            let shown = visiblePageRange
+            if top < shown.lowerBound || top + height > shown.upperBound {
+                scroll(toY: top - topInset - visibleHeight / 3)
+            }
+        }
+        // The frames of the bounce come from the render loop.
+        setNeedsDraw()
+        return FindResult(top: nil, bottom: nil, index: index, total: total)
+    }
+
+    /// True while the page has the matches of a search.
+    private var isFinding = false
+    /// Called after a change of the text while the page has the matches
+    /// of a search: the match that the reader is at, and how many there
+    /// are now.
+    var findCountDidChange: ((FindResult) -> Void)?
+
+    private func noteFindCount() {
+        guard isFinding, let findCountDidChange else { return }
+        var index = 0, total = 0
+        mdcore_find_count(ctx, &index, &total)
+        findCountDidChange(FindResult(top: nil, bottom: nil, index: index, total: total))
+    }
+
+    /// Command goes down or up over a link in Edit mode: the cursor says
+    /// if a click opens the link.
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        updatePointerShape()
     }
 
     override func selectAll(_ sender: Any?) {
@@ -1035,6 +1301,60 @@ private final class TaskCheckBox: NSButton {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
 
+/// The address of the link under the pointer, in the lower left corner of
+/// the page, as a browser shows it: one line, cut in its middle when it is
+/// longer than the view. It takes no click.
+private final class LinkAddressView: NSVisualEffectView {
+    private let label = NSTextField(labelWithString: "")
+    private static let margin: CGFloat = 8
+    private static let padding = NSSize(width: 8, height: 4)
+
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        material = .menu
+        blendingMode = .withinWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.masksToBounds = true
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingMiddle
+        addSubview(label)
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The pointer goes through it to the page.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Shows a text at the lower left of `area`, which is flipped.
+    func show(_ text: String, in area: NSRect) {
+        if label.stringValue != text { label.stringValue = text }
+        isHidden = false
+        place(in: area)
+    }
+
+    /// Puts the text that shows at the lower left of `area`.
+    func place(in area: NSRect) {
+        guard !isHidden else { return }
+        let fitted = label.fittingSize
+        let widest = max(area.width - 2 * Self.margin - 2 * Self.padding.width, 40)
+        let size = NSSize(width: min(fitted.width, widest), height: fitted.height)
+        label.frame = NSRect(origin: NSPoint(x: Self.padding.width, y: Self.padding.height), size: size)
+        frame = NSRect(
+            x: area.minX + Self.margin,
+            y: area.maxY - Self.margin - size.height - 2 * Self.padding.height,
+            width: size.width + 2 * Self.padding.width,
+            height: size.height + 2 * Self.padding.height
+        )
+    }
+}
+
 /// The scroll view's document view: an empty area as tall as the page. It
 /// draws nothing; it gives the scroll view a size to scroll and takes the
 /// pointer events of the page.
@@ -1061,10 +1381,16 @@ private final class PageArea: NSView {
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
     override func mouseDown(with event: NSEvent) {
+        // Control and a click on a link is the click for its menu.
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
+        downLink = downNote == nil ? owner?.link(at: point) : nil
         // A press is no wait on a number: no bubble comes up in a drag.
         owner?.pointerLeftPage()
         owner?.pointer(at: point, phase: 0)
@@ -1074,6 +1400,7 @@ private final class PageArea: NSView {
     /// and the footnote that was at that point then.
     private var downPoint: NSPoint?
     private var downNote: (number: Int, isDefinition: Bool)?
+    private var downLink: String?
 
     /// The last drag event, repeated by a timer while the button is down:
     /// AppKit sends no drag events for a pointer that does not move, and a
@@ -1084,7 +1411,10 @@ private final class PageArea: NSView {
     override func mouseDragged(with event: NSEvent) {
         // A drag that comes back to where it started is no click.
         let point = convert(event.locationInWindow, from: nil)
-        if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 { downNote = nil }
+        if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
+            downNote = nil
+            downLink = nil
+        }
         lastDrag = event
         extendSelection()
         guard dragTimer == nil else { return }
@@ -1099,10 +1429,67 @@ private final class PageArea: NSView {
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
-            owner?.click(on: downNote, at: point, withCommand: event.modifierFlags.contains(.command))
+            // One click only: the second click of a double click selects
+            // a word and opens nothing again. And not with Control, which
+            // is the click for a menu.
+            let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
+            owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
+                         withCommand: event.modifierFlags.contains(.command))
         }
         downPoint = nil
         downNote = nil
+        downLink = nil
+    }
+
+    // The middle button on a link: a new tab, as in a browser.
+    private var middleDown: (point: NSPoint, link: String)?
+
+    // A press of the right button, or of another one, is a press too:
+    // the bubble of a footnote and the address of a link go.
+    override func rightMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        super.rightMouseDown(with: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        let point = convert(event.locationInWindow, from: nil)
+        guard event.buttonNumber == 2, let link = owner?.link(at: point) else {
+            middleDown = nil
+            super.otherMouseDown(with: event)
+            return
+        }
+        middleDown = (point, link)
+    }
+
+    /// A drag that comes back to where it started is no click, as with
+    /// the left button.
+    override func otherMouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let down = middleDown, abs(point.x - down.point.x) + abs(point.y - down.point.y) >= 3 {
+            middleDown = nil
+        }
+        super.otherMouseDragged(with: event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        defer { middleDown = nil }
+        guard event.buttonNumber == 2, let down = middleDown else {
+            super.otherMouseUp(with: event)
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        if abs(point.x - down.point.x) + abs(point.y - down.point.y) < 3 {
+            owner?.click(on: nil, link: down.link, at: point, withCommand: false, inNewTab: true)
+        }
+    }
+
+    /// The menu of the link under the pointer (the right button, or
+    /// Control and a click).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        if let link = owner?.link(at: point), let menu = owner?.linkMenu?(link) { return menu }
+        return super.menu(for: event)
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.
@@ -1186,6 +1573,7 @@ extension NativeRendererView: DocumentEditor {
 extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// After a change of the text by the reader.
     fileprivate func didEdit() {
+        noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.
         shownMarkdown = nil

@@ -104,6 +104,7 @@ Renderer :: struct {
 	rects:         Quad_Buffer,
 	selection:     Quad_Buffer,
 	glyphs:        Quad_Buffer,
+	overlay:       Quad_Buffer,
 	gray:          Atlas_Texture,
 	color:         Atlas_Texture,
 }
@@ -154,6 +155,10 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad) {
 
 set_selection :: proc(r: ^Renderer, quads: []base.Quad) {
 	replace_quads(&r.selection, quads)
+}
+
+set_overlay :: proc(r: ^Renderer, quads: []base.Quad) {
+	replace_quads(&r.overlay, quads)
 }
 
 // Sends the atlas rows that changed since the last call. `always` makes the
@@ -218,8 +223,8 @@ Frame :: struct {
 
 // The GPU objects that a renderer, or a frame, has a reference to.
 @(private)
-objects :: proc(r: ^Renderer) -> [5]rawptr {
-	return {r.rects.buffer, r.selection.buffer, r.glyphs.buffer, r.gray.texture, r.color.texture}
+objects :: proc(r: ^Renderer) -> [6]rawptr {
+	return {r.rects.buffer, r.selection.buffer, r.glyphs.buffer, r.overlay.buffer, r.gray.texture, r.color.texture}
 }
 
 @(private)
@@ -283,6 +288,7 @@ frame_draw :: proc(f: ^Frame, with_window: bool) {
 		draw_quads(enc, &f.rects)
 		draw_quads(enc, &f.selection)
 		draw_quads(enc, &f.glyphs)
+		draw_quads(enc, &f.overlay)
 	}
 	enc->endEncoding()
 	if with_window {

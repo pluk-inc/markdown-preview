@@ -16,6 +16,7 @@ import "base"
 import "base:runtime"
 import "core:c"
 import "core:math"
+import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:time"
@@ -118,7 +119,7 @@ Ctx :: struct {
 	// keys for the line above and below: the x that it had in the line
 	// where those keys started. Each other move of the caret ends it.
 	caret_goal:      Maybe(f32),
-	source_out:      [dynamic]u8, // the source, for `mdcore_source`
+	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -157,6 +158,43 @@ Ctx :: struct {
 	selection_quads: [dynamic]base.Quad,
 	glyph_buffer:    text.Glyph_Buffer,
 	clipboard:       [dynamic]u8,
+	// Find: what the reader looks for (as `document.find_needle` gives
+	// it), each place of it in the text of the document, and the one
+	// that the reader is at (-1 for none). A change of the text makes
+	// the places old (`find_stale`); they are found again before they
+	// are shown or stepped through, and the reader stays at the match
+	// that starts at `find_at`, or at the next one.
+	find_needle:     []u8,
+	find_query:      []u8, // as the host gave it: the same one again is a step
+	find_word_start: bool,
+	find_matches:    [dynamic]document.Match,
+	find_active:     int,
+	find_at:         document.Address,
+	find_stale:      bool,
+	// Through a change of the text, the match that the reader is at is
+	// known by its address while no change is in its block (the address
+	// moves with the blocks, `find_moved`), and from a change in its
+	// block on by where it is in the source (`find_source` to
+	// `find_source_end`; -1: not taken), which a change moves by a known
+	// number of bytes: an address in a block that changed is no address
+	// in the new text. `find_gone`: a change took that match out, and
+	// the place is where the change was. `find_unseen`: the reader is
+	// then at the match after it, which they did not step to: the next
+	// step forward stays at it.
+	find_source:     int,
+	find_source_end: int,
+	// For one change: where the block of that match starts in the source
+	// after it, when the change parses the block again with no edit in
+	// its lines (-1: none).
+	find_block_at:   int,
+	find_gone:       bool,
+	find_unseen:     bool,
+	// The bounce of the match that the view went to (`bounce_show`): it
+	// runs, from this time, and the renderer has quads of it.
+	find_bounce:     bool,
+	find_bounced:    time.Tick,
+	bounce_shown:    bool,
+	bounce_quads:    [dynamic]base.Quad,
 }
 
 // The start of the runtime, one time for the process. Two threads can
@@ -187,6 +225,8 @@ default_style :: proc() -> base.Style {
 		rule = {0xdd, 0xdd, 0xe0, 255},
 		quote_bar = {0xdd, 0xdd, 0xe0, 255},
 		selection = {0xb3, 0xd7, 0xff, 255},
+		find = {0xff, 0xd8, 0x4d, 255},
+		find_active = {0xff, 0xbf, 0x00, 255},
 	}
 }
 
@@ -225,6 +265,9 @@ keep_window :: proc(ctx: ^Ctx) {
 @(private)
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
+	// The matches of Find are under the selection.
+	find_refresh(ctx)
+	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	layout.selection_quads(&ctx.page, ctx.selection, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	if ctx.caret >= 0 && !ctx.caret_hidden && ctx.layout_valid {
 		if ctx.doc.count == 0 {
@@ -234,6 +277,125 @@ show_selection :: proc(ctx: ^Ctx) {
 		}
 	}
 	renderer.set_selection(&ctx.gpu, ctx.selection_quads[:])
+}
+
+// Before a change of the text: where the match that the reader is at
+// starts in the source, with the change in it. `edit` is the range of
+// the source that gets another text and `grown` how much longer the
+// source gets (none of the two for a change of what shows only: marks at
+// a caret). A match after the edit is that much later; one that the edit
+// has a byte of is gone, and the reader is where the edit was. After the
+// change the matches are old (`find_stale`), and `find_refresh` finds
+// the match of that place.
+@(private)
+find_keep :: proc(ctx: ^Ctx, edit: document.Edit, grown, first, count: int, shows := false, whole := false) {
+	if ctx.find_active < 0 {
+		return
+	}
+	if ctx.find_source < 0 {
+		// A match in no block of the change keeps its address, with
+		// the number that its block has after it (`find_moved`): no
+		// look at the source, which is a parse of its block.
+		at := ctx.find_at
+		if at.block < first || at.block >= first + count || at.block >= ctx.doc.count {
+			return
+		}
+		// Its block is parsed again, but the edit is after its lines:
+		// the block starts where it started, and the text that it had
+		// is the start of its text (a table of 2000 rows before the
+		// paragraph that is typed in is parsed with it, and a look at
+		// its source was two more parses of it for each key). Not so
+		// for an edit before its lines: the block can be the end of the
+		// block before it then. And not for a parse of all of the source
+		// (`whole`): a change of the definition of a link after the
+		// block changes the text of the block.
+		if !shows && !whole {
+			start := document.block_start(&ctx.doc, at.block)
+			if edit.start >= start + int(document.block_at(&ctx.doc, at.block).lines) {
+				ctx.find_block_at = start
+				return
+			}
+		}
+		start, end, ok := document.match_source(&ctx.doc, {i32(at.block), i32(at.cell), i32(at.byte), i32(at.byte + len(ctx.find_needle))})
+		if !ok {
+			return
+		}
+		ctx.find_source, ctx.find_source_end, ctx.find_gone = start, end, false
+	}
+	switch {
+	case edit.start == edit.end && grown == 0:
+	case ctx.find_source >= edit.end:
+		ctx.find_source += grown
+		ctx.find_source_end += grown
+	case ctx.find_source_end <= edit.start:
+	case:
+		ctx.find_source, ctx.find_source_end, ctx.find_gone = edit.start, edit.start, true
+	}
+}
+
+// After the change: the matches are of the text before it, and a match
+// that is known by its address has the number that its block has now.
+@(private)
+find_moved :: proc(ctx: ^Ctx, change: document.Change) {
+	switch {
+	case ctx.find_block_at >= 0:
+		if ctx.doc.count > 0 {
+			ctx.find_at.block = document.block_at_offset(&ctx.doc, min(ctx.find_block_at, len(ctx.doc.source)))
+		}
+		ctx.find_block_at = -1
+	case ctx.find_source < 0:
+		ctx.find_at, _ = document.moved(change, ctx.find_at)
+	}
+	ctx.find_stale = true
+}
+
+// Finds the matches of Find again after a change of the text. The reader
+// stays at the match that they were at, or is at the one after it when a
+// change took it out (`find_unseen`).
+@(private)
+find_refresh :: proc(ctx: ^Ctx) {
+	if !ctx.find_stale {
+		return
+	}
+	ctx.find_stale = false
+	had, source, gone := ctx.find_active >= 0, ctx.find_source, ctx.find_gone
+	clear(&ctx.find_matches)
+	ctx.find_active, ctx.find_source, ctx.find_gone = -1, -1, false
+	document.find_all(&ctx.doc, ctx.find_needle, ctx.find_word_start, &ctx.find_matches)
+	count := len(ctx.find_matches)
+	if count == 0 {
+		ctx.find_unseen = false
+		return
+	}
+	if !had {
+		// The text has the needle now, and had none of it: the reader
+		// is at the first match from their place, with no step to it.
+		at := ctx.place.known ? ctx.place.place.at : document.Address{}
+		at.empty, at.spaces = 0, 0
+		find_go(ctx, document.match_from(ctx.find_matches[:], at) % count)
+		ctx.find_unseen = true
+		return
+	}
+	from := source >= 0 && ctx.doc.count > 0 ? document.address_of(&ctx.doc, min(source, len(ctx.doc.source))) : ctx.find_at
+	from.empty, from.spaces = 0, 0
+	at := document.match_from(ctx.find_matches[:], from)
+	gone ||= at >= count || !find_starts(ctx.find_matches[at], from)
+	find_go(ctx, at % count)
+	ctx.find_unseen ||= gone
+}
+
+// True for a match that starts at an address.
+@(private)
+find_starts :: proc(m: document.Match, at: document.Address) -> bool {
+	start := document.match_start(m)
+	return start.block == at.block && start.cell == at.cell && start.byte == at.byte
+}
+
+// The reader is at a match.
+@(private)
+find_go :: proc(ctx: ^Ctx, match: int) {
+	ctx.find_active, ctx.find_source = match, -1
+	ctx.find_at = document.match_start(ctx.find_matches[match])
 }
 
 // After the layout gave something a place or a height: the quads are of
@@ -263,6 +425,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret = -1
+	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
 	renderer.init(&ctx.gpu, surface)
 	return ctx
@@ -302,6 +465,10 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.selection_quads)
 	text.glyph_buffer_destroy(&ctx.glyph_buffer)
 	delete(ctx.clipboard)
+	delete(ctx.find_needle)
+	delete(ctx.find_query)
+	delete(ctx.find_matches)
+	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -710,6 +877,7 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
+	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
@@ -719,6 +887,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
+	find_moved(ctx, change)
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -784,6 +953,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	}
 	take_place(ctx)
 	pairs: [dynamic]document.Pair
+	find_keep(ctx, {}, 0, block, 1, shows = true)
 	places, change := document.reveal_block(&ctx.doc, block, reveal, &pairs)
 	if ctx.caret >= 0 && block == ctx.caret_at.block {
 		// The map of the block of the caret is of the new text.
@@ -797,6 +967,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
 	}
+	find_moved(ctx, change)
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
 	if ctx.place.known {
@@ -2080,6 +2251,9 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 		if !ctx.display_valid || left_shown_part(ctx) {
 			show(ctx)
 		}
+		if ctx.find_bounce || ctx.bounce_shown {
+			bounce_show(ctx)
+		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
 		frame = renderer.frame_begin(&ctx.gpu, f32(math.floor(ctx.scroll * f64(ctx.scale)) - ctx.origin_px))
 	}
@@ -2159,7 +2333,8 @@ Pointer_Shape :: enum c.int {
 	Default = 0,
 	Text    = 1,
 	Busy    = 2, // not known now: another call works on the view
-	Link    = 3, // on the number of a footnote, which a click follows
+	Link    = 3, // on a link, which a click opens
+	Note    = 4, // on the number of a footnote, which a click follows
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2184,6 +2359,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			if note != nil && !definition {
 				note^ = c.long(number)
 			}
+			return .Note
+		}
+		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
 			return .Link
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
@@ -2191,6 +2369,67 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 	}
 	return .Default
+}
+
+// See the header.
+@(export)
+mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	if !ctx.layout_valid {
+		return nil
+	}
+	link, on_link := layout.link_at(&ctx.page, f32(x), y)
+	if !on_link {
+		return nil
+	}
+	// A copy: the document can have other links after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ctx.doc.links[link])
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// See the header. It never waits, as `mdcore_pointer_shape` does not.
+@(export)
+mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -2
+	}
+	defer sync.unlock(&ctx.lock)
+	context.temp_allocator = ctx.temp
+	// With no layout the answer is not known, as while a frame works.
+	if !ctx.layout_valid {
+		return -2
+	}
+	return c.long(layout.heading_at(&ctx.page, y))
+}
+
+// See the header.
+@(export)
+mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The reader's place, before a part gets another height.
+	take_place(ctx)
+	top, changed, ok := layout.heading_top(&ctx.page, int(index))
+	if changed {
+		layout_changed(ctx)
+	}
+	y^ = top
+	return ok
 }
 
 // See the header.
@@ -2251,6 +2490,192 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 	}
 	y^ = top
 	return ok
+}
+
+// See the header.
+@(export)
+mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards, bounce: bool, index, total: ^c.long, top, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	index^, total^ = 0, 0
+	asked := query[:max(int(length), 0)]
+	needle := document.find_needle(asked, context.temp_allocator)
+	// The same text as it was given: one with other large letters is a
+	// new text, which stays at the match that the reader is at.
+	same := string(asked) == string(ctx.find_query) && word_start == ctx.find_word_start
+	if same {
+		// The same text again: a step from the match that the reader is
+		// at. After a change that took that match away, the reader is
+		// at the one after it by now.
+		had := ctx.find_active >= 0
+		find_refresh(ctx)
+		gone := ctx.find_unseen
+		ctx.find_unseen = false
+		ctx.display_valid = false
+		count := len(ctx.find_matches)
+		if count == 0 {
+			return false
+		}
+		switch {
+		case !had || ctx.find_active < 0:
+			find_go(ctx, find_first(ctx, backwards))
+		case gone:
+			find_go(ctx, backwards ? (ctx.find_active + count - 1) % count : ctx.find_active)
+		case:
+			find_go(ctx, (ctx.find_active + (backwards ? count - 1 : 1)) % count)
+		}
+	} else {
+		// A new text. The reader stays at the match that they are at
+		// when the new text is there too (one more letter is typed);
+		// else the match is the first one from the top of the view.
+		// That match, in the text as it is now.
+		find_refresh(ctx)
+		was, had := ctx.find_at, ctx.find_active >= 0
+		delete(ctx.find_needle)
+		delete(ctx.find_query)
+		ctx.find_needle = slice.clone(needle)
+		ctx.find_query = slice.clone(asked)
+		ctx.find_word_start = word_start
+		clear(&ctx.find_matches)
+		if len(needle) == 0 {
+			// The search is over: its list of matches goes, which can
+			// be large (16 bytes for each match).
+			shrink(&ctx.find_matches)
+		}
+		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
+		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
+		ctx.display_valid = false
+		count := len(ctx.find_matches)
+		if count == 0 {
+			return false
+		}
+		stay := -1
+		if had {
+			if at := document.match_from(ctx.find_matches[:], was); at < count && find_starts(ctx.find_matches[at], was) {
+				stay = at
+			}
+		}
+		find_go(ctx, stay >= 0 ? stay : find_first(ctx, backwards))
+	}
+	m := ctx.find_matches[ctx.find_active]
+	count := len(ctx.find_matches)
+	index^, total^ = c.long(ctx.find_active + 1), c.long(count)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The reader's place, before a part gets another height.
+	take_place(ctx)
+	_, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
+	if !placed {
+		if layout.lay_out_block(&ctx.page, int(m.block)) {
+			layout_changed(ctx)
+		}
+		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+	}
+	top^, height^ = y, f64(line)
+	// A call with no bounce ends the one that runs: the next frame takes
+	// its quads away.
+	ctx.find_bounce = bounce
+	if bounce {
+		ctx.find_bounced = time.tick_now()
+	}
+	return true
+}
+
+// The bounce of the match that the view went to, as the find indicator of
+// the system has it: the match with its highlight grows to
+// `BOUNCE_SCALE` of its size and comes back, in `BOUNCE_SECONDS`, over a
+// small shadow. It is drawn over the page: a copy of the glyphs of the
+// match, dark on the color of the match, in a list of its own for the
+// frames of the bounce (`renderer.set_overlay`), so the display list is
+// as it is. The host draws those frames (mdcore_find_bounces).
+BOUNCE_SECONDS :: 0.12
+BOUNCE_SCALE :: 1.25
+BOUNCE_MARGIN :: [2]f32{2, 1} // points: the highlight is that much larger than the text
+BOUNCE_RADIUS :: 3 // points
+BOUNCE_TEXT :: base.Color{0x1d, 0x1d, 0x1f, 255}
+BOUNCE_SHADOW :: base.Color{0, 0, 0, 51}
+
+@(private)
+bounce_show :: proc(ctx: ^Ctx) {
+	clear(&ctx.bounce_quads)
+	at := f32(time.duration_seconds(time.tick_since(ctx.find_bounced)) / BOUNCE_SECONDS)
+	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_active >= len(ctx.find_matches) || ctx.find_stale {
+		ctx.find_bounce, ctx.bounce_shown = false, false
+		renderer.set_overlay(&ctx.gpu, nil)
+		return
+	}
+	grown := 1 + (BOUNCE_SCALE - 1) * (at < 0.5 ? at * 2 : (1 - at) * 2)
+	lines := make([dynamic]base.Quad, context.temp_allocator)
+	layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	margin := BOUNCE_MARGIN * ctx.scale
+	for line in lines {
+		center := line.pos + line.size / 2
+		scaled :: proc(q: base.Quad, center: [2]f32, by: f32) -> base.Quad {
+			q := q
+			q.pos = center + (q.pos - center) * by
+			q.size *= by
+			return q
+		}
+		highlight := line
+		highlight.pos -= margin
+		highlight.size += 2 * margin
+		highlight.uv = {BOUNCE_RADIUS * ctx.scale * grown, 0}
+		shadow := highlight
+		shadow.pos += {-ctx.scale / 2, ctx.scale / 2}
+		shadow.size += {ctx.scale, ctx.scale}
+		shadow.color = BOUNCE_SHADOW
+		append(&ctx.bounce_quads, scaled(shadow, center, grown), scaled(highlight, center, grown))
+		for glyph in ctx.glyphs {
+			middle := glyph.pos + glyph.size / 2
+			if glyph.kind == .Rect || middle.x < line.pos.x || middle.x > line.pos.x + line.size.x || middle.y < line.pos.y || middle.y > line.pos.y + line.size.y {
+				continue
+			}
+			copy := scaled(glyph, center, grown)
+			if copy.kind == .Gray_Glyph {
+				copy.color = BOUNCE_TEXT
+			}
+			append(&ctx.bounce_quads, copy)
+		}
+	}
+	ctx.bounce_shown = true
+	renderer.set_overlay(&ctx.gpu, ctx.bounce_quads[:])
+}
+
+// See the header.
+@(export)
+mdcore_find_bounces :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	// Only for a view that draws: with no layout no frame ends the bounce.
+	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown)
+}
+
+// The match that a search starts at: the first one at or after the first
+// line of the view, or backwards the one before it.
+@(private)
+find_first :: proc(ctx: ^Ctx, backwards: bool) -> int {
+	take_place(ctx)
+	from := ctx.place.known ? ctx.place.place.at : document.Address{}
+	from.empty, from.spaces = 0, 0
+	count := len(ctx.find_matches)
+	next := document.match_from(ctx.find_matches[:], from)
+	return (backwards ? next + count - 1 : next) % count
+}
+
+// See the header.
+@(export)
+mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	find_refresh(ctx)
+	index^, total^ = c.long(ctx.find_active + 1), c.long(len(ctx.find_matches))
 }
 
 // phase 0 = mouse down, 1 = drag. x and y are points in document space.

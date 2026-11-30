@@ -56,6 +56,10 @@ METRICS = [
     Metric("caret_move_cpu_ms", "A step of the caret to the left or to the right (CPU ms)"),
     Metric("select_all_ms", "Select All (ms)"),
     Metric("copy_all_ms", "Copy of all of the text (ms)"),
+    Metric("find_ms", "Find: a search for a common word in all of the text (ms)"),
+    Metric("find_matches", "Find: the matches of that word", VALUE),
+    Metric("find_step_ms", "Find: a step to the next match (ms)"),
+    Metric("find_type_cpu_ms", "A typed character with the matches of Find on the page (CPU ms)"),
     Metric("full_layout_cpu_ms", "All of the document laid out, by frames through it (CPU ms)"),
     Metric("estimate_error_percent", "Estimated page height against the real one (%)", VALUE),
     Metric("total_cpu_ms", "CPU for the full run, with what each case makes ready (ms)"),
@@ -66,7 +70,9 @@ METRICS = [
 
 
 LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-framework", "QuartzCore",
-        "-framework", "Metal", "-framework", "CoreText", "-framework", "CoreGraphics"]
+        "-framework", "Metal", "-framework", "CoreText", "-framework", "CoreGraphics",
+        # A base from before Find has no such call (see bench.m).
+        "-Wl,-U,_mdcore_find", "-Wl,-U,_mdcore_find_count"]
 
 
 def recipe() -> str:

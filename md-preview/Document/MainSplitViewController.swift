@@ -40,6 +40,9 @@ final class MainSplitViewController: NSSplitViewController {
 
     var onSelectFile: ((URL) -> Void)?
     var onOpenMarkdownLink: ((URL) -> Void)?
+    /// A link to another Markdown document that the reader opens in a new
+    /// tab behind this one (Command-click, a middle click, the menu).
+    var onOpenMarkdownLinkInNewTab: ((URL) -> Void)?
     private var sidebarCollapseObservation: NSKeyValueObservation?
     private var inspectorCollapseObservation: NSKeyValueObservation?
     var onLiveMetadataNeedsRefresh: (() -> Void)?
@@ -116,6 +119,9 @@ final class MainSplitViewController: NSSplitViewController {
         }
         contentViewController?.localMarkdownLinkActivated = { [weak self] url in
             self?.onOpenMarkdownLink?(url)
+        }
+        contentViewController?.localMarkdownLinkOpenedInNewTab = { [weak self] url in
+            self?.onOpenMarkdownLinkInNewTab?(url)
         }
         contentViewController?.nativeDocumentDidOpen = { [weak self] in
             // Not while the document is edited: the sidebar is of the
@@ -202,6 +208,8 @@ final class MainSplitViewController: NSSplitViewController {
         guard let fileName = outlineFileName,
               let renderer = contentViewController?.openNativeRenderer else { return }
         sidebarViewController?.refreshOutline(outline: renderer.currentOutline() ?? [], fileName: fileName)
+        // The new rows have no active one yet.
+        contentViewController?.refreshActiveHeadingOfNativePage()
     }
 
     /// The name of the document that shows, as the outline has it. Nil
@@ -284,6 +292,9 @@ final class MainSplitViewController: NSSplitViewController {
                 outline: outline,
                 fileName: ReleaseNotes.displayName(for: fileURL)
             )
+            // The new rows have no active one yet (the native page; the
+            // web page says its own after its render).
+            contentViewController?.refreshActiveHeadingOfNativePage()
         }
         if let metadata, isInspectorVisible {
             inspectorViewController?.display(metadata: metadata)

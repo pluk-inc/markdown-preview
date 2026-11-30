@@ -54,6 +54,8 @@ typedef struct {
     mdcore_color rule;
     mdcore_color quote_bar;
     mdcore_color selection;
+    mdcore_color find;         // the highlight of a match of Find
+    mdcore_color find_active;  // and of the match that the reader is at
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
@@ -281,7 +283,8 @@ bool mdcore_can_undo(void *ctx);
 bool mdcore_can_redo(void *ctx);
 
 // The text of the document as it is now, UTF-8: what a host saves after
-// edits. The pointer is good until the next call of this.
+// edits. The pointer is good until the next call of this, of
+// mdcore_note_text or of mdcore_link_at.
 const char *mdcore_source(void *ctx, long *length);
 
 // A heading of the document: its level (1 to 6), the source line where it
@@ -410,12 +413,32 @@ typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
     MDCORE_POINTER_BUSY = 2,
-    MDCORE_POINTER_LINK = 3, // on the number of a footnote: a click follows it
+    MDCORE_POINTER_LINK = 3, // on a link: a click opens it
+    MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that
 // does not need it.
 mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
+
+// Links. The target of the link that a point of the page is on, as the
+// document has it (UTF-8, not resolved: "https://…", "other.md#part",
+// "#heading"), for a host that opens it. The pointer is good until the
+// next call of this, of mdcore_note_text or of mdcore_source. NULL for a
+// point on no link.
+const char *mdcore_link_at(void *ctx, double x, double y, long *length);
+// The height of the page where a heading starts: `index` counts the
+// headings from 0 in their order, as mdcore_outline gives them. The core
+// lays that part of the page out, so the page can be another height after
+// this (mdcore_page_area). False for no such heading.
+bool mdcore_heading_top(void *ctx, long index, double *y);
+// The last heading that starts at a height of the page or above it, with
+// the same count: for a host that shows in an outline where the reader
+// is. -1 for no heading there. The host asks at each step of a scroll, so
+// this never waits: -2 while a layout call or a frame works on the
+// renderer, and for a view with no layout yet, and the host keeps what
+// it shows.
+long mdcore_heading_at(void *ctx, double y);
 
 // Footnotes. A reference in the text shows as the number of its
 // footnote, and the text of a footnote has that number as its mark. The
@@ -431,9 +454,36 @@ bool mdcore_note_at(void *ctx, double x, double y, long *number, bool *definitio
 // core lays that part of the page out, so the page can be another height
 // after this (mdcore_page_area). False for no such footnote.
 bool mdcore_note_top(void *ctx, long number, long reference, double *y);
+// Find. Looks for a text in the text that the page shows (not in the
+// source: the marks of Markdown are not found, but for the ones that show
+// around the caret of an editor, which are text of the page then), with small and large
+// ASCII letters as the same letter; `word_start`: only at the start of a
+// word. The matches have a highlight on the page until a call with an
+// empty text. A call with a new text (or another `word_start`) goes to
+// the first match at or after the first line of the view, or stays at the match
+// that the reader is at when the new text is there too; a call with the
+// same text again goes to the next match, or with `backwards` to the one
+// before, and from the last one to the first. `index` (from 1; 0 for no
+// match) and `total` say which match the reader is at. True with the
+// range of the page that the first line of that match has (`top`,
+// `height`, points), for a host that scrolls to it: the core lays that
+// part of the page out, so the page can be another height after this
+// (mdcore_page_area). With `bounce`, the match that the call went to
+// grows and comes back in the next frames, as the find indicator of the
+// system does (a host leaves it out for a reader who asked for less
+// motion). The matches follow a change of the text.
+bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
+                 long *index, long *total, double *top, double *height);
+// True while the match that mdcore_find went to has its bounce: the host
+// draws one more frame after each frame until this is false.
+bool mdcore_find_bounces(void *ctx);
+// Which match the reader is at and how many there are, as mdcore_find
+// gives them: for a host that shows the two, after a change of the text.
+void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
-// next call of this or of mdcore_source. NULL for no such footnote.
+// next call of this, of mdcore_source or of mdcore_link_at. NULL for no
+// such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
 // Selection. phase: 0 = mouse down, 1 = drag. x, y are in document space.
