@@ -237,7 +237,10 @@ image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (room: text
 image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
 	record := image_picture(l, span)
 	room, known := image_room(l, look, record)
-	quad := rect_quad(x, baseline - room.ascent, room.width, room.ascent + room.descent, l.style.code_background, IMAGE_RADIUS, scale, top, origin_y)
+	// The corners of a small picture are no rounder than a half circle.
+	high := room.ascent + room.descent
+	radius := min(IMAGE_RADIUS, room.width / 2, high / 2)
+	quad := rect_quad(x, baseline - room.ascent, room.width, high, l.style.code_background, radius, scale, top, origin_y)
 	if !known {
 		append(rects, quad)
 		return
@@ -246,9 +249,47 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 	if record.most > 0 {
 		wide = min(wide, record.most)
 	}
-	high := max(i32(math.round(f32(wide) * record.height / record.width)), 1)
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, high}})
+	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}})
+}
+
+// Where the top of a line of text of a paragraph with no picture is
+// whose text stands on the same line as the text of a line that a
+// picture made higher: what is placed from the top of a line of text
+// (the decorations of the text, the mark of a list item) is placed
+// from there.
+@(private)
+text_top :: proc(l: ^Layout, para: ^Para, line: text.Line, top, height: f32) -> f32 {
+	if height <= para.line_height {
+		return top
+	}
+	ascent, descent, _ := text.font_metrics(font(l, .Regular, para.size))
+	return line_baseline(top, height, line.ascent, line.descent) - line_baseline(0, para.line_height, ascent, descent)
+}
+
+// After the text of a list item was placed: with a first line that a
+// picture made higher, the number or the check box of the item goes
+// down with the text of that line. (The circle of a bullet is placed
+// from the line of the text when it is drawn.) `first_line`: the lines
+// of the box from there are of the text.
+@(private)
+settle_marker :: proc(l: ^Layout, slot, first_line: int) {
+	work := &l.work
+	box := work.boxes[slot]
+	if first_line >= len(work.lines) {
+		return
+	}
+	first := work.lines[first_line]
+	down := text_top(l, &work.paras[first.para], first.line, first.top, first.height) - first.top
+	if down <= 0 {
+		return
+	}
+	for &line in work.lines[box.line_first:first_line] {
+		line.top += down
+	}
+	for i := len(work.tasks) - 1; i >= 0 && work.tasks[i].block == slot; i -= 1 {
+		work.tasks[i].y += down
+	}
 }
 
 // The height that the images of a block add to its estimate: for each

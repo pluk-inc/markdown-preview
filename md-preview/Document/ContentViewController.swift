@@ -472,6 +472,9 @@ final class ContentViewController: NSViewController {
             sourceURL: sourceURL,
             assetBaseURL: sourceURL.deletingLastPathComponent()
         )
+        // The pictures of the native page are files of the new folder.
+        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
+        nativeRenderer?.reloadImagesOfAnotherFolder()
     }
 
     /// Drops scrollspy state before a doc swap so the previous doc's

@@ -633,13 +633,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
-	// The size of the text of the paragraph above and below the line that
-	// it stands on, for a line with a picture.
-	ascent, descent: f32
 	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
-	if pictured {
-		ascent, descent, _ = text.font_metrics(font(l, .Regular, para.size))
-	}
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, 20)) or_break
 		lx := x
@@ -660,11 +654,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		if para.src != nil {
 			// The decorations of the text are where they are in a line
 			// with no picture whose text stands on the same line.
-			text_top := y
-			if height > para.line_height {
-				text_top = line_baseline(y, height, line.ascent, line.descent) - line_baseline(0, para.line_height, ascent, descent)
-			}
-			decorate_line(l, para, line, lx, text_top)
+			decorate_line(l, para, line, lx, text_top(l, para, line, y, height))
 		}
 		y += height
 		start = line.end
@@ -1031,7 +1021,11 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				limit       = width,
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
+			text_lines := len(work.lines)
 			l.y = place_para(l, para, x, l.y, width)
+			if b.pictured {
+				settle_marker(l, slot, text_lines)
+			}
 		case .Code:
 			// All of a block that the caller wants to its end.
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until)
@@ -1420,6 +1414,14 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
 		cx := x
 		for col in 0 ..< columns {
 			para := first_para + row * columns + col
+			// A picture is not wider than its cell, which has its width
+			// now: the text of a cell with one is shaped again for it.
+			if cell := &work.paras[para]; b.pictured && cell.handle != nil && cell.limit > widths[col] {
+				cell.limit = widths[col]
+				text.paragraph_destroy(cell.handle)
+				cell.handle = nil
+				shape_para(l, l.open, cell)
+			}
 			bottom := place_para(l, para, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
 			row_bottom = max(row_bottom, bottom + CELL_PAD_Y)
 			cx += widths[col] + 2 * CELL_PAD_X

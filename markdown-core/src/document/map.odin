@@ -93,6 +93,8 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 	old.text, new.text = new.text, old.text
 	old.mark_shown = new.mark_shown
 	old.typed = new.typed
+	// An image is a picture or its source, with the offset.
+	old.pictured = new.pictured
 	for &cell, i in old.cells {
 		cell, new.cells[i] = new.cells[i], cell
 	}

@@ -219,12 +219,18 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 
 // Gives a renderer the pixels of the picture with a number, in the
 // place of the ones that it had. False for pixels that could not be
-// made.
+// made, and for fewer pixels than it has: those are freed.
 picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> bool {
 	if picture.texture == nil {
 		return false
 	}
 	if old, has := r.textures[id]; has {
+		// An answer that comes late, after one with more pixels (the
+		// window got wider while it was made): the sharper one stays.
+		if old.width >= picture.width {
+			objc_release(picture.texture)
+			return false
+		}
 		objc_release(old.texture)
 	}
 	picture := picture

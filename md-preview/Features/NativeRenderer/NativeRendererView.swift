@@ -654,6 +654,15 @@ final class NativeRendererView: NSView {
         mdcore_forget_images(ctx)
     }
 
+    /// For a document that stays and whose file is in another folder now
+    /// (the reader moved it): its pictures are read again from there.
+    func reloadImagesOfAnotherFolder() {
+        guard imagesAreOfAnotherFolder, hasDocument else { return }
+        forgetImagesOfAnotherFolder()
+        setNeedsDraw()
+        updatePageArea()
+    }
+
     /// Reads what the core asks for of the pictures of its images, off
     /// the main thread, and gives it to the core when it is there: the
     /// sizes of all pictures of one ask at one time (the images then get
@@ -825,6 +834,8 @@ final class NativeRendererView: NSView {
         // The document that shows already: after a click on a task, the
         // saved text comes back here, and the core has that change.
         if keepsScroll, hasDocument, markdown == shownMarkdown {
+            // The same text from another folder has other pictures.
+            reloadImagesOfAnotherFolder()
             // A click that changed nothing (the app could not find the
             // task in its text) changed the button itself all the same.
             // The boxes take their state from the document again.

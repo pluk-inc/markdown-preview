@@ -2269,9 +2269,10 @@ export.
   one entry for each address, and no layout that jumps when a picture
   comes (one of them has that). The benchmark against the commit before
   has no case with a difference in its instructions above 2 %, but Copy
-  of all of the long document in the first form (+16 %, 0.1 ms: each
-  text of a block with an image was copied span by span; it is copied
-  in the pieces between its images now). The caret walk of `bench.m` goes
+  of all of the long document: +16 % in the first form, where each
+  text of a block with an image was copied span by span, and +5.8 %
+  (0.7 to 0.9 ms) now, with the text copied in the pieces between its
+  images. The caret walk of `bench.m` goes
   through a document with images; with an image at the end of the
   first paragraph it stops at the check of a typed space, where the
   source of the image goes back to its picture and the caret is more

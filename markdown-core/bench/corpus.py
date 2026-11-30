@@ -12,7 +12,9 @@ another text.
 from __future__ import annotations
 
 import random
+import struct
 import subprocess
+import zlib
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1]
@@ -192,6 +194,53 @@ def notes(target_bytes: int) -> str:
     return body + "\n\n" + "\n".join(definitions) + "\n"
 
 
+# The pictures of the document with images: files beside it, each of
+# another size, made with it. (Width, height, how many.)
+PICTURES = ((1600, 900, 20), (800, 600, 20), (90, 20, 20))
+
+
+def png(path: Path, width: int, height: int, seed: int) -> None:
+    """A picture of colors that change across it, as a PNG file."""
+    red, green, blue = (seed * 53) % 256, (seed * 101) % 256, (seed * 197) % 256
+    row = bytearray()
+    for x in range(width):
+        part = x * 255 // max(width - 1, 1)
+        row += bytes(((red + part) % 256, (green + part // 2) % 256, blue))
+    rows = b"".join(b"\x00" + bytes((value + y // 4) % 256 for value in row) if y % 16 == 0 else b"\x00" + bytes(row)
+                    for y in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
+def pictures() -> str:
+    """Text with images of files beside the document: large ones alone in
+    a paragraph, and small ones in a row in a line of text. Each file is
+    in the text three times, which is one picture for the page."""
+    text = Text(7)
+    folder = FOLDER / "pictures"
+    folder.mkdir(parents=True, exist_ok=True)
+    names = []
+    for width, height, count in PICTURES:
+        for n in range(count):
+            name = f"p{width}-{n}.png"
+            png(folder / name, width, height, len(names))
+            names.append((name, width))
+    parts = ["# " + text.words(2, 4)]
+    for _ in range(3):
+        for name, width in names:
+            if width < 200:
+                parts.append(f"{text.sentence()} ![{text.words(1, 2)}](pictures/{name}) ![{text.words(1, 2)}](pictures/{name}) {text.sentence()}")
+            else:
+                parts.append(text.paragraph())
+                parts.append(f"![{text.words(1, 3)}](pictures/{name})")
+        parts.append("## " + text.words(2, 4))
+    return "\n\n".join(parts) + "\n"
+
+
 def real() -> str:
     """Documents of this repository as they were at one commit."""
     parts = []
@@ -216,6 +265,7 @@ MAKERS = {
     "real": real,
     "front": front,
     "notes": lambda: notes(300_000),
+    "pictures": pictures,
     "prose5": lambda: prose(5_000_000),
     "prose10": lambda: prose(10_000_000),
 }

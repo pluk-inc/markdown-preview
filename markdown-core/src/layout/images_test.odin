@@ -3,6 +3,7 @@ package layout
 import "../base"
 import "../document"
 import "../text"
+import "core:math"
 import "core:testing"
 
 @(private = "file")
@@ -189,4 +190,72 @@ test_the_display_list_has_the_pictures :: proc(t: ^testing.T) {
 	testing.expect_value(t, b.quad.size, [2]f32{200, 100})
 	testing.expect_value(t, b.pixels, [2]i32{100, 50})
 	testing.expect_value(t, d.pixels, [2]i32{200, 100})
+}
+
+// A picture in a table is not wider than its cell, so two wide pictures
+// in two cells stand side by side.
+@(test)
+test_a_picture_in_a_table_is_as_wide_as_its_cell :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| a | b |\n|---|---|\n| ![x](x.png) | ![y](x.png) |\n", 600)
+	defer teardown(&f)
+	sized(&f, "x.png", 1000, 500)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	left, right := part.lines[box.line_end - 2], part.lines[box.line_end - 1]
+	// Two columns in 520 points, each with its padding.
+	cell := (520 - 4 * f32(CELL_PAD_X)) / 2
+	testing.expect(t, abs(left.line.width - cell) < 0.5)
+	testing.expect(t, abs(right.line.width - cell) < 0.5)
+	testing.expect(t, right.x >= left.x + left.line.width)
+	testing.expect(t, abs(left.height - math.ceil(cell / 2)) <= 1)
+}
+
+// The number of a list item goes down with the text of a first line
+// that a picture made higher, and so does the check box of a task.
+@(test)
+test_the_mark_of_an_item_stays_at_its_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "1. text ![a](a.png)\n\n- [ ] task ![a](a.png)\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	part := &f.page.parts[0]
+	number_top := part.lines[part.boxes[0].line_first].top - part.boxes[0].top
+	task_top := part.tasks[0].y - part.boxes[1].top
+	sized(&f, "a.png", 200, 200)
+	part = &f.page.parts[0]
+	testing.expect_value(t, check(&f.page), "")
+	number, words := part.lines[part.boxes[0].line_first], part.lines[part.boxes[0].line_first + 1]
+	testing.expect_value(t, words.height, 200)
+	// As far below the top of its block as the text of the line is
+	// lower than in a line with no picture.
+	down := number.top - part.boxes[0].top - number_top
+	testing.expect(t, down > 60 && down < 110)
+	testing.expect(t, abs(part.tasks[0].y - part.boxes[1].top - task_top - down) < 0.5)
+}
+
+// A picture that is smaller than its round corners keeps its pixels:
+// the corners are a half circle at most.
+@(test)
+test_a_small_picture_has_small_corners :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "![a](a.png)\n", 600)
+	defer teardown(&f)
+	sized(&f, "a.png", 4, 4)
+	all(&f.page)
+	cache: text.Glyph_Cache
+	defer text.cache_destroy(&cache)
+	text.cache_set_scale(&cache, 2)
+	rects, glyphs: [dynamic]base.Quad
+	scratch: text.Glyph_Buffer
+	defer delete(rects)
+	defer delete(glyphs)
+	defer text.glyph_buffer_destroy(&scratch)
+	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &scratch)
+	testing.expect_value(t, len(f.page.shown), 1)
+	// 4 points are 8 px: a radius of 4 px, in `uv.x`.
+	testing.expect_value(t, f.page.shown[0].quad.size, [2]f32{8, 8})
+	testing.expect_value(t, f.page.shown[0].quad.uv.x, 4)
 }

@@ -118,3 +118,20 @@ test_a_copy_has_the_alternative_text :: proc(t: ^testing.T) {
 	selection_text(&doc, select_all(&doc), &out)
 	testing.expect_value(t, string(out[:]), "a the alt b  c")
 }
+
+// A block whose image showed as its source knows that it has a picture
+// again when the source goes back to the picture, and the other way.
+@(test)
+test_a_block_knows_its_picture_after_its_source_showed :: proc(t: ^testing.T) {
+	source := "a ![alt](pic.png) b\n"
+	doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), 4)
+	defer destroy(&doc)
+	testing.expect(t, !block_at(&doc, 0).pictured)
+	places, _ := reveal_block(&doc, 0, nil)
+	delete(places)
+	testing.expect(t, block_at(&doc, 0).pictured)
+	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 0).text.bytes[:]), "a " + OBJECT + " b")
+	places, _ = reveal_block(&doc, 0, 4)
+	delete(places)
+	testing.expect(t, !block_at(&doc, 0).pictured)
+}
