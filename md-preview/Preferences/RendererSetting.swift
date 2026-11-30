@@ -14,11 +14,20 @@ enum RendererSetting: String {
 
     static let defaultsKey = "MarkdownPreview.renderer"
 
+    /// The renderer chosen in Settings during this launch. A launch
+    /// argument (`-MarkdownPreview.renderer native`) wins over the stored
+    /// value, so without this a change in Settings is stored but the app
+    /// keeps the renderer of the argument, and the toggle turns back.
+    private static var chosenThisLaunch: RendererSetting?
+
     static var current: RendererSetting {
         get {
-            UserDefaults.standard.string(forKey: defaultsKey).flatMap(RendererSetting.init(rawValue:)) ?? .web
+            chosenThisLaunch
+                ?? UserDefaults.standard.string(forKey: defaultsKey).flatMap(RendererSetting.init(rawValue:))
+                ?? .web
         }
         set {
+            chosenThisLaunch = newValue
             if newValue == .web {
                 UserDefaults.standard.removeObject(forKey: defaultsKey)
             } else {
