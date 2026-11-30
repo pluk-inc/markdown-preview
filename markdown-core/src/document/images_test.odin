@@ -221,6 +221,8 @@ test_an_image_gets_another_text_and_another_address :: proc(t: ^testing.T) {
 		{"![a `x]` b](<my pic.png> 'its')\n", nil, "p/3.png", "![a `x]` b](p/3.png \"its\")", {"p/3.png", "a x] b"}},
 		{"![a](p.png '\"q\" \\\\')\n", nil, "my pic (1).png", "![a](<my pic (1).png> \"\\\"q\\\" \\\\\")", {"my pic (1).png", "a"}},
 		{"![a](p.png)\n", "b", "q.png", "![b](q.png)", {"q.png", "b"}},
+		// A title with entities: the same text after the edit, on one line.
+		{"| h |\n|---|\n| ![x](p.png \"a&#10;b &amp;amp; c\") |\n", nil, "q.png", "![x](q.png \"a&#10;b &amp;amp; c\")", {"q.png", "x"}},
 		// With the name of a definition: the text changes, the name stays.
 		{"![cat][]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
 		{"![cat]\n\n[cat]: c.png\n", "dog", nil, "![dog][cat]", {"c.png", "dog"}},
@@ -244,13 +246,21 @@ test_an_image_gets_another_text_and_another_address :: proc(t: ^testing.T) {
 		now := parse(fmt.tprintf("%s%s%s", doc.source[:edit.start], edit.text, doc.source[edit.end:]))
 		defer destroy(&now)
 		found := false
-		for span in block_at(&now, 0).text.spans {
-			if target, has := image_target(&now, span); has {
-				found = true
-				testing.expectf(t, target == c.target, "%q: the image is %v after the edit, not %v", c.source, target, c.target)
+		for &text in block_texts(block_at(&now, 0)) {
+			for span in text.spans {
+				if target, has := image_target(&now, span); has {
+					found = true
+					testing.expectf(t, target == c.target, "%q: the image is %v after the edit, not %v", c.source, target, c.target)
+				}
 			}
 		}
 		testing.expectf(t, found, "%q: no image after the edit: %q", c.source, edit.text)
+		// The title is the text that it was.
+		before, had := image_parts(&doc, start)
+		after_it, has := image_parts(&now, edit.start)
+		testing.expectf(t, had && has && before.title == after_it.title, "%q: the title is %q after the edit, not %q", c.source, after_it.title, before.title)
+		delete(before.title)
+		delete(after_it.title)
 	}
 	// No image at the offset of a letter, and none for an image in code.
 	doc := parse("a ![x](p.png) `![y](q.png)`\n")

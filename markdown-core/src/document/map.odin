@@ -183,7 +183,9 @@ image_has_address :: proc(doc: ^Document, parts: Image_Source) -> bool {
 // goes in as text: each character that Markdown reads as a mark has a
 // backslash before it, and a line break is a space. An image that takes
 // its address from the definition with the name of its text keeps that
-// name for the definition ("![new][name]"). The address goes in as it
+// name for the definition ("![new][name]"). With a new address the
+// title is written again from the text that the parser read, in double
+// quotes. The address goes in as it
 // is given (a path with its characters encoded, as an address has
 // them), in "<" and ">" when it has a space or a bracket. False for an
 // offset of no image, and for a new address of an image that has none
@@ -234,11 +236,23 @@ image_edit :: proc(doc: ^Document, start: int, alt: Maybe(string), address: Mayb
 		}
 		if parts.title != "" {
 			strings.write_string(&out, " \"")
+			// The title as the parser read it, written so that a parse
+			// reads the same text again: a "&" of it starts no entity,
+			// and a line break of it (from an entity) breaks no line.
 			for i := 0; i < len(parts.title); i += 1 {
-				if parts.title[i] == '"' || parts.title[i] == '\\' {
+				switch parts.title[i] {
+				case '"', '\\':
 					strings.write_byte(&out, '\\')
+					strings.write_byte(&out, parts.title[i])
+				case '&':
+					strings.write_string(&out, "&amp;")
+				case '\n':
+					strings.write_string(&out, "&#10;")
+				case '\r':
+					strings.write_string(&out, "&#13;")
+				case:
+					strings.write_byte(&out, parts.title[i])
 				}
-				strings.write_byte(&out, parts.title[i])
 			}
 			strings.write_byte(&out, '"')
 		}
