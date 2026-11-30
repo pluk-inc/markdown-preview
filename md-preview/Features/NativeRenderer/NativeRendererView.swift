@@ -310,10 +310,16 @@ final class NativeRendererView: NSView {
     private func endScrollAnimation() {
         guard scrollAnimation != nil else { return }
         scrollAnimation = nil
-        renderLoop.cancelScrollAnimation()
         // The loop can have drawn a step that the scroll view never took.
-        // The page must show the offset of the scroll view.
-        setNeedsDraw()
+        // The scroll view goes there: a frame at its own offset would be a
+        // step back on the screen, for each repeat of a key that scrolls.
+        guard let drawn = renderLoop.cancelScrollAnimation() else { return setNeedsDraw() }
+        followsRenderLoop = true
+        scroll(toY: drawn)
+        followsRenderLoop = false
+        // The scroll view could not go there (the page became shorter):
+        // the frame for where it is.
+        if abs(drawn - scrollY) > 0.5 { setNeedsDraw() }
     }
 
     /// The offset that the view scrolls to, when it is on its way there.
