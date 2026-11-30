@@ -494,6 +494,15 @@ final class MarkdownAssetResolutionTests: XCTestCase {
             MarkdownAssetResolution.replacingImageDestination(inImage: "![a](<my pic.png>)", with: "p/3.png"),
             "![a](<p/3.png>)"
         )
+        // A bracket in code in the text is no end of the text.
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(inImage: "![a `x]` b](p.png)", with: "q.png"),
+            "![a `x]` b](q.png)"
+        )
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(inImage: "![`](fake.png)`](real.png)", with: "q.png"),
+            "![`](fake.png)`](q.png)"
+        )
         // An image that takes its address from a definition has none here.
         XCTAssertNil(MarkdownAssetResolution.replacingImageDestination(inImage: "![a][ref]", with: "p/3.png"))
     }

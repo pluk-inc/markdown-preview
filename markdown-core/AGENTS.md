@@ -973,7 +973,15 @@ Design, before the features that need it:
   pictures of the web and SVG (the host loads none), the alternative
   text in the box of an image with no picture, animations, a picture
   that follows the zoom, a file that changes on the disk, a click and
-  a menu on a picture, a pasted picture in Edit Mode. Not measured: the
+  a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
+  key opens the popover of an image (the maintainer chose the click;
+  a reviewer asked for a key for readers who use no mouse), and the
+  host writes the new Markdown of an image itself
+  (`MarkdownAssetResolution.replacingImageDescription`,
+  `replacingImageDestination`), with a scan of its own for the end of
+  the alternative text. A call of the core that sets the text or the
+  address of an image would take that scan from each host, and could
+  change an image that has its address from a definition. Not measured: the
   memory of a document that is full of pictures after a scroll through
   all of it, and how much of its memory is the decoder's
   (`BENCHMARKS.md`, "Images"). In the core, from the review of the

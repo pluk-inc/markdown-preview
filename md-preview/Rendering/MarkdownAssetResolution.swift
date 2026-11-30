@@ -107,17 +107,18 @@ nonisolated enum MarkdownAssetResolution {
     }
 
     static func savePastedImage(_ data: Data, forMarkdownFile fileURL: URL) throws -> URL {
-        let directory = picturesDirectory(forMarkdownFile: fileURL)
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
-        let imageURL = directory.appendingPathComponent(
-            nextIntegerFileName(in: directory, extension: "png")
-        )
+        let imageURL = try newPictureURL(forMarkdownFile: fileURL, extension: "png")
         try atomicWrite(data, to: imageURL)
         return imageURL
+    }
+
+    /// Where the next picture of a Markdown file goes: in its pictures
+    /// folder, which is made when it is not there, with the next number
+    /// as its name.
+    private static func newPictureURL(forMarkdownFile fileURL: URL, extension fileExtension: String) throws -> URL {
+        let directory = picturesDirectory(forMarkdownFile: fileURL)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        return directory.appendingPathComponent(nextIntegerFileName(in: directory, extension: fileExtension))
     }
 
     /// Returns a URL-safe relative Markdown destination.
@@ -218,26 +219,33 @@ nonisolated enum MarkdownAssetResolution {
     private static func imageLabelRange(inImage image: String) -> Range<String.Index>? {
         guard image.hasPrefix("![") else { return nil }
         let start = image.index(image.startIndex, offsetBy: 2)
+        return imageLabelEnd(in: image, from: start, upTo: image.endIndex).map { start..<$0 }
+    }
+
+    /// The "]" that closes the alternative text of an image whose text
+    /// starts at `start`, before `end`. A bracket in the text has its
+    /// own closing one, a bracket after a backslash is a character, and
+    /// a bracket in code is no bracket of the image: code goes from a
+    /// run of backticks to the next run of as many, and backticks with
+    /// no such end are text.
+    private static func imageLabelEnd(in markdown: String, from start: String.Index, upTo end: String.Index) -> String.Index? {
         var index = start
         var depth = 1
-        while index < image.endIndex {
-            switch image[index] {
+        while index < end {
+            switch markdown[index] {
             case "\\":
-                index = image.index(after: index)
-                if index < image.endIndex { index = image.index(after: index) }
+                index = markdown.index(after: index)
+                if index < end { index = markdown.index(after: index) }
                 continue
             case "`":
-                // Code: a bracket in it is no bracket of the image. It
-                // ends at the next run of as many backticks; with none,
-                // the backticks are text.
                 var ticks = index
-                while ticks < image.endIndex, image[ticks] == "`" { ticks = image.index(after: ticks) }
-                let run = image[index..<ticks]
+                while ticks < end, markdown[ticks] == "`" { ticks = markdown.index(after: ticks) }
+                let run = markdown[index..<ticks]
                 var search = ticks
                 var closed: String.Index?
-                while let found = image.range(of: run, range: search..<image.endIndex) {
-                    let before = found.lowerBound > image.startIndex && image[image.index(before: found.lowerBound)] == "`"
-                    let after = found.upperBound < image.endIndex && image[found.upperBound] == "`"
+                while let found = markdown.range(of: run, range: search..<end) {
+                    let before = markdown[markdown.index(before: found.lowerBound)] == "`"
+                    let after = found.upperBound < end && markdown[found.upperBound] == "`"
                     if !before && !after {
                         closed = found.upperBound
                         break
@@ -249,10 +257,10 @@ nonisolated enum MarkdownAssetResolution {
             case "[": depth += 1
             case "]":
                 depth -= 1
-                if depth == 0 { return start..<index }
+                if depth == 0 { return index }
             default: break
             }
-            index = image.index(after: index)
+            index = markdown.index(after: index)
         }
         return nil
     }
@@ -265,9 +273,8 @@ nonisolated enum MarkdownAssetResolution {
         if source.standardizedFileURL.deletingLastPathComponent() == directory.standardizedFileURL {
             return source
         }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        let fileExtension = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
-        let imageURL = directory.appendingPathComponent(nextIntegerFileName(in: directory, extension: fileExtension))
+        let imageURL = try newPictureURL(forMarkdownFile: fileURL,
+                                         extension: source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased())
         try FileManager.default.copyItem(at: source, to: imageURL)
         return imageURL
     }
@@ -281,27 +288,11 @@ nonisolated enum MarkdownAssetResolution {
         guard index < range.upperBound, markdown[index] == "[" else { return nil }
         index = markdown.index(after: index)
 
-        var labelDepth = 1
-        while index < range.upperBound, labelDepth > 0 {
-            switch markdown[index] {
-            case "\\":
-                index = markdown.index(after: index)
-                if index < range.upperBound {
-                    index = markdown.index(after: index)
-                }
-            case "[":
-                labelDepth += 1
-                index = markdown.index(after: index)
-            case "]":
-                labelDepth -= 1
-                index = markdown.index(after: index)
-            default:
-                index = markdown.index(after: index)
-            }
-        }
-        guard labelDepth == 0,
-              index < range.upperBound,
-              markdown[index] == "(" else { return nil }
+        // The end of the alternative text, with the same rules as for a
+        // change of that text.
+        guard let labelEnd = imageLabelEnd(in: markdown, from: index, upTo: range.upperBound) else { return nil }
+        index = markdown.index(after: labelEnd)
+        guard index < range.upperBound, markdown[index] == "(" else { return nil }
         index = markdown.index(after: index)
         while index < range.upperBound, markdown[index].isWhitespace {
             index = markdown.index(after: index)

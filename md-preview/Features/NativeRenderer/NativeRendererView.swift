@@ -1663,6 +1663,9 @@ private final class PageArea: NSView {
                 owner?.pointer(at: down, phase: 0)
             }
         }
+        // A press on a picture that did not move far is no drag yet: the
+        // core did not get its start.
+        guard !downOnImage else { return }
         lastDrag = event
         extendSelection()
         guard dragTimer == nil else { return }
@@ -2106,7 +2109,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // one now.
         shownMarkdown = nil
         let caretFrame = caretIndicator.frame
-        caretDidMove()
+        if fromImagePopover {
+            // The caret is where it was, which can be far from the image
+            // that changed: the view stays at the image.
+            updatePageArea()
+            setNeedsDraw(soon: true)
+        } else {
+            caretDidMove()
+        }
         // The caret starts its blink again with each change of the text,
         // also with one that leaves it where it was (a delete of the
         // text after it).
