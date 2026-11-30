@@ -113,6 +113,19 @@ These came from the maintainer. Do not undo one without asking.
   fence show when the caret is in their line; the check box of a task
   stays a check box; a table cell shows its source while it has the
   caret. Not done yet: see Open work.
+- **An image stays a picture in Edit Mode** (2026-11-30). The first
+  form copied the web editor: an image showed as its source
+  (`![text](address)`) while the caret was at it. The maintainer tried
+  it and said no ("very non user friendly"), and chose: a click on the
+  picture opens a popover (description, file name, Replace…, Show in
+  Finder, Remove), and Replace… copies the new file to the pictures
+  folder beside the document. So an image has no mark that shows and no
+  pair of marks (`object_open`), and the host changes it by the range
+  of its source (`mdcore_image_at`, `mdcore_replace_text`). This is an
+  exception to the rule above that Edit Mode shows what the web editor
+  shows. In Read mode a double click opens the picture in the system's
+  preview panel, and the pointer over a picture is the arrow (the
+  maintainer asked for the two).
 - **Read mode and Edit Mode show the same page** (2026-11-25): the
   same layout, heights, and lines. No rule of the layout is of the
   editor only. What an editor needs to show (an empty line for the
@@ -2247,8 +2260,10 @@ export.
   (`document.Target`, `Span.image`), as the number of a footnote is one
   thing for all of its source: so the caret, a selection, a delete, and
   Undo had nothing new to learn, and an image with no text has a place
-  (the note above this said that it had none). With the caret at it, an
-  image shows as its source, which is the rule of the web editor. The
+  (the note above this said that it had none). In the first form an
+  image showed as its source with the caret at it, the rule of the web
+  editor; the maintainer changed that the same day (Decisions, "An
+  image stays a picture in Edit Mode"). The
   text system gives the character the room of the picture (a run
   delegate, `text.Object`), so an image stands between words and a row
   of badges is one line; a line has a height of its own for it

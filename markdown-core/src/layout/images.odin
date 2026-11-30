@@ -311,3 +311,55 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 	}
 	return
 }
+
+// The image that a point of the page is on: the address of its
+// character in the document, and its place on the page in points. False
+// for each other point, and for what is not laid out.
+image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32, top: f64, width, height: f32, ok: bool) {
+	p := first_part_below(l, y)
+	if l.doc == nil || p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+		return
+	}
+	b := &l.doc.parts[p].blocks[slot]
+	if !b.pictured {
+		return
+	}
+	box := part.boxes[slot]
+	texts := document.block_texts(b)
+	for i in box.line_first ..< box.line_end {
+		line := part.lines[i]
+		para := &part.paras[line.para]
+		if para.src == nil || from_top < line.top || from_top >= line.top + line.height || x < line.x || x > line.x + line.line.width {
+			continue
+		}
+		shaped := shaped_line(l, p, i)
+		first, end := para.base + shaped.line.start, para.base + shaped.line.end
+		baseline := line_baseline(shaped.top, shaped.height, shaped.line.ascent, shaped.line.descent)
+		for span in para.src.spans[document.span_index(para.src, first):] {
+			if span.start >= end {
+				break
+			}
+			if !document.is_object(span) {
+				continue
+			}
+			room, _ := image_room(l, para.look, image_picture(l, span))
+			x0 := shaped.x + text.line_x_for_index(shaped.line, span.start - para.base)
+			y0 := baseline - room.ascent
+			if x < x0 || x >= x0 + room.width || from_top < y0 || from_top >= y0 + room.ascent + room.descent {
+				continue
+			}
+			// The text of the paragraph is a text of the block: which one.
+			cell := (uintptr(para.src) - uintptr(raw_data(texts))) / size_of(document.Text)
+			at = {block = l.doc.starts[p] + slot, cell = int(cell), byte = span.start}
+			return at, x0, part.top + f64(y0), room.width, room.ascent + room.descent, true
+		}
+	}
+	return
+}
+

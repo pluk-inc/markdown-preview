@@ -125,8 +125,7 @@ links_in :: proc(b: ^Block) -> (count: int) {
 	return
 }
 
-// How many images the texts of a block have: an image is a picture or
-// its source, and its first span has it in the two forms (`Span.image`).
+// How many images the texts of a block have (`Span.image`).
 @(private)
 images_in :: proc(b: ^Block) -> (count: int) {
 	for &text in block_texts(b) {

@@ -440,6 +440,25 @@ void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long coun
 // the view when they are many, and asks again.
 void mdcore_set_image_pixels(void *ctx, const char *address, long length, const void *pixels, long width, long height, long bytes_per_row);
 
+// An image of the page.
+typedef struct {
+    double x, y, width, height;     // its place: x in the view, y in document space
+    long source_start, source_end;  // all of the image in the text of the document, from its "!" to after its ")"
+    const char *address;            // as the source has it; not ended by a zero byte
+    long address_length;
+    const char *alt;                // its alternative text, with no marks; not ended by a zero byte
+    long alt_length;
+} mdcore_image;
+
+// The image at a point (x in the view, y in document space). False for a
+// point on no image. An image is one thing of the text for a caret, and
+// it shows as its picture also with the caret at it: a host that lets a
+// reader change an image (another text, another file, none) puts
+// another text in the place of the range of its source
+// (mdcore_replace_text). The two texts are valid until the next call of
+// mdcore_image_at or mdcore_image_wanted for the same renderer.
+bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
+
 // Forgets each picture: for a document whose addresses are of other
 // files than before (another folder). Call it after mdcore_set_markdown
 // with that document; the core then asks for each picture again.

@@ -2447,6 +2447,61 @@ mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.l
 	}
 }
 
+// An image of the page, for the host: the same as `mdcore_image` in the
+// header, field by field.
+Host_Image :: struct {
+	x, y, width, height:      f64,
+	source_start, source_end: c.long,
+	address:                  [^]u8,
+	address_length:           c.long,
+	alt:                      [^]u8,
+	alt_length:               c.long,
+}
+
+// See the header.
+@(export)
+mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	// The range of the source is read from the source.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
+	after := at
+	after.byte += len(document.OBJECT)
+	start := document.source_of(&ctx.doc, at) or_return
+	end := document.source_of(&ctx.doc, after) or_return
+	span := document.span_at(document.text_at(&ctx.doc, at), at.byte)
+	target := document.image_target(&ctx.doc, span^) or_return
+	// Copies: the document can have other links after the next change.
+	// One piece of memory for the two texts.
+	clear(&ctx.address_out)
+	append(&ctx.address_out, target.address)
+	append(&ctx.address_out, target.alt)
+	if len(ctx.address_out) == 0 {
+		reserve(&ctx.address_out, 1)
+	}
+	bytes := raw_data(ctx.address_out)
+	out^ = {
+		x              = f64(left),
+		y              = top,
+		width          = f64(width),
+		height         = f64(height),
+		source_start   = c.long(start),
+		source_end     = c.long(end),
+		address        = bytes,
+		address_length = c.long(len(target.address)),
+		alt            = bytes[len(target.address):],
+		alt_length     = c.long(len(target.alt)),
+	}
+	return true
+}
+
 // See the header.
 @(export)
 mdcore_forget_images :: proc "c" (handle: rawptr) {
@@ -2520,6 +2575,11 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
 			return .Link
+		}
+		// A picture is no text: the arrow, as over a picture of a web
+		// page. (A picture in a link is found as the link, above.)
+		if _, _, _, _, _, on_image := layout.image_at(&ctx.page, f32(x), y); on_image {
+			return .Default
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text

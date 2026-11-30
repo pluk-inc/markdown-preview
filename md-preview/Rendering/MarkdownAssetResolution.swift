@@ -174,6 +174,75 @@ nonisolated enum MarkdownAssetResolution {
         return result
     }
 
+    // MARK: - One image of a document
+
+    /// The source of an image (`![text](address)`, all of it) with another
+    /// alternative text. The text goes in as text: a bracket or a
+    /// backslash in it is no Markdown. `nil` for a source that is no
+    /// image.
+    static func replacingImageDescription(inImage image: String, with description: String) -> String? {
+        guard let label = imageLabelRange(inImage: image) else { return nil }
+        var escaped = ""
+        for character in description {
+            switch character {
+            case "[", "]", "\\": escaped += "\\" + String(character)
+            // A line break would end the image, or its paragraph.
+            case "\n", "\r": escaped += " "
+            default: escaped.append(character)
+            }
+        }
+        return image.replacingCharacters(in: label, with: escaped)
+    }
+
+    /// The source of an image with another address, which is a relative
+    /// path as `markdownPath(for:from:)` gives it. `nil` for a source
+    /// with no address of its own (`![text][name]`).
+    static func replacingImageDestination(inImage image: String, with path: String) -> String? {
+        let all = NSRange(image.startIndex..<image.endIndex, in: image)
+        guard let destination = imageDestinationRange(in: image, imageRange: all),
+              let range = Range(destination, in: image) else { return nil }
+        return image.replacingCharacters(in: range, with: path)
+    }
+
+    /// The alternative text in the source of an image: between its "!["
+    /// and the "]" that closes it.
+    private static func imageLabelRange(inImage image: String) -> Range<String.Index>? {
+        guard image.hasPrefix("![") else { return nil }
+        let start = image.index(image.startIndex, offsetBy: 2)
+        var index = start
+        var depth = 1
+        while index < image.endIndex {
+            switch image[index] {
+            case "\\":
+                index = image.index(after: index)
+                if index < image.endIndex { index = image.index(after: index) }
+                continue
+            case "[": depth += 1
+            case "]":
+                depth -= 1
+                if depth == 0 { return start..<index }
+            default: break
+            }
+            index = image.index(after: index)
+        }
+        return nil
+    }
+
+    /// Copies an image file to the pictures folder of a Markdown file, with
+    /// the next number as its name, as a pasted image gets. A file that
+    /// is in that folder already is used as it is.
+    static func saveImageFile(copyOf source: URL, forMarkdownFile fileURL: URL) throws -> URL {
+        let directory = picturesDirectory(forMarkdownFile: fileURL)
+        if source.standardizedFileURL.deletingLastPathComponent() == directory.standardizedFileURL {
+            return source
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        let fileExtension = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
+        let imageURL = directory.appendingPathComponent(nextIntegerFileName(in: directory, extension: fileExtension))
+        try FileManager.default.copyItem(at: source, to: imageURL)
+        return imageURL
+    }
+
     private static func imageDestinationRange(in markdown: String,
                                               imageRange: NSRange) -> NSRange? {
         guard let range = Range(imageRange, in: markdown) else { return nil }

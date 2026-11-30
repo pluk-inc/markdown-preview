@@ -560,3 +560,15 @@
 "Code Block" = "代码块";
 /* Editor context menu: insert a Markdown table */
 "Insert Table" = "插入表格";
+/* Label of the alternative text field in the image popover */
+"Description" = "描述";
+/* Label of the file name in the image popover */
+"File" = "文件";
+/* Button that chooses another file for the image, in the image popover */
+"Replace…" = "替换…";
+/* Button that removes the image from the document, in the image popover */
+"Remove" = "移除";
+/* Message of the file chooser that replaces an image of the document */
+"Choose an image to show in place of this one." = "选择一张图片以替换当前图片。";
+/* Message of the folder chooser when a replaced image cannot be saved */
+"Choose the folder containing this Markdown file to save the image." = "选择包含此 Markdown 文件的文件夹以保存图片。";

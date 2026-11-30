@@ -67,23 +67,23 @@ test_an_image_goes_out_with_all_of_its_source :: proc(t: ^testing.T) {
 	testing.expect_value(t, fmt.tprintf("%s%s%s", doc.source[:edit.start], edit.text, doc.source[edit.end:]), "a  b\n")
 }
 
-// With the caret in an image or at an end of it, the image shows as its
-// source, and its "![" has the image.
+// An image stays one object with the caret in it or at an end of it:
+// it has no source that shows, as the marks of a style have.
 @(test)
-test_an_image_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
-	source := "a ![alt](pic.png) b\n"
+test_an_image_stays_a_picture_at_the_caret :: proc(t: ^testing.T) {
+	source := "a ![alt *x*](pic.png) b\n"
 	for at in 0 ..= len(source) {
 		doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
 		defer destroy(&doc)
 		text := fmt.tprintf("%s", block_at(&doc, 0).text.bytes[:])
-		if at >= 2 && at <= 17 {
-			testing.expectf(t, text == "a ![alt](pic.png) b", "at %d: %q", at, text)
-			first := block_at(&doc, 0).text.spans[1]
-			testing.expect(t, first.style == Inline_Set{.Mark} && first.image > 0 && !is_object(first))
-			testing.expect_value(t, doc.links[first.image - 1], Target{"pic.png", "alt"})
-		} else {
-			testing.expectf(t, text == "a " + OBJECT + " b", "at %d: %q", at, text)
-		}
+		testing.expectf(t, text == "a " + OBJECT + " b", "at %d: %q", at, text)
+		testing.expect(t, block_at(&doc, 0).pictured && doc.reveal == nil)
+		testing.expect_value(t, doc.links[0], Target{"pic.png", "alt x"})
+		pairs: [dynamic]Pair
+		places := block_map(&doc, 0, &pairs)
+		testing.expect_value(t, len(pairs), 0)
+		delete(places)
+		delete(pairs)
 	}
 }
 
@@ -119,80 +119,32 @@ test_a_copy_has_the_alternative_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(out[:]), "a the alt b  c")
 }
 
-// A block whose image showed as its source knows that it has a picture
-// again when the source goes back to the picture, and the other way.
+// A link with an image in it shows its marks at the caret, and the
+// image stays its picture; each link and image keeps its address.
 @(test)
-test_a_block_knows_its_picture_after_its_source_showed :: proc(t: ^testing.T) {
-	source := "a ![alt](pic.png) b\n"
-	doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), 4)
-	defer destroy(&doc)
-	testing.expect(t, !block_at(&doc, 0).pictured)
-	places, _ := reveal_block(&doc, 0, nil)
-	delete(places)
-	testing.expect(t, block_at(&doc, 0).pictured)
-	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 0).text.bytes[:]), "a " + OBJECT + " b")
-	places, _ = reveal_block(&doc, 0, 4)
-	delete(places)
-	testing.expect(t, !block_at(&doc, 0).pictured)
-}
-
-// An image with no text that shows as its source in a link: the link has
-// no text then, and each link and image after it keeps its own address.
-@(test)
-test_the_source_of_an_image_in_a_link_keeps_the_addresses :: proc(t: ^testing.T) {
-	source := "[![](a.png)](outer.md) ![B](b.png) [c](c.md)\n"
-	doc := parse(source)
-	defer destroy(&doc)
-	for at in ([]int{3, 0, 3}) {
-		places, _ := reveal_block(&doc, 0, at)
-		delete(places)
-		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
-		defer destroy(&all)
-		spans, want := block_at(&doc, 0).text.spans, block_at(&all, 0).text.spans
-		testing.expect_value(t, len(spans), len(want))
-		for span, i in spans[:min(len(spans), len(want))] {
-			testing.expectf(t, (span.image == 0) == (want[i].image == 0) && (span.image == 0 || doc.links[span.image - 1].address == all.links[want[i].image - 1].address), "at %d: span %d has another image", at, i)
-			testing.expectf(t, (span.link == 0) == (want[i].link == 0) && (span.link == 0 || doc.links[span.link - 1].address == all.links[want[i].link - 1].address), "at %d: span %d has another link", at, i)
-		}
-		places, _ = reveal_block(&doc, 0, nil)
-		delete(places)
-	}
-}
-
-// An image keeps its alternative text when a link with its address has
-// no text in the text that shows the marks.
-@(test)
-test_the_source_of_an_image_keeps_the_text_of_another :: proc(t: ^testing.T) {
-	source := "[![](a.png)](b.png) ![B](b.png)\n"
-	doc := parse(source)
-	defer destroy(&doc)
-	places, _ := reveal_block(&doc, 0, 3)
-	delete(places)
-	places, _ = reveal_block(&doc, 0, nil)
-	delete(places)
-	out: [dynamic]u8
-	defer delete(out)
-	selection_text(&doc, select_all(&doc), &out)
-	testing.expect_value(t, string(out[:]), " B")
-}
-
-// The alternative text of an image is the same text as a picture and as
-// its source, also with the marks of a style in it at the caret: the
-// caret that comes and goes adds nothing to the links of the document.
-@(test)
-test_the_alternative_text_is_the_same_in_the_two_forms :: proc(t: ^testing.T) {
-	source := "![a *caption* `c`](p.png)\n"
+test_the_marks_of_a_link_around_an_image :: proc(t: ^testing.T) {
+	source := "[![](a.png)](b.png) ![B](b.png) [c](c.md)\n"
 	doc := parse(source)
 	defer destroy(&doc)
 	links := len(doc.links)
 	for at in 0 ..= len(source) - 1 {
-		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
-		testing.expect_value(t, all.links[0], Target{"p.png", "a caption c"})
-		destroy(&all)
 		places, _ := reveal_block(&doc, 0, at)
 		delete(places)
+		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
+		spans, want := block_at(&doc, 0).text.spans, block_at(&all, 0).text.spans
+		testing.expect_value(t, len(spans), len(want))
+		for span, i in spans[:min(len(spans), len(want))] {
+			testing.expectf(t, (span.image == 0) == (want[i].image == 0) && (span.image == 0 || doc.links[span.image - 1] == all.links[want[i].image - 1]), "at %d: span %d has another image", at, i)
+			testing.expectf(t, (span.link == 0) == (want[i].link == 0) && (span.link == 0 || doc.links[span.link - 1].address == all.links[want[i].link - 1].address), "at %d: span %d has another link", at, i)
+		}
+		destroy(&all)
 		places, _ = reveal_block(&doc, 0, nil)
 		delete(places)
 	}
 	testing.expect_value(t, len(doc.links), links)
+	out: [dynamic]u8
+	defer delete(out)
+	selection_text(&doc, select_all(&doc), &out)
+	testing.expect_value(t, string(out[:]), " B c")
 }
+

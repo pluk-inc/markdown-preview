@@ -363,6 +363,13 @@ final class ContentViewController: NSViewController {
             renderer.linkDestination = { [weak self] href in
                 self?.nativeLinkDestination(href)
             }
+            renderer.imageFileChooser = { [weak self] completion in
+                guard let controller = self?.view.window?.windowController as? DocumentWindowController else {
+                    completion(nil)
+                    return
+                }
+                controller.chooseReplacementImage(completion)
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             if let window = view.window,

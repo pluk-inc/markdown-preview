@@ -445,4 +445,53 @@ final class MarkdownAssetResolutionTests: XCTestCase {
             """
         )
     }
+
+    // MARK: one image
+
+    func testReplacingImageDescriptionKeepsAddressAndTitle() {
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: #"![old [x] text](a/b.png "title")"#, with: "new"),
+            #"![new](a/b.png "title")"#
+        )
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![](a.png)", with: "cat"), "![cat](a.png)")
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![a][ref]", with: ""), "![][ref]")
+    }
+
+    func testReplacingImageDescriptionWritesTextAsText() {
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "x] [y \\ z\nw"),
+            #"![x\] \[y \\ z w](a.png)"#
+        )
+        XCTAssertNil(MarkdownAssetResolution.replacingImageDescription(inImage: "[a](a.png)", with: "x"))
+    }
+
+    func testReplacingImageDestinationKeepsTextAndTitle() {
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(inImage: #"![a \] b](old/1.png "t")"#, with: "notes-pictures/2.jpg"),
+            #"![a \] b](notes-pictures/2.jpg "t")"#
+        )
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(inImage: "![a](<my pic.png>)", with: "p/3.png"),
+            "![a](<p/3.png>)"
+        )
+        // An image that takes its address from a definition has none here.
+        XCTAssertNil(MarkdownAssetResolution.replacingImageDestination(inImage: "![a][ref]", with: "p/3.png"))
+    }
+
+    func testSaveImageFileCopiesWithTheNextNumber() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let markdown = folder.appendingPathComponent("notes.md")
+        let source = folder.appendingPathComponent("Photo.JPG")
+        try Data([1, 2, 3]).write(to: source)
+        let first = try MarkdownAssetResolution.saveImageFile(copyOf: source, forMarkdownFile: markdown)
+        let second = try MarkdownAssetResolution.saveImageFile(copyOf: source, forMarkdownFile: markdown)
+        XCTAssertEqual(first.lastPathComponent, "1.jpg")
+        XCTAssertEqual(second.lastPathComponent, "2.jpg")
+        XCTAssertEqual(first.deletingLastPathComponent().lastPathComponent, "notes-pictures")
+        XCTAssertEqual(try Data(contentsOf: second), Data([1, 2, 3]))
+        // A file of that folder is used where it is.
+        XCTAssertEqual(try MarkdownAssetResolution.saveImageFile(copyOf: first, forMarkdownFile: markdown), first)
+    }
 }

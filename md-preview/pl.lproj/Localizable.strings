@@ -560,3 +560,15 @@
 "Code Block" = "Blok kodu";
 /* Editor context menu: insert a Markdown table */
 "Insert Table" = "Wstaw tabelę";
+/* Label of the alternative text field in the image popover */
+"Description" = "Opis";
+/* Label of the file name in the image popover */
+"File" = "Plik";
+/* Button that chooses another file for the image, in the image popover */
+"Replace…" = "Zastąp…";
+/* Button that removes the image from the document, in the image popover */
+"Remove" = "Usuń";
+/* Message of the file chooser that replaces an image of the document */
+"Choose an image to show in place of this one." = "Wybierz obraz, który zastąpi ten.";
+/* Message of the folder chooser when a replaced image cannot be saved */
+"Choose the folder containing this Markdown file to save the image." = "Wybierz folder zawierający ten plik Markdown, aby zapisać obraz.";

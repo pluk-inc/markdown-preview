@@ -490,7 +490,7 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 		return font(l, .Regular, size * NOTE_SIZE)
 	}
 	bold := .Bold in style
-	italic := .Italic in style || .Image in style
+	italic := .Italic in style
 	switch {
 	case italic && (bold || heading):
 		return font(l, .Bold_Italic, size)
@@ -531,10 +531,10 @@ span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bo
 	if .Link in style || .Note in style {
 		return l.style.link
 	}
-	if done && !para.quote && .Image not_in style {
+	if done && !para.quote {
 		return done_color(l)
 	}
-	if para.quote || .Image in style {
+	if para.quote {
 		return l.style.secondary
 	}
 	return l.style.text

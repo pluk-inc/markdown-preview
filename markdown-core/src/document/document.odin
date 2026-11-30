@@ -10,10 +10,10 @@ Inline :: enum u8 {
 	Italic,
 	Code,
 	Link,
-	// An image. With `Span.image`, the span is the one character that
-	// stands for the image in the text (`OBJECT`): a layout puts the
-	// picture in its place. With no `Span.image`, the alternative text of
-	// an image that shows as its source, at the caret (`Document.reveal`).
+	// An image: the span is the one character that stands for it in the
+	// text (`OBJECT`), with its number in `Span.image`. A layout puts
+	// the picture in its place. The text around it has its own style:
+	// an image changes none.
 	Image,
 	Strike,
 	// The number of a footnote, in the place of its reference in the
@@ -31,9 +31,7 @@ Inline_Set :: bit_set[Inline;u8]
 Span :: struct {
 	start, end: int, // byte offsets in Text.bytes
 	style:      Inline_Set,
-	// An image: index + 1 in Document.links; 0 = no image. The first
-	// span of an image has it: the character that stands for the image,
-	// or the "![" of an image that shows as its source.
+	// An image: index + 1 in Document.links; 0 = no image.
 	image:      u32,
 	link:       int, // index + 1 in Document.links; 0 = no link
 }

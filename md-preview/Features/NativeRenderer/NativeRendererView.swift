@@ -27,6 +27,7 @@
 import AppKit
 import MDCore
 import QuartzCore
+import QuickLookUI
 
 final class NativeRendererView: NSView {
     /// The core's renderer. Read in `deinit`, which is why it is unsafe.
@@ -630,6 +631,19 @@ final class NativeRendererView: NSView {
     private var taskBoxRange: (top: CGFloat, bottom: CGFloat, revision: Int)?
 
     // MARK: - Images
+
+    /// In Edit mode: the reader chooses another file for an image. The
+    /// owner shows the file chooser, saves a copy of the file beside the
+    /// document, and gives the address of the copy for the Markdown, or
+    /// `nil` when the reader chose none. `nil` here: the document has no
+    /// place for a file.
+    var imageFileChooser: ((@escaping (String?) -> Void) -> Void)?
+    fileprivate var editedImage: EditedImage?
+    /// The picture that the system's preview panel shows: its file, and
+    /// its place on the page.
+    fileprivate var previewedImage: (file: URL, frame: NSRect)?
+    fileprivate var imagePopover: NSPopover?
+    fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
     /// file in it. Set before the document is opened. `nil` for a
@@ -1288,6 +1302,8 @@ final class NativeRendererView: NSView {
     fileprivate func click(on note: (number: Int, isDefinition: Bool)?, link: String?, at point: NSPoint,
                            withCommand: Bool, inNewTab: Bool = false) {
         hideNoteBubble()
+        // In Edit mode a click on a picture opens what changes it.
+        if isEditable, !withCommand, !inNewTab, note == nil, showImagePopover(at: point) { return }
         // In Edit mode a click puts the caret; with Command it follows.
         // The middle button puts no caret: it opens in the two modes.
         guard !isEditable || withCommand || inNewTab else { return }
@@ -1629,6 +1645,8 @@ private final class PageArea: NSView {
             let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
             owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
                          withCommand: event.modifierFlags.contains(.command))
+            // The second click of a double click on a picture.
+            if event.clickCount == 2 { owner?.doubleClick(at: point) }
         }
         downPoint = nil
         downNote = nil
@@ -1729,6 +1747,226 @@ extension NativeRendererView: NSMenuItemValidation {
             return isEditable && mdcore_can_redo(ctx)
         default:
             return true
+        }
+    }
+}
+
+// MARK: - A picture in a window of its own
+
+extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
+    /// A double click on the page. On a picture in Read mode it shows the
+    /// picture in the system's preview panel: larger, with the zoom of
+    /// that panel and its button that opens the file in Preview. In Edit
+    /// mode a click opens what changes the picture.
+    fileprivate func doubleClick(at point: NSPoint) {
+        var found = mdcore_image()
+        guard !isEditable, hasDocument, mdcore_image_at(ctx, point.x, point.y, &found) else { return }
+        let address = String(decoding: UnsafeRawBufferPointer(start: found.address, count: found.address == nil ? 0 : found.address_length), as: UTF8.self)
+        // Only a file: an image of the web has none to show.
+        guard let file = imageFile(at: address), FileManager.default.fileExists(atPath: file.path) else { return }
+        // The double click selected the word that the picture is for the text.
+        mdcore_select_none(ctx)
+        setNeedsDraw()
+        previewedImage = (file, NSRect(x: found.x, y: found.y, width: found.width, height: found.height))
+        // The panel asks the first responder for what it shows.
+        window?.makeFirstResponder(self)
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible { panel.reloadData() } else { panel.makeKeyAndOrderFront(nil) }
+    }
+
+    // AppKit calls these three on the main thread, and declares them
+    // with no actor.
+    nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { previewedImage != nil }
+    }
+
+    nonisolated override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.delegate = self
+        }
+    }
+
+    nonisolated override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { previewedImage = nil }
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        previewedImage == nil ? 0 : 1
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        previewedImage.map { $0.file as NSURL }
+    }
+
+    /// Where the picture is on the screen: the panel grows from there and
+    /// goes back to it.
+    func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: (any QLPreviewItem)!) -> NSRect {
+        guard let frame = previewedImage?.frame, let window else { return .zero }
+        return window.convertToScreen(page.convert(frame, to: nil))
+    }
+}
+
+// MARK: - An image in Edit mode
+
+/// The ring around the picture that the image popover is for.
+private final class ImageRingView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.borderWidth = 3
+        layer?.cornerRadius = 9
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func updateLayer() {
+        layer?.borderColor = NSColor.controlAccentColor.cgColor
+    }
+
+    // The page below takes the clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+extension NativeRendererView: NSPopoverDelegate {
+    /// The image that the popover is for: where all of it is in the text
+    /// of the document, and its address as the source has it.
+    fileprivate struct EditedImage {
+        var start: Int
+        var end: Int
+        var address: String
+    }
+
+    /// Opens the popover of the image at a point of the page. False for a
+    /// point on no image.
+    fileprivate func showImagePopover(at point: NSPoint) -> Bool {
+        var found = mdcore_image()
+        guard hasDocument, mdcore_image_at(ctx, point.x, point.y, &found) else { return false }
+        func text(_ bytes: UnsafePointer<CChar>?, _ length: Int) -> String {
+            String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self)
+        }
+        let address = text(found.address, found.address_length)
+        let description = text(found.alt, found.alt_length)
+        closeImagePopover()
+        editedImage = EditedImage(start: found.source_start, end: found.source_end, address: address)
+
+        let file = imageFile(at: address)
+        // The name of the file as a reader knows it, or the address of an
+        // image that is no file here.
+        let name = file?.lastPathComponent ?? address
+        let content = NativeImagePopoverController(
+            description: description, fileName: name,
+            // An image with no address of its own takes it from a
+            // definition, which this does not change.
+            canReplace: imageFileChooser != nil && imageSource().flatMap {
+                MarkdownAssetResolution.replacingImageDestination(inImage: $0, with: "x")
+            } != nil,
+            hasFile: file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+        content.descriptionChanged = { [weak self] in self?.setImageDescription($0) }
+        content.replaceRequested = { [weak self] in self?.replaceImageFile() }
+        content.showInFinderRequested = { [weak self] in
+            guard let self, let image = self.editedImage, let file = self.imageFile(at: image.address) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        }
+        content.removeRequested = { [weak self] in self?.removeImage() }
+
+        // The ring is a little outside the picture, on the page: it goes
+        // with the page in a scroll.
+        let frame = NSRect(x: found.x, y: found.y, width: found.width, height: found.height)
+        let ring = ImageRingView(frame: frame.insetBy(dx: -3, dy: -3))
+        page.addSubview(ring)
+        imageRing = ring
+
+        let popover = NSPopover()
+        popover.contentViewController = content
+        // A click outside closes it, as a click on another picture does.
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.show(relativeTo: frame, of: page, preferredEdge: .maxY)
+        imagePopover = popover
+        return true
+    }
+
+    fileprivate func closeImagePopover() {
+        imagePopover?.close()
+        imageDidClose()
+    }
+
+    private func imageDidClose() {
+        imagePopover = nil
+        imageRing?.removeFromSuperview()
+        imageRing = nil
+        editedImage = nil
+    }
+
+    public func popoverWillClose(_ notification: Notification) {
+        // A description that the reader typed and did not end with Return.
+        (imagePopover?.contentViewController as? NativeImagePopoverController)?.commitDescription()
+    }
+
+    public func popoverDidClose(_ notification: Notification) {
+        guard (notification.object as? NSPopover) === imagePopover else { return }
+        imageDidClose()
+    }
+
+    /// The file of an address of the document, when it is one of the
+    /// folder of the document.
+    fileprivate func imageFile(at address: String) -> URL? {
+        guard assetBaseURL != nil, let url = MarkdownLinkTarget.url(forHref: address, assetBase: assetBaseURL) else { return nil }
+        return MarkdownAssetResolution.fileURL(for: url)
+    }
+
+    /// The Markdown of the image that the popover is for, as the document
+    /// has it now.
+    private func imageSource() -> String? {
+        guard let image = editedImage else { return nil }
+        var length = 0
+        guard let bytes = mdcore_source(ctx, &length), image.start >= 0, image.end <= length, image.start < image.end else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes + image.start, count: image.end - image.start), as: UTF8.self)
+    }
+
+    /// Puts another Markdown in the place of the image: one step for Undo.
+    private func replaceImageSource(with markdown: String) {
+        guard var image = editedImage else { return }
+        mdcore_end_undo_group(ctx)
+        mdcore_replace_text(ctx, image.start, image.end, markdown, markdown.utf8.count)
+        mdcore_end_undo_group(ctx)
+        image.end = image.start + markdown.utf8.count
+        editedImage = image
+        didEdit()
+        setNeedsDraw()
+        updatePageArea()
+    }
+
+    private func setImageDescription(_ description: String) {
+        guard let source = imageSource(),
+              let changed = MarkdownAssetResolution.replacingImageDescription(inImage: source, with: description) else { return }
+        replaceImageSource(with: changed)
+    }
+
+    private func removeImage() {
+        replaceImageSource(with: "")
+        closeImagePopover()
+    }
+
+    /// The reader chooses another file: the owner saves a copy beside the
+    /// document and gives its address, which goes into the image.
+    private func replaceImageFile() {
+        guard let image = editedImage, let chooser = imageFileChooser else { return }
+        // The sheet of the file chooser takes the keys: the popover goes.
+        // The image stays the one that is changed.
+        imagePopover?.close()
+        imagePopover = nil
+        imageRing?.removeFromSuperview()
+        imageRing = nil
+        editedImage = image
+        chooser { [weak self] path in
+            guard let self else { return }
+            defer { self.editedImage = nil }
+            guard let path, let source = self.imageSource(),
+                  let changed = MarkdownAssetResolution.replacingImageDestination(inImage: source, with: path) else { return }
+            self.replaceImageSource(with: changed)
         }
     }
 }
