@@ -61,6 +61,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     nonisolated(unsafe) private var idleTicks = 0
     nonisolated(unsafe) private var animation: (scroll: Int, from: Double, to: Double, start: CFTimeInterval, toFixedPlace: Bool)?
     nonisolated(unsafe) private var scrollCount = 0
+    /// The offset of the newest frame of a scroll, drawn or in progress.
+    /// Nil when no frame of the scroll was started.
+    nonisolated(unsafe) private var lastStepY: Double?
     /// True from the point a frame of the link took its offset until it is
     /// drawn.
     nonisolated(unsafe) private var tickInFlight = false
@@ -199,15 +202,26 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         scrollCount += 1
         let scroll = scrollCount
         animation = (scroll, from, to, CACurrentMediaTime(), toFixedPlace)
+        lastStepY = nil
         lock.unlock()
         start()
         return scroll
     }
 
-    func cancelScrollAnimation() {
+    /// Ends the scroll. Returns the offset of its newest frame: the page
+    /// on the screen is there, and the caller's offset, which follows the
+    /// frames through `didDraw`, can be one frame behind it. Nil when the
+    /// scroll had no frame yet.
+    func cancelScrollAnimation() -> Double? {
         lock.lock()
+        defer { lock.unlock() }
         animation = nil
-        lock.unlock()
+        defer { lastStepY = nil }
+        // A frame that was asked for in the scroll has the caller's offset
+        // (`requestFrame`). If it is still wanted, it is drawn at the
+        // newest frame, where the caller goes now.
+        if let lastStepY { scrollY = lastStepY }
+        return lastStepY
     }
 
     private func start() {
@@ -253,6 +267,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             // Ease out: fast at the start, slow into the end.
             let eased = 1 - pow(1 - progress, 3)
             scrollY = animation.from + (animation.to - animation.from) * eased
+            lastStepY = scrollY
             step = ScrollStep(scroll: animation.scroll, y: scrollY, isLast: progress >= 1)
             if animation.toFixedPlace { target = animation.to }
             wantsFrame = true
