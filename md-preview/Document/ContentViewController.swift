@@ -348,6 +348,8 @@ final class ContentViewController: NSViewController {
             // outline after the first one is of its first part.
             renderer.documentDidLoadRest = { [weak self] in
                 self?.nativeDocumentDidOpen?()
+                // A link to a heading after the first part waited for it.
+                self?.applyPendingNavigationTargetToNativePage()
             }
             renderer.linkActivated = { [weak self] href, inNewTab in
                 self?.activateNativeLink(href, inNewTab: inNewTab)
@@ -1195,8 +1197,12 @@ final class ContentViewController: NSViewController {
     /// page waits for its layout; the native page has its headings as
     /// soon as it has the document.
     private func applyPendingNavigationTargetToNativePage() {
-        guard openNativeRenderer != nil, displayedInNativeRenderer,
+        guard let renderer = openNativeRenderer, displayedInNativeRenderer,
               let target = pendingNavigationScrollTarget else { return }
+        // A heading can be in the rest of a large document, which the
+        // core does not have yet (`StagedOpen`): the target waits for it
+        // (`documentDidLoadRest`).
+        if case .anchor = target, renderer.isLoadingRest { return }
         pendingNavigationScrollTarget = nil
         shouldApplyNavigationTargetOnHeight = false
         navigationTargetRetriesLeft = 0

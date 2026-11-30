@@ -2092,7 +2092,7 @@ within the spread (`prose50`: 3574 / 1107 to 694 / 658 ms).
 
 What the numbers say:
 
-- **The page of a 50 MB document is on screen 3.0 s sooner.** In the
+- **The frame of a 50 MB document is committed 3.0 s sooner** (the signpost is the commit to the window server, not a measure of the screen). In the
   base the frame was drawn after the parse (1.1 s) and committed only
   after the outline of 15,000 headings (2.7 s on the main thread, which
   the pull request for the outline takes to 0.3 s). Now the frame is

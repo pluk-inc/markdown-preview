@@ -416,6 +416,9 @@ final class NativeRendererView: NSView {
     /// all of the document. Read in `deinit`, which is why it is unsafe.
     nonisolated(unsafe) private var restLoad: DispatchGroup?
 
+    /// True while the core has only the first part of the document.
+    var isLoadingRest: Bool { restLoad != nil }
+
     /// The core has all of a document that opened in two steps. What the
     /// owner read from the first part (the outline) is of a part only.
     var documentDidLoadRest: (() -> Void)?
