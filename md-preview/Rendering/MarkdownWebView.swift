@@ -954,10 +954,36 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         zoomSteps.indices.min { abs(zoomSteps[$0] - zoom) < abs(zoomSteps[$1] - zoom) } ?? 0
     }
 
+    /// The stop after `current`, up or down the scale: the step of ⌘+ and
+    /// ⌘−, also for a window that shows its document in the native renderer
+    /// and has no web view.
+    static func nextZoomStep(from current: CGFloat, increasing: Bool) -> CGFloat {
+        if increasing {
+            return zoomSteps.first(where: { $0 > current + 0.001 }) ?? zoomSteps.last!
+        } else {
+            return zoomSteps.last(where: { $0 < current - 0.001 }) ?? zoomSteps.first!
+        }
+    }
+
+    static func clampedZoom(_ value: CGFloat) -> CGFloat {
+        guard value.isFinite else { return 1.0 }
+        return max(zoomSteps.first!, min(zoomSteps.last!, value))
+    }
+
+    /// Saves a zoom. The default size removes the key, which Settings
+    /// reads as its middle stop.
+    static func storeZoom(_ zoom: CGFloat, forKey key: String) {
+        if abs(zoom - 1.0) <= 0.001 {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(Double(zoom), forKey: key)
+        }
+    }
+
     var pageZoom: CGFloat { webView.pageZoom }
 
-    func zoomIn() { setPageZoom(nextZoomStep(from: webView.pageZoom, increasing: true)) }
-    func zoomOut() { setPageZoom(nextZoomStep(from: webView.pageZoom, increasing: false)) }
+    func zoomIn() { setPageZoom(Self.nextZoomStep(from: webView.pageZoom, increasing: true)) }
+    func zoomOut() { setPageZoom(Self.nextZoomStep(from: webView.pageZoom, increasing: false)) }
     func resetZoom() { setPageZoom(1.0) }
 
     /// Sets the zoom without saving it, for a view that copies another
@@ -1015,19 +1041,10 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         setPageZoom(stored.map { CGFloat(truncating: $0) } ?? 1.0, persist: false)
     }
 
-    private func nextZoomStep(from current: CGFloat, increasing: Bool) -> CGFloat {
-        let steps = Self.zoomSteps
-        if increasing {
-            return steps.first(where: { $0 > current + 0.001 }) ?? steps.last!
-        } else {
-            return steps.last(where: { $0 < current - 0.001 }) ?? steps.first!
-        }
-    }
-
     private func setPageZoom(_ value: CGFloat,
                              persist: Bool = true,
                              notifyHeight: Bool = true) {
-        let clamped = clampedZoom(value)
+        let clamped = Self.clampedZoom(value)
         guard abs(webView.pageZoom - clamped) > 0.001 else { return }
         webView.pageZoom = clamped
         updateChromeZoom()
@@ -1068,18 +1085,9 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         webView.evaluateJavaScript("document.documentElement.style.setProperty('--mdp-chrome-zoom', '\(chromeZoom)')", completionHandler: nil)
     }
 
-    private func clampedZoom(_ value: CGFloat) -> CGFloat {
-        guard value.isFinite else { return 1.0 }
-        return max(Self.zoomSteps.first!, min(Self.zoomSteps.last!, value))
-    }
-
     private func persistPageZoom(_ value: CGFloat) {
         guard let zoomDefaultsKey else { return }
-        if abs(value - 1.0) <= 0.001 {
-            UserDefaults.standard.removeObject(forKey: zoomDefaultsKey)
-        } else {
-            UserDefaults.standard.set(Double(value), forKey: zoomDefaultsKey)
-        }
+        Self.storeZoom(value, forKey: zoomDefaultsKey)
     }
 
     /// Top offsets in CSS pixels for every `md-heading-N`, in document

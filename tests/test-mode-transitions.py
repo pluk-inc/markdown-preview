@@ -69,6 +69,13 @@ struct Deadline { static func now() -> Self { Self() }; static func +(lhs: Self,
     func afterNextPagePaint(_ body: @escaping () -> Void) { body() }
 }
 enum MarkdownHTML { static let preferredPageWidth: Double = 820 }
+// The zoom rules of a window with no web view, which this probe always has.
+enum TextSizeSetting { static var currentZoom: Double = 1 }
+enum MarkdownWebView {
+    static func nextZoomStep(from current: CGFloat, increasing: Bool) -> CGFloat { current + (increasing ? 0.25 : -0.25) }
+    static func clampedZoom(_ value: CGFloat) -> CGFloat { value }
+    static func storeZoom(_ zoom: CGFloat, forKey key: String) {}
+}
 final class Constraint { var constant: Double = 0 }
 final class NativeRenderer { var textZoom: Double = 1; var isEditable = false }
 typealias NativeRendererView = NativeRenderer
@@ -78,6 +85,8 @@ typealias NativeRendererView = NativeRenderer
     var pendingAnchorRestored: (() -> Void)?
     var restoreCompletion: (() -> Void)?
     let webView = ZoomWebView()
+    var installedWebView: ZoomWebView? { webView }
+    static let pageZoomDefaultsKey = "zoom"
     var webViewCenteredLeadingConstraint: Constraint? = Constraint()
     var zoomDidChange: ((Double) -> Void)?
     var scrollProgress: Double = 0
@@ -87,7 +96,8 @@ typealias NativeRendererView = NativeRenderer
 '''
 swift += '\n'.join(method(name, content_source) for name in [
     'func zoomIn()', 'func zoomOut()', 'func resetZoom()', 'var pageZoom:',
-    'func applyTextSizeSetting()',
+    'func applyTextSizeSetting()', 'private func stepZoom(',
+    'private func setZoomWithoutWebView(', 'private func zoomChanged(',
 ])
 swift += '\n    init() {\n' + method('    webView.zoomDidChange =', content_source) + '\n    }\n}\n'
 swift += '''

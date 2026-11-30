@@ -923,9 +923,6 @@ Known limits, found in review and left on purpose:
 - The parser reads a heading right after a table as a table row, and
   accepts a header row with more cells than the delimiter row. Both are
   upstream behavior.
-- A `WKWebView` object still exists in a native window, which starts
-  WebKit's GPU process (about 5 MB). Making the web view on demand would
-  remove it.
 - The document model of a 1 MB source takes about 20 MB of heap, and the
   app process holds about 45 MB more for the long document than for the
   short one outside the core. Neither was looked at yet.
@@ -973,7 +970,9 @@ Design, before the features that need it:
   need one. Form: a `view` package, and a create call that takes the host
   struct with an optional surface.
 - **The host pairs the native view with the web view in about ten
-  places**, and the zoom lives in the web view. Form: one reader protocol
+  places**, and the zoom lives in the web view when a window has one (a
+  native window makes none until something needs it, and its native view
+  has the zoom until then). Form: one reader protocol
   for both, with the first feature that needs a second branch.
 - **Pictures of the web, the open parts** (from the review of the first
   form): a load that fails (no network, a timeout) is "no picture" for
