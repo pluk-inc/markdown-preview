@@ -69,12 +69,14 @@ struct Deadline { static func now() -> Self { Self() }; static func +(lhs: Self,
     func afterNextPagePaint(_ body: @escaping () -> Void) { body() }
 }
 enum MarkdownHTML { static let preferredPageWidth: Double = 820 }
-// The zoom rules of a window with no web view, which this probe always has.
-enum TextSizeSetting { static var currentZoom: Double = 1 }
-enum MarkdownWebView {
+// Stand in for the zoom scale and the saved zoom, which a window with no
+// web view uses directly.
+@MainActor enum TextSizeSetting { static var currentZoom: Double = 1 }
+@MainActor enum MarkdownWebView {
+    static var storedZooms: [CGFloat] = []
     static func nextZoomStep(from current: CGFloat, increasing: Bool) -> CGFloat { current + (increasing ? 0.25 : -0.25) }
     static func clampedZoom(_ value: CGFloat) -> CGFloat { value }
-    static func storeZoom(_ zoom: CGFloat, forKey key: String) {}
+    static func storeZoom(_ zoom: CGFloat, forKey key: String) { storedZooms.append(zoom) }
 }
 final class Constraint { var constant: Double = 0 }
 final class NativeRenderer { var textZoom: Double = 1; var isEditable = false }
@@ -85,7 +87,7 @@ typealias NativeRendererView = NativeRenderer
     var pendingAnchorRestored: (() -> Void)?
     var restoreCompletion: (() -> Void)?
     let webView = ZoomWebView()
-    var installedWebView: ZoomWebView? { webView }
+    lazy var installedWebView: ZoomWebView? = webView
     static let pageZoomDefaultsKey = "zoom"
     var webViewCenteredLeadingConstraint: Constraint? = Constraint()
     var zoomDidChange: ((Double) -> Void)?
@@ -151,6 +153,31 @@ swift += '''
     precondition(zoomController.editorViewController === editor,
                  "Zoom must preserve the existing editor")
     print("PASS: live editor zoom in, zoom out, reset, and Settings synchronization")
+
+    // A window that shows its document in the native renderer has no web
+    // view: the native page has the text size.
+    let native = Preview()
+    native.installedWebView = nil
+    let page = NativeRenderer()
+    native.nativeRenderer = page
+    var reported: [Double] = []
+    native.zoomDidChange = { reported.append($0) }
+    native.zoomIn()
+    precondition(page.textZoom == 1.25 && native.pageZoom == 1.25, "Zoom In must reach the native page")
+    native.zoomIn()
+    native.zoomOut()
+    precondition(page.textZoom == 1.25, "Zoom Out must reach the native page")
+    native.resetZoom()
+    precondition(page.textZoom == 1, "Reset must reach the native page")
+    precondition(MarkdownWebView.storedZooms == [1.25, 1.5, 1.25, 1], "Each zoom step must be saved")
+    native.resetZoom()
+    precondition(reported == [1.25, 1.5, 1.25, 1], "Each change is reported one time, and no change is not")
+    TextSizeSetting.currentZoom = 0.9
+    native.applyTextSizeSetting()
+    precondition(page.textZoom == 0.9, "Settings must update the native page")
+    precondition(MarkdownWebView.storedZooms.count == 4, "A size from Settings is saved by Settings")
+    precondition(native.webView.pageZoom == 1, "No web view was used")
+    print("PASS: zoom in, zoom out, reset, and Settings in a window with no web view")
 
     let a = Controller()
     a.isEditorPreparing = true
