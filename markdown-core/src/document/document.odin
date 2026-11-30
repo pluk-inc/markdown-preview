@@ -10,11 +10,6 @@ Inline :: enum u8 {
 	Italic,
 	Code,
 	Link,
-	// An image: the span is the one character that stands for it in the
-	// text (`OBJECT`), with its number in `Span.image`. A layout puts
-	// the picture in its place. The text around it has its own style:
-	// an image changes none.
-	Image,
 	Strike,
 	// The number of a footnote, in the place of its reference in the
 	// source ("[^label]", "^[text]"). `Span.link` is that number.
@@ -31,7 +26,10 @@ Inline_Set :: bit_set[Inline;u8]
 Span :: struct {
 	start, end: int, // byte offsets in Text.bytes
 	style:      Inline_Set,
-	// An image: index + 1 in Document.links; 0 = no image.
+	// An image: index + 1 in Document.links; 0 = no image. The span is
+	// then the one character that stands for the image in the text
+	// (`OBJECT`), where a layout puts the picture. Its style is the one
+	// of the text around it.
 	image:      u32,
 	link:       int, // index + 1 in Document.links; 0 = no link
 }
@@ -46,7 +44,7 @@ OBJECT :: "\uFFFC"
 
 // True for the span of the character that stands for an image.
 is_object :: proc(span: Span) -> bool {
-	return .Image in span.style && span.image > 0
+	return span.image > 0
 }
 
 // What the image of a span names. False for a span with no image.

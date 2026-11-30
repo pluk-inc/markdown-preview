@@ -448,6 +448,7 @@ typedef struct {
     long address_length;
     const char *alt;                // its alternative text, with no marks; not ended by a zero byte
     long alt_length;
+    const char *source;             // the text of the document from source_start to source_end
 } mdcore_image;
 
 // The image at a point (x in the view, y in document space). False for a
@@ -455,8 +456,10 @@ typedef struct {
 // it shows as its picture also with the caret at it: a host that lets a
 // reader change an image (another text, another file, none) puts
 // another text in the place of the range of its source
-// (mdcore_replace_text). The two texts are valid until the next call of
-// mdcore_image_at or mdcore_image_wanted for the same renderer.
+// (mdcore_replace_text). With a null `out` the call only says if an
+// image is there, with no look at the source. The three texts are valid
+// until the next call of mdcore_image_at or mdcore_image_wanted for the
+// same renderer.
 bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
 
 // Forgets each picture: for a document whose addresses are of other
@@ -495,6 +498,7 @@ typedef enum {
     MDCORE_POINTER_BUSY = 2,
     MDCORE_POINTER_LINK = 3, // on a link: a click opens it
     MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
+    MDCORE_POINTER_PICTURE = 5, // on a picture that is in a link: the host says what a click does
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that

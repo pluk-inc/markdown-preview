@@ -119,6 +119,18 @@ image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	return record
 }
 
+// What is known of the picture of the image of a span, with no record
+// made for one that the layout did not meet. Nil for none.
+@(private)
+image_known :: proc(l: ^Layout, span: document.Span) -> ^Picture {
+	target, has := document.image_target(l.doc, span)
+	if l.pictures == nil || !has {
+		return nil
+	}
+	record, _ := &l.pictures.by_address[target.address]
+	return record
+}
+
 // Sets the size of the picture of an address, or that it has none. True
 // when that is other than before: the blocks with the picture have
 // another layout then, which `pictures_apply` gives them.
@@ -331,7 +343,6 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 		return
 	}
 	box := part.boxes[slot]
-	texts := document.block_texts(b)
 	for i in box.line_first ..< box.line_end {
 		line := part.lines[i]
 		para := &part.paras[line.para]
@@ -348,7 +359,9 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 			if !document.is_object(span) {
 				continue
 			}
-			room, _ := image_room(l, para.look, image_picture(l, span))
+			// A look only: a move of the pointer asks the host for no
+			// picture.
+			room, _ := image_room(l, para.look, image_known(l, span))
 			// Its left edge, also in text that reads from right to left,
 			// where the place of a caret before it is its right edge.
 			edge, _ := text.line_char_edges(shaped.line, span.start - para.base, span.end - para.base)
@@ -357,9 +370,7 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 			if x < x0 || x >= x0 + room.width || from_top < y0 || from_top >= y0 + room.ascent + room.descent {
 				continue
 			}
-			// The text of the paragraph is a text of the block: which one.
-			cell := (uintptr(para.src) - uintptr(raw_data(texts))) / size_of(document.Text)
-			at = {block = l.doc.starts[p] + slot, cell = int(cell), byte = span.start}
+			at = {block = l.doc.starts[p] + slot, cell = document.cell_of(b, para.src), byte = span.start}
 			return at, x0, part.top + f64(y0), room.width, room.ascent + room.descent, true
 		}
 	}

@@ -40,7 +40,6 @@ Parser :: struct {
 	bold:         int,
 	italic:       int,
 	code:         int,
-	image:        int,
 	// An image is one object of the text (`OBJECT`). While the parser is
 	// in its alternative text: how many images are open in it (an image
 	// can have one in its text), its number in the links of the
@@ -54,9 +53,6 @@ Parser :: struct {
 	object_block:   int,
 	object_element: [2]int,
 	alt:            Builder,
-	// The image of the text that comes next (`Span.image`): the next
-	// piece of text takes it.
-	span_image:     u32,
 	strike:       int,
 	link:         int, // index + 1 in doc.links
 	note:         int, // the number of the footnote whose number is appended now; 0 for none
@@ -274,7 +270,6 @@ current_style :: proc(p: ^Parser) -> Inline_Set {
 	if p.bold > 0 {style += {.Bold}}
 	if p.italic > 0 {style += {.Italic}}
 	if p.code > 0 {style += {.Code}}
-	if p.image > 0 {style += {.Image}}
 	if p.strike > 0 {style += {.Strike}}
 	if p.note > 0 {style += {.Note}}
 	if p.link > 0 {style += {.Link}}
@@ -282,7 +277,7 @@ current_style :: proc(p: ^Parser) -> Inline_Set {
 }
 
 @(private)
-append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_break := false, whole := false, nul := false) {
+append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_break := false, whole := false, nul := false, image: u32 = 0) {
 	t := p.cur
 	if t == nil || len(s) == 0 {
 		return
@@ -297,8 +292,6 @@ append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_b
 	style := p.marking ? Inline_Set{.Mark} : current_style(p)
 	// Of the number of a footnote, that number.
 	link := p.marking ? 0 : p.note > 0 ? p.note : p.link
-	image := p.span_image
-	p.span_image = 0
 	// Not for the number of a footnote: two references next to each
 	// other are two numbers, also of the same footnote. And not for the
 	// first text of an image, which starts the span that has the image.
@@ -991,8 +984,6 @@ span_counter :: proc(p: ^Parser, type: Md_Span) -> ^int {
 		return &p.bold
 	case .Code:
 		return &p.code
-	case .Img:
-		return &p.image
 	case .Del:
 		return &p.strike
 	}
@@ -1018,12 +1009,8 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	}
 	note_mark(p, type, true, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
-		// The alternative text of an image has no link: it is what the
-		// page shows in the place of a picture.
-		if p.image == 0 {
-			append(&p.doc.links, Target{address = attribute_text((cast(^Md_A_Detail)detail).href)})
-			p.link = len(p.doc.links)
-		}
+		append(&p.doc.links, Target{address = attribute_text((cast(^Md_A_Detail)detail).href)})
+		p.link = len(p.doc.links)
 	} else if counter := span_counter(p, type); counter != nil {
 		counter^ += 1
 	}
@@ -1058,11 +1045,7 @@ object_close :: proc(p: ^Parser) {
 	clear(&p.alt.bytes)
 	clear(&p.alt.spans)
 	at := p.places != nil ? p.object_element[0] : -1
-	p.image += 1
-	p.span_image = u32(p.image_link)
-	p.image_link = 0
-	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true)
-	p.image -= 1
+	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true, image = u32(p.image_link))
 	if p.in_table {
 		p.table.pictured = true
 	} else {
@@ -1088,9 +1071,7 @@ leave_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	}
 	note_mark(p, type, false, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
-		if p.image == 0 {
-			p.link = 0
-		}
+		p.link = 0
 	} else if counter := span_counter(p, type); counter != nil {
 		counter^ -= 1
 	}

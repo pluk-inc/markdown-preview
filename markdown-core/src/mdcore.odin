@@ -2456,6 +2456,7 @@ Host_Image :: struct {
 	address_length:           c.long,
 	alt:                      [^]u8,
 	alt_length:               c.long,
+	source:                   [^]u8,
 }
 
 // See the header.
@@ -2472,14 +2473,19 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		return false
 	}
 	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
+	// A host that asks only if an image is there.
+	if out == nil {
+		return true
+	}
 	start, end := document.image_source(&ctx.doc, at) or_return
 	span := document.span_at(document.text_at(&ctx.doc, at), at.byte)
 	target := document.image_target(&ctx.doc, span^) or_return
 	// Copies: the document can have other links after the next change.
-	// One piece of memory for the two texts.
+	// One piece of memory for the three texts.
 	clear(&ctx.address_out)
 	append(&ctx.address_out, target.address)
 	append(&ctx.address_out, target.alt)
+	append(&ctx.address_out, ..ctx.doc.source[start:end])
 	if len(ctx.address_out) == 0 {
 		reserve(&ctx.address_out, 1)
 	}
@@ -2495,6 +2501,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		address_length = c.long(len(target.address)),
 		alt            = bytes[len(target.address):],
 		alt_length     = c.long(len(target.alt)),
+		source         = bytes[len(target.address) + len(target.alt):],
 	}
 	return true
 }
@@ -2544,6 +2551,7 @@ Pointer_Shape :: enum c.int {
 	Busy    = 2, // not known now: another call works on the view
 	Link    = 3, // on a link, which a click opens
 	Note    = 4, // on the number of a footnote, which a click follows
+	Picture = 5, // on a picture that is in a link
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2570,12 +2578,15 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			}
 			return .Note
 		}
-		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
-			return .Link
-		}
 		// A picture is no text: the arrow, as over a picture of a web
-		// page. (A picture in a link is found as the link, above.)
-		if _, _, _, _, _, on_image := layout.image_at(&ctx.page, f32(x), y); on_image {
+		// page. A picture in a link is a shape of its own, because what
+		// a click on it does is the host's to say (it follows the link,
+		// or it opens what changes the picture).
+		_, _, _, _, _, on_image := layout.image_at(&ctx.page, f32(x), y)
+		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
+			return on_image ? .Picture : .Link
+		}
+		if on_image {
 			return .Default
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {

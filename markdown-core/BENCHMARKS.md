@@ -2362,3 +2362,37 @@ one, each large one as 1040 × 585 px (2.4 MB), and what the decoder of
 the system keeps. Not measured: how much of it is the decoder's, and
 the memory after a scroll through all of the document, where the limit
 for the pictures far from the view (64 MB) works.
+
+## An image stays a picture in Edit Mode (2026-11-30)
+
+An image has no form as its source any more: the parser makes one
+character for it each time, with no pair of marks. The core gives the
+image under a point (`mdcore_image_at`), and the pointer over a picture
+is found before the text under it (`mdcore_pointer_shape`).
+
+`core.py --base feature/native-images --documents short,long,pictures`
+(the base is the pull request below this one, four runs). Each marked
+difference is in `pictures`, and is less work:
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `pictures`: to the end, layout and first frame there (ms) | 17.8 | 18.8 | -2.7 % |
+| `pictures`: a new width at the end, layout and frame (ms) | 8.79 | 8.53 | -2.3 % |
+| `pictures`: a typed character at a caret that a click put in the view (CPU ms) | 1.83 | 1.82 | -2.5 % |
+| `pictures`: all of the document laid out, by frames through it (CPU ms) | 30.9 | 29.7 | -1.2 % |
+
+`short` and `long` have no marked difference.
+
+`app.py` with Release builds of the base and of this one, ten launches
+each in turns, the native renderer: no marked difference.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 655 / 647 | 632 / 622 | -3.6 % / -3.9 %, not marked |
+| `short`: instructions (millions) / memory (MB) / highest memory | 3014 / 65.9 / 160 | 3010 / 57.6 / 150 | the same / not marked (a spread of 15 to 17 %) |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 643 / 635 | 638 / 630 | -0.8 % / -0.9 %, not marked |
+| `pictures`: instructions (millions) / memory (MB) / highest memory | 3665 / 123 / 238 | 3652 / 123 / 237 | the same |
+
+Not measured: the cost of a move of the pointer, which asks for the
+picture under it before the text; no case of the benchmark moves the
+pointer.

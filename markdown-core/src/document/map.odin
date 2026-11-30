@@ -45,9 +45,10 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 	// The links and the images of the new text are ones that the text
 	// had: each gets the number that the document has for it, the one
 	// of a link or an image of the text before with the same address
-	// and the same alternative text that no other one took. Not by their order: an image that shows
-	// as its source in a link, with no text of its own, leaves the link
-	// with no text that has it.
+	// and the same alternative text that no other one took. Not by
+	// their order: the texts of two parses of one source can have
+	// another number of spans with a link (a link with no text that
+	// shows has none).
 	numbers := make([dynamic]int, context.temp_allocator)
 	for &t in block_texts(old) {
 		for span in t.spans {
