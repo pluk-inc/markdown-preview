@@ -53,6 +53,8 @@ final class NativeImageAnimator {
     /// By the address of the image.
     private var animations: [String: Animation] = [:]
     private var timer: Timer?
+    /// The time that the timer runs for.
+    private var timerDue: CFTimeInterval = 0
 
     /// Another document shows: its pictures come from another store.
     func reset(store: NativeImageStore) {
@@ -77,10 +79,16 @@ final class NativeImageAnimator {
     }
 
     /// Starts the timer for the next picture that is due, if it does not
-    /// run.
+    /// run for that time or an earlier one: the next picture of a fast
+    /// animation does not wait for the time of a slow one.
     func play() {
-        guard timer == nil, !animations.isEmpty, canMove(),
+        guard !animations.isEmpty, canMove(),
               let due = animations.values.lazy.filter({ $0.state == .waiting }).map(\.due).min() else { return }
+        if timer != nil {
+            guard due < timerDue else { return }
+            timer?.invalidate()
+        }
+        timerDue = due
         let timer = Timer(timeInterval: max(due - CACurrentMediaTime(), 0), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.showDueFrames() }
         }

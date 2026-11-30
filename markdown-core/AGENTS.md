@@ -2398,7 +2398,16 @@ export.
   again), only in a window that shows (not minimized, not all covered),
   and not with the system's setting for less motion; a file that says a
   number of plays stops on its last picture; a time of a hundredth of a
-  second or less is a tenth, as in a browser. The reference editor
+  second or less is a tenth, as in a browser; an animation with more
+  than 4096 by 4096 pixels does not move (each of its pictures is
+  decoded at the size of the file). The number of plays is the one that
+  the system gives: one for a GIF that says nothing, and one more than
+  the number of a GIF that says how many times it starts again. The
+  timer runs for the earliest picture that is due: a first form kept a
+  timer that ran, so a fast animation waited for the time of a slow one
+  beside it (a reviewer found it). `NativeImageStoreAnimationTests`
+  checks what the store gives; the timer is checked in the app (a fast
+  and a slow GIF in one line). The reference editor
   moves pictures only in the active window; this one moves them in each
   window that shows, as a browser, so a document beside another app
   still moves. The maintainer did not decide this: ask if it is a

@@ -1,0 +1,117 @@
+import XCTest
+@testable import MarkdownHelpers
+
+/// The pictures of an animation, as the native page's store gives them to
+/// the view: each one complete, with its time and the number of plays.
+final class NativeImageStoreAnimationTests: XCTestCase {
+    /// An animated GIF with no compression. The first picture fills the
+    /// canvas with red; each later one is a blue square of a quarter of
+    /// the canvas at its top left, and keeps the rest (disposal: keep).
+    /// `plays`: the number in the loop extension (0: with no end, N:
+    /// starts again N times); `nil` for a file with no such extension,
+    /// which plays one time.
+    private func gif(width: Int = 16, height: Int = 16, frames: Int = 3, delay: Int = 20, plays: Int? = 0) -> Data {
+        func le(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
+        func lzw(_ pixels: [UInt8]) -> [UInt8] {
+            var bits: [Bool] = []
+            func emit(_ code: Int) { for bit in 0..<9 { bits.append(code >> bit & 1 == 1) } }
+            // A clear code before each 254 pixels: the codes stay 9 bits.
+            for start in stride(from: 0, to: pixels.count, by: 254) {
+                emit(256)
+                pixels[start..<min(start + 254, pixels.count)].forEach { emit(Int($0)) }
+            }
+            emit(257)
+            var bytes: [UInt8] = []
+            for start in stride(from: 0, to: bits.count, by: 8) {
+                var byte: UInt8 = 0
+                for (offset, bit) in bits[start..<min(start + 8, bits.count)].enumerated() where bit { byte |= 1 << offset }
+                bytes.append(byte)
+            }
+            var blocks: [UInt8] = [8]
+            for start in stride(from: 0, to: bytes.count, by: 255) {
+                let block = bytes[start..<min(start + 255, bytes.count)]
+                blocks.append(UInt8(block.count))
+                blocks += block
+            }
+            return blocks + [0]
+        }
+        var palette = [UInt8](repeating: 0, count: 256 * 3)
+        palette.replaceSubrange(0..<6, with: [255, 0, 0, 0, 0, 255])
+        var file = Array("GIF89a".utf8) + le(width) + le(height) + [0xF7, 0, 0] + palette
+        if let plays { file += [0x21, 0xFF, 0x0B] + Array("NETSCAPE2.0".utf8) + [3, 1] + le(plays) + [0] }
+        for frame in 0..<frames {
+            file += [0x21, 0xF9, 4, 0x04] + le(delay) + [0, 0]
+            let whole = frame == 0
+            let (wide, high) = whole ? (width, height) : (max(min(width, 16) / 4, 1), max(min(height, 16) / 4, 1))
+            file += [0x2C] + le(0) + le(0) + le(wide) + le(high) + [0]
+            file += lzw([UInt8](repeating: whole ? 0 : 1, count: wide * high))
+        }
+        return Data(file + [0x3B])
+    }
+
+    private func address(_ data: Data, type: String = "image/gif") -> String {
+        "data:\(type);base64,\(data.base64EncodedString())"
+    }
+
+    private let store = NativeImageStore(assetBase: nil, loadsWebImages: false)
+
+    private func pixels(of address: String, frame: Int = 0) async throws -> NativeImageStore.Pixels {
+        let pixels = await store.pixels(of: address, width: 16, height: 16, frame: frame)
+        return try XCTUnwrap(pixels)
+    }
+
+    private func animation(of address: String, frame: Int = 0) async throws -> NativeImageStore.Animation {
+        let pixels = try await pixels(of: address, frame: frame)
+        return try XCTUnwrap(pixels.animation)
+    }
+
+    func testEachPictureOfAnAnimationHasItsNumberAndItsTime() async throws {
+        let picture = address(gif(frames: 3, delay: 20))
+        for frame in 0..<3 {
+            let animation = try await animation(of: picture, frame: frame)
+            XCTAssertEqual(animation.frame, frame)
+            XCTAssertEqual(animation.delay, 0.2, accuracy: 0.001)
+            XCTAssertEqual(animation.plays, 0, "the file says: with no end")
+        }
+    }
+
+    func testThePictureAfterTheLastIsTheFirst() async throws {
+        let picture = address(gif(frames: 3))
+        let animation = try await animation(of: picture, frame: 3)
+        XCTAssertEqual(animation.frame, 0)
+    }
+
+    func testALaterPictureIsComplete() async throws {
+        // The second picture of the file is only a blue square at the top
+        // left: the rest of what the store gives is the red of the first.
+        let pixels = try await pixels(of: address(gif()), frame: 1)
+        XCTAssertEqual([pixels.width, pixels.height], [16, 16])
+        func color(x: Int, y: Int) -> [UInt8] {
+            let at = y * pixels.bytesPerRow + x * 4
+            return Array(pixels.bytes[at..<at + 4])
+        }
+        // Blue, green, red, alpha.
+        XCTAssertEqual(color(x: 1, y: 1), [255, 0, 0, 255])
+        XCTAssertEqual(color(x: 14, y: 14), [0, 0, 255, 255])
+    }
+
+    func testTheNumberOfPlaysIsTheOneOfTheFile() async throws {
+        // The number in the file is how many times the animation starts
+        // again: the system gives the plays, one more.
+        let again = try await animation(of: address(gif(plays: 2)), frame: 0)
+        XCTAssertEqual(again.plays, 3)
+        // A file that says nothing plays one time, as in a browser.
+        let once = try await animation(of: address(gif(plays: nil)), frame: 0)
+        XCTAssertEqual(once.plays, 1)
+    }
+
+    func testAVeryShortTimeIsATenthOfASecond() async throws {
+        let animation = try await animation(of: address(gif(delay: 1)), frame: 0)
+        XCTAssertEqual(animation.delay, 0.1, accuracy: 0.001)
+    }
+
+    func testAPictureWithOnePictureIsNoAnimation() async throws {
+        let pixels = try await pixels(of: address(gif(frames: 1)), frame: 2)
+        XCTAssertNil(pixels.animation)
+    }
+}

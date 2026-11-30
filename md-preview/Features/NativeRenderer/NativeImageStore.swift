@@ -387,13 +387,21 @@ actor NativeImageStore {
             let plays: Int
         }
 
-        /// `nil` for a file with one picture, and for a file with many
-        /// that is no animation (the pages of a TIFF, the sizes of an
-        /// icon).
+        /// A picture of an animation is decoded at the size of the file
+        /// (the decoder makes each one from the one before): an
+        /// animation with more pixels than this (64 MB for each picture)
+        /// does not move, and shows its first picture at the size of
+        /// its place, as a picture that is none.
+        private static let mostAnimatedPixels = 4096 * 4096
+
+        /// `nil` for a file with one picture, for a file with many that
+        /// is no animation (the pages of a TIFF, the sizes of an icon),
+        /// and for an animation that is too large to move.
         private lazy var timing: Timing? = {
             guard case .pixels(let source) = form else { return nil }
             let frames = CGImageSourceGetCount(source)
-            guard frames > 1, let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+            guard frames > 1, let size = Self.size(of: source),
+                  size.width * size.height <= Double(Self.mostAnimatedPixels), let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
                   let keys = Self.animated.first(where: { file[$0.format] != nil }) else { return nil }
             var delays: [Double] = []
             for frame in 0..<frames {
