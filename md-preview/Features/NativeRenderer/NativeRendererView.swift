@@ -715,13 +715,12 @@ final class NativeRendererView: NSView {
         NativeImageLoader.loadSizes(ofImagesAt: unsized, assetBase: assetBaseURL) { [weak self] sizes in
             guard let self, folder == self.imageFolderNumber else { return }
             // The addresses as C strings that live for the call.
-            let names = unsized.map { strdup($0) }
+            let names = sizes.map { strdup($0.address) }
             defer { names.forEach { free($0) } }
-            let answers = zip(zip(unsized, names), sizes).map { entry, size in
-                // The file of a picture has a pixel for each point.
-                mdcore_image_size(address: entry.1, length: entry.0.utf8.count,
-                                  width: Double(size?.width ?? 0), height: Double(size?.height ?? 0),
-                                  pixels_wide: Int(size?.width ?? 0))
+            let answers = zip(sizes, names).map { entry, name in
+                mdcore_image_size(address: name, length: entry.address.utf8.count,
+                                  width: entry.size?.width ?? 0, height: entry.size?.height ?? 0,
+                                  pixels_wide: entry.size?.pixelsWide ?? 0)
             }
             mdcore_set_image_sizes(self.ctx, answers, answers.count)
             // The page has another height, and the text below the images

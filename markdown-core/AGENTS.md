@@ -113,6 +113,12 @@ These came from the maintainer. Do not undo one without asking.
   fence show when the caret is in their line; the check box of a task
   stays a check box; a table cell shows its source while it has the
   caret. Not done yet: see Open work.
+- **Pictures of the web load in each document** (2026-11-30), also in
+  one of a received share link, where the web renderer loads none (its
+  block stays: the web renderer is not changed). The maintainer: the
+  sender of a link is a person that the reader knows. Animations (GIF)
+  are to move, as a step of this work; an HTML `<img>` comes with raw
+  HTML.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -970,7 +976,7 @@ Design, before the features that need it:
   places**, and the zoom lives in the web view. Form: one reader protocol
   for both, with the first feature that needs a second branch.
 - **Images, the open parts** (`README.md` has the list for a reader):
-  pictures of the web and SVG (the host loads none), the alternative
+  the alternative
   text in the box of an image with no picture, animations, a picture
   that follows the zoom, a file that changes on the disk, a click and
   a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
@@ -2333,3 +2339,17 @@ export.
   Markdown is left on this path, in the core or in the host. The host
   gives only the offset where the image starts; with no image there
   (the text changed under the popover) the call changes nothing.
+- **2026-11-30** — Pictures of the web, and SVG. All of it is in the
+  host (`NativeImageLoader`): the core asks by the address as before.
+  An address of the web is loaded with a session of its own, with the
+  system's cache on the disk and no cookie; the bytes of a load stay
+  for a short time, because the size of a picture and its pixels are
+  two asks. The sizes of the files of a document still come in one
+  call; the one of each picture of the web comes when its load ends.
+  SVG is read and drawn by the system's image class (the decoder for
+  pixels reads none): it has no pixels of its own, so its size goes to
+  the core with 0 for the pixels of its file, and it is drawn again at
+  each size that the page asks for. Checked on the hidden display:
+  badges of the web in a row, a file of SVG, a picture of the web with
+  a clear background, a picture in a `data:` address, and an address
+  with no picture.
