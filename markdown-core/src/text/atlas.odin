@@ -1,6 +1,7 @@
 package text
 
 import "../base"
+import "base:intrinsics"
 
 GRAY_W :: 1024
 GRAY_H :: 2048
@@ -24,29 +25,102 @@ Atlas :: struct {
 	generation:   int,
 }
 
-Glyph_Key :: struct {
-	font:  u16,
-	glyph: u16,
-	bin:   u8,
-}
-
 Glyph_Entry :: struct {
 	x, y, w, h: u16, // atlas px; w == 0: the glyph has no pixels
 	left, top:  i16,
 	is_color:   bool,
 }
 
+// One place of the table of a font: the entry of a glyph at one place
+// of the pen in a pixel. `key` is 0 for a place that is free.
+@(private)
+Glyph_Slot :: struct {
+	key:   u32,
+	entry: Glyph_Entry,
+}
+
 @(private)
 Cached_Font :: struct {
 	font:     base.Font,
 	is_color: bool,
+	// The entries of the glyphs of the font that were asked for: a
+	// table of its own for each font, with a size that is a power of
+	// two and half of its places free at least. A frame asks for each
+	// glyph that it shows, so a glyph is found with one multiplication
+	// and most often one read of memory; the key is the number of the
+	// glyph and the place of the pen, with no hash of a struct.
+	slots:    []Glyph_Slot,
+	count:    int,
+	shift:    u32, // 32 less the power of two of the size
+}
+
+@(private)
+slot_key :: #force_inline proc "contextless" (glyph: u16, bin: u8) -> u32 {
+	return u32(glyph) * SUBPIXEL_BINS + u32(bin) + 1
+}
+
+// The place where the search for a key starts.
+@(private)
+slot_start :: #force_inline proc "contextless" (f: ^Cached_Font, key: u32) -> u32 {
+	return (key * 0x9E3779B1) >> f.shift
+}
+
+// Puts an entry in the table of a font; the table has a free place.
+@(private)
+slot_put :: proc(f: ^Cached_Font, key: u32, entry: Glyph_Entry) {
+	mask := u32(len(f.slots) - 1)
+	at := slot_start(f, key)
+	for f.slots[at].key != 0 {
+		at = (at + 1) & mask
+	}
+	f.slots[at] = {key, entry}
+}
+
+// The entry of a key in the table of a font.
+@(private)
+slot_find :: #force_inline proc(f: ^Cached_Font, key: u32) -> (entry: Glyph_Entry, found: bool) #no_bounds_check {
+	if len(f.slots) == 0 {
+		return
+	}
+	mask := u32(len(f.slots) - 1)
+	for at := slot_start(f, key); f.slots[at].key != 0; at = (at + 1) & mask {
+		if f.slots[at].key == key {
+			return f.slots[at].entry, true
+		}
+	}
+	return
+}
+
+// Keeps the entry of a key that the table of a font does not have. The
+// table is two times as large when half of it is full.
+@(private)
+slot_add :: proc(f: ^Cached_Font, key: u32, entry: Glyph_Entry) {
+	if (f.count + 1) * 2 > len(f.slots) {
+		old := f.slots
+		size := max(len(old) * 2, 64)
+		f.slots = make([]Glyph_Slot, size)
+		f.shift = 32 - u32(intrinsics.count_trailing_zeros(size))
+		for slot in old {
+			if slot.key != 0 {
+				slot_put(f, slot.key, slot.entry)
+			}
+		}
+		delete(old)
+	}
+	slot_put(f, key, entry)
+	f.count += 1
+}
+
+@(private)
+slots_free :: proc(f: ^Cached_Font) {
+	delete(f.slots)
+	f.slots, f.count, f.shift = nil, 0, 0
 }
 
 // Every glyph that was drawn, at one backing scale.
 Glyph_Cache :: struct {
 	scale:      f32,
 	fonts:      [dynamic]Cached_Font,
-	entries:    map[Glyph_Key]Glyph_Entry,
 	gray:       Atlas,
 	color:      Atlas,
 	rasterizer: Rasterizer,
@@ -106,18 +180,20 @@ cache_set_scale :: proc(c: ^Glyph_Cache, scale: f32) {
 	}
 	c.scale = scale
 	rasterizer_set_scale(&c.rasterizer, scale)
-	clear(&c.entries)
+	for &f in c.fonts {
+		slots_free(&f)
+	}
 	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
 	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)
 }
 
 cache_destroy :: proc(c: ^Glyph_Cache) {
 	rasterizer_destroy(&c.rasterizer)
-	for f in c.fonts {
+	for &f in c.fonts {
 		font_release(f.font)
+		slots_free(&f)
 	}
 	delete(c.fonts)
-	delete(c.entries)
 	delete(c.gray.pixels)
 	delete(c.color.pixels)
 	c^ = {}
@@ -126,27 +202,44 @@ cache_destroy :: proc(c: ^Glyph_Cache) {
 // The number of a font in the cache. A caller that draws a run of glyphs of
 // one font asks one time and uses `cache_get` with the number.
 font_id :: proc(c: ^Glyph_Cache, font: base.Font) -> u16 {
+	// The same object first: a comparison of two fonts by what they
+	// are costs much more, and the font of a run is most often an
+	// object that the cache has.
 	for f, i in c.fonts {
-		if f.font == font || font_equal(f.font, font) {
+		if f.font == font {
 			return u16(i)
 		}
 	}
-	append(&c.fonts, Cached_Font{font_retain(font), font_has_color(font)})
+	for f, i in c.fonts {
+		if font_equal(f.font, font) {
+			return u16(i)
+		}
+	}
+	append(&c.fonts, Cached_Font{font = font_retain(font), is_color = font_has_color(font)})
 	return u16(len(c.fonts) - 1)
 }
 
 // The place of a glyph in its atlas. The glyph is drawn the first time.
 // `bin` is the part of a pixel that the pen stands right of a pixel edge,
 // in 1/SUBPIXEL_BINS.
-cache_get :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
-	key := Glyph_Key{fid, glyph, bin}
-	if entry, ok := c.entries[key]; ok {
+// Inline by force: the compiler puts a procedure with one caller inline,
+// and this one has two (the page and the panel of front matter). As a
+// call for each glyph it was 3 to 5 percent more instructions for the
+// frame of a typed character.
+cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
+	if entry, found := slot_find(&c.fonts[fid], slot_key(glyph, bin)); found {
 		return entry
 	}
-	cached := c.fonts[fid]
+	return cache_add(c, fid, glyph, bin)
+}
+
+// Draws a glyph that was not asked for before, and keeps its entry.
+@(private)
+cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
+	f := &c.fonts[fid]
 	entry: Glyph_Entry
-	if bitmap, ok := rasterize(&c.rasterizer, cached.font, glyph, bin, cached.is_color); ok {
-		atlas := cached.is_color ? &c.color : &c.gray
+	if bitmap, ok := rasterize(&c.rasterizer, f.font, glyph, bin, f.is_color); ok {
+		atlas := f.is_color ? &c.color : &c.gray
 		if x, y, fits := atlas_alloc(atlas, bitmap.w, bitmap.h); fits {
 			bpp := atlas.bpp
 			for row in 0 ..< bitmap.h {
@@ -160,13 +253,13 @@ cache_get :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry
 				h        = u16(bitmap.h),
 				left     = i16(bitmap.left),
 				top      = i16(bitmap.top),
-				is_color = cached.is_color,
+				is_color = f.is_color,
 			}
 		}
 		// Else the atlas is at its largest size: the entry stays without
 		// pixels (w == 0), and the glyph is tried again only after the cache
 		// is emptied.
 	}
-	c.entries[key] = entry
+	slot_add(f, slot_key(glyph, bin), entry)
 	return entry
 }

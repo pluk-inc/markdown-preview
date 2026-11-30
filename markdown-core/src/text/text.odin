@@ -14,12 +14,37 @@ Run :: struct {
 	font:       base.Font,
 }
 
-// One glyph of a laid-out line.
+// One glyph of a laid-out line. The fields have the types that the text
+// system of Apple writes (a glyph number of 16 bits, a point of two
+// 64-bit numbers, an index of the size of a pointer), so it fills each
+// column of `Glyph_Buffer` with one call; the backend checks that they
+// are the same. A backend of another system converts into them.
 Glyph :: struct {
-	font:  base.Font, // owned by the line
 	id:    u16,
-	x, y:  f32, // points from the line's origin on the baseline; y goes up
+	at:    [2]f64, // points from the line's origin on the baseline; y goes up
 	index: int, // byte offset of its character
+}
+
+// The glyphs of one laid-out line: a column for each field of a glyph
+// (`#soa`), which the text system fills a run at a time with no step
+// for each glyph, and the runs of glyphs of one font. A reader goes
+// through the runs and reads the columns that it needs. The caller
+// keeps one buffer and uses it for every line (`line_glyphs`).
+Glyph_Buffer :: struct {
+	runs:   [dynamic]Glyph_Run,
+	glyphs: #soa[dynamic]Glyph,
+}
+
+// The glyphs [first, end) of a buffer: they have one font.
+Glyph_Run :: struct {
+	font:       base.Font, // owned by the line
+	first, end: int,
+}
+
+glyph_buffer_destroy :: proc(b: ^Glyph_Buffer) {
+	delete(b.runs)
+	delete(b.glyphs)
+	b^ = {}
 }
 
 Font_Kind :: enum {

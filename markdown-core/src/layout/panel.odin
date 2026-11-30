@@ -236,14 +236,15 @@ panel_display :: proc(
 		}
 		baseline := line_baseline(placed.top, shown.line_height, placed.line.ascent, placed.line.descent)
 		text.line_glyphs(placed.line, buffer)
-		run_font: base.Font
-		run_font_id: u16
-		for g in buffer.glyphs {
-			if g.font != run_font {
-				run_font = g.font
-				run_font_id = text.font_id(cache, g.font)
+		for run in buffer.runs {
+			font := text.font_id(cache, run.font)
+			for k in run.first ..< run.end {
+				at := buffer.glyphs.at[k]
+				py := f32(page_pixel(l.origin, baseline - f32(at.y), scale) - origin_y)
+				if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], (placed.x + f32(at.x)) * scale, py, shown.color); ok {
+					append(glyphs, quad)
+				}
 			}
-			glyph_quad(cache, glyphs, run_font_id, g, placed.x, l.origin, baseline, origin_y, shown.color)
 		}
 	}
 }
