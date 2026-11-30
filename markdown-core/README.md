@@ -115,8 +115,13 @@ corners of the web page. The core reads no file: it asks the host for
 the size of each picture and then for its pixels at the size that the
 page shows, and frees the pixels of pictures far from the view
 (`include/mdcore.h`, "Images"). The formats are the ones that the system
-reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF), and SVG,
-which is drawn at the size that the page shows. A picture of the web is
+reads (PNG, JPEG, HEIC, WebP, TIFF, GIF), and SVG,
+which is drawn at the size that the page shows. An animation (GIF, and
+PNG and WebP with more than one picture) moves, at the speed and for as
+many times as its file says, while it is in the view of a window that
+shows; with the system's setting for less motion its first picture
+stays. The host gives the core each next picture of it
+(`mdcore_set_image_frame`); the core knows nothing of the animation. A picture of the web is
 loaded with the system's cache for such loads and with no cookie, in
 each document: also in one of a received share link, where the web
 renderer loads none (a decision of the maintainer). The
@@ -131,7 +136,7 @@ pictures folder beside the document, as a pasted picture is), Show in
 Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
 is none) shows as a small box, with no alternative text in it and with
 no new try while the document is open; the double click for the preview
-panel and Show in Finder are for a file, not for a picture of the web; an animation does not move; a picture does
+panel and Show in Finder are for a file, not for a picture of the web; a picture does
 not get larger or smaller with the zoom of the page; a picture of a file
 that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key

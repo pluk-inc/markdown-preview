@@ -24,7 +24,10 @@ import ImageIO
 ///
 /// A picture is pixels (PNG, JPEG, and what else the system reads) or a
 /// drawing of lines and curves (SVG), which has no pixels of its own: it
-/// is drawn at each size that the page asks for.
+/// is drawn at each size that the page asks for. A picture that moves
+/// (an animated GIF, PNG, or WebP) has more than one picture of pixels,
+/// each with the time that it shows: the store gives one of them at a
+/// time, and the view asks for the next one at its time.
 ///
 /// One load for an address at a time: an ask for an address that is
 /// loaded waits for that load. For the size of a picture of the web the
@@ -51,6 +54,20 @@ actor NativeImageStore {
         let width: Int
         let height: Int
         let bytesPerRow: Int
+        /// For one picture of an animation.
+        var animation: Animation?
+    }
+
+    /// What the view needs for the next picture of an animation.
+    struct Animation: Sendable {
+        /// Which picture of the animation this is, from 0.
+        let frame: Int
+        /// How many pictures the animation has.
+        let frames: Int
+        /// How long this picture shows, in seconds.
+        let delay: Double
+        /// How many times the animation plays; 0 for one with no end.
+        let plays: Int
     }
 
     private let assetBase: URL?
@@ -122,9 +139,11 @@ actor NativeImageStore {
         }
     }
 
-    /// The pixels of the picture of an address at a size.
-    func pixels(of address: String, width: Int, height: Int) async -> Pixels? {
-        await picture(of: address)?.pixels(width: width, height: height)
+    /// The pixels of the picture of an address at a size. `frame`: which
+    /// picture of an animation, where the one after the last is the
+    /// first; each other picture has only one.
+    func pixels(of address: String, width: Int, height: Int, frame: Int = 0) async -> Pixels? {
+        await picture(of: address)?.pixels(width: width, height: height, frame: frame)
     }
 
     private func size(of address: String) async -> Size? {
@@ -290,6 +309,12 @@ actor NativeImageStore {
             return image
         }
 
+        /// It has more than one picture, each with its time.
+        var isAnimation: Bool {
+            guard case .pixels(let source) = form else { return false }
+            return Self.animation(of: source, frame: 0) != nil
+        }
+
         var size: Size? {
             switch form {
             case .drawing(let image):
@@ -313,10 +338,11 @@ actor NativeImageStore {
 
         /// The picture at a size in pixels, upright. A file of pixels is
         /// decoded at that size, not at its own and then made smaller, so
-        /// a large photo costs the memory of what the page shows. An
-        /// image with more than one picture (an animation) gives its
-        /// first one.
-        func pixels(width: Int, height: Int) -> Pixels? {
+        /// a large photo costs the memory of what the page shows.
+        /// `frame`: which picture of an animation, each one complete
+        /// (the decoder puts a picture that has only what changed on
+        /// the ones before it).
+        func pixels(width: Int, height: Int, frame: Int = 0) -> Pixels? {
             guard width > 0, height > 0 else { return nil }
             // A very high picture in a narrow place (a drawing that says
             // it is a thousand times as high as wide) gets fewer pixels
@@ -332,14 +358,18 @@ actor NativeImageStore {
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: max(width, height),
                 ]
-                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                let animation = Self.animation(of: source, frame: frame)
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, animation?.frame ?? 0,
+                                                                      options as CFDictionary) else { return nil }
                 // The decoder gives the size that it has for the limit,
                 // with the proportions of the file. Each pixel is copied,
                 // in the form that the core takes.
-                return Self.bitmap(width: image.width, height: image.height) { context, all in
+                var pixels = Self.bitmap(width: image.width, height: image.height) { context, all in
                     context.interpolationQuality = .none
                     context.draw(image, in: all)
                 }
+                pixels?.animation = animation
+                return pixels
             case .drawing(let drawing):
                 // A drawing is drawn at the size that is asked for.
                 return Self.bitmap(width: width, height: height) { context, all in
@@ -349,6 +379,37 @@ actor NativeImageStore {
                     NSGraphicsContext.restoreGraphicsState()
                 }
             }
+        }
+
+        /// The formats with animations, with the keys of the time of a
+        /// picture and of the number of plays.
+        nonisolated(unsafe) private static let animated: [(format: CFString, delay: CFString, clampedDelay: CFString, plays: CFString)] = [
+            (kCGImagePropertyGIFDictionary, kCGImagePropertyGIFUnclampedDelayTime,
+             kCGImagePropertyGIFDelayTime, kCGImagePropertyGIFLoopCount),
+            (kCGImagePropertyPNGDictionary, kCGImagePropertyAPNGUnclampedDelayTime,
+             kCGImagePropertyAPNGDelayTime, kCGImagePropertyAPNGLoopCount),
+            (kCGImagePropertyWebPDictionary, kCGImagePropertyWebPUnclampedDelayTime,
+             kCGImagePropertyWebPDelayTime, kCGImagePropertyWebPLoopCount),
+        ]
+
+        /// What a picture of an animation says of itself. `nil` for a
+        /// file with one picture, for a file with many that is no
+        /// animation (the pages of a TIFF, the sizes of an icon).
+        private static func animation(of source: CGImageSource, frame: Int) -> Animation? {
+            let frames = CGImageSourceGetCount(source)
+            guard frames > 1 else { return nil }
+            let frame = max(frame, 0) % frames
+            guard let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+                  let picture = CGImageSourceCopyPropertiesAtIndex(source, frame, nil) as? [CFString: Any] else { return nil }
+            for keys in animated {
+                guard let ofPicture = picture[keys.format] as? [CFString: Any],
+                      let delay = ((ofPicture[keys.delay] ?? ofPicture[keys.clampedDelay]) as? NSNumber)?.doubleValue else { continue }
+                let plays = ((file[keys.format] as? [CFString: Any])?[keys.plays] as? NSNumber)?.intValue ?? 0
+                // A time of a hundredth of a second or less is a tenth,
+                // as in each browser: such files were made for that.
+                return Animation(frame: frame, frames: frames, delay: delay < 0.011 ? 0.1 : delay, plays: max(plays, 0))
+            }
+            return nil
         }
 
         /// No picture has more pixels on a side: 256 MB of pixels at
@@ -387,8 +448,13 @@ actor NativeImageStore {
     private func load(_ address: String) async -> Picture? {
         switch source(of: address) {
         case .file(let file):
-            // Not kept: a file is opened again with no cost.
-            return Picture(file: file)
+            // Not kept: a file is opened again with no cost. But an
+            // animation is: its decoder makes each picture from the one
+            // before, and a new one starts at the first each time.
+            guard let picture = Picture(file: file) else { return nil }
+            guard picture.isAnimation else { return picture }
+            let length = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return keep(picture, for: address, cost: length)
         case .bytes(let data, let isDrawing):
             return keep(Picture(bytes: data, isDrawing: isDrawing), for: address, cost: data.count)
         case .web(let url):

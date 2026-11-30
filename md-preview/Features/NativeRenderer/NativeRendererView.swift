@@ -104,6 +104,12 @@ final class NativeRendererView: NSView {
             self, selector: #selector(userWillScroll),
             name: NSScrollView.willStartLiveScrollNotification, object: scrollView
         )
+        // The reader can ask the system for less motion: pictures that
+        // move stop then.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(imagesCanMoveChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
+        )
     }
 
     /// The offset of the page in the view, in points. Below `topScrollY`
@@ -265,6 +271,8 @@ final class NativeRendererView: NSView {
     private func setNeedsDraw(soon: Bool = false) {
         guard hasPageToDraw else { return }
         renderLoop.requestFrame(at: scrollY, soon: soon)
+        // The draw can show a picture that moves.
+        if !imageAnimations.isEmpty { playImageAnimations() }
     }
 
     /// After a frame that was a step of a key scroll or that made the page
@@ -279,6 +287,8 @@ final class NativeRendererView: NSView {
         // a heading of a part that had no records has its place now, so
         // the heading that the reader is in can be another one.
         scrollDidChange?()
+        // And a picture that moves can be in the view now.
+        if !imageAnimations.isEmpty { playImageAnimations() }
         // Not for a scroll that the reader took over or that another key
         // press replaced meanwhile: its last frames can come late.
         if let step, step.scroll == scrollAnimation?.scroll {
@@ -685,6 +695,9 @@ final class NativeRendererView: NSView {
     private func replaceImageStore(with store: NativeImageStore) {
         let old = imageStore
         imageStore = store
+        imageAnimations = [:]
+        animationTimer?.invalidate()
+        animationTimer = nil
         Task { await old.close() }
     }
 
@@ -723,15 +736,21 @@ final class NativeRendererView: NSView {
                 continue
             }
             let width = pixelWidth, height = pixelHeight
+            // Of an animation that plays: the picture that it is at.
+            let frame = imageAnimations[address]?.frame ?? 0
             Task { [weak self] in
                 // Not for a store of the document before.
-                guard let pixels = await store.pixels(of: address, width: width, height: height),
+                guard let pixels = await store.pixels(of: address, width: width, height: height, frame: frame),
                       let self, store === self.imageStore else { return }
                 pixels.bytes.withUnsafeBytes {
                     mdcore_set_image_pixels(self.ctx, address, address.utf8.count, $0.baseAddress,
                                             pixels.width, pixels.height, pixels.bytesPerRow)
                 }
                 self.setNeedsDraw()
+                if let animation = pixels.animation, self.imageAnimations[address] == nil {
+                    self.imageAnimations[address] = ImageAnimation(due: CACurrentMediaTime() + animation.delay)
+                    self.playImageAnimations()
+                }
             }
         }
         guard !unsized.isEmpty else { return }
@@ -747,6 +766,115 @@ final class NativeRendererView: NSView {
                 DispatchQueue.main.async { [weak self] in self?.giveImageSizes() }
             }
         }
+    }
+
+    // MARK: Pictures that move
+
+    /// A picture of the document that is an animation: the view gives
+    /// the core its next picture at its time (`mdcore_set_image_frame`).
+    private struct ImageAnimation {
+        /// The picture that shows.
+        var frame = 0
+        /// How many times the animation came to its end.
+        var played = 0
+        /// When the next picture shows (`CACurrentMediaTime`).
+        var due: CFTimeInterval
+        /// The next picture is read now.
+        var loads = false
+        /// It played as many times as its file says: its last picture
+        /// stays.
+        var ended = false
+    }
+
+    /// By the address of the image. An animation starts with the first
+    /// pixels of its picture and stays until another document shows.
+    private var imageAnimations: [String: ImageAnimation] = [:]
+    /// One timer for all of them: for the next picture that is due.
+    private var animationTimer: Timer?
+
+    /// Pictures move only in a window that the reader can see, and not
+    /// when the reader asked the system for less motion: the first
+    /// picture of each stays then.
+    private var imagesMove: Bool {
+        hasDocument && window?.occlusionState.contains(.visible) == true
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// Starts the timer for the next picture that is due, if it does not
+    /// run. Called when an animation starts, after each of its pictures,
+    /// and when something can bring an animation into the view or let it
+    /// move again (a draw, the window, the system's setting): with no
+    /// animation in the view, no timer runs.
+    private func playImageAnimations() {
+        guard animationTimer == nil, imagesMove else { return }
+        guard let due = imageAnimations.values.lazy.filter({ !$0.loads && !$0.ended }).map(\.due).min() else { return }
+        let timer = Timer(timeInterval: max(due - CACurrentMediaTime(), 0), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showDueImageFrames() }
+        }
+        // Also while a scroll or a menu holds the run loop.
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+    }
+
+    /// How long an animation that is not in the view waits for the next
+    /// look at where it is.
+    private static let hiddenAnimationWait: CFTimeInterval = 0.2
+
+    private func showDueImageFrames() {
+        animationTimer = nil
+        guard imagesMove else { return }
+        let now = CACurrentMediaTime()
+        let store = imageStore
+        var inView = false
+        for (address, animation) in imageAnimations where !animation.loads && !animation.ended {
+            var width = 0, height = 0
+            guard mdcore_image_shown(ctx, address, address.utf8.count, &width, &height) else {
+                // No work for a picture that the reader does not see. A
+                // draw (a scroll) starts the timer again.
+                imageAnimations[address]?.due = now + Self.hiddenAnimationWait
+                continue
+            }
+            inView = true
+            guard animation.due <= now else { continue }
+            imageAnimations[address]?.loads = true
+            Task { [weak self] in
+                // After the last picture, the store gives the first.
+                let pixels = await store.pixels(of: address, width: width, height: height, frame: animation.frame + 1)
+                guard let self, store === self.imageStore, var next = self.imageAnimations[address] else { return }
+                next.loads = false
+                guard let pixels, let part = pixels.animation else {
+                    // The picture is gone (no memory, a file that was
+                    // removed): what shows stays.
+                    self.imageAnimations[address]?.ended = true
+                    return
+                }
+                if part.frame == 0 {
+                    next.played += 1
+                    if part.plays > 0 && next.played >= part.plays {
+                        next.ended = true
+                        self.imageAnimations[address] = next
+                        return
+                    }
+                }
+                next.frame = part.frame
+                // From the time that the picture was due, so the animation
+                // has its speed; from now after a wait (out of the view).
+                let shown = CACurrentMediaTime()
+                next.due = max(animation.due + part.delay, shown)
+                self.imageAnimations[address] = next
+                pixels.bytes.withUnsafeBytes {
+                    mdcore_set_image_frame(self.ctx, address, address.utf8.count, $0.baseAddress,
+                                           pixels.width, pixels.height, pixels.bytesPerRow)
+                }
+                self.setNeedsDraw()
+                self.playImageAnimations()
+            }
+        }
+        if inView { playImageAnimations() }
+    }
+
+    @objc private func imagesCanMoveChanged() {
+        playImageAnimations()
     }
 
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
@@ -1041,6 +1169,7 @@ final class NativeRendererView: NSView {
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         if let window {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowDidBecomeKey),
@@ -1054,6 +1183,11 @@ final class NativeRendererView: NSView {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(followDisplay),
                 name: NSWindow.didChangeScreenNotification, object: window
+            )
+            // The pictures that move stop in a window that does not show.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(imagesCanMoveChanged),
+                name: NSWindow.didChangeOcclusionStateNotification, object: window
             )
         }
         followDisplay()

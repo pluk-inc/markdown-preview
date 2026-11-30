@@ -12,6 +12,9 @@
 //                                          (premultiplied BGRA) on the GPU
 //   picture_put(r, id, picture)            gives them to a renderer, for
 //                                          the quads with that number
+//   picture_frame(r, id, pixels, w, h, stride)  the next picture of an
+//                                          animation, in the place of
+//                                          the pixels of a picture
 //   picture_drop(picture)                  frees ones that none took
 //   picture_size(r, id)                    of the pixels that it has
 //   pictures_trim(r, evicted)              frees pixels of pictures that

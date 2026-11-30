@@ -2427,7 +2427,59 @@ mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, c
 @(export)
 mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
 	context = runtime.default_context()
+	set_image_pixels(cast(^Ctx)handle, address, length, pixels, width, height, bytes_per_row)
+}
+
+// See the header.
+@(export)
+mdcore_set_image_frame :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
+	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	{
+		hold(ctx)
+		record, known := ctx.pictures.by_address[length > 0 ? string(address[:length]) : ""]
+		// The display list is the same: only what the quad of the
+		// picture draws is new.
+		if !known || renderer.picture_frame(&ctx.gpu, record.id, pixels, int(width), int(height), int(bytes_per_row)) {
+			return
+		}
+	}
+	// A picture with no pixels yet (the core freed them): as its first.
+	set_image_pixels(ctx, address, length, pixels, width, height, bytes_per_row)
+}
+
+// See the header.
+@(export)
+mdcore_image_shown :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixel_width, pixel_height: ^c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	pixel_width^, pixel_height^ = 0, 0
+	record, known := ctx.pictures.by_address[length > 0 ? string(address[:length]) : ""]
+	if !known {
+		return false
+	}
+	// The places of the last display list, also when the next frame
+	// makes a new one. The view in px from the top of the display list, as the quads.
+	top := f32(ctx.scroll * f64(ctx.scale) - ctx.origin_px)
+	bottom := top + ctx.height * ctx.scale
+	for shown in ctx.page.shown {
+		if shown.id != record.id || shown.quad.pos.y >= bottom || shown.quad.pos.y + shown.quad.size.y <= top {
+			continue
+		}
+		// With more than one place in the view: the pixels of the
+		// widest one.
+		if c.long(shown.pixels[0]) > pixel_width^ {
+			pixel_width^, pixel_height^ = c.long(shown.pixels[0]), c.long(shown.pixels[1])
+		}
+	}
+	return pixel_width^ > 0
+}
+
+@(private)
+set_image_pixels :: proc(ctx: ^Ctx, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
 	context.temp_allocator = ctx.temp
 	// The copy of the pixels to the GPU, before the view's state is
 	// taken: a frame does not wait for it.
@@ -2441,8 +2493,10 @@ mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.l
 		renderer.picture_drop(picture)
 		return
 	}
-	if renderer.picture_put(&ctx.gpu, record.id, picture) {
-		// The next frame has the picture in the place of its box.
+	if _, first := renderer.picture_put(&ctx.gpu, record.id, picture); first {
+		// The next frame has the picture in the place of its box. For
+		// other pixels of a picture that shows, the display list is the
+		// same: only what its quad draws is new.
 		ctx.display_valid = false
 	}
 }

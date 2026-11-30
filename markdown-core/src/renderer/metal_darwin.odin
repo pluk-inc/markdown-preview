@@ -103,6 +103,9 @@ Picture_Texture :: struct {
 	texture:       ^MTL.Texture,
 	width, height: int, // px
 	used:          u64, // the display list that had it last (`Renderer.shown`)
+	// Of an animation: the texture of the picture before this one, which
+	// gets the pixels of the next one (`picture_frame`).
+	spare:         ^MTL.Texture,
 }
 
 // One picture of a display list: its texture, and its quad in the buffer
@@ -217,31 +220,102 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 	if texture == nil {
 		return
 	}
+	texture_fill(texture, pixels, width, height, stride)
+	return {texture = texture, width = width, height = height}
+}
+
+@(private)
+texture_fill :: proc(texture: ^MTL.Texture, pixels: [^]u8, width, height, stride: int) {
 	region := MTL.Region{{0, 0, 0}, {NS.UInteger(width), NS.UInteger(height), 1}}
 	texture->replaceRegion(region, 0, pixels, NS.UInteger(stride))
-	return {texture = texture, width = width, height = height}
+}
+
+// The display list draws other pixels in the places of a picture: it is
+// not made again for them.
+@(private)
+draws_follow :: proc(r: ^Renderer, old, new: ^MTL.Texture) {
+	for &draw in r.draws {
+		if draw.texture == old {
+			draw.texture = new
+		}
+	}
+}
+
+@(private)
+picture_bytes :: proc(entry: Picture_Texture) -> int {
+	return entry.width * entry.height * 4 * (entry.spare == nil ? 1 : 2)
+}
+
+@(private)
+picture_release :: proc(entry: Picture_Texture) {
+	objc_release(entry.texture)
+	if entry.spare != nil {
+		objc_release(entry.spare)
+	}
+}
+
+// The next picture of an animation, for a picture that has pixels: the
+// same rows as `picture_make` takes. An animation has two textures and
+// each next picture goes to the one that does not show, so a picture
+// that moves makes no texture for each of its pictures. (A frame that
+// the GPU still draws after the time of two pictures of the animation
+// can show a part of the newer one.) Pixels of another size take the
+// place of the two. False, with nothing done, for a picture with no
+// pixels yet: `picture_make` and `picture_put` are for it.
+picture_frame :: proc(r: ^Renderer, id: u32, pixels: [^]u8, width, height, stride: int) -> bool {
+	entry, has := &r.textures[id]
+	if !has || pixels == nil || width <= 0 || height <= 0 {
+		return false
+	}
+	if entry.width != width || entry.height != height {
+		next := picture_make(pixels, width, height, stride)
+		if next.texture == nil {
+			return true
+		}
+		draws_follow(r, entry.texture, next.texture)
+		picture_release(entry^)
+		entry.texture, entry.spare = next.texture, nil
+		entry.width, entry.height = width, height
+		return true
+	}
+	if entry.spare == nil {
+		next := picture_make(pixels, width, height, stride)
+		if next.texture == nil {
+			return true
+		}
+		entry.spare = next.texture
+	} else {
+		texture_fill(entry.spare, pixels, width, height, stride)
+	}
+	draws_follow(r, entry.texture, entry.spare)
+	entry.texture, entry.spare = entry.spare, entry.texture
+	return true
 }
 
 // Gives a renderer the pixels of the picture with a number, in the
 // place of the ones that it had. False for pixels that could not be
-// made, and for fewer pixels than it has: those are freed.
-picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> bool {
+// made, and for fewer pixels than it has: those are freed. `first`: the
+// picture had no pixels.
+picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> (put, first: bool) {
 	if picture.texture == nil {
-		return false
+		return false, false
 	}
-	if old, has := r.textures[id]; has {
+	old, has := r.textures[id]
+	if has {
 		// An answer that comes late, after one with more pixels (the
 		// window got wider while it was made): the sharper one stays.
 		if old.width >= picture.width {
 			objc_release(picture.texture)
-			return false
+			return false, false
 		}
-		objc_release(old.texture)
+		draws_follow(r, old.texture, picture.texture)
+		picture_release(old)
 	}
 	picture := picture
-	picture.used = r.shown
+	// A picture that is not in the display list now keeps its age.
+	picture.used = has ? old.used : r.shown
 	r.textures[id] = picture
-	return true
+	return true, !has
 }
 
 // Frees pixels that no renderer took.
@@ -264,7 +338,7 @@ pictures_trim :: proc(r: ^Renderer, evicted: ^[dynamic]u32) {
 	kept := 0
 	for _, entry in r.textures {
 		if entry.used != r.shown {
-			kept += entry.width * entry.height * 4
+			kept += picture_bytes(entry)
 		}
 	}
 	for kept > PICTURES_KEPT {
@@ -276,8 +350,8 @@ pictures_trim :: proc(r: ^Renderer, evicted: ^[dynamic]u32) {
 			}
 		}
 		entry := r.textures[oldest]
-		kept -= entry.width * entry.height * 4
-		objc_release(entry.texture)
+		kept -= picture_bytes(entry)
+		picture_release(entry)
 		delete_key(&r.textures, oldest)
 		append(evicted, oldest)
 	}
@@ -285,7 +359,7 @@ pictures_trim :: proc(r: ^Renderer, evicted: ^[dynamic]u32) {
 
 pictures_clear :: proc(r: ^Renderer) {
 	for _, entry in r.textures {
-		objc_release(entry.texture)
+		picture_release(entry)
 	}
 	clear(&r.textures)
 	clear(&r.draws)
