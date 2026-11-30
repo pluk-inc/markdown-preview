@@ -58,7 +58,7 @@ the name. Everything else is the same on every platform.
 
 The pictures of images come from the host, which has the files and the
 decoders of its platform: on Apple systems
-`md-preview/Features/NativeRenderer/NativeImageLoader.swift` (ImageIO).
+`md-preview/Features/NativeRenderer/NativeImageStore.swift` (ImageIO).
 
 A port to another platform adds one file to each of the two. The text
 backend works in UTF-8 byte offsets for the rest of the core, whatever its
@@ -106,14 +106,20 @@ Math, diagrams, syntax colors, alerts, raw HTML, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 
-Images are in, for the files of the folder of the document: a picture
+Images are in, for the files of the folder of the document, for
+addresses of the web (`http`, `https`), and for a picture that is in its
+address (`data:`): a picture
 stands in the line of its text (between words, in a row, or alone in a
 paragraph), at its own size and not wider than the text, with the round
 corners of the web page. The core reads no file: it asks the host for
 the size of each picture and then for its pixels at the size that the
 page shows, and frees the pixels of pictures far from the view
 (`include/mdcore.h`, "Images"). The formats are the ones that the system
-reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF). The
+reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF), and SVG,
+which is drawn at the size that the page shows. A picture of the web is
+loaded with the system's cache for such loads and with no cookie, in
+each document: also in one of a received share link, where the web
+renderer loads none (a decision of the maintainer). The
 pointer over a picture is the arrow. In Read mode a double click on a
 picture of a file shows it in the preview panel of the system, larger,
 with the button of that panel that opens the file in Preview. In Edit
@@ -122,10 +128,10 @@ the caret at it: its Markdown never shows. A click on it there opens a
 popover with its description (the alternative text), the name of its
 file, and three buttons: Replace… (another file, which is copied to the
 pictures folder beside the document, as a pasted picture is), Show in
-Finder, and Remove. The limits: an image of
-the web shows as a small box (the host loads no address of the web
-yet), and so does a file that is no picture and an SVG file; the box has
-no alternative text in it; an animation does not move; a picture does
+Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
+is none) shows as a small box, with no alternative text in it and with
+no new try while the document is open; the double click for the preview
+panel and Show in Finder are for a file, not for a picture of the web; an animation does not move; a picture does
 not get larger or smaller with the zoom of the page; a picture of a file
 that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key

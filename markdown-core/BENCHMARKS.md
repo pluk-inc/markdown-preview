@@ -2402,3 +2402,41 @@ each in turns, the native renderer: no marked difference.
 Not measured: the cost of a move of the pointer, which asks for the
 picture under it before the text; no case of the benchmark moves the
 pointer.
+
+## Pictures of the web and SVG (2026-11-30)
+
+The app loads a picture of an `http`, `https`, or `data:` address now,
+and draws an SVG file. For the size of a picture of the web it asks for
+only the start of the file. One store for each document keeps the read
+pictures. No file of the core changed, thus `core.py` did not run.
+
+`app.py` with Release builds of the base (the pull request below this
+one) and of this one, ten launches each in turns, the native renderer:
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 633 / 624 | 617 / 608 | -2.6 % / -2.7 %, not marked |
+| `short`: CPU of the app, 6 s after the frame (ms) | 490 | 533 | +8.7 %, marked |
+| `short`: instructions (millions) | 3015 | 3153 | +4.6 %, marked |
+| `short`: memory (MB) / highest memory | 75.1 / 170 | 75.8 / 171 | not marked |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 609 / 600 | 616 / 607 | +1.2 % / +1.2 %, not marked |
+| `pictures`: CPU of the app, 6 s after the frame (ms) | 555 | 551 | -0.6 %, not marked |
+| `pictures`: instructions (millions) | 3694 | 3784 | +2.4 %, marked |
+| `pictures`: memory (MB) / highest memory | 123 / 233 | 127 / 227 | +3.1 % / -2.8 %, marked |
+
+`short` has two images of the web. The base shows a box for each; this
+change loads the two files, which is the 43 ms of CPU and the 138
+million instructions more. The first frame does not wait for them.
+`pictures` has only files: its 90 million instructions and 4 MB more
+are the store (an actor and its cache of read pictures) in place of the
+read in a detached task.
+
+A trap of this run: a benchmark copy of the app with its own signature
+cannot read the files beside a document below `~/Desktop` (the privacy
+rule of the system), thus each picture stays a box and the numbers of
+`pictures` are too low. Run `app.py` from a copy of `markdown-core`
+outside that folder, and check that the memory of `pictures` is near
+125 MB.
+
+Not measured: the time from the frame to a shown picture of the web. It
+is the time of the network.
