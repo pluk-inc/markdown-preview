@@ -457,6 +457,21 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![a][ref]", with: ""), "![][ref]")
     }
 
+    func testReplacingImageDescriptionKeepsTheNameOfADefinition() {
+        // The text of these images is the name of their definition.
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![cat][]", with: "dog"), "![dog][cat]")
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![cat]", with: "dog"), "![dog][cat]")
+    }
+
+    func testReplacingImageDescriptionSkipsBracketsInCode() {
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: "![a `x]` b ``y ] ` z`` c](p.png)", with: "new"),
+            "![new](p.png)"
+        )
+        // Backticks with no end are text.
+        XCTAssertEqual(MarkdownAssetResolution.replacingImageDescription(inImage: "![a ` b](p.png)", with: "new"), "![new](p.png)")
+    }
+
     func testReplacingImageDescriptionWritesTextAsText() {
         XCTAssertEqual(
             MarkdownAssetResolution.replacingImageDescription(inImage: "![a](a.png)", with: "x] [y \\ z\nw"),

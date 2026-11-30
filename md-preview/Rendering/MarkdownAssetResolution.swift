@@ -193,6 +193,13 @@ nonisolated enum MarkdownAssetResolution {
             default: escaped.append(character)
             }
         }
+        // An image that finds its address by its text (`![cat]` or
+        // `![cat][]` with a definition `[cat]: …`) keeps that name for
+        // the definition: the new text is only what a reader sees.
+        let rest = image[image.index(after: label.upperBound)...]
+        if rest.isEmpty || rest == "[]" {
+            return "![" + escaped + "][" + image[label] + "]"
+        }
         return image.replacingCharacters(in: label, with: escaped)
     }
 
@@ -218,6 +225,26 @@ nonisolated enum MarkdownAssetResolution {
             case "\\":
                 index = image.index(after: index)
                 if index < image.endIndex { index = image.index(after: index) }
+                continue
+            case "`":
+                // Code: a bracket in it is no bracket of the image. It
+                // ends at the next run of as many backticks; with none,
+                // the backticks are text.
+                var ticks = index
+                while ticks < image.endIndex, image[ticks] == "`" { ticks = image.index(after: ticks) }
+                let run = image[index..<ticks]
+                var search = ticks
+                var closed: String.Index?
+                while let found = image.range(of: run, range: search..<image.endIndex) {
+                    let before = found.lowerBound > image.startIndex && image[image.index(before: found.lowerBound)] == "`"
+                    let after = found.upperBound < image.endIndex && image[found.upperBound] == "`"
+                    if !before && !after {
+                        closed = found.upperBound
+                        break
+                    }
+                    search = found.upperBound
+                }
+                index = closed ?? ticks
                 continue
             case "[": depth += 1
             case "]":

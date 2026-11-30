@@ -349,7 +349,10 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 				continue
 			}
 			room, _ := image_room(l, para.look, image_picture(l, span))
-			x0 := shaped.x + text.line_x_for_index(shaped.line, span.start - para.base)
+			// Its left edge, also in text that reads from right to left,
+			// where the place of a caret before it is its right edge.
+			edge, _ := text.line_char_edges(shaped.line, span.start - para.base, span.end - para.base)
+			x0 := shaped.x + edge
 			y0 := baseline - room.ascent
 			if x < x0 || x >= x0 + room.width || from_top < y0 || from_top >= y0 + room.ascent + room.descent {
 				continue
