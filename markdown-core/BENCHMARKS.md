@@ -2483,3 +2483,55 @@ as a document with no picture after some scrolls), not of the pictures.
 Not measured: an animation of the web, more than two animations in the
 view, and the cost of the frame of all the view that each new picture
 asks for.
+
+## Raw HTML, the first step (2026-11-30)
+
+The text of raw HTML shows: a block of HTML is paragraphs and headings
+with the place that `align` says, with `<img>`, `<a>`, and `<br>`. The
+parser gave raw HTML before; the core did not read it.
+
+`core.py --base origin/main --documents all` (four runs). A document
+with no HTML has no marked difference in the instructions of a case:
+`short`, `long`, `prose`, `cjk`, `table`, `paragraph`, `front`, `notes`,
+and `pictures` (their marked times are times only, for the same work,
+in the two directions; the largest is the frame after a jump to the top
+of `cjk`, 9.73 to 16.1 ms with +0.8 % of instructions).
+
+`real` has raw HTML (the top of a README: a heading, pictures, and
+badges in `<p align="center">`), which shows now, so the page has more
+blocks and more pictures:
+
+| `real` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 0.911 | 0.998 | +1.7 % |
+| To the end: layout and first frame there (ms) | 14.3 | 17.1 | +22.4 % |
+| A new width at the end: layout and frame (ms) | 8.33 | 8.38 | +35.2 % |
+| A change of the text in its middle: parse, compare, and frame (ms) | 8.36 | 8.22 | +1.4 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 0.371 | 0.376 | +4.8 % |
+| A typed character at a caret that a click put in the view (CPU ms) | 1.35 | 1.41 | +4.9 % |
+| Find: a search for a common word in all of the text (ms) | 0.585 | 0.555 | -4.7 % |
+| Heap with all of the document laid out (MB) | 10.5 | 10.7 | +2.3 % |
+
+`app.py` with Release builds of main and of this branch, ten launches
+each in turns, the native renderer:
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 667 / 643 | 619 / 610 | -7.2 % marked / -5.1 % |
+| `short`: instructions (millions) / memory (MB) | 3438 / 58.9 | 3128 / 56.4 | -9.0 % / -4.2 %, marked |
+| `real`: launch to the committed frame / the drawn frame (ms) | 668 / 644 | 632 / 622 | -5.4 % marked / -3.3 % |
+| `real`: instructions (millions) / memory (MB) | 3414 / 57.9 | 3338 / 59.1 | -2.2 % / +2.0 %, marked |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 596 / 584 | 564 / 556 | not marked |
+| `pictures`: instructions (millions) / memory (MB) | 4077 / 67.5 | 4056 / 65.1 | not marked / -3.5 % marked |
+
+The app numbers are less for this branch, and nothing in the change is
+a reason for less work in `short`, which has no HTML: the base copy of
+this run was the first build of main in a new folder, and its `short`
+has 10 % more instructions than the same code had in the run of the
+record before this one (3112). Read the table as "no more work", not as
+a gain.
+
+Not measured: a long block of HTML (a table of many lines written in
+HTML). The reader of a block finds the line of each word from the line
+of the word before it, so its work is the size of the block; no
+document of the benchmark has such a block.
