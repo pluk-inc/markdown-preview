@@ -2607,3 +2607,10 @@ export.
   logo); objectBoundingBox units, `fill-opacity`, arcs, `use`, text,
   and CSS in the file are not read. The first proof is in the
   maintainer's test folder (`svg-proof`).
+  The source shows in the card of a code block, not as inline code on
+  each line (the maintainer asked for it after the first look:
+  "can i show code in codeblock not inline code?"). It stays a
+  paragraph for the keys (`Shape.card`: the layout puts the card of a
+  code block around its lines and uses the font of code), because a
+  code block has rules of its own for the keys (fences, the indent of
+  code) that are wrong for HTML.

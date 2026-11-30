@@ -260,9 +260,10 @@ test_a_block_of_html_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
 	testing.expect(t, b.html && b.html_source)
 	testing.expect_value(t, b.align, base_left())
 	testing.expect_value(t, text_of(&b.text), "<p align=\"center\">\n  <img src=\"a.png\" width=\"20\"> one\n</p>")
+	// A paragraph for the keys, in the card of a code block for the eye.
+	testing.expect(t, b.kind == .Paragraph && b.card)
 	for span in b.text.spans {
-		testing.expect(t, .Code in span.style || text_of(&b.text)[span.start:span.end] == "\n")
-		testing.expect(t, !is_object(span))
+		testing.expect(t, span.style == {} && !is_object(span))
 	}
 	testing.expect_value(t, text_of(&block_at(&doc, 2).text), "after")
 	// Return in it is one line break of the source, so it stays one

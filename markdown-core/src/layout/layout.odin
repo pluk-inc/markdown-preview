@@ -876,6 +876,9 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 		height = max(lines, 1) * line
 		// And what its pictures are higher than a line.
 		height += estimate_images(l, b, {size = size, line_height = line, limit = width})
+		if b.card {
+			height += 2 * CODE_PAD
+		}
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
 		per_line := max(width - 2 * CODE_PAD, 20) / (MONO_CHAR * l.m.code_size)
@@ -1019,6 +1022,22 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				heading     = b.kind == .Heading,
 				quote       = b.quote_depth > 0,
 				limit       = width,
+			}
+			if b.card {
+				// The text in the card of a code block, in its font:
+				// the card around all of the lines, with its padding.
+				card := len(work.decor)
+				top := l.y
+				push_decor(l, x - 0.5, top - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
+				push_decor(l, x, top, width, 0, l.style.code_background, CODE_RADIUS)
+				look.size = l.m.code_size
+				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
+				look.mono = true
+				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
+				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, 20)) + CODE_PAD
+				work.decor[card].h = l.y - top + 1
+				work.decor[card + 1].h = l.y - top
+				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			text_lines := len(work.lines)

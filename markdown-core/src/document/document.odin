@@ -146,6 +146,11 @@ Shape :: struct {
 	// No layout reads this; it is here so that the compare of two
 	// blocks sees a tag that an edit opened or closed before a block.
 	inside:      bool,
+	// The text of the paragraph shows as the text of a code block does:
+	// in the card of one, in the font of code. For a block of HTML as
+	// its source (`Block.html_source`), which is a paragraph for the
+	// keys and a code block for the eye.
+	card:        bool,
 }
 
 Block :: struct {

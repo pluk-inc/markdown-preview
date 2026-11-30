@@ -352,3 +352,44 @@ test_the_lines_of_a_block_stand_where_its_tag_says :: proc(t: ^testing.T) {
 	testing.expect(t, abs((end.x - left) + end.line.width - 520) < 0.5)
 	testing.expect(t, abs((in_div.x - left) + in_div.line.width / 2 - 260) < 0.5)
 }
+
+// The source of a block of HTML (the caret is in it) shows in the card
+// of a code block: one card around all of its lines, with the text in
+// from its edge.
+@(test)
+test_the_source_of_html_is_in_a_card :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "before\n\n<p align=\"center\">\n  text\n</p>\n\nafter\n"
+	f.doc = document.parse(source)
+	// As the core does for a caret in the block: the same source again,
+	// with the offset of the caret.
+	start, end := document.block_source(&f.doc, 1)
+	pending := document.prepare(&f.doc, {start, end, source[start:end]}, start + 3)
+	document.commit(&f.doc, &pending)
+	document.discard(&pending)
+	f.style = base.Style {
+		body_font    = text.font_system(.Regular, 15),
+		bold_font    = text.font_system(.Bold, 15),
+		heading_font = text.font_system(.Semibold, 15),
+		code_font    = text.font_system(.Mono, 15),
+		body_size    = 15,
+		line_height  = 1.6,
+		page_padding = 40,
+	}
+	f.page.pictures = &f.pictures
+	begin(&f.page, &f.doc, f.style, 600)
+	defer teardown(&f)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect(t, document.block_at(&f.doc, 1).card)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	// Three lines of source, and the card around them.
+	testing.expect_value(t, box.line_end - box.line_first, 3)
+	card := part.decor[box.decor_first + 1]
+	testing.expect_value(t, card.y, box.top)
+	testing.expect_value(t, card.h, box.bottom - box.top)
+	first := part.lines[box.line_first]
+	testing.expect(t, first.x > card.x && first.top > card.y)
+	testing.expect(t, part.lines[box.line_end - 1].top + part.lines[box.line_end - 1].height < card.y + card.h)
+}

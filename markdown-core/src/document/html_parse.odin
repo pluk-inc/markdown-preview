@@ -527,7 +527,7 @@ html_note_block :: proc(p: ^Parser) {
 }
 
 // A block of HTML as its source: one block with each line of it as it
-// is, in the font of code. Each byte of the text is the byte of the
+// is, in the card and the font of a code block (`Shape.card`). Each byte of the text is the byte of the
 // source, so a caret in it changes the HTML as text.
 @(private = "file")
 html_source_block :: proc(p: ^Parser, reveal: int) {
@@ -543,12 +543,12 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 	p.first_line, p.line_waits = false, false
 	open_text(p, .Paragraph)
 	p.block.html, p.block.html_source = true, true
+	p.block.card = true
 	// Its lines stand at the left, also in a tag that says another
 	// place: it is the source.
 	p.block.align = .Left
 	p.block.inside = html_outer_says(h)
 	html_note_block(p)
-	p.code += 1
 	for line, i in h.lines {
 		if i > 0 {
 			append_text(p, "\n", line_break = true)
@@ -557,7 +557,6 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 			append_text(p, string(h.text[line[0]:line[0] + line[2]]), p.places != nil ? line[1] : -1, line[2])
 		}
 	}
-	p.code -= 1
 	close_text(p)
 	p.doc.reveal = reveal
 }

@@ -180,8 +180,8 @@ do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of
 it, and as its source while the caret is in it (a click on it, or the
-keys): each line of the HTML as it is, in the font of code, and the
-reader changes it as text. Return there is a line break. The page has
+keys): each line of the HTML as it is, in the card and the font of a
+code block, and the reader changes it as text. Return there is a line break. The page has
 no other way to change raw HTML: the popover of a picture is for an
 image of Markdown, not for an `<img>` (a decision of the maintainer:
 raw HTML with no handling, as other editors with a live preview do
