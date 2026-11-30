@@ -440,6 +440,7 @@
 "Wrap code" = "コードを折り返す";
 "Unwrap code" = "コードの折り返しを解除";
 "Open Link" = "リンクを開く";
+"Open Link in New Tab" = "リンクを新しいタブで開く";
 "Open Link in New Window" = "リンクを新規ウインドウで開く";
 "Copy Link" = "リンクをコピー";
 "The document could not be rendered as an image." = "書類を画像として描画できませんでした。";

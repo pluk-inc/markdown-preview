@@ -440,6 +440,7 @@
 "Wrap code" = "Renvoyer le code à la ligne";
 "Unwrap code" = "Désactiver le renvoi à la ligne du code";
 "Open Link" = "Ouvrir le lien";
+"Open Link in New Tab" = "Ouvrir le lien dans un nouvel onglet";
 "Open Link in New Window" = "Ouvrir le lien dans une nouvelle fenêtre";
 "Copy Link" = "Copier le lien";
 "The document could not be rendered as an image." = "Impossible de convertir le document en image.";
