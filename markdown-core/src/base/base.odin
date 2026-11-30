@@ -33,11 +33,13 @@ Quad :: struct #packed {
 	kind:   Quad_Kind,
 }
 
-// A picture that a frame draws: the number of its pixels at the renderer,
-// and where it is (a quad of the kind `.Picture`).
+// A picture of a display list: the number of its pixels at the renderer,
+// where it is (a quad of the kind `.Picture`), and how many pixels the
+// place shows.
 Shown_Picture :: struct {
-	id:   u32,
-	quad: Quad,
+	id:     u32,
+	quad:   Quad,
+	pixels: [2]i32,
 }
 
 // The reader style that the host gives the core. It mirrors `mdcore_style`

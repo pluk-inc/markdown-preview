@@ -8,9 +8,11 @@
 //   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale
 //   set_display(r, rects, glyphs, pictures)  replaces the display list
-//   picture_put(r, id, pixels, w, h, stride)  the pixels of a picture
-//                                          (premultiplied BGRA), for the
-//                                          quads with its number
+//   picture_make(pixels, w, h, stride)     the pixels of a picture
+//                                          (premultiplied BGRA) on the GPU
+//   picture_put(r, id, picture)            gives them to a renderer, for
+//                                          the quads with that number
+//   picture_drop(picture)                  frees ones that none took
 //   picture_size(r, id)                    of the pixels that it has
 //   pictures_trim(r, evicted)              frees pixels of pictures that
 //                                          the display list does not have,

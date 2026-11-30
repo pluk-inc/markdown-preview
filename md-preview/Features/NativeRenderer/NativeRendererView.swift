@@ -654,43 +654,47 @@ final class NativeRendererView: NSView {
         mdcore_forget_images(ctx)
     }
 
-    /// Reads the size of each picture that the core asks for, and gives
-    /// it to the core when it is there: the image then gets its place.
+    /// Reads what the core asks for of the pictures of its images, off
+    /// the main thread, and gives it to the core when it is there: the
+    /// sizes of all pictures of one ask at one time (the images then get
+    /// their places in one new layout), and the pixels of each picture.
     private func loadWantedImages() {
         var length = 0, pixelWidth = 0, pixelHeight = 0
+        var unsized: [String] = []
+        let folder = imageFolderNumber
         while let bytes = mdcore_image_wanted(ctx, &length, &pixelWidth, &pixelHeight) {
             let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-            let folder = imageFolderNumber
-            if pixelWidth > 0, pixelHeight > 0 {
-                NativeImageLoader.loadPixels(ofImageAt: address, assetBase: assetBaseURL,
-                                             width: pixelWidth, height: pixelHeight) { [weak self] pixels in
-                    guard let self, folder == self.imageFolderNumber, let pixels else { return }
-                    var name = address
-                    name.withUTF8 { utf8 in
-                        utf8.withMemoryRebound(to: CChar.self) { name in
-                            pixels.bytes.withUnsafeBytes {
-                                mdcore_set_image_pixels(self.ctx, name.baseAddress, name.count, $0.baseAddress,
-                                                        pixels.width, pixels.height, pixels.bytesPerRow)
-                            }
-                        }
-                    }
-                    self.setNeedsDraw()
-                }
+            guard pixelWidth > 0, pixelHeight > 0 else {
+                unsized.append(address)
                 continue
             }
-            NativeImageLoader.loadSize(ofImageAt: address, assetBase: assetBaseURL) { [weak self] size in
-                guard let self, folder == self.imageFolderNumber else { return }
-                var name = address
-                name.withUTF8 { utf8 in
-                    utf8.withMemoryRebound(to: CChar.self) {
-                        mdcore_set_image_size(self.ctx, $0.baseAddress, $0.count, Double(size?.width ?? 0), Double(size?.height ?? 0))
-                    }
+            NativeImageLoader.loadPixels(ofImageAt: address, assetBase: assetBaseURL,
+                                         width: pixelWidth, height: pixelHeight) { [weak self] pixels in
+                guard let self, folder == self.imageFolderNumber, let pixels else { return }
+                pixels.bytes.withUnsafeBytes {
+                    mdcore_set_image_pixels(self.ctx, address, address.utf8.count, $0.baseAddress,
+                                            pixels.width, pixels.height, pixels.bytesPerRow)
                 }
-                // The page has another height, and the text below the
-                // image another place.
                 self.setNeedsDraw()
-                self.updatePageArea()
             }
+        }
+        guard !unsized.isEmpty else { return }
+        NativeImageLoader.loadSizes(ofImagesAt: unsized, assetBase: assetBaseURL) { [weak self] sizes in
+            guard let self, folder == self.imageFolderNumber else { return }
+            // The addresses as C strings that live for the call.
+            let names = unsized.map { strdup($0) }
+            defer { names.forEach { free($0) } }
+            let answers = zip(zip(unsized, names), sizes).map { entry, size in
+                // The file of a picture has a pixel for each point.
+                mdcore_image_size(address: entry.1, length: entry.0.utf8.count,
+                                  width: Double(size?.width ?? 0), height: Double(size?.height ?? 0),
+                                  pixels_wide: Int(size?.width ?? 0))
+            }
+            mdcore_set_image_sizes(self.ctx, answers, answers.count)
+            // The page has another height, and the text below the images
+            // another place.
+            self.setNeedsDraw()
+            self.updatePageArea()
         }
     }
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)

@@ -960,15 +960,29 @@ Design, before the features that need it:
   pictures of the web and SVG (the host loads none), the alternative
   text in the box of an image with no picture, animations, a picture
   that follows the zoom, a file that changes on the disk, a click and
-  a menu on a picture, a pasted picture in Edit Mode. In the core: each
-  answer of the host (`mdcore_set_image_size`) goes through all blocks
-  of the document for the ones with that picture, and makes them again
-  one at a time, so a document with very many pictures costs that for
-  each one (a call for many sizes at one time would take it away); the
-  list of the links of a document keeps the address of each image that
-  an edit made, as it keeps each link, until a parse of all; the
-  pictures that the core knows (`layout.Pictures`) stay for the life of
-  the view, a few bytes for each address.
+  a menu on a picture, a pasted picture in Edit Mode. In the core, from the
+  review of the first form: the answers of the host
+  (`mdcore_set_image_sizes`) find the blocks with their pictures by a
+  pass of all blocks of the document, one pass for a call; an answer
+  and its ask go together by the address, and the host counts the
+  folders so that an answer for the folder before is dropped (a number
+  that the core gives with each ask would take that from each host,
+  and an address that is no valid UTF-8 comes back as another one and
+  stays a box); the address and the alternative text of an image are
+  in the list of the links of the document, which keeps the ones of
+  each edit until a parse of all, and a comparison of two blocks needs
+  the two lists (`layout_equal`) where the text itself could have
+  them; the decorations of the text of a line with a picture (the box
+  of code, the line through text) are placed from the font of the
+  paragraph, not from the fonts of the line (`place_para`); a frame
+  with pictures has a small piece of memory of its own for their list
+  and a reference to each texture (`frame_begin`), where one counted
+  list for each display list would do; `pictures_trim` goes through
+  all textures for each display list; the render loop asks the core
+  after each frame if it wants pictures (`mdcore_wants_images`), one
+  more take of its lock; the pictures that the core knows
+  (`layout.Pictures`) stay for the life of the view, a few bytes for
+  each address.
 - The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
   off: the core has no block for them yet.
 - **Footnotes, the open parts**: a definition whose first line starts a
@@ -2238,20 +2252,26 @@ export.
   (`layout.Line.height`, in the room that the number of its paragraph
   had: a line is no larger). The layout keeps no record of an image:
   its place is the place of its character, and the display list makes
-  its quad from that. The host reads the size from the header of the
-  file and the core makes the blocks with it again; the reader's place
-  stays. The pixels are a texture for each picture, at the size that
+  its quad from that. The host reads the sizes from the headers of the
+  files and gives them in one call; the core makes the blocks with
+  them again in one pass, and the reader's place stays. The pixels are a texture for each picture, at the size that
   the page shows (a screenshot of 3024 px in a column of 520 points is
   decoded at 1040 px), drawn by one draw for each with the quad shader
   (`Quad_Kind.Picture`); the textures of pictures that the display list
-  does not have go over 64 MB, the oldest first, and the display list
-  asks again. Read in the two reference sources first: one texture for
+  does not have go over 64 MB, the oldest first, and the host is
+  asked again. Which picture has pixels is known in one place, the
+  renderer: the layout gives each picture of the display list with
+  the pixels that its place shows, and the owner draws a box for one
+  with none and asks the host (`show_pictures`). The copy of pixels to
+  the GPU is made before the view's state is taken, so a frame does
+  not wait for it. Read in the two reference sources first: one texture for
   each picture and a state for each, a load off the main thread with
   one entry for each address, and no layout that jumps when a picture
   comes (one of them has that). The benchmark against the commit before
   has no case with a difference in its instructions above 2 %, but Copy
-  of all of the long document (+20 %, 0.1 ms: each text of a block with
-  an image is copied span by span). The caret walk of `bench.m` goes
+  of all of the long document in the first form (+16 %, 0.1 ms: each
+  text of a block with an image was copied span by span; it is copied
+  in the pieces between its images now). The caret walk of `bench.m` goes
   through a document with images; with an image at the end of the
   first paragraph it stops at the check of a typed space, where the
   source of the image goes back to its picture and the caret is more

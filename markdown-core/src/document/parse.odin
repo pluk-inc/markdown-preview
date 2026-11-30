@@ -41,23 +41,22 @@ Parser :: struct {
 	italic:       int,
 	code:         int,
 	image:        int,
+	// The image that is open, of the two kinds: its number in the links
+	// of the document (0 for none), and the text of the block that it
+	// is in.
+	image_link:     int,
+	image_cur:      ^Builder,
 	// An image that shows as one object of the text (`OBJECT`), while the
 	// parser is in its alternative text: how many images are open in it
-	// (an image can have one in its text), where text went before and
-	// which block had its places noted (nothing of the alternative text
-	// is text of the block), the range of the image in what is parsed,
-	// and its number in the links of the document.
+	// (an image can have one in its text), which block had its places
+	// noted (nothing of the alternative text is text of the block, which
+	// goes to `alt`), and the range of the image in what is parsed.
 	object:         int,
-	object_cur:     ^Builder,
 	object_block:   int,
 	object_element: [2]int,
-	object_image:   int,
 	alt:            Builder,
-	// An image that shows as its source: its number in the links of the
-	// document, and where its alternative text starts in the text that
-	// takes it.
-	source_image:   int,
-	source_cur:     ^Builder,
+	// An image that shows as its source: where its alternative text
+	// starts in the text of its block.
 	source_alt:     int,
 	// The image of the text that comes next (`Span.image`): the next
 	// piece of text takes it.
@@ -1024,13 +1023,12 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 		}
 		// The image shows as its source. Its "![" is the first text of
 		// it, when that shows.
-		append(&p.doc.links, Target{address = attribute_text((cast(^Md_Img_Detail)detail).src)})
-		p.source_image = len(p.doc.links)
-		p.span_image = u32(p.source_image)
+		image_open(p, cast(^Md_Img_Detail)detail)
+		p.span_image = u32(p.image_link)
 		note_mark(p, type, true)
 		p.span_image = 0
 		p.image += 1
-		p.source_cur = p.cur
+		p.image_cur = p.cur
 		p.source_alt = p.cur != nil ? len(p.cur.bytes) : 0
 		return 0
 	}
@@ -1065,13 +1063,19 @@ object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
 	}
 	// Its two marks are noted for the block that `block_map` asks for.
 	note_mark(p, .Img, true)
-	append(&p.doc.links, Target{address = attribute_text(detail.src)})
-	p.object_image = len(p.doc.links)
+	image_open(p, detail)
 	p.object = 1
 	p.object_element = p.element
-	p.object_cur, p.cur = p.cur, &p.alt
+	p.image_cur, p.cur = p.cur, &p.alt
 	p.object_block, p.places_block = p.places_block, -1
 	return true
+}
+
+// The address of the image that starts goes to the links of the document.
+@(private)
+image_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) {
+	append(&p.doc.links, Target{address = attribute_text(detail.src)})
+	p.image_link = len(p.doc.links)
 }
 
 // The closing mark of an image. All of an image is text only while its
@@ -1090,14 +1094,15 @@ image_mark_close :: proc(p: ^Parser) {
 // Ends such an image: its character goes to the text of the block.
 @(private)
 object_close :: proc(p: ^Parser) {
-	p.cur, p.places_block = p.object_cur, p.object_block
-	p.doc.links[p.object_image - 1].alt = strings.clone(string(p.alt.bytes[:]))
+	p.cur, p.places_block = p.image_cur, p.object_block
+	p.doc.links[p.image_link - 1].alt = strings.clone(string(p.alt.bytes[:]))
 	clear(&p.alt.bytes)
 	clear(&p.alt.spans)
 	image_mark_close(p)
 	at := p.places != nil ? p.object_element[0] : -1
 	p.image += 1
-	p.span_image = u32(p.object_image)
+	p.span_image = u32(p.image_link)
+	p.image_link = 0
 	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true)
 	p.image -= 1
 	if p.in_table {
@@ -1123,13 +1128,13 @@ leave_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 		}
 		return 0
 	}
-	if type == .Img && p.image == 1 && p.source_image > 0 {
+	if type == .Img && p.image == 1 && p.image_link > 0 {
 		// Of an image that shows as its source: the alternative text is
 		// the text of the block from the "![" to here.
-		if p.cur != nil && p.cur == p.source_cur && p.source_alt <= len(p.cur.bytes) {
-			p.doc.links[p.source_image - 1].alt = strings.clone(string(p.cur.bytes[p.source_alt:]))
+		if p.cur != nil && p.cur == p.image_cur && p.source_alt <= len(p.cur.bytes) {
+			p.doc.links[p.image_link - 1].alt = strings.clone(string(p.cur.bytes[p.source_alt:]))
 		}
-		p.source_image = 0
+		p.image_link = 0
 		image_mark_close(p)
 		p.image -= 1
 		return 0

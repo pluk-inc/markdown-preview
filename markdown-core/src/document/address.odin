@@ -156,23 +156,24 @@ text_ends :: proc(doc: ^Document) -> (first, last: Address, ok: bool) {
 // image is its alternative text, not the character that stands for it.
 @(private)
 append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, out: ^[dynamic]u8) {
-	if !b.pictured {
-		append(out, ..text.bytes[start:end])
-		return
-	}
-	for span in text.spans {
-		from, to := max(span.start, start), min(span.end, end)
-		if from >= to {
-			continue
-		}
-		if is_object(span) {
-			if int(span.image) <= len(doc.links) {
-				append(out, doc.links[span.image - 1].alt)
+	from := start
+	text := text
+	if b.pictured {
+		for span in text.spans[span_index(&text, start):] {
+			if span.start >= end {
+				break
 			}
-			continue
+			if is_object(span) {
+				// The text before the image, in one piece.
+				append(out, ..text.bytes[from:max(span.start, from)])
+				if target, has := image_target(doc, span); has {
+					append(out, target.alt)
+				}
+				from = min(span.end, end)
+			}
 		}
-		append(out, ..text.bytes[from:to])
 	}
+	append(out, ..text.bytes[from:end])
 }
 
 // Appends the text between two addresses to `out` as UTF-8, `from` before

@@ -51,6 +51,14 @@ is_object :: proc(span: Span) -> bool {
 	return .Image in span.style && span.image > 0
 }
 
+// What the image of a span names. False for a span with no image.
+image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
+	if span.image == 0 || int(span.image) > len(doc.links) {
+		return
+	}
+	return doc.links[span.image - 1], true
+}
+
 // What a link or an image of the document names.
 Target :: struct {
 	address: string,

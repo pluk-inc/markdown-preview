@@ -155,7 +155,7 @@ test_a_block_with_marks_as_text_has_its_places :: proc(t: ^testing.T) {
 		defer destroy(&all)
 		testing.expectf(t, doc.count == all.count, "reveal %d: %d blocks after a typed character, not %d", at, doc.count, all.count)
 		for block in 0 ..< min(doc.count, all.count) {
-			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block)), "reveal %d: block %d after a typed character is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
+			testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&all, block), nil, nil), "reveal %d: block %d after a typed character is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
 		}
 	}
 }
@@ -177,7 +177,7 @@ test_one_block_gets_its_marks_and_loses_them :: proc(t: ^testing.T) {
 		testing.expect_value(t, change.first, block)
 		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
 		defer destroy(&all)
-		same := layout_equal(block_at(&doc, block), block_at(&all, block))
+		same := layout_equal(block_at(&doc, block), block_at(&all, block), nil, nil)
 		testing.expectf(t, same, "reveal %d: block %d is %q, not %q", at, block, block_at(&doc, block).text.bytes[:], block_at(&all, block).text.bytes[:])
 		testing.expect_value(t, doc.reveal != nil, all.reveal != nil)
 		for &text, cell in block_texts(block_at(&doc, block)) {
@@ -192,7 +192,7 @@ test_one_block_gets_its_marks_and_loses_them :: proc(t: ^testing.T) {
 		}
 		places, _ = reveal_block(&doc, block, nil)
 		delete(places)
-		testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&plain, block)), "reveal %d: block %d with no marks again is %q", at, block, block_at(&doc, block).text.bytes[:])
+		testing.expectf(t, layout_equal(block_at(&doc, block), block_at(&plain, block), nil, nil), "reveal %d: block %d with no marks again is %q", at, block, block_at(&doc, block).text.bytes[:])
 		testing.expect(t, doc.reveal == nil)
 	}
 }

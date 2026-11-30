@@ -46,9 +46,9 @@ all :: proc(l: ^Layout) {
 
 @(private = "file")
 sized :: proc(f: ^Fixture, address: string, width, height: f32) {
-	if picture_set(&f.pictures, address, .Sized, width, height) {
-		picture_changed(&f.page, address)
-	}
+	// A file with as many pixels as the picture has points.
+	picture_set(&f.pictures, address, .Sized, width, height, i32(width))
+	pictures_apply(&f.page)
 }
 
 // A paragraph with only an image is as high as its picture, and the
@@ -72,7 +72,7 @@ test_a_line_is_as_high_as_its_picture :: proc(t: ^testing.T) {
 	testing.expect_value(t, part.boxes[2].top - after, 200 - 24)
 	testing.expect_value(t, part.lines[part.boxes[1].line_first].height, 200)
 	// The same size again changes nothing.
-	testing.expect(t, !picture_set(&f.pictures, "a.png", .Sized, 300, 200))
+	testing.expect(t, !picture_set(&f.pictures, "a.png", .Sized, 300, 200, 300))
 }
 
 // A picture that is wider than the text is as wide as the text, with
@@ -144,25 +144,28 @@ test_a_failed_picture_has_the_small_box :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	sized(&f, "a.png", 300, 200)
 	all(&f.page)
-	if picture_set(&f.pictures, "a.png", .Failed) {
-		testing.expect(t, picture_changed(&f.page, "a.png"))
-	}
+	testing.expect(t, picture_set(&f.pictures, "a.png", .Failed))
+	testing.expect(t, pictures_apply(&f.page))
+	// And nothing is left to do.
+	testing.expect(t, !pictures_apply(&f.page))
 	testing.expect_value(t, f.page.parts[0].lines[0].height, 24)
 }
 
-// The display list has a box for a picture with no pixels and asks for
-// its pixels at the size that it shows at; with pixels, it has the
-// picture, and no glyph for the character of the image.
+// The display list has a picture for each image with a size, with the
+// pixels that its place shows, and a box for each other image; the
+// character of an image has no glyph.
 @(test)
-test_the_display_list_has_the_picture :: proc(t: ^testing.T) {
+test_the_display_list_has_the_pictures :: proc(t: ^testing.T) {
 	f: Fixture
-	setup(&f, "a\n\n![a](a.png)\n\n![b](b.png)\n", 600)
+	setup(&f, "a\n\n![a](a.png)\n\n![b](b.png)\n\n![c](c.png)\n\n![d](d.svg)\n", 600)
 	defer teardown(&f)
-	// Wider than the text (520 points), and smaller.
+	// Wider than the text (520 points), and smaller; "c.png" has no
+	// size; "d.svg" has as many pixels as are asked for.
 	sized(&f, "a.png", 2000, 1000)
 	sized(&f, "b.png", 100, 50)
+	picture_set(&f.pictures, "d.svg", .Sized, 100, 50)
+	pictures_apply(&f.page)
 	all(&f.page)
-	clear(&f.pictures.wanted)
 	cache: text.Glyph_Cache
 	defer text.cache_destroy(&cache)
 	text.cache_set_scale(&cache, 2)
@@ -172,26 +175,18 @@ test_the_display_list_has_the_picture :: proc(t: ^testing.T) {
 	defer delete(glyphs)
 	defer text.glyph_buffer_destroy(&scratch)
 	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &scratch)
-	// Only the letter "a" has a glyph.
+	// Only the letter "a" has a glyph, and only "c.png" a box.
 	testing.expect_value(t, len(glyphs), 1)
-	testing.expect_value(t, len(rects), 2)
-	testing.expect_value(t, len(f.page.shown), 0)
-	// The pixels of 520 points on a display of 2 px for a point, and
-	// not more than the file has.
-	testing.expect_value(t, len(f.pictures.wanted), 2)
-	testing.expect_value(t, f.pictures.wanted[0], Wanted{"a.png", {1040, 520}})
-	testing.expect_value(t, f.pictures.wanted[1], Wanted{"b.png", {100, 50}})
-	// With its pixels at the renderer: the picture, and no second ask.
-	clear(&f.pictures.wanted)
-	record := &f.pictures.by_address["a.png"]
-	record.drawn = true
-	clear(&rects)
-	clear(&glyphs)
-	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &scratch)
 	testing.expect_value(t, len(rects), 1)
-	testing.expect_value(t, len(f.page.shown), 1)
-	testing.expect_value(t, f.page.shown[0].id, record.id)
-	testing.expect_value(t, f.page.shown[0].quad.kind, base.Quad_Kind.Picture)
-	testing.expect_value(t, f.page.shown[0].quad.size, [2]f32{1040, 520})
-	testing.expect_value(t, len(f.pictures.wanted), 0)
+	testing.expect_value(t, len(f.page.shown), 3)
+	a, b, d := f.page.shown[0], f.page.shown[1], f.page.shown[2]
+	testing.expect_value(t, a.id, f.pictures.by_address["a.png"].id)
+	testing.expect_value(t, a.quad.kind, base.Quad_Kind.Picture)
+	// 520 points on a display of 2 px for a point.
+	testing.expect_value(t, a.quad.size, [2]f32{1040, 520})
+	testing.expect_value(t, a.pixels, [2]i32{1040, 520})
+	// Not more pixels than the file has.
+	testing.expect_value(t, b.quad.size, [2]f32{200, 100})
+	testing.expect_value(t, b.pixels, [2]i32{100, 50})
+	testing.expect_value(t, d.pixels, [2]i32{200, 100})
 }

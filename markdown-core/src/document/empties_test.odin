@@ -164,5 +164,5 @@ test_a_change_of_the_empty_lines_after_a_block_is_a_change_of_that_block :: proc
 	testing.expect(t, back.count > 0 && back.first == 0)
 	check := parse("ab\n\nnext\n")
 	defer destroy(&check)
-	testing.expect(t, layout_equal(block_at(&doc, 0), block_at(&check, 0)))
+	testing.expect(t, layout_equal(block_at(&doc, 0), block_at(&check, 0), nil, nil))
 }

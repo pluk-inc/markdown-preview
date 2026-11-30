@@ -491,7 +491,7 @@ expect_document :: proc(t: ^testing.T, doc: ^Document, source: string, loc := #c
 	defer delete(back)
 	for i in 0 ..< min(doc.count, want.count) {
 		a, b := block_at(doc, i), block_at(&want, i)
-		testing.expect(t, layout_equal(a, b), loc = loc)
+		testing.expect(t, layout_equal(a, b, nil, nil), loc = loc)
 		testing.expect_value(t, block_start(doc, i), block_start(&want, i), loc)
 		testing.expect_value(t, line_of_task(doc, i), line_of_task(&want, i), loc)
 		testing.expect_value(t, mark_of_task(doc, i), mark_of_task(&want, i), loc)

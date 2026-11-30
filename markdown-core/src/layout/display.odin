@@ -190,7 +190,7 @@ display_part :: proc(
 							// character, which has no glyph to draw.
 							object = document.is_object(span^)
 							if object {
-								image_show(l, para.look, span.image, line.x + f32(buffer.glyphs.at[k].x), baseline, scale, part.top, origin_y, rects)
+								image_show(l, para.look, span^, line.x + f32(buffer.glyphs.at[k].x), baseline, scale, part.top, origin_y, rects)
 							}
 						}
 						if object {

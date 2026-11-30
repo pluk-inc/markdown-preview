@@ -99,7 +99,6 @@ Atlas_Texture :: struct {
 // The pixels of a picture on the GPU: a texture of its own, not a place
 // in an atlas, so a picture of any size is one more texture and goes
 // when it is not shown.
-@(private)
 Picture_Texture :: struct {
 	texture:       ^MTL.Texture,
 	width, height: int, // px
@@ -197,26 +196,48 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.S
 	replace_quads(&r.pictures, quads)
 }
 
-// Takes the pixels of a picture: rows of premultiplied BGRA from the top
-// down, `stride` bytes from one row to the next. A new texture each
+// Makes the pixels of a picture on the GPU: rows of premultiplied BGRA
+// from the top down, `stride` bytes from one row to the next. With no
+// renderer: the caller does this copy with no view's state held, and
+// gives the result to a renderer (`picture_put`). A new texture each
 // time, so a frame that the GPU still draws keeps the pixels that it
-// has. False when the GPU has no room.
-picture_put :: proc(r: ^Renderer, id: u32, pixels: [^]u8, width, height, stride: int) -> bool {
-	if width <= 0 || height <= 0 {
-		return false
+// has. No texture in the result when the GPU has no room.
+picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Picture_Texture) {
+	if pixels == nil || width <= 0 || height <= 0 {
+		return
 	}
+	shared_init()
 	desc := MTL.TextureDescriptor.texture2DDescriptorWithPixelFormat(.BGRA8Unorm, NS.UInteger(width), NS.UInteger(height), false)
 	texture := shared.device->newTextureWithDescriptor(desc)
 	if texture == nil {
-		return false
+		return
 	}
 	region := MTL.Region{{0, 0, 0}, {NS.UInteger(width), NS.UInteger(height), 1}}
 	texture->replaceRegion(region, 0, pixels, NS.UInteger(stride))
+	return {texture = texture, width = width, height = height}
+}
+
+// Gives a renderer the pixels of the picture with a number, in the
+// place of the ones that it had. False for pixels that could not be
+// made.
+picture_put :: proc(r: ^Renderer, id: u32, picture: Picture_Texture) -> bool {
+	if picture.texture == nil {
+		return false
+	}
 	if old, has := r.textures[id]; has {
 		objc_release(old.texture)
 	}
-	r.textures[id] = {texture, width, height, r.shown}
+	picture := picture
+	picture.used = r.shown
+	r.textures[id] = picture
 	return true
+}
+
+// Frees pixels that no renderer took.
+picture_drop :: proc(picture: Picture_Texture) {
+	if picture.texture != nil {
+		objc_release(picture.texture)
+	}
 }
 
 // The size of the pixels that the renderer has for a picture, in px.
@@ -323,11 +344,11 @@ draw_quads :: proc(enc: ^MTL.RenderCommandEncoder, q: ^Quad_Buffer) {
 // holds the view's state and drawn after, so the wait for a drawable holds
 // no other call.
 Frame :: struct {
-	using state:   Renderer,
-	scroll_px:     f32,
-	// The pictures of the frame, with a reference to each texture: memory
-	// of the frame.
-	picture_draws: []Picture_Draw,
+	// The list of the pictures (`draws`) is a copy, memory of the frame,
+	// with a reference to each texture; the textures by number are not
+	// the frame's.
+	using state: Renderer,
+	scroll_px:   f32,
 }
 
 // The GPU objects that a renderer, or a frame, has a reference to: the
@@ -355,12 +376,11 @@ frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
 		}
 	}
 	frame := Frame{state = r^, scroll_px = scroll_px}
-	// The frame has no use for the renderer's own lists.
 	frame.textures, frame.draws = nil, nil
 	if len(r.draws) > 0 {
-		frame.picture_draws = make([]Picture_Draw, len(r.draws))
-		copy(frame.picture_draws, r.draws[:])
-		for draw in frame.picture_draws {
+		frame.draws = make([dynamic]Picture_Draw, len(r.draws))
+		copy(frame.draws[:], r.draws[:])
+		for draw in frame.draws {
 			objc_retain(draw.texture)
 		}
 	}
@@ -370,11 +390,11 @@ frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
 @(private)
 frame_release :: proc(f: ^Frame) {
 	release_objects(&f.state)
-	for draw in f.picture_draws {
+	for draw in f.draws {
 		objc_release(draw.texture)
 	}
-	delete(f.picture_draws)
-	f.picture_draws = nil
+	delete(f.draws)
+	f.draws = nil
 }
 
 // Draws the frame and gives its references back. `with_window`: the frame
@@ -421,7 +441,7 @@ frame_draw :: proc(f: ^Frame, with_window: bool) {
 		enc->setFragmentTexture(f.gray.texture, 2)
 		draw_quads(enc, &f.rects)
 		// Each picture is a draw of one quad with its texture.
-		for draw in f.picture_draws {
+		for draw in f.draws {
 			enc->setVertexBuffer(f.pictures.buffer, NS.UInteger(draw.quad * size_of(base.Quad)), 0)
 			enc->setFragmentTexture(draw.texture, 2)
 			enc->drawPrimitives(.TriangleStrip, 0, 4, 1)

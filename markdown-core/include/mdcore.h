@@ -395,7 +395,7 @@ bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 // The next address that the core wants something for, not ended by a
 // zero byte, and its length; null when it wants nothing now. With a
 // pixel size of 0, it wants the size of the picture
-// (mdcore_set_image_size); with another one, the pixels of the picture
+// (mdcore_set_image_sizes); with another one, the pixels of the picture
 // at that size (mdcore_set_image_pixels): the size that the page shows
 // it at, never more than its file has. An address comes one time for its
 // size, also when many images have it, and one time for each size of
@@ -409,12 +409,26 @@ const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long
 // after each frame, which can show an image for the first time.
 bool mdcore_wants_images(void *ctx);
 
-// The size of the picture of an address, in points: a pixel of the file
-// is a point of a page. A width or a height of 0: the address has no
-// picture. The blocks with that image get their new height, and the
-// text that the reader is at stays where it is in the view. An answer
-// for an address that the core did not ask for is kept too.
-void mdcore_set_image_size(void *ctx, const char *address, long length, double width, double height);
+// The size of the picture of an address.
+typedef struct {
+    const char *address;   // as mdcore_image_wanted gave it
+    long length;
+    // In points of the page: for a picture of pixels, a pixel of its file
+    // is a point, as it is in a web page. A width or a height of 0: the
+    // address has no picture.
+    double width, height;
+    // How many pixels its file has across: the core asks for no more. 0
+    // for a picture that the host can make at any size (a drawing of
+    // lines and curves).
+    long pixels_wide;
+} mdcore_image_size;
+
+// The sizes of the pictures of some addresses, in one call: the blocks
+// with these images get their new height in one pass, and the text that
+// the reader is at stays where it is in the view. A host that has many
+// answers at one time gives them in one call. An answer for an address
+// that the core did not ask for is kept too.
+void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long count);
 
 // The pixels of the picture of an address: rows from the top down, 4
 // bytes for each pixel in the order blue, green, red, alpha, with the

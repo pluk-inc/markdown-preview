@@ -609,7 +609,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
 			if document.is_object(span) {
-				run.object = image_room(l, para.look, span.image)
+				run.object, _ = image_room(l, para.look, image_picture(l, span))
 			}
 			append(&runs, run)
 		}

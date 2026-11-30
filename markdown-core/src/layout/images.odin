@@ -16,12 +16,14 @@ import "core:strings"
 // The layout keeps no record of an image: the place of one is the place
 // of its character in its line, and its size comes from what the owner
 // knows of its picture (`Pictures`) each time. A picture that gets
-// another size makes the blocks with it again (`picture_changed`).
+// another size makes the blocks with it again (`pictures_apply`).
 //
-// The pixels of a picture are with the renderer. The display list has a
-// quad for each picture that the view is near (`Layout.shown`), and asks
-// for the pixels of one that has none, at the size that it shows at: a
-// large photo in a narrow column costs the memory of what shows.
+// The pixels of a picture are with the renderer, and the layout knows
+// nothing of them. The display list has a quad for each picture with a
+// size that the view is near, with the pixels that it shows at
+// (`Layout.shown`): the owner asks the host for those, so a large photo
+// in a narrow column costs the memory of what shows, and draws a box
+// for a picture that has no pixels yet.
 
 // What is known of the picture of an image.
 Picture_State :: enum u8 {
@@ -32,17 +34,21 @@ Picture_State :: enum u8 {
 
 Picture :: struct {
 	state:         Picture_State,
-	// Its own size, in points of a page with no zoom: a pixel of the
-	// file is a point, as a pixel of a web page is.
+	// Its own size, in points of a page with no zoom.
 	width, height: f32,
+	// How many pixels its file has across: more are not asked for. 0
+	// for a picture that has as many as are asked for (a drawing of
+	// lines and curves).
+	most:          i32,
 	// Its number for the renderer, from 1: the place of its address in
 	// `Pictures.addresses`.
 	id:            u32,
-	// The renderer has pixels for it. Until then its place is a box.
-	drawn:         bool,
-	// The size in px of the pixels that the renderer has, or that the
-	// host was asked for; 0 for none.
-	pixels:        [2]i32,
+	// Its size or its state is another one than the blocks with it were
+	// laid out with (`pictures_apply`).
+	changed:       bool,
+	// The size in px of the pixels that the host was asked for last; 0
+	// for none. The owner's: the layout does not read it.
+	asked:         [2]i32,
 }
 
 // What the host is asked for: the picture of an address. With a size in
@@ -60,7 +66,7 @@ Pictures :: struct {
 	by_address: map[string]Picture, // the keys are memory of this record
 	addresses:  [dynamic]string, // the keys, in the order of their numbers
 	// What the host was not asked for yet, in the order that a layout
-	// and a display list met it.
+	// and the owner met it.
 	wanted:     [dynamic]Wanted,
 }
 
@@ -75,9 +81,7 @@ pictures_destroy :: proc(p: ^Pictures) {
 }
 
 // The record of the picture of an address, made when it is not there.
-// The address stays valid for a short time only: until the next one is
-// made.
-@(private)
+// The record stays at its address until the next one is made.
 picture_record :: proc(p: ^Pictures, address: string) -> (record: ^Picture, fresh: bool) {
 	if known, has := &p.by_address[address]; has {
 		return known, false
@@ -88,48 +92,56 @@ picture_record :: proc(p: ^Pictures, address: string) -> (record: ^Picture, fres
 	return &p.by_address[key], true
 }
 
-// What is known of the picture of an address. An address that the layout
-// meets for the first time goes to the list for the host.
+// The record of the picture with a number.
+picture_numbered :: proc(p: ^Pictures, id: u32) -> ^Picture {
+	return &p.by_address[p.addresses[id - 1]]
+}
+
+// Asks the host for the pixels of a picture at a size, or with no size
+// for its size.
+picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
+	append(&p.wanted, Wanted{p.addresses[record.id - 1], pixels})
+}
+
+// The picture of the image of a span. An address that the layout meets
+// for the first time goes to the list for the host. Nil with no
+// pictures, and for a span with no image.
 @(private)
-picture :: proc(l: ^Layout, address: string) -> Picture {
-	if l.pictures == nil {
-		return {}
+image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
+	target, has := document.image_target(l.doc, span)
+	if l.pictures == nil || !has {
+		return nil
 	}
-	record, fresh := picture_record(l.pictures, address)
+	record, fresh := picture_record(l.pictures, target.address)
 	if fresh {
-		append(&l.pictures.wanted, Wanted{address = l.pictures.addresses[record.id - 1]})
+		picture_want(l.pictures, record)
 	}
-	return record^
+	return record
 }
 
 // Sets the size of the picture of an address, or that it has none. True
 // when that is other than before: the blocks with the picture have
-// another layout then (`picture_changed`).
-picture_set :: proc(p: ^Pictures, address: string, state: Picture_State, width: f32 = 0, height: f32 = 0) -> bool {
+// another layout then, which `pictures_apply` gives them.
+picture_set :: proc(p: ^Pictures, address: string, state: Picture_State, width: f32 = 0, height: f32 = 0, most: i32 = 0) -> bool {
 	record, _ := picture_record(p, address)
-	if record.state == state && record.width == width && record.height == height {
+	if record.state == state && record.width == width && record.height == height && record.most == most {
 		return false
 	}
-	record.state, record.width, record.height = state, width, height
+	record.state, record.width, record.height, record.most = state, width, height, most
+	record.changed = true
 	return true
 }
 
-// Forgets each picture: the addresses are of other files now (a document
-// of another folder). The blocks with images are made again, and the
-// layout asks for each picture again as it meets it. True when a block
-// was made again.
-pictures_forget :: proc(l: ^Layout) -> (changed: bool) {
-	if l.pictures == nil {
-		return
-	}
-	pictures_destroy(l.pictures)
+// Makes the blocks with images again: all of them, or the ones with a
+// picture that changed. A block with no records gets another estimate.
+@(private)
+remake_pictured :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 	if l.doc == nil {
 		return
 	}
-	for p in 0 ..< len(l.parts) {
-		blocks := l.doc.parts[p]
-		for slot in 0 ..< blocks.count {
-			if blocks.blocks[slot].pictured {
+	for part, p in l.doc.parts {
+		for &b, slot in document.part_blocks(part) {
+			if b.pictured && (all || block_picture_changed(l, &b)) {
 				remake_blocks(l, p, slot, 1)
 				changed = true
 			}
@@ -141,25 +153,62 @@ pictures_forget :: proc(l: ^Layout) -> (changed: bool) {
 	return
 }
 
+@(private)
+block_picture_changed :: proc(l: ^Layout, b: ^document.Block) -> bool {
+	for &t in document.block_texts(b) {
+		for span in t.spans {
+			if target, has := document.image_target(l.doc, span); has && document.is_object(span) {
+				if record, known := l.pictures.by_address[target.address]; known && record.changed {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// After `picture_set` for one picture or many: each block with a picture
+// that changed is made again, in one pass of the document. True when a
+// block was. The caller puts the reader's place back, as after a change
+// of the document.
+pictures_apply :: proc(l: ^Layout) -> (changed: bool) {
+	if l.pictures == nil {
+		return
+	}
+	changed = remake_pictured(l, false)
+	for _, &record in l.pictures.by_address {
+		record.changed = false
+	}
+	return
+}
+
+// Forgets each picture: the addresses are of other files now (a document
+// of another folder). The blocks with images are made again, and the
+// layout asks for each picture again as it meets it. True when a block
+// was made again.
+pictures_forget :: proc(l: ^Layout) -> bool {
+	if l.pictures == nil {
+		return false
+	}
+	pictures_destroy(l.pictures)
+	return remake_pictured(l, true)
+}
+
 IMAGE_RADIUS :: 8.0 // the corners of a picture, as the web renderer has them (`img`)
 // The side of the box that stands for a picture with no size yet, and
 // for one that failed, in sizes of the text around it.
 IMAGE_EMPTY :: 1.0
 
-// The size of the image of a span in a paragraph, in points: the size of
-// its picture, not wider than the room of the paragraph, with the same
+// The size of an image in a paragraph, in points: the size of its
+// picture, not wider than the room of the paragraph, with the same
 // proportions. `known`: the picture has a size.
 @(private)
-image_size :: proc(l: ^Layout, look: Text_Look, image: u32) -> (width, height: f32, known: bool) {
-	side := math.round(IMAGE_EMPTY * look.size)
-	if image == 0 || int(image) > len(l.doc.links) {
+image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (width, height: f32, known: bool) {
+	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
+		side := math.round(IMAGE_EMPTY * look.size)
 		return side, side, false
 	}
-	p := picture(l, l.doc.links[image - 1].address)
-	if p.state != .Sized || p.width <= 0 || p.height <= 0 {
-		return side, side, false
-	}
-	width, height = p.width, p.height
+	width, height = record.width, record.height
 	if limit := look.limit > 0 ? look.limit : l.column; width > limit {
 		height *= limit / width
 		width = limit
@@ -171,86 +220,35 @@ image_size :: proc(l: ^Layout, look: Text_Look, image: u32) -> (width, height: f
 // small letters of the text around it, as the web renderer has an image
 // in a paragraph (`vertical-align: middle`).
 @(private)
-image_room :: proc(l: ^Layout, look: Text_Look, image: u32) -> text.Object {
-	width, height, _ := image_size(l, look, image)
+image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (room: text.Object, known: bool) {
+	width, height: f32
+	width, height, known = image_size(l, look, record)
 	_, _, x_height := text.font_metrics(font(l, .Regular, look.size))
 	below := max(height / 2 - x_height / 2, 0)
-	return {width, height - below, below}
+	return {width, height - below, below}, known
 }
-
-// A picture of at least this part of the size that it shows at is not
-// asked for again: a window that grows a little shows the pixels that
-// it has, a little larger.
-PIXELS_ENOUGH :: 0.9
 
 // The quad of an image whose room starts at `x` on a line with its
-// baseline at `baseline`, in points from the top of its part: its
-// picture (`Layout.shown`) when the renderer has pixels for it, a box in
-// `rects` when not. A picture with a size and too few pixels for the
-// size that it shows at goes to the list for the host.
+// baseline at `baseline`, in points from the top of its part: for a
+// picture with a size, a picture of the display list (`Layout.shown`),
+// with the pixels of the size that it shows at and not more than its
+// file has; for each other one, a box in `rects`.
 @(private)
-image_show :: proc(l: ^Layout, look: Text_Look, image: u32, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
-	room := image_room(l, look, image)
+image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
+	record := image_picture(l, span)
+	room, known := image_room(l, look, record)
 	quad := rect_quad(x, baseline - room.ascent, room.width, room.ascent + room.descent, l.style.code_background, IMAGE_RADIUS, scale, top, origin_y)
-	record: ^Picture
-	if l.pictures != nil && image > 0 && int(image) <= len(l.doc.links) {
-		record, _ = &l.pictures.by_address[l.doc.links[image - 1].address]
-	}
-	if record == nil || record.state != .Sized {
+	if !known {
 		append(rects, quad)
 		return
 	}
-	// The pixels of the size that it shows at, and not more than its
-	// file has.
-	wide := min(i32(math.ceil(room.width * scale)), i32(record.width))
+	wide := i32(math.ceil(room.width * scale))
+	if record.most > 0 {
+		wide = min(wide, record.most)
+	}
 	high := max(i32(math.round(f32(wide) * record.height / record.width)), 1)
-	if f32(record.pixels[0]) < f32(wide) * PIXELS_ENOUGH {
-		record.pixels = {wide, high}
-		append(&l.pictures.wanted, Wanted{l.pictures.addresses[record.id - 1], record.pixels})
-	}
-	if !record.drawn {
-		append(rects, quad)
-		return
-	}
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{record.id, quad})
-}
-
-// After the picture of an address got another size or state: each block
-// with it that is laid out is made again. True when a block was. The
-// caller puts the reader's place back, as after a change of the
-// document.
-picture_changed :: proc(l: ^Layout, address: string) -> (changed: bool) {
-	if l.doc == nil {
-		return
-	}
-	for p in 0 ..< len(l.parts) {
-		blocks := l.doc.parts[p]
-		for slot in 0 ..< blocks.count {
-			b := &blocks.blocks[slot]
-			if b.pictured && block_has_picture(l, b, address) {
-				// A block with no records gets another estimate.
-				remake_blocks(l, p, slot, 1)
-				changed = true
-			}
-		}
-	}
-	if changed {
-		sum_tops(l)
-	}
-	return
-}
-
-@(private)
-block_has_picture :: proc(l: ^Layout, b: ^document.Block, address: string) -> bool {
-	for &t in document.block_texts(b) {
-		for span in t.spans {
-			if span.image > 0 && int(span.image) <= len(l.doc.links) && document.is_object(span) && l.doc.links[span.image - 1].address == address {
-				return true
-			}
-		}
-	}
-	return false
+	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, high}})
 }
 
 // The height that the images of a block add to its estimate: for each
@@ -265,7 +263,7 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 			if !document.is_object(span) {
 				continue
 			}
-			if _, h, known := image_size(l, look, span.image); known {
+			if _, h, known := image_size(l, look, image_picture(l, span)); known {
 				height += max(h - look.line_height, 0)
 			}
 		}

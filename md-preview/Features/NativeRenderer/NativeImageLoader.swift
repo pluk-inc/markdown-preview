@@ -15,9 +15,19 @@ import ImageIO
 /// web page loads for it: resolved against the folder of the document,
 /// and only a file that the page may load (`MarkdownAssetResolution`).
 nonisolated enum NativeImageLoader {
-    /// Reads of many pictures at one time: each is one small read.
-    private static let queue = DispatchQueue(label: "sh.pluk.md-preview.native-images",
-                                             qos: .userInitiated, attributes: .concurrent)
+    /// The sizes of the pictures of a document, one after the other:
+    /// each is one small read of the start of a file.
+    private static let sizeQueue = DispatchQueue(label: "sh.pluk.md-preview.native-image-sizes",
+                                                 qos: .userInitiated)
+    /// The pixels of a few pictures at one time, so a page of many
+    /// pictures does not start a thread for each.
+    private static let pixelQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "sh.pluk.md-preview.native-image-pixels"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 4
+        return queue
+    }()
 
     /// The size of the picture of an address, in pixels of its file as it
     /// shows (a photo that the camera held on its side is upright). `nil`
@@ -67,7 +77,6 @@ nonisolated enum NativeImageLoader {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: max(width, height),
-            kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               let space = CGColorSpace(name: CGColorSpace.sRGB)
@@ -83,7 +92,9 @@ nonisolated enum NativeImageLoader {
                 bytesPerRow: bytesPerRow, space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
             ) else { return false }
-            context.interpolationQuality = .high
+            // The same size: each pixel is copied, in the form that the
+            // core takes.
+            context.interpolationQuality = .none
             context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
             return true
         }
@@ -94,19 +105,21 @@ nonisolated enum NativeImageLoader {
     /// `completion` on the main thread.
     static func loadPixels(ofImageAt address: String, assetBase: URL?, width: Int, height: Int,
                            completion: @escaping @MainActor @Sendable (Pixels?) -> Void) {
-        queue.async {
+        pixelQueue.addOperation {
             let pixels = pixels(ofImageAt: address, assetBase: assetBase, width: width, height: height)
             DispatchQueue.main.async { completion(pixels) }
         }
     }
 
-    /// Reads the size of the picture of an address and gives it to
-    /// `completion` on the main thread.
-    static func loadSize(ofImageAt address: String, assetBase: URL?,
-                         completion: @escaping @MainActor @Sendable (CGSize?) -> Void) {
-        queue.async {
-            let size = size(ofImageAt: address, assetBase: assetBase)
-            DispatchQueue.main.async { completion(size) }
+    /// Reads the sizes of the pictures of some addresses and gives them
+    /// to `completion` on the main thread, in the order of the addresses
+    /// and all at one time: the page then gets one new layout for all
+    /// of them.
+    static func loadSizes(ofImagesAt addresses: [String], assetBase: URL?,
+                          completion: @escaping @MainActor @Sendable ([CGSize?]) -> Void) {
+        sizeQueue.async {
+            let sizes = addresses.map { size(ofImageAt: $0, assetBase: assetBase) }
+            DispatchQueue.main.async { completion(sizes) }
         }
     }
 }

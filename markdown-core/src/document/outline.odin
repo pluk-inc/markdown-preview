@@ -26,8 +26,8 @@ outline :: proc(doc: ^Document, titles: ^[dynamic]u8, out: ^[dynamic]Heading) {
 				if is_object(span) {
 					// An image has its alternative text in the name of
 					// its heading, as it has while it shows as source.
-					if int(span.image) <= len(doc.links) {
-						append(titles, doc.links[span.image - 1].alt)
+					if target, has := image_target(doc, span); has {
+						append(titles, target.alt)
 					}
 				} else if .Mark not_in span.style {
 					append(titles, ..b.text.bytes[span.start:span.end])

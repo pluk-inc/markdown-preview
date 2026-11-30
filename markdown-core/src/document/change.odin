@@ -159,10 +159,11 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 // True when a layout gives two blocks the same records: the two have the
 // same shape and the same texts. What else a block says (its place in the
 // source, its task mark, its state in a checked item) is not read by a
-// layout. With the links of the document of each block, the images of
-// the two are also the same pictures; with none, that is not looked at.
+// layout. The links of the document of each block say which pictures
+// its images have: the two blocks have the same ones. (With no list for
+// one of the two, in a test, the pictures are not looked at.)
 @(private)
-layout_equal :: proc(a, b: ^Block, a_links: []Target = nil, b_links: []Target = nil) -> bool {
+layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 	if a.shape != b.shape ||
 	   a.language != b.language ||
 	   len(a.cells) != len(b.cells) ||
