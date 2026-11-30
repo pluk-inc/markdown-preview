@@ -132,6 +132,7 @@ run.
   | `real` | 270 KB | three documents of this repository as they were at one commit |
   | `front` | 9 KB | `short` below front matter of 16 entries in 24 lines: plain values, a value of two lines, a value that is empty, and two sequences |
   | `notes` | 500 KB | text with a footnote in most paragraphs (about 700), some inline, and the definitions at the end |
+  | `pictures` | 55 KB | text with 180 images of 60 files beside it (`corpus/pictures`): large ones alone in a paragraph, badges in a row in a line |
   | `prose5`, `prose10` | 4.9 MB, 9.8 MB | `prose` at 5 and 10 times its size: what grows with the size of a document. Only by name: `all` does not include them (a run of all cases takes 30 and 60 seconds for each build) |
 
 The main table below is for the direction over months only: its rows are
@@ -2296,3 +2297,68 @@ Edit Mode and typed text right after the window is there give the same
 page as in the base. Not checked in the running app: a window that
 closes in the load, and a save in the load.
 
+## Images (2026-11-30)
+
+An image of a file in the folder of the document shows as its picture,
+in the line of its text. Before, it was its alternative text. A new
+document of the corpus is full of them: `pictures` (55 KB of text, 180
+images of 60 files beside it: 20 of 1600 × 900 px, 20 of 800 × 600, 20
+badges of 90 × 20).
+
+`core.py --base origin/main --documents all` (base fbcd7723, four runs).
+The benchmark program gives the core no answer for a picture, so each
+image is the small box of a picture with no size: this run measures
+what an image costs as a thing of the text, not its pixels. The cases
+with a marked difference of the instructions of 2 % or more:
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `long`: Copy of all of the text (ms) | 0.732 | 0.750 | +6.5 % |
+| `pictures`: Parse (ms) | 0.253 | 0.265 | +8.8 % |
+| `pictures`: Find, a search for a common word (ms) | 0.158 | 0.176 | +29.3 % |
+| `pictures`: Copy of all of the text (ms) | 0.058 | 0.066 | +22.6 %, not marked |
+| `pictures`: a new width at the end, layout and frame (ms) | 8.55 | 8.54 | +2.0 % |
+| `long`: heap at the first frame / after the scroll passes (MB) | 13.5 / 15.1 | 13.7 / 15.3 | – |
+
+The layout of the first view has 1.2 to 1.7 % fewer instructions in
+`short`, `long`, `front`, and `pictures`. Each other marked difference
+is below 2 %. `long` is the short document 128 times, with 256 images:
+its Copy goes through the spans of each text that has one, and each
+link of a document is 16 bytes more for the alternative text of an
+image (`document.Target`), which is the heap. In `pictures` the parser
+keeps the address and the alternative text of each image, and Find
+goes over a character of three bytes for each one.
+
+`app.py` with Release builds of the base and of this one, ten launches
+each in turns, the native renderer. The pictures are read and drawn
+here.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 509 / 500 | 518 / 509 | +1.8 %, not marked |
+| `short`: instructions (millions) / memory (MB) / highest memory | 3021 / 52.4 / 145 | 3031 / 55.7 / 149 | +0.4 % / +6.1 % / +2.3 %, memory marked |
+| `long`: launch to the committed frame / the drawn frame (ms) | 525 / 505 | 534 / 513 | +1.5 %, not marked |
+| `long`: instructions (millions) / memory (MB) / highest memory | 3420 / 71.4 / 164 | 3421 / 74.8 / 168 | the same / +4.7 % / +2.1 %, memory marked |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 564 / 555 | 576 / 568 | +2.2 %, not marked |
+| `pictures`: CPU to six seconds after the frame (ms) | 463 | 516 | +11.5 % |
+| `pictures`: instructions (millions) / memory (MB) / highest memory | 3059 / 59.5 / 153 | 3677 / 123 / 233 | +20.2 % / +107 % / +52 % |
+| `prose` (no image): launch to the drawn frame (ms) | 583 | 596 | +2.2 %, not marked |
+| `prose`: instructions (millions) / memory (MB) / highest memory | 3204 / 71.9 / 167 | 3194 / 71.8 / 167 | the same |
+
+The first frame comes at the same time: it has the boxes, and the
+pictures come after it. A document with no image costs nothing more.
+`short` and `long` have images of the web, which show as boxes: the
+3 MB more are not memory of the heap (two launches of one document,
+one with an image of a file that is not there and one with none, had
+30 and 29 MB of it) but of the surfaces of the window, 6 or 12 MB from
+one launch to the next: a page with an image draws a frame more right
+after its first one, when the answers for its pictures come, and the
+window then has a second surface sooner. This is a reading of two
+launches, not a measurement of the cause.
+
+For `pictures`, the 64 MB more six seconds after the frame are the
+pictures: the display list has the ones of some views around the first
+one, each large one as 1040 × 585 px (2.4 MB), and what the decoder of
+the system keeps. Not measured: how much of it is the decoder's, and
+the memory after a scroll through all of the document, where the limit
+for the pictures far from the view (64 MB) works.

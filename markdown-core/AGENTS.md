@@ -960,8 +960,11 @@ Design, before the features that need it:
   pictures of the web and SVG (the host loads none), the alternative
   text in the box of an image with no picture, animations, a picture
   that follows the zoom, a file that changes on the disk, a click and
-  a menu on a picture, a pasted picture in Edit Mode. In the core, from the
-  review of the first form: the answers of the host
+  a menu on a picture, a pasted picture in Edit Mode. Not measured: the
+  memory of a document that is full of pictures after a scroll through
+  all of it, and how much of its memory is the decoder's
+  (`BENCHMARKS.md`, "Images"). In the core, from the review of the
+  first form: the answers of the host
   (`mdcore_set_image_sizes`) find the blocks with their pictures by a
   pass of all blocks of the document, one pass for a call; an answer
   and its ask go together by the address, and the host counts the
@@ -2267,12 +2270,11 @@ export.
   not wait for it. Read in the two reference sources first: one texture for
   each picture and a state for each, a load off the main thread with
   one entry for each address, and no layout that jumps when a picture
-  comes (one of them has that). The benchmark against the commit before
-  has no case with a difference in its instructions above 2 %, but Copy
-  of all of the long document: +16 % in the first form, where each
-  text of a block with an image was copied span by span, and +5.8 %
-  (0.7 to 0.9 ms) now, with the text copied in the pieces between its
-  images. The caret walk of `bench.m` goes
+  comes (one of them has that). The benchmark is in `BENCHMARKS.md`
+  ("Images"), with a new document that is full of images
+  (`pictures`): the first frame comes at the same time, a document
+  with no image costs nothing more, and the pictures of that document
+  cost 64 MB six seconds after its frame. The caret walk of `bench.m` goes
   through a document with images; with an image at the end of the
   first paragraph it stops at the check of a typed space, where the
   source of the image goes back to its picture and the caret is more
