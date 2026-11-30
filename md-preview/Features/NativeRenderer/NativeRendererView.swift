@@ -60,11 +60,10 @@ final class NativeRendererView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        // This view's own layer is plain (the Metal layer is the
-        // canvas's): the policy only brings `updateLayer`, which draws a
-        // frame for a new size.
+        // This view's own layer is plain and shows nothing (the Metal
+        // layer is the canvas's): AppKit never draws it (`updateLayer`).
         wantsLayer = true
-        layerContentsRedrawPolicy = .duringViewResize
+        layerContentsRedrawPolicy = .never
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
         renderLoop.didDraw = { [weak self] step in
@@ -1060,9 +1059,14 @@ final class NativeRendererView: NSView {
         }
     }
 
-    override func updateLayer() {
-        drawNow()
-    }
+    /// Nothing: the layer of this view is empty, and `wantsUpdateLayer`
+    /// keeps AppKit from giving it a bitmap. A frame comes from the render
+    /// loop and from a new size (`relayout`), not from here: the system
+    /// asks a plain layer to show itself at each step of the change to
+    /// full screen and back, and a frame that is drawn then waits for a
+    /// drawable of a window that is not on the screen, which held the
+    /// window for most of a second.
+    override func updateLayer() {}
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
