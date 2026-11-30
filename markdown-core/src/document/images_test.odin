@@ -211,6 +211,11 @@ test_an_image_gets_another_text_and_another_address :: proc(t: ^testing.T) {
 		{"![a `x]` b](p.png)\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
 		{"![<cat](p.png \"x>]\")\n", "new", nil, "![new](p.png \"x>]\")", {"p.png", "new"}},
 		{"![<span title=\"`\">cat</span>](p.png \"`\")\n", "new", nil, "![new](p.png \"`\")", {"p.png", "new"}},
+		// An address in "<" and ">" with a bracket in it, and a tag over
+		// two lines with the line ending of Windows.
+		{"![<https://example.com/a]b>](p.png)\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
+		{"![<span\r\ntitle=\"]\">cat</span>](p.png)\r\n", "new", nil, "![new](p.png)", {"p.png", "new"}},
+		{"![<https://example.com/a]b>](p.png)\n", nil, "q.png", "![<https://example.com/a]b>](q.png)", {"q.png", "https://example.com/a]b"}},
 		// Another address: the text and the title stay.
 		{"![a \\] b](old/1.png \"t\")\n", nil, "notes-pictures/2.jpg", "![a \\] b](notes-pictures/2.jpg \"t\")", {"notes-pictures/2.jpg", "a ] b"}},
 		{"![a `x]` b](<my pic.png> 'its')\n", nil, "p/3.png", "![a `x]` b](p/3.png \"its\")", {"p/3.png", "a x] b"}},

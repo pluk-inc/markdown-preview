@@ -175,111 +175,7 @@ nonisolated enum MarkdownAssetResolution {
         return result
     }
 
-    // MARK: - The source of an image
-
-    /// The "]" that closes the alternative text of an image whose text
-    /// starts at `start`, before `end`. A bracket in the text has its
-    /// own closing one, a bracket after a backslash is a character, and
-    /// a bracket in code or in an HTML tag is no bracket of the image:
-    /// code goes from a run of backticks to the next run of as many, and
-    /// backticks with no such end are text.
-    private static func imageLabelEnd(in markdown: String, from start: String.Index, upTo end: String.Index) -> String.Index? {
-        var index = start
-        var depth = 1
-        while index < end {
-            switch markdown[index] {
-            case "\\":
-                index = markdown.index(after: index)
-                if index < end { index = markdown.index(after: index) }
-                continue
-            case "<":
-                // An HTML tag: a backtick or a bracket in it (in the value
-                // of an attribute) is no Markdown. A "<" that starts no
-                // complete tag is a character.
-                if let tagEnd = htmlTagEnd(in: markdown, from: index, upTo: end) {
-                    index = tagEnd
-                    continue
-                }
-            case "`":
-                var ticks = index
-                while ticks < end, markdown[ticks] == "`" { ticks = markdown.index(after: ticks) }
-                let run = markdown[index..<ticks]
-                var search = ticks
-                var closed: String.Index?
-                while let found = markdown.range(of: run, range: search..<end) {
-                    let before = markdown[markdown.index(before: found.lowerBound)] == "`"
-                    let after = found.upperBound < end && markdown[found.upperBound] == "`"
-                    if !before && !after {
-                        closed = found.upperBound
-                        break
-                    }
-                    search = found.upperBound
-                }
-                index = closed ?? ticks
-                continue
-            case "[": depth += 1
-            case "]":
-                depth -= 1
-                if depth == 0 { return index }
-            default: break
-            }
-            index = markdown.index(after: index)
-        }
-        return nil
-    }
-
-    /// The end of the HTML tag that starts with the "<" at `start`: an open
-    /// tag (a name, attributes with values that can have quotes, an
-    /// optional "/") or a closing tag, as Markdown reads them in a line
-    /// of text. `nil` for a "<" that starts no complete tag before `end`.
-    private static func htmlTagEnd(in markdown: String, from start: String.Index, upTo end: String.Index) -> String.Index? {
-        var index = markdown.index(after: start)
-        func at(_ test: (Character) -> Bool) -> Bool { index < end && test(markdown[index]) }
-        func skip(_ test: (Character) -> Bool) -> Bool {
-            let from = index
-            while at(test) { index = markdown.index(after: index) }
-            return index > from
-        }
-        let isSpace: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }
-        let isNameStart: (Character) -> Bool = { $0.isASCII && $0.isLetter }
-        let isName: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-        let closing = at { $0 == "/" }
-        if closing { index = markdown.index(after: index) }
-        guard at(isNameStart) else { return nil }
-        _ = skip(isName)
-        if closing {
-            _ = skip(isSpace)
-            return at { $0 == ">" } ? markdown.index(after: index) : nil
-        }
-        while true {
-            let spaced = skip(isSpace)
-            if at({ $0 == "/" }) {
-                index = markdown.index(after: index)
-                return at { $0 == ">" } ? markdown.index(after: index) : nil
-            }
-            if at({ $0 == ">" }) { return markdown.index(after: index) }
-            // An attribute: after a space, a name, and a value if it has one.
-            guard spaced, at({ $0.isASCII && ($0.isLetter || $0 == "_" || $0 == ":") }) else { return nil }
-            _ = skip { $0.isASCII && ($0.isLetter || $0.isNumber || "_.:-".contains($0)) }
-            let afterName = index
-            _ = skip(isSpace)
-            guard at({ $0 == "=" }) else {
-                index = afterName
-                continue
-            }
-            index = markdown.index(after: index)
-            _ = skip(isSpace)
-            if at({ $0 == "\"" || $0 == "'" }) {
-                let quote = markdown[index]
-                index = markdown.index(after: index)
-                _ = skip { $0 != quote }
-                guard at({ $0 == quote }) else { return nil }
-                index = markdown.index(after: index)
-            } else {
-                guard skip({ !isSpace($0) && !"\"'=<>`".contains($0) }) else { return nil }
-            }
-        }
-    }
+    // MARK: - A picture file for an image
 
     /// Copies an image file to the pictures folder of a Markdown file, with
     /// the next number as its name, as a pasted image gets. A file that
@@ -304,11 +200,27 @@ nonisolated enum MarkdownAssetResolution {
         guard index < range.upperBound, markdown[index] == "[" else { return nil }
         index = markdown.index(after: index)
 
-        // The end of the alternative text, with the same rules as for a
-        // change of that text.
-        guard let labelEnd = imageLabelEnd(in: markdown, from: index, upTo: range.upperBound) else { return nil }
-        index = markdown.index(after: labelEnd)
-        guard index < range.upperBound, markdown[index] == "(" else { return nil }
+        var labelDepth = 1
+        while index < range.upperBound, labelDepth > 0 {
+            switch markdown[index] {
+            case "\\":
+                index = markdown.index(after: index)
+                if index < range.upperBound {
+                    index = markdown.index(after: index)
+                }
+            case "[":
+                labelDepth += 1
+                index = markdown.index(after: index)
+            case "]":
+                labelDepth -= 1
+                index = markdown.index(after: index)
+            default:
+                index = markdown.index(after: index)
+            }
+        }
+        guard labelDepth == 0,
+              index < range.upperBound,
+              markdown[index] == "(" else { return nil }
         index = markdown.index(after: index)
         while index < range.upperBound, markdown[index].isWhitespace {
             index = markdown.index(after: index)

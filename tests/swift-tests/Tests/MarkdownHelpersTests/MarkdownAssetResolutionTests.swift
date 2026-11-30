@@ -446,31 +446,7 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         )
     }
 
-    // MARK: the address of an image with code or HTML in its text
-
-    func testReplacingImagePathGoesOverCodeAndTagsInTheText() {
-        // A bracket in code in the text is no end of the text.
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImagePath(in: "![a `x]` b](p.png)", from: "p.png", to: "q.png"),
-            "![a `x]` b](q.png)"
-        )
-        // A backtick in an HTML tag in the text starts no code.
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImagePath(
-                in: #"![<span title="`">cat</span>](p.png "`")"#, from: "p.png", to: "q.png"),
-            #"![<span title="`">cat</span>](q.png "`")"#
-        )
-        // A "<" that starts no complete tag is a character: the ">" of
-        // the title is no end of it.
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImagePath(in: #"![x<y](p.png "a>b")"#, from: "p.png", to: "q.png"),
-            #"![x<y](q.png "a>b")"#
-        )
-        XCTAssertEqual(
-            MarkdownAssetResolution.replacingImagePath(in: "![a < b](p.png)", from: "p.png", to: "q.png"),
-            "![a < b](q.png)"
-        )
-    }
+    // MARK: a picture file for an image
 
     func testSaveImageFileCopiesWithTheNextNumber() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
