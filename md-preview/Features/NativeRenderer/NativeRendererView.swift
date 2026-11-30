@@ -75,6 +75,7 @@ final class NativeRendererView: NSView {
         renderLoop.didWantImages = { [weak self] in
             self?.loadWantedImages()
         }
+        NativeSVGDrawing.register()
         imageAnimator.ctx = ctx
         imageAnimator.reset(store: imageStore)
         imageAnimator.canMove = { [weak self] in self?.imagesMove ?? false }

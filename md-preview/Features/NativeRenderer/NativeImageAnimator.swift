@@ -47,6 +47,10 @@ final class NativeImageAnimator {
         /// When the next picture shows (`CACurrentMediaTime`).
         var due: CFTimeInterval
         var state = State.waiting
+        /// The pixels that show: a next picture with the same pixels (a
+        /// part of an animation where nothing moves) is not given to
+        /// the core, and the page draws no frame for it.
+        var shown: Data?
     }
 
     private var store: NativeImageStore?
@@ -141,6 +145,12 @@ final class NativeImageAnimator {
         // From the time that the picture was due, so the animation has
         // its speed; from now after a wait (out of the view).
         next.due = max(animation.due + part.delay, CACurrentMediaTime())
+        guard pixels.bytes != next.shown else {
+            animations[address] = next
+            play()
+            return
+        }
+        next.shown = pixels.bytes
         animations[address] = next
         pixels.give(to: ctx, for: address, asFrame: true)
         // The view draws a frame and calls `play` for the next picture.

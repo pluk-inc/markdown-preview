@@ -2567,3 +2567,43 @@ export.
   to the end of the text that shows, then the source shows again),
   and a step with the selection from the end of a source into the next
   block. Look at these with the maintainer's test.
+- **2026-11-30** — The core draws and plays an animated SVG. The logo
+  of the README showed as a white tile: the system draws an SVG with
+  no animation (the parts of this one are hidden at time zero and show
+  11 % into a loop of 4 seconds), and it draws the masked parts wrong
+  also with the end values set by hand (tried). The maintainer asked
+  for a way with no web view. No package plays the animation of an SVG
+  (checked: the one of the reference editor draws still pictures and
+  says so, two C++ ones the same, one of them plays another format;
+  none in Odin): only the engines of browsers do. So `src/svg` is our
+  own, for the part of SVG that export tools write, by the same method
+  as raw HTML: read what real files have, and draw it with what is
+  there. The XML reader of Odin reads the file. `animated` gives the
+  value of an animation element at a time (values, key times, the
+  easing curves of `keySplines`, `discrete` for `display`, each number
+  of a path moved to the same number of the next path); `live` gives
+  an attribute of an element with it. CoreGraphics draws: a mask of
+  cover is the mask's content drawn into a bitmap of cover only and
+  given to `CGContextClipToMask`; a drop shadow and an opacity are a
+  transparency layer; a gradient is drawn in the clip of its path.
+  `open` refuses a file with an element or an attribute that the code
+  does not read (`known`, `check`), so the host draws that file with
+  the system and nothing shows wrong: a badge of the web is refused
+  (it has text). The app: `NativeSVGDrawing` (the calls
+  `mdcore_svg_*`), which the store gets as a closure
+  (`NativeVectorDrawings.open`), because the store is also in the
+  test package, which has no core. The frames go the way of a GIF
+  (`Animation`), 20 a second. `state` gives a number for all that the
+  animation says at a time, and the same number draws no new picture
+  (a wait in the animation); the animator gives the core no picture
+  with the same pixels as the one before. Numbers, the README logo at
+  256 px: one frame 2.5 ms in a loop of the core alone; in the app
+  with 30 frames a second 30 to 35 % of one processor, with 20 frames
+  13 to 19 %, and 0 % with the logo out of the view. 93 of the 121
+  frames of its loop differ from the frame before, so the wait saves
+  little for this file. Open: each new frame draws all of the view
+  (the same open point as for a GIF), which is most of the cost that
+  is left; the frames of a loop could be kept (about 25 MB for this
+  logo); objectBoundingBox units, `fill-opacity`, arcs, `use`, text,
+  and CSS in the file are not read. The first proof is in the
+  maintainer's test folder (`svg-proof`).

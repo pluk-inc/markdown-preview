@@ -622,4 +622,32 @@ bool mdcore_has_selection(void *ctx);
 // The selected text as UTF-8. The pointer is valid until the next call.
 const char *mdcore_selection_text(void *ctx, long *length);
 
+// SVG drawings that the core draws itself: the kind that an export tool
+// writes, with an animation in it (groups, shapes, gradients, masks of
+// cover, values that change with time). The system draws no animation of
+// an SVG and draws such a file wrong. This is a part of SVG:
+// mdcore_svg_open gives null for a file with something that the core
+// does not draw (text, styles, an arc), and for what is no SVG; the host
+// draws that file in its own way. These calls need no mdcore context. A
+// drawing is used by one thread at a time.
+void *mdcore_svg_open(const void *bytes, long length);
+
+// The size of a drawing in points, how long its animation is in seconds
+// (0 for a drawing that does not move), and if the animation starts
+// again at its end.
+void mdcore_svg_info(void *drawing, double *width, double *height, double *duration, bool *repeats);
+
+// Draws the drawing at a time of its animation into pixels, in all of
+// their size: rows from the top down, 4 bytes for each pixel in the
+// order blue, green, red, alpha, the colors multiplied by the alpha
+// (what mdcore_set_image_pixels takes). False for no draw.
+bool mdcore_svg_draw(void *drawing, double time, long width, long height, void *pixels, long bytes_per_row);
+
+// A number for all that the animation of a drawing says at a time: with
+// the same number at two times, the picture is the same. A host draws
+// no new picture for a time of a wait, where nothing moves.
+unsigned long long mdcore_svg_state(void *drawing, double time);
+
+void mdcore_svg_close(void *drawing);
+
 #endif

@@ -145,10 +145,20 @@ opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
 web (a new file keeps the title, in double quotes), and Replace… is off
 for an image that takes its address from a definition
-(`![text][name]`); a picture has no menu; and an SVG with an
-animation in it (a logo that moves in a browser) shows as the system
-draws it, which is its first moment: a part that the animation brings
-in later is not there.
+(`![text][name]`); and a picture has no menu.
+
+An SVG with an animation in it (a logo that an export tool wrote, which
+moves in a browser) is drawn and played by the core itself
+(`src/svg`): the system plays no animation of an SVG and draws the
+masks of such a file wrong, and no library plays one. The core reads
+the file, finds each value at a time (`animate`, `animateTransform`,
+with key times and easing), and draws groups, paths, ellipses, circles,
+rectangles, gradients, masks of cover, a clip path, and a drop shadow
+with CoreGraphics; the frames go to the page as the frames of a GIF
+do, 20 a second, with the same rules (in the view, in a window that
+shows, not with the setting for less motion). This is a part of SVG:
+a file with something else (text, styles, `use`, an arc in a path, a
+mask of light) is drawn by the system, as before, with no animation.
 
 Raw HTML is in, in its first form: what the top of a README has. A
 block of HTML shows as paragraphs and headings (`<p>`, `<div>`,

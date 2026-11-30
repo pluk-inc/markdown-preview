@@ -24,6 +24,7 @@ import "document"
 import "history"
 import "layout"
 import "renderer"
+import "svg"
 import "text"
 
 // How much of the page has quads on the GPU, in view heights around the
@@ -3108,4 +3109,44 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	document.selection_text(&ctx.doc, ctx.selection, &ctx.clipboard)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
+}
+
+// See the header: an SVG drawing that the core draws itself.
+@(export)
+mdcore_svg_open :: proc "c" (bytes: [^]u8, length: c.long) -> rawptr {
+	context = runtime.default_context()
+	if bytes == nil || length <= 0 {
+		return nil
+	}
+	drawing, ok := svg.open(bytes[:length])
+	return ok ? rawptr(drawing) : nil
+}
+
+// See the header.
+@(export)
+mdcore_svg_info :: proc "c" (handle: rawptr, width, height, duration: ^f64, repeats: ^bool) {
+	drawing := cast(^svg.Svg)handle
+	width^, height^ = drawing.box[2], drawing.box[3]
+	duration^, repeats^ = drawing.duration, drawing.repeats
+}
+
+// See the header.
+@(export)
+mdcore_svg_draw :: proc "c" (handle: rawptr, time: f64, width, height: c.long, pixels: [^]u8, bytes_per_row: c.long) -> bool {
+	context = runtime.default_context()
+	return svg.draw(cast(^svg.Svg)handle, time, int(width), int(height), pixels, int(bytes_per_row))
+}
+
+// See the header.
+@(export)
+mdcore_svg_state :: proc "c" (handle: rawptr, time: f64) -> u64 {
+	context = runtime.default_context()
+	return svg.state(cast(^svg.Svg)handle, time)
+}
+
+// See the header.
+@(export)
+mdcore_svg_close :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	svg.close(cast(^svg.Svg)handle)
 }
