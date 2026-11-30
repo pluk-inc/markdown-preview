@@ -509,6 +509,26 @@ final class MarkdownAssetResolutionTests: XCTestCase {
                 inImage: #"![<span title="`">cat</span>](notes-pictures/1.png "`")"#, with: "q.png"),
             #"![<span title="`">cat</span>](q.png "`")"#
         )
+        // A "<" with a letter after it that is no complete tag is text:
+        // the ">" of the title is no end of it.
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: #"![<cat](p.png "x>]")"#, with: "new"),
+            #"![new](p.png "x>]")"#
+        )
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(inImage: #"![x<y](a.png "a>b]c")"#, with: "new"),
+            #"![new](a.png "a>b]c")"#
+        )
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDestination(inImage: #"![x<y](a.png "a>b")"#, with: "q.png"),
+            #"![x<y](q.png "a>b")"#
+        )
+        // Complete tags of each form, with a bracket and a ">" in a value.
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImageDescription(
+                inImage: #"![<b class='a]>'>x</b ><br/><i data-x=1 hidden>y</i>](p.png)"#, with: "new"),
+            "![new](p.png)"
+        )
         // A "<" that starts no tag is a character.
         XCTAssertEqual(MarkdownAssetResolution.replacingImageDestination(inImage: "![a < b](p.png)", with: "q.png"), "![a < b](q.png)")
         // An image that takes its address from a definition has none here.

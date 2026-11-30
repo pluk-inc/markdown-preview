@@ -240,11 +240,9 @@ nonisolated enum MarkdownAssetResolution {
             case "<":
                 // An HTML tag: a backtick or a bracket in it (in the value
                 // of an attribute) is no Markdown. A "<" that starts no
-                // tag is a character.
-                let next = markdown.index(after: index)
-                if next < end, markdown[next].isLetter || markdown[next] == "/",
-                   let close = markdown[next..<end].firstIndex(of: ">") {
-                    index = markdown.index(after: close)
+                // complete tag is a character.
+                if let tagEnd = htmlTagEnd(in: markdown, from: index, upTo: end) {
+                    index = tagEnd
                     continue
                 }
             case "`":
@@ -273,6 +271,59 @@ nonisolated enum MarkdownAssetResolution {
             index = markdown.index(after: index)
         }
         return nil
+    }
+
+    /// The end of the HTML tag that starts with the "<" at `start`: an open
+    /// tag (a name, attributes with values that can have quotes, an
+    /// optional "/") or a closing tag, as Markdown reads them in a line
+    /// of text. `nil` for a "<" that starts no complete tag before `end`.
+    private static func htmlTagEnd(in markdown: String, from start: String.Index, upTo end: String.Index) -> String.Index? {
+        var index = markdown.index(after: start)
+        func at(_ test: (Character) -> Bool) -> Bool { index < end && test(markdown[index]) }
+        func skip(_ test: (Character) -> Bool) -> Bool {
+            let from = index
+            while at(test) { index = markdown.index(after: index) }
+            return index > from
+        }
+        let isSpace: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }
+        let isNameStart: (Character) -> Bool = { $0.isASCII && $0.isLetter }
+        let isName: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        let closing = at { $0 == "/" }
+        if closing { index = markdown.index(after: index) }
+        guard at(isNameStart) else { return nil }
+        _ = skip(isName)
+        if closing {
+            _ = skip(isSpace)
+            return at { $0 == ">" } ? markdown.index(after: index) : nil
+        }
+        while true {
+            let spaced = skip(isSpace)
+            if at({ $0 == "/" }) {
+                index = markdown.index(after: index)
+                return at { $0 == ">" } ? markdown.index(after: index) : nil
+            }
+            if at({ $0 == ">" }) { return markdown.index(after: index) }
+            // An attribute: after a space, a name, and a value if it has one.
+            guard spaced, at({ $0.isASCII && ($0.isLetter || $0 == "_" || $0 == ":") }) else { return nil }
+            _ = skip { $0.isASCII && ($0.isLetter || $0.isNumber || "_.:-".contains($0)) }
+            let afterName = index
+            _ = skip(isSpace)
+            guard at({ $0 == "=" }) else {
+                index = afterName
+                continue
+            }
+            index = markdown.index(after: index)
+            _ = skip(isSpace)
+            if at({ $0 == "\"" || $0 == "'" }) {
+                let quote = markdown[index]
+                index = markdown.index(after: index)
+                _ = skip { $0 != quote }
+                guard at({ $0 == quote }) else { return nil }
+                index = markdown.index(after: index)
+            } else {
+                guard skip({ !isSpace($0) && !"\"'=<>`".contains($0) }) else { return nil }
+            }
+        }
     }
 
     /// Copies an image file to the pictures folder of a Markdown file, with
