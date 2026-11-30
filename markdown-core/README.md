@@ -113,16 +113,28 @@ corners of the web page. The core reads no file: it asks the host for
 the size of each picture and then for its pixels at the size that the
 page shows, and frees the pixels of pictures far from the view
 (`include/mdcore.h`, "Images"). The formats are the ones that the system
-reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF). In Edit
-Mode an image is one thing for the caret, and it shows as its source
-while the caret is at it, as in the web editor. The limits: an image of
+reads (PNG, JPEG, HEIC, WebP, TIFF, the first picture of a GIF). The
+pointer over a picture is the arrow. In Read mode a double click on a
+picture of a file shows it in the preview panel of the system, larger,
+with the button of that panel that opens the file in Preview. In Edit
+Mode an image is one thing for the caret and stays a picture, also with
+the caret at it: its Markdown never shows. A click on it there opens a
+popover with its description (the alternative text), the name of its
+file, and three buttons: Replace… (another file, which is copied to the
+pictures folder beside the document, as a pasted picture is), Show in
+Finder, and Remove. The limits: an image of
 the web shows as a small box (the host loads no address of the web
 yet), and so does a file that is no picture and an SVG file; the box has
 no alternative text in it; an animation does not move; a picture does
 not get larger or smaller with the zoom of the page; a picture of a file
 that changes on the disk stays as it was until the document is opened
-again (a new text of the same document keeps its pictures); a click on a picture does nothing; a picture has no menu; and an
-HTML `<img>` is raw HTML, which does not show.
+again (a new text of the same document keeps its pictures); no key
+opens the popover of a picture or the preview panel, only the mouse;
+the popover does not change the title of an image or an address of the
+web (a new file keeps the title, in double quotes), and Replace… is off
+for an image that takes its address from a definition
+(`![text][name]`); a picture has no menu; and an HTML `<img>` is raw HTML, which does
+not show.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a

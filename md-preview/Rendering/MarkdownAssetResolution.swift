@@ -107,17 +107,18 @@ nonisolated enum MarkdownAssetResolution {
     }
 
     static func savePastedImage(_ data: Data, forMarkdownFile fileURL: URL) throws -> URL {
-        let directory = picturesDirectory(forMarkdownFile: fileURL)
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
-        let imageURL = directory.appendingPathComponent(
-            nextIntegerFileName(in: directory, extension: "png")
-        )
+        let imageURL = try newPictureURL(forMarkdownFile: fileURL, extension: "png")
         try atomicWrite(data, to: imageURL)
         return imageURL
+    }
+
+    /// Where the next picture of a Markdown file goes: in its pictures
+    /// folder, which is made when it is not there, with the next number
+    /// as its name.
+    private static func newPictureURL(forMarkdownFile fileURL: URL, extension fileExtension: String) throws -> URL {
+        let directory = picturesDirectory(forMarkdownFile: fileURL)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        return directory.appendingPathComponent(nextIntegerFileName(in: directory, extension: fileExtension))
     }
 
     /// Returns a URL-safe relative Markdown destination.
@@ -172,6 +173,22 @@ nonisolated enum MarkdownAssetResolution {
         }
         result += nsMarkdown.substring(from: cursor)
         return result
+    }
+
+    // MARK: - A picture file for an image
+
+    /// Copies an image file to the pictures folder of a Markdown file, with
+    /// the next number as its name, as a pasted image gets. A file that
+    /// is in that folder already is used as it is.
+    static func saveImageFile(copyOf source: URL, forMarkdownFile fileURL: URL) throws -> URL {
+        let directory = picturesDirectory(forMarkdownFile: fileURL)
+        if source.standardizedFileURL.deletingLastPathComponent() == directory.standardizedFileURL {
+            return source
+        }
+        let imageURL = try newPictureURL(forMarkdownFile: fileURL,
+                                         extension: source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased())
+        try FileManager.default.copyItem(at: source, to: imageURL)
+        return imageURL
     }
 
     private static func imageDestinationRange(in markdown: String,

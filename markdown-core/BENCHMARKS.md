@@ -2362,3 +2362,43 @@ one, each large one as 1040 × 585 px (2.4 MB), and what the decoder of
 the system keeps. Not measured: how much of it is the decoder's, and
 the memory after a scroll through all of the document, where the limit
 for the pictures far from the view (64 MB) works.
+
+## An image stays a picture in Edit Mode (2026-11-30)
+
+An image has no form as its source any more: the parser makes one
+character for it each time, with no pair of marks. The core gives the
+image under a point (`mdcore_image_at`), and the pointer over a picture
+is found before the text under it (`mdcore_pointer_shape`).
+
+`core.py --base feature/native-images --documents all` (the base is the
+pull request below this one, four runs). The marked differences are in
+`pictures` and are less work, but one step of the caret:
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `pictures`: parse (ms) | 0.295 | 0.264 | -1.2 % |
+| `pictures`: to the end, layout and first frame there (ms) | 20.1 | 19.7 | -2.7 % |
+| `pictures`: a new width at the end, layout and frame (ms) | 8.87 | 8.79 | -2.2 % |
+| `pictures`: a typed character at a caret that a click put in the view (CPU ms) | 1.22 | 1.84 | -1.4 % |
+| `pictures`: a step of the caret to the left or to the right (CPU ms) | 0.329 | 0.397 | +1.4 % |
+| `pictures`: all of the document laid out, by frames through it (CPU ms) | 29.7 | 30.8 | -1.1 % |
+| `cjk`: a step of the caret to the left or to the right (CPU ms) | 0.496 | 0.412 | -2.0 % |
+
+`short`, `long`, `prose`, `table`, `paragraph`, `real`, `front`, and
+`notes` have no marked difference. The times of the two steps of the
+caret and of the typed character differ more than their instructions:
+the Mac was in use for this run.
+
+`app.py` with Release builds of the base and of this one, ten launches
+each in turns, the native renderer: no marked difference.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 655 / 647 | 632 / 622 | -3.6 % / -3.9 %, not marked |
+| `short`: instructions (millions) / memory (MB) / highest memory | 3014 / 65.9 / 160 | 3010 / 57.6 / 150 | the same / not marked (a spread of 15 to 17 %) |
+| `pictures`: launch to the committed frame / the drawn frame (ms) | 643 / 635 | 638 / 630 | -0.8 % / -0.9 %, not marked |
+| `pictures`: instructions (millions) / memory (MB) / highest memory | 3665 / 123 / 238 | 3652 / 123 / 237 | the same |
+
+Not measured: the cost of a move of the pointer, which asks for the
+picture under it before the text; no case of the benchmark moves the
+pointer.

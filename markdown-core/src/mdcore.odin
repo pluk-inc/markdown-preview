@@ -2447,6 +2447,113 @@ mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.l
 	}
 }
 
+// An image of the page, for the host: the same as `mdcore_image` in the
+// header, field by field.
+Host_Image :: struct {
+	x, y, width, height:      f64,
+	source_start, source_end: c.long,
+	address:                  [^]u8,
+	address_length:           c.long,
+	alt:                      [^]u8,
+	alt_length:               c.long,
+	source:                   [^]u8,
+	has_address:              bool,
+}
+
+// See the header.
+@(export)
+mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	// The range of the source is read from the source.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
+	// A host that asks only if an image is there.
+	if out == nil {
+		return true
+	}
+	start, end := document.image_source(&ctx.doc, at) or_return
+	span := document.span_at(document.text_at(&ctx.doc, at), at.byte)
+	target := document.image_target(&ctx.doc, span^) or_return
+	parts := document.image_parts(&ctx.doc, start) or_return
+	has_address := document.image_has_address(&ctx.doc, parts)
+	delete(parts.title)
+	// Copies: the document can have other links after the next change.
+	// One piece of memory for the three texts.
+	clear(&ctx.address_out)
+	append(&ctx.address_out, target.address)
+	append(&ctx.address_out, target.alt)
+	append(&ctx.address_out, ..ctx.doc.source[start:end])
+	if len(ctx.address_out) == 0 {
+		reserve(&ctx.address_out, 1)
+	}
+	bytes := raw_data(ctx.address_out)
+	out^ = {
+		x              = f64(left),
+		y              = top,
+		width          = f64(width),
+		height         = f64(height),
+		source_start   = c.long(start),
+		source_end     = c.long(end),
+		address        = bytes,
+		address_length = c.long(len(target.address)),
+		alt            = bytes[len(target.address):],
+		alt_length     = c.long(len(target.alt)),
+		source         = bytes[len(target.address) + len(target.alt):],
+		has_address    = has_address,
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_image :: proc "c" (handle: rawptr, source_start: c.long, alt: [^]u8, alt_length: c.long, address: [^]u8, address_length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	defer free_all(context.temp_allocator)
+	text :: proc(bytes: [^]u8, length: c.long) -> Maybe(string) {
+		if length < 0 {
+			return nil
+		}
+		return length > 0 ? string(bytes[:length]) : ""
+	}
+	edit, ok := document.image_edit(&ctx.doc, int(source_start), text(alt, alt_length), text(address, address_length))
+	if !ok {
+		return false
+	}
+	defer delete(edit.text)
+	command(ctx, .Replace)
+	defer command_end(ctx)
+	typed(ctx, edit.text, edit.start, edit.end)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	parts, ok := document.image_parts(&ctx.doc, int(source_start))
+	if !ok {
+		return false
+	}
+	delete(parts.title)
+	command(ctx, .Replace)
+	defer command_end(ctx)
+	typed(ctx, "", parts.start, parts.end)
+	return true
+}
+
 // See the header.
 @(export)
 mdcore_forget_images :: proc "c" (handle: rawptr) {
@@ -2492,6 +2599,7 @@ Pointer_Shape :: enum c.int {
 	Busy    = 2, // not known now: another call works on the view
 	Link    = 3, // on a link, which a click opens
 	Note    = 4, // on the number of a footnote, which a click follows
+	Picture = 5, // on a picture that is in a link
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2518,8 +2626,16 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 			}
 			return .Note
 		}
+		// A picture is no text: the arrow, as over a picture of a web
+		// page. A picture in a link is a shape of its own, because what
+		// a click on it does is the host's to say (it follows the link,
+		// or it opens what changes the picture).
+		_, _, _, _, _, on_image := layout.image_at(&ctx.page, f32(x), y)
 		if _, on_link := layout.link_at(&ctx.page, f32(x), y); on_link {
-			return .Link
+			return on_image ? .Picture : .Link
+		}
+		if on_image {
+			return .Default
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text

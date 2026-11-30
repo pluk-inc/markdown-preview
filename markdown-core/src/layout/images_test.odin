@@ -280,3 +280,31 @@ test_down_from_a_high_line_leaves_no_line_out :: proc(t: ^testing.T) {
 	testing.expect(t, back_ok)
 	testing.expect_value(t, back.block, 1)
 }
+
+// The image under a point: its character in the document and its place.
+@(test)
+test_the_image_at_a_point :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a ![x](x.png) b\n\n| h |\n|---|\n| ![y](x.png) |\n", 600)
+	defer teardown(&f)
+	sized(t, &f, "x.png", 100, 60)
+	all(&f.page)
+	part := &f.page.parts[0]
+	line := part.lines[0]
+	x0, _, _, _, _ := caret_place(&f.page, {block = 0, byte = 2})
+	middle := part.top + f64(line.top + line.height / 2)
+	at, left, _, width, height, ok := image_at(&f.page, x0 + 50, middle)
+	testing.expect(t, ok)
+	testing.expect_value(t, at, document.Address{block = 0, byte = 2})
+	testing.expect_value(t, left, x0)
+	testing.expect_value(t, [2]f32{width, height}, [2]f32{100, 60})
+	// Not on the letters beside it.
+	_, _, _, _, _, before := image_at(&f.page, x0 - 3, middle)
+	_, _, _, _, _, after := image_at(&f.page, x0 + 103, middle)
+	testing.expect(t, !before && !after)
+	// In the second row of a table: its cell.
+	cell := part.lines[part.boxes[1].line_end - 1]
+	at, _, _, _, _, ok = image_at(&f.page, cell.x + 10, part.top + f64(cell.top + cell.height / 2))
+	testing.expect(t, ok)
+	testing.expect_value(t, at, document.Address{block = 1, cell = 1, byte = 0})
+}

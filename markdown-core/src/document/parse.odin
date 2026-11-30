@@ -40,27 +40,20 @@ Parser :: struct {
 	bold:         int,
 	italic:       int,
 	code:         int,
-	image:        int,
-	// The image that is open, of the two kinds: its number in the links
-	// of the document (0 for none), and the text of the block that it
-	// is in.
+	// An image is one object of the text (`OBJECT`). While the parser is
+	// in its alternative text: how many images are open in it (an image
+	// can have one in its text), its number in the links of the
+	// document, the text of the block that it is in and the block that
+	// had its places noted (nothing of the alternative text is text of
+	// the block: it goes to `alt`), and the range of the image in what
+	// is parsed.
+	object:         int,
 	image_link:     int,
 	image_cur:      ^Builder,
-	// An image that shows as one object of the text (`OBJECT`), while the
-	// parser is in its alternative text: how many images are open in it
-	// (an image can have one in its text), which block had its places
-	// noted (nothing of the alternative text is text of the block, which
-	// goes to `alt`), and the range of the image in what is parsed.
-	object:         int,
 	object_block:   int,
 	object_element: [2]int,
+	object_noted:   bool, // its parts are noted in `images`
 	alt:            Builder,
-	// An image that shows as its source: where its alternative text
-	// starts in the text of its block.
-	source_alt:     int,
-	// The image of the text that comes next (`Span.image`): the next
-	// piece of text takes it.
-	span_image:     u32,
 	strike:       int,
 	link:         int, // index + 1 in doc.links
 	note:         int, // the number of the footnote whose number is appended now; 0 for none
@@ -113,6 +106,9 @@ Parser :: struct {
 	// have no end yet, and the mark that the parser is at: its range,
 	// and how much of it the spans so far took.
 	pairs:        ^[dynamic]Pair,
+	// And where the parts of the source of each of its images are
+	// (`Image_Source`). Nil for a parse that does not ask.
+	images:       ^[dynamic]Image_Source,
 	pairs_open:   [dynamic]int,
 	mark:         [2]int,
 	mark_at:      int,
@@ -164,7 +160,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -193,6 +189,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		places       = places,
 		places_block = places_block,
 		pairs        = pairs,
+		images       = images,
 		reveal       = reveal,
 		bytes        = bytes,
 		found        = found,
@@ -278,7 +275,6 @@ current_style :: proc(p: ^Parser) -> Inline_Set {
 	if p.bold > 0 {style += {.Bold}}
 	if p.italic > 0 {style += {.Italic}}
 	if p.code > 0 {style += {.Code}}
-	if p.image > 0 {style += {.Image}}
 	if p.strike > 0 {style += {.Strike}}
 	if p.note > 0 {style += {.Note}}
 	if p.link > 0 {style += {.Link}}
@@ -286,7 +282,7 @@ current_style :: proc(p: ^Parser) -> Inline_Set {
 }
 
 @(private)
-append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_break := false, whole := false, nul := false) {
+append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_break := false, whole := false, nul := false, image: u32 = 0) {
 	t := p.cur
 	if t == nil || len(s) == 0 {
 		return
@@ -301,8 +297,6 @@ append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_b
 	style := p.marking ? Inline_Set{.Mark} : current_style(p)
 	// Of the number of a footnote, that number.
 	link := p.marking ? 0 : p.note > 0 ? p.note : p.link
-	image := p.span_image
-	p.span_image = 0
 	// Not for the number of a footnote: two references next to each
 	// other are two numbers, also of the same footnote. And not for the
 	// first text of an image, which starts the span that has the image.
@@ -995,8 +989,6 @@ span_counter :: proc(p: ^Parser, type: Md_Span) -> ^int {
 		return &p.bold
 	case .Code:
 		return &p.code
-	case .Img:
-		return &p.image
 	case .Del:
 		return &p.strike
 	}
@@ -1017,78 +1009,63 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 		p.object += int(type == .Img)
 		return 0
 	}
-	if type == .Img && p.image == 0 {
-		if object_open(p, cast(^Md_Img_Detail)detail) {
-			return 0
-		}
-		// The image shows as its source. Its "![" is the first text of
-		// it, when that shows.
-		image_open(p, cast(^Md_Img_Detail)detail)
-		p.span_image = u32(p.image_link)
-		note_mark(p, type, true)
-		p.span_image = 0
-		p.image += 1
-		p.image_cur = p.cur
-		p.source_alt = p.cur != nil ? len(p.cur.bytes) : 0
+	if type == .Img && object_open(p, cast(^Md_Img_Detail)detail) {
 		return 0
 	}
 	note_mark(p, type, true, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
-		// The alternative text of an image has no link: it is what the
-		// page shows in the place of a picture.
-		if p.image == 0 {
-			append(&p.doc.links, Target{address = attribute_text((cast(^Md_A_Detail)detail).href)})
-			p.link = len(p.doc.links)
-		}
+		append(&p.doc.links, Target{address = attribute_text((cast(^Md_A_Detail)detail).href)})
+		p.link = len(p.doc.links)
 	} else if counter := span_counter(p, type); counter != nil {
 		counter^ += 1
 	}
 	return 0
 }
 
-// Starts an image that is one object of the text of its block: the
-// character `OBJECT`, for all of the source of the image. Its
-// alternative text goes to the image (`Target.alt`), not to the text.
-// False for an image that shows as its source, as the marks of a style
-// do: one that the offset whose marks show is in or at an end of
-// (`Document.reveal`), so a reader changes its text and its address
-// there. And false where no text goes.
+// Where the parts of the source of an image are: all of it from `start`
+// to `end`, and its alternative text from `label_start` to `label_end`
+// (between its "![" and the "]" that closes it), as the parser read
+// them. `title`: its title with no marks, memory of its own. What is
+// from `label_end` to `end` is its address, in one of the three forms:
+// "](address "title")", "][name]", or "]" and "][]" for an image that
+// takes its address from the definition with the name of its text.
+Image_Source :: struct {
+	start, end:             int,
+	label_start, label_end: int,
+	title:                  string,
+}
+
+image_sources_delete :: proc(images: ^[dynamic]Image_Source) {
+	for image in images {
+		delete(image.title)
+	}
+	delete(images^)
+	images^ = nil
+}
+
+// Starts an image: one object of the text of its block, the character
+// `OBJECT`, for all of the source of the image. Its alternative text
+// goes to the image (`Target.alt`), not to the text. An image has no
+// mark that shows at a caret: it stays a picture, and an editor changes
+// its text and its address by the range of its source. False where no
+// text goes (raw HTML, no block).
 @(private)
 object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
-	if reveal, shows := p.reveal.?; shows && reveal >= p.element[0] && reveal <= p.element[1] {
-		return false
-	}
 	if p.in_html || !text_open(p) {
 		return false
 	}
-	// Its two marks are noted for the block that `block_map` asks for.
-	note_mark(p, .Img, true)
-	image_open(p, detail)
+	append(&p.doc.links, Target{address = attribute_text(detail.src)})
+	p.image_link = len(p.doc.links)
 	p.object = 1
 	p.object_element = p.element
+	// The parser is at the "![" of the image: its text starts after it.
+	p.object_noted = p.images != nil && p.doc.count == p.places_block
+	if p.object_noted {
+		append(p.images, Image_Source{start = p.element[0], label_start = p.mark[1], title = attribute_text(detail.title)})
+	}
 	p.image_cur, p.cur = p.cur, &p.alt
 	p.object_block, p.places_block = p.places_block, -1
 	return true
-}
-
-// The address of the image that starts goes to the links of the document.
-@(private)
-image_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) {
-	append(&p.doc.links, Target{address = attribute_text(detail.src)})
-	p.image_link = len(p.doc.links)
-}
-
-// The closing mark of an image. All of an image is text only while its
-// marks show (with none, it is one character): a selection in it keeps
-// the marks (`Pair.whole`).
-@(private)
-image_mark_close :: proc(p: ^Parser) {
-	noted := p.pairs != nil && p.doc.count == p.places_block && len(p.pairs_open) > 0
-	pair := noted ? p.pairs_open[len(p.pairs_open) - 1] : -1
-	note_mark(p, .Img, false)
-	if pair >= 0 {
-		p.pairs[pair].whole = true
-	}
 }
 
 // Ends such an image: its character goes to the text of the block.
@@ -1098,13 +1075,14 @@ object_close :: proc(p: ^Parser) {
 	p.doc.links[p.image_link - 1].alt = strings.clone(string(p.alt.bytes[:]))
 	clear(&p.alt.bytes)
 	clear(&p.alt.spans)
-	image_mark_close(p)
+	// The parser is at the mark that closes the image: its "]" and what
+	// comes after it.
+	if p.object_noted {
+		image := &p.images[len(p.images) - 1]
+		image.label_end, image.end = p.mark[0], p.mark[1]
+	}
 	at := p.places != nil ? p.object_element[0] : -1
-	p.image += 1
-	p.span_image = u32(p.image_link)
-	p.image_link = 0
-	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true)
-	p.image -= 1
+	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true, image = u32(p.image_link))
 	if p.in_table {
 		p.table.pictured = true
 	} else {
@@ -1128,31 +1106,9 @@ leave_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 		}
 		return 0
 	}
-	if type == .Img && p.image == 1 && p.image_link > 0 {
-		// Of an image that shows as its source: the alternative text is
-		// the text of the block from the "![" to here.
-		// With no mark that shows in it ("*" of a style at the caret):
-		// the same text that the image has as a picture.
-		if t := p.cur; t != nil && t == p.image_cur && p.source_alt <= len(t.bytes) {
-			alt := make([dynamic]u8, 0, len(t.bytes) - p.source_alt)
-			for span in t.spans {
-				if span.end > p.source_alt && .Mark not_in span.style {
-					append(&alt, ..t.bytes[max(span.start, p.source_alt):span.end])
-				}
-			}
-			shrink(&alt)
-			p.doc.links[p.image_link - 1].alt = string(alt[:])
-		}
-		p.image_link = 0
-		image_mark_close(p)
-		p.image -= 1
-		return 0
-	}
 	note_mark(p, type, false, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
-		if p.image == 0 {
-			p.link = 0
-		}
+		p.link = 0
 	} else if counter := span_counter(p, type); counter != nil {
 		counter^ -= 1
 	}

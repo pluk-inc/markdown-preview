@@ -445,4 +445,23 @@ final class MarkdownAssetResolutionTests: XCTestCase {
             """
         )
     }
+
+    // MARK: a picture file for an image
+
+    func testSaveImageFileCopiesWithTheNextNumber() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let markdown = folder.appendingPathComponent("notes.md")
+        let source = folder.appendingPathComponent("Photo.JPG")
+        try Data([1, 2, 3]).write(to: source)
+        let first = try MarkdownAssetResolution.saveImageFile(copyOf: source, forMarkdownFile: markdown)
+        let second = try MarkdownAssetResolution.saveImageFile(copyOf: source, forMarkdownFile: markdown)
+        XCTAssertEqual(first.lastPathComponent, "1.jpg")
+        XCTAssertEqual(second.lastPathComponent, "2.jpg")
+        XCTAssertEqual(first.deletingLastPathComponent().lastPathComponent, "notes-pictures")
+        XCTAssertEqual(try Data(contentsOf: second), Data([1, 2, 3]))
+        // A file of that folder is used where it is.
+        XCTAssertEqual(try MarkdownAssetResolution.saveImageFile(copyOf: first, forMarkdownFile: markdown), first)
+    }
 }

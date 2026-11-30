@@ -119,6 +119,18 @@ image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	return record
 }
 
+// What is known of the picture of the image of a span, with no record
+// made for one that the layout did not meet. Nil for none.
+@(private)
+image_known :: proc(l: ^Layout, span: document.Span) -> ^Picture {
+	target, has := document.image_target(l.doc, span)
+	if l.pictures == nil || !has {
+		return nil
+	}
+	record, _ := &l.pictures.by_address[target.address]
+	return record
+}
+
 // Sets the size of the picture of an address, or that it has none. True
 // when that is other than before: the blocks with the picture have
 // another layout then, which `pictures_apply` gives them.
@@ -311,3 +323,57 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 	}
 	return
 }
+
+// The image that a point of the page is on: the address of its
+// character in the document, and its place on the page in points. False
+// for each other point, and for what is not laid out.
+image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32, top: f64, width, height: f32, ok: bool) {
+	p := first_part_below(l, y)
+	if l.doc == nil || p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+		return
+	}
+	b := &l.doc.parts[p].blocks[slot]
+	if !b.pictured {
+		return
+	}
+	box := part.boxes[slot]
+	for i in box.line_first ..< box.line_end {
+		line := part.lines[i]
+		para := &part.paras[line.para]
+		if para.src == nil || from_top < line.top || from_top >= line.top + line.height || x < line.x || x > line.x + line.line.width {
+			continue
+		}
+		shaped := shaped_line(l, p, i)
+		first, end := para.base + shaped.line.start, para.base + shaped.line.end
+		baseline := line_baseline(shaped.top, shaped.height, shaped.line.ascent, shaped.line.descent)
+		for span in para.src.spans[document.span_index(para.src, first):] {
+			if span.start >= end {
+				break
+			}
+			if !document.is_object(span) {
+				continue
+			}
+			// A look only: a move of the pointer asks the host for no
+			// picture.
+			room, _ := image_room(l, para.look, image_known(l, span))
+			// Its left edge, also in text that reads from right to left,
+			// where the place of a caret before it is its right edge.
+			edge, _ := text.line_char_edges(shaped.line, span.start - para.base, span.end - para.base)
+			x0 := shaped.x + edge
+			y0 := baseline - room.ascent
+			if x < x0 || x >= x0 + room.width || from_top < y0 || from_top >= y0 + room.ascent + room.descent {
+				continue
+			}
+			at = {block = l.doc.starts[p] + slot, cell = document.cell_of(b, para.src), byte = span.start}
+			return at, x0, part.top + f64(y0), room.width, room.ascent + room.descent, true
+		}
+	}
+	return
+}
+

@@ -560,3 +560,15 @@
 "Code Block" = "بلوک کد";
 /* Editor context menu: insert a Markdown table */
 "Insert Table" = "درج جدول";
+/* Label of the alternative text field in the image popover */
+"Description" = "توضیحات";
+/* Label of the file name in the image popover */
+"File" = "فایل";
+/* Button that chooses another file for the image, in the image popover */
+"Replace…" = "جایگزینی…";
+/* Button that removes the image from the document, in the image popover */
+"Remove" = "حذف";
+/* Message of the file chooser that replaces an image of the document */
+"Choose an image to show in place of this one." = "تصویری را برای نمایش به‌جای این تصویر انتخاب کنید.";
+/* Message of the folder chooser when a replaced image cannot be saved */
+"Choose the folder containing this Markdown file to save the image." = "پوشهٔ حاوی این فایل Markdown را برای ذخیرهٔ تصویر انتخاب کنید.";
