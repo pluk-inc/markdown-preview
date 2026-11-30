@@ -850,6 +850,9 @@ final class NativeRendererView: NSView {
             markedText = nil
             inputContext?.discardMarkedText()
         }
+        // Another document reads its pictures again, also from the same
+        // folder: a file of a picture can be another one by now.
+        if !keepsScroll { imagesAreOfAnotherFolder = true }
         var text = markdown
         // One run of bytes for the two steps below: a text that came
         // from Objective-C is made that only one time.

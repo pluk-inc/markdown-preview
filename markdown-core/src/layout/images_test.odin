@@ -46,10 +46,11 @@ all :: proc(l: ^Layout) {
 }
 
 @(private = "file")
-sized :: proc(f: ^Fixture, address: string, width, height: f32) {
+sized :: proc(t: ^testing.T, f: ^Fixture, address: string, width, height: f32, loc := #caller_location) {
 	// A file with as many pixels as the picture has points.
 	picture_set(&f.pictures, address, .Sized, width, height, i32(width))
 	pictures_apply(&f.page)
+	testing.expect_value(t, check(&f.page), "", loc)
 }
 
 // A paragraph with only an image is as high as its picture, and the
@@ -66,7 +67,7 @@ test_a_line_is_as_high_as_its_picture :: proc(t: ^testing.T) {
 	testing.expect_value(t, f.pictures.wanted[0].address, "a.png")
 	testing.expect_value(t, part.boxes[1].bottom - part.boxes[1].top, 24)
 	after := part.boxes[2].top
-	sized(&f, "a.png", 300, 200)
+	sized(t, &f, "a.png", 300, 200)
 	testing.expect_value(t, check(&f.page), "")
 	part = &f.page.parts[0]
 	testing.expect_value(t, part.boxes[1].bottom - part.boxes[1].top, 200)
@@ -83,7 +84,7 @@ test_a_wide_picture_is_as_wide_as_the_text :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "![a](a.png)\n\n- ![b](a.png)\n", 600)
 	defer teardown(&f)
-	sized(&f, "a.png", 1040, 520)
+	sized(t, &f, "a.png", 1040, 520)
 	all(&f.page)
 	part := &f.page.parts[0]
 	// The column is 520 wide: half of the picture.
@@ -103,8 +104,8 @@ test_pictures_stand_in_a_row :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "a ![x](x.svg) ![y](y.svg) b\n", 600)
 	defer teardown(&f)
-	sized(&f, "x.svg", 90, 20)
-	sized(&f, "y.svg", 60, 20)
+	sized(t, &f, "x.svg", 90, 20)
+	sized(t, &f, "y.svg", 60, 20)
 	all(&f.page)
 	part := &f.page.parts[0]
 	testing.expect_value(t, part.boxes[0].line_end - part.boxes[0].line_first, 1)
@@ -127,7 +128,7 @@ test_the_estimate_knows_the_pictures :: proc(t: ^testing.T) {
 	setup(&f, "![a](a.png)\n", 600)
 	defer teardown(&f)
 	before := f.page.parts[0].height
-	sized(&f, "a.png", 300, 200)
+	sized(t, &f, "a.png", 300, 200)
 	testing.expect_value(t, f.page.parts[0].height - before, 200 - 24)
 	all(&f.page)
 	testing.expect_value(t, f.page.parts[0].height - before, 200 - 24)
@@ -143,10 +144,11 @@ test_a_failed_picture_has_the_small_box :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "![a](a.png)\n", 600)
 	defer teardown(&f)
-	sized(&f, "a.png", 300, 200)
+	sized(t, &f, "a.png", 300, 200)
 	all(&f.page)
 	testing.expect(t, picture_set(&f.pictures, "a.png", .Failed))
 	testing.expect(t, pictures_apply(&f.page))
+	testing.expect_value(t, check(&f.page), "")
 	// And nothing is left to do.
 	testing.expect(t, !pictures_apply(&f.page))
 	testing.expect_value(t, f.page.parts[0].lines[0].height, 24)
@@ -162,11 +164,12 @@ test_the_display_list_has_the_pictures :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	// Wider than the text (520 points), and smaller; "c.png" has no
 	// size; "d.svg" has as many pixels as are asked for.
-	sized(&f, "a.png", 2000, 1000)
-	sized(&f, "b.png", 100, 50)
+	sized(t, &f, "a.png", 2000, 1000)
+	sized(t, &f, "b.png", 100, 50)
 	picture_set(&f.pictures, "d.svg", .Sized, 100, 50)
 	pictures_apply(&f.page)
 	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
 	cache: text.Glyph_Cache
 	defer text.cache_destroy(&cache)
 	text.cache_set_scale(&cache, 2)
@@ -199,7 +202,7 @@ test_a_picture_in_a_table_is_as_wide_as_its_cell :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "| a | b |\n|---|---|\n| ![x](x.png) | ![y](x.png) |\n", 600)
 	defer teardown(&f)
-	sized(&f, "x.png", 1000, 500)
+	sized(t, &f, "x.png", 1000, 500)
 	all(&f.page)
 	testing.expect_value(t, check(&f.page), "")
 	part := &f.page.parts[0]
@@ -224,7 +227,7 @@ test_the_mark_of_an_item_stays_at_its_text :: proc(t: ^testing.T) {
 	part := &f.page.parts[0]
 	number_top := part.lines[part.boxes[0].line_first].top - part.boxes[0].top
 	task_top := part.tasks[0].y - part.boxes[1].top
-	sized(&f, "a.png", 200, 200)
+	sized(t, &f, "a.png", 200, 200)
 	part = &f.page.parts[0]
 	testing.expect_value(t, check(&f.page), "")
 	number, words := part.lines[part.boxes[0].line_first], part.lines[part.boxes[0].line_first + 1]
@@ -243,7 +246,7 @@ test_a_small_picture_has_small_corners :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "![a](a.png)\n", 600)
 	defer teardown(&f)
-	sized(&f, "a.png", 4, 4)
+	sized(t, &f, "a.png", 4, 4)
 	all(&f.page)
 	cache: text.Glyph_Cache
 	defer text.cache_destroy(&cache)
@@ -258,4 +261,22 @@ test_a_small_picture_has_small_corners :: proc(t: ^testing.T) {
 	// 4 points are 8 px: a radius of 4 px, in `uv.x`.
 	testing.expect_value(t, f.page.shown[0].quad.size, [2]f32{8, 8})
 	testing.expect_value(t, f.page.shown[0].quad.uv.x, 4)
+}
+
+// Down from a line that a picture made high goes to the next line, also
+// to a block with no text right below it.
+@(test)
+test_down_from_a_high_line_leaves_no_line_out :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "![a](a.png)\n\n#\n\nlast\n", 600)
+	defer teardown(&f)
+	sized(t, &f, "a.png", 500, 1000)
+	all(&f.page)
+	testing.expect_value(t, f.page.parts[0].lines[0].height, 1000)
+	next, _, ok := caret_line_step(&f.page, {block = 0, byte = 0}, false, 0, true)
+	testing.expect(t, ok)
+	testing.expect_value(t, next.block, 1)
+	back, _, back_ok := caret_line_step(&f.page, {block = 2, byte = 0}, false, 0, false)
+	testing.expect(t, back_ok)
+	testing.expect_value(t, back.block, 1)
 }

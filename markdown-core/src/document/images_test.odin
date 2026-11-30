@@ -135,3 +135,26 @@ test_a_block_knows_its_picture_after_its_source_showed :: proc(t: ^testing.T) {
 	delete(places)
 	testing.expect(t, !block_at(&doc, 0).pictured)
 }
+
+// An image with no text that shows as its source in a link: the link has
+// no text then, and each link and image after it keeps its own address.
+@(test)
+test_the_source_of_an_image_in_a_link_keeps_the_addresses :: proc(t: ^testing.T) {
+	source := "[![](a.png)](outer.md) ![B](b.png) [c](c.md)\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	for at in ([]int{3, 0, 3}) {
+		places, _ := reveal_block(&doc, 0, at)
+		delete(places)
+		all := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
+		defer destroy(&all)
+		spans, want := block_at(&doc, 0).text.spans, block_at(&all, 0).text.spans
+		testing.expect_value(t, len(spans), len(want))
+		for span, i in spans[:min(len(spans), len(want))] {
+			testing.expectf(t, (span.image == 0) == (want[i].image == 0) && (span.image == 0 || doc.links[span.image - 1].address == all.links[want[i].image - 1].address), "at %d: span %d has another image", at, i)
+			testing.expectf(t, (span.link == 0) == (want[i].link == 0) && (span.link == 0 || doc.links[span.link - 1].address == all.links[want[i].link - 1].address), "at %d: span %d has another link", at, i)
+		}
+		places, _ = reveal_block(&doc, 0, nil)
+		delete(places)
+	}
+}

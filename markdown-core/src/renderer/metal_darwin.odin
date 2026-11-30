@@ -194,6 +194,11 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.S
 		}
 	}
 	replace_quads(&r.pictures, quads)
+	// With no room for the new quads the buffer is the one of before:
+	// no picture is drawn from it with the numbers of the new list.
+	if r.pictures.count != len(quads) {
+		clear(&r.draws)
+	}
 }
 
 // Makes the pixels of a picture on the GPU: rows of premultiplied BGRA

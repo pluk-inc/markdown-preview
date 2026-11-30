@@ -121,7 +121,7 @@ yet), and so does a file that is no picture and an SVG file; the box has
 no alternative text in it; an animation does not move; a picture does
 not get larger or smaller with the zoom of the page; a picture of a file
 that changes on the disk stays as it was until the document is opened
-again; a click on a picture does nothing; a picture has no menu; and an
+again (a new text of the same document keeps its pictures); a click on a picture does nothing; a picture has no menu; and an
 HTML `<img>` is raw HTML, which does not show.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app

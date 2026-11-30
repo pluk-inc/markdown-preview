@@ -677,8 +677,9 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 	// A point above the line or below it; then farther, over what is
 	// between two blocks, until the nearest text is of another line.
 	// The steps are less than a line, so no line is left out: a block
-	// with no text is found only by a point in it.
-	reach := f64(max(height / 2, 4))
+	// with no text is found only by a point in it. Less than a line of
+	// text also from a line that a picture made higher.
+	reach := f64(max(min(height, text_line_height(l, nil)) / 2, 4))
 	for probe := down ? here + f64(height) + 1 : here - 1; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
 		next, next_upstream = caret_hit(l, goal, probe) or_return
 		_, y, _ := caret_y(l, next, next_upstream) or_return

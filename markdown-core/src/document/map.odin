@@ -42,51 +42,50 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 		}
 		change.text_was, change.text_grew = len(before), len(after) - len(before)
 	}
-	// The links and the images of the new text, in their order, are the
-	// ones that the text had: each gets the number that the document
-	// has for it. The numbers that the document has for them, in the
-	// order of the text; and for each one of the new text, which of
-	// those it is.
+	// The links and the images of the new text are ones that the text
+	// had: each gets the number that the document has for it, the one
+	// of a link or an image of the text before with the same address
+	// that no other one took. Not by their order: an image that shows
+	// as its source in a link, with no text of its own, leaves the link
+	// with no text that has it.
 	numbers := make([dynamic]int, context.temp_allocator)
-	seen := make([]bool, len(doc.links) + 1, context.temp_allocator)
-	had :: proc(doc: ^Document, number: int, seen: []bool, numbers: ^[dynamic]int) {
-		if number > 0 && number <= len(doc.links) && !seen[number] {
-			seen[number] = true
-			append(numbers, number)
-		}
-	}
 	for &t in block_texts(old) {
 		for span in t.spans {
-			had(doc, int(span.image), seen, &numbers)
-			// The number of a footnote is no link (`Span.link`).
-			if .Note not_in span.style {
-				had(doc, span.link, seen, &numbers)
+			for number in ([2]int{int(span.image), .Note in span.style ? 0 : span.link}) {
+				if number > 0 && number <= len(doc.links) && !slice.contains(numbers[:], number) {
+					append(&numbers, number)
+				}
 			}
 		}
 	}
-	order := make([]int, len(fresh.links) + 1, context.temp_allocator)
-	count := 0
-	// The number of the document for a link or an image of the new text.
-	number :: proc(doc, fresh: ^Document, link: int, order: []int, count: ^int, numbers: ^[dynamic]int) -> int {
+	taken := make([]bool, len(numbers), context.temp_allocator)
+	// For each link of the new text, its number in the document.
+	now := make([]int, len(fresh.links) + 1, context.temp_allocator)
+	number :: proc(doc, fresh: ^Document, link: int, now: []int, numbers: []int, taken: []bool) -> int {
 		if link <= 0 || link > len(fresh.links) {
 			return 0
 		}
-		if order[link] == 0 {
-			count^ += 1
-			order[link] = count^
-			if count^ > len(numbers) {
-				target := fresh.links[link - 1]
+		if now[link] == 0 {
+			target := fresh.links[link - 1]
+			for had, i in numbers {
+				if !taken[i] && doc.links[had - 1].address == target.address {
+					taken[i] = true
+					now[link] = had
+					break
+				}
+			}
+			if now[link] == 0 {
 				append(&doc.links, Target{strings.clone(target.address), strings.clone(target.alt)})
-				append(numbers, len(doc.links))
+				now[link] = len(doc.links)
 			}
 		}
-		return numbers[order[link] - 1]
+		return now[link]
 	}
 	for &t in block_texts(new) {
 		for &span in t.spans {
-			span.image = u32(number(doc, &fresh, int(span.image), order, &count, &numbers))
+			span.image = u32(number(doc, &fresh, int(span.image), now, numbers[:], taken))
 			if .Note not_in span.style {
-				span.link = number(doc, &fresh, span.link, order, &count, &numbers)
+				span.link = number(doc, &fresh, span.link, now, numbers[:], taken)
 			}
 		}
 	}
@@ -121,6 +120,18 @@ links_in :: proc(b: ^Block) -> (count: int) {
 			if span.link > 0 || .Mark not_in span.style {
 				seen = span.link
 			}
+		}
+	}
+	return
+}
+
+// How many images the texts of a block have: an image is a picture or
+// its source, and its first span has it in the two forms (`Span.image`).
+@(private)
+images_in :: proc(b: ^Block) -> (count: int) {
+	for &text in block_texts(b) {
+		for span in text.spans {
+			count += int(span.image > 0)
 		}
 	}
 	return
@@ -165,7 +176,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 	if same {
 		a, b := block_at(doc, block), block_at(&fresh, index)
 		// With another text, the block is the same when it has the
-		// shape and as many links as it had: the limit of the parser for
+		// shape and as many links and images as it had: the limit of the parser for
 		// the uses of definitions can cut a link in the piece that a
 		// parse of all keeps, and marks that show change no link.
 		if retext {
@@ -173,7 +184,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 			shape := b.shape
 			shape.mark_shown = a.mark_shown
 			shape.typed = a.typed
-			same = a.shape == shape && len(a.cells) == len(b.cells) && links_in(a) == links_in(b)
+			same = a.shape == shape && len(a.cells) == len(b.cells) && links_in(a) == links_in(b) && images_in(a) == images_in(b)
 		} else {
 			same = layout_equal(a, b, doc.links[:], fresh.links[:])
 		}
