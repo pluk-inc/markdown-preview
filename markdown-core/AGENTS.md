@@ -30,6 +30,8 @@ What works: headings, paragraphs, bold, italic, strikethrough, inline code,
 links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
+raw HTML in its first form (paragraphs and headings with `align`,
+`<img>` with a size, `<a>`, `<br>`),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -119,6 +121,13 @@ These came from the maintainer. Do not undo one without asking.
   sender of a link is a person that the reader knows. Animations (GIF)
   are to move, as a step of this work (done, see the timeline); an HTML
   `<img>` comes with raw HTML.
+- **A block of HTML looks the same in Edit Mode** (2026-11-30). The
+  maintainer chose from three forms: the same as Read mode with the
+  text typed in place and the tags not shown (chosen); the tags as
+  gray text at the caret, as the marks of bold text; the source of the
+  block in a code font in Edit Mode. So a tag or an attribute is not
+  changed in the page, but the `alt` and `src` of a picture by its
+  popover.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -2424,3 +2433,47 @@ export.
   animation as the system does. Not tried: an animated HEIC, and the
   setting for less motion (it changes the reader's system; the code is
   one condition).
+- **2026-11-30** — Raw HTML, the first step. The maintainer chose it as
+  the next large part after images (from: code colors, raw HTML,
+  alerts, math or diagrams). Of 935 Markdown files on the maintainer's
+  Mac 128 have HTML; the most used: `kbd`, `p align`, `img` with a
+  width or a height, comments, `div align`, `a`, `strong`/`em`,
+  `details`/`summary`, `center`, `br`. The order of the steps: the top
+  of a README (this step), then the styles of text (`kbd`, `sub`,
+  `sup`, `u`, `mark`, `b`, `i`, `code`), then `details`, then lists,
+  tables, and quotes written in HTML.
+  The parser finds raw HTML already (a block of HTML, and each tag in
+  the text of a paragraph as a piece of its own): only the Odin side
+  did not show it. `html.odin` reads tags, comments, and attributes
+  (no parser of a browser: what it does not know is text or nothing);
+  `html_parse.odin` makes text of them. A block of HTML is no block of
+  the document, but each run of its text is a paragraph or a heading
+  (`html_block_end`), with the lines of the block of HTML: the first
+  run from its start, a later one from its own line, and a run on the
+  line of the run before it goes on in that block after a line break,
+  because a block has lines of its own (`block_source`). A `<div>` or
+  a `<center>` stays open after its block of HTML (`Html_State.open`),
+  for the Markdown blocks to its end tag; a `<p>` and a heading end
+  with their block of HTML, as in a browser. What a tag says of a
+  block is in its shape (`Shape.align`, and `Shape.inside` for a block
+  whose lines do not have the tag). A parse of a piece does not start
+  at a block that is `inside` (`starts_piece`, as for a block in a
+  list): the piece is all of the tag, and the two guard blocks after a
+  piece catch a tag that an edit opens or closes. So an edit gives
+  what a parse of all the source gives (`test_an_edit_in_a_tag_of_html`
+  types at each offset of three sources). An `<img>` is the object of
+  an image with the size of its tag in its target (`Target.width`,
+  `height`, `width_part`; `image_size` in the layout), and the parser
+  notes it as an image for the popover (`Image_Source.html`), whose
+  edit writes the attributes of the tag (`html_tag_with`). In Edit
+  Mode the text of a tag is typed in place: the spaces after its last
+  word on the line of the word are one space of the text, so the
+  caret has a place after a typed space (the count of
+  `Block.end_spaces` is of the end of a line, not of the place before
+  an end tag). The reference editor reads each block of HTML with a
+  full parser of HTML and does almost nothing for a tag in the text of
+  a paragraph; here the two go the same way. Open: see the limits in
+  `README.md`; the caret walk (`mdcore-bench --caret-walk`) stops at
+  "two spaces" for a first block of HTML and at the delete after
+  Return for a `<br>` and for two blocks of HTML on lines next to each
+  other (the delete leaves an empty line between them).

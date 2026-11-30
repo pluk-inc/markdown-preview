@@ -308,3 +308,46 @@ test_the_image_at_a_point :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, at, document.Address{block = 1, cell = 1, byte = 0})
 }
+
+// An image of raw HTML has the size that its tag asks for: with a width
+// or a height only, the proportions of its picture; with a part of the
+// width of the text, that part; and never wider than the text.
+@(test)
+test_an_image_of_html_has_the_size_of_its_tag :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<p><img src=\"a.png\" width=\"100\"></p>\n\n<p><img src=\"a.png\" height=\"50\"></p>\n\n<p><img src=\"a.png\" width=\"50%\"></p>\n\n<p><img src=\"a.png\" width=\"2000\" height=\"10\"></p>\n\n<p><img src=\"b.png\" width=\"60\" height=\"30\"></p>\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	sized(t, &f, "a.png", 400, 200)
+	part := &f.page.parts[0]
+	high :: proc(part: ^Part, block: int) -> f32 {
+		return part.boxes[block].bottom - part.boxes[block].top
+	}
+	testing.expect_value(t, high(part, 0), 50)
+	testing.expect_value(t, high(part, 1), 50)
+	// The text is 520 wide (600 with a padding of 40): a half is 260 by 130.
+	testing.expect_value(t, high(part, 2), 130)
+	// 2000 by 10 in 520: 520 by 2.6.
+	testing.expect(t, high(part, 3) < 30)
+	// With the two sizes, the place is right before the picture is there.
+	testing.expect_value(t, high(part, 4), 30)
+}
+
+// The lines of a paragraph of raw HTML stand where its tag says.
+@(test)
+test_the_lines_of_a_block_stand_where_its_tag_says :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "left\n\n<p align=\"center\">mid</p>\n\n<p align=\"right\">end</p>\n\n<div align=\"center\">\n\nin a div\n\n</div>\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	line :: proc(part: ^Part, block: int) -> Line {
+		return part.lines[part.boxes[block].line_first]
+	}
+	left := line(part, 0).x
+	mid, end, in_div := line(part, 1), line(part, 2), line(part, 3)
+	testing.expect(t, abs((mid.x - left) + mid.line.width / 2 - 260) < 0.5)
+	testing.expect(t, abs((end.x - left) + end.line.width - 520) < 0.5)
+	testing.expect(t, abs((in_div.x - left) + in_div.line.width / 2 - 260) < 0.5)
+}

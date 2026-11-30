@@ -102,7 +102,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Math, diagrams, syntax colors, alerts, raw HTML, a change to front
+Math, diagrams, syntax colors, alerts, the tags of raw HTML that are
+not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 
@@ -144,8 +145,32 @@ opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
 web (a new file keeps the title, in double quotes), and Replace… is off
 for an image that takes its address from a definition
-(`![text][name]`); a picture has no menu; and an HTML `<img>` is raw HTML, which does
-not show.
+(`![text][name]`); and a picture has no menu.
+
+Raw HTML is in, in its first form: what the top of a README has. A
+block of HTML shows as paragraphs and headings (`<p>`, `<div>`,
+`<h1>` to `<h6>`, `<center>`), in the place that `align` says (left,
+center, right), also for the Markdown blocks in a `<div>` or a
+`<center>` that goes on after an empty line. `<img>` is a picture as
+an image of Markdown is, with the `width` and `height` of its tag (in
+points, or the width as a part of the text: `50%`), `<a href>` is a
+link, `<br>` is a line break, and an entity (`&nbsp;`) is its
+character. These three also work in the text of a paragraph of
+Markdown. A comment does not show, and the text of `<script>`,
+`<style>`, `<template>`, `<textarea>`, and `<title>` does not show.
+Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
+`<details>`: no style and no closed part yet). Nothing of raw HTML can
+do something: the page runs no script and reads no style, and a link
+or a picture of HTML goes the same way as one of Markdown. In Edit
+Mode a block of HTML looks as in Read mode (a decision of the
+maintainer): its text is typed in place, the popover of a picture
+changes the `alt` and `src` of its tag, and its tags do not show, so
+a tag or an attribute is changed in another editor. The limits: text
+of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
+is a heading with two lines); a second space typed at the end of the
+text of a tag is no place for the caret; Return right before a `<br>`
+and a delete after it take the `<br>` out; `style` attributes are not
+read; lists, tables, and quotes written in HTML show as text.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a
