@@ -299,7 +299,14 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 		append(rects, quad)
 		return
 	}
-	wide := i32(math.ceil(room.width * scale))
+	// The pixels have the proportions of the picture. A tag of raw HTML
+	// with a width and a height can show it in other proportions: then
+	// enough pixels for the side that is larger in the picture.
+	across := room.width
+	if by_height := high * record.width / record.height; by_height > across + 0.5 {
+		across = by_height
+	}
+	wide := i32(math.ceil(across * scale))
 	if record.most > 0 {
 		wide = min(wide, record.most)
 	}

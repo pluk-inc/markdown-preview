@@ -49,6 +49,11 @@ Html_State :: struct {
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
 	hidden: Html_Tag,
+	// A tag in the text of a paragraph that did not end on its line: the
+	// parser gives the lines of it one by one. Its bytes so far, and
+	// where it starts in what is parsed.
+	pending:    [dynamic]u8,
+	pending_at: int,
 	// The block that the parser is in started in such a tag: with its
 	// end in the tag too, it is no block (`add_block`).
 	drops:  bool,
@@ -59,6 +64,7 @@ html_state_destroy :: proc(h: ^Html_State) {
 	delete(h.open)
 	delete(h.text)
 	delete(h.lines)
+	delete(h.pending)
 }
 
 // Where the lines of a block stand: what the innermost open tag with
@@ -198,48 +204,86 @@ html_link_close :: proc(p: ^Parser) {
 	}
 }
 
+// A tag in the text of a paragraph that goes on in the next line can
+// have this many bytes; a longer one is no tag.
+@(private = "file")
+HTML_PENDING_MOST :: 4096
+
 // Raw HTML in the text of a paragraph: the parser gives each tag as a
-// piece of its own, between the pieces of the text.
+// piece of its own, between the pieces of the text, and a tag on more
+// than one line as a piece for each line.
 @(private)
-html_inline :: proc(p: ^Parser, text: [^]u8, s: string) {
+html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 	// In the alternative text of an image nothing is text of the block.
 	if p.object > 0 {
 		return
 	}
+	h := &p.html
 	source := source_offset(p, text)
+	// With the lines before of a tag that did not end.
+	s := piece
+	before := len(h.pending)
+	if before > 0 {
+		append(&h.pending, piece)
+		s = string(h.pending[:])
+	}
+	// Where an offset of `s` is in what is parsed: the start of the
+	// lines before, or a byte of this piece.
+	place :: proc(h: ^Html_State, source, before, offset: int) -> int {
+		if offset < before {
+			return offset == 0 ? h.pending_at : -1
+		}
+		return source < 0 ? -1 : source + offset - before
+	}
 	at := 0
-	for {
+	for at < len(s) {
+		if h.hidden != .Unknown {
+			// To its end tag, with no tags read in its text.
+			at = html_hidden_end(s, at, h.hidden)
+			if at >= len(s) {
+				break
+			}
+			h.hidden = .Unknown
+		}
 		token := html_next(s, &at) or_break
 		tag := html_tag(token.name)
-		if p.html.hidden != .Unknown {
-			if token.kind == .Close && tag == p.html.hidden {
-				p.html.hidden = .Unknown
-			}
-			continue
-		}
 		#partial switch token.kind {
+		case .Text:
+			// The start of a tag that goes on in the next line.
+			if token.end == len(s) && html_tag_starts(s[token.start:]) && len(s) - token.start <= HTML_PENDING_MOST {
+				started := place(h, source, before, token.start)
+				rest := strings.clone(s[token.start:], context.temp_allocator)
+				clear(&h.pending)
+				append(&h.pending, rest)
+				h.pending_at = started
+				return
+			}
 		case .Close:
 			if tag == .A {
 				html_link_close(p)
 			}
 		case .Open:
-			if html_text_is_hidden(tag) && !token.closed {
-				p.html.hidden = tag
+			if html_text_is_hidden(tag) {
+				if !token.closed {
+					h.hidden = tag
+				}
 				continue
 			}
 			#partial switch tag {
 			case .Br:
 				if text_open(p) {
 					append_text(p, "\n", line_break = true)
-					p.html.broke = true
+					h.broke = true
 				}
 			case .A:
 				html_link_open(p, token)
 			case .Img:
-				html_image(p, token, source < 0 ? -1 : source + token.start, token.end - token.start)
+				from, to := place(h, source, before, token.start), place(h, source, before, token.end - 1)
+				html_image(p, token, from, from >= 0 && to >= from ? to + 1 - from : token.end - token.start)
 			}
 		}
 	}
+	clear(&h.pending)
 }
 
 @(private)
@@ -425,14 +469,16 @@ html_block_end :: proc(p: ^Parser) {
 	}
 	at := 0
 	for {
+		if h.hidden != .Unknown {
+			// To its end tag, with no tags read in its text.
+			at = html_hidden_end(s, at, h.hidden)
+			if at >= len(s) {
+				break
+			}
+			h.hidden = .Unknown
+		}
 		token := html_next(s, &at) or_break
 		tag := html_tag(token.name)
-		if h.hidden != .Unknown {
-			if token.kind == .Close && tag == h.hidden {
-				h.hidden = .Unknown
-			}
-			continue
-		}
 		switch token.kind {
 		case .Comment:
 		case .Text:

@@ -318,6 +318,7 @@ test_an_image_of_html_has_the_size_of_its_tag :: proc(t: ^testing.T) {
 	setup(&f, "<p><img src=\"a.png\" width=\"100\"></p>\n\n<p><img src=\"a.png\" height=\"50\"></p>\n\n<p><img src=\"a.png\" width=\"50%\"></p>\n\n<p><img src=\"a.png\" width=\"2000\" height=\"10\"></p>\n\n<p><img src=\"b.png\" width=\"60\" height=\"30\"></p>\n", 600)
 	defer teardown(&f)
 	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
 	sized(t, &f, "a.png", 400, 200)
 	part := &f.page.parts[0]
 	high :: proc(part: ^Part, block: int) -> f32 {

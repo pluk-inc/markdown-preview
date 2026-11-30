@@ -360,7 +360,11 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	}
 	b.lines = u32(max(end - p.at, 0))
 	b.align, b.inside = html_align(p)
+	// A block that starts in a tag whose text does not show and goes on
+	// after the end of the tag has text that a parse from its first
+	// line would show.
 	p.html.drops = p.html.hidden != .Unknown
+	b.inside ||= p.html.drops
 	p.at_known, p.at_end_known = false, false
 	take_item_position(p, &b)
 	return b
@@ -385,6 +389,11 @@ add_block :: proc(p: ^Parser, b: Block) {
 	if p.html.drops && p.html.hidden != .Unknown {
 		b := b
 		block_destroy(&b)
+		// The definition of a footnote that had it as its first block
+		// has no block.
+		if n := len(p.found.definitions); n > 0 && p.found.definitions[n - 1].block == p.doc.count {
+			p.found.definitions[n - 1].block = -1
+		}
 		return
 	}
 	append_block(p.doc, b)
@@ -1196,6 +1205,8 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 		html_inline(p, text, s)
 		return 0
 	}
+	// Text after the start of a tag that did not end is no tag.
+	clear(&p.html.pending)
 	// In a tag whose text does not show.
 	if p.html.hidden != .Unknown {
 		return 0

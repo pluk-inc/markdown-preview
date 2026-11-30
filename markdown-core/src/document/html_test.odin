@@ -37,6 +37,11 @@ test_raw_html_is_tags_and_text :: proc(t: ^testing.T) {
 	)
 	testing.expect_value(t, pieces("a <B>b</B> c"), "text \"a \"\n" + "open B []\n" + "text \"b\"\n" + "close B\n" + "text \" c\"\n")
 	testing.expect_value(t, pieces("<br><br/>"), "open br []\n" + "open br [] closed\n")
+	// A "/" at the end of a value with no quotes is of the value.
+	testing.expect_value(t, pieces("<a href=/docs/>"), "open a [ href=/docs/]\n")
+	testing.expect_value(t, pieces("<img src=\"a.png\"/><img src='a.png' />"), "open img [ src=\"a.png\"] closed\n" + "open img [ src='a.png' ] closed\n")
+	testing.expect_value(t, html_hidden_end("if (a<b) x(\"</p>\") </SCRIPT> y", 0, .Script), 19)
+	testing.expect_value(t, html_hidden_end("no end", 0, .Script), 6)
 }
 
 @(test)

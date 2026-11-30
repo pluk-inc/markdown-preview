@@ -96,6 +96,29 @@ html_text_is_hidden :: proc(tag: Html_Tag) -> bool {
 	return false
 }
 
+// Where the end tag of a tag whose text does not show starts, from an
+// offset: the text of a script has "<" and ">" that are no tags, so it
+// is not read as tags. The end of the text for none.
+html_hidden_end :: proc(s: string, from: int, tag: Html_Tag) -> int {
+	name := html_tag_names[tag]
+	for i := from; i + 2 + len(name) <= len(s); i += 1 {
+		if s[i] == '<' && s[i + 1] == '/' && same_letters(s[i + 2:i + 2 + len(name)], name) {
+			return i
+		}
+	}
+	return len(s)
+}
+
+// True for text that can be the start of a tag that did not end yet: a
+// "<" with a name after it and no ">".
+html_tag_starts :: proc(s: string) -> bool {
+	if len(s) < 2 || s[0] != '<' {
+		return false
+	}
+	c := s[1]
+	return is_name_start(c) || c == '/' || c == '!'
+}
+
 // The tags that have blocks in them or are one: a text ends where one
 // starts and where one ends.
 html_is_block :: proc(tag: Html_Tag) -> bool {
@@ -227,9 +250,15 @@ html_tag_at :: proc(s: string, start: int) -> (token: Html_Token, ok: bool) {
 		return {}, false
 	}
 	attributes_end := i
+	// A "/" at the end says that the tag has no end tag, but one at
+	// the end of a value with no quotes is of the value
+	// ("<a href=/docs/>").
 	if token.kind == .Open && attributes_end > attributes_start && s[attributes_end - 1] == '/' {
-		token.closed = true
-		attributes_end -= 1
+		before := attributes_end - 1 > attributes_start ? s[attributes_end - 2] : u8(' ')
+		if is_html_space(before) || before == '"' || before == '\'' {
+			token.closed = true
+			attributes_end -= 1
+		}
 	}
 	token.attributes, token.end = s[attributes_start:attributes_end], i + 1
 	return token, true
