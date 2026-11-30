@@ -118,6 +118,9 @@ test_markdown_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"<div align=\"center\">\n<div align=\"right\">\n\none\n\n</div>\n\ntwo\n\n</div>\n",
 		"p Right inside: one|p Center inside: two|",
 	)
+	// A tag that says nothing of the blocks in it: a parse can start at
+	// each of them.
+	expect_shown(t, "<div>\n\none\n\n<p>two</p>\n\n</div>\n", "p Left: one|p Left: two|")
 	// A paragraph of HTML does not go on after its block.
 	expect_shown(t, "<p align=\"center\">\n\ntext\n", "p Left: text|")
 	// An end tag with no start changes nothing.
@@ -132,16 +135,25 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"before\n\n<div align=\"center\">\n\n# Title\n\ntext\n\n</div>\n\nafter\n\nlast\n",
 		"<h1 align=\"center\">T</h1>\n<p align=\"center\">one\ntwo</p>\n\nafter\n",
 		"a\n\n<p align=\"center\">\n  <img src=\"x.png\" width=\"10\">\n  text\n</p>\n\nb\n",
+		"<div>\n\none\n\n<div align=\"right\">\n\ntwo\n\n</div>\n\nthree\n\n</div>\n\nfour\n\nfive\n",
+		"a<br>\nb <a href=\"/x\">c</a> <img src=\"i.png\">\n\n<center>mid</center>\n<p>next</p>\n\nend\n",
 	}
 	for source in sources {
+		// A typed character, a typed "<", and a byte that goes out.
+		edits := [?]Edit{{0, 0, "x"}, {0, 0, "<"}, {0, 1, ""}}
 		for at in 0 ..= len(source) {
-			doc := parse(source)
-			change := Edit{at, at, "x"}
-			apply(&doc, change)
-			fresh := parse(string(doc.source))
-			testing.expectf(t, shown(&doc) == shown(&fresh), "an \"x\" at %d of %q:\n %s, not\n %s", at, source, shown(&doc), shown(&fresh))
-			destroy(&fresh)
-			destroy(&doc)
+			for edit in edits {
+				change := Edit{at + edit.start, min(at + edit.end, len(source)), edit.text}
+				if change.start == change.end && change.text == "" {
+					continue
+				}
+				doc := parse(source)
+				apply(&doc, change)
+				fresh := parse(string(doc.source))
+				testing.expectf(t, shown(&doc) == shown(&fresh), "%q at %d of %q:\n %s, not\n %s", change.text, at, source, shown(&doc), shown(&fresh))
+				destroy(&fresh)
+				destroy(&doc)
+			}
 		}
 	}
 }

@@ -81,12 +81,14 @@ test_the_names_of_the_tags :: proc(t: ^testing.T) {
 	testing.expect_value(t, html_tag("img"), Html_Tag.Img)
 	testing.expect_value(t, html_tag("IMG"), Html_Tag.Img)
 	testing.expect_value(t, html_tag("H3"), Html_Tag.H3)
+	testing.expect_value(t, html_level(.H3), 3)
+	testing.expect_value(t, html_level(.P), 0)
 	testing.expect_value(t, html_tag("blink"), Html_Tag.Unknown)
 	testing.expect_value(t, html_tag(""), Html_Tag.Unknown)
 	testing.expect(t, html_text_is_hidden(.Script))
 	testing.expect(t, !html_text_is_hidden(.P))
-	testing.expect(t, html_is_void(.Br))
-	testing.expect(t, !html_is_void(.A))
+	testing.expect(t, html_is_block(.Center))
+	testing.expect(t, !html_is_block(.A))
 }
 
 @(test)

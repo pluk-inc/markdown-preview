@@ -349,7 +349,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 @(private)
 start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	b := Block {
-		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote, align = html_align(p), inside = len(p.html.open) > 0},
+		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote, },
 		source = p.at,
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
@@ -359,6 +359,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		_, end = line_at(p.bytes, p.at)
 	}
 	b.lines = u32(max(end - p.at, 0))
+	b.align, b.inside = html_align(p)
 	p.at_known, p.at_end_known = false, false
 	take_item_position(p, &b)
 	return b
@@ -1090,13 +1091,30 @@ object_close :: proc(p: ^Parser) {
 		image := &p.images[len(p.images) - 1]
 		image.label_end, image.end = p.mark[0], p.mark[1]
 	}
-	at := p.places != nil ? p.object_element[0] : -1
-	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true, image = u32(p.image_link))
+	append_object(p, p.object_element[0], p.object_element[1] - p.object_element[0], p.image_link)
+}
+
+// The character of an image in the text that is open, for the bytes of
+// the source from `at`: the image is the link with a number.
+@(private)
+append_object :: proc(p: ^Parser, at, length, link: int) {
+	append_text(p, OBJECT, p.places != nil ? at : -1, length, whole = true, image = u32(link))
 	if p.in_table {
 		p.table.pictured = true
 	} else {
 		p.block.pictured = true
 	}
+}
+
+// Where a piece of what the parser gives is in what is parsed; -1 for
+// text that the parser made.
+@(private)
+source_offset :: proc(p: ^Parser, text: [^]u8) -> int {
+	if uintptr(text) < uintptr(raw_data(p.bytes)) {
+		return -1
+	}
+	from := int(uintptr(text) - uintptr(raw_data(p.bytes)))
+	return from < len(p.bytes) ? from : -1
 }
 
 @(private)
@@ -1165,13 +1183,7 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	}
 	// Where the text is in what is parsed, for a parse that notes
 	// places; -1 for text that the parser made.
-	at := -1
-	if p.places != nil {
-		from := int(uintptr(text) - uintptr(raw_data(p.bytes)))
-		if uintptr(text) >= uintptr(raw_data(p.bytes)) && from < len(p.bytes) {
-			at = from
-		}
-	}
+	at := p.places != nil ? source_offset(p, text) : -1
 	after_nul := p.after_nul
 	p.after_nul = type == .Nullchar
 	#partial switch type {

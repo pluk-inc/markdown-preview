@@ -218,7 +218,7 @@ IMAGE_EMPTY :: 1.0
 // (`image_asked`); with a width or a height only, the other one keeps
 // the proportions of the picture.
 @(private)
-image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: document.Target = {}) -> (width, height: f32, known: bool) {
+image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
 	limit := look.limit > 0 ? look.limit : l.column
 	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
 		// With the two sizes from its tag, the place of a picture is
@@ -253,19 +253,28 @@ image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: documen
 	return width, max(height, 1), true
 }
 
-// The size that the tag of the image of a span asks for; nothing for an
-// image of Markdown.
+// The size that the tag of an image of raw HTML asks for: in points, 0
+// for none, and its width as a part of the width of the text, 0 for
+// none.
 @(private)
-image_asked :: proc(l: ^Layout, span: document.Span) -> document.Target {
+Asked :: struct {
+	width, height: f32,
+	width_part:    f32,
+}
+
+// What the tag of the image of a span asks for; nothing for an image of
+// Markdown.
+@(private)
+image_asked :: proc(l: ^Layout, span: document.Span) -> Asked {
 	target, _ := document.image_target(l.doc, span)
-	return target
+	return {target.width, target.height, target.width_part}
 }
 
 // The room of an image in its line. Its middle is at the middle of the
 // small letters of the text around it, as the web renderer has an image
 // in a paragraph (`vertical-align: middle`).
 @(private)
-image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: document.Target = {}) -> (room: text.Object, known: bool) {
+image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (room: text.Object, known: bool) {
 	width, height: f32
 	width, height, known = image_size(l, look, record, asked)
 	_, _, x_height := text.font_metrics(font(l, .Regular, look.size))

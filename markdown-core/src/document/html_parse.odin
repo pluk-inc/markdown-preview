@@ -18,32 +18,33 @@ import "../base"
 // ("<div align="center">", "<center>") stays open after its block of
 // HTML, for the Markdown blocks after it, to its end tag.
 
-// A tag that is open and that says something of the blocks in it.
+// A tag that is open and that can say something of the blocks in it.
 @(private)
 Html_Open :: struct {
 	tag:   Html_Tag,
 	align: Maybe(base.Align),
-	level: int, // of a heading: 1 to 6; 0 for each other tag
 }
 
 @(private)
 Html_State :: struct {
 	// The tags that are open, the outer ones first.
-	open:     [dynamic]Html_Open,
+	open:   [dynamic]Html_Open,
 	// The lines of the block of HTML that the parser is in, with a line
 	// break after each, and where each line is in what is parsed: the
 	// offset in `text`, the offset in the source, and its length.
-	text:     [dynamic]u8,
-	lines:    [dynamic][3]int,
+	text:   [dynamic]u8,
+	lines:  [dynamic][3]int,
+	// The line that the last offset was in (`html_block_source`): the
+	// offsets are asked for from the start of the block to its end.
+	line:   int,
 	// The range of that block, from the parser.
-	range:    [2]int,
+	range:  [2]int,
+	// How many tags were open before that block.
+	outer:  int,
 	// The last thing of the text was "<br>".
-	broke:    bool,
+	broke:  bool,
 	// The link of an "<a href>" is open (`Parser.link`).
-	linked:   bool,
-	// How many tags were open before the block of HTML that the parser
-	// is in.
-	outer:    int,
+	linked: bool,
 }
 
 @(private)
@@ -54,19 +55,19 @@ html_state_destroy :: proc(h: ^Html_State) {
 }
 
 // Where the lines of a block stand: what the innermost open tag with
-// an alignment says.
+// an alignment says. `said`: such a tag is open.
 @(private)
-html_align :: proc(p: ^Parser) -> base.Align {
+html_align :: proc(p: ^Parser) -> (align: base.Align, said: bool) {
 	#reverse for open in p.html.open {
-		if align, has := open.align.?; has {
-			return align
+		if value, has := open.align.?; has {
+			return value, true
 		}
 	}
-	return .Left
+	return .Left, false
 }
 
-// The text of the value of an attribute, or of a piece of text, with
-// its entities as the characters that they are. Memory of `allocator`.
+// The text of the value of an attribute with its entities as the
+// characters that they are. Memory of `allocator`.
 @(private)
 html_value :: proc(s: string, allocator := context.allocator) -> string {
 	out := make([dynamic]u8, 0, len(s), allocator)
@@ -127,43 +128,23 @@ html_length :: proc(s: string) -> (points, part: f32) {
 @(private)
 html_align_of :: proc(attributes: string) -> Maybe(base.Align) {
 	value, has := html_attribute(attributes, "align")
-	if !has {
-		return nil
-	}
-	lower: [8]u8
-	if len(value) > len(lower) {
-		return nil
-	}
-	for c, i in transmute([]u8)value {
-		lower[i] = c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c
-	}
-	switch string(lower[:len(value)]) {
-	case "center", "middle":
+	switch {
+	case !has:
+	case same_letters(value, "center"), same_letters(value, "middle"):
 		return .Center
-	case "right":
+	case same_letters(value, "right"):
 		return .Right
-	case "left":
+	case same_letters(value, "left"):
 		return .Left
 	}
 	return nil
 }
 
-// Where a piece of what the parser gives is in what is parsed; -1 for
-// text that the parser made.
-@(private)
-html_source :: proc(p: ^Parser, text: [^]u8) -> int {
-	if uintptr(text) < uintptr(raw_data(p.bytes)) {
-		return -1
-	}
-	from := int(uintptr(text) - uintptr(raw_data(p.bytes)))
-	return from < len(p.bytes) ? from : -1
-}
-
 // The image of an "<img>": one object of the text, as an image of
 // Markdown is (`object_open`), for all of its tag. `at`: where the tag
-// is in what is parsed, -1 for a parse that notes no places.
+// is in what is parsed, -1 for a tag of no place.
 @(private)
-html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
+html_image :: proc(p: ^Parser, token: Html_Token, at: int) {
 	src, has := html_attribute(token.attributes, "src")
 	if !has || len(src) == 0 || p.object > 0 || !text_open(p) {
 		return
@@ -182,15 +163,11 @@ html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
 		target.height, _ = html_length(height)
 	}
 	append(&p.doc.links, target)
+	length := token.end - token.start
 	if p.images != nil && p.doc.count == p.places_block && at >= 0 {
 		append(p.images, Image_Source{start = at, end = at + length, html = true})
 	}
-	append_text(p, OBJECT, p.places != nil ? at : -1, length, whole = true, image = u32(len(p.doc.links)))
-	if p.in_table {
-		p.table.pictured = true
-	} else {
-		p.block.pictured = true
-	}
+	append_object(p, at, length, len(p.doc.links))
 }
 
 // Starts the link of an "<a href>": the text to its end tag is the
@@ -222,39 +199,38 @@ html_inline :: proc(p: ^Parser, text: [^]u8, s: string) {
 	if p.object > 0 {
 		return
 	}
-	source := html_source(p, text)
+	source := source_offset(p, text)
 	at := 0
 	for {
 		token := html_next(s, &at) or_break
-		if token.kind != .Open && token.kind != .Close {
-			continue
-		}
 		tag := html_tag(token.name)
-		if token.kind == .Close {
+		#partial switch token.kind {
+		case .Close:
 			if tag == .A {
 				html_link_close(p)
 			}
-			continue
-		}
-		#partial switch tag {
-		case .Br:
-			if text_open(p) {
-				append_text(p, "\n", line_break = true)
-				p.html.broke = true
+		case .Open:
+			#partial switch tag {
+			case .Br:
+				if text_open(p) {
+					append_text(p, "\n", line_break = true)
+					p.html.broke = true
+				}
+			case .A:
+				html_link_open(p, token)
+			case .Img:
+				html_image(p, token, source < 0 ? -1 : source + token.start)
 			}
-		case .A:
-			html_link_open(p, token)
-		case .Img:
-			html_image(p, token, source < 0 ? -1 : source + token.start, token.end - token.start)
 		}
 	}
 }
 
 @(private)
 html_block_start :: proc(p: ^Parser) {
-	p.html.outer = len(p.html.open)
-	clear(&p.html.text)
-	clear(&p.html.lines)
+	h := &p.html
+	h.outer, h.line = len(h.open), 0
+	clear(&h.text)
+	clear(&h.lines)
 }
 
 // A line of a block of HTML, or the line break after one.
@@ -263,7 +239,7 @@ html_block_piece :: proc(p: ^Parser, text: [^]u8, s: string, type: Md_Text) {
 	if type != .Html {
 		return
 	}
-	if source := html_source(p, text); source >= 0 {
+	if source := source_offset(p, text); source >= 0 {
 		append(&p.html.lines, [3]int{len(p.html.text), source, len(s)})
 	}
 	append(&p.html.text, s)
@@ -274,17 +250,150 @@ html_block_piece :: proc(p: ^Parser, text: [^]u8, s: string, type: Md_Text) {
 // break. -1 with no lines.
 @(private)
 html_block_source :: proc(p: ^Parser, offset: int) -> int {
-	lines := p.html.lines[:]
-	for line, i in lines {
-		if offset < line[0] + line[2] {
-			return line[1] + max(offset - line[0], 0)
-		}
-		if i + 1 == len(lines) || offset < lines[i + 1][0] {
-			// The line break after the line.
-			return i + 1 < len(lines) ? lines[i + 1][1] : line[1] + line[2]
+	h := &p.html
+	lines := h.lines[:]
+	if len(lines) == 0 {
+		return -1
+	}
+	// From the line of the offset before this one; an earlier offset
+	// starts again.
+	if h.line >= len(lines) || offset < lines[h.line][0] {
+		h.line = 0
+	}
+	for h.line + 1 < len(lines) && offset >= lines[h.line + 1][0] {
+		h.line += 1
+	}
+	line := lines[h.line]
+	if offset < line[0] + line[2] {
+		return line[1] + max(offset - line[0], 0)
+	}
+	// The line break after the line.
+	return h.line + 1 < len(lines) ? lines[h.line + 1][1] : line[1] + line[2]
+}
+
+// What the reader of a block of HTML knows of the run of text that it
+// is in.
+@(private = "file")
+Html_Run :: struct {
+	// How many blocks the document had before the block of HTML.
+	first:       int,
+	// The white space that the text has before its next word, from an
+	// offset of the block of HTML to another; -1 for none. It is one
+	// space of the text only with a word after it, so no text starts
+	// with a space.
+	space:       int,
+	space_end:   int,
+	// Where the spaces and tabs at the start of that white space end:
+	// before its first line break. They are the spaces after a word on
+	// the line of the word.
+	space_first: int,
+	// The run that is open ended at a tag: the next text starts another
+	// one.
+	ended:       bool,
+	// The line of the source that the open run started at.
+	line:        int,
+}
+
+// The white space that waits becomes one space of the text, for the
+// bytes of the source to `end`. Not at the start of a text or of a line
+// of it, and not after a space.
+@(private = "file")
+html_space :: proc(p: ^Parser, run: ^Html_Run, end: int) {
+	from := run.space
+	run.space = -1
+	if from < 0 || p.cur == nil {
+		return
+	}
+	n := len(p.cur.bytes)
+	if n == 0 || p.cur.bytes[n - 1] == '\n' || p.cur.bytes[n - 1] == ' ' {
+		return
+	}
+	source, length := -1, end - from
+	if p.places != nil {
+		source = html_block_source(p, from)
+		if to := html_block_source(p, end); source >= 0 && to > source {
+			length = to - source
 		}
 	}
-	return -1
+	append_text(p, " ", source, length, whole = true)
+}
+
+// A run of text ends at a tag. The spaces after its last word, on the
+// line of the word, are one space of the text: a reader who types a
+// space at the end of the text has the caret after it, and the next
+// word after that. A line break before the tag (the tag on a line of
+// its own) is no text.
+@(private = "file")
+html_run_end :: proc(p: ^Parser, run: ^Html_Run) {
+	if run.space >= 0 && run.space_first > run.space && !run.ended {
+		html_space(p, run, run.space_first)
+	}
+	run.space = -1
+	run.ended = p.cur != nil
+}
+
+// Text or an image at an offset of the block of HTML: it goes on in the
+// run that is open, or it starts a paragraph or a heading. False where
+// no text goes.
+@(private = "file")
+html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
+	if p.cur != nil && !run.ended {
+		return true
+	}
+	h := &p.html
+	line := max(html_block_source(p, offset), 0)
+	line = line_start(p.bytes, line)
+	if p.cur != nil {
+		run.ended = false
+		// A later run of the same line of the source goes on in the
+		// block of the run before it, after a line break: a block has
+		// lines of its own.
+		if line <= run.line {
+			append_text(p, "\n", line_break = true)
+			return true
+		}
+		// The block before has the lines to this one.
+		p.block.lines = u32(max(line - p.block.source, 0))
+		close_text(p)
+	}
+	if p.in_table {
+		return false
+	}
+	level := 0
+	#reverse for open in h.open {
+		if level = html_level(open.tag); level > 0 {
+			break
+		}
+	}
+	// The first run has the lines of the block of HTML from its start,
+	// as each block has what the parser says; a later one starts at its
+	// own line.
+	later := p.doc.count > run.first
+	if later {
+		p.at, p.at_known, p.at_depth = line, true, p.open
+	} else if !p.at_known {
+		p.at, p.at_known, p.at_depth = h.range[0], true, p.open
+	}
+	p.at_end, p.at_end_known = h.range[1], true
+	p.first_line, p.line_waits = false, false
+	open_text(p, level > 0 ? .Heading : .Paragraph, level)
+	// The tags of its own block of HTML are in the lines of the first
+	// run; a later run does not have them.
+	p.block.inside = later || html_outer_says(h)
+	run.line = line
+	return true
+}
+
+// True when a tag that was open before the block of HTML says where
+// the lines of a block stand.
+@(private = "file")
+html_outer_says :: proc(h: ^Html_State) -> bool {
+	for open in h.open[:min(h.outer, len(h.open))] {
+		if _, has := open.align.?; has {
+			return true
+		}
+	}
+	return false
 }
 
 // The text of a block of HTML that the parser read: its runs of text
@@ -293,203 +402,90 @@ html_block_source :: proc(p: ^Parser, offset: int) -> int {
 html_block_end :: proc(p: ^Parser) {
 	h := &p.html
 	s := string(h.text[:])
-	first := p.doc.count
-	// A space that the text has before its next word: it is text only
-	// with a word after it, so no text starts or ends with a space.
-	space, space_at, space_end := false, 0, 0
-	// Where the spaces and tabs at the start of that space end: before
-	// its first line break. They are the spaces after a word on the line
-	// of the word.
-	space_first := 0
+	run := Html_Run {
+		first = p.doc.count,
+		space = -1,
+	}
 	// The tag whose text does not show, to its end tag.
 	hidden := Html_Tag.Unknown
-	// The run of text that is open ends before the next text: a later
-	// run of the same line of the source goes on in its block, after a
-	// line break, since a block has lines of its own.
-	ended := false
-	open_at := -1 // the line of the block that is open
-
-	text_start :: proc(p: ^Parser, first: int, offset: int, ended: ^bool, open_at: ^int) -> bool {
-		h := &p.html
-		source := html_block_source(p, offset)
-		line := source
-		for line > 0 && p.bytes[line - 1] != '\n' && p.bytes[line - 1] != '\r' {
-			line -= 1
-		}
-		if p.cur != nil && ended^ {
-			ended^ = false
-			if line <= open_at^ {
-				append_text(p, "\n", line_break = true)
-				return true
-			}
-			close_text(p)
-		}
-		if p.cur != nil {
-			return true
-		}
-		if p.in_table {
-			return false
-		}
-		level := 0
-		#reverse for open in h.open {
-			if open.level > 0 {
-				level = open.level
-				break
-			}
-		}
-		// The first run has the lines of the block of HTML from its
-		// start, as each block has what the parser says; a later one
-		// starts at its own line.
-		if p.doc.count == first {
-			if !p.at_known {
-				p.at, p.at_known, p.at_depth = h.range[0], true, p.open
-			}
-		} else {
-			p.at, p.at_known, p.at_depth = line, true, p.open
-		}
-		p.at_end, p.at_end_known = h.range[1], true
-		p.first_line, p.line_waits = false, false
-		open_text(p, level > 0 ? .Heading : .Paragraph, level)
-		// The tags of its own block of HTML are in its lines.
-		p.block.inside = h.outer > 0 || p.doc.count > first
-		open_at^ = line
-		return true
-	}
-
-	// The space that waits becomes text: one space for a run of spaces
-	// and line breaks of the source. Not at the start of a text or of a
-	// line of it, and not after a space.
-	space_text :: proc(p: ^Parser, space: ^bool, space_at, space_end: int) {
-		if !space^ || p.cur == nil {
-			return
-		}
-		space^ = false
-		n := len(p.cur.bytes)
-		if n == 0 || p.cur.bytes[n - 1] == '\n' || p.cur.bytes[n - 1] == ' ' {
-			return
-		}
-		from := p.places != nil ? html_block_source(p, space_at) : -1
-		to := p.places != nil ? html_block_source(p, space_end) : -1
-		append_text(p, " ", from, from >= 0 && to > from ? to - from : space_end - space_at, whole = true)
-	}
-
-	// A run of text ends at a tag. The spaces after its last word, on
-	// the line of the word, are one space of the text: a reader who
-	// types a space at the end of the text has the caret after it, and
-	// the next word after that. A line break before the tag (the tag on
-	// a line of its own) is no text.
-	text_end :: proc(p: ^Parser, space: ^bool, space_at, space_first: int, ended: bool) {
-		if space_first > space_at && !ended {
-			space_text(p, space, space_at, space_first)
-		}
-		space^ = false
-	}
-
-	word :: proc(p: ^Parser, s: string, from, to: int, whole := false, replaced := "") {
-		source := p.places != nil ? html_block_source(p, from) : -1
-		append_text(p, replaced != "" ? replaced : s[from:to], source, to - from, whole = whole)
-	}
-
 	at := 0
 	for {
 		token := html_next(s, &at) or_break
+		tag := html_tag(token.name)
+		if hidden != .Unknown {
+			if token.kind == .Close && tag == hidden {
+				hidden = .Unknown
+			}
+			continue
+		}
 		switch token.kind {
 		case .Comment:
 		case .Text:
-			if hidden != .Unknown {
-				continue
-			}
 			for i := token.start; i < token.end; {
-				c := s[i]
-				if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' {
-					if !space {
-						space, space_at, space_first = true, i, i
+				if is_html_space(s[i]) {
+					if run.space < 0 {
+						run.space, run.space_first = i, i
 					}
-					if space_first == i && (c == ' ' || c == '\t') {
-						space_first = i + 1
+					if run.space_first == i && (s[i] == ' ' || s[i] == '\t') {
+						run.space_first = i + 1
 					}
 					i += 1
-					space_end = i
+					run.space_end = i
 					continue
 				}
-				if !text_start(p, first, i, &ended, &open_at) {
+				if !html_run_text(p, &run, i) {
 					break
 				}
-				space_text(p, &space, space_at, space_end)
+				html_space(p, &run, run.space_end)
+				source := p.places != nil ? html_block_source(p, i) : -1
 				if end := html_entity_end(s[:token.end], i); end > i {
-					if text, n, known := entity_text(s[i:end]); known {
-						word(p, s, i, end, true, string(text[:n]))
-						i = end
-						continue
-					}
+					append_entity(p, s[i:end], source)
+					i = end
+					continue
 				}
 				end := i + 1
-				for end < token.end && s[end] != '&' && s[end] != ' ' && s[end] != '\t' && s[end] != '\n' && s[end] != '\r' && s[end] != '\f' {
+				for end < token.end && s[end] != '&' && !is_html_space(s[end]) {
 					end += 1
 				}
-				word(p, s, i, end)
+				append_text(p, s[i:end], source, end - i)
 				i = end
 			}
 		case .Open:
-			if hidden != .Unknown {
-				continue
-			}
-			tag := html_tag(token.name)
-			if html_text_is_hidden(tag) {
+			switch {
+			case html_text_is_hidden(tag):
 				if !token.closed {
 					hidden = tag
 				}
-				continue
-			}
-			#partial switch tag {
-			case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
-				text_end(p, &space, space_at, space_first, ended)
-				ended = p.cur != nil
+			case html_is_block(tag):
+				html_run_end(p, &run)
 				// A paragraph or a heading ends where the next block
 				// starts, with no end tag too.
 				html_close_text_tags(h)
-				open := Html_Open {
-					tag   = tag,
-					align = html_align_of(token.attributes),
-				}
-				if tag == .Center {
-					open.align = base.Align.Center
-				}
-				if tag >= .H1 && tag <= .H6 {
-					open.level = int(tag) - int(Html_Tag.H1) + 1
-				}
 				if !token.closed {
-					append(&h.open, open)
+					align := html_align_of(token.attributes)
+					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
 				}
-			case .Br:
-				if p.cur != nil && !ended {
+			case tag == .Br:
+				if p.cur != nil && !run.ended {
 					append_text(p, "\n", line_break = true)
-					space = false
+					run.space = -1
 				}
-			case .A:
+			case tag == .A:
 				// The space before a link is no text of the link.
-				if p.cur != nil && !ended {
-					space_text(p, &space, space_at, space_end)
+				if !run.ended {
+					html_space(p, &run, run.space_end)
 				}
 				html_link_open(p, token)
-			case .Img:
-				if text_start(p, first, token.start, &ended, &open_at) {
-					space_text(p, &space, space_at, space_end)
-					html_image(p, token, html_block_source(p, token.start), token.end - token.start)
+			case tag == .Img:
+				if html_run_text(p, &run, token.start) {
+					html_space(p, &run, run.space_end)
+					html_image(p, token, html_block_source(p, token.start))
 				}
 			}
 		case .Close:
-			tag := html_tag(token.name)
-			if hidden != .Unknown {
-				if tag == hidden {
-					hidden = .Unknown
-				}
-				continue
-			}
-			#partial switch tag {
-			case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
-				text_end(p, &space, space_at, space_first, ended)
-				ended = p.cur != nil
+			switch {
+			case html_is_block(tag):
+				html_run_end(p, &run)
 				// To the tag that it ends, with the tags in that one;
 				// nothing for an end tag with no start.
 				#reverse for open, i in h.open {
@@ -498,24 +494,17 @@ html_block_end :: proc(p: ^Parser) {
 						break
 					}
 				}
-			case .A:
+			case tag == .A:
 				html_link_close(p)
 			}
 		}
 	}
-	text_end(p, &space, space_at, space_first, ended)
+	html_run_end(p, &run)
 	html_link_close(p)
 	close_text(p)
 	// A paragraph and a heading do not go on after their block of HTML:
 	// the Markdown after it is other blocks.
 	html_close_text_tags(h)
-	// Each run but the last one has the lines to the next run.
-	for i in first ..< p.doc.count - 1 {
-		block, next := block_at(p.doc, i), block_at(p.doc, i + 1)
-		block.lines = u32(max(next.source - block.source, 0))
-	}
-	clear(&h.text)
-	clear(&h.lines)
 }
 
 // Ends the tags of a paragraph and of a heading that are open at the
@@ -524,7 +513,7 @@ html_block_end :: proc(p: ^Parser) {
 html_close_text_tags :: proc(h: ^Html_State) {
 	for len(h.open) > 0 {
 		top := h.open[len(h.open) - 1].tag
-		if top != .P && !(top >= .H1 && top <= .H6) {
+		if top != .P && html_level(top) == 0 {
 			break
 		}
 		pop(&h.open)

@@ -138,11 +138,13 @@ Shape :: struct {
 	// raw HTML says it ("<p align="center">", "<center>"), for its own
 	// text and for the Markdown blocks in it.
 	align:       base.Align,
-	// The block is in raw HTML that says something of it: in a
-	// container that started before it ("<div align="center">" and
-	// Markdown after an empty line), or it is a later block of one
-	// block of HTML. A parse that starts at such a block does not know
-	// what the HTML before it said (`starts_piece`).
+	// Raw HTML before the lines of the block says something of it: a
+	// tag that started before it says where its lines stand
+	// ("<div align="center">" and Markdown after an empty line), or it
+	// is a later block of one block of HTML. A parse that starts at
+	// such a block does not know what that HTML said (`starts_piece`).
+	// No layout reads this; it is here so that the compare of two
+	// blocks sees a tag that an edit opened or closed before a block.
 	inside:      bool,
 }
 

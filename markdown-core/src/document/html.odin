@@ -36,104 +36,44 @@ Html_Token :: struct {
 Html_Tag :: enum u8 {
 	Unknown,
 	A,
-	B,
-	Blockquote,
 	Br,
 	Center,
-	Code,
-	Del,
-	Details,
 	Div,
-	Em,
 	H1,
 	H2,
 	H3,
 	H4,
 	H5,
 	H6,
-	Hr,
-	I,
 	Img,
-	Ins,
-	Kbd,
-	Li,
-	Mark,
-	Ol,
 	P,
-	Picture,
-	Pre,
-	S,
 	Script,
-	Source,
-	Strike,
-	Strong,
 	Style,
-	Sub,
-	Summary,
-	Sup,
-	Table,
-	Tbody,
-	Td,
 	Template,
 	Textarea,
-	Th,
-	Thead,
 	Title,
-	Tr,
-	U,
-	Ul,
 }
 
 @(private = "file", rodata)
 html_tag_names := [Html_Tag]string {
-	.Unknown    = "",
-	.A          = "a",
-	.B          = "b",
-	.Blockquote = "blockquote",
-	.Br         = "br",
-	.Center     = "center",
-	.Code       = "code",
-	.Del        = "del",
-	.Details    = "details",
-	.Div        = "div",
-	.Em         = "em",
-	.H1         = "h1",
-	.H2         = "h2",
-	.H3         = "h3",
-	.H4         = "h4",
-	.H5         = "h5",
-	.H6         = "h6",
-	.Hr         = "hr",
-	.I          = "i",
-	.Img        = "img",
-	.Ins        = "ins",
-	.Kbd        = "kbd",
-	.Li         = "li",
-	.Mark       = "mark",
-	.Ol         = "ol",
-	.P          = "p",
-	.Picture    = "picture",
-	.Pre        = "pre",
-	.S          = "s",
-	.Script     = "script",
-	.Source     = "source",
-	.Strike     = "strike",
-	.Strong     = "strong",
-	.Style      = "style",
-	.Sub        = "sub",
-	.Summary    = "summary",
-	.Sup        = "sup",
-	.Table      = "table",
-	.Tbody      = "tbody",
-	.Td         = "td",
-	.Template   = "template",
-	.Textarea   = "textarea",
-	.Th         = "th",
-	.Thead      = "thead",
-	.Title      = "title",
-	.Tr         = "tr",
-	.U          = "u",
-	.Ul         = "ul",
+	.Unknown  = "",
+	.A        = "a",
+	.Br       = "br",
+	.Center   = "center",
+	.Div      = "div",
+	.H1       = "h1",
+	.H2       = "h2",
+	.H3       = "h3",
+	.H4       = "h4",
+	.H5       = "h5",
+	.H6       = "h6",
+	.Img      = "img",
+	.P        = "p",
+	.Script   = "script",
+	.Style    = "style",
+	.Template = "template",
+	.Textarea = "textarea",
+	.Title    = "title",
 }
 
 // The tag of a name, with large or small letters.
@@ -156,17 +96,23 @@ html_text_is_hidden :: proc(tag: Html_Tag) -> bool {
 	return false
 }
 
-// The tags that have no end tag: nothing is in them.
-html_is_void :: proc(tag: Html_Tag) -> bool {
+// The tags that have blocks in them or are one: a text ends where one
+// starts and where one ends.
+html_is_block :: proc(tag: Html_Tag) -> bool {
 	#partial switch tag {
-	case .Br, .Hr, .Img, .Source:
+	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
 		return true
 	}
 	return false
 }
 
+// The level of a heading tag, 1 to 6; 0 for each other tag.
+html_level :: proc(tag: Html_Tag) -> int {
+	return tag >= .H1 && tag <= .H6 ? int(tag) - int(Html_Tag.H1) + 1 : 0
+}
+
 // `a` is `b` when large letters are small ones; `b` has only small ones.
-@(private = "file")
+@(private)
 same_letters :: proc(a, b: string) -> bool {
 	if len(a) != len(b) {
 		return false
@@ -193,7 +139,7 @@ is_name_byte :: proc(c: u8) -> bool {
 	return is_name_start(c) || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ':' || c == '.'
 }
 
-@(private = "file")
+@(private)
 is_html_space :: proc(c: u8) -> bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
 }
@@ -206,14 +152,13 @@ html_next :: proc(s: string, at: ^int) -> (token: Html_Token, ok: bool) {
 	if start >= len(s) {
 		return
 	}
-	token.start = start
 	if s[start] == '<' {
-		if end, kind, name, attributes, closed, is_tag := html_tag_at(s, start); is_tag {
-			token.kind, token.end, token.name, token.attributes, token.closed = kind, end, name, attributes, closed
-			at^ = end
-			return token, true
+		if tag, is_tag := html_tag_at(s, start); is_tag {
+			at^ = tag.end
+			return tag, true
 		}
 	}
+	token.start = start
 	// Text to the next "<" (not the one that it starts with).
 	end := start + 1
 	for end < len(s) && s[end] != '<' {
@@ -226,35 +171,41 @@ html_next :: proc(s: string, at: ^int) -> (token: Html_Token, ok: bool) {
 
 // The tag, the comment, or the declaration that starts at a "<".
 @(private = "file")
-html_tag_at :: proc(s: string, start: int) -> (end: int, kind: Html_Token_Kind, name, attributes: string, closed, ok: bool) {
+html_tag_at :: proc(s: string, start: int) -> (token: Html_Token, ok: bool) {
 	i := start + 1
 	if i >= len(s) {
 		return
 	}
+	token.start = start
+	token.kind = .Comment
 	switch {
 	case has_prefix_at(s, i, "!--"):
 		// To "-->", or to the end of the text for a comment with no end.
-		return through(s, i + 3, "-->"), .Comment, "", "", false, true
+		token.end = through(s, i + 3, "-->")
+		return token, true
 	case has_prefix_at(s, i, "![CDATA["):
-		return through(s, i + 8, "]]>"), .Comment, "", "", false, true
+		token.end = through(s, i + 8, "]]>")
+		return token, true
 	case s[i] == '?':
-		return through(s, i + 1, "?>"), .Comment, "", "", false, true
+		token.end = through(s, i + 1, "?>")
+		return token, true
 	case s[i] == '!' && i + 1 < len(s) && is_name_start(s[i + 1]):
-		return through(s, i + 1, ">"), .Comment, "", "", false, true
+		token.end = through(s, i + 1, ">")
+		return token, true
 	}
-	kind = .Open
+	token.kind = .Open
 	if s[i] == '/' {
-		kind = .Close
+		token.kind = .Close
 		i += 1
 	}
 	if i >= len(s) || !is_name_start(s[i]) {
-		return
+		return {}, false
 	}
 	name_start := i
 	for i < len(s) && is_name_byte(s[i]) {
 		i += 1
 	}
-	name = s[name_start:i]
+	token.name = s[name_start:i]
 	// The attributes, to the ">" that is in no quoted value.
 	attributes_start := i
 	quote: u8
@@ -273,14 +224,15 @@ html_tag_at :: proc(s: string, start: int) -> (end: int, kind: Html_Token_Kind, 
 	}
 	if i >= len(s) {
 		// No ">": no tag.
-		return 0, .Text, "", "", false, false
+		return {}, false
 	}
 	attributes_end := i
-	if kind == .Open && attributes_end > attributes_start && s[attributes_end - 1] == '/' {
-		closed = true
+	if token.kind == .Open && attributes_end > attributes_start && s[attributes_end - 1] == '/' {
+		token.closed = true
 		attributes_end -= 1
 	}
-	return i + 1, kind, name, s[attributes_start:attributes_end], closed, true
+	token.attributes, token.end = s[attributes_start:attributes_end], i + 1
+	return token, true
 }
 
 @(private = "file")
