@@ -93,6 +93,9 @@ final class NativeRendererView: NSView {
         // First, so it is under the caret, the check boxes, and the rings.
         page.addSubview(canvas)
         addSubview(scrollView)
+        // A view that is made at its last size gets no new size and can
+        // open a document that does not scroll.
+        placeCanvas()
         scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(pageDidScroll),
