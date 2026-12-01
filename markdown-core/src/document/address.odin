@@ -1,7 +1,5 @@
 package document
 
-import "../extension"
-
 // A place in the text of a document: a block by its number, the cell for
 // a table (0 in each other block), and a byte in the text of the block or
 // of the cell. It needs no layout, so it says the same in each layout of
@@ -178,14 +176,6 @@ append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, ou
 	append(out, ..text.bytes[from:end])
 }
 
-// True for a code block that an extension draws as a figure (a diagram)
-// and that shows as the figure: the caret is not in it.
-@(private)
-copies_fenced :: proc(b: ^Block) -> bool {
-	_, claimed := extension.claims(b.language)
-	return b.kind == .Code && b.fenced && !b.as_code && claimed
-}
-
 // Appends a figure as the Markdown that makes it: its code between its
 // two fences, the first one with its info string as the source has it.
 // Not the lines of the source themselves: in a list or a quote they
@@ -261,7 +251,7 @@ text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 							append(out, '\n')
 						}
 					}
-					if start == 0 && end == len(text.bytes) && copies_fenced(&b) {
+					if start == 0 && end == len(text.bytes) && b.figure != 0 && !b.as_code {
 						append_figure(doc, block, &b, out)
 					} else {
 						append_copied(doc, &b, text, start, end, out)

@@ -8,7 +8,7 @@ import "core:mem"
 import "core:strings"
 
 // Figures: a fenced code block of a language that an extension draws
-// (`extension.claims`, "mermaid") shows as its figure (a diagram) in the
+// (`Shape.figure`, "mermaid") shows as its figure (a diagram) in the
 // place of the card of its code, as the web page shows it: a frame of
 // the width of the text with a thin line around it and no background,
 // and in it the drawing in the middle, at its own size, smaller when the
@@ -62,30 +62,18 @@ zoom_of :: proc(l: ^Layout) -> f32 {
 	return l.style.zoom > 0 ? f32(l.style.zoom) : 1
 }
 
-// True for a block that an extension draws: a figure, or its code at
-// the caret, or a figure that failed.
-@(private)
-figure_code :: proc(b: ^document.Block) -> bool {
-	if b.kind != .Code || !b.fenced {
-		return false
-	}
-	_, claimed := extension.claims(b.language)
-	return claimed
-}
-
 // The figure of a block, made when it has none yet. False for a block
 // that shows as code: no code block of a language that an extension
-// draws, its code at the caret, a figure that failed, and a layout with
-// no pictures.
+// draws (`Shape.figure`), its code at the caret, a figure that failed,
+// and a layout with no pictures.
 @(private)
 block_figure :: proc(l: ^Layout, b: ^document.Block) -> (figure: Block_Figure, ok: bool) {
-	if l.pictures == nil || b.kind != .Code || !b.fenced || b.as_code {
+	if l.pictures == nil || b.figure == 0 || b.as_code {
 		return
 	}
-	maker := extension.claims(b.language) or_return
 	record, _ := picture_record(l.pictures, figure_key(b))
 	if !record.figure || record.state == .Unknown {
-		figure_make(l, maker, b, record)
+		figure_make(l, extension.block_numbered(b.figure), b, record)
 	}
 	if record.state != .Sized {
 		return

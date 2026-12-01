@@ -112,17 +112,24 @@ use :: proc "contextless" (list: []Block) {
 	blocks = list
 }
 
-// The block extension that draws a language. False for none.
-claims :: proc(language: string) -> (^Block, bool) {
+// The number of the block extension that draws a language, from 1; 0
+// for none. Only the parser asks, one time for a block, and the block
+// keeps the number (`document.Shape.figure`).
+claims :: proc(language: string) -> u8 {
 	if len(language) == 0 {
-		return nil, false
+		return 0
 	}
-	for &b in blocks {
+	for b, i in blocks {
 		for claimed in b.languages {
 			if claimed == language {
-				return &b, true
+				return u8(i + 1)
 			}
 		}
 	}
-	return nil, false
+	return 0
+}
+
+// The block extension with a number that `claims` gave.
+block_numbered :: proc(number: u8) -> ^Block {
+	return &blocks[number - 1]
 }

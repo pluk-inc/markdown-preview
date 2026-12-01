@@ -169,7 +169,7 @@ remake_pictured :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 	for part, p in l.doc.parts {
 		for &b, slot in document.part_blocks(part) {
 			// All: also a figure, whose picture was one of the pictures.
-			if (b.pictured && (all || block_picture_changed(l, &b))) || (all && figure_code(&b)) {
+			if (b.pictured && (all || block_picture_changed(l, &b))) || (all && b.figure != 0) {
 				remake_blocks(l, p, slot, 1)
 				changed = true
 			}

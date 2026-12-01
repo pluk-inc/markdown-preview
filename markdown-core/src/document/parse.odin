@@ -722,29 +722,21 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 }
 
 // A fenced code block that an extension draws as a figure (a diagram):
-// a caret in its lines makes it show as code (`Shape.as_code`), as a
-// block of HTML shows as its source there. The core looks for a pair of
-// marks with the offset of the caret (`Pair.from`, `Pair.to`) to know
-// it: the lines of the block, from the fence to the end of its last
-// line, with no second mark. Its text is the same in the two forms;
-// only the layout of the block is another one.
+// the parser asks the extensions one time, and the block keeps the
+// answer (`Shape.figure`); no code after the parse asks them again. A
+// caret in its lines makes it show as code (`Shape.as_code`), as a block
+// of HTML shows as its source there (`note_source_range`). Its text is
+// the same in the two forms; only the layout of the block is another
+// one.
 @(private)
 figure_code :: proc(p: ^Parser) {
-	if _, claimed := extension.claims(p.block.language); !claimed {
+	p.block.figure = extension.claims(p.block.language)
+	if p.block.figure == 0 {
 		return
 	}
 	from := clamp(p.block.source, 0, len(p.bytes))
-	// Not the line break after its last line: a caret there is in the
-	// line after it.
-	to := break_before(p.bytes, clamp(from + int(p.block.lines), from, len(p.bytes)))
-	if p.pairs != nil && p.doc.count == p.places_block {
-		// (`whole`: a selection in the code keeps it as code.)
-		append(p.pairs, Pair{from, min(from + 1, to), -1, to, false, from, to, true, true})
-	}
-	if reveal, shows := p.reveal.?; shows && reveal >= from && reveal <= to {
-		p.block.as_code = true
-		p.doc.reveal = reveal
-	}
+	to := note_source_range(p, from, min(from + int(p.block.lines), len(p.bytes)))
+	p.block.as_code = caret_in_source(p, from, to)
 }
 
 @(private)
@@ -1145,6 +1137,19 @@ note_source_range :: proc(p: ^Parser, from, to: int) -> int {
 	return to
 }
 
+// True when the caret of the parse (`Parser.reveal`) is in a range of
+// the source that `note_source_range` gave: the block shows as its
+// source, and the document says where the caret is.
+@(private)
+caret_in_source :: proc(p: ^Parser, from, to: int) -> bool {
+	reveal, shows := p.reveal.?
+	if !shows || reveal < from || reveal > to {
+		return false
+	}
+	p.doc.reveal = reveal
+	return true
+}
+
 // A fenced code block of the language "math", at its end (only then is
 // its last line known): its code is one formula that stands alone, a
 // paragraph with that object for all of the lines of the block. With
@@ -1156,8 +1161,7 @@ math_block :: proc(p: ^Parser) {
 	from := clamp(p.block.source, 0, len(p.bytes))
 	to := note_source_range(p, from, min(from + int(p.block.lines), len(p.bytes)))
 	p.block.two_shapes = true
-	if reveal, shows := p.reveal.?; shows && reveal >= from && reveal <= to {
-		p.doc.reveal = reveal
+	if caret_in_source(p, from, to) {
 		return
 	}
 	latex := strings.clone(strings.trim_space(string(p.text.bytes[:])))

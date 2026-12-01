@@ -167,8 +167,12 @@ Shape :: struct {
 	// its source (`Block.html_source`), which is a paragraph for the
 	// keys and a code block for the eye.
 	card:        bool,
-	// A fenced code block that an extension draws as a figure (a diagram,
-	// `extension.claims`) shows as code: the caret is in it
+	// A fenced code block that an extension draws as a figure (a
+	// diagram): the number of that extension (`extension.claims`), 0 for
+	// each other block. The parser asks the extensions one time; all
+	// code after it reads this.
+	figure:      u8,
+	// A block with a `figure` shows as code: the caret is in it
 	// (`Document.reveal`), as a block of HTML shows as its source there.
 	// A layout draws the figure of such a block only while this is false.
 	as_code:     bool,

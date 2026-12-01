@@ -15,13 +15,10 @@ TWO := [?]Block{{name = "one", languages = {"one", "uno"}, figure = nothing}, {n
 test_a_language_and_its_extension :: proc(t: ^testing.T) {
 	use(TWO[:])
 	defer use(nil)
-	b, ok := claims("uno")
-	testing.expect(t, ok && b.name == "one")
-	b, ok = claims("two")
-	testing.expect(t, ok && b.name == "two")
+	testing.expect_value(t, claims("uno"), 1)
+	testing.expect_value(t, block_numbered(claims("uno")).name, "one")
+	testing.expect_value(t, block_numbered(claims("two")).name, "two")
 	// The language as the info string has it: no other letters.
-	_, ok = claims("Two")
-	testing.expect(t, !ok)
-	_, ok = claims("")
-	testing.expect(t, !ok)
+	testing.expect_value(t, claims("Two"), 0)
+	testing.expect_value(t, claims(""), 0)
 }
