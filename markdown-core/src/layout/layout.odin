@@ -93,6 +93,13 @@ Decor :: struct {
 	to_baseline: f32,
 	above:      bool, // a line through text: drawn over the selection, as the text is
 	soft_done:  bool, // of text that is softer in a checked task (`done_color`)
+	// A line around the rectangle of this width in points, with nothing
+	// inside it (the frame of a figure); 0 for a rectangle that is all
+	// color.
+	ring:       f32,
+	// The drawing of a figure: the number of its picture (figures.odin);
+	// 0 for each other record.
+	picture:    u32,
 }
 
 // The place of one block and the range of its records in its part. The
@@ -831,8 +838,10 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 	place_para(l, len(paras) - 1, x - BULLET_GAP * l.m.body - room, y, room, .Right)
 }
 
+// `figure`: the block shows as a figure, which has the space of a table
+// above it, as in the web page.
 @(private)
-space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32) -> f32 {
+space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
 	switch b.spacing {
 	case .List_Start:
 		return l.m.paragraph
@@ -847,6 +856,10 @@ space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32) -> f32 {
 		return 0.6 * l.m.body + 0.5 * heading_size
 	case .Table:
 		return l.m.large_block
+	case .Code:
+		if figure {
+			return l.m.large_block
+		}
 	}
 	return l.m.paragraph
 }
@@ -973,10 +986,16 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		width := l.column - (x - l.column_x)
 		heading_size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 
+		// A code block that shows as its figure (figures.odin). Not one in
+		// progress: a figure is laid out in one step.
+		figure, is_figure := Block_Figure{}, false
+		if !l.in_block && b.kind == .Code {
+			figure, is_figure = block_figure(l, b)
+		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
 			if index > 0 || slot > 0 {
-				l.y += space_above(l, b, heading_size)
+				l.y += space_above(l, b, heading_size, is_figure)
 			}
 			// The block has a box from here on: its estimate goes out of
 			// the rest of the part. The estimate of a block is made one
@@ -996,6 +1015,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			case .Heading:
 				place_marker(l, b, x, l.y, text_line_height(l, b), block_font(l, b))
 			case .Code:
+				if is_figure {
+					// Its two records first: the first one of the box says
+					// that it is a figure (`is_figure`).
+					top := l.y
+					l.y = place_figure(l, b, figure, x, top, width)
+					place_marker(l, b, x, top, body_line, block_font(l, b))
+					break
+				}
 				// The card and the quote bars are there from the first
 				// line and grow with the block: a long one can stay in
 				// progress while the reader is in it. They are the first
@@ -1046,6 +1073,9 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				settle_marker(l, slot, text_lines)
 			}
 		case .Code:
+			if is_figure {
+				break
+			}
 			// All of a block that the caller wants to its end.
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until)
 			// Down to the padding below the last line that is there.

@@ -1,0 +1,285 @@
+package layout
+
+import "../base"
+import "../document"
+import "../extension"
+import "../text"
+import "core:fmt"
+import "core:mem"
+import "core:strconv"
+import "core:strings"
+import "core:testing"
+
+// An extension for the tests, for the language "figure-test": the text
+// "200 100" is a figure of that size, "measure" one as wide as the width
+// of "Hello" in the fonts of the page, and each other text fails. The
+// markup says the size of the text of the look.
+@(private = "file")
+test_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, bool) {
+	svg := fmt.aprintf("<svg font-size=\"%v\"/>", look.font_size, allocator = allocator)
+	if source == "measure" {
+		return {look.measure.width(look.measure.data, "Hello", look.font_size, {}), 20, svg}, true
+	}
+	words := strings.fields(source, context.temp_allocator)
+	if len(words) == 2 {
+		w, w_ok := strconv.parse_f32(words[0])
+		h, h_ok := strconv.parse_f32(words[1])
+		if w_ok && h_ok {
+			return {w, h, svg}, true
+		}
+	}
+	delete(svg, allocator)
+	return {}, false
+}
+
+@(private = "file")
+EXTENSIONS := [?]extension.Block{{name = "test", languages = {"figure-test"}, figure = test_figure}}
+
+@(private = "file")
+Fixture :: struct {
+	doc:      document.Document,
+	style:    base.Style,
+	page:     Layout,
+	pictures: Pictures,
+}
+
+@(private = "file")
+setup :: proc(f: ^Fixture, source: string, width: f32, zoom: f64 = 1) {
+	extension.use(EXTENSIONS[:])
+	f.doc = document.parse(source)
+	size := f32(15 * zoom)
+	f.style = base.Style {
+		body_font    = text.font_system(.Regular, size),
+		bold_font    = text.font_system(.Bold, size),
+		heading_font = text.font_system(.Semibold, size),
+		code_font    = text.font_system(.Mono, size),
+		body_size    = f64(size),
+		line_height  = 1.6,
+		page_padding = 40,
+		text         = {10, 20, 30, 255},
+		zoom         = zoom,
+	}
+	f.page.pictures = &f.pictures
+	begin(&f.page, &f.doc, f.style, width)
+	lay_out(&f.page, -1e30, 1e30, 0)
+}
+
+@(private = "file")
+teardown :: proc(f: ^Fixture) {
+	destroy(&f.page)
+	pictures_destroy(&f.pictures)
+	document.destroy(&f.doc)
+	for font in ([4]base.Font{f.style.body_font, f.style.bold_font, f.style.heading_font, f.style.code_font}) {
+		text.font_release(font)
+	}
+}
+
+@(private = "file")
+figure_of :: proc(f: ^Fixture, block: int) -> (frame, drawing: Decor, ok: bool) {
+	p, slot := document.locate(&f.doc, block)
+	part := &f.page.parts[p]
+	box := part.boxes[slot]
+	if !is_figure(part, box) {
+		return
+	}
+	return part.decor[box.decor_first + 1], part.decor[box.decor_first], true
+}
+
+// A figure stands in a frame of the width of the text, as high as the
+// drawing with its padding, with the drawing at its own size in the
+// middle. The frame is a line with nothing in it, and the space above it
+// is the one of a table.
+@(test)
+test_a_figure_in_its_frame :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\n200 100\n```\n\nafter\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	frame, drawing, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	testing.expect_value(t, frame.x, f.page.column_x)
+	testing.expect_value(t, frame.w, f.page.column)
+	testing.expect_value(t, frame.h, 100 + 2 * FIGURE_PAD)
+	testing.expect_value(t, box.bottom - box.top, frame.h)
+	testing.expect_value(t, box.top - part.boxes[0].bottom, f.page.m.large_block)
+	testing.expect_value(t, frame.ring, FIGURE_LINE)
+	testing.expect_value(t, frame.radius, FIGURE_RADIUS)
+	testing.expect_value(t, frame.color, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect_value(t, drawing.w, 200)
+	testing.expect_value(t, drawing.h, 100)
+	testing.expect_value(t, drawing.x, frame.x + (frame.w - 200) / 2)
+	testing.expect_value(t, drawing.y, frame.y + FIGURE_PAD)
+	testing.expect_value(t, box.line_end - box.line_first, 0)
+	// The figure is a picture of the display list, with the pixels of
+	// its place.
+	rects, glyphs: [dynamic]base.Quad
+	defer delete(rects)
+	defer delete(glyphs)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	text.cache_set_scale(&cache, 2)
+	defer text.cache_destroy(&cache)
+	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
+	testing.expect_value(t, len(f.page.shown), 1)
+	if len(f.page.shown) == 1 {
+		shown := f.page.shown[0]
+		record := picture_numbered(&f.pictures, shown.id)
+		testing.expect(t, record.figure && record.state == .Sized)
+		testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+		testing.expect_value(t, shown.pixels, [2]i32{400, 200})
+		testing.expect_value(t, shown.quad.kind, base.Quad_Kind.Picture)
+	}
+	// The host is asked for nothing.
+	testing.expect_value(t, len(f.pictures.wanted), 0)
+}
+
+// A drawing that is wider than the text is as wide as the text, and the
+// frame is as high as the proportions give; never larger than its size.
+@(test)
+test_a_wide_figure_is_smaller :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n1040 400\n```\n\n```figure-test\n300 3000\n```\n\n```figure-test\n20000 100\n```\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	// 520 points of text: half of the width, so the frame is 200 high,
+	// and the drawing is in it with its padding.
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, 200)
+	scale := min(f32(520 - 2 * FIGURE_PAD) / 1040, f32(200 - 2 * FIGURE_PAD) / 400)
+	testing.expect(t, abs(drawing.w - 1040 * scale) < 0.01 && abs(drawing.h - 400 * scale) < 0.01)
+	// A high one: no higher than the limit.
+	frame, drawing, ok = figure_of(&f, 1)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, FIGURE_MOST)
+	testing.expect(t, abs(drawing.h - (FIGURE_MOST - 2 * FIGURE_PAD)) < 0.01)
+	// A very flat one gets the room of its width.
+	frame, drawing, ok = figure_of(&f, 2)
+	testing.expect(t, ok)
+	testing.expect(t, abs(drawing.w - (520 - 2 * FIGURE_PAD)) < 0.01)
+	testing.expect(t, abs(frame.h - (drawing.h + 2 * FIGURE_PAD)) < 0.01)
+}
+
+// With a zoom the figure is made at the sizes of a page with no zoom and
+// is that much larger; its text is measured with the fonts of the page.
+@(test)
+test_a_figure_with_a_zoom :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n\n```figure-test\nmeasure\n```\n", 1200, zoom = 2)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, drawing.w, 400)
+	testing.expect_value(t, frame.h, 2 * (100 + 2 * FIGURE_PAD))
+	testing.expect_value(t, frame.ring, 2 * FIGURE_LINE)
+	record := picture_numbered(&f.pictures, f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first].picture)
+	testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+	_, drawing, ok = figure_of(&f, 1)
+	testing.expect(t, ok)
+	hello := text.text_width("Hello", font(&f.page, .Regular, 15))
+	testing.expect(t, hello > 20 && hello < 60)
+	testing.expect_value(t, drawing.w, 2 * hello)
+}
+
+// A figure that fails, and a block whose code shows at the caret, are
+// code blocks; a figure keeps its record through a new layout.
+@(test)
+test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "```figure-test\nnot a figure\n```\n\n```figure-test\n200 100\n```\n"
+	setup(&f, source, 600)
+	defer teardown(&f)
+	_, _, failed := figure_of(&f, 0)
+	testing.expect(t, !failed)
+	box := f.page.parts[0].boxes[0]
+	testing.expect_value(t, box.line_end - box.line_first, 1)
+	_, _, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	made := len(f.pictures.addresses)
+	// A new width makes no figure again.
+	begin(&f.page, &f.doc, f.style, 700)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.addresses), made)
+	record := picture_numbered(&f.pictures, 2)
+	testing.expect_value(t, record.made, 1)
+	// The caret in the second one: code, at the same place on the page.
+	top := f.page.parts[0].boxes[1].top
+	at := len("```figure-test\nnot a figure\n```\n\n") + 16
+	places, change := document.reveal_block(&f.doc, 1, at)
+	delete(places)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok = figure_of(&f, 1)
+	testing.expect(t, !ok)
+	box = f.page.parts[0].boxes[1]
+	testing.expect_value(t, box.line_end - box.line_first, 1)
+	// The space of a code block above it.
+	testing.expect_value(t, box.top, top - f.page.m.large_block + f.page.m.paragraph)
+	// And out of it: the figure again, with no new make.
+	places, change = document.reveal_block(&f.doc, 1, nil)
+	delete(places)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok = figure_of(&f, 1)
+	testing.expect(t, ok)
+	testing.expect_value(t, record.made, 1)
+	// A new style makes it again.
+	figures_forget(&f.pictures)
+	begin(&f.page, &f.doc, f.style, 700)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, picture_numbered(&f.pictures, 2).made, 2)
+	testing.expect(t, picture_numbered(&f.pictures, 2).stale)
+}
+
+// A figure is one thing for a caret and a selection: its start in its
+// upper half, its end in its lower half; a selection of all of it
+// colors its frame.
+@(test)
+test_a_figure_is_one_thing :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\n200 100\n```\n\nafter\n", 600)
+	defer teardown(&f)
+	frame, _, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	top := f.page.parts[0].top
+	upper := top + f64(frame.y + 10)
+	lower := top + f64(frame.y + frame.h - 10)
+	at, hit := hit_test(&f.page, frame.x + 5, upper)
+	testing.expect(t, hit)
+	testing.expect_value(t, at, document.Address{block = 1})
+	at, hit = hit_test(&f.page, frame.x + 300, lower)
+	testing.expect_value(t, at, document.Address{block = 1, byte = len("200 100")})
+	caret, _, caret_ok := caret_hit(&f.page, frame.x + 5, lower)
+	testing.expect(t, caret_ok)
+	testing.expect_value(t, caret, document.Address{block = 1, byte = len("200 100")})
+	// The caret has a place there (a window with no keys shows the
+	// figure with the caret in it).
+	_, y, _, placed := caret_y(&f.page, caret, false)
+	testing.expect(t, placed && y > upper)
+	// Down from the line above goes to its start.
+	first, _, _ := document.text_ends(&f.doc)
+	next, _, stepped := caret_line_step(&f.page, first, false, frame.x, true)
+	testing.expect(t, stepped)
+	testing.expect_value(t, next, document.Address{block = 1})
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	all := document.Selection{anchor = {block = 0}, focus = {block = 2, byte = 5}, active = true}
+	selection_quads(&f.page, all, -1e30, 1e30, 2, 0, &quads)
+	colored := false
+	for q in quads {
+		colored ||= q.size[0] == frame.w * 2 && q.color == f.style.selection
+	}
+	testing.expect(t, colored)
+	// The place of a reader in it stays in it.
+	place, placed_ok := place_at(&f.page, upper)
+	testing.expect(t, placed_ok && place.block == 1)
+	y, placed = place_y(&f.page, place)
+	testing.expect(t, placed && abs(y - upper) < 0.01)
+}

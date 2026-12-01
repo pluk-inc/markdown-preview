@@ -1,0 +1,252 @@
+package layout
+
+import "../base"
+import "../document"
+import "../extension"
+import "../text"
+import "core:strings"
+
+// Figures: a fenced code block of a language that an extension draws
+// (`extension.claims`, "mermaid") shows as its figure (a diagram) in the
+// place of the card of its code, as the web page shows it: a frame of
+// the width of the text with a thin line around it and no background,
+// and in it the drawing in the middle, at its own size, smaller when the
+// frame is narrower than the drawing and its padding, never larger. The
+// frame is as high as the drawing with its padding, and no higher than
+// `FIGURE_MOST`. Read mode and Edit Mode show it the same; with the
+// caret in its lines the block is code (`Shape.as_code`), as a block of
+// HTML is its source there (a decision of the maintainer for raw HTML,
+// which a diagram follows).
+//
+// The figure is made while its block is laid out: the extension gives its
+// size at once. It is kept with the pictures of the owner (`Pictures`),
+// by its language and its text: a new layout (a new width, a frame of a
+// scroll) does not make it again, and two blocks with the same text are
+// one figure. Its pixels are the pixels of a picture, as for an image,
+// but the core makes them and not the host (`mdcore_draw_figures`). A
+// figure that fails (an error in the text, a type of diagram that the
+// extension does not have) leaves the block a code block.
+//
+// The records of a figure are two decorations of its box: the first one
+// is the drawing (`Decor.picture`), the second the line of the frame
+// (`Decor.ring`). It has no line of text: a caret and a selection take
+// it as one thing, at its start or at its end (`figure_hit`).
+
+// The numbers of the web page, in points of a page with no zoom.
+FIGURE_PAD :: 16.0 // between the frame and the drawing (`diagramStagePadding`)
+FIGURE_MOST :: 720.0 // the most height of a frame (the web page: also no higher than 70 % of the window)
+FIGURE_RADIUS :: 15.0 // the corners of the frame
+FIGURE_LINE :: 0.5 // the line of the frame
+FIGURE_LINE_ALPHA :: 31 // its color: the color of the text, 12 % of it
+
+// A figure that a block has: the number of its picture, and its size in
+// points of a page with no zoom.
+@(private)
+Block_Figure :: struct {
+	id:            u32,
+	width, height: f32,
+}
+
+// The key of the figure of a block in the pictures: no address of an
+// image starts with a zero byte (the parser makes another character of
+// one).
+@(private)
+figure_key :: proc(b: ^document.Block, allocator := context.temp_allocator) -> string {
+	return strings.concatenate({"\x00", b.language, "\x00", string(b.text.bytes)}, allocator)
+}
+
+// The zoom of the page (`base.Style.zoom`).
+@(private)
+zoom_of :: proc(l: ^Layout) -> f32 {
+	return l.style.zoom > 0 ? f32(l.style.zoom) : 1
+}
+
+// True for a block that an extension draws: a figure, or its code at
+// the caret, or a figure that failed.
+@(private)
+figure_code :: proc(b: ^document.Block) -> bool {
+	if b.kind != .Code || !b.fenced {
+		return false
+	}
+	_, claimed := extension.claims(b.language)
+	return claimed
+}
+
+// The figure of a block, made when it has none yet. False for a block
+// that shows as code: no code block of a language that an extension
+// draws, its code at the caret, a figure that failed, and a layout with
+// no pictures.
+@(private)
+block_figure :: proc(l: ^Layout, b: ^document.Block) -> (figure: Block_Figure, ok: bool) {
+	if l.pictures == nil || b.kind != .Code || !b.fenced || b.as_code {
+		return
+	}
+	maker := extension.claims(b.language) or_return
+	record, _ := picture_record(l.pictures, figure_key(b))
+	if !record.figure || record.state == .Unknown {
+		figure_make(l, maker, b, record)
+	}
+	if record.state != .Sized {
+		return
+	}
+	return {record.id, record.width, record.height}, true
+}
+
+// Makes the figure of a block, with the fonts and colors of the style.
+@(private)
+figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, record: ^Picture) {
+	zoom := zoom_of(l)
+	look := extension.Look {
+		measure = {figure_width, l},
+		font_size = f32(l.style.body_size) / zoom,
+		font_family = text.font_family(l.style.body_font, context.temp_allocator),
+		mono_family = text.font_family(l.style.code_font, context.temp_allocator),
+		text = l.style.text,
+		background = l.style.code_background,
+		link = l.style.link,
+	}
+	made, ok := maker.figure(b.language, string(b.text.bytes), &look, context.allocator)
+	delete(record.svg)
+	record.figure, record.stale = true, true
+	record.made += 1
+	record.svg = made.svg
+	if !ok || made.width <= 0 || made.height <= 0 {
+		delete(record.svg)
+		record.svg = ""
+		record.state, record.width, record.height = .Failed, 0, 0
+		return
+	}
+	record.state, record.width, record.height = .Sized, made.width, made.height
+}
+
+// The width of a text of a figure, in the fonts of the page
+// (`extension.Measurer`): the data is the layout.
+@(private)
+figure_width :: proc(data: rawptr, s: string, size: f32, style: extension.Text_Styles) -> f32 {
+	l := (^Layout)(data)
+	kind: Font_Kind
+	switch {
+	case .Mono in style:
+		kind = .Mono
+	case .Bold in style && .Italic in style:
+		kind = .Bold_Italic
+	case .Bold in style:
+		kind = .Bold
+	case .Italic in style:
+		kind = .Italic
+	}
+	return text.text_width(s, font(l, kind, size))
+}
+
+// Forgets how each figure was made: a new style (other fonts, other
+// colors, another zoom) makes each again when a layout meets it. Its
+// pixels show until the new ones are there (`Picture.stale`).
+figures_forget :: proc(p: ^Pictures) {
+	for _, &record in p.by_address {
+		if record.figure {
+			record.state = .Unknown
+			record.stale = true
+		}
+	}
+}
+
+// Where the frame of a figure and its drawing are, in a width at x and
+// from y, in points.
+@(private)
+figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (frame, drawing: [4]f32) {
+	zoom := zoom_of(l)
+	pad := FIGURE_PAD * zoom
+	w, h := figure.width * zoom, figure.height * zoom
+	// The web page: the frame as wide as the text, and as high as its
+	// width gives for the proportions of the drawing, no higher than the
+	// drawing with its padding and than its limit.
+	high := min(width * h / w, FIGURE_MOST * zoom, h + 2 * pad)
+	across := max(min((width - 2 * pad) / w, 1), 0.01)
+	// A drawing more than about 16 times wider than high has no room in
+	// that frame (its padding is all of it, and the web page draws
+	// nothing): here it gets the room that its width gives it.
+	if need := min(h * across, FIGURE_MOST * zoom - 2 * pad); high - 2 * pad < need / 2 {
+		high = need + 2 * pad
+	}
+	scale := max(min(across, (high - 2 * pad) / h), 0.01)
+	dw, dh := w * scale, h * scale
+	return {x, y, width, high}, {x + (width - dw) / 2, y + (high - dh) / 2, dw, dh}
+}
+
+// Lays out the figure of a block at x and y in a width: its two
+// decorations, and the bars of its quotes. The bottom of its frame.
+@(private)
+place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y, width: f32) -> f32 {
+	frame, drawing := figure_frame(l, figure, x, y, width)
+	append(&l.work.decor, Decor{x = drawing[0], y = drawing[1], w = drawing[2], h = drawing[3], picture = figure.id})
+	line := l.style.text
+	line.a = FIGURE_LINE_ALPHA
+	zoom := zoom_of(l)
+	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], color = line, radius = FIGURE_RADIUS * zoom, ring = FIGURE_LINE * zoom})
+	push_quote_bars(l, b, y, frame[3])
+	return y + frame[3]
+}
+
+// True for the box of a figure: its first decoration is the drawing.
+@(private)
+is_figure :: proc(part: ^Part, box: Box) -> bool {
+	return box.decor_end > box.decor_first && part.decor[box.decor_first].picture != 0
+}
+
+// The quad of the drawing of a figure, for the display list: a picture,
+// with the pixels of the size that it shows at. A box that has no pixels
+// yet shows nothing (`show_pictures` of the owner).
+@(private)
+figure_show :: proc(l: ^Layout, d: Decor, scale: f32, top, origin_y: f64) {
+	quad := rect_quad(d.x, d.y, d.w, d.h, {}, 0, scale, top, origin_y)
+	quad.kind = .Picture
+	append(&l.shown, base.Shown_Picture{d.picture, quad, {i32(quad.size[0]), i32(quad.size[1])}})
+}
+
+// The address of a figure at a point of the page: a figure is one thing
+// for a caret and a selection, at its start for a point in its upper
+// half and at its end for one in its lower half. False for a point on no
+// figure.
+@(private)
+figure_hit :: proc(l: ^Layout, y: f64) -> (at: document.Address, ok: bool) {
+	p := first_part_below(l, y)
+	if l.doc == nil || p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top || !is_figure(part, part.boxes[slot]) {
+		return
+	}
+	box := part.boxes[slot]
+	b := &l.doc.parts[p].blocks[slot]
+	at = {block = l.doc.starts[p] + slot}
+	if from_top >= (box.top + box.bottom) / 2 {
+		at.byte = len(b.text.bytes)
+	}
+	return at, true
+}
+
+// The place of a caret at a figure (in a window that does not have the
+// keys, where its code does not show): the top of its frame at its
+// start, the bottom at its end, in a line of code.
+@(private)
+figure_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, at: document.Address) -> (x, top, height: f32) {
+	frame := part.decor[box.decor_first + 1]
+	height = text_line_height(l, b)
+	top = at.byte > 0 ? frame.y + frame.h - height : frame.y
+	return frame.x, top, height
+}
+
+// The highlight of a figure that a selection has all of: its frame, in
+// the color of the selection, under the drawing.
+@(private)
+figure_selected :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, block: int, from, to: document.Address, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	start, end := document.Address{block = block}, document.Address{block = block, byte = len(b.text.bytes)}
+	if document.before(start, from) || document.before(to, end) || !document.before(from, to) {
+		return
+	}
+	frame := part.decor[box.decor_first + 1]
+	append(out, rect_quad(frame.x, frame.y, frame.w, frame.h, l.style.selection, frame.radius, scale, part.top, origin_y))
+}

@@ -1,0 +1,911 @@
+// The look of each element of a drawing, as CSS finds it: what its
+// attributes say, what its `style` attribute says (a declaration there
+// wins over an attribute), and what it takes from the element it is in.
+// Custom properties (`--name: value`) go down the tree, and a value
+// with `var(--name, fallback)` in it gets the value of that property.
+// The drawings of diagrams give each color so (`fill="var(--_s)"`).
+//
+// `open` finds the look of each element one time (`cascade`): nothing
+// of it changes with the time of an animation. No type of a platform.
+package svg
+
+import "core:encoding/xml"
+import "core:fmt"
+import "core:math"
+import "core:strconv"
+import "core:strings"
+
+Paint_Kind :: enum u8 {
+	None,
+	Color,
+	// A gradient: `Paint.server`.
+	Server,
+}
+
+// What fills or strokes a shape.
+Paint :: struct {
+	kind:   Paint_Kind,
+	rgba:   [4]f64,
+	server: xml.Element_ID,
+}
+
+Anchor :: enum u8 {
+	Start,
+	Middle,
+	End,
+}
+
+Cap :: enum u8 {
+	Butt,
+	Round,
+	Square,
+}
+
+Join :: enum u8 {
+	Miter,
+	Round,
+	Bevel,
+}
+
+// The look of one element.
+Style :: struct {
+	// What the elements in it take from it.
+	fill, stroke:                     Paint,
+	fill_opacity, stroke_opacity:     f64,
+	stroke_width, dash_offset, miter: f64,
+	// The lengths of the dashes and the gaps of a stroke; none for a line
+	// with no gaps.
+	dashes:                           []f64,
+	cap:                              Cap,
+	join:                             Join,
+	// The color of `currentColor`.
+	color:                            [4]f64,
+	font_size:                        f64,
+	weight:                           int,
+	italic:                           bool,
+	// The families of the font as the file says them, one after the other.
+	family:                           string,
+	anchor:                           Anchor,
+	underline:                        bool,
+	// `xml:space="preserve"`: each space of a text shows.
+	preserve:                         bool,
+	// How far its text is above the line of the text (`baseline-shift`,
+	// with the one of the tspan it is in): `shift`, and `shift_height`
+	// times the height of the font over its size (the platform knows the
+	// font), which is how far "sub" and "super" move a text.
+	shift, shift_height:              f64,
+	// What it does not give to the elements in it.
+	// The corners of a rectangle, when the style says them.
+	rx, ry:                           f64,
+	has_rx, has_ry:                   bool,
+	opacity:                          f64,
+	has_opacity:                      bool,
+	hidden:                           bool,
+}
+
+// The look of the root before the file says anything. The font of a
+// drawing with no font is the one that a browser gives it: serif.
+@(rodata)
+initial_style := Style {
+	fill           = {kind = .Color, rgba = {0, 0, 0, 1}},
+	fill_opacity   = 1,
+	stroke_opacity = 1,
+	stroke_width   = 1,
+	miter          = 4,
+	color          = {0, 0, 0, 1},
+	font_size      = 16,
+	weight         = 400,
+	family         = "serif",
+	opacity        = 1,
+}
+
+// One `name: value` of a `style` attribute.
+Declaration :: struct {
+	name, value: string,
+}
+
+// The declarations of the text of a `style` attribute, in their order.
+declarations :: proc(text: string, out: ^[dynamic]Declaration) {
+	rest := text
+	for len(rest) > 0 {
+		end := len(rest)
+		level := 0
+		scan: for i in 0 ..< len(rest) {
+			switch rest[i] {
+			case '(':
+				level += 1
+			case ')':
+				level -= 1
+			case ';':
+				if level <= 0 {
+					end = i
+					break scan
+				}
+			}
+		}
+		part := rest[:end]
+		rest = end < len(rest) ? rest[end + 1:] : ""
+		colon := strings.index_byte(part, ':')
+		if colon < 0 {
+			continue
+		}
+		name := strings.trim_space(part[:colon])
+		value := strings.trim_space(part[colon + 1:])
+		value = strings.trim_space(strings.trim_suffix(value, "!important"))
+		if name != "" {
+			append(out, Declaration{name, value})
+		}
+	}
+}
+
+// The custom properties of an element and of the ones it is in: one for
+// each node, the nearest first.
+Vars :: struct {
+	parent:      ^Vars,
+	name, value: string,
+}
+
+lookup :: proc(vars: ^Vars, name: string) -> (string, bool) {
+	for v := vars; v != nil; v = v.parent {
+		if v.name == name {
+			return v.value, true
+		}
+	}
+	return "", false
+}
+
+// The text of a value with each `var(--name, fallback)` in it replaced
+// by the value of the property, or by its fallback (which can have a
+// `var()` too). False for a `var()` with neither.
+resolve :: proc(text: string, vars: ^Vars, depth := 0) -> (value: string, ok: bool) {
+	if strings.index(text, "var(") < 0 {
+		return text, true
+	}
+	if depth > 16 {
+		return "", false
+	}
+	out := strings.builder_make(context.temp_allocator)
+	rest := text
+	for {
+		at := strings.index(rest, "var(")
+		if at < 0 {
+			strings.write_string(&out, rest)
+			break
+		}
+		strings.write_string(&out, rest[:at])
+		level, close, comma := 0, -1, -1
+		scan: for i in at + 4 ..< len(rest) {
+			switch rest[i] {
+			case '(':
+				level += 1
+			case ')':
+				if level == 0 {
+					close = i
+					break scan
+				}
+				level -= 1
+			case ',':
+				if level == 0 && comma < 0 {
+					comma = i
+				}
+			}
+		}
+		if close < 0 {
+			return "", false
+		}
+		name := strings.trim_space(rest[at + 4:comma >= 0 ? comma : close])
+		if value, found := lookup(vars, name); found {
+			strings.write_string(&out, value)
+		} else if comma >= 0 {
+			fallback := resolve(strings.trim_space(rest[comma + 1:close]), vars, depth + 1) or_return
+			strings.write_string(&out, fallback)
+		} else {
+			return "", false
+		}
+		rest = rest[close + 1:]
+	}
+	return strings.to_string(out), true
+}
+
+// A color of CSS: "#rgb", "#rgba", "#rrggbb", "#rrggbbaa", `rgb()` and
+// `rgba()`, a name, "transparent", and `color-mix(in srgb, …)`. Red,
+// green, blue, and alpha from 0 to 1, not multiplied by the alpha.
+color_of :: proc(text: string) -> (rgba: [4]f64, ok: bool) {
+	t := strings.trim_space(text)
+	if len(t) > 1 && t[0] == '#' {
+		value, parsed := strconv.parse_u64_of_base(t[1:], 16)
+		if !parsed {
+			return
+		}
+		switch len(t) - 1 {
+		case 3, 4:
+			if len(t) == 4 {
+				value = value << 4 | 15
+			}
+			return {f64(value >> 12 & 15) / 15, f64(value >> 8 & 15) / 15, f64(value >> 4 & 15) / 15, f64(value & 15) / 15}, true
+		case 6, 8:
+			if len(t) == 7 {
+				value = value << 8 | 255
+			}
+			return {f64(value >> 24 & 255) / 255, f64(value >> 16 & 255) / 255, f64(value >> 8 & 255) / 255, f64(value & 255) / 255}, true
+		}
+		return
+	}
+	lower := strings.to_lower(t, context.temp_allocator)
+	if strings.has_prefix(lower, "rgb(") || strings.has_prefix(lower, "rgba(") {
+		if !strings.has_suffix(lower, ")") {
+			return
+		}
+		inner := lower[strings.index_byte(lower, '(') + 1:len(lower) - 1]
+		parts: [4]string
+		n := 0
+		for part in strings.fields_iterator(&inner) {
+			for piece in strings.split(part, ",", context.temp_allocator) {
+				if piece == "" || piece == "/" {
+					continue
+				}
+				if n == 4 {
+					return
+				}
+				parts[n] = piece
+				n += 1
+			}
+		}
+		if n < 3 {
+			return
+		}
+		rgba = {0, 0, 0, 1}
+		for i in 0 ..< n {
+			p := strings.trim_prefix(parts[i], "/")
+			percent := strings.has_suffix(p, "%")
+			value := strconv.parse_f64(strings.trim_suffix(p, "%")) or_return
+			if percent {
+				value /= 100
+			} else if i < 3 {
+				value /= 255
+			}
+			rgba[i] = clamp(value, 0, 1)
+		}
+		return rgba, true
+	}
+	if strings.has_prefix(lower, "color-mix(") && strings.has_suffix(lower, ")") {
+		return color_mix(lower[len("color-mix("):len(lower) - 1])
+	}
+	if lower == "transparent" {
+		return {0, 0, 0, 0}, true
+	}
+	for named in named_colors {
+		if named.name == lower {
+			return {f64(named.hex >> 16 & 255) / 255, f64(named.hex >> 8 & 255) / 255, f64(named.hex & 255) / 255, 1}, true
+		}
+	}
+	return
+}
+
+// `color-mix(in srgb, A p%, B q%)`: the two colors with their alpha, in
+// parts that a missing percent makes up to 100.
+@(private)
+color_mix :: proc(inner: string) -> (rgba: [4]f64, ok: bool) {
+	args: [3]string
+	n, level, start := 0, 0, 0
+	for i in 0 ..= len(inner) {
+		if i < len(inner) {
+			switch inner[i] {
+			case '(':
+				level += 1
+				continue
+			case ')':
+				level -= 1
+				continue
+			case ',':
+				if level != 0 {
+					continue
+				}
+			case:
+				continue
+			}
+		}
+		if n == 3 {
+			return
+		}
+		args[n] = strings.trim_space(inner[start:i])
+		n += 1
+		start = i + 1
+	}
+	if n != 3 || args[0] != "in srgb" {
+		return
+	}
+	color_and_part :: proc(text: string) -> (rgba: [4]f64, part: f64, has_part: bool, ok: bool) {
+		// The percent is the last word, when it ends with "%".
+		t := text
+		if space := strings.last_index_byte(t, ' '); space >= 0 && strings.has_suffix(t, "%") {
+			value := strconv.parse_f64(t[space + 1:len(t) - 1]) or_return
+			part, has_part = value / 100, true
+			t = strings.trim_space(t[:space])
+		}
+		rgba = color_of(t) or_return
+		return rgba, part, has_part, true
+	}
+	a, p, has_p := color_and_part(args[1]) or_return
+	b, q, has_q := color_and_part(args[2]) or_return
+	if !has_p && !has_q {
+		p, q = 0.5, 0.5
+	} else if !has_q {
+		q = 1 - p
+	} else if !has_p {
+		p = 1 - q
+	}
+	if p + q <= 0 {
+		return
+	}
+	p, q = p / (p + q), q / (p + q)
+	alpha := a.a * p + b.a * q
+	if alpha <= 0 {
+		return {0, 0, 0, 0}, true
+	}
+	for i in 0 ..< 3 {
+		rgba[i] = (a[i] * a.a * p + b[i] * b.a * q) / alpha
+	}
+	rgba.a = alpha
+	return rgba, true
+}
+
+// The id in "url(#id)".
+url_of :: proc(text: string) -> (string, bool) {
+	t := strings.trim_space(text)
+	if strings.has_prefix(t, "url(#") && strings.has_suffix(t, ")") {
+		return t[5:len(t) - 1], true
+	}
+	return "", false
+}
+
+// A paint: "none", a color, `currentColor`, or a gradient of the file.
+paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: bool) {
+	t := strings.trim_space(text)
+	if t == "none" {
+		return {}, true
+	}
+	if t == "currentColor" || t == "currentcolor" {
+		return {kind = .Color, rgba = current}, true
+	}
+	if name, is_url := url_of(t); is_url {
+		id := s.ids[name] or_return
+		ident := s.doc.elements[id].ident
+		if ident != "linearGradient" && ident != "radialGradient" {
+			return
+		}
+		return {kind = .Server, server = id}, true
+	}
+	rgba := color_of(t) or_return
+	return {kind = .Color, rgba = rgba}, true
+}
+
+// A length in the units of the drawing: a number, or one with "px",
+// "pt", or "em" (of the size of the font).
+length_of :: proc(text: string, font_size: f64) -> (f64, bool) {
+	t := strings.trim_space(text)
+	scale := 1.0
+	switch {
+	case strings.has_suffix(t, "px"):
+		t = t[:len(t) - 2]
+	case strings.has_suffix(t, "pt"):
+		t, scale = t[:len(t) - 2], 4.0 / 3
+	case strings.has_suffix(t, "em"):
+		t, scale = t[:len(t) - 2], font_size
+	}
+	value, ok := strconv.parse_f64(strings.trim_space(t))
+	return value * scale, ok && !math.is_nan(value) && !math.is_inf(value)
+}
+
+// The size of a font, from the size of the one it is in.
+font_size_of :: proc(text: string, parent: f64) -> (f64, bool) {
+	t := strings.trim_space(text)
+	switch t {
+	case "smaller":
+		return parent / 1.2, true
+	case "larger":
+		return parent * 1.2, true
+	case "xx-small":
+		return 9, true
+	case "x-small":
+		return 10, true
+	case "small":
+		return 13, true
+	case "medium":
+		return 16, true
+	case "large":
+		return 18, true
+	case "x-large":
+		return 24, true
+	case "xx-large":
+		return 32, true
+	}
+	if strings.has_suffix(t, "%") {
+		value, ok := strconv.parse_f64(t[:len(t) - 1])
+		return parent * value / 100, ok && value >= 0
+	}
+	value, ok := length_of(t, parent)
+	return value, ok && value >= 0
+}
+
+font_weight_of :: proc(text: string, parent: int) -> (int, bool) {
+	switch strings.trim_space(text) {
+	case "normal":
+		return 400, true
+	case "bold":
+		return 700, true
+	case "bolder":
+		return parent < 400 ? 400 : parent < 600 ? 700 : 900, true
+	case "lighter":
+		return parent < 600 ? 100 : parent < 800 ? 400 : 700, true
+	}
+	value, ok := strconv.parse_int(strings.trim_space(text))
+	return value, ok && value >= 1 && value <= 1000
+}
+
+// The parts of the `font` shorthand: "[style] [weight] size[/line] family".
+// A part that it does not say is "".
+@(private)
+font_parts :: proc(text: string) -> (style, weight, size, family: string, ok: bool) {
+	rest := strings.trim_space(text)
+	for len(rest) > 0 {
+		end := strings.index_any(rest, " \t")
+		word := end < 0 ? rest : rest[:end]
+		after := end < 0 ? "" : strings.trim_space(rest[end:])
+		switch word {
+		case "normal", "small-caps":
+		case "italic", "oblique":
+			style = word
+		case "bold", "bolder", "lighter":
+			weight = word
+		case:
+			if word[0] >= '1' && word[0] <= '9' && len(word) == 3 && strings.has_suffix(word, "00") {
+				weight = word
+			} else if (word[0] >= '0' && word[0] <= '9') || word[0] == '.' || strings.has_suffix(word, "small") || strings.has_suffix(word, "large") || word == "medium" || word == "smaller" || word == "larger" {
+				size = word
+				if slash := strings.index_byte(size, '/'); slash >= 0 {
+					size = size[:slash]
+				} else if strings.has_prefix(after, "/") {
+					// "16px / 1.5 family": the height of a line goes.
+					after = strings.trim_space(after[1:])
+					space := strings.index_any(after, " \t")
+					after = space < 0 ? "" : strings.trim_space(after[space:])
+				}
+				family = after
+				return style, weight, size, family, family != ""
+			} else {
+				return
+			}
+		}
+		rest = after
+	}
+	return
+}
+
+// The look of each element: `Svg.styles`. What the file says that the
+// code cannot read is noted (`unknown`).
+cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars) {
+	el := &s.doc.elements[id]
+	if el.kind != .Element {
+		return
+	}
+	style := &s.styles[id]
+	style^ = parent^
+	style.rx, style.ry, style.has_rx, style.has_ry = 0, 0, false, false
+	style.opacity, style.has_opacity, style.hidden = 1, false, false
+	vars := parent_vars
+	defer for value in el.value {
+		if child, is_element := value.(xml.Element_ID); is_element {
+			cascade(s, child, style, vars)
+		}
+	}
+	switch el.ident {
+	case "svg", "g", "a", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "image", "defs", "mask", "clipPath":
+	case:
+		// The elements that are no shape (a gradient, an animation) use
+		// their attributes in their own way.
+		return
+	}
+	decls: [dynamic]Declaration
+	decls.allocator = context.temp_allocator
+	if text, has := attr(s, id, "style"); has {
+		declarations(text, &decls)
+	}
+	// The custom properties, each with the values that are there before it.
+	for d in decls {
+		if !strings.has_prefix(d.name, "--") {
+			continue
+		}
+		node := new(Vars, context.temp_allocator)
+		node.parent, node.name = vars, d.name
+		if value, ok := resolve(d.value, vars); ok {
+			node.value = value
+			vars = node
+		}
+	}
+	// Where the element says a property: in its style (the last one wins)
+	// or in an attribute. `at` is 0 for an attribute and more for a place
+	// in the style, -1 for no place.
+	find :: proc(s: ^Svg, id: xml.Element_ID, decls: []Declaration, name: string) -> (value: string, at: int) {
+		#reverse for d, i in decls {
+			if d.name == name {
+				return d.value, i + 1
+			}
+		}
+		if text, has := attr(s, id, name); has {
+			return text, 0
+		}
+		return "", -1
+	}
+	get :: proc(s: ^Svg, id: xml.Element_ID, decls: []Declaration, vars: ^Vars, name: string) -> (value: string, ok: bool) {
+		text, at := find(s, id, decls, name)
+		if at < 0 {
+			return
+		}
+		value, ok = resolve(text, vars)
+		if !ok {
+			unknown(s, fmt.tprintf("a var() with no value in %s", name))
+			return
+		}
+		value = strings.trim_space(value)
+		return value, value != "inherit"
+	}
+	bad :: proc(s: ^Svg, name, value: string) {
+		unknown(s, fmt.tprintf("%s %s", name, value))
+	}
+	known_properties :: [?]string {
+		"fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin",
+		"stroke-miterlimit", "fill-opacity", "stroke-opacity", "opacity", "color", "font", "font-size", "font-family",
+		"font-weight", "font-style", "text-anchor", "text-decoration", "baseline-shift", "display", "rx", "ry",
+		"max-width", "height", "width", "letter-spacing", "word-spacing", "text-transform", "direction", "mask-type",
+	}
+	for d in decls {
+		if strings.has_prefix(d.name, "--") {
+			continue
+		}
+		has := false
+		for name in known_properties {
+			has ||= name == d.name
+		}
+		if !has {
+			unknown(s, fmt.tprintf("the style %s", d.name))
+		}
+		// What only places the drawing on a page, or what says what is
+		// there anyway.
+		value, _ := resolve(d.value, vars)
+		switch d.name {
+		case "letter-spacing", "word-spacing":
+			if value != "normal" && value != "0" {
+				bad(s, d.name, value)
+			}
+		case "text-transform":
+			if value != "none" {
+				bad(s, d.name, value)
+			}
+		case "direction":
+			if value != "ltr" {
+				bad(s, d.name, value)
+			}
+		case "height", "width":
+			if value != "auto" && id != 0 {
+				bad(s, d.name, value)
+			}
+		}
+	}
+
+	if value, ok := get(s, id, decls[:], vars, "color"); ok {
+		if value == "currentColor" || value == "currentcolor" {
+		} else if rgba, is_color := color_of(value); is_color {
+			style.color = rgba
+		} else {
+			bad(s, "color", value)
+		}
+	}
+
+	// The font: the `font` shorthand says each of its parts, and the one
+	// of the two that comes later wins.
+	shorthand_style, shorthand_weight, shorthand_size, shorthand_family: string
+	_, shorthand_at := find(s, id, decls[:], "font")
+	if shorthand_at >= 0 {
+		text, _ := get(s, id, decls[:], vars, "font")
+		parts_ok: bool
+		shorthand_style, shorthand_weight, shorthand_size, shorthand_family, parts_ok = font_parts(text)
+		if !parts_ok {
+			bad(s, "font", text)
+			shorthand_at = -1
+		}
+		if shorthand_style == "" {
+			shorthand_style = "normal"
+		}
+		if shorthand_weight == "" {
+			shorthand_weight = "normal"
+		}
+	}
+	font_value :: proc(s: ^Svg, id: xml.Element_ID, decls: []Declaration, vars: ^Vars, name, shorthand: string, shorthand_at: int) -> (string, bool) {
+		if _, at := find(s, id, decls, name); shorthand_at >= 0 && shorthand_at > at {
+			return shorthand, true
+		}
+		return get(s, id, decls, vars, name)
+	}
+	if value, ok := font_value(s, id, decls[:], vars, "font-size", shorthand_size, shorthand_at); ok {
+		if size, is_size := font_size_of(value, parent.font_size); is_size {
+			style.font_size = size
+		} else {
+			bad(s, "font-size", value)
+		}
+	}
+	if value, ok := font_value(s, id, decls[:], vars, "font-weight", shorthand_weight, shorthand_at); ok {
+		if weight, is_weight := font_weight_of(value, parent.weight); is_weight {
+			style.weight = weight
+		} else {
+			bad(s, "font-weight", value)
+		}
+	}
+	if value, ok := font_value(s, id, decls[:], vars, "font-style", shorthand_style, shorthand_at); ok {
+		switch value {
+		case "normal":
+			style.italic = false
+		case "italic", "oblique":
+			style.italic = true
+		case:
+			bad(s, "font-style", value)
+		}
+	}
+	if value, ok := font_value(s, id, decls[:], vars, "font-family", shorthand_family, shorthand_at); ok {
+		style.family = strings.clone(value, s.allocator)
+	}
+
+	if value, ok := get(s, id, decls[:], vars, "fill"); ok {
+		if paint, is_paint := paint_of(s, value, style.color); is_paint {
+			style.fill = paint
+		} else {
+			unknown(s, fmt.tprintf("the color %s", value))
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke"); ok {
+		if paint, is_paint := paint_of(s, value, style.color); is_paint {
+			style.stroke = paint
+		} else {
+			unknown(s, fmt.tprintf("the color %s", value))
+		}
+	}
+	opacity_of :: proc(text: string) -> (f64, bool) {
+		t := strings.trim_space(text)
+		percent := strings.has_suffix(t, "%")
+		value, ok := strconv.parse_f64(strings.trim_suffix(t, "%"))
+		if percent {
+			value /= 100
+		}
+		return clamp(value, 0, 1), ok
+	}
+	if value, ok := get(s, id, decls[:], vars, "fill-opacity"); ok {
+		style.fill_opacity = opacity_of(value) or_else 1
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-opacity"); ok {
+		style.stroke_opacity = opacity_of(value) or_else 1
+	}
+	// An opacity in an attribute can move (`live`); only one of the style
+	// is read here.
+	if text, at := find(s, id, decls[:], "opacity"); at > 0 {
+		value, _ := resolve(text, vars)
+		if opacity, ok := opacity_of(value); ok {
+			style.opacity, style.has_opacity = opacity, true
+		} else {
+			bad(s, "opacity", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-width"); ok {
+		if width, is_length := length_of(value, style.font_size); is_length && width >= 0 {
+			style.stroke_width = width
+		} else {
+			bad(s, "stroke-width", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-dasharray"); ok {
+		style.dashes = nil
+		if value != "none" {
+			lengths: [dynamic]f64
+			lengths.allocator = s.allocator
+			sum := 0.0
+			words := value
+			for word in strings.fields_iterator(&words) {
+				for piece in strings.split(word, ",", context.temp_allocator) {
+					if piece == "" {
+						continue
+					}
+					dash, is_length := length_of(piece, style.font_size)
+					if !is_length || dash < 0 {
+						bad(s, "stroke-dasharray", value)
+						break
+					}
+					append(&lengths, dash)
+					sum += dash
+				}
+			}
+			// An odd list is said two times.
+			if count := len(lengths); count % 2 == 1 {
+				for i in 0 ..< count {
+					append(&lengths, lengths[i])
+				}
+			}
+			if sum > 0 {
+				style.dashes = lengths[:]
+			}
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-dashoffset"); ok {
+		if offset, is_length := length_of(value, style.font_size); is_length {
+			style.dash_offset = offset
+		} else {
+			bad(s, "stroke-dashoffset", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-linecap"); ok {
+		switch value {
+		case "butt":
+			style.cap = .Butt
+		case "round":
+			style.cap = .Round
+		case "square":
+			style.cap = .Square
+		case:
+			bad(s, "stroke-linecap", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-linejoin"); ok {
+		switch value {
+		case "miter":
+			style.join = .Miter
+		case "round":
+			style.join = .Round
+		case "bevel":
+			style.join = .Bevel
+		case:
+			bad(s, "stroke-linejoin", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "stroke-miterlimit"); ok {
+		if limit, is_number := strconv.parse_f64(value); is_number && limit >= 1 {
+			style.miter = limit
+		} else {
+			bad(s, "stroke-miterlimit", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "text-anchor"); ok {
+		switch value {
+		case "start":
+			style.anchor = .Start
+		case "middle":
+			style.anchor = .Middle
+		case "end":
+			style.anchor = .End
+		case:
+			bad(s, "text-anchor", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "text-decoration"); ok {
+		switch value {
+		case "none":
+			style.underline = false
+		case "underline":
+			style.underline = true
+		case:
+			bad(s, "text-decoration", value)
+		}
+	}
+	if value, ok := get(s, id, decls[:], vars, "baseline-shift"); ok {
+		// As the engines of browsers move it: by half of the height of
+		// its font, from the top of its letters to the bottom.
+		switch value {
+		case "baseline":
+		case "sub":
+			style.shift_height -= style.font_size / 2
+		case "super":
+			style.shift_height += style.font_size / 2
+		case:
+			if strings.has_suffix(value, "%") {
+				percent, is_number := strconv.parse_f64(value[:len(value) - 1])
+				style.shift += percent / 100 * style.font_size
+				if !is_number {
+					bad(s, "baseline-shift", value)
+				}
+			} else if shift, is_length := length_of(value, style.font_size); is_length {
+				style.shift += shift
+			} else {
+				bad(s, "baseline-shift", value)
+			}
+		}
+	}
+	if text, has := attr(s, id, "xml:space"); has {
+		style.preserve = text == "preserve"
+	}
+	if text, at := find(s, id, decls[:], "display"); at > 0 {
+		value, _ := resolve(text, vars)
+		style.hidden = value == "none"
+	}
+	// The corners of a rectangle: what a style says, or an attribute with
+	// a var(). A plain attribute is read when the shape is drawn, because
+	// an animation can move it. In a style a length needs its unit: CSS
+	// drops "rx:10", and an earlier declaration counts.
+	corner :: proc(s: ^Svg, id: xml.Element_ID, decls: []Declaration, vars: ^Vars, name: string, font_size: f64) -> (value: f64, has: bool) {
+		#reverse for d in decls {
+			if d.name != name {
+				continue
+			}
+			resolved, _ := resolve(d.value, vars)
+			resolved = strings.trim_space(resolved)
+			if resolved == "auto" {
+				return
+			}
+			if _, is_number := strconv.parse_f64(resolved); is_number && resolved != "0" {
+				continue
+			}
+			value, has = length_of(resolved, font_size)
+			if !has {
+				unknown(s, fmt.tprintf("%s %s", name, resolved))
+			}
+			return
+		}
+		text, has_attribute := attr(s, id, name)
+		if !has_attribute || strings.index(text, "var(") < 0 {
+			return
+		}
+		resolved, _ := resolve(text, vars)
+		resolved = strings.trim_space(resolved)
+		if resolved == "auto" {
+			return
+		}
+		value, has = length_of(resolved, font_size)
+		if !has {
+			unknown(s, fmt.tprintf("%s %s", name, resolved))
+		}
+		return
+	}
+	style.rx, style.has_rx = corner(s, id, decls[:], vars, "rx", style.font_size)
+	style.ry, style.has_ry = corner(s, id, decls[:], vars, "ry", style.font_size)
+}
+
+// The colors that CSS names.
+@(private, rodata)
+named_colors := [?]struct {
+	name: string,
+	hex:  u32,
+} {
+	{"aliceblue", 0xf0f8ff}, {"antiquewhite", 0xfaebd7}, {"aqua", 0x00ffff}, {"aquamarine", 0x7fffd4},
+	{"azure", 0xf0ffff}, {"beige", 0xf5f5dc}, {"bisque", 0xffe4c4}, {"black", 0x000000},
+	{"blanchedalmond", 0xffebcd}, {"blue", 0x0000ff}, {"blueviolet", 0x8a2be2}, {"brown", 0xa52a2a},
+	{"burlywood", 0xdeb887}, {"cadetblue", 0x5f9ea0}, {"chartreuse", 0x7fff00}, {"chocolate", 0xd2691e},
+	{"coral", 0xff7f50}, {"cornflowerblue", 0x6495ed}, {"cornsilk", 0xfff8dc}, {"crimson", 0xdc143c},
+	{"cyan", 0x00ffff}, {"darkblue", 0x00008b}, {"darkcyan", 0x008b8b}, {"darkgoldenrod", 0xb8860b},
+	{"darkgray", 0xa9a9a9}, {"darkgreen", 0x006400}, {"darkgrey", 0xa9a9a9}, {"darkkhaki", 0xbdb76b},
+	{"darkmagenta", 0x8b008b}, {"darkolivegreen", 0x556b2f}, {"darkorange", 0xff8c00}, {"darkorchid", 0x9932cc},
+	{"darkred", 0x8b0000}, {"darksalmon", 0xe9967a}, {"darkseagreen", 0x8fbc8f}, {"darkslateblue", 0x483d8b},
+	{"darkslategray", 0x2f4f4f}, {"darkslategrey", 0x2f4f4f}, {"darkturquoise", 0x00ced1}, {"darkviolet", 0x9400d3},
+	{"deeppink", 0xff1493}, {"deepskyblue", 0x00bfff}, {"dimgray", 0x696969}, {"dimgrey", 0x696969},
+	{"dodgerblue", 0x1e90ff}, {"firebrick", 0xb22222}, {"floralwhite", 0xfffaf0}, {"forestgreen", 0x228b22},
+	{"fuchsia", 0xff00ff}, {"gainsboro", 0xdcdcdc}, {"ghostwhite", 0xf8f8ff}, {"gold", 0xffd700},
+	{"goldenrod", 0xdaa520}, {"gray", 0x808080}, {"green", 0x008000}, {"greenyellow", 0xadff2f},
+	{"grey", 0x808080}, {"honeydew", 0xf0fff0}, {"hotpink", 0xff69b4}, {"indianred", 0xcd5c5c},
+	{"indigo", 0x4b0082}, {"ivory", 0xfffff0}, {"khaki", 0xf0e68c}, {"lavender", 0xe6e6fa},
+	{"lavenderblush", 0xfff0f5}, {"lawngreen", 0x7cfc00}, {"lemonchiffon", 0xfffacd}, {"lightblue", 0xadd8e6},
+	{"lightcoral", 0xf08080}, {"lightcyan", 0xe0ffff}, {"lightgoldenrodyellow", 0xfafad2}, {"lightgray", 0xd3d3d3},
+	{"lightgreen", 0x90ee90}, {"lightgrey", 0xd3d3d3}, {"lightpink", 0xffb6c1}, {"lightsalmon", 0xffa07a},
+	{"lightseagreen", 0x20b2aa}, {"lightskyblue", 0x87cefa}, {"lightslategray", 0x778899}, {"lightslategrey", 0x778899},
+	{"lightsteelblue", 0xb0c4de}, {"lightyellow", 0xffffe0}, {"lime", 0x00ff00}, {"limegreen", 0x32cd32},
+	{"linen", 0xfaf0e6}, {"magenta", 0xff00ff}, {"maroon", 0x800000}, {"mediumaquamarine", 0x66cdaa},
+	{"mediumblue", 0x0000cd}, {"mediumorchid", 0xba55d3}, {"mediumpurple", 0x9370db}, {"mediumseagreen", 0x3cb371},
+	{"mediumslateblue", 0x7b68ee}, {"mediumspringgreen", 0x00fa9a}, {"mediumturquoise", 0x48d1cc}, {"mediumvioletred", 0xc71585},
+	{"midnightblue", 0x191970}, {"mintcream", 0xf5fffa}, {"mistyrose", 0xffe4e1}, {"moccasin", 0xffe4b5},
+	{"navajowhite", 0xffdead}, {"navy", 0x000080}, {"oldlace", 0xfdf5e6}, {"olive", 0x808000},
+	{"olivedrab", 0x6b8e23}, {"orange", 0xffa500}, {"orangered", 0xff4500}, {"orchid", 0xda70d6},
+	{"palegoldenrod", 0xeee8aa}, {"palegreen", 0x98fb98}, {"paleturquoise", 0xafeeee}, {"palevioletred", 0xdb7093},
+	{"papayawhip", 0xffefd5}, {"peachpuff", 0xffdab9}, {"peru", 0xcd853f}, {"pink", 0xffc0cb},
+	{"plum", 0xdda0dd}, {"powderblue", 0xb0e0e6}, {"purple", 0x800080}, {"rebeccapurple", 0x663399},
+	{"red", 0xff0000}, {"rosybrown", 0xbc8f8f}, {"royalblue", 0x4169e1}, {"saddlebrown", 0x8b4513},
+	{"salmon", 0xfa8072}, {"sandybrown", 0xf4a460}, {"seagreen", 0x2e8b57}, {"seashell", 0xfff5ee},
+	{"sienna", 0xa0522d}, {"silver", 0xc0c0c0}, {"skyblue", 0x87ceeb}, {"slateblue", 0x6a5acd},
+	{"slategray", 0x708090}, {"slategrey", 0x708090}, {"snow", 0xfffafa}, {"springgreen", 0x00ff7f},
+	{"steelblue", 0x4682b4}, {"tan", 0xd2b48c}, {"teal", 0x008080}, {"thistle", 0xd8bfd8},
+	{"tomato", 0xff6347}, {"turquoise", 0x40e0d0}, {"violet", 0xee82ee}, {"wheat", 0xf5deb3},
+	{"white", 0xffffff}, {"whitesmoke", 0xf5f5f5}, {"yellow", 0xffff00}, {"yellowgreen", 0x9acd32},
+}

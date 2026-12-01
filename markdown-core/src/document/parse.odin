@@ -1,6 +1,7 @@
 package document
 
 import "../base"
+import "../extension"
 import "base:runtime"
 import "core:fmt"
 import "core:bytes"
@@ -664,6 +665,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 				code_lines += 1
 			}
 			p.block.closed = lines - 1 - code_lines >= 1
+			figure_code(p)
 		}
 		// The last line break is the end of the block, not a line of it.
 		if n := len(p.text.bytes); n > 0 && p.text.bytes[n - 1] == '\n' {
@@ -706,6 +708,32 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.table = {}
 	}
 	return 0
+}
+
+// A fenced code block that an extension draws as a figure (a diagram):
+// a caret in its lines makes it show as code (`Shape.as_code`), as a
+// block of HTML shows as its source there. The core looks for a pair of
+// marks with the offset of the caret (`Pair.from`, `Pair.to`) to know
+// it: the lines of the block, from the fence to the end of its last
+// line, with no second mark. Its text is the same in the two forms;
+// only the layout of the block is another one.
+@(private)
+figure_code :: proc(p: ^Parser) {
+	if _, claimed := extension.claims(p.block.language); !claimed {
+		return
+	}
+	from := clamp(p.block.source, 0, len(p.bytes))
+	// Not the line break after its last line: a caret there is in the
+	// line after it.
+	to := break_before(p.bytes, clamp(from + int(p.block.lines), from, len(p.bytes)))
+	if p.pairs != nil && p.doc.count == p.places_block {
+		// (`whole`: a selection in the code keeps it as code.)
+		append(p.pairs, Pair{from, min(from + 1, to), -1, to, false, from, to, true, true})
+	}
+	if reveal, shows := p.reveal.?; shows && reveal >= from && reveal <= to {
+		p.block.as_code = true
+		p.doc.reveal = reveal
+	}
 }
 
 @(private)

@@ -32,6 +32,8 @@ that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
+diagrams of the flowchart type (a `mermaid` code block, drawn by the
+core from the Odin diagram library),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -376,6 +378,51 @@ These came from the maintainer. Do not undo one without asking.
   end then goes out of view. Browsers and editors do the same; only a
   view of text that grows (a terminal, a log) keeps the end. Do not add a
   rule for the end to a resize.
+- **Extensions: libraries, plug-ins, and a contract** (2026-12-01, the
+  maintainer's structure for diagrams; later math and syntax colors).
+  `pkg/` has libraries that know nothing of Markdown (md4c, the diagram
+  library `pkg/diagram`). `extensions/<name>/` has the plug-ins: a
+  package that imports only the contract, `base`, and its libraries
+  (`extensions/mermaid` is the first). `src/extension` is the contract:
+  the types that an extension fills (`Block`: its languages and a
+  procedure that makes a `Figure`) and that the core gives it (`Look`:
+  a `Measurer` that measures with the fonts of the page through the
+  text package, the size of the body text, the names of the font
+  families, the colors of the theme). The core packages know only the
+  contract; one file of the main package (`src/extensions.odin`) names
+  the extensions that are built in and gives them to `extension.use`
+  when the runtime starts. A block extension claims a fenced code block
+  by its language; its figure is a size in points of a page with no zoom
+  (known at once: the layout asks for it while it lays the block out)
+  and SVG markup, which the core draws with its own SVG package. So an
+  extension has no platform code and draws nothing itself (the first
+  plan had a draw procedure in the contract; with SVG as the form of a
+  figure the core does that, at each pixel size, off the main thread).
+  The comments of `src/extension/extension.odin` say how display math
+  (a block figure), inline math (a figure as the object of a span, as
+  an image is), and syntax colors (runs of color roles, no figure) fit.
+- **A diagram shows as the web page shows it** (2026-12-01). A
+  `mermaid` block whose figure is made (`layout/figures.odin`) is a
+  frame of the width of the text with a line of the text color at 12 %
+  and no background, corners of 15 points, the space of a table above
+  it, and in it the drawing in the middle at its own size, smaller when
+  the frame is narrower than the drawing with its padding of 16 points,
+  never larger; the frame is as high as the drawing with its padding,
+  and no higher than 720 points (the web page: also no higher than 70 %
+  of the window; the layout does not depend on the height of the view,
+  so that part is not here). All of it is that much larger with the zoom
+  (`base.Style.zoom`, a new field of the style): the figure is made at
+  the sizes of a page with no zoom, as the web page makes it. The colors
+  are the ones of the web page (`MarkdownHTML.diagramColorVariables`):
+  the extension writes them into the style of the root of the SVG as
+  `--diagram-*` values, the text color mixed into the background of
+  code at fixed weights, and the link color as the accent. A figure
+  that fails (an error, a type that is not ported) leaves the code
+  block. In Edit Mode the block is code while the caret is in its lines
+  (`Shape.as_code`, by the pair that the parser notes for the block, as
+  for raw HTML): the rule that the maintainer chose for a block of HTML
+  ("A block of HTML shows as its source at the caret"), which a diagram
+  follows; it is no other rule of Edit Mode, since the caret makes it.
 - **One pull request for one line of work.** Do not stack branches for
   parts of the same change. Since 2026-11-23 the first pull request (#665)
   is the base, and each later line of work is a pull request stacked on
@@ -388,8 +435,10 @@ These came from the maintainer. Do not undo one without asking.
   CoreGraphics, or Metal type anywhere else, and none in the document
   model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
-- A package uses only the packages before it: `base`, `document`, `text`,
-  `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them.
+- A package uses only the packages before it: `base`, `extension`,
+  `document`, `text`, `layout`, `renderer`. `mdcore.odin` is the C API
+  and uses all of them; `extensions.odin` beside it is the only file
+  that names an extension (`extensions/<name>`).
 - The C API in `include/mdcore.h` is the contract with hosts. A change to
   `mdcore_style` must be made in the header and in `base.Style` together;
   the two have the same fields in the same order.
@@ -1647,6 +1696,47 @@ Left on purpose in the first step:
   check boxes again. The check boxes are asked for after each layout
   change, also one that moved none of them.
 
+Diagrams (2026-12-01), left in the first form:
+
+- Only the flowchart type is ported (`pkg/diagram/registry.odin`); a
+  block of another type (sequence, class, ...) is a code block, where
+  the web page draws it.
+- A diagram with an error is its code block, with no message. The web
+  page shows the message of the error (with its line and column) above
+  the source; that needs the strings of the web page in the core or
+  from the host.
+- The web page has a zoom and a pan in the frame, a button that copies
+  the source, and one that opens the diagram in a window; none is here.
+- Find finds text in the code of a diagram, which shows no highlight on
+  the drawing, and finds nothing of the text that the drawing shows.
+- A selection over a figure copies its code (the text of the block,
+  with no fences), as a copy of a code block does.
+- The colors of the series of charts and of a critical part are the
+  syntax colors in the web page; the style of the core has none, so
+  they are the library's own (no type that uses them is ported yet).
+- The frame of the web page is also no higher than 70 % of the window;
+  the layout here does not read the height of the view.
+- A figure is kept for the life of the view, by its language and its
+  text: the text of each form of a block that was made (a diagram that
+  was changed in Edit Mode makes one when the caret leaves it) stays,
+  with its markup, until the view goes. A new style makes each again.
+- The pixels are made on one queue of the host for all views, all that
+  wait in one call, with no time limit; a large diagram is 2 to 5 ms.
+  `bench.m` makes none (the benchmark has no host thread for it): the
+  numbers of `BENCHMARKS.md` are of the layout with figures, and the
+  draw was measured by itself.
+- The height of a figure block that is not laid out is the estimate of
+  its code; the scroll bar moves by the difference when the view comes
+  to it.
+- The caret walk (`mdcore-bench --caret-walk`) stops at "a line down
+  that is not lower" in the document of diagrams of the benchmark, at
+  the paragraph after a diagram: the block is code with the caret in it
+  and a figure of another height with the caret out of it, the same
+  case as for a block of raw HTML. The change of Edit Mode was checked
+  with tests of the document and the layout, not in the app with the
+  keys (the hidden display gives the app no key focus, and a window
+  with no keys shows the figure).
+
 Next features after that, in the order that seems best (not agreed with
 the maintainer): code colors, alerts, VoiceOver, print and
 export.
@@ -2612,9 +2702,30 @@ export.
   little for this file. Open: each new frame draws all of the view
   (the same open point as for a GIF), which is most of the cost that
   is left; the frames of a loop could be kept (about 25 MB for this
-  logo); objectBoundingBox units, `fill-opacity`, arcs, `use`, text,
-  and CSS in the file are not read. The first proof is in the
-  maintainer's test folder (`svg-proof`).
+  logo); objectBoundingBox units and `use` are not read. The first
+  proof is in the maintainer's test folder (`svg-proof`).
+  **2026-12-01**: it also draws the SVG of the diagram library
+  (`pkg/diagram`), with no system renderer: all 360 flowchart outputs
+  of `oracle/expected` open (a test checks it). `style.odin` finds the
+  look of each element one time in `open` (`cascade`): `style`
+  declarations over attributes, custom properties down the tree,
+  `var()` with fallbacks, `currentColor`, the `font` shorthand, colors
+  of CSS (`rgb()`, names, `#rgba`, `color-mix(in srgb)`). Paths have
+  all commands, arcs too (`arc_segments`, with the radius that grows);
+  dashes, caps, joins, opacities of fill and stroke, polygons, nested
+  `svg`, `a` as a group, `image` draws nothing. Text: `text_runs` and
+  `place_runs` (no platform) make the runs of a `<text>` and place each
+  chunk by its anchor; `draw_darwin.odin` measures and draws them with
+  CoreText ("sans-serif" is the system font), with sub and super moved
+  by half the height of the font, as browsers do. The XML reader drops
+  the spaces at the ends of a text, so `open` marks them first
+  (`keep_end_spaces`), and pads its copy of the file so the reader
+  does not lose memory on a long value. Compared with WebKit at 2x
+  with the same font (Arial) in both: median difference 0, worst 15.6
+  of 255 (an `image` from the web). With the system font, text is
+  about 8 % wider than WebKit's system-ui, which picks another optical
+  size; CoreText's width is near the Arial widths that the layout
+  uses. Open and draw at 2x: 0.13 ms median, 2.4 ms for the largest.
   The source shows in the card of a code block, not as inline code on
   each line (the maintainer asked for it after the first look:
   "can i show code in codeblock not inline code?"). It stays a
@@ -2622,3 +2733,39 @@ export.
   code block around its lines and uses the font of code), because a
   code block has rules of its own for the keys (fences, the indent of
   code) that are wrong for HTML.
+- **2026-12-01** — Diagrams in the native page, through the first
+  extension. The structure that the maintainer asked for (Decisions,
+  "Extensions"): the diagram library in `pkg/diagram` (the port of the
+  renderer of the web page, flowcharts only so far), the extension in
+  `extensions/mermaid`, the contract in `src/extension`, and one file
+  that lists the extensions (`src/extensions.odin`). `build.sh` copies
+  `extensions/` and `pkg/diagram` beside `src/` in its work folder (the
+  imports are relative, and copies give each package one path) and has
+  them in its check for a new build; `test.sh` runs the tests of the
+  contract, of the extension, and of the packages of the library with
+  its oracle test. The document knows which code blocks an extension
+  draws only for the caret (`figure_code` in the parser: the pair of the
+  lines of the block, and `Shape.as_code` with the caret in them, as for
+  a block of raw HTML); the layout makes the figure while it lays out
+  the block (`layout/figures.odin`), keeps it in the pictures of the
+  owner by its language and its text, and gives it two records: the
+  drawing (`Decor.picture`, a picture of the display list as for an
+  image) and the line of the frame (`Decor.ring`, a rectangle that the
+  shader draws as a line around it). The owner makes the pixels and not
+  the host: a picture of a figure in the display list that has too few
+  pixels, or pixels of a theme before, waits in `Ctx.figure_jobs`, and
+  the host calls `mdcore_draw_figures` on a queue of its own when
+  `mdcore_wants_figures` says so (`NativeFigureDrawer`), which takes
+  the markup under the lock of the state and draws it with none: a key
+  and a frame never wait for a draw (2 to 5 ms each). A new style makes
+  each figure again (fonts, colors, zoom: `figures_forget`), and its
+  pixels show until the new ones are there. The style has the zoom now
+  (`mdcore_style.zoom`), so a figure is made at the sizes of a page with
+  no zoom and drawn larger, as the web page does. Checked on the hidden
+  display, light and dark, wide and narrow windows: small, wide, and
+  grouped flowcharts, shapes and styles, an invalid one and a sequence
+  diagram as code blocks (screenshots in the session's folder); Edit
+  Mode not with the keys (the window has no key focus there: it shows
+  the figure). The benchmark: `BENCHMARKS.md`, "Diagrams". Open: see
+  "Diagrams" in Open work.
+

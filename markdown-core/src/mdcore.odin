@@ -72,6 +72,14 @@ Ctx :: struct {
 	// (`mdcore_set_image_sizes`). The layout reads it.
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
+	// The figures that wait for their pixels, which the core makes
+	// (`mdcore_draw_figures`), in the order that frames showed them.
+	figure_jobs:     [dynamic]Figure_Job,
+	// Held for all of a draw of figures: one at a time, with working
+	// memory of its own (`ctx.temp` is for the calls that hold the state).
+	figure_lock:     sync.Mutex,
+	figure_scratch:  runtime.Default_Temp_Allocator,
+	figure_scratch_made: bool,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -202,6 +210,17 @@ Ctx :: struct {
 	bounce_quads:    [dynamic]base.Quad,
 }
 
+// A figure (a diagram) whose pixels the core makes: the number of its
+// picture, how many times it was made when it was asked for
+// (`layout.Picture.made`: pixels of a figure before are not taken), and
+// the size of its pixels.
+@(private)
+Figure_Job :: struct {
+	id:     u32,
+	made:   u32,
+	pixels: [2]i32,
+}
+
 // The start of the runtime, one time for the process. Two threads can
 // make their first view at the same time (a host warms the system on one
 // thread while its main thread makes the view of a document): the second
@@ -275,6 +294,9 @@ PIXELS_ENOUGH :: 0.9
 // renderer has no pixels for it, and a note for the host when it has too
 // few for the size that the place shows and the host was not asked for
 // that size before.
+// The pixels of a figure (a diagram) are not the host's: the core makes
+// them (`mdcore_draw_figures`), also when the ones that it has are of a
+// theme before (`Picture.stale`), and shows those until then.
 @(private)
 show_pictures :: proc(ctx: ^Ctx) {
 	for shown in ctx.page.shown {
@@ -285,6 +307,14 @@ show_pictures :: proc(ctx: ^Ctx) {
 			append(&ctx.rects, box)
 		}
 		record := layout.picture_numbered(&ctx.pictures, shown.id)
+		if record.figure {
+			if record.stale || f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
+				record.asked = shown.pixels
+				record.stale = false
+				append(&ctx.figure_jobs, Figure_Job{shown.id, record.made, shown.pixels})
+			}
+			continue
+		}
 		if f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
 			record.asked = shown.pixels
 			layout.picture_want(&ctx.pictures, record, shown.pixels)
@@ -492,12 +522,18 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	if ctx == nil {
 		return
 	}
-	// After the frame and the call in progress. The locks go with the state.
+	// After the frame, the draw of figures, and the call in progress. The
+	// locks go with the state.
 	sync.lock(&ctx.draw_lock)
+	sync.lock(&ctx.figure_lock)
 	sync.lock(&ctx.lock)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
 	delete(ctx.address_out)
+	delete(ctx.figure_jobs)
+	if ctx.figure_scratch_made {
+		runtime.default_temp_allocator_destroy(&ctx.figure_scratch)
+	}
 	document.destroy(&ctx.doc)
 	text.cache_destroy(&ctx.cache)
 	renderer.destroy(&ctx.gpu)
@@ -546,6 +582,9 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	// The layout holds fonts of the old style. It still knows the place.
 	take_place(ctx)
 	layout.begin(&ctx.page, nil, fresh, 0)
+	// A figure has the fonts, the colors, and the zoom of the style: each
+	// is made again, and its pixels too.
+	layout.figures_forget(&ctx.pictures)
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
@@ -2386,7 +2425,114 @@ mdcore_wants_images :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
-	return len(ctx.pictures.wanted) > 0
+	return len(ctx.pictures.wanted) > 0 || len(ctx.figure_jobs) > 0
+}
+
+// See the header.
+@(export)
+mdcore_wants_figures :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return len(ctx.figure_jobs) > 0
+}
+
+// See the header. The markup of each figure is taken under the lock of
+// the state, and drawn with no lock but the one of this draw: a frame,
+// a key, and a scroll do not wait for it. The SVG package draws with the
+// platform (CoreGraphics on Apple systems), into pixels that go to the
+// GPU before the state is taken again, as the pixels of an image of the
+// host do.
+@(export)
+mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.figure_lock)
+	defer sync.unlock(&ctx.figure_lock)
+	// Made at the first draw: a document with no figure has none.
+	if !ctx.figure_scratch_made {
+		runtime.default_temp_allocator_init(&ctx.figure_scratch, 64 * 1024, context.allocator)
+		ctx.figure_scratch_made = true
+	}
+	context.temp_allocator = runtime.default_temp_allocator(&ctx.figure_scratch)
+	defer free_all(context.temp_allocator)
+	Taken :: struct {
+		using job: Figure_Job,
+		svg:       string,
+	}
+	for {
+		// What waits now, with a copy of each markup: the record can be
+		// made again while this draws.
+		taken: [dynamic]Taken
+		defer {
+			for t in taken {
+				delete(t.svg)
+			}
+			delete(taken)
+		}
+		{
+			sync.lock(&ctx.lock)
+			defer sync.unlock(&ctx.lock)
+			for job in ctx.figure_jobs {
+				if int(job.id) > len(ctx.pictures.addresses) {
+					continue
+				}
+				record := layout.picture_numbered(&ctx.pictures, job.id)
+				if record.made == job.made && record.state == .Sized {
+					append(&taken, Taken{job, strings.clone(record.svg)})
+				}
+			}
+			clear(&ctx.figure_jobs)
+		}
+		if len(taken) == 0 {
+			return
+		}
+		// Not working memory: a draw frees all of that.
+		made := make([]renderer.Picture_Texture, len(taken))
+		defer delete(made)
+		for t, i in taken {
+			made[i] = figure_pixels(t.svg, t.pixels)
+		}
+		sync.lock(&ctx.lock)
+		for t, i in taken {
+			if made[i].texture == nil {
+				continue
+			}
+			if int(t.id) > len(ctx.pictures.addresses) || layout.picture_numbered(&ctx.pictures, t.id).made != t.made {
+				renderer.picture_drop(made[i])
+				continue
+			}
+			// Pixels of another theme go also for fewer of them.
+			renderer.picture_put(&ctx.gpu, t.id, made[i], false)
+			ctx.display_valid = false
+			gave = true
+		}
+		sync.unlock(&ctx.lock)
+		free_all(context.temp_allocator)
+	}
+}
+
+// The pixels of the markup of a figure at a size, on the GPU. None for a
+// markup that the SVG package does not draw: the place of the figure
+// stays empty.
+@(private)
+figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Picture_Texture) {
+	width, height := int(pixels[0]), int(pixels[1])
+	if width <= 0 || height <= 0 {
+		return
+	}
+	drawing, ok := svg.open(transmute([]u8)markup)
+	if !ok {
+		return
+	}
+	defer svg.close(drawing)
+	row := width * 4
+	bytes := make([]u8, row * height)
+	defer delete(bytes)
+	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row) {
+		return
+	}
+	return renderer.picture_make(raw_data(bytes), width, height, row)
 }
 
 // The size of the picture of an address, from the host: the same as

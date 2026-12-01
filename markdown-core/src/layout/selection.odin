@@ -64,6 +64,11 @@ place_at :: proc(l: ^Layout, y: f64) -> (place: Place, ok: bool) {
 		for i in first_box_below(part, y) ..< len(part.boxes) {
 			box := part.boxes[i]
 			b := &l.doc.parts[p].blocks[i]
+			// A figure is a place from its top, with the part of its
+			// height that is above y.
+			if is_figure(part, box) {
+				return {{block = l.doc.starts[p] + i}, (y - box.top) / max(box.bottom - box.top, 1)}, true
+			}
 			// The first line of text that ends below y. In a table that is
 			// a cell of the row at y, and each line is a candidate. In
 			// another block it is the line at y, or the first one for a y
@@ -132,6 +137,9 @@ place_y :: proc(l: ^Layout, place: Place) -> (y: f64, ok: bool) {
 		return
 	}
 	box := part.boxes[slot]
+	if is_figure(part, box) {
+		return part.top + f64(box.top + place.fraction * (box.bottom - box.top)), true
+	}
 	b := &l.doc.parts[p].blocks[slot]
 	src := document.text_at(l.doc, place.at)
 	found := line_of_byte(part, box, b, src, place.byte)
@@ -198,6 +206,10 @@ next_box :: proc(l: ^Layout, part, slot, step: int) -> (p, s: int, ok: bool) {
 
 // The caret position nearest to a point of the page, in what is laid out.
 hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool) {
+	// A figure is one thing: its start or its end.
+	if at, on := figure_hit(l, y); on {
+		return at, true
+	}
 	// The block at y, and the ones around it for a point between blocks or
 	// in a block that has no text.
 	p := part_at(l, y)
@@ -304,6 +316,10 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			}
 			block := l.doc.starts[p] + first + n
 			b := &l.doc.parts[p].blocks[first + n]
+			if is_figure(part, box) {
+				figure_selected(l, part, box, b, block, from, to, scale, origin_y, out)
+				continue
+			}
 			for i in box.line_first ..< box.line_end {
 				line := part.lines[i]
 				para := &part.paras[line.para]
@@ -464,6 +480,9 @@ line_of_byte :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.T
 // block with no text (an item of a list with nothing in it, code in a
 // fence with no line of code).
 caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream: bool, ok: bool) {
+	if figure, on := figure_hit(l, y); on {
+		return figure, false, true
+	}
 	p := part_at(l, y)
 	if p < 0 {
 		return
@@ -581,6 +600,11 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		return
 	}
 	box := part.boxes[slot]
+	if is_figure(part, box) && document.empty_of(l.doc, at) == 0 {
+		x, top, height = figure_caret(l, part, box, b, at)
+		bar_top, bar_height = top, height
+		return x, top, height, bar_top, bar_height, p, true
+	}
 	if n := document.empty_of(l.doc, at); n > 0 {
 		// An empty paragraph: its line at the bottom of the box, where
 		// a paragraph of the page starts.

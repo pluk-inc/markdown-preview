@@ -1,0 +1,126 @@
+// The contract between the core and its extensions: what an extension
+// gives and what the core gives it. An extension is a package of its own
+// in `markdown-core/extensions/<name>/`, which imports this package (and
+// `base`) and its libraries, and no other package of the core. The core
+// (`document`, `layout`, `renderer`, the C API) knows only this package,
+// never an extension by its name. One file of the main package
+// (`src/extensions.odin`) lists the extensions that are built in, and
+// gives the list to `use` when the runtime starts.
+//
+// A block extension draws a fenced code block of its languages as a
+// figure (a diagram for "mermaid"): the core asks for the figure while
+// it lays the block out, so the size of the figure must be known at
+// once; the figure is SVG markup, which the core draws into pixels with
+// its own SVG package at the size that the page shows it, off the main
+// thread (`mdcore_draw_figures`). A figure that fails leaves the block as
+// it is: a code block.
+//
+// How the next kinds of extension fit, with no change to the core for
+// each (not made yet):
+//
+// - Display math (a "math" code block, or "$$ ... $$" with the math flags
+//   of the parser copy, `MD_FLAG_LATEXMATHSPANS`): a block extension as
+//   this one is, whose figure is the typeset formula.
+// - Inline math ("$ ... $"): an inline extension that claims a span kind
+//   of the parser and makes a `Figure` for its text, with a baseline (a
+//   field that `Figure` gets then: how far the figure goes below the line
+//   that the text stands on). The document makes the span one object of
+//   its text, as an image is (`document.OBJECT`), the layout gives the
+//   object the room of the figure in its line (`text.Object`), and the
+//   display list draws it as the picture of an image: the same pictures
+//   and the same draw as a block figure.
+// - Syntax colors: a code extension that claims the languages of code
+//   blocks and gives the text of a block as runs of color roles (keyword,
+//   string, comment, ...), with no figure. The look gets the colors of
+//   the roles (the style has none yet), and the records of the layout
+//   keep a role in place of a color (the open item "Layout records hold
+//   resolved colors" in AGENTS.md), so a change of the theme needs no
+//   new layout.
+package extension
+
+import "../base"
+import "core:mem"
+
+// The styles that text of a figure can have, for its width.
+Text_Style :: enum u8 {
+	Bold,
+	Italic,
+	Mono, // in the font of code
+}
+
+Text_Styles :: bit_set[Text_Style;u8]
+
+// Measures the width of one line of text, in points, with the fonts of
+// the page: a procedure and its data, which the core gives.
+Measurer :: struct {
+	width: proc(data: rawptr, text: string, size: f32, style: Text_Styles) -> f32,
+	data:  rawptr,
+}
+
+// What the core gives an extension for a figure: the fonts and colors of
+// the page, and the size of its text. All sizes are of a page with no
+// zoom: the core makes the figure larger by the zoom itself, as a web
+// page does with all that it draws.
+Look :: struct {
+	measure:     Measurer,
+	font_size:   f32, // of the body text, points
+	// The names of the families of the fonts of the body text and of
+	// code, as a style sheet names them.
+	font_family: string,
+	mono_family: string,
+	// The colors of the theme. `background` is the background of a code
+	// block, which a figure stands on in the web page too.
+	text:        base.Color,
+	background:  base.Color,
+	link:        base.Color,
+}
+
+// A figure: what an extension made of the text of a block. Its size in
+// points of a page with no zoom, and the SVG markup that the core draws,
+// with the colors of the look in it. The markup is memory of the
+// allocator that `Block.figure` got.
+Figure :: struct {
+	width, height: f32,
+	svg:           string,
+}
+
+// An extension that draws code blocks of some languages as figures.
+Block :: struct {
+	name:      string,
+	// The languages that it draws: the first word of the info string of
+	// a fenced code block ("```mermaid"), as the web page reads it (small
+	// and capital letters are not the same).
+	languages: []string,
+	// Makes the figure of the text of a block, with the memory of
+	// `allocator`. False for a text that it cannot draw (an error, a type
+	// that it does not have): the block shows as code then. It is called
+	// while a layout is made, on the thread of that layout, and can be
+	// called by two threads at a time (two views).
+	figure:    proc(language, source: string, look: ^Look, allocator: mem.Allocator) -> (Figure, bool),
+}
+
+// The block extensions of the core. Set one time when the runtime starts
+// (`use`), and read only after that.
+@(private)
+blocks: []Block
+
+// Sets the block extensions. The main package calls it when the runtime
+// starts; a test calls it with the extensions that it needs.
+use :: proc "contextless" (list: []Block) {
+	blocks = list
+}
+
+// The block extension that draws a language. False for none.
+claims :: proc(language: string) -> (^Block, bool) {
+	if len(language) == 0 {
+		return nil, false
+	}
+	for &b in blocks {
+		for claimed in b.languages {
+			if claimed == language {
+				return &b, true
+			}
+		}
+	}
+	return nil, false
+}

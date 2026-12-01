@@ -49,6 +49,16 @@ Picture :: struct {
 	// The size in px of the pixels that the host was asked for last; 0
 	// for none. The owner's: the layout does not read it.
 	asked:         [2]i32,
+	// Of a figure that an extension made (figures.odin): the core makes
+	// its pixels, and the host is never asked. Its markup, memory of the
+	// pictures; how many times it was made, so that pixels of a markup
+	// before are not taken (`mdcore_draw_figures`); and that the pixels
+	// at the renderer are of another look (a theme before) and are made
+	// again, while they show until then.
+	figure:        bool,
+	stale:         bool,
+	made:          u32,
+	svg:           string,
 }
 
 // What the host is asked for: the picture of an address. With a size in
@@ -73,6 +83,9 @@ Pictures :: struct {
 pictures_destroy :: proc(p: ^Pictures) {
 	for address in p.addresses {
 		delete(address)
+	}
+	for _, record in p.by_address {
+		delete(record.svg)
 	}
 	delete(p.by_address)
 	delete(p.addresses)
@@ -153,7 +166,8 @@ remake_pictured :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 	}
 	for part, p in l.doc.parts {
 		for &b, slot in document.part_blocks(part) {
-			if b.pictured && (all || block_picture_changed(l, &b)) {
+			// All: also a figure, whose picture was one of the pictures.
+			if (b.pictured && (all || block_picture_changed(l, &b))) || (all && figure_code(&b)) {
 				remake_blocks(l, p, slot, 1)
 				changed = true
 			}

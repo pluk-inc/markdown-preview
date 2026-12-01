@@ -203,6 +203,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-30 | no web view in a native window; the pictures of menu items after the first frame (see the section) | 556 / 536 to the drawn frame, 563 / 554 to the committed one (the base 573 / 556 and 581 / 575; not marked) | 72 / 91 (the base 76 / 95); highest 167 / 186 (the base 172 / 190) | 518 / 527 (the base 507 / 517; not marked) | none (the core is the same) | none | none | none |
 | 2026-11-30 | the Metal layer in the scroll view's document view, so the system's edge under the toolbar and the tab bar covers the page (see the section) | 588 / 622 to the drawn frame, 598 / 644 to the committed one (the base 558 / 600 and 566 / 622; not marked, the Mac had load) | 57 / 95 (the base 65 / 95); highest 150 / 190 (the base too) | 448 / 489 (the base 457 / 494) | – (no core code) | – | – | – |
 
+| 2026-12-01 | diagrams of the flowchart type as figures, drawn by the core (see the section) | – (no app run) | – | – | 10.3 / 10.6 (the base 10.4 / 10.3; the same instructions) | none | 0.36 / 0.32 new glyphs (the base 0.22 / 0.33; the same instructions, the Mac had load) | 6.98 / 20.2 (the base 6.89 / 20.0), before the working memory of a draw of figures was made at its first use; then 5.35 at the first frame of `short` (the base 5.34) |
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -2721,3 +2722,51 @@ Measured by hand, not by a program of the benchmark:
 Not measured: the change of a block of HTML to its source and back (a
 parse of its piece and a new layout of it for each), and a document
 with many animated SVG files.
+
+## Diagrams (2026-12-01)
+
+A fenced `mermaid` code block of the flowchart type is a figure: the
+layout asks the extension for it (the diagram library, with the widths of
+its text measured in the fonts of the page), and the pixels are made off
+the main thread by the SVG package of the core (`mdcore_draw_figures`). A
+new document of the corpus is full of them: `diagrams` (41 KB, 60
+flowcharts of 4 to 16 nodes, across and down, some with groups and
+styles, a paragraph between each two; `corpus.py` VERSION 2).
+
+`core.py --base origin/main --documents short,long,diagrams` (base
+552d117e, four runs; the Mac had a load of 20, so the times have noise
+and the instructions are what to read). `bench.m` makes no pixels of a
+figure (no host thread for it), so these are the numbers of the layout.
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`: each case | – | – | within 1 % (a step of the caret −2.8 % / +1.8 %, not marked) |
+| `short`: heap at the first frame (MB) | 5.34 | 5.35 | – (5.43 before the working memory of a draw of figures was made at its first use) |
+| `diagrams`: layout of the first view and its frame (ms) | 11.3 | 10.2 | −10.1 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 20.0 | 23.6 | +34.5 % |
+| `diagrams`: a new width at the end (ms) | 8.20 | 8.32 | −34.3 % |
+| `diagrams`: a step of the caret to the left or to the right (CPU ms) | 0.179 | 0.432 | +563 % |
+| `diagrams`: Find, a step to the next match (ms) | 0.146 | 0.201 | +26.4 % |
+| `diagrams`: a typed character at a caret that a click put in the view (CPU ms) | 0.833 | 0.909 | +24.0 % |
+| `diagrams`: heap with all of the document laid out (MB) | 8.36 | 7.67 | – |
+| `diagrams`: estimated page height against the real one (%) | +0.7 | −7.6 | – |
+
+A document with no diagram costs nothing more. In `diagrams` a view has
+fewer lines (a drawing is one record), so the first view, a new width
+(the figures are kept: a new layout makes none again), and the heap cost
+less; the first layout of all of it costs more, for the 60 figures and
+the widths of their labels. A step of the caret in the benchmark
+crosses into a diagram and out of it: the block is code with the caret
+in it and a figure out of it, two layouts of the block for each such
+step (4 million instructions, about 1 ms). The estimate of a figure
+block that is not laid out is the one of its code, which is lower than
+its drawing.
+
+The draw of the pixels, measured by itself with the 60 diagrams of the
+document (each made with the metrics of the library, drawn at twice its
+size as on a Retina display): the diagram library 0.10 to 0.12 ms for a
+figure, the SVG package 2.3 ms for its pixels. A view draws the figures
+that it shows on a queue of the host, after the frame that showed them,
+so they come one frame or more after their frame (an empty frame until
+then).
+

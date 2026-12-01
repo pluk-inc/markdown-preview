@@ -66,6 +66,7 @@ final class NativeRendererView: NSView {
         layerContentsRedrawPolicy = .never
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
+        figureDrawer = NativeFigureDrawer(ctx: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -435,6 +436,8 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
+        // And no draw of a figure: one that runs ends first.
+        figureDrawer.close()
         // And no load of a picture for a page that is gone.
         Task { [imageStore] in await imageStore.close() }
         // And no parse of the rest of a large document: the core goes
@@ -737,6 +740,7 @@ final class NativeRendererView: NSView {
     /// their places in one new layout), the size of each picture of the
     /// web when it comes, and the pixels of each picture.
     private func loadWantedImages() {
+        drawWantedFigures()
         var length = 0, pixelWidth = 0, pixelHeight = 0
         var unsized: [String] = []
         let store = imageStore
@@ -772,6 +776,21 @@ final class NativeRendererView: NSView {
             }
         }
     }
+
+    /// The figures of the page (a diagram) whose pixels the core makes
+    /// itself (`mdcore_draw_figures`): a few milliseconds each, on a queue
+    /// of their own, so the main thread and the frames do not wait for
+    /// them; the frame after it shows them.
+    private func drawWantedFigures() {
+        guard mdcore_wants_figures(ctx) else { return }
+        let drawer = figureDrawer
+        NativeFigureDrawer.queue.async { [weak self] in
+            guard drawer.draw() else { return }
+            DispatchQueue.main.async { self?.setNeedsDraw() }
+        }
+    }
+
+    private var figureDrawer = NativeFigureDrawer(ctx: nil)
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
@@ -2648,5 +2667,36 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             markedText = nil
         }
         if redo ? mdcore_redo(ctx) : mdcore_undo(ctx) { didEdit() }
+    }
+}
+
+/// Draws the pixels of the figures of a view of the core
+/// (`mdcore_draw_figures`) off the main thread. It holds the core and
+/// not the view: the view lets it go (`close`) before the core goes, and
+/// a draw that runs then ends first.
+private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
+    /// One queue for the figures of all views: a draw is work of the
+    /// processor, and a few at a time are enough.
+    static let queue = DispatchQueue(label: "md-preview.native-figures", qos: .userInitiated)
+
+    private let lock = NSLock()
+    private var ctx: UnsafeMutableRawPointer?
+
+    init(ctx: UnsafeMutableRawPointer?) {
+        self.ctx = ctx
+    }
+
+    /// True when the core got pixels: the next frame shows them.
+    func draw() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let ctx else { return false }
+        return mdcore_draw_figures(ctx)
+    }
+
+    func close() {
+        lock.lock()
+        ctx = nil
+        lock.unlock()
     }
 }

@@ -83,6 +83,33 @@ font_sized :: proc(font: base.Font, size: f32, italic := false) -> base.Font {
 	return base.Font(rawptr(sized))
 }
 
+// The name of the family of a font, as a style sheet names it
+// (".AppleSystemUIFont" for the font of the system), with the memory of
+// `allocator`.
+font_family :: proc(font: base.Font, allocator := context.allocator) -> string {
+	if font == nil {
+		return ""
+	}
+	name := CT.FontCopyFamilyName(ct_font(font))
+	if name == nil {
+		return ""
+	}
+	defer CF.Release(CF.TypeRef(name))
+	return CF.StringCopyToOdinString(name, allocator)
+}
+
+// The width of a text on one line, in a font, in points: as
+// `paragraph_natural_width` gives it for a paragraph of that text.
+text_width :: proc(s: string, font: base.Font) -> f32 {
+	if len(s) == 0 || font == nil {
+		return 0
+	}
+	runs := [1]Run{{start = 0, end = len(s), font = font}}
+	p := paragraph_create(s, runs[:])
+	defer paragraph_destroy(p)
+	return paragraph_natural_width(p)
+}
+
 // ---- Paragraphs -------------------------------------------------------------
 
 Paragraph :: struct {
