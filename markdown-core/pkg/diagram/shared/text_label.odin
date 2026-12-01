@@ -751,14 +751,14 @@ layout_markup :: proc(
 	return found != nil ? with_heights(label) : label
 }
 
-// RE_BREAK at byte `at`: where the break ends, or -1.
+// RE_BREAK at byte `at`: where the break ends, or -1. With the `i` flag, `\N` is a break too.
 @(private = "file")
 match_break :: proc(source: string, at: int) -> int {
 	switch source[at] {
 	case '\n':
 		return at + 1
 	case '\\':
-		return at + 1 < len(source) && source[at + 1] == 'n' ? at + 2 : -1
+		return at + 1 < len(source) && (source[at + 1] == 'n' || source[at + 1] == 'N') ? at + 2 : -1
 	case '<':
 		if at + 3 > len(source) || !ascii_equal_fold(source[at + 1:at + 3], "br") {
 			return -1
