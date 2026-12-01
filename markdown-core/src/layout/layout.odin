@@ -1401,6 +1401,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 	for l.code_offset <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.
 		if count > 0 && l.y >= until {
+			code_settle(l, key, box, view.wrapped, width)
 			return false
 		}
 		count += 1
@@ -1420,18 +1421,26 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 		}
 		l.code_offset = end + 1
 	}
-	// Not further sideways than the widest line needs (the card can be
-	// wider now, or the lines shorter), and not right of its place (a
-	// bounce of the host's scroll view).
-	if view.x != 0 {
-		x := clamp(view.x, 0, code_most_x(box^, width))
-		if x != view.x {
-			code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], view.x - x)
-			code_view_set(l, key, {wrapped = view.wrapped, x = x})
-			box.code_x = x
-		}
-	}
+	code_settle(l, key, box, view.wrapped, width)
 	return true
+}
+
+// The lines of a code block that are laid out go no further sideways
+// than its widest one of them needs (the card can be wider now, or the
+// lines shorter), and not right of their place (a bounce of the host's
+// scroll view): also for a block in progress, which the host has no
+// scroll view for while its lines fit.
+@(private)
+code_settle :: proc(l: ^Layout, key: Code_Key, box: ^Box, wrapped: bool, width: f32) {
+	if box.code_x == 0 {
+		return
+	}
+	x := clamp(box.code_x, 0, code_most_x(box^, width))
+	if x != box.code_x {
+		code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], box.code_x - x)
+		code_view_set(l, key, {wrapped = wrapped, x = x})
+		box.code_x = x
+	}
 }
 
 @(private)

@@ -2414,12 +2414,15 @@ test_a_code_block_in_progress_keeps_its_place_in_an_edit_above_it :: proc(t: ^te
 	defer teardown(&f)
 	// Only the first view of the block.
 	step(&f.page, 300)
+	testing.expect_value(t, check(&f.page), "")
 	testing.expect(t, !f.page.parts[0].complete)
 	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first + 1]
 	found, _ := code_block_at(&f.page, card.x + 20, f.page.parts[0].top + f64(card.y + 30))
 	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
+	testing.expect_value(t, check(&f.page), "")
 	change := document.apply(&f.doc, {0, 0, "A"})
 	apply_change(&f.page, change)
+	testing.expect_value(t, check(&f.page), "")
 	// The rest of it.
 	lay_out(&f.page, -1e30, 1e30, 0)
 	testing.expect_value(t, check(&f.page), "")
@@ -2440,8 +2443,43 @@ test_a_moved_block_that_fits_is_cut_at_its_card :: proc(t: ^testing.T) {
 	setup(&f, fmt.tprintf("```\nshort%s\n```\n", strings.repeat(" ", 200, context.temp_allocator)), 400)
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
 	end := document.Address{block = 0, byte = len(f.doc.parts[0].blocks[0].text.bytes)}
 	testing.expect(t, code_reveal(&f.page, end, false) > 0)
+	testing.expect_value(t, check(&f.page), "")
 	_, _, clipped := code_clip(&f.page, &f.page.parts[0], 0, 1)
 	testing.expect(t, clipped)
+}
+
+// A block in progress that moved sideways and then has a wider card,
+// where its lines that are laid out fit: they go back to their place,
+// because the host has no scroll view for a block whose lines fit.
+@(test)
+test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
+	b: strings.Builder
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "```\n")
+	for i in 0 ..< 400 {
+		fmt.sbprintf(&b, "line %d %s\n", i, strings.repeat("word ", 12, context.temp_allocator))
+	}
+	strings.write_string(&b, "```\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 400)
+	defer teardown(&f)
+	step(&f.page, 300)
+	testing.expect_value(t, check(&f.page), "")
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first + 1]
+	found, _ := code_block_at(&f.page, card.x + 20, f.page.parts[0].top + f64(card.y + 30))
+	testing.expect(t, found.most_x > 0)
+	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x))
+	testing.expect_value(t, check(&f.page), "")
+	// A layout of a wide page, of its first view only.
+	begin(&f.page, &f.doc, f.style, 2000)
+	step(&f.page, 300)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect(t, !f.page.parts[0].complete)
+	box := f.page.parts[0].boxes[0]
+	testing.expect_value(t, box.code_x, 0)
+	_, _, clipped := code_clip(&f.page, &f.page.parts[0], 0, 1)
+	testing.expect(t, !clipped)
 }
