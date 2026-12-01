@@ -1389,15 +1389,98 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	} else if _, _, selected := document.selection_range(ctx.selection); !selected && ctx.caret >= 0 {
 		ctx.select_from = ctx.caret
 	}
+	// Where the caret was, for a move up or down.
+	from, from_upstream := ctx.caret, ctx.caret_upstream
+	from_y: Maybe(f64)
+	if move in MOVES_VERTICAL && ctx.caret >= 0 && ctx.layout_valid && ctx.doc.count > 0 {
+		if _, y, _, placed := layout.caret_y(&ctx.page, ctx.caret_at, ctx.caret_upstream); placed {
+			from_y = y
+		}
+	}
 	moved := caret_move(ctx, move, extend, &went)
+	goal := ctx.caret_goal
+	changed := reveal_update(ctx)
 	// A move to an end of a line, a paragraph, or the document that made
 	// marks show there: the end is after those marks (before them, for
 	// a start), so the move goes on one time in the text with the marks.
-	if reveal_update(ctx) && moved && went in MOVES_TO_END {
+	if changed && moved && went in MOVES_TO_END {
 		caret_move(ctx, went, extend)
 		reveal_update(ctx)
 	}
+	if changed && moved && went in MOVES_VERTICAL {
+		line_again(ctx, went == .Down, from, from_upstream, from_y, goal.? or_else 0)
+		// A block that is parsed again for its marks (raw HTML) puts
+		// the caret there again, with no goal.
+		ctx.caret_goal = goal
+	}
 	return moved
+}
+
+// A move up or down finds the next line in the lines that show, and the
+// move changes them: the marks of the place that the caret left go and
+// the ones of its new place show. So the next line is another one in
+// the lines that show after the move. The lines of a paragraph break at
+// other words (with the two marks of code at the start of a line gone,
+// the word that the caret went down to is at the end of the line that
+// it left), and a block that shows its source at the caret has other
+// lines (down into a block of HTML, the line that the caret went to is
+// the second line of its source). The caret goes to the line next to
+// the place that it left in the lines that show now, until that is the
+// place where it is: the lines do not change any more. In the same
+// block it is also past the line where it showed before the move, so it
+// does not stay in that line on the screen. The caller holds the two
+// locks.
+@(private)
+line_again :: proc(ctx: ^Ctx, down: bool, from: int, from_upstream: bool, from_y: Maybe(f64), goal: f32) {
+	// A change of the marks moves a line by a line or two; more steps
+	// than that are a fault, and the caret stays where it is then.
+	for _ in 0 ..< 4 {
+		if ctx.caret < 0 || !ctx.layout_valid || from > len(ctx.doc.source) {
+			return
+		}
+		left := document.address_of(&ctx.doc, from)
+		if _, _, _, placed := layout.caret_y(&ctx.page, left, from_upstream); !placed {
+			if layout.lay_out_block(&ctx.page, left.block) {
+				layout_changed(ctx)
+			}
+		}
+		// The place that the caret left is no line now (a drawing): the
+		// line that the caret is in is next to it.
+		if _, _, _, placed := layout.caret_y(&ctx.page, left, from_upstream); !placed {
+			return
+		}
+		next, next_upstream, found := line_step(ctx, left, from_upstream, goal, down)
+		if !found {
+			return
+		}
+		if before, known := from_y.?; known && next.block == left.block {
+			// Past the line where the caret showed, also when that was
+			// a line lower than its text is now.
+			for _ in 0 ..< 2 {
+				_, y, _, _ := layout.caret_y(&ctx.page, next, next_upstream)
+				if down ? y > before : y < before {
+					break
+				}
+				next, next_upstream = line_step(ctx, next, next_upstream, goal, down) or_break
+			}
+		}
+		stop, stopped := stop_from(ctx, next, down)
+		if !stopped {
+			return
+		}
+		if stop.offset == ctx.caret {
+			stop_delete(stop)
+			return
+		}
+		anchor := ctx.selection.active && ctx.selection.focus == ctx.caret_at ? ctx.selection.anchor : stop.at
+		if ctx.selection.anchor == ctx.selection.focus {
+			anchor = stop.at
+		}
+		set_caret(ctx, stop, next_upstream && stop.at == next, anchor)
+		if !reveal_update(ctx) {
+			return
+		}
+	}
 }
 
 // See the header.
@@ -1416,6 +1499,29 @@ mdcore_paragraph_below :: proc "c" (handle: rawptr) -> bool {
 	defer command_end(ctx)
 	change_source_held(ctx, text, [2]int{start, start}, caret)
 	return true
+}
+
+// The place one line up or down from an address that has a place on
+// the page, at the x `goal` (`layout.caret_line_step`). The lines around
+// it get their records, farther each time, until one of them is the
+// next line or the page ends there: blocks with no text (many rules)
+// can be between the address and the next line. The caller holds the
+// two locks.
+@(private)
+line_step :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, goal: f32, down: bool) -> (next: document.Address, next_upstream, found: bool) {
+	// From a reach that is more than nothing: a view with no height yet
+	// would look at the same lines each time.
+	for reach := max(f64(ctx.height), 64);; reach *= 4 {
+		_, y, _, _ := layout.caret_y(&ctx.page, at, upstream)
+		if !layout.laid_out(&ctx.page, y - reach, y + reach) && layout.lay_out(&ctx.page, y - reach, y + reach, y) {
+			layout_changed(ctx)
+			_, y, _, _ = layout.caret_y(&ctx.page, at, upstream)
+		}
+		next, next_upstream, found = layout.caret_line_step(&ctx.page, at, upstream, goal, down)
+		if found || (down ? y + reach >= ctx.page.origin + ctx.page.content_height : y - reach <= ctx.page.origin) {
+			return
+		}
+	}
 }
 
 // `mdcore_caret_move`, for a caller that holds `source_lock` and the
@@ -1472,23 +1578,7 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 	next: document.Address
 	next_upstream, found: bool
 	if move in MOVES_VERTICAL {
-		// The lines around the caret get their records, farther each
-		// time, until one of them is the next line or the page ends
-		// there: blocks with no text (many rules) can be between the
-		// caret and the next line.
-		// From a reach that is more than nothing: a view with no height
-		// yet would look at the same lines each time.
-		for reach := max(f64(ctx.height), 64);; reach *= 4 {
-			_, y, _, _ := layout.caret_y(&ctx.page, at, upstream)
-			if !layout.laid_out(&ctx.page, y - reach, y + reach) && layout.lay_out(&ctx.page, y - reach, y + reach, y) {
-				layout_changed(ctx)
-				_, y, _, _ = layout.caret_y(&ctx.page, at, upstream)
-			}
-			next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
-			if found || (move == .Up ? y - reach <= ctx.page.origin : y + reach >= ctx.page.origin + ctx.page.content_height) {
-				break
-			}
-		}
+		next, next_upstream, found = line_step(ctx, at, upstream, goal, move == .Down)
 	} else {
 		next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
 	}

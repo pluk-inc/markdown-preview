@@ -283,3 +283,61 @@ test_a_figure_is_one_thing :: proc(t: ^testing.T) {
 	y, placed = place_y(&f.page, place)
 	testing.expect(t, placed && abs(y - upper) < 0.01)
 }
+
+// Up from the line below a figure: in the lines that show, the line
+// above is the figure, whose lower half is the end of its code. With the
+// caret there the code shows, and the end of the code is not at the x
+// of the caret. One line up from the place that the caret left, in the
+// lines of the code, is the last line of the code at that x
+// (`line_again` in mdcore.odin). Down out of the code again: the figure
+// has another height than the code, and the paragraph below moves by as
+// much as the end of the page (a smaller figure puts it higher than the
+// line of code that the caret left, which the caret walk of the
+// benchmark allows for).
+@(test)
+test_a_line_up_into_a_figure :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "before\n\n```figure-test\n200\n100\n```\n\nafter\n"
+	setup(&f, source, 600)
+	defer teardown(&f)
+	_, _, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	below := document.Address{block = 2}
+	goal := f.page.column_x + 2
+	next, next_upstream, stepped := caret_line_step(&f.page, below, false, goal, false)
+	testing.expect(t, stepped)
+	testing.expect_value(t, next, document.Address{block = 1, byte = len("200\n100")})
+	// The caret there: the code shows.
+	code := strings.index(source, "200")
+	places, change := document.reveal_block(&f.doc, 1, code + next.byte)
+	delete(places)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok = figure_of(&f, 1)
+	testing.expect(t, !ok)
+	end_x, end_y, _, _ := caret_y(&f.page, next, next_upstream)
+	again, again_upstream, again_ok := caret_line_step(&f.page, below, false, goal, false)
+	testing.expect(t, again_ok)
+	testing.expect_value(t, again, document.Address{block = 1, byte = len("200\n")})
+	x, y, _, _ := caret_y(&f.page, again, again_upstream)
+	testing.expect_value(t, y, end_y)
+	testing.expect(t, abs(x - goal) < abs(end_x - goal))
+	// Down from the last line of the code goes to the paragraph below.
+	down, down_upstream, down_ok := caret_line_step(&f.page, again, again_upstream, goal, true)
+	testing.expect(t, down_ok)
+	testing.expect_value(t, down.block, 2)
+	page_end := f.page.origin + f.page.content_height
+	_, after_y, _, _ := caret_y(&f.page, down, down_upstream)
+	// The caret there: the figure again.
+	places, change = document.reveal_block(&f.doc, 1, nil)
+	delete(places)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok = figure_of(&f, 1)
+	testing.expect(t, ok)
+	_, after_y_now, _, _ := caret_y(&f.page, down, down_upstream)
+	moved := f.page.origin + f.page.content_height - page_end
+	testing.expect(t, abs(after_y_now - (after_y + moved)) < 0.01)
+}

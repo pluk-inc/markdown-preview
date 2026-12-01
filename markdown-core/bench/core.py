@@ -147,6 +147,18 @@ def caret_document(path: Path) -> Path:
     """A document with the places that are hard for a caret."""
     text = "# \n\na\n\n| x | y |\n| - | - |\n" + "|  |  |\n" * 40 + "\nmiddle\n\n"
     text += "#\n\n" * 70 + "-\n" * 70 + "\n" + "# \n\n" * 6 + "---\n\n" * 500 + "after the rules\n\n"
+    # Code at the start of a line, whose marks at the caret push the last
+    # word of the line before into the next line, at the width of the
+    # view of bench.m.
+    text += ("Zo kai chaplaichi jearajea voro vouvi datrupu pluwea ciplaigo bai nuwamea cogicomea wunou juzou "
+             "kemaipo plou stejai kudeafea? Kiro powe gouchutru pe chuvaileba chulithou pachoda le reacistumou "
+             "go stoka naïve shai bai treasti. `chupeamaiplou paitri defu` cisheavapu lupaihai chichea shuhi "
+             "bouchi suthea citre. Rai haidutukea geastozu zu finali doujai ge bi soucea zajulo.\n\n")
+    # Blocks that show their source at the caret, lower without it, so
+    # the line after them is higher than their last line of source was:
+    # raw HTML, and a diagram.
+    text += '<div align="center">\n<p>\none\n</p>\n</div>\n\nafter the HTML\n\n'
+    text += "```mermaid\nflowchart LR\n" + "".join(f"  {n}[{n}]\n" for n in "abcabc") + "  a --> b\n  b --> c\n```\n\nafter the diagram\n\n"
     text += "日本語の文章がここにあります。" * 6 + "\n\n"
     text += "one\n\n\n\ntwo\n\n\n\n\n\nthree\r\n\r\n\r\n\r\n- item\n\n\n\n"
     text += "```\nab   \n\n\tcd\n```\n\n> a &amp; **b** \\* `c`  \n> [d](https://example.com) é 👨‍👩‍👧‍👦\n\n---\n\nz\n\n- \n"

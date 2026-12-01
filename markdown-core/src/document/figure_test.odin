@@ -88,3 +88,52 @@ test_a_figure_shows_as_code_at_the_caret :: proc(t: ^testing.T) {
 	figure_at(&doc, 2, len(source) - len("x\n```\n\nafter\n"))
 	testing.expect(t, !block_at(&doc, 2).as_code)
 }
+
+// A copy of all of a figure is the Markdown that makes it, with its two
+// fences, as the source has the first one: no marks of a list or a
+// quote that it is in, and no closing fence that the source does not
+// have. With the caret in it, it is code, and a copy is of its code.
+@(test)
+test_a_copy_of_a_figure_has_its_fences :: proc(t: ^testing.T) {
+	extension.use(EXTENSIONS[:])
+	copied :: proc(doc: ^Document, from, to: Address) -> string {
+		out: [dynamic]u8
+		text_between(doc, from, to, &out)
+		return string(out[:])
+	}
+	source := "before\n\n```figure-test\na --> b\nb --> c\n```\n\nafter\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	all := copied(&doc, {block = 0}, {block = 2, byte = 5})
+	defer delete(all)
+	testing.expect_value(t, all, "before\n```figure-test\na --> b\nb --> c\n```\nafter")
+	figure := copied(&doc, {block = 1}, {block = 1, byte = len("a --> b\nb --> c")})
+	defer delete(figure)
+	testing.expect_value(t, figure, "```figure-test\na --> b\nb --> c\n```")
+	// The caret in it: the code, as for a code block.
+	places, _ := reveal_block(&doc, 1, len("before\n\n```") + 2)
+	delete(places)
+	code := copied(&doc, {block = 1}, {block = 1, byte = len("a --> b\nb --> c")})
+	defer delete(code)
+	testing.expect_value(t, code, "a --> b\nb --> c")
+	part := copied(&doc, {block = 1, byte = 2}, {block = 1, byte = 5})
+	defer delete(part)
+	testing.expect_value(t, part, "-->")
+	// A code block of another language: its code.
+	other := parse("```go\nx\n```\n")
+	defer destroy(&other)
+	go_code := copied(&other, {block = 0}, {block = 0, byte = 1})
+	defer delete(go_code)
+	testing.expect_value(t, go_code, "x")
+	// In a list item and a quote, with a longer fence of "~" and more
+	// words after the language; one with no closing fence.
+	nested := parse("- ~~~~figure-test title\n  a\n  ~~~~\n\n> ```figure-test\n> b\n> ```\n\n```figure-test\nc\n")
+	defer destroy(&nested)
+	testing.expect_value(t, nested.count, 3)
+	wants := [3]string{"~~~~figure-test title\na\n~~~~", "```figure-test\nb\n```", "```figure-test\nc\n"}
+	for want, block in wants {
+		got := copied(&nested, {block = block}, {block = block, byte = len(block_at(&nested, block).text.bytes)})
+		testing.expect_value(t, got, want)
+		delete(got)
+	}
+}

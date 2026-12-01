@@ -2191,3 +2191,63 @@ test_a_link_in_text_from_right_to_left :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// The marks of code show at a caret at their start, and take room in
+// its line: a word at the end of that line goes to the next line. One
+// line down, in the lines with the marks, is that word; with the caret
+// there the marks go, and the word is in the line of the code again,
+// the line that the caret left. One line down from the place that the
+// caret left, in the lines that show after the move, is the next line
+// (`line_again` in mdcore.odin). The caret walk of the benchmark
+// stopped at this ("a line down that is not lower").
+@(test)
+test_a_line_down_from_marks_that_go :: proc(t: ^testing.T) {
+	found := false
+	// Text before the code of a length that puts a word at the end of
+	// its line that the marks push into the next line.
+	for words := 0; words < 120 && !found; words += 1 {
+		b := strings.builder_make()
+		defer strings.builder_destroy(&b)
+		for i in 0 ..< words {
+			strings.write_string(&b, i % 3 == 0 ? "is " : "word ")
+		}
+		strings.write_string(&b, "`some code` and the words after it, as many as go over the end of two lines of this narrow page.\n")
+		source := strings.to_string(b)
+		f: Fixture
+		setup(&f, source, 400)
+		step(&f.page, 1e30)
+		code := strings.index_byte(source, '`')
+		// The caret before the code: its marks show.
+		places, change := document.reveal_block(&f.doc, 0, code)
+		apply_change(&f.page, change)
+		step(&f.page, 1e30)
+		expect_ok(t, &f.page)
+		from := document.address_for(&f.doc, places[:], 0, code)
+		next, next_upstream, stepped := caret_line_step(&f.page, from, false, f.page.column_x, true)
+		went, placed := document.place_of(&f.doc, places[:], next)
+		delete(places)
+		// The caret there: no marks.
+		places, change = document.reveal_block(&f.doc, 0, nil)
+		apply_change(&f.page, change)
+		step(&f.page, 1e30)
+		expect_ok(t, &f.page)
+		left := document.address_for(&f.doc, places[:], 0, code)
+		there := document.address_for(&f.doc, places[:], 0, went)
+		delete(places)
+		_, left_y, _, left_ok := caret_y(&f.page, left, false)
+		_, y, _, y_ok := caret_y(&f.page, there, next_upstream)
+		if stepped && placed && left_ok && y_ok && y <= left_y {
+			found = true
+			// From the place that the caret left, in these lines: the
+			// next line, at its start.
+			again, again_upstream, again_ok := caret_line_step(&f.page, left, false, f.page.column_x, true)
+			_, lower, _, _ := caret_y(&f.page, again, again_upstream)
+			testing.expect(t, again_ok && lower > left_y)
+			testing.expect(t, again.byte > there.byte)
+			x, _, _, _, _ := caret_place(&f.page, again, again_upstream)
+			testing.expect_value(t, x, f.page.column_x)
+		}
+		teardown(&f)
+	}
+	testing.expect(t, found)
+}

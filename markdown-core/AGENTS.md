@@ -1709,8 +1709,6 @@ Diagrams (2026-12-01), left in the first form:
   the source, and one that opens the diagram in a window; none is here.
 - Find finds text in the code of a diagram, which shows no highlight on
   the drawing, and finds nothing of the text that the drawing shows.
-- A selection over a figure copies its code (the text of the block,
-  with no fences), as a copy of a code block does.
 - The colors of the series of charts and of a critical part are the
   syntax colors in the web page; the style of the core has none, so
   they are the library's own (no type that uses them is ported yet).
@@ -1728,14 +1726,22 @@ Diagrams (2026-12-01), left in the first form:
 - The height of a figure block that is not laid out is the estimate of
   its code; the scroll bar moves by the difference when the view comes
   to it.
-- The caret walk (`mdcore-bench --caret-walk`) stops at "a line down
-  that is not lower" in the document of diagrams of the benchmark, at
-  the paragraph after a diagram: the block is code with the caret in it
-  and a figure of another height with the caret out of it, the same
-  case as for a block of raw HTML. The change of Edit Mode was checked
-  with tests of the document and the layout, not in the app with the
-  keys (the hidden display gives the app no key focus, and a window
-  with no keys shows the figure).
+- The change of Edit Mode was checked with tests of the document and
+  the layout and with the caret walk, not in the app with the keys (the
+  hidden display gives the app no key focus, and a window with no keys
+  shows the figure).
+- A copy of all of a figure is its fenced code, and a copy of an image
+  is its alternative text, as the web page gives it: the two are not
+  the same rule. A copy that gives the Markdown of each selection (an
+  image as `![...](...)`, bold text with its marks), at least in Edit
+  Mode as the web editor does, is the maintainer's to decide.
+- A move up or down out of a block that shows its source at the caret
+  moves the lines below that block when it gets its other height: the
+  line that the caret goes to can be higher on the screen than the line
+  it left (the reader's place, the first line of the view, stays where
+  it is). The other way, the line of the caret staying where it is on
+  the screen and the lines above it moving, is a change of where the
+  page is kept, for the maintainer to decide.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): code colors, alerts, VoiceOver, print and
@@ -2768,4 +2774,35 @@ export.
   Mode not with the keys (the window has no key focus there: it shows
   the figure). The benchmark: `BENCHMARKS.md`, "Diagrams". Open: see
   "Diagrams" in Open work.
-
+- **2026-12-01** — The two faults that the first form of diagrams left.
+  The caret walk stopped at "a line down that is not lower" in the
+  document of diagrams, and on `main` too: not at a diagram, but at a
+  paragraph with code at the start of a line. The marks of the code
+  show at a caret there and push the last word of the line into the
+  next line; one line down was found in those lines, so the caret went
+  to that word, and with the caret out of the code the marks went and
+  the word was at the end of the line that the caret left. The same
+  root moved the caret down into the second line of the source of a
+  block of HTML (its first line had no place in the lines with the
+  HTML shown), and up into a diagram at the end of its code and not at
+  the x of the caret. Now a move up or down whose step changes the
+  marks finds the line again from the place that the caret left, in
+  the lines that show after the move, until the lines stay the same
+  (`line_again` in `mdcore.odin`; `test_a_line_down_from_marks_that_go`,
+  `test_a_line_up_into_a_figure`). With that, the walk stopped at "a
+  line down that is higher": out of the source of a diagram or of HTML
+  that is lower than its source, the paragraph below moves up with the
+  page. That is the page, not the move: the walk now takes the move of
+  the end of the page out (`page_moved` in `bench.m`), and its document
+  for the caret (`caret_document` in `core.py`) has the three cases.
+  The check of Up from a list mark now wants the caret at the start of
+  the item above (the left edge where the mark was), not at its end,
+  which came from an empty line that went away. The walk passes for
+  the document of diagrams, a document of 60 blocks of raw HTML
+  between paragraphs (it stopped at "a line down that is higher" on
+  `main`), `short.md`, and `samples/full.md`. A copy of all of a
+  diagram is now the Markdown that makes it, its code between its two
+  fences (`append_figure` in `document/address.odin`; the first fence
+  as the source has it, with no marks of a list or a quote), and with
+  the caret in it its code, as for a code block
+  (`test_a_copy_of_a_figure_has_its_fences`).
