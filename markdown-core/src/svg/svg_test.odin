@@ -360,6 +360,45 @@ test_text_runs_and_anchors :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, text, 0, 90, 50), CLEAR)
 }
 
+// The copy that the XML reader gets has the spaces at the ends of a text
+// as character references, and no byte that XML does not allow: a newer
+// reader rejects a byte below 0x20 but a tab and a line break.
+@(test)
+test_the_spaces_at_the_ends_of_a_text :: proc(t: ^testing.T) {
+	source := "<svg>\n  <g>\n\t</g><text> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan>  </text><style> x </style></svg>\n"
+	out: [dynamic]u8
+	defer delete(out)
+	keep_end_spaces(transmute([]u8)source, &out)
+	testing.expect_value(
+		t,
+		string(out[:]),
+		"<svg>\n  <g>\n\t</g><text>&#32;a&amp;b&#9;<tspan>&#32;</tspan><tspan>&#13;&#10;c</tspan>&#32;&#32;</text><style>&#32;x&#32;</style></svg>\n",
+	)
+	for b in out {
+		testing.expect(t, b >= 0x20 || b == '\t' || b == '\n')
+	}
+	// The reader makes them the characters again, each one kept.
+	drawing := "<svg viewBox=\"0 0 10 10\">\n  <g>\n\t</g><text xml:space=\"preserve\"> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan>  </text></svg>\n"
+	s, ok := open(transmute([]u8)drawing)
+	testing.expect(t, ok)
+	if !ok {
+		return
+	}
+	defer close(s)
+	text := xml.Element_ID(2)
+	testing.expect_value(t, s.doc.elements[text].ident, "text")
+	runs: [dynamic]Text_Run
+	defer delete(runs)
+	text_runs(s, text, &runs)
+	testing.expect_value(t, len(runs), 4)
+	if len(runs) == 4 {
+		testing.expect_value(t, runs[0].text, " a&b ")
+		testing.expect_value(t, runs[1].text, " ")
+		testing.expect_value(t, runs[2].text, "  c")
+		testing.expect_value(t, runs[3].text, "  ")
+	}
+}
+
 // A dashed stroke, a polygon, a rectangle with round corners of a style.
 @(test)
 test_strokes_and_shapes :: proc(t: ^testing.T) {
@@ -428,14 +467,18 @@ test_a_custom_property_of_a_later_declaration :: proc(t: ^testing.T) {
 // is refused when a value needs them, and costs nothing when none does.
 @(test)
 test_custom_properties_that_grow :: proc(t: ^testing.T) {
-	b := strings.builder_make(context.temp_allocator)
+	// Not in the temporary allocator: `open` frees all of it.
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
 	strings.write_string(&b, `<svg viewBox="0 0 100 100" style="--p0:0123456789abcdef`)
 	for i in 1 ..= 22 {
 		fmt.sbprintf(&b, ";--p%d:var(--p%d)var(--p%d)", i, i - 1, i - 1)
 	}
 	strings.write_string(&b, `">`)
-	unused := strings.concatenate({strings.to_string(b), `<rect width="100" height="100" fill="#ff0000"/></svg>`}, context.temp_allocator)
-	used := strings.concatenate({strings.to_string(b), `<text font-family="var(--p22)">a</text></svg>`}, context.temp_allocator)
+	unused := strings.concatenate({strings.to_string(b), `<rect width="100" height="100" fill="#ff0000"/></svg>`})
+	defer delete(unused)
+	used := strings.concatenate({strings.to_string(b), `<text font-family="var(--p22)">a</text></svg>`})
+	defer delete(used)
 	s, ok := open(transmute([]u8)unused)
 	testing.expect(t, ok, "a drawing whose large custom properties no value needs")
 	if ok {
@@ -447,7 +490,6 @@ test_custom_properties_that_grow :: proc(t: ^testing.T) {
 	if ok {
 		close(s)
 	}
-	free_all(context.temp_allocator)
 }
 
 // `currentColor` goes down the tree as a word, and each element gives it

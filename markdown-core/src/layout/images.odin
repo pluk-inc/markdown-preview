@@ -5,6 +5,7 @@ import "../document"
 import "../text"
 import "core:math"
 import "core:strings"
+import "core:time"
 
 // Images: an image of the document is one character of the text of its
 // block (`document.OBJECT`), and the layout gives that character the
@@ -54,12 +55,17 @@ Picture :: struct {
 	// pictures; the number of the make of its markup (`Pictures.made`),
 	// so that pixels of a markup before are not taken
 	// (`mdcore_draw_figures`); and that the pixels at the renderer are of
-	// another look (a theme before) and are made again, while they show
-	// until then.
+	// another look (a theme before), or that a draw of them gave none,
+	// and are made again, while what there is shows until then.
 	figure:        bool,
 	stale:         bool,
 	made:          u32,
 	svg:           string,
+	// Of a figure: the draws of its markup in a row that gave no pixels,
+	// and the time before which it is not drawn again
+	// (`figure_draw_failed`).
+	failures:      u8,
+	retry_at:      time.Tick,
 	// A block of the document has the figure (`figures_sweep`).
 	kept:          bool,
 }

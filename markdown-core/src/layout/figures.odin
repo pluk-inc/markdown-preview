@@ -8,6 +8,7 @@ import "../text"
 import "core:math"
 import "core:mem"
 import "core:strings"
+import "core:time"
 
 // Figures: a fenced code block of a language that an extension draws
 // (`Shape.figure`, "mermaid") shows as its figure (a diagram) in the
@@ -104,6 +105,7 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	l.pictures.figures_new = true
 	record.made = l.pictures.made
 	record.svg = made.svg
+	record.failures, record.retry_at = 0, {}
 	// Markup that the SVG package does not read would be an empty frame
 	// for ever: the block shows as code, as for a figure that failed.
 	if ok {
@@ -118,6 +120,50 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 		return
 	}
 	record.state, record.width, record.height = .Sized, made.width, made.height
+}
+
+// The wait after the first draw of a figure that gave no pixels; it
+// doubles with each one after, to the most.
+FIGURE_RETRY_FIRST :: 250 * time.Millisecond
+FIGURE_RETRY_MOST :: 8 * time.Second
+
+// True when the owner draws the pixels of a figure at a size (`pixels`)
+// and notes the size as asked: when the ones at the renderer are too few
+// (`fewer`), or of another look, or a draw before gave none. Not while
+// the wait after a draw that gave none runs: a drawing that never gives
+// pixels does not cost a draw at each frame.
+figure_ask :: proc(record: ^Picture, fewer: bool, pixels: [2]i32, now: time.Tick) -> bool {
+	if !record.stale && !fewer {
+		return false
+	}
+	if record.failures > 0 && time.tick_diff(now, record.retry_at) > 0 {
+		return false
+	}
+	record.asked = pixels
+	record.stale = false
+	return true
+}
+
+// A draw of a figure gave no pixels (the system had no memory for them):
+// the figure is asked for again after a wait (`figure_ask`). Nothing for
+// a draw of a make before, or of a size that a newer ask replaced.
+figure_draw_failed :: proc(record: ^Picture, made: u32, pixels: [2]i32, now: time.Tick) {
+	if record.made != made || record.asked != pixels {
+		return
+	}
+	record.asked = {}
+	record.stale = true
+	record.failures = min(record.failures, 254) + 1
+	wait := FIGURE_RETRY_FIRST * time.Duration(1 << uint(min(record.failures - 1, 8)))
+	record.retry_at = time.tick_add(now, min(wait, FIGURE_RETRY_MOST))
+}
+
+// A draw of a figure gave its pixels: the next failure waits the
+// shortest time again.
+figure_drawn :: proc(record: ^Picture, made: u32) {
+	if record.made == made {
+		record.failures, record.retry_at = 0, {}
+	}
 }
 
 // The data of the measurer of a figure: the layout, and the allocator of

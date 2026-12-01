@@ -2977,3 +2977,23 @@ export.
   decoration is 32 bytes again (`Decor_Kind`, two unions; heap of the
   benchmark -0.1 %). The settings caption no longer says that the
   native renderer has no math.
+- **2026-12-01** — Review fixes of the diagrams. A draw of a figure
+  that gives no pixels (no memory for its texture) is asked for again:
+  `figure_draw_failed` clears the ask of that make and size only, and
+  `figure_ask` waits 0.25 s, then twice as long after each failure, to
+  8 s, so a drawing that never gives pixels costs no draw at each
+  frame (`test_a_failed_figure_draw_is_asked_again`). The SVG package
+  keeps the spaces at the ends of a text as character references
+  (`&#32;`), not as the byte 1: the newer XML reader of Odin (after
+  dev-2026-11) rejects a byte below 0x20 but tab and line feed, and no
+  longer takes the spaces off a text (`Trim_Whitespace` is an option
+  now). The installed reader (dev-2026-11) and the newer one keep a
+  reference at an end of a text. `open` no longer gives the reader
+  leave to change its input: with that leave the newer reader borrows
+  the buffer and does not free it, and the installed one frees it in
+  `xml.destroy`, so only a copy that the reader makes is owned the same
+  in both. The svg tests passed against a copy of the newest reader
+  (no leak, all flowchart drawings open); the code before failed two
+  tests and leaked each copy there. `test_custom_properties_that_grow`
+  made its drawings in the temporary allocator, which `open` frees: the
+  second drawing was freed memory when it opened.

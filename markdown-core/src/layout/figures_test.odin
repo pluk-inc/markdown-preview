@@ -9,6 +9,7 @@ import "core:mem"
 import "core:strconv"
 import "core:strings"
 import "core:testing"
+import "core:time"
 
 // An extension for the tests, for the language "figure-test": the text
 // "200 100" is a figure of that size, "measure" one as wide as the width
@@ -613,4 +614,63 @@ test_the_empty_lines_after_a_figure :: proc(t: ^testing.T) {
 	at, _, hit := caret_hit(&f.page, frame.x + 5, part.top + f64(frame.y + frame.h - 2))
 	testing.expect(t, hit)
 	testing.expect_value(t, at, document.Address{block = 1, byte = len("200 100")})
+}
+
+// A draw of a figure that gave no pixels is asked again, after a wait
+// that doubles with each failure, to the most; a newer ask is kept, and
+// a draw that gives pixels makes the wait short again.
+@(test)
+test_a_failed_figure_draw_is_asked_again :: proc(t: ^testing.T) {
+	record := Picture {
+		figure = true,
+		stale  = true,
+		made   = 3,
+	}
+	start := time.tick_now()
+	at :: proc(start: time.Tick, wait: time.Duration) -> time.Tick {
+		return time.tick_add(start, wait)
+	}
+	size := [2]i32{400, 200}
+	// The first ask: the pixels are of no look yet.
+	testing.expect(t, figure_ask(&record, true, size, start))
+	testing.expect_value(t, record.asked, size)
+	testing.expect(t, !record.stale)
+	// The same size again: asked, so not again.
+	testing.expect(t, !figure_ask(&record, false, size, start))
+	// A draw of a make before, or of a size that a newer ask replaced,
+	// changes nothing.
+	figure_draw_failed(&record, 2, size, start)
+	figure_draw_failed(&record, 3, {800, 400}, start)
+	testing.expect_value(t, record.asked, size)
+	testing.expect_value(t, record.failures, 0)
+	// The draw failed: no pixels are installed, so the figure is asked
+	// again, but not before the wait.
+	figure_draw_failed(&record, 3, size, start)
+	testing.expect_value(t, record.failures, 1)
+	testing.expect_value(t, record.asked, [2]i32{})
+	testing.expect(t, record.stale)
+	testing.expect(t, !figure_ask(&record, false, size, start))
+	testing.expect(t, !figure_ask(&record, false, size, at(start, FIGURE_RETRY_FIRST - time.Millisecond)))
+	now := at(start, FIGURE_RETRY_FIRST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	// Each failure doubles the wait, to the most.
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect(t, !figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
+	now = at(now, 2 * FIGURE_RETRY_FIRST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	for _ in 0 ..< 300 {
+		figure_draw_failed(&record, 3, size, now)
+		now = at(now, FIGURE_RETRY_MOST)
+		testing.expect(t, figure_ask(&record, false, size, now))
+	}
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect_value(t, record.failures, 255)
+	testing.expect(t, !figure_ask(&record, false, size, at(now, FIGURE_RETRY_MOST - time.Millisecond)))
+	now = at(now, FIGURE_RETRY_MOST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	// Pixels at last: the next failure waits the shortest time.
+	figure_drawn(&record, 3)
+	testing.expect_value(t, record.failures, 0)
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect(t, figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
 }

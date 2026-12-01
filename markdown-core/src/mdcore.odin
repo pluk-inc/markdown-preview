@@ -305,9 +305,11 @@ PIXELS_ENOUGH :: 0.9
 // that size before.
 // The pixels of a figure (a diagram) are not the host's: the core makes
 // them (`mdcore_draw_figures`), also when the ones that it has are of a
-// theme before (`Picture.stale`), and shows those until then.
+// theme before (`Picture.stale`), and shows those until then; a draw that
+// gave none is asked again after a wait (`layout.figure_ask`).
 @(private)
 show_pictures :: proc(ctx: ^Ctx) {
+	now := time.tick_now()
 	for shown in ctx.page.shown {
 		wide, _, drawn := renderer.picture_size(&ctx.gpu, shown.id)
 		if !drawn {
@@ -319,15 +321,14 @@ show_pictures :: proc(ctx: ^Ctx) {
 		if record == nil {
 			continue
 		}
+		fewer := f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
 		if record.figure {
-			if record.stale || f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
-				record.asked = shown.pixels
-				record.stale = false
+			if layout.figure_ask(record, fewer, shown.pixels, now) {
 				append(&ctx.figure_jobs, Figure_Job{shown.id, record.made, shown.pixels})
 			}
 			continue
 		}
-		if f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
+		if fewer {
 			record.asked = shown.pixels
 			layout.picture_want(&ctx.pictures, record, shown.pixels)
 		}
@@ -2642,14 +2643,21 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			return
 		}
 		sync.lock(&ctx.lock)
+		now := time.tick_now()
 		for t, i in taken {
+			record := layout.picture_numbered(&ctx.pictures, t.id)
 			if made[i].texture == nil {
+				// The next frame that shows it asks again, after a wait.
+				if record != nil {
+					layout.figure_draw_failed(record, t.made, t.pixels, now)
+				}
 				continue
 			}
-			if record := layout.picture_numbered(&ctx.pictures, t.id); record == nil || record.made != t.made {
+			if record == nil || record.made != t.made {
 				renderer.picture_drop(made[i])
 				continue
 			}
+			layout.figure_drawn(record, t.made)
 			// Pixels of another theme go also for fewer of them.
 			renderer.picture_put(&ctx.gpu, t.id, made[i], false)
 			ctx.display_valid = false
