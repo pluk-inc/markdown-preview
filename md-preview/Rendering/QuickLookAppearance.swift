@@ -14,13 +14,20 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
         set { write(newValue, to: sharedDefaults()) }
     }
 
-    static func sharedDefaults(bundle: Bundle = .main) -> UserDefaults? {
-        guard let identifier = bundle.object(
+    /// The settings that the app shares with its Quick Look extension. One
+    /// object for the process: each caller made a new `UserDefaults`, and
+    /// the window's background color asks each time AppKit resolves it
+    /// (about 4 ms of a launch).
+    static func sharedDefaults() -> UserDefaults? { cachedSharedDefaults }
+
+    // `UserDefaults` is thread-safe; it is not marked Sendable.
+    nonisolated(unsafe) private static let cachedSharedDefaults: UserDefaults? = {
+        guard let identifier = Bundle.main.object(
             forInfoDictionaryKey: appGroupInfoKey
         ) as? String,
               !identifier.isEmpty else { return nil }
         return UserDefaults(suiteName: identifier)
-    }
+    }()
 
     static func read(from defaults: UserDefaults?) -> Self {
         guard let rawValue = defaults?.string(forKey: defaultsKey),

@@ -88,6 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// the launch turn with the first frame.
     let updaterController = UpdateController()
     private var didStartDeferredLaunchServices = false
+    /// The pictures of the menu items that the app adds, until they are
+    /// set (`setSymbolImage`).
+    private var pendingMenuItemSymbols: [(item: NSMenuItem, symbol: String, configuration: NSImage.SymbolConfiguration?)] = []
+    private var didLoadMenuItemSymbols = false
+    private var menuTrackingObserver: NSObjectProtocol?
     /// The shared reading look the first window was rendered with, compared
     /// again when the deferred services create the settings model.
     private var launchLook: SharedLook?
@@ -219,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
                                     reloadPreviews: true)
             }
+            loadMenuItemSymbols()
         }
         offerCommandLineToolUpdateIfNeeded()
     }
@@ -1341,14 +1347,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             ),
         ]
         for (item, symbol) in icons {
-            guard let item,
-                  let image = NSImage(
-                      systemSymbolName: symbol,
-                      accessibilityDescription: item.title
-                  )
-            else { continue }
-            image.isTemplate = true
-            item.image = image
+            guard let item else { continue }
+            setSymbolImage(symbol, on: item)
         }
     }
 
@@ -1370,11 +1370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             let title = L(titleKey)
             let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
             item.keyEquivalentModifierMask = modifiers
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
-                .withSymbolConfiguration(symbolConfig) {
-                image.isTemplate = true
-                item.image = image
-            }
+            setSymbolImage(symbol, on: item, configuration: symbolConfig)
             return item
         }
 
@@ -1446,12 +1442,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             (Self.xibTitles("mdp-aot-itm", "Always on Top"), "pin")
         ]
         for (titles, symbol) in icons {
-            guard let item = viewMenu.items.first(where: { titles.contains($0.title) }),
-                  let image = NSImage(systemSymbolName: symbol,
-                                      accessibilityDescription: item.title)
-            else { continue }
-            image.isTemplate = true
-            item.image = image
+            guard let item = viewMenu.items.first(where: { titles.contains($0.title) }) else { continue }
+            setSymbolImage(symbol, on: item)
+        }
+    }
+
+    /// Gives a menu item its picture. During the launch the picture waits
+    /// until the first frame is out (`loadMenuItemSymbols`): no menu is
+    /// open in that frame, and the pictures of the menus were a read of
+    /// about 5.6 MB of the system's symbol file, about 40 ms of a launch
+    /// with nothing in the disk cache.
+    private func setSymbolImage(_ symbol: String, on item: NSMenuItem,
+                                configuration: NSImage.SymbolConfiguration? = nil) {
+        guard didLoadMenuItemSymbols else {
+            pendingMenuItemSymbols.append((item, symbol, configuration))
+            // A menu that opens before the wait is over has its pictures.
+            if menuTrackingObserver == nil {
+                menuTrackingObserver = NotificationCenter.default.addObserver(
+                    forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.loadMenuItemSymbols() }
+                }
+            }
+            return
+        }
+        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: item.title)
+        if let configuration {
+            image = image?.withSymbolConfiguration(configuration)
+        }
+        guard let image else { return }
+        image.isTemplate = true
+        item.image = image
+    }
+
+    /// Sets the pictures that waited for the first frame. Idempotent.
+    private func loadMenuItemSymbols() {
+        guard !didLoadMenuItemSymbols else { return }
+        didLoadMenuItemSymbols = true
+        if let menuTrackingObserver {
+            NotificationCenter.default.removeObserver(menuTrackingObserver)
+            self.menuTrackingObserver = nil
+        }
+        let pending = pendingMenuItemSymbols
+        pendingMenuItemSymbols = []
+        for entry in pending {
+            setSymbolImage(entry.symbol, on: entry.item, configuration: entry.configuration)
         }
     }
 
@@ -1463,11 +1498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let appearanceTitle = L("Appearance")
         let appearanceItem = NSMenuItem(title: appearanceTitle, action: nil, keyEquivalent: "")
-        if let image = NSImage(systemSymbolName: "circle.lefthalf.filled",
-                               accessibilityDescription: appearanceTitle) {
-            image.isTemplate = true
-            appearanceItem.image = image
-        }
+        setSymbolImage("circle.lefthalf.filled", on: appearanceItem)
 
         let submenu = NSMenu(title: appearanceTitle)
         for mode in AppearanceMode.allCases {
@@ -1501,11 +1532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let widthTitle = L("Content Width")
         let widthItem = NSMenuItem(title: widthTitle, action: nil, keyEquivalent: "")
-        if let image = NSImage(systemSymbolName: "arrow.left.and.right.text.vertical",
-                               accessibilityDescription: widthTitle) {
-            image.isTemplate = true
-            widthItem.image = image
-        }
+        setSymbolImage("arrow.left.and.right.text.vertical", on: widthItem)
 
         let submenu = NSMenu(title: widthTitle)
         for setting in ContentWidthSetting.allCases {
@@ -1805,10 +1832,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // ⌃⌘ like Safari's sidebar panes; ⌥⌘1–3 belong to Format headings.
         item.keyEquivalentModifierMask = modifiers
         item.target = self
-        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
-            image.isTemplate = true
-            item.image = image
-        }
+        setSymbolImage(symbol, on: item)
         return item
     }
 

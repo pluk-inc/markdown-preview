@@ -797,14 +797,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             installLegacyBackdropIfNeeded()
         }
 
+        /// True while the page under the row is the native one. Its scroll
+        /// view has the system's edge under all of the header, also in
+        /// full screen, so the row paints nothing: with the fill, the row
+        /// was a darker color than the toolbar above it.
+        var isOverNativePage = false {
+            didSet { if isOverNativePage != oldValue { updateFullscreenBackground() } }
+        }
+
         /// Full screen on macOS 26 and later draws the toolbar on an opaque
         /// native strip instead of frosting the page, so the rows below it
         /// use the same solid theme color as the toolbar workaround. Without a
-        /// custom background, retain the native titlebar material.
+        /// custom background, retain the native titlebar material. Over the
+        /// web page only (`isOverNativePage`).
         func updateFullscreenBackground() {
             guard #available(macOS 26.0, *) else { return }
             guard !usesFloatingGlass else { return }
-            if window?.styleMask.contains(.fullScreen) == true {
+            if window?.styleMask.contains(.fullScreen) == true, !isOverNativePage {
                 let scheme: ThemeColorScheme = effectiveAppearance
                     .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
                 if let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {
