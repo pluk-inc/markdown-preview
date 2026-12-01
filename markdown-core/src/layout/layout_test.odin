@@ -31,6 +31,10 @@ setup :: proc(f: ^Fixture, source: string, width: f32) {
 		body_size    = 15,
 		line_height  = 1.6,
 		page_padding = 40,
+		// Colors that differ, so a test can tell which one a record has.
+		code_background = {1, 1, 1, 255},
+		code_border = {2, 2, 2, 255},
+		code_block = {3, 3, 3, 255},
 	}
 	begin(&f.page, &f.doc, f.style, width)
 }
@@ -1965,8 +1969,9 @@ test_the_caret_is_as_high_as_the_text_of_its_line :: proc(t: ^testing.T) {
 	}
 }
 
-// The card of a code block: its background, and a border of half a point
-// around it, with the round corners of the card of the web renderer.
+// The card of a code block: its fill, and a border of half a point
+// around it, with the round corners of the card of the web renderer. The
+// fill is a color of its own, not the background of inline code.
 @(test)
 test_the_card_of_code_has_round_corners :: proc(t: ^testing.T) {
 	f: Fixture
@@ -1986,7 +1991,7 @@ test_the_card_of_code_has_round_corners :: proc(t: ^testing.T) {
 	testing.expect_value(t, border.x, card.x - 0.5)
 	testing.expect_value(t, border.w, card.w + 1)
 	testing.expect_value(t, border.color, f.style.code_border)
-	testing.expect_value(t, card.color, f.style.code_background)
+	testing.expect_value(t, card.color, f.style.code_block)
 }
 
 // The highlight of Find: one quad for each part of a match in a line

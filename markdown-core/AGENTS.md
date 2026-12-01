@@ -407,6 +407,19 @@ These came from the maintainer. Do not undo one without asking.
   caret is in it (`Block.formula`: two shapes, parsed again as a block
   of HTML is). One "$" with a blank on its inner side is no mark
   (`pkg/md4c/math-flanks.patch`), as in the web renderer.
+- **A code block has the fill of a diagram's group box** (2026-12-01,
+  both renderers). The maintainer chose it: #F5F5F5 on the light
+  default page. It is the text 5% into the code background, at half
+  opacity over the page (`MarkdownHTML.codeBlockFillCSS`, the color of
+  `--pele-surface-alt`). The card keeps its border, corners, and
+  padding; inline code, tables, and alerts keep the code background.
+  The core takes the fill as its own color of the style (`code_block`),
+  opaque: the host makes it from the text, the code background, and
+  the page with the steps of the web view (premultiplied bytes, then
+  over the page; `NativeRendererStyle.codeBlockFill`). Gray pages are
+  the same to the byte (#F5F5F5, #252525 on the dark default); on a
+  colored page the web view mixes in the color space of the display,
+  so one channel can be one step from the web page.
 
 ## Rules for the code
 

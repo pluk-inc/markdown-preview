@@ -65,7 +65,7 @@ nonisolated extension MarkdownHTML {
         ("--pele-muted", "color-mix(in srgb, var(--text) 60%, var(--code-bg))"),
         ("--pele-line", "color-mix(in srgb, var(--text) 50%, var(--code-bg))"),
         ("--pele-surface", "color-mix(in srgb, var(--text) 3%, var(--code-bg))"),
-        ("--pele-surface-alt", "color-mix(in srgb, var(--text) 5%, var(--code-bg))"),
+        ("--pele-surface-alt", diagramGroupColor),
         ("--pele-border", "color-mix(in srgb, var(--text) 20%, var(--code-bg))"),
         ("--pele-accent", "var(--link)"),
         ("--pele-critical", "var(--hl-string)"),
@@ -136,6 +136,14 @@ nonisolated extension MarkdownHTML {
     /// icon set of the callout kinds. A mask, as the share viewer drops SVG.
     private static let alertChevronMask = cssMaskURL(
         svg: #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/></svg>"#)
+
+    /// The tint of a subgraph's box in a diagram (`--pele-surface-alt`),
+    /// which Pele fills at half opacity over the page.
+    static let diagramGroupColor = "color-mix(in srgb, var(--text) 5%, var(--code-bg))"
+    /// A fenced code block's fill: a diagram's group box, the same color at
+    /// half opacity, so it lies on the page as that box does. `--code-bg`
+    /// itself stays the base that this and the diagram colors mix from.
+    static let codeBlockFillCSS = "color-mix(in srgb, \(diagramGroupColor) 50%, transparent)"
 
     /// The hairline of a diagram's frame and of the control pills, so the two
     /// match: the text colour, faint, in light and dark alike.
@@ -809,7 +817,7 @@ nonisolated extension MarkdownHTML {
         position: relative;
         margin: \(paragraphSpacing)px 0 0;
         padding: 16px;
-        background: var(--code-bg);
+        background: \(codeBlockFillCSS);
         border: 0.5px solid var(--code-border);
         border-radius: 8px;
         overflow-x: auto;
@@ -836,7 +844,8 @@ nonisolated extension MarkdownHTML {
         border: 0;
         \(codeBlockTypeCSS)
     }
-    /* Code blocks and alerts share one card. */
+    /* Code blocks and alerts share one card; a code block fills it as a
+       diagram fills a group box. */
     .md-code-wrap,
     .markdown-alert {
         background: var(--code-bg);
@@ -844,11 +853,12 @@ nonisolated extension MarkdownHTML {
         border-radius: 16px;
     }
     .md-code-wrap {
+        background: \(codeBlockFillCSS);
         position: relative;
         margin: \(paragraphSpacing)px 0 0;
         overflow: hidden;
     }
-    .md-code-wrap > pre { margin: 0; border: 0; border-radius: 0; padding-top: 8px; }
+    .md-code-wrap > pre { margin: 0; border: 0; border-radius: 0; padding-top: 8px; background: transparent; }
     .md-code-wrap > pre::before { display: none; }
     .md-code-wrap.is-wrapped > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     .md-code-header {

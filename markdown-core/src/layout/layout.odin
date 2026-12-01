@@ -1009,7 +1009,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// progress while the reader is in it. They are the first
 				// records of the box, so the marker comes after them.
 				push_decor(l, x - 0.5, l.y - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, l.y, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS)
 				push_quote_bars(l, b, l.y, 0)
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
@@ -1037,7 +1037,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				card := len(work.decor)
 				top := l.y
 				push_decor(l, x - 0.5, top - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, top, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, top, width, 0, l.style.code_block, CODE_RADIUS)
 				look.size = l.m.code_size
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true

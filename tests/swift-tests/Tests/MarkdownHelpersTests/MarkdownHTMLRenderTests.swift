@@ -796,6 +796,58 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertTrue(rendered.html.contains("margin: \(MarkdownHTML.paragraphSpacing)px 0 0;"))
     }
 
+    /// A fenced code block is filled as a diagram fills a subgraph's box:
+    /// the text mixed 5% into `--code-bg`, at half opacity over the page.
+    /// Alerts, which share the card, keep `--code-bg`.
+    @MainActor
+    func testCodeBlockFillsLikeADiagramGroupAndAlertsKeepTheirCard() async throws {
+        let rendered = MarkdownHTML.render(
+            markdown: "```swift\nlet answer = 42\n```\n\n> [!NOTE]\n> Note\n",
+            vendorLoading: .lazy
+        )
+        XCTAssertTrue(rendered.html.contains("--pele-surface-alt: \(MarkdownHTML.diagramGroupColor);"))
+        let stylesheet = try XCTUnwrap(
+            rendered.html.components(separatedBy: "<style>").dropFirst().first?
+                .components(separatedBy: "</style>").first
+        )
+        let html = """
+        <!DOCTYPE html>
+        <html data-mdp-color-scheme="light"><head><style>\(stylesheet)</style></head><body>
+        <article class="markdown-body">\(rendered.articleHTML)</article>
+        <script>
+        \(MarkdownHTML.codeBlockScript)
+        enableCodeBlocks(\(MarkdownHTML.codeBlockMessagesJS), async () => true)(document);
+        </script>
+        </body></html>
+        """
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
+        webView.loadHTMLString(html, baseURL: nil)
+        while webView.isLoading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let result = try await webView.evaluateJavaScript("""
+        JSON.stringify({
+            wrap: getComputedStyle(document.querySelector('.md-code-wrap')).backgroundColor,
+            pre: getComputedStyle(document.querySelector('.md-code-wrap > pre')).backgroundColor,
+            alert: getComputedStyle(document.querySelector('.markdown-alert')).backgroundColor
+        })
+        """)
+        let json = try XCTUnwrap(result as? String)
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+        // 5% of #000 into #f9f9f9 is 236.55 of 255, at half opacity: over
+        // white, the window shows #F5F5F5.
+        let wrap = try XCTUnwrap(state["wrap"], json)
+        let numbers = wrap.split(whereSeparator: { !"0123456789.".contains($0) }).compactMap { Double($0) }
+        XCTAssertTrue(wrap.hasPrefix("color(srgb "), json)
+        XCTAssertEqual(numbers.count, 4, json)
+        for channel in numbers.prefix(3) {
+            XCTAssertEqual(channel, 0.95 * 249 / 255, accuracy: 0.0005, json)
+        }
+        XCTAssertEqual(numbers.last ?? 0, 0.5, accuracy: 0.0005, json)
+        XCTAssertEqual(state["pre"], "rgba(0, 0, 0, 0)", json)
+        XCTAssertEqual(state["alert"], "rgb(249, 249, 249)", json)
+    }
+
     func testInlineTabsRemainVisibleInReadMode() {
         let rendered = MarkdownHTML.render(
             markdown: "Plain \tparagraph.",

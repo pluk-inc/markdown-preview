@@ -423,7 +423,7 @@ nonisolated enum EditorHTML {
             overflow-y: hidden;
             border: 0.5px solid var(--code-border);
             border-radius: 16px;
-            background: var(--code-bg);
+            background: \(MarkdownHTML.codeBlockFillCSS);
         }
         #editor .cm-md-codeblock {
             font-family: ui-monospace, "SF Mono", Menlo, monospace;
