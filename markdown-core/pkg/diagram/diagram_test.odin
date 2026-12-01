@@ -472,8 +472,11 @@ options_match_upstream :: proc(t: ^testing.T) {
 		}
 		// The output limit at the length of the port's SVG, and one under it. (The upstream's SVG
 		// has its own name where the port's has "diagram", so the oracle cannot test this edge.)
-		if type == .Flowchart {
-			source := "flowchart LR\nA[Start here] --> B[Do the long thing]"
+		LIMIT_SOURCES := #partial [Diagram_Type]string {
+			.Flowchart = "flowchart LR\nA[Start here] --> B[Do the long thing]",
+			.Sequence  = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+		}
+		if source := LIMIT_SOURCES[type]; source != "" {
 			full, _ := render(source)
 			n := f64(len(full.svg))
 			at, at_err := render(source, {output_limit = n})
