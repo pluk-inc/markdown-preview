@@ -84,7 +84,9 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 				}
 			}
 			if now[link] == 0 {
-				append(&doc.links, Target{strings.clone(target.address), strings.clone(target.alt)})
+				fresh := target
+				fresh.address, fresh.alt = strings.clone(target.address), strings.clone(target.alt)
+				append(&doc.links, fresh)
 				now[link] = len(doc.links)
 			}
 		}
@@ -146,7 +148,7 @@ image_parts :: proc(doc: ^Document, start: int) -> (parts: Image_Source, ok: boo
 	places := block_map(doc, block_at_offset(doc, start), nil, &images)
 	delete(places)
 	for &image in images {
-		if image.start == start && image.end > image.label_end && image.label_end >= image.label_start {
+		if image.start == start && (image.html || (image.end > image.label_end && image.label_end >= image.label_start)) {
 			parts = image
 			image.title = ""
 			return parts, true
@@ -175,7 +177,8 @@ image_source :: proc(doc: ^Document, at: Address) -> (start, end: int, ok: bool)
 // True for an image whose source has its address in it ("](address)"),
 // not the name of a definition.
 image_has_address :: proc(doc: ^Document, parts: Image_Source) -> bool {
-	return parts.label_end + 1 < parts.end && doc.source[parts.label_end + 1] == '('
+	// A tag of raw HTML has its address as an attribute.
+	return parts.html || (parts.label_end + 1 < parts.end && doc.source[parts.label_end + 1] == '(')
 }
 
 // The edit that gives the image that starts at an offset another
@@ -194,6 +197,10 @@ image_edit :: proc(doc: ^Document, start: int, alt: Maybe(string), address: Mayb
 	parts := image_parts(doc, start) or_return
 	defer delete(parts.title)
 	source := doc.source
+	// A tag of raw HTML is changed as text, in its source.
+	if parts.html {
+		return
+	}
 	label := string(source[parts.label_start:parts.label_end])
 	tail := string(source[parts.label_end:parts.end])
 	out := strings.builder_make(allocator)

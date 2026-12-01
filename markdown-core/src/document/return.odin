@@ -63,6 +63,12 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 	if b.kind == .Table || at.cell >= len(texts) {
 		return
 	}
+	// A block of HTML as its source: a line break of the source, and
+	// not an empty line, which ends a block of HTML.
+	if b.html_source {
+		strings.write_string(&out, nl)
+		return done(&out, offset, offset, offset + len(nl))
+	}
 	block_begin := block_start(doc, at.block)
 	at_end := at.byte >= len(texts[at.cell].bytes)
 	// Code by its indent ends at its last line: a line with only the

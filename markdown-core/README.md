@@ -102,7 +102,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Math, diagrams, syntax colors, alerts, raw HTML, a change to front
+Math, diagrams, syntax colors, alerts, the tags of raw HTML that are
+not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 
@@ -144,8 +145,54 @@ opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
 web (a new file keeps the title, in double quotes), and Replace… is off
 for an image that takes its address from a definition
-(`![text][name]`); a picture has no menu; and an HTML `<img>` is raw HTML, which does
-not show.
+(`![text][name]`); and a picture has no menu.
+
+An SVG with an animation in it (a logo that an export tool wrote, which
+moves in a browser) is drawn and played by the core itself
+(`src/svg`): the system plays no animation of an SVG and draws the
+masks of such a file wrong, and no library plays one. The core reads
+the file, finds each value at a time (`animate`, `animateTransform`,
+with key times and easing), and draws groups, paths, ellipses, circles,
+rectangles, gradients, masks of cover, a clip path, and a drop shadow
+with CoreGraphics; the frames go to the page as the frames of a GIF
+do, 20 a second, with the same rules (in the view, in a window that
+shows, not with the setting for less motion). This is a part of SVG:
+a file with something else (text, styles, `use`, an arc in a path, a
+mask of light) is drawn by the system, as before, with no animation.
+
+Raw HTML is in, in its first form: what the top of a README has. A
+block of HTML shows as paragraphs and headings (`<p>`, `<div>`,
+`<h1>` to `<h6>`, `<center>`), in the place that `align` says (left,
+center, right), also for the Markdown blocks in a `<div>` or a
+`<center>` that goes on after an empty line. `<img>` is a picture as
+an image of Markdown is, with the `width` and `height` of its tag (in
+points, or the width as a part of the text: `50%`), `<a href>` is a
+link, `<br>` is a line break, and an entity (`&nbsp;`) is its
+character. These three also work in the text of a paragraph of
+Markdown. A comment does not show, and the text of `<script>`,
+`<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
+the end tag: also the Markdown blocks between the two tags. Such a tag
+with no end tag hides only the block that it is in, not the rest of
+the document.
+Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
+`<details>`: no style and no closed part yet). Nothing of raw HTML can
+do something: the page runs no script and reads no style, and a link
+or a picture of HTML goes the same way as one of Markdown. In Edit
+Mode a block of HTML shows as what it says while the caret is out of
+it, and as its source while the caret is in it (a click on it, or the
+keys): each line of the HTML as it is, in the card and the font of a
+code block, and the reader changes it as text. Return there is a line break. The page has
+no other way to change raw HTML: the popover of a picture is for an
+image of Markdown, not for an `<img>` (a decision of the maintainer:
+raw HTML with no handling, as other editors with a live preview do
+it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`) does
+not show its source yet. The limits: text
+of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
+is a heading with two lines); the blocks below move when a block of
+HTML changes to its source, which has other lines; a selection that
+starts in the source of a block and ends in another block shows the
+block as what it says again, and its end can be at another place; `style` attributes are not
+read; lists, tables, and quotes written in HTML show as text.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a

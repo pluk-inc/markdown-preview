@@ -36,6 +36,8 @@ Parser :: struct {
 	cur:          ^Builder,
 	in_code:      bool,
 	in_html:      bool,
+	// Raw HTML (`html_parse.odin`).
+	html:         Html_State,
 	// Inline state.
 	bold:         int,
 	italic:       int,
@@ -219,6 +221,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 	close_text(&p)
 	delete(p.lists)
 	delete(p.pairs_open)
+	html_state_destroy(&p.html)
 	builder_destroy(&p.text)
 	builder_destroy(&p.cell)
 	builder_destroy(&p.alt)
@@ -346,7 +349,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 @(private)
 start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	b := Block {
-		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote},
+		shape = {kind = kind, list_depth = len(p.lists), quote_depth = p.quote, },
 		source = p.at,
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
@@ -356,6 +359,13 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		_, end = line_at(p.bytes, p.at)
 	}
 	b.lines = u32(max(end - p.at, 0))
+	html_hidden_to(p, p.at)
+	b.align, b.inside = html_align(p)
+	// A block that starts in a tag whose text does not show and goes on
+	// after the end of the tag has text that a parse from its first
+	// line would show.
+	p.html.drops = p.html.hidden != .Unknown
+	b.inside ||= p.html.drops
 	p.at_known, p.at_end_known = false, false
 	take_item_position(p, &b)
 	return b
@@ -365,9 +375,29 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 @(private)
 push_block :: proc(p: ^Parser) {
 	p.block.text = text_make(&p.text)
-	append_block(p.doc, p.block)
+	add_block(p, p.block)
 	p.block = {}
 	p.cur = nil
+}
+
+// A block that is done goes into the document. Not one that started
+// and ended in a tag of raw HTML whose text does not show
+// (`Html_State.hidden`): it is no block, and its lines go with the
+// block before it, as the lines of raw HTML do. (A paragraph with the
+// end tag in it has the text after that tag.)
+@(private)
+add_block :: proc(p: ^Parser, b: Block) {
+	if p.html.drops && p.html.hidden != .Unknown {
+		b := b
+		block_destroy(&b)
+		// The definition of a footnote that had it as its first block
+		// has no block.
+		if n := len(p.found.definitions); n > 0 && p.found.definitions[n - 1].block == p.doc.count {
+			p.found.definitions[n - 1].block = -1
+		}
+		return
+	}
+	append_block(p.doc, b)
 }
 
 // Gives a block its marker and its place in the open list item.
@@ -511,7 +541,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.item_count += 1
 		p.lists[len(p.lists) - 1].item = p.item_count
 	case .Hr:
-		append_block(p.doc, start_block(p, .Rule))
+		add_block(p, start_block(p, .Rule))
 	case .H:
 		open_text(p, .Heading, clamp(int((cast(^Md_H_Detail)detail).level), 1, 6))
 	case .P:
@@ -524,6 +554,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.in_code = true
 	case .Html:
 		p.in_html = true
+		html_block_start(p)
 	case .Table:
 		p.table = start_block(p, .Table)
 		p.table.columns = int((cast(^Md_Table_Detail)detail).col_count)
@@ -645,6 +676,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		push_block(p)
 	case .Html:
 		p.in_html = false
+		html_block_end(p)
 	case .Th, .Td:
 		p.cur = nil
 		if p.skip_row || p.row_cells >= p.table.columns {
@@ -670,7 +702,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		clear(&p.aligns)
 		p.in_table = false
 		p.doc.cells_most = max(p.doc.cells_most, len(p.table.cells))
-		append_block(p.doc, p.table)
+		add_block(p, p.table)
 		p.table = {}
 	}
 	return 0
@@ -680,8 +712,9 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 on_block_offset :: proc "c" (type: Md_Block, beg, end: c.uint, userdata: rawptr) {
 	p := cast(^Parser)userdata
 	// Raw HTML is no block of the document: its lines go with the block
-	// before it.
+	// before it, but the ones of its text that shows (`html_block_end`).
 	if type == .Html {
+		p.html.range = {int(beg), int(end)}
 		return
 	}
 	if !p.at_known {
@@ -929,7 +962,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 	if autolink {
 		end = start
 	}
-	if shows && end > start && reveal >= p.element[0] && reveal <= p.element[1] && !p.in_html && text_open(p) {
+	if shows && end > start && reveal >= p.element[0] && reveal <= p.element[1] && !p.in_html && p.html.hidden == .Unknown && text_open(p) {
 		// Of the mark of code only the backticks: the parser gives the
 		// space beside them with the mark, and a line break with the
 		// mark of a quote after it when the code goes on in a next line.
@@ -1000,7 +1033,9 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	p := cast(^Parser)userdata
 	context = p.ctx
 	if type == .Footnote_Ref {
-		append_reference(p, cast(^Md_Footnote_Ref_Detail)detail)
+		if p.html.hidden == .Unknown {
+			append_reference(p, cast(^Md_Footnote_Ref_Detail)detail)
+		}
 		return 0
 	}
 	// In the alternative text of an image that is one object, nothing
@@ -1033,6 +1068,9 @@ Image_Source :: struct {
 	start, end:             int,
 	label_start, label_end: int,
 	title:                  string,
+	// The image is a tag of raw HTML ("<img src="a.png">"), from `start`
+	// to `end`: it has no parts but its attributes.
+	html:                   bool,
 }
 
 image_sources_delete :: proc(images: ^[dynamic]Image_Source) {
@@ -1051,7 +1089,7 @@ image_sources_delete :: proc(images: ^[dynamic]Image_Source) {
 // text goes (raw HTML, no block).
 @(private)
 object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
-	if p.in_html || !text_open(p) {
+	if p.in_html || p.html.hidden != .Unknown || !text_open(p) {
 		return false
 	}
 	append(&p.doc.links, Target{address = attribute_text(detail.src)})
@@ -1081,13 +1119,30 @@ object_close :: proc(p: ^Parser) {
 		image := &p.images[len(p.images) - 1]
 		image.label_end, image.end = p.mark[0], p.mark[1]
 	}
-	at := p.places != nil ? p.object_element[0] : -1
-	append_text(p, OBJECT, at, p.object_element[1] - p.object_element[0], whole = true, image = u32(p.image_link))
+	append_object(p, p.object_element[0], p.object_element[1] - p.object_element[0], p.image_link)
+}
+
+// The character of an image in the text that is open, for the bytes of
+// the source from `at`: the image is the link with a number.
+@(private)
+append_object :: proc(p: ^Parser, at, length, link: int) {
+	append_text(p, OBJECT, p.places != nil ? at : -1, length, whole = true, image = u32(link))
 	if p.in_table {
 		p.table.pictured = true
 	} else {
 		p.block.pictured = true
 	}
+}
+
+// Where a piece of what the parser gives is in what is parsed; -1 for
+// text that the parser made.
+@(private)
+source_offset :: proc(p: ^Parser, text: [^]u8) -> int {
+	if uintptr(text) < uintptr(raw_data(p.bytes)) {
+		return -1
+	}
+	from := int(uintptr(text) - uintptr(raw_data(p.bytes)))
+	return from < len(p.bytes) ? from : -1
 }
 
 @(private)
@@ -1137,23 +1192,32 @@ text_open :: proc(p: ^Parser) -> bool {
 on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
 	context = p.ctx
-	// Raw HTML is not shown.
-	if p.in_html || type == .Html {
+	s := string(text[:size])
+	// Raw HTML: the lines of a block of it are read when the block ends,
+	// and a tag in the text of a paragraph is read here.
+	if p.in_html {
+		html_block_piece(p, text, s, type)
+		return 0
+	}
+	// A line break of the source right after "<br>" is no space.
+	broke := p.html.broke
+	p.html.broke = false
+	if type == .Html {
+		html_inline(p, text, s)
+		return 0
+	}
+	// Text after the start of a tag that did not end is no tag.
+	clear(&p.html.pending)
+	// In a tag whose text does not show.
+	if p.html.hidden != .Unknown {
 		return 0
 	}
 	if !text_open(p) {
 		return 0
 	}
-	s := string(text[:size])
 	// Where the text is in what is parsed, for a parse that notes
 	// places; -1 for text that the parser made.
-	at := -1
-	if p.places != nil {
-		from := int(uintptr(text) - uintptr(raw_data(p.bytes)))
-		if uintptr(text) >= uintptr(raw_data(p.bytes)) && from < len(p.bytes) {
-			at = from
-		}
-	}
+	at := p.places != nil ? source_offset(p, text) : -1
 	after_nul := p.after_nul
 	p.after_nul = type == .Nullchar
 	#partial switch type {
@@ -1162,7 +1226,9 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	case .Br:
 		append_text(p, "\n", line_break = true)
 	case .Softbr:
-		append_text(p, " ", line_break = true)
+		if !broke {
+			append_text(p, " ", line_break = true)
+		}
 	case .Entity:
 		append_entity(p, s, at)
 	case .Normal:

@@ -148,18 +148,18 @@ test_the_document_has_the_footnotes_as_numbers :: proc(t: ^testing.T) {
 		{"Literal \\[^a] and \\^[no]. Real[^b] and \\\\[^a].\n\n[^a]: A.\n[^b]: B.\n", "Literal [^a] and ^[no]. Real<1:1> and \\<2:2>.|{2}A.|{1}B.|"},
 		// A definition in raw HTML, or after a tab (code), is none, and
 		// the code is as it is in the source.
-		{"T[^n].\n\n<div>\n[^n]: Hidden.\n</div>\n", "T[^n].|"},
+		{"T[^n].\n\n<div>\n[^n]: Hidden.\n</div>\n", "T[^n].|[^n]: Hidden.|"},
 		{"T[^n].\n\n\t[^n]: Code.\n", "T[^n].|[^n]: Code.|"},
 		{"\t[^n]: Code.\n", "[^n]: Code.|"},
 		// A fence line in raw HTML is no fence of code: the text after
 		// it has its footnote.
-		{"<div>\n~~~\n</div>\n\nT[^n].\n\n[^n]: Note.\n", "T<1:1>.|{1}Note.|"},
+		{"<div>\n~~~\n</div>\n\nT[^n].\n\n[^n]: Note.\n", "~~~|T<1:1>.|{1}Note.|"},
 		// In a fenced code block: text, also a definition there, and the
 		// text after the block has its footnotes.
 		{"```\n[^a] and ^[x]\n[^a]: In code.\n```\n\nReal[^a].\n\n[^a]: A.\n", "[^a] and ^[x]\n[^a]: In code.|Real<1:1>.|{1}A.|"},
 		// The last definition that is one has the references: a later
 		// one in raw HTML is none.
-		{"T[^n].\n\n[^n]: Visible.\n\n<div>\n[^n]: Hidden.\n</div>\n", "T<1:1>.|{1}Visible.|"},
+		{"T[^n].\n\n[^n]: Visible.\n\n<div>\n[^n]: Hidden.\n</div>\n", "T<1:1>.|{1}Visible.|[^n]: Hidden.|"},
 		// A bracket after a backslash is no end of an inline footnote.
 		{"A ^[a \\] b] c.\n", "A <1:1> c.|"},
 		// One that starts or ends in code between backticks is none, and
@@ -193,9 +193,9 @@ test_the_document_has_the_footnotes_as_numbers :: proc(t: ^testing.T) {
 		{"T[^a].\n\n[^a]: Intro.\nTail ^[inner].\n\nAfter ^[real].\n", "T<1:1>.|{1}Intro. Tail ^[inner].|After <2:2>.|"},
 		// A line that has the form of a definition in raw HTML is as it is
 		// in the source, so the HTML ends where it ends.
-		{"<script>\n[^</script>]: Hidden.\nAfter.\n", "After.|"},
-		{"<!--\n[^-->]: Hidden.\n\nAfter.\n", "After.|"},
-		{"<!--\n^[-->]\n\nAfter.\n", "After.|"},
+		{"<script>\n[^</script>]: Hidden.\nAfter.\n", "]: Hidden.|After.|"},
+		{"<!--\n[^-->]: Hidden.\n\nAfter.\n", "]: Hidden.|After.|"},
+		{"<!--\n^[-->]\n\nAfter.\n", "]|After.|"},
 		// A label with a backtick in it: its reference is a footnote,
 		// also in the line before its definition.
 		{"Text[^x`y].\n[^x`y]: Note.\n", "Text<1:1>.|{1}Note.|"},

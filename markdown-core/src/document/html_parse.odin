@@ -1,0 +1,714 @@
+package document
+
+import "core:strconv"
+import "core:strings"
+import "../base"
+
+// Raw HTML as text of the document. The parser gives raw HTML in two
+// ways: a block of HTML (lines from a tag at the start of a line to an
+// empty line), and a tag in the text of a paragraph. The page shows the
+// tags that it knows and the text in each other tag; it shows nothing
+// of a comment and nothing of the text of a script or a style sheet.
+// No tag can do something: the page has no scripts, and a link or a
+// picture of raw HTML is one of the document as each other.
+//
+// A block of HTML is no block of the document, but its text is: a
+// paragraph or a heading for each run of text, with the place in its
+// width that the tags around it say. A tag that has other blocks in it
+// ("<div align="center">", "<center>") stays open after its block of
+// HTML, for the Markdown blocks after it, to its end tag.
+
+// A tag that is open and that can say something of the blocks in it.
+@(private)
+Html_Open :: struct {
+	tag:   Html_Tag,
+	align: Maybe(base.Align),
+}
+
+@(private)
+Html_State :: struct {
+	// The tags that are open, the outer ones first.
+	open:   [dynamic]Html_Open,
+	// The lines of the block of HTML that the parser is in, with a line
+	// break after each, and where each line is in what is parsed: the
+	// offset in `text`, the offset in the source, and its length.
+	text:   [dynamic]u8,
+	lines:  [dynamic][3]int,
+	// The line that the last offset was in (`html_block_source`): the
+	// offsets are asked for from the start of the block to its end.
+	line:   int,
+	// The range of that block, from the parser.
+	range:  [2]int,
+	// How many tags were open before that block.
+	outer:  int,
+	// The last thing of the text was "<br>".
+	broke:  bool,
+	// The link of an "<a href>" is open (`Parser.link`).
+	linked: bool,
+	// The tag whose text does not show (`html_text_is_hidden`), to its
+	// end tag: also in a later block of HTML, with the Markdown blocks
+	// between the two, which are no blocks of the document.
+	hidden: Html_Tag,
+	// Where that tag ends in what is parsed: the start of its end tag,
+	// or with no end tag the end of the block that it is in. What
+	// starts there or later shows, also when the end tag was not read
+	// as HTML (in the lines of a code block): a tag with no end that
+	// the reader finds does not hide the rest of the document.
+	hidden_end: int,
+	// For each such tag: 1 + an offset of what is parsed with no end
+	// tag of it at that offset or later, from a search that found none;
+	// 0 for no such search. A source with many of these tags and no end
+	// tags is searched one time for each kind of tag.
+	no_end:     [Html_Tag]int,
+	// A tag in the text of a paragraph that did not end on its line: the
+	// parser gives the lines of it one by one. Its bytes so far, and
+	// where it starts in what is parsed.
+	pending:    [dynamic]u8,
+	pending_at: int,
+	// The block that the parser is in started in such a tag: with its
+	// end in the tag too, it is no block (`add_block`).
+	drops:  bool,
+}
+
+@(private)
+html_state_destroy :: proc(h: ^Html_State) {
+	delete(h.open)
+	delete(h.text)
+	delete(h.lines)
+	delete(h.pending)
+}
+
+// Where the lines of a block stand: what the innermost open tag with
+// an alignment says. `said`: such a tag is open.
+@(private)
+html_align :: proc(p: ^Parser) -> (align: base.Align, said: bool) {
+	#reverse for open in p.html.open {
+		if value, has := open.align.?; has {
+			return value, true
+		}
+	}
+	return .Left, false
+}
+
+// The text of a tag does not show from here: to its end tag after an
+// offset of what is parsed, or with none to `block_end`.
+@(private)
+html_hide :: proc(p: ^Parser, tag: Html_Tag, from, block_end: int) {
+	h := &p.html
+	h.hidden = tag
+	h.hidden_end = block_end
+	p.doc.hides = true
+	if from < 0 || (h.no_end[tag] > 0 && from >= h.no_end[tag] - 1) {
+		return
+	}
+	if end := html_hidden_end(string(p.bytes), from, tag); end < len(p.bytes) {
+		h.hidden_end = end
+	} else {
+		h.no_end[tag] = from + 1
+	}
+}
+
+// What starts at an offset of what is parsed is after the tag whose
+// text does not show: it shows.
+@(private)
+html_hidden_to :: proc(p: ^Parser, offset: int) {
+	if p.html.hidden != .Unknown && offset >= p.html.hidden_end {
+		p.html.hidden = .Unknown
+	}
+}
+
+// The text of the value of an attribute with its entities as the
+// characters that they are. Memory of `allocator`.
+@(private)
+html_value :: proc(s: string, allocator := context.allocator) -> string {
+	out := make([dynamic]u8, 0, len(s), allocator)
+	for i := 0; i < len(s); {
+		if end := html_entity_end(s, i); end > i {
+			if text, n, known := entity_text(s[i:end]); known {
+				append(&out, ..text[:n])
+				i = end
+				continue
+			}
+		}
+		append(&out, s[i])
+		i += 1
+	}
+	return string(out[:])
+}
+
+// The end of what can be an entity at an "&": after its ";". `at` for
+// none.
+@(private)
+html_entity_end :: proc(s: string, at: int) -> int {
+	if at >= len(s) || s[at] != '&' {
+		return at
+	}
+	// "&#123;" and "&#x7b;" have digits only; a name has letters and
+	// digits.
+	first := at + 1
+	number, hex := false, false
+	if first < len(s) && s[first] == '#' {
+		number = true
+		first += 1
+		if first < len(s) && (s[first] == 'x' || s[first] == 'X') {
+			hex = true
+			first += 1
+		}
+	}
+	for i := first; i < len(s) && i < at + 34; i += 1 {
+		switch s[i] {
+		case ';':
+			return i > first ? i + 1 : at
+		case '0' ..= '9':
+		case 'a' ..= 'f', 'A' ..= 'F':
+			if number && !hex {
+				return at
+			}
+		case 'g' ..= 'z', 'G' ..= 'Z':
+			if number {
+				return at
+			}
+		case:
+			return at
+		}
+	}
+	return at
+}
+
+// A length of an attribute: "128" and "128px" are points, "50%" is a
+// part of the width of the text. 0 and 0 for what is none of these.
+@(private)
+html_length :: proc(s: string) -> (points, part: f32) {
+	text := strings.trim_space(s)
+	percent := strings.has_suffix(text, "%")
+	if percent {
+		text = text[:len(text) - 1]
+	} else if strings.has_suffix(text, "px") {
+		text = text[:len(text) - 2]
+	}
+	value, ok := strconv.parse_f32(strings.trim_space(text))
+	if !ok || value <= 0 || value != value || value > 100000 {
+		return 0, 0
+	}
+	if percent {
+		return 0, min(value / 100, 1)
+	}
+	return value, 0
+}
+
+@(private)
+html_align_of :: proc(attributes: string) -> Maybe(base.Align) {
+	value, has := html_attribute(attributes, "align")
+	switch {
+	case !has:
+	case same_letters(value, "center"), same_letters(value, "middle"):
+		return .Center
+	case same_letters(value, "right"):
+		return .Right
+	case same_letters(value, "left"):
+		return .Left
+	}
+	return nil
+}
+
+// The image of an "<img>": one object of the text, as an image of
+// Markdown is (`object_open`), for all of its tag. `at`: where the tag
+// is in what is parsed, -1 for a tag of no place, and how many bytes
+// it has there.
+@(private)
+html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
+	src, has := html_attribute(token.attributes, "src")
+	if !has || len(src) == 0 || p.object > 0 || !text_open(p) {
+		return
+	}
+	target := Target {
+		address = html_value(strings.trim_space(src)),
+	}
+	if alt, has_alt := html_attribute(token.attributes, "alt"); has_alt {
+		target.alt = html_value(alt)
+	}
+	if width, has_width := html_attribute(token.attributes, "width"); has_width {
+		target.width, target.width_part = html_length(width)
+	}
+	if height, has_height := html_attribute(token.attributes, "height"); has_height {
+		// A height as a part of the page is no height of a picture.
+		target.height, _ = html_length(height)
+	}
+	append(&p.doc.links, target)
+	if p.images != nil && p.doc.count == p.places_block && at >= 0 {
+		append(p.images, Image_Source{start = at, end = at + length, html = true})
+	}
+	append_object(p, at, length, len(p.doc.links))
+}
+
+// Starts the link of an "<a href>": the text to its end tag is the
+// text of the link.
+@(private)
+html_link_open :: proc(p: ^Parser, token: Html_Token) {
+	href, has := html_attribute(token.attributes, "href")
+	if !has || p.link != 0 || p.object > 0 {
+		return
+	}
+	append(&p.doc.links, Target{address = html_value(strings.trim_space(href))})
+	p.link = len(p.doc.links)
+	p.html.linked = true
+}
+
+@(private)
+html_link_close :: proc(p: ^Parser) {
+	if p.html.linked {
+		p.link = 0
+		p.html.linked = false
+	}
+}
+
+// A tag in the text of a paragraph that goes on in the next line can
+// have this many bytes; a longer one is no tag.
+@(private = "file")
+HTML_PENDING_MOST :: 4096
+
+// Raw HTML in the text of a paragraph: the parser gives each tag as a
+// piece of its own, between the pieces of the text, and a tag on more
+// than one line as a piece for each line.
+@(private)
+html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
+	// In the alternative text of an image nothing is text of the block.
+	if p.object > 0 {
+		return
+	}
+	h := &p.html
+	source := source_offset(p, text)
+	// With the lines before of a tag that did not end.
+	s := piece
+	before := len(h.pending)
+	if before > 0 {
+		append(&h.pending, piece)
+		s = string(h.pending[:])
+	}
+	// Where an offset of `s` is in what is parsed: the start of the
+	// lines before, or a byte of this piece.
+	place :: proc(h: ^Html_State, source, before, offset: int) -> int {
+		if offset < before {
+			return offset == 0 ? h.pending_at : -1
+		}
+		return source < 0 ? -1 : source + offset - before
+	}
+	at := 0
+	for at < len(s) {
+		if h.hidden != .Unknown {
+			// To its end tag, with no tags read in its text.
+			at = html_hidden_end(s, at, h.hidden)
+			if at >= len(s) {
+				break
+			}
+			h.hidden = .Unknown
+		}
+		token := html_next(s, &at) or_break
+		tag := html_tag(token.name)
+		#partial switch token.kind {
+		case .Text:
+			// The start of a tag that goes on in the next line.
+			if token.end == len(s) && html_tag_starts(s[token.start:]) && len(s) - token.start <= HTML_PENDING_MOST {
+				started := place(h, source, before, token.start)
+				rest := strings.clone(s[token.start:], context.temp_allocator)
+				clear(&h.pending)
+				append(&h.pending, rest)
+				h.pending_at = started
+				return
+			}
+		case .Close:
+			if tag == .A {
+				html_link_close(p)
+			}
+		case .Open:
+			if html_text_is_hidden(tag) {
+				if !token.closed {
+					// With no end tag: to the end of the lines of the
+					// block that the text is in.
+					last := place(h, source, before, token.end - 1)
+					html_hide(p, tag, last < 0 ? -1 : last + 1, p.cur != nil ? p.block.source + int(p.block.lines) : len(p.bytes))
+				}
+				continue
+			}
+			#partial switch tag {
+			case .Br:
+				if text_open(p) {
+					append_text(p, "\n", line_break = true)
+					h.broke = true
+				}
+			case .A:
+				html_link_open(p, token)
+			case .Img:
+				from, to := place(h, source, before, token.start), place(h, source, before, token.end - 1)
+				html_image(p, token, from, from >= 0 && to >= from ? to + 1 - from : token.end - token.start)
+			}
+		}
+	}
+	clear(&h.pending)
+}
+
+@(private)
+html_block_start :: proc(p: ^Parser) {
+	h := &p.html
+	html_hidden_to(p, h.range[0])
+	h.outer, h.line = len(h.open), 0
+	clear(&h.text)
+	clear(&h.lines)
+}
+
+// A line of a block of HTML, or the line break after one.
+@(private)
+html_block_piece :: proc(p: ^Parser, text: [^]u8, s: string, type: Md_Text) {
+	if type != .Html {
+		return
+	}
+	if source := source_offset(p, text); source >= 0 {
+		append(&p.html.lines, [3]int{len(p.html.text), source, len(s)})
+	}
+	append(&p.html.text, s)
+}
+
+// Where an offset of the text of the block of HTML is in what is
+// parsed: in its line, or at the start of the next line for a line
+// break. -1 with no lines.
+@(private)
+html_block_source :: proc(p: ^Parser, offset: int) -> int {
+	h := &p.html
+	lines := h.lines[:]
+	if len(lines) == 0 {
+		return -1
+	}
+	// From the line of the offset before this one; an earlier offset
+	// starts again.
+	if h.line >= len(lines) || offset < lines[h.line][0] {
+		h.line = 0
+	}
+	for h.line + 1 < len(lines) && offset >= lines[h.line + 1][0] {
+		h.line += 1
+	}
+	line := lines[h.line]
+	if offset < line[0] + line[2] {
+		return line[1] + max(offset - line[0], 0)
+	}
+	// The line break after the line.
+	return h.line + 1 < len(lines) ? lines[h.line + 1][1] : line[1] + line[2]
+}
+
+// What the reader of a block of HTML knows of the run of text that it
+// is in.
+@(private = "file")
+Html_Run :: struct {
+	// How many blocks the document had before the block of HTML.
+	first:       int,
+	// The white space that the text has before its next word, from an
+	// offset of the block of HTML to another; -1 for none. It is one
+	// space of the text only with a word after it, so no text starts
+	// with a space.
+	space:       int,
+	space_end:   int,
+	// The run that is open ended at a tag: the next text starts another
+	// one.
+	ended:       bool,
+	// The line of the source that the open run started at.
+	line:        int,
+	// The block of HTML shows as its source (the caret is in it): its
+	// tags are read for what they say of the blocks after it, and no
+	// text of it is made.
+	source:      bool,
+}
+
+// The white space that waits becomes one space of the text, for the
+// bytes of the source to `end`. Not at the start of a text or of a line
+// of it, and not after a space.
+@(private = "file")
+html_space :: proc(p: ^Parser, run: ^Html_Run, end: int) {
+	from := run.space
+	run.space = -1
+	if from < 0 || p.cur == nil {
+		return
+	}
+	n := len(p.cur.bytes)
+	if n == 0 || p.cur.bytes[n - 1] == '\n' || p.cur.bytes[n - 1] == ' ' {
+		return
+	}
+	source, length := -1, end - from
+	if p.places != nil {
+		source = html_block_source(p, from)
+		if to := html_block_source(p, end); source >= 0 && to > source {
+			length = to - source
+		}
+	}
+	append_text(p, " ", source, length, whole = true)
+}
+
+// A run of text ends at a tag: the white space after its last word is
+// no text.
+@(private = "file")
+html_run_end :: proc(p: ^Parser, run: ^Html_Run) {
+	run.space = -1
+	run.ended = p.cur != nil
+}
+
+// Text or an image at an offset of the block of HTML: it goes on in the
+// run that is open, or it starts a paragraph or a heading. False where
+// no text goes.
+@(private = "file")
+html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
+	if run.source {
+		return false
+	}
+	if p.cur != nil && !run.ended {
+		return true
+	}
+	h := &p.html
+	line := max(html_block_source(p, offset), 0)
+	line = line_start(p.bytes, line)
+	if p.cur != nil {
+		run.ended = false
+		// A later run of the same line of the source goes on in the
+		// block of the run before it, after a line break: a block has
+		// lines of its own.
+		if line <= run.line {
+			append_text(p, "\n", line_break = true)
+			return true
+		}
+		// The block before has the lines to this one.
+		p.block.lines = u32(max(line - p.block.source, 0))
+		close_text(p)
+	}
+	if p.in_table {
+		return false
+	}
+	level := 0
+	#reverse for open in h.open {
+		if level = html_level(open.tag); level > 0 {
+			break
+		}
+	}
+	// The first run has the lines of the block of HTML from its start,
+	// as each block has what the parser says; a later one starts at its
+	// own line.
+	later := p.doc.count > run.first
+	if later {
+		p.at, p.at_known, p.at_depth = line, true, p.open
+	} else if !p.at_known {
+		p.at, p.at_known, p.at_depth = h.range[0], true, p.open
+	}
+	p.at_end, p.at_end_known = h.range[1], true
+	p.first_line, p.line_waits = false, false
+	open_text(p, level > 0 ? .Heading : .Paragraph, level)
+	p.block.html = true
+	html_note_block(p)
+	// The tags of its own block of HTML are in the lines of the first
+	// run; a later run does not have them.
+	p.block.inside = later || html_outer_says(h)
+	run.line = line
+	return true
+}
+
+// The block of HTML of the block that is open, for the caret: a caret
+// at an offset of it makes it show as its source (the core looks for a
+// pair of marks with the offset, `Pair.from` and `Pair.to`). Its first
+// byte is the mark, and it has no second mark.
+@(private = "file")
+html_note_block :: proc(p: ^Parser) {
+	if p.pairs == nil || p.doc.count != p.places_block {
+		return
+	}
+	from, to := p.html.range[0], p.html.range[1]
+	// Not the line break after its last line: a caret there is in the
+	// empty line after it.
+	for to > from && (p.bytes[to - 1] == '\n' || p.bytes[to - 1] == '\r') {
+		to -= 1
+	}
+	// (`whole`: a selection in the source keeps it shown; its bytes are
+	// text only as the source.)
+	append(p.pairs, Pair{from, min(from + 1, to), -1, to, false, from, to, true, true})
+}
+
+// A block of HTML as its source: one block with each line of it as it
+// is, in the card and the font of a code block (`Shape.card`). Each byte of the text is the byte of the
+// source, so a caret in it changes the HTML as text.
+@(private = "file")
+html_source_block :: proc(p: ^Parser, reveal: int) {
+	h := &p.html
+	if len(h.lines) == 0 || p.in_table {
+		return
+	}
+	close_text(p)
+	if !p.at_known {
+		p.at, p.at_known, p.at_depth = h.range[0], true, p.open
+	}
+	p.at_end, p.at_end_known = h.range[1], true
+	p.first_line, p.line_waits = false, false
+	open_text(p, .Paragraph)
+	p.block.html, p.block.html_source = true, true
+	p.block.card = true
+	// The source shows also when a tag in it hides the text after it
+	// (a `<script>` with no end in the block): it is no hidden block.
+	p.html.drops = false
+	// Its lines stand at the left, also in a tag that says another
+	// place: it is the source.
+	p.block.align = .Left
+	p.block.inside = html_outer_says(h)
+	html_note_block(p)
+	for line, i in h.lines {
+		if i > 0 {
+			append_text(p, "\n", line_break = true)
+		}
+		if line[2] > 0 {
+			append_text(p, string(h.text[line[0]:line[0] + line[2]]), p.places != nil ? line[1] : -1, line[2])
+		}
+	}
+	close_text(p)
+	p.doc.reveal = reveal
+}
+
+// True when a tag that was open before the block of HTML says where
+// the lines of a block stand.
+@(private = "file")
+html_outer_says :: proc(h: ^Html_State) -> bool {
+	for open in h.open[:min(h.outer, len(h.open))] {
+		if _, has := open.align.?; has {
+			return true
+		}
+	}
+	return false
+}
+
+// The text of a block of HTML that the parser read: its runs of text
+// become paragraphs and headings of the document.
+@(private)
+html_block_end :: proc(p: ^Parser) {
+	h := &p.html
+	s := string(h.text[:])
+	run := Html_Run {
+		first = p.doc.count,
+		space = -1,
+	}
+	// With the caret in the block of HTML (in Edit Mode, where marks
+	// show at the caret), it shows as its source.
+	reveal, shows := p.reveal.?
+	run.source = shows && reveal >= h.range[0] && reveal <= h.range[1] && h.hidden == .Unknown && len(h.lines) > 0
+	at := 0
+	for {
+		if h.hidden != .Unknown {
+			// To its end tag, with no tags read in its text.
+			at = html_hidden_end(s, at, h.hidden)
+			if at >= len(s) {
+				break
+			}
+			h.hidden = .Unknown
+		}
+		token := html_next(s, &at) or_break
+		tag := html_tag(token.name)
+		switch token.kind {
+		case .Comment:
+		case .Text:
+			for i := token.start; i < token.end; {
+				if is_html_space(s[i]) {
+					if run.space < 0 {
+						run.space = i
+					}
+					i += 1
+					run.space_end = i
+					continue
+				}
+				if !html_run_text(p, &run, i) {
+					break
+				}
+				html_space(p, &run, run.space_end)
+				source := p.places != nil ? html_block_source(p, i) : -1
+				if end := html_entity_end(s[:token.end], i); end > i {
+					append_entity(p, s[i:end], source)
+					i = end
+					continue
+				}
+				end := i + 1
+				for end < token.end && s[end] != '&' && !is_html_space(s[end]) {
+					end += 1
+				}
+				append_text(p, s[i:end], source, end - i)
+				i = end
+			}
+		case .Open:
+			switch {
+			case html_text_is_hidden(tag):
+				if !token.closed {
+					// With no end tag: to the end of this block of HTML.
+					html_hide(p, tag, html_block_source(p, token.end - 1) + 1, h.range[1])
+				}
+			case html_is_block(tag):
+				html_run_end(p, &run)
+				// A paragraph or a heading ends where the next block
+				// starts, with no end tag too.
+				html_close_text_tags(h)
+				if !token.closed {
+					align := html_align_of(token.attributes)
+					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
+				}
+			case run.source:
+				// Only the tags that say something of later blocks.
+			case tag == .Br:
+				// Also at the start of a text: an empty line, as in a
+				// browser.
+				if html_run_text(p, &run, token.start) {
+					append_text(p, "\n", line_break = true)
+					run.space = -1
+				}
+			case tag == .A:
+				// The space before a link is no text of the link.
+				if !run.ended {
+					html_space(p, &run, run.space_end)
+				}
+				html_link_open(p, token)
+			case tag == .Img:
+				if html_run_text(p, &run, token.start) {
+					html_space(p, &run, run.space_end)
+					// A tag on more than one line has more bytes in the
+					// source than here: the line breaks as they are, and
+					// the marks of a quote at the start of a line.
+					from := html_block_source(p, token.start)
+					html_image(p, token, from, html_block_source(p, token.end - 1) + 1 - from)
+				}
+			}
+		case .Close:
+			switch {
+			case html_is_block(tag):
+				html_run_end(p, &run)
+				// To the tag that it ends, with the tags in that one;
+				// nothing for an end tag with no start.
+				#reverse for open, i in h.open {
+					if open.tag == tag {
+						resize(&h.open, i)
+						break
+					}
+				}
+			case tag == .A:
+				html_link_close(p)
+			}
+		}
+	}
+	html_run_end(p, &run)
+	html_link_close(p)
+	close_text(p)
+	if run.source {
+		html_source_block(p, reveal)
+	}
+	// A paragraph and a heading do not go on after their block of HTML:
+	// the Markdown after it is other blocks.
+	html_close_text_tags(h)
+}
+
+// Ends the tags of a paragraph and of a heading that are open at the
+// top: a browser ends them where the next block starts.
+@(private)
+html_close_text_tags :: proc(h: ^Html_State) {
+	for len(h.open) > 0 {
+		top := h.open[len(h.open) - 1].tag
+		if top != .P && html_level(top) == 0 {
+			break
+		}
+		pop(&h.open)
+	}
+}

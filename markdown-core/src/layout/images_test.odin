@@ -308,3 +308,88 @@ test_the_image_at_a_point :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, at, document.Address{block = 1, cell = 1, byte = 0})
 }
+
+// An image of raw HTML has the size that its tag asks for: with a width
+// or a height only, the proportions of its picture; with a part of the
+// width of the text, that part; and never wider than the text.
+@(test)
+test_an_image_of_html_has_the_size_of_its_tag :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<p><img src=\"a.png\" width=\"100\"></p>\n\n<p><img src=\"a.png\" height=\"50\"></p>\n\n<p><img src=\"a.png\" width=\"50%\"></p>\n\n<p><img src=\"a.png\" width=\"2000\" height=\"10\"></p>\n\n<p><img src=\"b.png\" width=\"60\" height=\"30\"></p>\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	sized(t, &f, "a.png", 400, 200)
+	part := &f.page.parts[0]
+	high :: proc(part: ^Part, block: int) -> f32 {
+		return part.boxes[block].bottom - part.boxes[block].top
+	}
+	testing.expect_value(t, high(part, 0), 50)
+	testing.expect_value(t, high(part, 1), 50)
+	// The text is 520 wide (600 with a padding of 40): a half is 260 by 130.
+	testing.expect_value(t, high(part, 2), 130)
+	// 2000 by 10 in 520: 520 by 2.6.
+	testing.expect(t, high(part, 3) < 30)
+	// With the two sizes, the place is right before the picture is there.
+	testing.expect_value(t, high(part, 4), 30)
+}
+
+// The lines of a paragraph of raw HTML stand where its tag says.
+@(test)
+test_the_lines_of_a_block_stand_where_its_tag_says :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "left\n\n<p align=\"center\">mid</p>\n\n<p align=\"right\">end</p>\n\n<div align=\"center\">\n\nin a div\n\n</div>\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	line :: proc(part: ^Part, block: int) -> Line {
+		return part.lines[part.boxes[block].line_first]
+	}
+	left := line(part, 0).x
+	mid, end, in_div := line(part, 1), line(part, 2), line(part, 3)
+	testing.expect(t, abs((mid.x - left) + mid.line.width / 2 - 260) < 0.5)
+	testing.expect(t, abs((end.x - left) + end.line.width - 520) < 0.5)
+	testing.expect(t, abs((in_div.x - left) + in_div.line.width / 2 - 260) < 0.5)
+}
+
+// The source of a block of HTML (the caret is in it) shows in the card
+// of a code block: one card around all of its lines, with the text in
+// from its edge.
+@(test)
+test_the_source_of_html_is_in_a_card :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "before\n\n<p align=\"center\">\n  text\n</p>\n\nafter\n"
+	f.doc = document.parse(source)
+	// As the core does for a caret in the block: the same source again,
+	// with the offset of the caret.
+	start, end := document.block_source(&f.doc, 1)
+	pending := document.prepare(&f.doc, {start, end, source[start:end]}, start + 3)
+	document.commit(&f.doc, &pending)
+	document.discard(&pending)
+	f.style = base.Style {
+		body_font    = text.font_system(.Regular, 15),
+		bold_font    = text.font_system(.Bold, 15),
+		heading_font = text.font_system(.Semibold, 15),
+		code_font    = text.font_system(.Mono, 15),
+		body_size    = 15,
+		line_height  = 1.6,
+		page_padding = 40,
+	}
+	f.page.pictures = &f.pictures
+	begin(&f.page, &f.doc, f.style, 600)
+	defer teardown(&f)
+	all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect(t, document.block_at(&f.doc, 1).card)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	// Three lines of source, and the card around them.
+	testing.expect_value(t, box.line_end - box.line_first, 3)
+	card := part.decor[box.decor_first + 1]
+	testing.expect_value(t, card.y, box.top)
+	testing.expect_value(t, card.h, box.bottom - box.top)
+	first := part.lines[box.line_first]
+	testing.expect(t, first.x > card.x && first.top > card.y)
+	testing.expect(t, part.lines[box.line_end - 1].top + part.lines[box.line_end - 1].height < card.y + card.h)
+}

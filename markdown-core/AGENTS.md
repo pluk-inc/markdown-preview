@@ -30,6 +30,8 @@ What works: headings, paragraphs, bold, italic, strikethrough, inline code,
 links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
+raw HTML in its first form (paragraphs and headings with `align`,
+`<img>` with a size, `<a>`, `<br>`),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -119,6 +121,17 @@ These came from the maintainer. Do not undo one without asking.
   sender of a link is a person that the reader knows. Animations (GIF)
   are to move, as a step of this work (done, see the timeline); an HTML
   `<img>` comes with raw HTML.
+- **A block of HTML shows as its source at the caret** (2026-11-30).
+  The maintainer first chose "the same as Read mode, the text typed in
+  place, the tags not shown", saw it, and changed it the same day:
+  "for html i want that whole row on edit mode to change to code
+  instead of specialized handling you did for image and stuff. for
+  html i want them to see raw html without any handling", "like how
+  obsidian is doing". So in Edit Mode a block of HTML is what it says
+  while the caret is out of it and its source, as code, while the
+  caret is in it; nothing else changes raw HTML (no popover for an
+  `<img>`, no typing in the text that shows). This is a layout rule of
+  Edit Mode only, which the maintainer asked for.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -370,9 +383,10 @@ These came from the maintainer. Do not undo one without asking.
 
 ## Rules for the code
 
-- Platform code goes only in `text/*_darwin.odin` and
-  `renderer/*_darwin.odin`. No CoreText, CoreGraphics, or Metal type
-  anywhere else, and none in the document model.
+- Platform code goes only in `text/*_darwin.odin`,
+  `renderer/*_darwin.odin`, and `svg/*_darwin.odin`. No CoreText,
+  CoreGraphics, or Metal type anywhere else, and none in the document
+  model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `document`, `text`,
   `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them.
@@ -2431,3 +2445,180 @@ export.
   animation as the system does. Not tried: an animated HEIC, and the
   setting for less motion (it changes the reader's system; the code is
   one condition).
+- **2026-11-30** — Raw HTML, the first step. The maintainer chose it as
+  the next large part after images (from: code colors, raw HTML,
+  alerts, math or diagrams). Of 935 Markdown files on the maintainer's
+  Mac 128 have HTML; the most used: `kbd`, `p align`, `img` with a
+  width or a height, comments, `div align`, `a`, `strong`/`em`,
+  `details`/`summary`, `center`, `br`. The order of the steps: the top
+  of a README (this step), then the styles of text (`kbd`, `sub`,
+  `sup`, `u`, `mark`, `b`, `i`, `code`), then `details`, then lists,
+  tables, and quotes written in HTML.
+  The parser finds raw HTML already (a block of HTML, and each tag in
+  the text of a paragraph as a piece of its own): only the Odin side
+  did not show it. `html.odin` reads tags, comments, and attributes
+  (no parser of a browser: what it does not know is text or nothing);
+  `html_parse.odin` makes text of them. A block of HTML is no block of
+  the document, but each run of its text is a paragraph or a heading
+  (`html_block_end`), with the lines of the block of HTML: the first
+  run from its start, a later one from its own line, and a run on the
+  line of the run before it goes on in that block after a line break,
+  because a block has lines of its own (`block_source`). A `<div>` or
+  a `<center>` stays open after its block of HTML (`Html_State.open`),
+  for the Markdown blocks to its end tag; a `<p>` and a heading end
+  with their block of HTML, as in a browser. What a tag says of a
+  block is in its shape (`Shape.align`, and `Shape.inside` for a block
+  whose lines do not have the tag). A parse of a piece does not start
+  at a block that is `inside` (`starts_piece`, as for a block in a
+  list): the piece is all of the tag, and the two guard blocks after a
+  piece catch a tag that an edit opens or closes. So an edit gives
+  what a parse of all the source gives (`test_an_edit_in_a_tag_of_html`
+  types at each offset of three sources). An `<img>` is the object of
+  an image with the size of its tag in its target (`Target.width`,
+  `height`, `width_part`; `image_size` in the layout), and the parser
+  notes it as an image for the popover (`Image_Source.html`), whose
+  edit writes the attributes of the tag (`html_tag_with`). In Edit
+  Mode the text of a tag is typed in place: the spaces after its last
+  word on the line of the word are one space of the text, so the
+  caret has a place after a typed space (the count of
+  `Block.end_spaces` is of the end of a line, not of the place before
+  an end tag). The reference editor reads each block of HTML with a
+  full parser of HTML and does almost nothing for a tag in the text of
+  a paragraph; here the two go the same way. Open: see the limits in
+  `README.md`; the caret walk (`mdcore-bench --caret-walk`) stops at
+  "two spaces" for a first block of HTML and at the delete after
+  Return for a `<br>` and for two blocks of HTML on lines next to each
+  other (the delete leaves an empty line between them).
+- **2026-11-30** — Raw HTML, from the first review. The text of a tag
+  that does not show (`<template>`, a `<script>` in a `<div>`) is
+  hidden to its end tag also after an empty line, where the parser
+  ends the block of HTML and reads Markdown again: the tag stays in
+  the state of the parser (`Html_State.hidden`), text is not taken
+  while it is set, and a block that started and ended in it is no
+  block (`add_block`). The range of an `<img>` on more than one line
+  is from the map of the lines of its block of HTML, not from the
+  length of the tag as the parser gave it (line breaks of two bytes,
+  the marks of a quote). An image with a width as a part of the text
+  and a height has its place before its picture is there.
+  From the later rounds: the text of a hidden tag is not read as tags
+  (a script has "<" that starts none; the reader looks for the end tag
+  of the name, `html_hidden_end`); a block that starts in a hidden tag
+  and goes on after it is `inside`; a tag in the text of a paragraph
+  that goes on in the next line is joined from its lines
+  (`Html_State.pending`). And a hidden tag knows where it ends in the
+  source when it starts (`html_hide`, `hidden_end`): at its end tag,
+  or with none at the end of its own block, and what starts there or
+  later shows (`html_hidden_to`). Before that, a `<template>` with no
+  end tag, or with its end tag in the lines of a code block, hid the
+  rest of the document.
+  A document with such a tag (`Document.hides`) is parsed in all after
+  each edit, and a piece that gets one with the edit is no piece: the
+  end tag can be far from the start tag, so an edit there changes what
+  shows at the start tag, which no piece around the edit has. A search
+  for an end tag that finds none is not made again for that kind of
+  tag from a later offset (`Html_State.no_end`).
+- **2026-11-30** — A slow SVG held all pictures (found by the
+  maintainer with the README of this repository in the first test of
+  raw HTML: no picture came for many seconds, and they came after a
+  change to Edit Mode). The logo of the README is an `<img>` of raw
+  HTML, so it showed for the first time. It is an SVG that a tool
+  exported, with nine masks that each say a region of 20000 by 20000
+  units around a picture of 1272 by 1283. The system draws a mask as a
+  bitmap of all of its region: 16.5 seconds for this file at each size
+  (also for 32 pixels, also with no filters and no animations; 8 ms
+  with no masks, but then the picture is wrong). Two changes in the
+  app. `NativeSVGMasks.limited` makes the region of a very large mask
+  (`maskUnits="userSpaceOnUse"`, more than 16 times the area of the
+  view box) the picture and one picture more on each side: 125 ms to
+  623 ms for this file, with the same pixels as the slow picture
+  (compared byte by byte). And the store makes the pixels of a picture
+  outside its own turn (`Task.detached` in `NativeImageStore.pixels`,
+  a lock in each picture), so a picture that is slow for another
+  reason does not hold the sizes and the pixels of the others: the
+  actor ran each draw in its turn before, and the sizes of the web
+  pictures waited behind the logo. After the two, all pictures of the
+  README are there in the first capture after launch. Open: the logo
+  shows as a white tile with no glass on it. The file is an animation
+  (SMIL: 279 `animateTransform` and 80 `animate`, most with
+  `repeatCount="indefinite"`, and `display` that changes with time),
+  and the system draws the drawing with no animation. A static picture
+  of it needs the values of each animation at a time (a small reader
+  of SMIL), or a browser view that draws it; the end values alone give
+  the same white tile (tried).
+- **2026-11-30** — A block of HTML as its source at the caret (the
+  decision above). The mechanism is the one of the marks at the caret:
+  the parser notes a pair for each block of text of a block of HTML
+  (`html_note_block`: `from` and `to` are the lines of the block of
+  HTML, `line` and `whole`), so the core asks for the marks of a caret
+  in it (`pair_has`, `reveal_update`), and a parse with that offset
+  (`Parser.reveal` in the range of the block of HTML) makes one block
+  with each line of the source as it is, in the code style
+  (`html_source_block`, `Block.html_source`). The tags of the block
+  are still read for what they say of the blocks after it. The source
+  is other blocks than what it says (one for all of the HTML), so the
+  core parses the blocks again with the same source, as for a mark of
+  a list that is being typed (`reveal_block`, `Block.html`). Return in
+  the source is one line break (`line_break`). `whole` keeps the
+  source for a selection in it. Out with it: the edit of an `<img>`
+  by the popover (`html_tag_with`), and the rule that kept a space
+  before an end tag as text. The image of a point says that it is of
+  raw HTML (`mdcore_image.html`), and the app opens no popover for it:
+  the click puts the caret in the block. Checked with tests of the
+  document (`test_a_block_of_html_shows_as_its_source_at_the_caret`)
+  and the caret walk, NOT in the app with the keys: the hidden display
+  gives no key focus. The caret walk passes for a document with a
+  `<div>` around Markdown, with a link, and with an image in the text
+  of a paragraph, and stops in others at rules that hold for Markdown
+  and not for a block that changes its lines at the caret: "a line
+  down that is higher" (the lines below move when the source shows),
+  the caret after Return and a delete at the end of a source (it goes
+  to the end of the text that shows, then the source shows again),
+  and a step with the selection from the end of a source into the next
+  block. Look at these with the maintainer's test.
+- **2026-11-30** — The core draws and plays an animated SVG. The logo
+  of the README showed as a white tile: the system draws an SVG with
+  no animation (the parts of this one are hidden at time zero and show
+  11 % into a loop of 4 seconds), and it draws the masked parts wrong
+  also with the end values set by hand (tried). The maintainer asked
+  for a way with no web view. No package plays the animation of an SVG
+  (checked: the one of the reference editor draws still pictures and
+  says so, two C++ ones the same, one of them plays another format;
+  none in Odin): only the engines of browsers do. So `src/svg` is our
+  own, for the part of SVG that export tools write, by the same method
+  as raw HTML: read what real files have, and draw it with what is
+  there. The XML reader of Odin reads the file. `animated` gives the
+  value of an animation element at a time (values, key times, the
+  easing curves of `keySplines`, `discrete` for `display`, each number
+  of a path moved to the same number of the next path); `live` gives
+  an attribute of an element with it. CoreGraphics draws: a mask of
+  cover is the mask's content drawn into a bitmap of cover only and
+  given to `CGContextClipToMask`; a drop shadow and an opacity are a
+  transparency layer; a gradient is drawn in the clip of its path.
+  `open` refuses a file with an element or an attribute that the code
+  does not read (`known`, `check`), so the host draws that file with
+  the system and nothing shows wrong: a badge of the web is refused
+  (it has text). The app: `NativeSVGDrawing` (the calls
+  `mdcore_svg_*`), which the store gets as a closure
+  (`NativeVectorDrawings.open`), because the store is also in the
+  test package, which has no core. The frames go the way of a GIF
+  (`Animation`), 20 a second. `state` gives a number for all that the
+  animation says at a time, and the same number draws no new picture
+  (a wait in the animation); the animator gives the core no picture
+  with the same pixels as the one before. Numbers, the README logo at
+  256 px: one frame 2.5 ms in a loop of the core alone; in the app
+  with 30 frames a second 30 to 35 % of one processor, with 20 frames
+  13 to 19 %, and 0 % with the logo out of the view. 93 of the 121
+  frames of its loop differ from the frame before, so the wait saves
+  little for this file. Open: each new frame draws all of the view
+  (the same open point as for a GIF), which is most of the cost that
+  is left; the frames of a loop could be kept (about 25 MB for this
+  logo); objectBoundingBox units, `fill-opacity`, arcs, `use`, text,
+  and CSS in the file are not read. The first proof is in the
+  maintainer's test folder (`svg-proof`).
+  The source shows in the card of a code block, not as inline code on
+  each line (the maintainer asked for it after the first look:
+  "can i show code in codeblock not inline code?"). It stays a
+  paragraph for the keys (`Shape.card`: the layout puts the card of a
+  code block around its lines and uses the font of code), because a
+  code block has rules of its own for the keys (fences, the indent of
+  code) that are wrong for HTML.

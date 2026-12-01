@@ -141,7 +141,13 @@ actor NativeImageStore {
     /// picture of an animation, where the one after the last is the
     /// first; each other picture has only one.
     func pixels(of address: String, width: Int, height: Int, frame: Int = 0) async -> Pixels? {
-        await picture(of: address)?.pixels(width: width, height: height, frame: frame)
+        guard let picture = await picture(of: address) else { return nil }
+        // Not in the turn of the store: a picture that the system draws
+        // slowly (a drawing with many parts, a very large photo) does not
+        // hold the sizes and the pixels of the other pictures.
+        return await Task.detached(priority: .userInitiated) {
+            picture.pixels(width: width, height: height, frame: frame)
+        }.value
     }
 
     private func size(of address: String) async -> Size? {
@@ -263,14 +269,19 @@ actor NativeImageStore {
     // MARK: - A picture
 
     /// A picture that is read: pixels, or a drawing. Only the store uses
-    /// it, one call at a time.
+    /// it. Its pixels are made outside the turn of the store, so it has
+    /// a lock: one call at a time for one picture, and the calls of two
+    /// pictures at the same time.
     private final class Picture: @unchecked Sendable {
         private enum Form {
             case pixels(CGImageSource)
             case drawing(NSImage)
+            /// A drawing that the core draws itself, with its animation.
+            case vector(NativeVectorDrawing)
         }
 
         private let form: Form
+        private let lock = NSLock()
 
         /// From a file of pixels, read from the disk as far as an ask
         /// needs it (its start for its size), or from an SVG file.
@@ -278,8 +289,8 @@ actor NativeImageStore {
             if let pixels = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(pixels) > 0 {
                 form = .pixels(pixels)
             } else if file.pathExtension.lowercased() == "svg", let data = try? Data(contentsOf: file),
-                      let drawing = Self.drawing(data) {
-                form = .drawing(drawing)
+                      let form = Self.drawingForm(data) {
+                self.form = form
             } else {
                 return nil
             }
@@ -292,25 +303,46 @@ actor NativeImageStore {
             if !isDrawing, let pixels = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(pixels) > 0 {
                 form = .pixels(pixels)
             } else if isDrawing || String(decoding: bytes.prefix(4096), as: UTF8.self).contains("<svg"),
-                      let drawing = Self.drawing(bytes) {
-                form = .drawing(drawing)
+                      let form = Self.drawingForm(bytes) {
+                self.form = form
             } else {
                 return nil
             }
         }
 
+        /// The form of an SVG drawing: the core's own, for a file that
+        /// the core draws (one with an animation, which the system draws
+        /// with no animation and wrong); the system's for each other.
+        private static func drawingForm(_ data: Data) -> Form? {
+            if let vector = NativeVectorDrawings.open?(data) { return .vector(vector) }
+            return drawing(data).map { .drawing($0) }
+        }
+
+        /// How many pictures a second an animation of a drawing has.
+        private static let vectorFramesPerSecond = 20.0
+        /// No animation of a drawing is longer, in seconds (the core
+        /// takes none; this is for the count of its pictures).
+        private static let vectorLongest = 600.0
+
         /// An SVG drawing from its bytes. Not each format that the system
         /// reads here (a PDF), which the web page shows as no picture:
         /// the caller knows that the bytes are SVG.
         private static func drawing(_ data: Data) -> NSImage? {
-            guard let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+            // With the regions of its masks near the picture: the system
+            // draws a mask of all of a very large region, in seconds.
+            guard let image = NSImage(data: NativeSVGMasks.limited(data)), image.size.width > 0,
+                  image.size.height > 0 else { return nil }
             return image
         }
 
         var size: Size? {
+            lock.lock()
+            defer { lock.unlock() }
             switch form {
             case .drawing(let image):
                 return Size(width: image.size.width, height: image.size.height, pixelsWide: 0)
+            case .vector(let vector):
+                return Size(width: vector.width, height: vector.height, pixelsWide: 0)
             case .pixels(let source):
                 return Self.size(of: source)
             }
@@ -334,6 +366,8 @@ actor NativeImageStore {
         /// `frame`: which picture of an animation.
         func pixels(width: Int, height: Int, frame: Int = 0) -> Pixels? {
             guard width > 0, height > 0 else { return nil }
+            lock.lock()
+            defer { lock.unlock() }
             // A very high picture in a narrow place (a drawing that says
             // it is a thousand times as high as wide) gets fewer pixels
             // than its place has, with the same proportions: the page
@@ -366,6 +400,21 @@ actor NativeImageStore {
                     drawing.draw(in: all, from: .zero, operation: .sourceOver, fraction: 1)
                     NSGraphicsContext.restoreGraphicsState()
                 }
+            case .vector(let vector):
+                // At the size that is asked for, at the time of the
+                // picture of its animation: so many pictures a second,
+                // and after the last one the first.
+                // One that plays one time has one picture more: its end.
+                let duration = min(max(vector.duration, 0), Self.vectorLongest)
+                let frames = max(Int((duration * Self.vectorFramesPerSecond).rounded(.up)), 1) + (vector.repeats ? 0 : 1)
+                let frame = max(frame, 0) % frames
+                let time = min(Double(frame) / Self.vectorFramesPerSecond, duration)
+                guard let bytes = vector.draw(time: time, width: width, height: height) else { return nil }
+                var pixels = Pixels(bytes: bytes, width: width, height: height, bytesPerRow: width * 4)
+                if vector.duration > 0 {
+                    pixels.animation = Animation(frame: frame, delay: 1 / Self.vectorFramesPerSecond, plays: vector.repeats ? 0 : 1)
+                }
+                return pixels
             }
         }
 
@@ -417,7 +466,12 @@ actor NativeImageStore {
         }()
 
         /// It has more than one picture, each with its time.
-        var isAnimation: Bool { timing != nil }
+        var isAnimation: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if case .vector(let vector) = form { return vector.duration > 0 }
+            return timing != nil
+        }
 
         /// One picture of an animation, complete (the decoder puts a
         /// picture that has only what changed on the ones before it),
@@ -515,4 +569,28 @@ actor NativeImageStore {
         }
         return await picture(of: address)?.size
     }
+}
+
+/// An SVG drawing that the core draws itself (`mdcore_svg_open`): one
+/// with an animation in it, of the kind that an export tool writes. The
+/// store reads no core: the app gives it the way to open one, so the
+/// tests of the store, which have no core, use the system for each SVG.
+nonisolated protocol NativeVectorDrawing: AnyObject, Sendable {
+    /// Its size in points.
+    var width: Double { get }
+    var height: Double { get }
+    /// How long its animation is in seconds; 0 for one that does not
+    /// move. `repeats`: it starts again at its end.
+    var duration: Double { get }
+    var repeats: Bool { get }
+    /// Its pixels at a time, as the core takes them: `width` by `height`,
+    /// rows from the top down, 4 bytes for each pixel.
+    func draw(time: Double, width: Int, height: Int) -> Data?
+}
+
+nonisolated enum NativeVectorDrawings {
+    /// Opens the bytes of an SVG as a drawing of the core; `nil` for a
+    /// file that the core does not draw. Set one time, when the app
+    /// starts its first native page.
+    nonisolated(unsafe) static var open: (@Sendable (Data) -> NativeVectorDrawing?)?
 }

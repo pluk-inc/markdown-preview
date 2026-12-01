@@ -214,27 +214,69 @@ IMAGE_EMPTY :: 1.0
 // The size of an image in a paragraph, in points: the size of its
 // picture, not wider than the room of the paragraph, with the same
 // proportions. `known`: the picture has a size.
+// `asked`: the size that the tag of an image of raw HTML asks for
+// (`image_asked`); with a width or a height only, the other one keeps
+// the proportions of the picture.
 @(private)
-image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (width, height: f32, known: bool) {
+image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
+	limit := look.limit > 0 ? look.limit : l.column
+	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
 	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
+		// With the two sizes from its tag, the place of a picture is
+		// right before its picture is there.
+		if wide > 0 && asked.height > 0 {
+			width, height = wide, asked.height
+			if width > limit {
+				height *= limit / width
+				width = limit
+			}
+			return width, max(height, 1), false
+		}
 		side := math.round(IMAGE_EMPTY * look.size)
 		return side, side, false
 	}
 	width, height = record.width, record.height
-	if limit := look.limit > 0 ? look.limit : l.column; width > limit {
+	switch {
+	case wide > 0 && asked.height > 0:
+		width, height = wide, asked.height
+	case wide > 0:
+		height *= wide / width
+		width = wide
+	case asked.height > 0:
+		width *= asked.height / height
+		height = asked.height
+	}
+	if width > limit {
 		height *= limit / width
 		width = limit
 	}
 	return width, max(height, 1), true
 }
 
+// The size that the tag of an image of raw HTML asks for: in points, 0
+// for none, and its width as a part of the width of the text, 0 for
+// none.
+@(private)
+Asked :: struct {
+	width, height: f32,
+	width_part:    f32,
+}
+
+// What the tag of the image of a span asks for; nothing for an image of
+// Markdown.
+@(private)
+image_asked :: proc(l: ^Layout, span: document.Span) -> Asked {
+	target, _ := document.image_target(l.doc, span)
+	return {target.width, target.height, target.width_part}
+}
+
 // The room of an image in its line. Its middle is at the middle of the
 // small letters of the text around it, as the web renderer has an image
 // in a paragraph (`vertical-align: middle`).
 @(private)
-image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (room: text.Object, known: bool) {
+image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (room: text.Object, known: bool) {
 	width, height: f32
-	width, height, known = image_size(l, look, record)
+	width, height, known = image_size(l, look, record, asked)
 	_, _, x_height := text.font_metrics(font(l, .Regular, look.size))
 	below := max(height / 2 - x_height / 2, 0)
 	return {width, height - below, below}, known
@@ -248,7 +290,7 @@ image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture) -> (room: text
 @(private)
 image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
 	record := image_picture(l, span)
-	room, known := image_room(l, look, record)
+	room, known := image_room(l, look, record, image_asked(l, span))
 	// The corners of a small picture are no rounder than a half circle.
 	high := room.ascent + room.descent
 	radius := min(IMAGE_RADIUS, room.width / 2, high / 2)
@@ -257,7 +299,14 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 		append(rects, quad)
 		return
 	}
-	wide := i32(math.ceil(room.width * scale))
+	// The pixels have the proportions of the picture. A tag of raw HTML
+	// with a width and a height can show it in other proportions: then
+	// enough pixels for the side that is larger in the picture.
+	across := room.width
+	if by_height := high * record.width / record.height; by_height > across + 0.5 {
+		across = by_height
+	}
+	wide := i32(math.ceil(across * scale))
 	if record.most > 0 {
 		wide = min(wide, record.most)
 	}
@@ -316,7 +365,7 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 			if !document.is_object(span) {
 				continue
 			}
-			if _, h, known := image_size(l, look, image_picture(l, span)); known {
+			if _, h, known := image_size(l, look, image_picture(l, span), image_asked(l, span)); known {
 				height += max(h - look.line_height, 0)
 			}
 		}
@@ -361,7 +410,7 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 			}
 			// A look only: a move of the pointer asks the host for no
 			// picture.
-			room, _ := image_room(l, para.look, image_known(l, span))
+			room, _ := image_room(l, para.look, image_known(l, span), image_asked(l, span))
 			// Its left edge, also in text that reads from right to left,
 			// where the place of a caret before it is its right edge.
 			edge, _ := text.line_char_edges(shaped.line, span.start - para.base, span.end - para.base)

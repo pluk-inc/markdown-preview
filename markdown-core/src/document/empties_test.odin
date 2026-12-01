@@ -35,7 +35,7 @@ test_the_lines_that_return_makes_are_empty_paragraphs :: proc(t: ^testing.T) {
 		// definition of a link or raw HTML, whose lines are of no block.
 		{"ab [r]\n\n[r]: /u\n\n\nnext\n", {0, 0}, {}},
 		{"ab\n\n<!--\n\n\n\n", {0}, {}},
-		{"ab\n\n\n<div>\nx\n</div>\n", {1}, {3}},
+		{"ab\n\n\n<div>\nx\n</div>\n", {1, 0}, {3}},
 		// Lines at the start of the source are of no block, and the
 		// lines at the end of code with no end mark are code.
 		{"\n\n\nab\n", {0}, {}},

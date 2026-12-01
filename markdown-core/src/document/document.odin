@@ -59,6 +59,12 @@ image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
 Target :: struct {
 	address: string,
 	alt:     string, // of an image: its alternative text
+	// Of an image of raw HTML ("<img width="128">"): the size that its
+	// tag asks for in points, 0 for none, and its width as a part of
+	// the width of the text ("50%" is 0.5), 0 for none. An image with
+	// one of the two keeps its proportions.
+	width, height: f32,
+	width_part:    f32,
 }
 
 // A text does not change after the parser made it (`text_make`). Its
@@ -128,6 +134,23 @@ Shape :: struct {
 	// no list item yet (`typed_mark`). A layout draws no bullet and no
 	// number for it and puts it where its line starts.
 	typed:       bool,
+	// Where the lines of a paragraph or a heading stand in its width:
+	// raw HTML says it ("<p align="center">", "<center>"), for its own
+	// text and for the Markdown blocks in it.
+	align:       base.Align,
+	// Raw HTML before the lines of the block says something of it: a
+	// tag that started before it says where its lines stand
+	// ("<div align="center">" and Markdown after an empty line), or it
+	// is a later block of one block of HTML. A parse that starts at
+	// such a block does not know what that HTML said (`starts_piece`).
+	// No layout reads this; it is here so that the compare of two
+	// blocks sees a tag that an edit opened or closed before a block.
+	inside:      bool,
+	// The text of the paragraph shows as the text of a code block does:
+	// in the card of one, in the font of code. For a block of HTML as
+	// its source (`Block.html_source`), which is a paragraph for the
+	// keys and a code block for the eye.
+	card:        bool,
 }
 
 Block :: struct {
@@ -173,6 +196,15 @@ Block :: struct {
 	// heading are lines of the block, the empty lines after it are not).
 	lines:       u32,
 	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
+	// The block is text of a block of raw HTML (`html_block_end`). With
+	// the caret in it in Edit Mode, the block of HTML shows as its
+	// source and not as what it says, as the marks of bold text show at
+	// the caret: that is another block (one for all of the HTML), so
+	// the blocks are parsed again for it (`reveal_block` of the core).
+	html:        bool,
+	// The block is such a block of HTML as its source: each line of it
+	// as it is, in the font of code. Return in it is a line break.
+	html_source: bool,
 }
 
 // The limit of the parser for the uses of definitions of links, for a
@@ -320,6 +352,12 @@ Document :: struct {
 	// edit adds to the first and takes nothing off; see `prepare`.
 	defs_used:   int,
 	defs_cut:    bool,
+	// The source has a tag of raw HTML whose text does not show
+	// ("<script>", "<template>"). Where such a tag ends is its end tag,
+	// which can be far from it: an edit of such a document is a parse
+	// of all of it, since an edit at the end tag changes what shows at
+	// the start tag.
+	hides:       bool,
 	def_longest: int,
 	// The list items so far: an item gets the next number, and no item
 	// of the document has the number of another, also after edits.

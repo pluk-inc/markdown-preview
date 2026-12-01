@@ -212,12 +212,15 @@ test_white_space_collapses :: proc(t: ^testing.T) {
 	testing.expect_value(t, content(&block_at(&doc, 1).text), "code  stays")
 }
 
+// The text of raw HTML shows, its tags do not (`html_parse_test.odin`
+// has the tags that say something).
 @(test)
-test_raw_html_is_dropped :: proc(t: ^testing.T) {
+test_the_tags_of_raw_html_do_not_show :: proc(t: ^testing.T) {
 	doc := parse("<div>\nblock\n</div>\n\ntext <b>bold</b> end\n")
 	defer destroy(&doc)
-	testing.expect_value(t, doc.count, 1)
-	testing.expect_value(t, content(&block_at(&doc, 0).text), "text bold end")
+	testing.expect_value(t, doc.count, 2)
+	testing.expect_value(t, content(&block_at(&doc, 0).text), "block")
+	testing.expect_value(t, content(&block_at(&doc, 1).text), "text bold end")
 }
 
 @(test)
@@ -764,11 +767,12 @@ test_a_block_knows_its_lines_of_the_source :: proc(t: ^testing.T) {
 		{"![](a.png)\n\n", "-\n", "- x\n", "-\n\n", "```\n```\n", "text\n"},
 	)
 	// What is no block goes with the block before it; before the first
-	// block, with that one.
+	// block, with that one. The text of raw HTML is a block, with the
+	// lines of its HTML.
 	expect_sources(
 		t,
 		"\n<div>\nraw\n</div>\n\nfirst [a]\n\n[a]: https://example.com\n\n<!-- note -->\n\nsecond\n",
-		{"\n<div>\nraw\n</div>\n\nfirst [a]\n\n[a]: https://example.com\n\n<!-- note -->\n\n", "second\n"},
+		{"\n<div>\nraw\n</div>\n\n", "first [a]\n\n[a]: https://example.com\n\n<!-- note -->\n\n", "second\n"},
 	)
 	// The first block of a list item or a quote has the line of their
 	// mark, also when its text starts on a later line. An item with only

@@ -148,7 +148,12 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 			return false
 		}
 		if span.image > 0 && a_links != nil && b_links != nil {
-			if int(span.image) > len(a_links) || int(other.image) > len(b_links) || a_links[span.image - 1].address != b_links[other.image - 1].address {
+			if int(span.image) > len(a_links) || int(other.image) > len(b_links) {
+				return false
+			}
+			// And another size that its tag asks for is another room.
+			one, two := a_links[span.image - 1], b_links[other.image - 1]
+			if one.address != two.address || one.width != two.width || one.height != two.height || one.width_part != two.width_part {
 				return false
 			}
 		}
@@ -253,6 +258,11 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 		return false
 	}
 	b := block_at(doc, block)
+	// What raw HTML before the block said of it is not in its lines.
+	// (The first block has the lines of that HTML in its range.)
+	if b.inside && block > 0 {
+		return false
+	}
 	if b.list_depth == 0 && b.quote_depth == 0 {
 		return true
 	}
@@ -368,7 +378,7 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 	tables := !doc.cells_cut && doc.cells_most <= MIN_TABLE_CELLS + len(p.source)
 	// An edit that can change where the front matter ends can move that
 	// end past the piece (a closing line that goes): a parse of all.
-	if doc.count > 0 && tables && !doc.defs_marked && !doc.defs_cut && len(doc.links) <= 2 * doc.links_parsed + LINKS_SLACK && !hidden_changes(doc, p.edit.start, p.edit.end, p.source, len(edit.text)) {
+	if doc.count > 0 && tables && !doc.hides && !doc.defs_marked && !doc.defs_cut && len(doc.links) <= 2 * doc.links_parsed + LINKS_SLACK && !hidden_changes(doc, p.edit.start, p.edit.end, p.source, len(edit.text)) {
 		if prepare_piece(doc, &p) {
 			return
 		}
@@ -536,6 +546,12 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	defer found_destroy(&found)
 	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
 	fresh := &p.fresh
+	// A tag whose text does not show came with the edit: its end tag
+	// can be after the piece.
+	if fresh.hides {
+		destroy(fresh)
+		return false
+	}
 	same: bool
 	if p.notes, same = piece_same(had, &found, text[:]); !same {
 		destroy(fresh)
@@ -640,6 +656,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		doc.note_labels, fresh.note_labels = fresh.note_labels, doc.note_labels
 		doc.defs, fresh.defs = fresh.defs, doc.defs
 		doc.defs_marked, doc.defs_cut = fresh.defs_marked, fresh.defs_cut
+		doc.hides = fresh.hides
 		doc.defs_used, doc.def_longest = fresh.defs_used, fresh.def_longest
 		doc.cells_most, doc.cells_cut = fresh.cells_most, fresh.cells_cut
 	} else {
