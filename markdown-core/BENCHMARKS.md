@@ -2783,3 +2783,52 @@ Measured by hand with `mdcore-bench`:
 Not measured: the frame of a page full of formulas against the same
 page as text, and the change of a formula to its source and back at the
 caret.
+
+## Code blocks that scroll sideways, with Copy and Wrap (2026-12-01)
+
+A line of code is one line now, as wide as its text, and a code block
+that is wider than its card scrolls sideways in a scroll view of the
+system over the card. Measured with the last code of the pull request,
+after a merge of `main` with the formulas.
+
+`core.py --base origin/main --documents all` (four runs; load 15.9, so
+the instructions count more than the times). No marked difference. The
+first view of `long` (+14.2 %), `notes` (+16.9 %) and `pictures`
+(+28.3 %) had more instructions in that run; a run of the open case
+again for those three gave -0.1 %, -0.1 % and +0.0 %, the start of the
+process in the first run. Each other row: instructions within a few
+per cent both ways, and the same memory.
+
+| Run of the open case again | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `long`: layout of the first view and its frame (ms) | 11.6 | 11.4 | -0.1 % |
+| `notes`: layout of the first view and its frame (ms) | 14.5 | 15.1 | -0.1 % |
+| `pictures`: layout of the first view and its frame (ms) | 12.2 | 12.2 | +0.0 % |
+
+`app.py` with Release builds of main and of this branch, ten launches
+each in turns, the native renderer (load 9.5): no difference in the
+times or the instructions. The memory at 6 s of `short` is marked lower
+(122 to 71.7 MB), with a spread of 32 and 55 %; nothing of this change
+runs then, so it is not a gain of it.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 578 / 570 | 603 / 595 | not marked |
+| `short`: instructions (millions) / highest memory (MB) | 2990 / 167 | 2990 / 166 | not marked |
+| `long`: launch to the committed frame / the drawn frame (ms) | 595 / 574 | 592 / 571 | not marked |
+| `long`: instructions (millions) / highest memory (MB) | 3398 / 186 | 3388 / 186 | not marked |
+
+No document of `corpus.py` has a code line wider than its card. The
+sideways scroll was measured on the real screen instead, with a log of
+each frame (a test build only), the maintainer's trackpad, and a
+document of 200 KB with 200 code blocks with long lines: while a block
+moves, one step and one frame every 8.3 ms, each frame drawn in about
+0.2 ms of the render thread, and 0.01 ms on the main thread for each
+step. A first form of the scroll view with a `scrollWheel` of its own
+moved at about 60 steps a second (AppKit turns off its responsive
+scrolling then).
+
+A scroll of the page from top to end of that document, with its scroll
+bar moved through Accessibility on the hidden display, had about 30
+frames of 40 to 60 ms in each run, with main and with this branch: the
+render thread waits in `CAMetalLayer.nextDrawable` then. Open.

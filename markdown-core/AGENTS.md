@@ -2707,3 +2707,48 @@ export.
   still stops in a document where the source of a formula has more
   lines than its box ("a line down that is higher": the block above
   the caret got lower, which also a long address of a link does).
+- **2026-12-01** — Code blocks have the buttons of the web page (Copy,
+  Wrap) on the code block under the pointer: the same glass pill
+  (`BlockGlassHUD`). A line of code is one line, as wide as its text,
+  as on the web page; the maintainer chose that as the default. Wrap
+  wraps one block. The sideways scroll is the system's (the
+  maintainer: "use native things always"): a small scroll view over
+  the card (`CodeScrollView`, placed as the task boxes are,
+  `mdcore_scrolling_codes`) takes the scroll over the card and gives
+  the wheel steps, the momentum, the bounce and the scroller; the core
+  moves the text to where it is
+  (`mdcore_code_scroll_to`, also past the ends for the bounce). A first
+  version with its own scroll code had no wheel steps and no bounce.
+  A scroll view keeps a scroll that goes up and down and does not give
+  it to the page around it (the maintainer found that the page did not
+  scroll with the pointer on a code block). The window's local monitor
+  looks at the first event of each gesture (it has a move: measured)
+  and marks the scroll view of a block for a sideways one; its hit test
+  takes the scroll only then, and the window gives each other scroll to
+  the page. Measured with a frame log and the maintainer's trackpad:
+  with a `scrollWheel` of its own in the scroll view (a first form)
+  AppKit turned off responsive scrolling for it and the block moved with
+  the events, at about 60 a second; a monitor that called `scrollWheel`
+  itself was still uneven. With the hit test, a step and a frame each
+  8.3 ms while the block moves, as for the page. Each block has a number
+  for the host (`id`: its part and its start in the part).
+  A caret that goes past the edge moves its block too. The lines of a
+  block that moved start that much left (`Line.x`), so clicks, the
+  selection, the caret and Find need nothing more; the display cuts
+  each quad of the block at its card (`clip_x`, on the CPU, no
+  scissor). The box has the state that shows (`Box.code_x`, `widest` -1
+  for wrapped): an edit above a block gives it another key (its part
+  and its start in the part, `Code_Key`) and keeps its records, so the
+  box and not the key is what is true then. The map by key is for when
+  the records are made again (a new width, an edit in the block); after
+  an edit above it, that gives the block its first state. Another
+  document forgets the map and lays out each changed block again
+  (`mdcore_forget_code_views`). Find and the caret move a block
+  sideways to show their place; a move up or down keeps its column
+  when its block moves; the host hides its caret out of the card
+  (`mdcore_caret_hidden`). `code_blocks.odin`.
+- **2026-12-01** — Frames of 40 to 60 ms in a scroll of the page of a
+  long document (200 KB, about 30 in one scroll from top to end), on
+  `main` too: the render thread waits in `CAMetalLayer.nextDrawable`,
+  not for work of the core. Open; measured with the page's scroll bar
+  moved through Accessibility on the hidden display.
