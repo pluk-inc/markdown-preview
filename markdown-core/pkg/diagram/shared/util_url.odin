@@ -343,7 +343,7 @@ match_scheme :: proc(text: string) -> (string, bool) {
 			if is_line_end(r) {
 				break
 			}
-			end += len_rune(r)
+			end += width_at(text, end)
 		}
 		line := text[start:end]
 		best := -1
@@ -363,7 +363,7 @@ match_scheme :: proc(text: string) -> (string, bool) {
 		if end >= len(text) {
 			break
 		}
-		start = end + len_rune(rune_at(text, end))
+		start = end + width_at(text, end)
 	}
 	return "", false
 }
@@ -377,7 +377,7 @@ invalid_protocol :: proc(protocol: string) -> bool {
 		if is_word(r) {
 			break
 		}
-		i += len_rune(r)
+		i += width_at(protocol, i)
 	}
 	rest := protocol[i:]
 	for keyword in ([]string{"javascript", "data", "vbscript"}) {

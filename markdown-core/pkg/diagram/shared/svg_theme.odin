@@ -58,20 +58,20 @@ match_family :: proc(s: string, at: int) -> int {
 			case '"', '\'', '\\', '\n', '<', '>', '{', '}', '(', ')', ';', ':', '@':
 				return -1
 			}
-			i += len_rune(r)
+			i += width_at(s, i)
 		}
 		return -1
 	}
 	if !(unicode.is_letter(first) || unicode.is_number(first) || first == '_' || first == '-') {
 		return -1
 	}
-	i := at + len_rune(first)
+	i := at + width_at(s, at)
 	for i < len(s) {
 		r := rune_at(s, i)
 		if !(unicode.is_letter(r) || unicode.is_number(r) || r == '_' || r == ' ' || r == '.' || r == '-') {
 			break
 		}
-		i += len_rune(r)
+		i += width_at(s, i)
 	}
 	return i
 }

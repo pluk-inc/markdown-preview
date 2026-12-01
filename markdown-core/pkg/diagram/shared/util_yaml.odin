@@ -862,7 +862,7 @@ is_block_header :: proc(rest: string) -> bool {
 		if !is_space(r) {
 			break
 		}
-		i += len_rune(r)
+		i += width_at(rest, i)
 	}
 	if i == len(rest) {
 		return true

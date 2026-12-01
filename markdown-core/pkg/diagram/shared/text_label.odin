@@ -123,7 +123,7 @@ pieces :: proc(text: string) -> []string {
 			if !test(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(text, i)
 		}
 		return i
 	}
@@ -146,13 +146,13 @@ pieces :: proc(text: string) -> []string {
 		for {
 			r := rune_at(text, at)
 			if r != -1 && is_cjk(r) {
-				token = advance(text, at + len_rune(r), close)
+				token = advance(text, at + width_at(text, at), close)
 				break
 			}
 			if at == q {
 				break
 			}
-			at -= len_rune(rune_before(text, at))
+			at -= width_before(text, at)
 		}
 		if token == -1 {
 			r := rune_at(text, q)
@@ -265,14 +265,15 @@ push_text :: proc(line: ^[dynamic]Span, text: string, style: Style) {
 		found := marks
 		// text.split(RE_MARKS): the text between marks, and each mark.
 		start := 0
-		for r, i in text {
+		it := Runes{s = text}
+		for r, i in next_rune(&it) {
 			if !is_mark(r) {
 				continue
 			}
 			if i > start {
 				push_plain(line, text[start:i], style)
 			}
-			start = i + len_rune(r)
+			start = it.at
 			at := int(r) - MARK
 			m: Maybe(Math_Markup)
 			if at < len(found.math) {
@@ -641,7 +642,7 @@ match_math :: proc(raw: string, at: int) -> (end: int, tex: string) {
 		if is_line_end(r) {
 			return -1, ""
 		}
-		i += len_rune(r)
+		i += width_at(raw, i)
 		if strings.has_prefix(raw[i:], "$$") {
 			return i + 2, raw[start:i]
 		}
@@ -769,7 +770,7 @@ match_break :: proc(source: string, at: int) -> int {
 			if !is_space(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(source, i)
 		}
 		if i < len(source) && source[i] == '/' {
 			i += 1

@@ -144,7 +144,7 @@ skip_spaces :: proc "contextless" (text: string, at: int) -> int {
 		if !is_space(r) {
 			break
 		}
-		at += len_rune(r)
+		at += width_at(text, at)
 	}
 	return at
 }
@@ -178,6 +178,9 @@ ascii_lower :: proc(s: string) -> string {
 // Two lone halves can meet: a high one, then a low one, when the text between them is taken
 // out (`"\uD83D</b>\uDE00"` loses its tag). In JavaScript they are then one character. The
 // port reads them as that character (`decode_at`), and `esc` and `usv` write it as UTF-8.
+// The pair stays six bytes where it met: text is cut and joined in many places, and each would
+// have to mend it. So a loop that steps over text steps by `width_at`, the width that
+// `decode_at` reads, and never by the UTF-8 length of the rune (four for the pair).
 is_surrogate_at :: proc "contextless" (s: string, at: int) -> bool {
 	return at >= 0 && at + 2 < len(s) && s[at] == 0xed && s[at + 1] >= 0xa0 && s[at + 1] <= 0xbf && s[at + 2] & 0xc0 == 0x80
 }
@@ -348,23 +351,28 @@ js_trim_end :: proc "contextless" (s: string) -> string {
 	return s[:end]
 }
 
-// The character that ends at byte `end`, as a rune; -1 at the start. Where JavaScript reads
-// the unit before an index, this reads the character before it: the two agree for every test
-// on a class of BMP characters, because the low half of a pair is in none of them.
-rune_before :: proc "contextless" (s: string, end: int) -> rune {
+// The character that ends at byte `end` and its length in bytes, as `decode_at` reads them:
+// (-1, 0) at the start.
+decode_before :: proc "contextless" (s: string, end: int) -> (rune, int) {
 	if end <= 0 {
-		return -1
+		return -1, 0
 	}
 	if end >= 3 && is_surrogate_at(s[:end], end - 3) {
 		if end >= 6 && is_surrogate_at(s[:end], end - 6) {
 			if r, w := decode_at(s[:end], end - 6); w == 6 {
-				return r
+				return r, 6
 			}
 		}
-		r, _ := decode_at(s[:end], end - 3)
-		return r
+		return decode_at(s[:end], end - 3)
 	}
-	r, _ := utf8.decode_last_rune_in_string(s[:end])
+	return utf8.decode_last_rune_in_string(s[:end])
+}
+
+// The character that ends at byte `end`, as a rune; -1 at the start. Where JavaScript reads
+// the unit before an index, this reads the character before it: the two agree for every test
+// on a class of BMP characters, because the low half of a pair is in none of them.
+rune_before :: proc "contextless" (s: string, end: int) -> rune {
+	r, _ := decode_before(s, end)
 	return r
 }
 
@@ -375,6 +383,23 @@ rune_at :: proc "contextless" (s: string, at: int) -> rune {
 	}
 	r, _ := decode_at(s, at)
 	return r
+}
+
+// The length in bytes of the character at byte `at`, as `decode_at` reads it: 0 past the end.
+// A loop that steps over text steps by this, never by the UTF-8 length of the rune it read:
+// a lone surrogate is 3 bytes, and the two halves of a pair that met are 6, not 4.
+width_at :: proc "contextless" (s: string, at: int) -> int {
+	if at >= len(s) || at < 0 {
+		return 0
+	}
+	_, w := decode_at(s, at)
+	return w
+}
+
+// The length in bytes of the character that ends at byte `end`, as `decode_before` reads it.
+width_before :: proc "contextless" (s: string, end: int) -> int {
+	_, w := decode_before(s, end)
+	return w
 }
 
 // `toLowerCase`. ASCII and the simple mappings of Unicode, and the one full mapping that

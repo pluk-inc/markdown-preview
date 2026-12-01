@@ -85,6 +85,11 @@ test_lone_surrogate :: proc(t: ^testing.T) {
 	testing.expect_value(t, rune_at(pair, 1), 0x1F600)
 	testing.expect_value(t, rune_before(pair, len(pair) - 1), 0x1F600)
 	testing.expect_value(t, utf16_len(pair), 4)
+	// A loop steps over the pair in one step of six bytes, not the four of its UTF-8 form.
+	testing.expect_value(t, width_at(pair, 1), 6)
+	testing.expect_value(t, width_before(pair, len(pair) - 1), 6)
+	testing.expect_value(t, width_at(low, 0), 3)
+	testing.expect_value(t, width_at(low, len(low)), 0)
 	// The table measurer: a high half is wide, a low half has no width.
 	testing.expect_value(t, metrics_width(nil, "\xed\xa0\x80", 10, {}), 10)
 	testing.expect_value(t, metrics_width(nil, "\xed\xb0\x80", 10, {}), 0)

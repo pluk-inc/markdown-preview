@@ -298,7 +298,7 @@ style_value :: proc(style: string, name: string) -> (string, bool) {
 			if !is_space(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(style, i)
 		}
 		if strings.has_prefix(style[i:], name) && i + len(name) < len(style) + 1 && strings.has_prefix(style[i + len(name):], ":") {
 			start := i + len(name) + 1
@@ -311,19 +311,6 @@ style_value :: proc(style: string, name: string) -> (string, bool) {
 		}
 		at += next + 1
 	}
-}
-
-// The bytes of a rune in UTF-8.
-len_rune :: proc "contextless" (r: rune) -> int {
-	switch {
-	case r < 0x80:
-		return 1
-	case r < 0x800:
-		return 2
-	case r < 0x10000:
-		return 3
-	}
-	return 4
 }
 
 // Copy only color and opacity to preserve measured math dimensions.

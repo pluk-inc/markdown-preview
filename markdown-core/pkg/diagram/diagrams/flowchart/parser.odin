@@ -2,7 +2,6 @@
 package diagram_flowchart
 
 import "core:strings"
-import "core:unicode/utf8"
 import shared "../../shared"
 
 // The upstream's tables of token types (a `Uint8Array` each) are sets.
@@ -71,7 +70,7 @@ RE_BRACE_TRAIL :: proc(source: string) -> [][2]int {
 		end := -1
 		j := k + 1
 		for j < len(source) {
-			r, w := utf8.decode_rune_in_string(source[j:])
+			r, w := shared.decode_at(source, j)
 			if !shared.is_space(r) {
 				break
 			}

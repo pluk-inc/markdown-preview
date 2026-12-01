@@ -104,7 +104,7 @@ safe_color :: proc(value: Yaml_Value) -> Maybe(string) {
 		}
 		k := j
 		for k < len(color) && is_space(rune_at(color, k)) {
-			k += len_rune(rune_at(color, k))
+			k += width_at(color, k)
 		}
 		if k < len(color) && color[k] == '(' {
 			if !is_function(js_lower(color[i:j])) {
@@ -113,7 +113,7 @@ safe_color :: proc(value: Yaml_Value) -> Maybe(string) {
 			i = k + 1
 			continue
 		}
-		i += len_rune(rune_at(color, i))
+		i += width_at(color, i)
 	}
 	// RE_VAR: "var(" in any case, blanks, and the name.
 	for i := 0; i + 4 <= len(color); {
@@ -123,7 +123,7 @@ safe_color :: proc(value: Yaml_Value) -> Maybe(string) {
 		}
 		j := i + 4
 		for j < len(color) && is_space(rune_at(color, j)) {
-			j += len_rune(rune_at(color, j))
+			j += width_at(color, j)
 		}
 		k := j
 		for k < len(color) && (is_word(rune(color[k])) || color[k] == '-') {
