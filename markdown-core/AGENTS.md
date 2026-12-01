@@ -2762,8 +2762,12 @@ export.
   (`pkg/diagram`), with no system renderer: all 360 flowchart outputs
   of `oracle/expected` open (a test checks it). `style.odin` finds the
   look of each element one time in `open` (`cascade`): `style`
-  declarations over attributes, custom properties down the tree,
-  `var()` with fallbacks, `currentColor`, the `font` shorthand, colors
+  declarations over attributes, custom properties down the tree
+  (made when a value needs them, from all of the declarations of their
+  element, with a limit of bytes and of depth for the drawing:
+  `EXPANSION_MOST`; over it `open` refuses the file),
+  `var()` with fallbacks, `currentColor` (a word that goes down the
+  tree, the color of each element), the `font` shorthand, colors
   of CSS (`rgb()`, names, `#rgba`, `color-mix(in srgb)`). Paths have
   all commands, arcs too (`arc_segments`, with the radius that grows);
   dashes, caps, joins, opacities of fill and stroke, polygons, nested

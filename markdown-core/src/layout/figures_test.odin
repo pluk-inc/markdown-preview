@@ -582,3 +582,35 @@ test_a_zoom_alone_makes_no_figure_again :: proc(t: ^testing.T) {
 	testing.expect_value(t, drawing.w, 400)
 	testing.expect_value(t, f.pictures.made, 1)
 }
+
+// The empty lines after a figure are lines of their own at the bottom of
+// its box: a click there puts the caret in that line, not at the figure.
+@(test)
+test_the_empty_lines_after_a_figure :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\n200 100\n```\n\n\n\nafter\n", 600)
+	defer teardown(&f)
+	frame, _, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	b := document.block_at(&f.doc, 1)
+	testing.expect_value(t, int(b.empties), 2)
+	p, slot := document.locate(&f.doc, 1)
+	part := &f.page.parts[p]
+	box := part.boxes[slot]
+	each := empty_height(&f.page)
+	testing.expect(t, box.bottom - 2 * each >= frame.y + frame.h)
+	for n in 1 ..= 2 {
+		y := part.top + f64(box.bottom - f32(2 - n) * each - each / 2)
+		want, has := document.empty_address(&f.doc, 1, n)
+		testing.expect(t, has)
+		at, _, hit := caret_hit(&f.page, frame.x + 5, y)
+		testing.expect(t, hit)
+		testing.expectf(t, at == want, "a click in empty line %d: %v, not %v", n, at, want)
+		_, on := figure_hit(&f.page, y)
+		testing.expectf(t, !on, "empty line %d is the figure", n)
+	}
+	// The lower half of the frame is still the end of the figure.
+	at, _, hit := caret_hit(&f.page, frame.x + 5, part.top + f64(frame.y + frame.h - 2))
+	testing.expect(t, hit)
+	testing.expect_value(t, at, document.Address{block = 1, byte = len("200 100")})
+}

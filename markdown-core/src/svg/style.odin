@@ -24,9 +24,12 @@ Paint_Kind :: enum u8 {
 
 // What fills or strokes a shape.
 Paint :: struct {
-	kind:   Paint_Kind,
-	rgba:   [4]f64,
-	server: xml.Element_ID,
+	kind:    Paint_Kind,
+	rgba:    [4]f64,
+	server:  xml.Element_ID,
+	// `currentColor`: an element in it takes the word, not the color,
+	// and `rgba` is the color of each element (`cascade`).
+	current: bool,
 }
 
 Anchor :: enum u8 {
@@ -139,29 +142,78 @@ declarations :: proc(text: string, out: ^[dynamic]Declaration) {
 }
 
 // The custom properties of an element and of the ones it is in: one for
-// each node, the nearest first.
+// each declaration, the nearest first, and the last one of an element
+// before its earlier ones. A value is made the first time that a value
+// needs it (`var_value`): a property that no value uses costs nothing.
 Vars :: struct {
-	parent:      ^Vars,
-	name, value: string,
+	parent: ^Vars,
+	name:   string,
+	// The value as the declaration says it, and with each var() in it
+	// replaced (`state` is `.Done`).
+	raw:    string,
+	value:  string,
+	// What a var() in it reads: all of the properties of its element,
+	// also the ones that it declares later (nil: this one and the ones
+	// before it).
+	scope:  ^Vars,
+	state:  Var_State,
 }
 
-lookup :: proc(vars: ^Vars, name: string) -> (string, bool) {
+Var_State :: enum u8 {
+	Raw,
+	// Its value is being made: a var() that comes to it again is a loop.
+	Making,
+	Done,
+	// A loop, or a var() with no value: a var() of it takes its fallback.
+	Invalid,
+}
+
+// How many bytes the var() of a drawing can add in all, and how deep one
+// can be in another (a fallback, or a property that another reads): a
+// value of a few bytes that doubles at each step would be gigabytes. A
+// drawing over them is refused (`Svg.expansion`). The drawings of the
+// diagrams add less than a kilobyte (the oracle cases of the flowchart).
+EXPANSION_MOST :: 16 * 1024 * 1024
+EXPANSION_DEPTH :: 32
+
+lookup :: proc(vars: ^Vars, name: string) -> ^Vars {
 	for v := vars; v != nil; v = v.parent {
 		if v.name == name {
-			return v.value, true
+			return v
 		}
 	}
-	return "", false
+	return nil
+}
+
+// The value of a custom property, made the first time.
+var_value :: proc(v: ^Vars, left: ^int, depth: int) -> (string, bool) {
+	switch v.state {
+	case .Done:
+		return v.value, true
+	case .Making, .Invalid:
+		return "", false
+	case .Raw:
+	}
+	v.state = .Making
+	value, ok := resolve(v.raw, v.scope != nil ? v.scope : v, left, depth + 1)
+	v.value, v.state = value, ok ? .Done : .Invalid
+	return value, ok
 }
 
 // The text of a value with each `var(--name, fallback)` in it replaced
 // by the value of the property, or by its fallback (which can have a
-// `var()` too). False for a `var()` with neither.
-resolve :: proc(text: string, vars: ^Vars, depth := 0) -> (value: string, ok: bool) {
+// `var()` too). False for a `var()` with neither. `left` is what the
+// var() can still add (`EXPANSION_MOST`): it is less than 0 after a
+// value that would be larger or deeper, and the value is false then.
+resolve :: proc(text: string, vars: ^Vars, left: ^int, depth := 0) -> (value: string, ok: bool) {
 	if strings.index(text, "var(") < 0 {
 		return text, true
 	}
-	if depth > 16 {
+	if left^ < 0 {
+		return "", false
+	}
+	if depth > EXPANSION_DEPTH {
+		left^ = -1
 		return "", false
 	}
 	out := strings.builder_make(context.temp_allocator)
@@ -194,14 +246,22 @@ resolve :: proc(text: string, vars: ^Vars, depth := 0) -> (value: string, ok: bo
 			return "", false
 		}
 		name := strings.trim_space(rest[at + 4:comma >= 0 ? comma : close])
-		if value, found := lookup(vars, name); found {
-			strings.write_string(&out, value)
-		} else if comma >= 0 {
-			fallback := resolve(strings.trim_space(rest[comma + 1:close]), vars, depth + 1) or_return
-			strings.write_string(&out, fallback)
-		} else {
+		added: string
+		found := false
+		if v := lookup(vars, name); v != nil {
+			added, found = var_value(v, left, depth)
+		}
+		if !found {
+			if comma < 0 || left^ < 0 {
+				return "", false
+			}
+			added = resolve(strings.trim_space(rest[comma + 1:close]), vars, left, depth + 1) or_return
+		}
+		left^ -= len(added)
+		if left^ < 0 {
 			return "", false
 		}
+		strings.write_string(&out, added)
 		rest = rest[close + 1:]
 	}
 	return strings.to_string(out), true
@@ -366,7 +426,7 @@ paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: b
 		return {}, true
 	}
 	if t == "currentColor" || t == "currentcolor" {
-		return {kind = .Color, rgba = current}, true
+		return {kind = .Color, rgba = current, current = true}, true
 	}
 	if name, is_url := url_of(t); is_url {
 		id := s.ids[name] or_return
@@ -511,17 +571,21 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	if text, has := attr(s, id, "style"); has {
 		declarations(text, &decls)
 	}
-	// The custom properties, each with the values that are there before it.
+	// The custom properties: all of the element's first, then their
+	// values, when a value needs them. A var() in one reads the others
+	// of the element, also a later one.
+	own := make([dynamic]^Vars, context.temp_allocator)
 	for d in decls {
 		if !strings.has_prefix(d.name, "--") {
 			continue
 		}
 		node := new(Vars, context.temp_allocator)
-		node.parent, node.name = vars, d.name
-		if value, ok := resolve(d.value, vars); ok {
-			node.value = value
-			vars = node
-		}
+		node.parent, node.name, node.raw = vars, d.name, d.value
+		vars = node
+		append(&own, node)
+	}
+	for node in own {
+		node.scope = vars
 	}
 	// Where the element says a property: in its style (the last one wins)
 	// or in an attribute. `at` is 0 for an attribute and more for a place
@@ -542,7 +606,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 		if at < 0 {
 			return
 		}
-		value, ok = resolve(text, vars)
+		value, ok = resolve(text, vars, &s.expansion)
 		if !ok {
 			unknown(s, fmt.tprintf("a var() with no value in %s", name))
 			return
@@ -572,7 +636,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 		}
 		// What only places the drawing on a page, or what says what is
 		// there anyway.
-		value, _ := resolve(d.value, vars)
+		value, _ := resolve(d.value, vars, &s.expansion)
 		switch d.name {
 		case "letter-spacing", "word-spacing":
 			if value != "normal" && value != "0" {
@@ -669,6 +733,14 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 			unknown(s, fmt.tprintf("the color %s", value))
 		}
 	}
+	// `currentColor`, said here or by an element that this one is in,
+	// is the color of this element.
+	if style.fill.current {
+		style.fill.rgba = style.color
+	}
+	if style.stroke.current {
+		style.stroke.rgba = style.color
+	}
 	opacity_of :: proc(text: string) -> (f64, bool) {
 		t := strings.trim_space(text)
 		percent := strings.has_suffix(t, "%")
@@ -687,7 +759,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	// An opacity in an attribute can move (`live`); only one of the style
 	// is read here.
 	if text, at := find(s, id, decls[:], "opacity"); at > 0 {
-		value, _ := resolve(text, vars)
+		value, _ := resolve(text, vars, &s.expansion)
 		if opacity, ok := opacity_of(value); ok {
 			style.opacity, style.has_opacity = opacity, true
 		} else {
@@ -820,7 +892,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 		style.preserve = text == "preserve"
 	}
 	if text, at := find(s, id, decls[:], "display"); at > 0 {
-		value, _ := resolve(text, vars)
+		value, _ := resolve(text, vars, &s.expansion)
 		style.hidden = value == "none"
 	}
 	// The corners of a rectangle: what a style says, or an attribute with
@@ -832,7 +904,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 			if d.name != name {
 				continue
 			}
-			resolved, _ := resolve(d.value, vars)
+			resolved, _ := resolve(d.value, vars, &s.expansion)
 			resolved = strings.trim_space(resolved)
 			if resolved == "auto" {
 				return
@@ -850,7 +922,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 		if !has_attribute || strings.index(text, "var(") < 0 {
 			return
 		}
-		resolved, _ := resolve(text, vars)
+		resolved, _ := resolve(text, vars, &s.expansion)
 		resolved = strings.trim_space(resolved)
 		if resolved == "auto" {
 			return

@@ -284,12 +284,7 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	}
 	// The element as one thing: for its opacity and its shadow.
 	layered := false
-	opacity := 1.0
-	if style.has_opacity {
-		opacity = style.opacity
-	} else if text, has := live(s, id, "opacity"); has {
-		opacity = clamp(number(text, 1), 0, 1)
-	}
+	opacity := opacity_at(s, id)
 	if text, has := attr(s, id, "filter"); has {
 		if name, is_url := url_of(text); is_url {
 			if filter, known := s.ids[name]; known {
@@ -392,6 +387,18 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 		}
 	case:
 	}
+}
+
+// The opacity of an element: of its style, or of its attribute at the
+// time of the draw.
+opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
+	if s.styles[id].has_opacity {
+		return s.styles[id].opacity
+	}
+	if text, has := live(s, id, "opacity"); has {
+		return clamp(number(text, 1), 0, 1)
+	}
+	return 1
 }
 
 // A font for the look of a text: the first of its families that the
@@ -515,6 +522,26 @@ draw_text :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 			shift += style.shift_height * height / max(style.font_size, 1e-6)
 		}
 		x, y := run.at.x, run.at.y - shift
+		// The opacity of the tspans that the run is in, as a shape gets
+		// its own: the run as one thing, with that cover. The one of the
+		// text and of the groups around it is on all of the text
+		// (`draw_element`).
+		opacity := 1.0
+		for e := run.element; e != id && e != 0; e = s.doc.elements[e].parent {
+			opacity *= opacity_at(s, e)
+		}
+		if opacity <= 0 {
+			continue
+		}
+		if opacity < 1 {
+			CGContextSaveGState(ctx)
+			CGContextSetAlpha(ctx, opacity)
+			CGContextBeginTransparencyLayer(ctx, nil)
+		}
+		defer if opacity < 1 {
+			CGContextEndTransparencyLayer(ctx)
+			CGContextRestoreGState(ctx)
+		}
 		if style.fill.kind == .Color {
 			rgba := style.fill.rgba
 			CGContextSetRGBFillColor(ctx, rgba.r, rgba.g, rgba.b, rgba.a * style.fill_opacity)

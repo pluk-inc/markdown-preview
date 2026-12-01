@@ -1425,15 +1425,10 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	} else if _, _, selected := document.selection_range(ctx.selection); !selected && ctx.caret >= 0 {
 		ctx.select_from = ctx.caret
 	}
-	// Where the caret was, for a move up or down.
-	from, from_upstream := ctx.caret, ctx.caret_upstream
-	from_y: Maybe(f64)
-	if move in MOVES_VERTICAL && ctx.caret >= 0 && ctx.layout_valid && ctx.doc.count > 0 {
-		if _, y, _, placed := layout.caret_y(&ctx.page, ctx.caret_at, ctx.caret_upstream); placed {
-			from_y = y
-		}
-	}
-	moved := caret_move(ctx, move, extend, &went)
+	// Where the move started, for a move up or down: the caret, or the
+	// end of the selection that the move started from.
+	start: Move_Start
+	moved := caret_move(ctx, move, extend, &went, &start)
 	goal := ctx.caret_goal
 	changed := reveal_update(ctx)
 	// A move to an end of a line, a paragraph, or the document that made
@@ -1444,7 +1439,7 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 		reveal_update(ctx)
 	}
 	if changed && moved && went in MOVES_VERTICAL {
-		line_again(ctx, went == .Down, from, from_upstream, from_y, goal.? or_else 0)
+		line_again(ctx, went == .Down, start.offset, start.upstream, start.y, goal.? or_else 0)
 		// A block that is parsed again for its marks (raw HTML) puts
 		// the caret there again, with no goal.
 		ctx.caret_goal = goal
@@ -1560,11 +1555,21 @@ line_step :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, goal: f32, do
 	}
 }
 
+// The place that a move started from (`caret_move`): the caret, or with
+// text selected and no `extend`, the end of the selection in the
+// direction of the move. `y` is its line on the page, for a move up or
+// down.
+Move_Start :: struct {
+	offset:   int,
+	upstream: bool,
+	y:        Maybe(f64),
+}
+
 // `mdcore_caret_move`, for a caller that holds `source_lock` and the
 // lock of the state. The marks at the caret are the caller's to bring
 // up to date (`reveal_update`). `went`: the move that was made.
 @(private)
-caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bool {
+caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil, start: ^Move_Start = nil) -> bool {
 	if ctx.caret < 0 || ctx.doc.count == 0 || move < min(Move) || move > max(Move) {
 		return false
 	}
@@ -1573,6 +1578,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 	// selection that is in its direction, and a step of one character
 	// goes no farther than that.
 	at, upstream := ctx.caret_at, ctx.caret_upstream
+	if start != nil {
+		start^ = {offset = ctx.caret, upstream = upstream}
+	}
 	anchor := ctx.selection.active && ctx.selection.focus == at ? ctx.selection.anchor : at
 	collapse := !extend && anchor != at
 	if collapse {
@@ -1580,6 +1588,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 		side := move in MOVES_FORWARD || move == .Down ? last : first
 		if side != at {
 			at, upstream = side, false
+			if start != nil {
+				start.offset = document.source_of(&ctx.doc, side) or_else ctx.caret
+			}
 		}
 		if move == .Left || move == .Right {
 			if stop, ok := stop_from(ctx, at, move == .Right); ok {
@@ -1609,6 +1620,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 			}
 		}
 		goal = ctx.caret_goal.? or_else x
+		if start != nil {
+			start.upstream, start.y = upstream, y
+		}
 	}
 	keep_goal := move in MOVES_VERTICAL
 	next: document.Address

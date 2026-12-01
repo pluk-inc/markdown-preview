@@ -299,8 +299,10 @@ figure_pixel_size :: proc(size: [2]f32) -> [2]i32 {
 
 // The address of a figure at a point of the page: a figure is one thing
 // for a caret and a selection, at its start for a point in its upper
-// half and at its end for one in its lower half. False for a point on no
-// figure.
+// half and at its end for one in its lower half (of the box down to the
+// bottom of its frame). False for a point on no figure, and for one in
+// the empty lines below the frame, which are lines for a caret as after
+// any block.
 @(private)
 figure_hit :: proc(l: ^Layout, y: f64) -> (at: document.Address, ok: bool) {
 	p := first_part_below(l, y)
@@ -314,9 +316,14 @@ figure_hit :: proc(l: ^Layout, y: f64) -> (at: document.Address, ok: bool) {
 		return
 	}
 	box := part.boxes[slot]
+	frame := part.decor[box.decor_first + 1]
+	bottom := frame.y + frame.h
+	if from_top >= bottom {
+		return
+	}
 	b := &l.doc.parts[p].blocks[slot]
 	at = {block = l.doc.starts[p] + slot}
-	if from_top >= (box.top + box.bottom) / 2 {
+	if from_top >= (box.top + bottom) / 2 {
 		at.byte = len(b.text.bytes)
 	}
 	return at, true

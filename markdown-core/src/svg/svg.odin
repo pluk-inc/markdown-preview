@@ -53,6 +53,10 @@ Svg :: struct {
 	unknown:  map[string]int,
 	// The look of each element, by its id (`cascade`).
 	styles:   []Style,
+	// What the var() of its custom properties can still add, in bytes
+	// (`resolve`): less than 0 when they are too large or too deep, and
+	// `open` refuses the drawing then.
+	expansion: int,
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
 	allocator: mem.Allocator,
@@ -1315,7 +1319,11 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 	}
 	s.allocator = virtual.arena_allocator(&s.arena)
 	s.styles = make([]Style, doc.element_count, s.allocator)
+	s.expansion = EXPANSION_MOST
 	cascade(s, 0, &initial_style, nil)
+	if s.expansion < 0 {
+		unknown(s, "custom properties that are too large or too deep")
+	}
 	check(s, 0, false)
 	// The time of its animation. All that start again have one time (a
 	// loop), and one that plays one time is at its end before the loop
