@@ -497,7 +497,7 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
 	open_text(p, level > 0 ? .Heading : .Paragraph, level)
-	p.block.html = true
+	p.block.two_shapes = true
 	html_note_block(p)
 	// The tags of its own block of HTML are in the lines of the first
 	// run; a later run does not have them.
@@ -506,24 +506,10 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	return true
 }
 
-// The block of HTML of the block that is open, for the caret: a caret
-// at an offset of it makes it show as its source (the core looks for a
-// pair of marks with the offset, `Pair.from` and `Pair.to`). Its first
-// byte is the mark, and it has no second mark.
+// The block of HTML of the block that is open, for the caret.
 @(private = "file")
 html_note_block :: proc(p: ^Parser) {
-	if p.pairs == nil || p.doc.count != p.places_block {
-		return
-	}
-	from, to := p.html.range[0], p.html.range[1]
-	// Not the line break after its last line: a caret there is in the
-	// empty line after it.
-	for to > from && (p.bytes[to - 1] == '\n' || p.bytes[to - 1] == '\r') {
-		to -= 1
-	}
-	// (`whole`: a selection in the source keeps it shown; its bytes are
-	// text only as the source.)
-	append(p.pairs, Pair{from, min(from + 1, to), -1, to, false, from, to, true, true})
+	note_source_range(p, p.html.range[0], p.html.range[1])
 }
 
 // A block of HTML as its source: one block with each line of it as it
@@ -542,7 +528,7 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
 	open_text(p, .Paragraph)
-	p.block.html, p.block.html_source = true, true
+	p.block.two_shapes, p.block.html_source = true, true
 	p.block.card = true
 	// The source shows also when a tag in it hides the text after it
 	// (a `<script>` with no end in the block): it is no hidden block.

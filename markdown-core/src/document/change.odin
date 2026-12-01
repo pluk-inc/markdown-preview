@@ -153,7 +153,7 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 			}
 			// And another size that its tag asks for is another room.
 			one, two := a_links[span.image - 1], b_links[other.image - 1]
-			if one.address != two.address || one.width != two.width || one.height != two.height || one.width_part != two.width_part {
+			if one.address != two.address || one.width != two.width || one.height != two.height || one.width_part != two.width_part || one.math != two.math {
 				return false
 			}
 		}

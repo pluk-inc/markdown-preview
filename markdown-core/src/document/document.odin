@@ -65,6 +65,22 @@ Target :: struct {
 	// one of the two keeps its proportions.
 	width, height: f32,
 	width_part:    f32,
+	// A formula of math ("$x^2$"), which is an object of the text as an
+	// image is: `address` is its LaTeX, and `alt` is all of its source
+	// with the "$", which is what a reader copies.
+	math:          Math,
+}
+
+Math :: enum u8 {
+	None,
+	Inline, // "$…$": the style of a formula in a line of text
+	Display, // "$$…$$": the style of a formula that stands alone
+}
+
+// The formula of a span. False for a span of no formula.
+formula_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
+	target = image_target(doc, span) or_return
+	return target, target.math != .None
 }
 
 // A text does not change after the parser made it (`text_make`). Its
@@ -196,12 +212,14 @@ Block :: struct {
 	// heading are lines of the block, the empty lines after it are not).
 	lines:       u32,
 	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
-	// The block is text of a block of raw HTML (`html_block_end`). With
-	// the caret in it in Edit Mode, the block of HTML shows as its
-	// source and not as what it says, as the marks of bold text show at
-	// the caret: that is another block (one for all of the HTML), so
-	// the blocks are parsed again for it (`reveal_block` of the core).
-	html:        bool,
+	// The block has another shape with the caret in it in Edit Mode, so
+	// the blocks are parsed again for a caret that comes to it or goes
+	// (`reveal_block` of the core). It is text of a block of raw HTML
+	// (`html_block_end`): the HTML shows as its source and not as what
+	// it says, in one block for all of it. Or it is a fenced code block
+	// of the language "math" (`math_block`): a paragraph with one
+	// formula, and the code block that it is in the source.
+	two_shapes:  bool,
 	// The block is such a block of HTML as its source: each line of it
 	// as it is, in the font of code. Return in it is a line break.
 	html_source: bool,
