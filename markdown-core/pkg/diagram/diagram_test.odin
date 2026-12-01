@@ -267,3 +267,223 @@ deep_settings_do_not_overflow :: proc(t: ^testing.T) {
 		ignored, _ = render(BODY)
 	}
 }
+
+// The resolvers of oracle/make.mjs, the same on both sides: an icon in the table, or `len:` and
+// the length of the name in UTF-16 units; math markup sized by the length of the TeX.
+@(private = "file")
+test_icon :: proc(data: rawptr, name: string) -> (markup: string, ok: bool) {
+	if strings.has_prefix(name, "len:") {
+		return fmt.aprintf(`<rect width="%d" height="1"/>`, shared.utf16_len(name)), true
+	}
+	switch name {
+	case "fa:fa-car":
+		return `<path d="M2 2h12v12H2z"/>`, true
+	case "mdi:home":
+		return `<circle cx="8" cy="8" r="6"/>`, true
+	case "empty:x":
+		return "", true
+	}
+	return "", false
+}
+
+@(private = "file")
+test_math :: proc(data: rawptr, tex: string, size: f64) -> (markup: Math_Markup, ok: bool) {
+	n := f64(shared.utf16_len(tex))
+	if tex == "fail" {
+		return {}, false
+	}
+	if strings.has_prefix(tex, "html:") {
+		return {markup = strings.concatenate({"<b>", shared.js_number(n), "</b>"}), html = true, width = n * 6, height = size}, true
+	}
+	return {
+			markup = strings.concatenate({`<svg width="`, shared.js_number(n * 6), `"><rect width="`, shared.js_number(n), `" height="2"/></svg>`}),
+			width = n * 6 + 0.5,
+			height = size * 1.25,
+		},
+		true
+}
+
+Math_Markup :: shared.Math_Markup
+
+// A JSON value as the value of a config.
+@(private = "file")
+yaml_of_json :: proc(value: json.Value) -> shared.Yaml_Value {
+	#partial switch v in value {
+	case json.Object:
+		o := shared.yaml_object_make()
+		for key, item in v {
+			shared.yaml_set(o, key, yaml_of_json(item))
+		}
+		return o
+	case json.Array:
+		out := make([dynamic]shared.Yaml_Value)
+		for item in v {
+			append(&out, yaml_of_json(item))
+		}
+		return shared.Yaml_Array(out[:])
+	case json.String:
+		return string(v)
+	case json.Float:
+		return f64(v)
+	case json.Integer:
+		return f64(v)
+	case json.Boolean:
+		return bool(v)
+	}
+	return shared.Yaml_Null{}
+}
+
+// The render options of a case of `<type>-options.json`, written as the JavaScript options.
+@(private = "file")
+options_of_json :: proc(o: json.Object) -> (options: Render_Options) {
+	number :: proc(o: json.Object, key: string) -> Maybe(f64) {
+		#partial switch v in o[key] {
+		case json.Float:
+			return f64(v)
+		case json.Integer:
+			return f64(v)
+		}
+		return nil
+	}
+	boolean :: proc(o: json.Object, key: string) -> Maybe(bool) {
+		v, ok := o[key].(json.Boolean)
+		return ok ? bool(v) : nil
+	}
+	text :: proc(o: json.Object, key: string) -> Maybe(string) {
+		v, ok := o[key].(json.String)
+		return ok ? string(v) : nil
+	}
+	texts :: proc(o: json.Object, key: string) -> Maybe([]string) {
+		list, ok := o[key].(json.Array)
+		if !ok {
+			return nil
+		}
+		out := make([]string, len(list))
+		for item, i in list {
+			out[i] = item.(json.String)
+		}
+		return out
+	}
+	options.max_width = number(o, "maxWidth")
+	options.limit = number(o, "limit")
+	options.max_edges = number(o, "maxEdges")
+	options.output_limit = number(o, "outputLimit")
+	options.font_size = number(o, "fontSize")
+	options.padding = number(o, "padding")
+	options.direction_breakpoint = number(o, "directionBreakpoint")
+	options.responsive = boolean(o, "responsive")
+	options.auto_direction = boolean(o, "autoDirection")
+	options.links = boolean(o, "links")
+	options.images = boolean(o, "images")
+	options.id_prefix = text(o, "idPrefix")
+	options.font_family = text(o, "fontFamily")
+	options.font_family_mono = text(o, "fontFamilyMono")
+	options.link_rel = text(o, "linkRel")
+	options.link_schemes = texts(o, "linkSchemes")
+	options.image_schemes = texts(o, "imageSchemes")
+	if parts, ok := texts(o, "monospace").?; ok {
+		set: shared.Monospace_Parts
+		for part in parts {
+			for name, p in shared.MONOSPACE_PART_NAMES {
+				if name == part {
+					set += {p}
+				}
+			}
+		}
+		options.monospace = set
+	}
+	if config, ok := o["config"].(json.Object); ok {
+		options.config = yaml_of_json(config).(^shared.Yaml_Object)
+	}
+	if icons, ok := boolean(o, "icons").?; ok && icons {
+		options.icons = shared.Icon_Resolver{resolve = test_icon}
+	}
+	if math, ok := boolean(o, "math").?; ok && math {
+		options.math = shared.Math_Resolver{typeset = test_math}
+	}
+	return
+}
+
+// The links of a result as the oracle writes them: id, href and internal, one link a line.
+@(private = "file")
+links_text :: proc(links: []shared.Link_Info) -> string {
+	b := strings.builder_make()
+	for link in links {
+		fmt.sbprintf(&b, "%s|%s|%v\n", link.id, link.href, link.internal)
+	}
+	return strings.to_string(b)
+}
+
+// The options oracle: each case of oracle/expected/<type>-options.json, rendered through
+// `render` with the options that the JavaScript build was given (`maxWidth`, the limits,
+// `responsive`, a config, the fonts, links and images, and the resolvers above), compared with
+// its SVG and links, or with the code and the message of its error.
+@(test)
+options_match_upstream :: proc(t: ^testing.T) {
+	register_all()
+	total := 0
+	for type in Diagram_Type {
+		if !registered(type) {
+			continue
+		}
+		name := shared.DIAGRAM_TYPE_NAMES[type]
+		file, _ := filepath.join({#directory, "oracle", "expected", strings.concatenate({name, "-options.json"}, context.temp_allocator)}, context.temp_allocator)
+		data, read_err := os.read_entire_file(file, context.temp_allocator)
+		if read_err != nil {
+			continue
+		}
+		arena: virtual.Arena
+		_ = virtual.arena_init_growing(&arena)
+		defer virtual.arena_destroy(&arena)
+		context.allocator = virtual.arena_allocator(&arena)
+		doc, parse_err := json.parse(data)
+		testing.expectf(t, parse_err == nil, "%s: the options file does not parse", name)
+		cases := doc.(json.Object)["cases"].(json.Array)
+		equal := 0
+		for item, index in cases {
+			c := item.(json.Object)
+			source := c["source"].(json.String)
+			options := options_of_json(c["options"].(json.Object))
+			result, err := render(source, options)
+			got, want: string
+			if err != nil {
+				got = fmt.aprintf("error %s: %s", code_name(err.code), err.message)
+			} else {
+				got = strings.concatenate({result.svg, "\n", links_text(result.links)})
+			}
+			if svg, ok := c["svg"].(json.String); ok {
+				list := c["links"].(json.Array)
+				links := make([]shared.Link_Info, len(list))
+				for l, i in list {
+					o := l.(json.Object)
+					links[i] = {id = o["id"].(json.String), href = o["href"].(json.String), internal = bool(o["internal"].(json.Boolean))}
+				}
+				want = strings.concatenate({svg, "\n", links_text(links)})
+			} else {
+				e := c["error"].(json.Object)
+				want = fmt.aprintf("error %s: %s", e["code"].(json.String), e["message"].(json.String))
+			}
+			at := first_difference(got, want)
+			if at == -1 {
+				equal += 1
+			} else {
+				fmt.printfln("%s options case %d differs at byte %d\n  options %v\n  got  …%s…\n  want …%s…", name, index, at, c["options"], around(got, at), around(want, at))
+			}
+		}
+		// The output limit at the length of the port's SVG, and one under it. (The upstream's SVG
+		// has its own name where the port's has "diagram", so the oracle cannot test this edge.)
+		if type == .Flowchart {
+			source := "flowchart LR\nA[Start here] --> B[Do the long thing]"
+			full, _ := render(source)
+			n := f64(len(full.svg))
+			at, at_err := render(source, {output_limit = n})
+			testing.expect(t, at_err == nil && at.svg == full.svg, "an output at the limit is kept")
+			_, over_err := render(source, {output_limit = n - 1})
+			testing.expect(t, over_err != nil && over_err.code == .Limit, "an output over the limit is an error")
+		}
+		fmt.printfln("%s: %d of %d equal with options", name, equal, len(cases))
+		testing.expectf(t, equal == len(cases), "%s: %d of %d cases with options differ", name, len(cases) - equal, len(cases))
+		total += len(cases)
+	}
+	testing.expect(t, total > 0, "no options file")
+}

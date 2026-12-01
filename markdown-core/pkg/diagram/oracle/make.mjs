@@ -125,3 +125,88 @@ for (const file of fs.readdirSync(corpus).sort()) {
   console.log(`${type}: ${cases.length} cases, ${cases.filter((c) => c.error).length} errors`);
 }
 console.log(`${total} cases from version ${built}`);
+
+// Renders with options that are not the defaults, through the public `render`, and writes
+// `expected/<type>-options.json`: each case has the source, the options as JSON, and the SVG
+// and the links, or the error. `icons` and `math` name the resolvers below, which the Odin test
+// has too; the text measurer is the table of widths on both sides.
+const ICONS = { 'fa:fa-car': '<path d="M2 2h12v12H2z"/>', 'mdi:home': '<circle cx="8" cy="8" r="6"/>', 'empty:x': '' };
+const resolvers = {
+  // A name in the table, or `len:` and the length of the name in UTF-16 units.
+  icons: (name) => (name.startsWith('len:') ? `<rect width="${name.length}" height="1"/>` : ICONS[name]),
+  // `fail` has no markup, `html:` gives HTML, and other TeX an SVG sized by its length.
+  math: (tex, size) => {
+    if (tex === 'fail') return null;
+    if (tex.startsWith('html:')) return { html: `<b>${tex.length}</b>`, width: tex.length * 6, height: size };
+    return { svg: `<svg width="${tex.length * 6}"><rect width="${tex.length}" height="2"/></svg>`, width: tex.length * 6 + 0.5, height: size * 1.25 };
+  },
+};
+function optionCases() {
+  const wide = 'flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]';
+  const titled =
+    '---\ntitle: A title that is longer than the diagram under it\n---\nflowchart TD\nA[A label with many words that can wrap onto lines] --> B[Short]\nA --> C[Another label that is long enough to wrap]';
+  const edges = 'flowchart TD\nA & B & C --> D & E & F';
+  const links = 'flowchart LR\nA --> B --> C\nclick A "https://example.com/a" "tip"\nclick B "obsidian://open?file=B" _blank\nclick C "note.md"';
+  const icons =
+    'flowchart TD\nA@{ icon: "fa:fa-car", form: "square", label: "Car" }\nB@{ icon: "mdi:home", label: "Home" }\nC@{ icon: "len:例え😀", label: "L" }\nD@{ icon: "nope:x", label: "None" }\nE@{ icon: "empty:x", label: "E" }\nF["fa:fa-car Car and mdi:home"]\nA --> B --> C --> D --> E --> F';
+  const math = 'flowchart LR\nA["$$x^2$$"] --> B["$$html:y$$ and text"] --> C["$$fail$$"]\nC --> D["a $$\\frac{1}{2}$$ b $$c$$"]';
+  const image = 'flowchart LR\nA@{ img: "https://e.com/a.png", label: "pic", w: 60, h: 40 }\nB@{ img: "app://pic.png", label: "app" }\nA --> B';
+  const directive = '%%{init: {"flowchart": {"nodeSpacing": 10}}}%%\n' + wide;
+  // The upstream writes its name where the port writes "diagram", so the two SVGs differ in
+  // length: a limit between them would give different results. The Odin test checks a limit at
+  // the port's own length, and one under it.
+  const svgLength = neutral(upstream.render(wide).svg, name).length;
+  return [
+    [wide, { maxWidth: 1 }],
+    [wide, { maxWidth: 200 }],
+    [wide, { maxWidth: 400 }],
+    [wide, { maxWidth: 639 }],
+    [wide, { maxWidth: 2000 }],
+    [wide, { maxWidth: 300, autoDirection: false }],
+    [wide, { maxWidth: 700, directionBreakpoint: 1000 }],
+    [titled, { maxWidth: 150 }],
+    [titled, { maxWidth: 260 }],
+    [wide, { limit: 10 }],
+    [wide, { limit: wide.length }],
+    [wide, { limit: wide.length - 1 }],
+    [edges, { maxEdges: 9 }],
+    [edges, { maxEdges: 8 }],
+    [edges, { maxEdges: 0 }],
+    [wide, { outputLimit: svgLength }],
+    [wide, { outputLimit: 1000 }],
+    [wide, { responsive: true }],
+    [wide, { responsive: false }],
+    [wide, { config: { flowchart: { useMaxWidth: false } } }],
+    [wide, { config: { flowchart: { useMaxWidth: false } }, responsive: true }],
+    [wide, { config: { flowchart: { nodeSpacing: 100, rankSpacing: 20, curve: 'step' } } }],
+    [directive, { config: { flowchart: { nodeSpacing: 100, rankSpacing: 90 } } }],
+    [wide, { config: { flowchart: { wrappingWidth: 40 } } }],
+    [titled, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
+    [wide, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo', monospace: ['members'] }],
+    [links, {}],
+    [links, { links: false }],
+    [links, { linkRel: '', linkSchemes: ['obsidian'] }],
+    [image, {}],
+    [image, { images: false }],
+    [image, { imageSchemes: ['app'] }],
+    [icons, {}],
+    [icons, { icons: true }],
+    [math, {}],
+    [math, { math: true }],
+    [math, { math: true, fontSize: 24 }],
+  ];
+}
+if (!only.size || only.has('flowchart')) {
+  const cases = optionCases().map(([raw, options]) => {
+    const source = neutralInput(raw);
+    const given = { ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
+    try {
+      const r = upstream.render(source, given);
+      return { source, options, svg: neutral(r.svg, name), links: r.links };
+    } catch (error) {
+      return { source, options, error: { code: error.code ?? 'internal', message: String(error.message) } };
+    }
+  });
+  fs.writeFileSync(path.join(out, 'flowchart-options.json'), JSON.stringify({ version: built, cases }, null, 1) + '\n');
+  console.log(`flowchart: ${cases.length} cases with options, ${cases.filter((c) => c.error).length} errors`);
+}
