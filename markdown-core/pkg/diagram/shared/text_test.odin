@@ -494,13 +494,10 @@ test_layout_label :: proc(t: ^testing.T) {
 			run_label_case(t, c)
 		}
 	}
-	// Titles stay plain text.
+	// Titles stay plain text while math is on, and math is on again after the title.
 	with_math(Math_Resolver{typeset = test_math})
-	{
-		without_math()
-		got := dump_label(layout_label("$$x$$ title", false, METRICS_MEASURER, 16, 200, {.Bold}))
-		testing.expect_value(t, got, "{\"lines\":[[[\"$$x$$ title\",1,null,null,\"77.376\"]]],\"widths\":[\"77.376\"],\"width\":\"77.376\",\"height\":\"24\",\"size\":\"16\",\"lineHeight\":\"24\",\"heights\":null}")
-	}
+	got := dump_label(title_label("$$x$$ title", METRICS_MEASURER, 16, 200))
+	testing.expect_value(t, got, "{\"lines\":[[[\"$$x$$ title\",1,null,null,\"77.376\"]]],\"widths\":[\"77.376\"],\"width\":\"77.376\",\"height\":\"24\",\"size\":\"16\",\"lineHeight\":\"24\",\"heights\":null}")
 	testing.expect(t, math_active())
 	free_all(context.temp_allocator)
 }
