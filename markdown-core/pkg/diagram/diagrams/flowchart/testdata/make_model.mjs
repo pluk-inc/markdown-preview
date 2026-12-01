@@ -27,6 +27,8 @@ if (!repo) {
 
 // The copy that Node can run.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-model-'));
+// The copy goes when the script ends, also when a step throws.
+process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
 function patch(file) {
   let t = fs.readFileSync(file, 'utf8');
   t = t.replace(/(from\s+|import\s*\(\s*|import\s+)(['"])(\.[^'"]*?)\.js\2/g, '$1$2$3.ts$2');
@@ -91,7 +93,15 @@ register(flowchart);
 async function harvest() {
   const anything = new Proxy(function () {}, {
     get: (_t, key) => (key === 'then' ? undefined : anything),
-    apply: () => anything,
+    // `expect(() => parse(source)).toThrow()`: the callback runs, so its input is seen too.
+    apply: (_t, _this, args) => {
+      if (typeof args[0] === 'function') {
+        try {
+          args[0]();
+        } catch {}
+      }
+      return anything;
+    },
   });
   const root = { hooks: [], parent: null };
   let suite = root;
@@ -331,5 +341,4 @@ for (let input of EXTRA) {
 const all = [...sources, ...[...extra].sort()];
 const cases = all.map((source) => ({ source, model: dump(source) }));
 fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ version, cases }, null, 1) + '\n');
-fs.rmSync(work, { recursive: true, force: true });
 console.log(`${cases.length} cases (${sources.length} of the oracle, ${extra.size} from the tests and EXTRA), ${cases.filter((c) => c.model.startsWith('{"code"')).length} errors`);
