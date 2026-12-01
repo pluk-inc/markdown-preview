@@ -687,11 +687,10 @@ encode_entities :: proc(text: string, steps: Steps = nil) -> string {
 	return strings.to_string(b)
 }
 
-// `JSON.parse`, for the body of an init directive. False where it throws. An object keeps
-// its keys as JavaScript does (a repeated key keeps its first place and its last value).
-// The nesting is kept on a stack of its own, not in recursion, as JavaScript does: a deep
-// body cannot run out of stack.
-@(private = "file")
+// `JSON.parse`, for the body of an init directive (and the menus of a sequence diagram's
+// participants). False where it throws. An object keeps its keys as JavaScript does (a
+// repeated key keeps its first place and its last value). The nesting is kept on a stack of
+// its own, not in recursion, as JavaScript does: a deep body cannot run out of stack.
 json_parse :: proc(text: string) -> (Yaml_Value, bool) {
 	Frame :: struct {
 		object: ^Yaml_Object,
