@@ -1,7 +1,8 @@
-// Makes model.json, the expected models of model_test.odin: for each input, the flowchart
-// model that the upstream TypeScript parses from it (its preprocessing, `parseFlowchart` and
-// `FlowDb`, called as the upstream's `parse` calls them), or the error that it throws, as one
-// line of canonical text. model_test.odin writes the same text from the Odin port.
+// Makes model.json, the expected models of the model test (model_test.odin of the library's
+// top package): for each input, the flowchart model that the upstream TypeScript parses from
+// it (its preprocessing, `parseFlowchart` and `FlowDb`, called as the upstream's `parse` calls
+// them), or the error that it throws, as one line of canonical text. The test writes the same
+// text from the Odin port.
 //
 //   node --experimental-strip-types \
 //     markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
