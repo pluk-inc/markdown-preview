@@ -55,11 +55,7 @@ NODE_CHAR :: proc "contextless" (c: rune) -> bool {
 // The width in bytes of the character at `q`: what the upstream's `+ 1` steps over.
 @(private = "file")
 width_at :: proc(src: string, q: int) -> int {
-	if q >= len(src) {
-		return 1
-	}
-	_, w := shared.decode_at(src, q)
-	return w
+	return q >= len(src) ? 1 : shared.width_at(src, q)
 }
 
 // `word\s*<mark>\s*`.
@@ -415,6 +411,9 @@ Lexer :: struct {
 	run_at:      int,
 	ws_from:     int,
 	ws_to:       int,
+	re_at:       int,
+	re_end:      int,
+	re_proc:     proc(src: string, q: int) -> int,
 }
 
 tokenize :: proc(src: string) -> Tokens {
@@ -433,6 +432,7 @@ tokenize :: proc(src: string) -> Tokens {
 		run_at      = -1,
 		ws_from     = -1,
 		ws_to       = -1,
+		re_at       = -1,
 	}
 	l.types = make([dynamic]T)
 	l.texts = make([dynamic]string)
@@ -615,7 +615,7 @@ tokenize :: proc(src: string) -> Tokens {
 					if (ch == '-' || ch == '/') && shared.rune_at(src, q + 1) == ')' {
 						break
 					}
-					if (ch == '~' || shared.is_space(ch)) && invis_ahead(&l, q) && RE_INVIS_LINK(src, q) >= 0 {
+					if (ch == '~' || shared.is_space(ch)) && invis_ahead(&l, q) && link_at(&l, RE_INVIS_LINK, q) >= 0 {
 						break
 					}
 					q += cw
@@ -826,6 +826,18 @@ link_char :: proc(l: ^Lexer, q: int) -> rune {
 	}
 	d := shared.rune_at(l.src, j)
 	return d == 'x' || d == 'o' || d == '<' ? shared.rune_at(l.src, j + 1) : d
+}
+
+// `link_re` at `q`, for `q` that `link_char` or `invis_ahead` has just read. Each link pattern
+// starts with `\s*`, so in a run of blanks it gives what it gives at the end of the run: that is
+// tested once for the run, not once for each blank.
+@(private = "file")
+link_at :: proc(l: ^Lexer, link_re: proc(src: string, q: int) -> int, q: int) -> int {
+	j := q >= l.ws_from && q <= l.ws_to ? l.ws_to : q
+	if j != l.re_at || link_re != l.re_proc {
+		l.re_at, l.re_proc, l.re_end = j, link_re, link_re(l.src, j)
+	}
+	return l.re_end
 }
 
 @(private = "file")
@@ -1320,7 +1332,7 @@ edge_text :: proc(l: ^Lexer, c: rune, link_re: proc(src: string, q: int) -> int,
 			}
 		} else if ch == 'x' || ch == 'o' || ch == '<' || ch == b || shared.is_space(ch) {
 			dd := link_char(l, q)
-			if (dd == a || dd == b) && link_re(src, q) >= 0 {
+			if (dd == a || dd == b) && link_at(l, link_re, q) >= 0 {
 				break
 			}
 		}

@@ -613,8 +613,10 @@ drop_color_semicolons :: proc(text: string, keyword: string, steps: Steps) -> st
 			j += width_at(text, j)
 		}
 		if hash != -1 {
-			semi := strings.last_index_byte(text[:line_end], ';')
-			if semi > hash {
+			// The last ';' of the line, after the '#': a search of that part only.
+			semi := strings.last_index_byte(text[hash + 1:line_end], ';')
+			if semi != -1 {
+				semi += hash + 1
 				if steps != nil {
 					u := unit_of(&counter, semi)
 					append(&edits, Edit{u, u + 1, 0})

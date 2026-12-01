@@ -514,11 +514,17 @@ vertex_statement :: proc(p: ^Parser, collect: bool) -> (nodes: []string, err: ^s
 	if data, has := p.pending_data.?; has {
 		add_vertex(p.db, stmt[len(stmt) - 1], metadata = data) or_return
 	}
-	nodes = stmt[:]
+	// `nodes = next.concat(nodes)` at each link: the groups are kept, and joined once at the
+	// end, the last one first, so that a long chain is not copied at each link.
+	first := stmt[:]
+	groups: [dynamic][]string
+	if collect {
+		append(&groups, stmt[:])
+	}
 	for {
 		t := p.types[p.i]
 		if t != .LINK && t != .START_LINK && t != .LINK_ID {
-			return nodes, nil
+			break
 		}
 		info := link(p) or_return
 		next := node(p) or_return
@@ -527,14 +533,22 @@ vertex_statement :: proc(p: ^Parser, collect: bool) -> (nodes: []string, err: ^s
 		}
 		add_link(p.db, stmt[:], next[:], info) or_return
 		if collect {
-			// `next.concat(nodes)`
-			joined := make([]string, len(next) + len(nodes))
-			copy(joined, next[:])
-			copy(joined[len(next):], nodes)
-			nodes = joined
+			append(&groups, next[:])
 		}
 		stmt = next
 	}
+	if len(groups) <= 1 {
+		return first, nil
+	}
+	total := 0
+	for g in groups {
+		total += len(g)
+	}
+	out := make([dynamic]string, 0, total)
+	#reverse for g in groups {
+		append(&out, ..g)
+	}
+	return out[:], nil
 }
 
 @(private = "file")
