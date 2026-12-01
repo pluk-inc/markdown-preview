@@ -145,11 +145,18 @@ display_part :: proc(
 			}
 			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
 		}
+		// The text of a code block shows only in its card; the number of
+		// a list item beside it is no text of the block, and stays.
+		clip_x0, clip_x1, clipped := code_clip(l, part, first + i, scale)
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if line.top + line.height < from || line.top > to {
 				continue
+			}
+			glyph_first := len(glyphs)
+			defer if clipped && para.src != nil {
+				clip_x(glyphs, glyph_first, clip_x0, clip_x1)
 			}
 			line = shaped_line(l, p, i)^
 			baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)

@@ -304,6 +304,9 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			}
 			block := l.doc.starts[p] + first + n
 			b := &l.doc.parts[p].blocks[first + n]
+			// In the card of a code block only, as its text.
+			quad_first := len(out)
+			defer clip_box(l, part, first + n, scale, out, quad_first)
 			for i in box.line_first ..< box.line_end {
 				line := part.lines[i]
 				para := &part.paras[line.para]
@@ -349,6 +352,8 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			if in_block >= len(matches) || int(matches[in_block].block) != block {
 				continue
 			}
+			quad_first := len(out)
+			defer clip_box(l, part, first + n, scale, out, quad_first)
 			for i in box.line_first ..< box.line_end {
 				line := part.lines[i]
 				para := &part.paras[line.para]
@@ -822,5 +827,8 @@ caret_quad :: proc(l: ^Layout, at: document.Address, upstream: bool, y0, y1: f64
 		return
 	}
 	// One point wide at least, and two device pixels.
+	quad_first := len(out)
 	append(out, rect_quad(x - 0.5, top, max(1, 2 / scale), height, l.style.text, 0, scale, l.parts[p].top, origin_y))
+	// Not out of the card of a code block that moved sideways.
+	clip_box(l, part, slot, scale, out, quad_first)
 }
