@@ -1,5 +1,6 @@
-// What the tests use to compare a value with the upstream's: the same text from both sides.
-// No upstream file.
+// What the tests use to compare a value with the upstream's: the same text from both sides,
+// which the test generators write with `JSON.stringify` and their `dump`. In the package, not in
+// a test file, so that the tests of other packages can use it. No upstream file.
 package diagram_shared
 
 import "core:strings"
