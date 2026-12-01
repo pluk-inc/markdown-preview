@@ -169,3 +169,99 @@ render_into_on_threads :: proc(t: ^testing.T) {
 		testing.expectf(t, work[i].differs == 0, "thread %d: %d renders differ", i, work[i].differs)
 	}
 }
+
+// Settings nested deeply, in an init directive and in the front matter, through each entry. The
+// upstream's `merge` recurses until the stack runs out, and the directive's `catch` ignores the
+// throw; the port stops at `MERGE_DEPTH` with no recursion. The front matter nests at most 64
+// levels. The results are those of the JavaScript build in Node.
+@(test)
+deep_settings_do_not_overflow :: proc(t: ^testing.T) {
+	register_all()
+	Kind :: enum {
+		Init_Object,
+		Init_Array,
+		Yaml_Object,
+		Yaml_Array,
+		Yaml_Sequence,
+	}
+	BODY :: "flowchart TD\nA-->B\nA-->C"
+	SPACING :: `"flowchart":{"nodeSpacing":200,"rankSpacing":300}`
+	make_source :: proc(kind: Kind, depth: int) -> string {
+		switch kind {
+		case .Init_Object:
+			return strings.concatenate({`%%{init: {"a":`, strings.repeat(`{"a":`, depth), "1", strings.repeat("}", depth), ",", SPACING, "}}%%\n", BODY})
+		case .Init_Array:
+			return strings.concatenate({`%%{init: {"a":`, strings.repeat("[", depth), strings.repeat("]", depth), ",", SPACING, "}}%%\n", BODY})
+		case .Yaml_Object:
+			return strings.concatenate(
+				{"---\nconfig:\n  a: ", strings.repeat("{a: ", depth), "1", strings.repeat("}", depth), "\n  flowchart: {nodeSpacing: 200, rankSpacing: 300}\n---\n", BODY},
+			)
+		case .Yaml_Array:
+			return strings.concatenate({"---\nconfig:\n  a: ", strings.repeat("[", depth), strings.repeat("]", depth), "\n---\n", BODY})
+		case .Yaml_Sequence:
+			return strings.concatenate({"---\nconfig:\n  a:\n    ", strings.repeat("- ", depth), "1\n---\n", BODY})
+		}
+		return ""
+	}
+	LONG :: "limit: Diagram source is longer than the limit of 50000 characters."
+	YAML :: "syntax: Front matter is not valid YAML. YAML: nesting is too deep"
+	// What each entry gives: "applied" (the SVG with the spacing), "ignored" (the SVG without
+	// it), or the code and the message of the error. `render` is given a limit of 1e9.
+	Case :: struct {
+		kind:                     Kind,
+		depth:                    int,
+		render, default, detect: string,
+	}
+	cases := [?]Case {
+		{.Init_Object, 10, "applied", "applied", "flowchart"},
+		{.Init_Object, 100, "applied", "applied", "flowchart"},
+		{.Init_Object, 4999, "applied", "applied", "flowchart"},
+		{.Init_Object, 10_000, "ignored", LONG, "flowchart"},
+		{.Init_Object, 100_000, "ignored", LONG, "flowchart"},
+		{.Init_Object, 1_000_000, "ignored", LONG, "flowchart"},
+		{.Init_Array, 10_000, "applied", "applied", "flowchart"},
+		{.Init_Array, 100_000, "applied", LONG, "flowchart"},
+		{.Init_Array, 1_000_000, "applied", LONG, "flowchart"},
+		{.Yaml_Object, 10, "applied", "applied", "flowchart"},
+		{.Yaml_Object, 100, YAML, YAML, YAML},
+		{.Yaml_Object, 10_000, YAML, LONG, YAML},
+		{.Yaml_Object, 100_000, YAML, LONG, YAML},
+		{.Yaml_Object, 1_000_000, YAML, LONG, YAML},
+		{.Yaml_Array, 10, "ignored", "ignored", "flowchart"},
+		{.Yaml_Array, 10_000, YAML, YAML, YAML},
+		{.Yaml_Array, 100_000, YAML, LONG, YAML},
+		{.Yaml_Array, 1_000_000, YAML, LONG, YAML},
+		{.Yaml_Sequence, 10_000, "ignored", "ignored", "flowchart"},
+		{.Yaml_Sequence, 100_000, "ignored", LONG, "flowchart"},
+		{.Yaml_Sequence, 1_000_000, "ignored", LONG, "flowchart"},
+	}
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	applied, _ := render(make_source(.Init_Object, 1))
+	ignored, _ := render(BODY)
+	outcome :: proc(result: Render_Result, err: ^Error, applied, ignored: string) -> string {
+		if err != nil {
+			return fmt.aprintf("%s: %s", code_name(err.code), err.message)
+		}
+		return result.svg == applied ? "applied" : result.svg == ignored ? "ignored" : "other"
+	}
+	for c in cases {
+		source := make_source(c.kind, c.depth)
+		result, err := render(source, {limit = 1e9})
+		testing.expectf(t, outcome(result, err, applied.svg, ignored.svg) == c.render, "%v %d: render gives %s", c.kind, c.depth, outcome(result, err, applied.svg, ignored.svg))
+		result, err = render(source)
+		testing.expectf(t, outcome(result, err, applied.svg, ignored.svg) == c.default, "%v %d: render with the default limit gives %s", c.kind, c.depth, outcome(result, err, applied.svg, ignored.svg))
+		_, parse_err := parse(source, {limit = 1e9})
+		parse_got := parse_err == nil ? "flowchart" : fmt.aprintf("%s: %s", code_name(parse_err.code), parse_err.message)
+		testing.expectf(t, parse_got == c.detect, "%v %d: parse gives %s", c.kind, c.depth, parse_got)
+		type, ok, detect_err := detect_type(source)
+		detect_got := detect_err != nil ? fmt.aprintf("%s: %s", code_name(detect_err.code), detect_err.message) : ok ? shared.DIAGRAM_TYPE_NAMES[type] : "none"
+		testing.expectf(t, detect_got == c.detect, "%v %d: detect_type gives %s", c.kind, c.depth, detect_got)
+		testing.expectf(t, supports(source) == (c.detect == "flowchart"), "%v %d: supports", c.kind, c.depth)
+		free_all(context.allocator)
+		applied, _ = render(make_source(.Init_Object, 1))
+		ignored, _ = render(BODY)
+	}
+}

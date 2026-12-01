@@ -86,6 +86,14 @@ must map to the Odin file of the same name, line for line where it can.
   is a valid name, such as `http://é.com`, `http://例え.jp` or
   `http://xn--9ca.com`. `shared/js_url.odin` has the details.
 
+- **Settings nested very deeply.** The upstream merges the settings of an
+  init directive with recursion, until the stack runs out: the directive's
+  `catch` then ignores the rest of it. Where the stack runs out depends on
+  the engine and the thread (about 5,500 levels in Node, about 24,500 in
+  JavaScriptCore). The port merges with no recursion and stops at 5,000
+  levels (`MERGE_DEPTH` in `shared/preprocess.odin`), as if the stack had
+  run out there.
+
 ## The tests
 
 `oracle/make.mjs` renders each input of the upstream corpus, of the
