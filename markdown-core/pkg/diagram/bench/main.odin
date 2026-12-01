@@ -21,6 +21,11 @@ main :: proc() {
 	if len(os.args) > 1 {
 		passes = strconv.parse_int(os.args[1]) or_else passes
 	}
+	// The first pass is timed apart from the later ones, so there must be one later pass.
+	if passes < 2 {
+		fmt.eprintln("passes must be 2 or more")
+		os.exit(2)
+	}
 	diagram.register_all()
 	for type in shared.Diagram_Type {
 		if !diagram.registered(type) {

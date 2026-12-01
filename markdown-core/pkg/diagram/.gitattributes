@@ -1,1 +1,2 @@
-*.json linguist-generated=true -diff
+oracle/expected/*.json linguist-generated=true -diff
+diagrams/flowchart/testdata/model.json linguist-generated=true -diff

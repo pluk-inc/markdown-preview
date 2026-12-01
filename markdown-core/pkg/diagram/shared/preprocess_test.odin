@@ -485,5 +485,7 @@ test_preprocess_linear_time :: proc(t: ^testing.T) {
 	testing.expect(t, err != nil)
 	testing.expect(t, time.tick_since(start) < 500 * time.Millisecond)
 	_, err = parse_yaml(strings.concatenate({"{ a: ", strings.repeat("[", 20000), " }"}))
-	testing.expect_value(t, err.message, "YAML: nesting is too deep")
+	if testing.expect(t, err != nil) {
+		testing.expect_value(t, err.message, "YAML: nesting is too deep")
+	}
 }
