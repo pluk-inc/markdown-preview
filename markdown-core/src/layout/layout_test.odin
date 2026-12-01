@@ -2368,3 +2368,32 @@ test_a_code_block_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
 	again, _ := code_block_at(&f.page, card.x + 20, middle)
 	testing.expect(t, !again.wrapped)
 }
+
+// The number of a list item that starts with a wide code block is no text
+// of the block: the cut at the card leaves it.
+@(test)
+test_the_number_beside_a_wide_code_block_shows :: proc(t: ^testing.T) {
+	long := strings.repeat("word ", 60, context.temp_allocator)
+	f: Fixture
+	setup(&f, fmt.tprintf("1. ```\n   %s\n   ```\n", long), 400)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	part := &f.page.parts[0]
+	card := part.decor[part.boxes[0].decor_first + 1]
+	glyphs, rects: [dynamic]base.Quad
+	defer delete(glyphs)
+	defer delete(rects)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	defer text.cache_destroy(&cache)
+	text.cache_set_scale(&cache, 1)
+	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &buffer)
+	left_of_card := 0
+	for q in glyphs {
+		if q.pos.x + q.size.x <= card.x {
+			left_of_card += 1
+		}
+	}
+	testing.expect(t, left_of_card > 0)
+}

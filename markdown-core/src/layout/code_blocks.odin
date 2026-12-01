@@ -265,6 +265,28 @@ code_hides :: proc(l: ^Layout, at: document.Address, upstream: bool) -> bool {
 	return placed && has_card && (x < card.x || x > card.x + card.w)
 }
 
+// Parts of the document were made again (`apply_change`): `removed` parts
+// from `first` on went, and `added` came. The code blocks of those parts
+// are new ones, and the ones of the parts after them have other numbers
+// of their parts.
+@(private)
+code_views_renumber :: proc(l: ^Layout, first, removed, added: int) {
+	if len(l.code_views) == 0 {
+		return
+	}
+	old := l.code_views
+	l.code_views = make(map[Code_Key]Code_View, len(old))
+	for key, view in old {
+		switch {
+		case key.part < first:
+			l.code_views[key] = view
+		case key.part >= first + removed:
+			l.code_views[{key.part - removed + added, key.source}] = view
+		}
+	}
+	delete(old)
+}
+
 // Forgets what the reader did to the code blocks: for another document.
 // Each block that is wrapped or moved sideways is laid out again as a
 // new one. True when one was.

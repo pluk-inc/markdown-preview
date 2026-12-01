@@ -280,6 +280,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	// The numbers of the parts are other ones after it.
 	close_part(l)
 	first := change.part_first
+	code_views_renumber(l, first, change.parts_removed, change.parts_added)
 	for &part in l.parts[first:][:change.parts_removed] {
 		part_destroy(&part)
 	}
