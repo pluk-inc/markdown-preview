@@ -430,16 +430,16 @@ inline :: proc(line: ^[dynamic]Span, source: string, markdown: bool, base: Style
 				bit := tag_style(tag)
 				if bit & SHIFT != {} {
 					flush(line, &text, style, open)
-					at := -1
-					for s, k in open.shifts {
-						if s == bit {
-							at = k
-						}
-					}
 					if !closing {
 						append(&open.shifts, bit)
-					} else if at != -1 {
-						ordered_remove(&open.shifts, at)
+					} else {
+						// The last open tag of the kind is the one that closes.
+						#reverse for s, k in open.shifts {
+							if s == bit {
+								ordered_remove(&open.shifts, k)
+								break
+							}
+						}
 					}
 				} else if bit != {} {
 					flush(line, &text, style, open)
