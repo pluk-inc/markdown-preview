@@ -351,3 +351,51 @@ js_radix_number :: proc "contextless" (digits: string, bits: int) -> f64 {
 	}
 	return math.ldexp(f64(top), taken - 53)
 }
+
+// `parseFloat(text)`: blanks before it are skipped, and the longest start that reads as a decimal
+// literal (a sign, `Infinity`, digits with a point, an exponent) gives the number. NaN for none.
+js_parse_float :: proc(text: string) -> f64 {
+	s := js_trim_start(text)
+	i := 0
+	if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		i += 1
+	}
+	if strings.has_prefix(s[i:], "Infinity") {
+		return i > 0 && s[0] == '-' ? math.inf_f64(-1) : math.inf_f64(1)
+	}
+	digits := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i += 1
+		digits += 1
+	}
+	if i < len(s) && s[i] == '.' {
+		j := i + 1
+		frac := 0
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j += 1
+			frac += 1
+		}
+		if digits + frac > 0 {
+			i = j
+			digits += frac
+		}
+	}
+	if digits == 0 {
+		return math.nan_f64()
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		j := i + 1
+		if j < len(s) && (s[j] == '+' || s[j] == '-') {
+			j += 1
+		}
+		start := j
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j += 1
+		}
+		if j > start {
+			i = j
+		}
+	}
+	v, _ := strconv.parse_f64(s[:i])
+	return v
+}
