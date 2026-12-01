@@ -278,7 +278,7 @@ KEEP_ARENA :: 4 * mem.Megabyte
 render_into :: proc(source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
 	if render_arena.curr_block == nil && virtual.arena_init_growing(&render_arena) != nil {
 		failed := new(Error, allocator)
-		failed^ = {message = "Out of memory.", code = .Plain}
+		failed^ = {message = strings.clone("Out of memory.", allocator), code = .Plain}
 		return "", failed
 	}
 	defer if render_arena.total_reserved > KEEP_ARENA {
@@ -306,6 +306,23 @@ render_into :: proc(source: string, options: Render_Options, allocator: mem.Allo
 		return "", copy
 	}
 	return strings.clone(result.svg, allocator), nil
+}
+
+// Frees an error that `render_into` returned: the record and the text that it copied into
+// `allocator`.
+error_free :: proc(err: ^Error, allocator: mem.Allocator) {
+	if err == nil {
+		return
+	}
+	delete(err.message, allocator)
+	delete(err.snippet, allocator)
+	if type, ok := err.type.?; ok {
+		delete(type, allocator)
+	}
+	if type, ok := err.mermaid_type.?; ok {
+		delete(type, allocator)
+	}
+	free(err, allocator)
 }
 
 // Frees the arena that `render_into` keeps for the calling thread. A thread that has rendered
