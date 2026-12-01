@@ -4,11 +4,11 @@ package diagram_shared
 // The host's icons for the render in progress. A label leaves room for an icon only when the
 // host has one by that name, and layout has to know that before anything is drawn.
 //
-// Package variables, as in the upstream: renders are not thread-safe for now (this can move to
-// a context struct later).
-@(private = "file")
+// Package variables, as in the upstream, but one for each thread, so that renders on two
+// threads do not share them.
+@(private = "file", thread_local)
 resolver: Maybe(Icon_Resolver)
-@(private = "file")
+@(private = "file", thread_local)
 found: map[string]string
 
 Icons_State :: struct {

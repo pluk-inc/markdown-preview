@@ -1,5 +1,5 @@
 // Times the renders of the oracle's inputs: each one through `render_into`, as the app calls
-// it, with its own arena. No upstream file.
+// it. No upstream file.
 //
 //   odin run markdown-core/pkg/diagram/bench -o:speed -- [passes]
 //

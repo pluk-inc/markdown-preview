@@ -109,8 +109,9 @@ Origin :: struct {
 	data:   rawptr,
 }
 
-// Set while a parse runs. A package variable, as in the upstream: renders are not
-// thread-safe for now (this can move to a context struct later).
+// Set while a parse runs. A package variable, as in the upstream, but one for each thread, so
+// that renders on two threads do not share it.
+@(thread_local)
 origin: Maybe(Origin)
 
 // Report positions in the original source while `run` parses. The port has no closures:

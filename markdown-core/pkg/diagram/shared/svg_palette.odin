@@ -226,9 +226,9 @@ palette :: proc(type: Diagram_Type, config: Config) -> Palette {
 	return text == "" ? {} : {style = esc(text), inks = inks}
 }
 
-// The palette of the render in progress. A package variable, as in the upstream: renders are
-// not thread-safe for now.
-@(private = "file")
+// The palette of the render in progress. A package variable, as in the upstream, but one for
+// each thread, so that renders on two threads do not share it.
+@(private = "file", thread_local)
 current: Palette
 
 // `withPalette(next, run)`: `with_palette(next)` sets the palette, and the end of the caller's

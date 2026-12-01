@@ -202,9 +202,9 @@ Marks :: struct {
 	math: [dynamic]Maybe(Math_Markup),
 }
 
-// Set while a label with math is laid out. A package variable, as in the upstream: renders
-// are not thread-safe for now.
-@(private = "file")
+// Set while a label with math is laid out. A package variable, as in the upstream, but one
+// for each thread, so that renders on two threads do not share it.
+@(private = "file", thread_local)
 marks: ^Marks
 
 // Text that goes on after `a` in memory is joined without a copy: the pieces of one text

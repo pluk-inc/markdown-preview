@@ -4,7 +4,6 @@ package diagram
 import "core:mem"
 import "core:mem/virtual"
 import "core:strings"
-import "core:sync"
 import shared "shared"
 
 // The upstream's `mount` draws into a page element, and its `enableZoom` and
@@ -262,26 +261,33 @@ render_parsed :: proc(parsed: ^Parsed, options: Render_Options = {}) -> (result:
 	return {rendered = rendered, type = type, mermaid_type = mermaid_type}, nil
 }
 
-// One render at a time: the palette, the math, the icons and the source positions of a render
-// are package variables, as in the upstream.
-@(private = "file")
-render_lock: sync.Mutex
+// The arena of `render_into`, one for each thread, kept from one render to the next so that a
+// render does not ask the system for memory: after a render it is emptied, or dropped when the
+// render made it larger than `KEEP_ARENA`.
+@(private = "file", thread_local)
+render_arena: virtual.Arena
 
-// Renders in an arena of its own, and copies only the SVG, or the error, into `allocator`. The
-// arena is freed before it returns. Two threads may call it: one waits for the other.
+@(private = "file")
+KEEP_ARENA :: 4 * mem.Megabyte
+
+// Renders in the arena of the calling thread, and copies only the SVG, or the error, into
+// `allocator`. Threads may call it at the same time: each has its own arena, and the state of
+// a render (the palette, the math, the icons, the source positions) is per thread too.
 render_into :: proc(source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
-	sync.mutex_guard(&render_lock)
-	arena: virtual.Arena
-	if virtual.arena_init_growing(&arena) != nil {
+	if render_arena.curr_block == nil && virtual.arena_init_growing(&render_arena) != nil {
 		failed := new(Error, allocator)
 		failed^ = {message = "Out of memory.", code = .Plain}
 		return "", failed
 	}
-	defer virtual.arena_destroy(&arena)
+	defer if render_arena.total_reserved > KEEP_ARENA {
+		virtual.arena_destroy(&render_arena)
+	} else {
+		virtual.arena_free_all(&render_arena)
+	}
 	result: Render_Result
 	failed: ^Error
 	{
-		context.allocator = virtual.arena_allocator(&arena)
+		context.allocator = virtual.arena_allocator(&render_arena)
 		result, failed = render(source, options)
 	}
 	if failed != nil {
@@ -298,4 +304,10 @@ render_into :: proc(source: string, options: Render_Options, allocator: mem.Allo
 		return "", copy
 	}
 	return strings.clone(result.svg, allocator), nil
+}
+
+// Frees the arena that `render_into` keeps for the calling thread. A thread that has rendered
+// calls it before it ends; the next render on the thread makes a new arena.
+render_free :: proc() {
+	virtual.arena_destroy(&render_arena)
 }
