@@ -510,7 +510,7 @@ preprocess :: proc(source: string, steps: Steps = nil) -> (result: Preprocessed,
 		}
 		if record, ok := is_record(parsed); ok {
 			if value, has := yaml_get(record, "title"); has && yaml_truthy(value) {
-				title = yaml_string(value)
+				title = yaml_to_string(value) or_return
 			}
 			if value, has := yaml_get(record, "config"); has {
 				if c, is := is_record(value); is && !merge(config, c) {
@@ -525,7 +525,7 @@ preprocess :: proc(source: string, steps: Steps = nil) -> (result: Preprocessed,
 					gantt = yaml_object_make()
 					yaml_set(config, "gantt", gantt)
 				}
-				yaml_set(gantt, "displayMode", yaml_string(value))
+				yaml_set(gantt, "displayMode", yaml_to_string(value) or_return)
 			}
 		}
 		for i := strings.index_byte(text, '\n'); i != -1 && i < front.length; i = index_from(text, "\n", i + 1) {

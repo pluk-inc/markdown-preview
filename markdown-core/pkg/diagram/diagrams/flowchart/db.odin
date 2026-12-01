@@ -157,7 +157,15 @@ flow_db_make :: proc(options: Flow_Db_Options = {}) -> ^Flow_Db {
 
 // `Number(value)` of a value read from YAML.
 @(private = "file")
-yaml_number :: proc(value: shared.Yaml_Value) -> f64 {
+yaml_number :: proc(value: shared.Yaml_Value) -> (f64, ^shared.Error) {
+	if !shared.yaml_coercible(value) {
+		return 0, shared.new_error(shared.TO_PRIMITIVE_ERROR, .Plain)
+	}
+	return yaml_number_of(value), nil
+}
+
+@(private = "file")
+yaml_number_of :: proc(value: shared.Yaml_Value) -> f64 {
 	switch v in value {
 	case shared.Yaml_Null:
 		return 0
@@ -293,7 +301,7 @@ add_vertex :: proc(
 	}
 
 	if value := field(doc, "shape"); shared.yaml_truthy(value) {
-		shape := shared.yaml_string(value)
+		shape := shared.yaml_to_string(value) or_return
 		if shape != shared.js_lower(shape) || strings.contains_rune(shape, '_') {
 			return shared.new_error(
 				strings.concatenate({"No such shape: ", shape, ". Shape names should be lowercase."}),
@@ -309,7 +317,7 @@ add_vertex :: proc(
 	label_value := field(doc, "label")
 	label, label_is_string := label_value.(string)
 	if shared.yaml_truthy(label_value) {
-		vertex.text = shared.yaml_string(label_value)
+		vertex.text = shared.yaml_to_string(label_value) or_return
 		vertex.label_type = label_type(field(doc, "labelType"))
 	}
 	// `!label?.trim() && vertex.text === id`
@@ -318,31 +326,31 @@ add_vertex :: proc(
 		return (!is_string || shared.js_trim(label) == "") && has && text == id
 	}
 	if value := field(doc, "icon"); shared.yaml_truthy(value) {
-		vertex.icon = shared.yaml_string(value)
+		vertex.icon = shared.yaml_to_string(value) or_return
 		if unlabeled(label, label_is_string, vertex, id) {
 			vertex.text = ""
 		}
 	}
 	if value := field(doc, "form"); shared.yaml_truthy(value) {
-		vertex.form = shared.yaml_string(value)
+		vertex.form = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "pos"); shared.yaml_truthy(value) {
-		vertex.pos = shared.yaml_string(value)
+		vertex.pos = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "img"); shared.yaml_truthy(value) {
-		vertex.img = shared.yaml_string(value)
+		vertex.img = shared.yaml_to_string(value) or_return
 		if unlabeled(label, label_is_string, vertex, id) {
 			vertex.text = ""
 		}
 	}
 	if value := field(doc, "constraint"); shared.yaml_truthy(value) {
-		vertex.constraint = shared.yaml_string(value)
+		vertex.constraint = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "w"); shared.yaml_truthy(value) {
-		vertex.asset_width = yaml_number(value)
+		vertex.asset_width = yaml_number(value) or_return
 	}
 	if value := field(doc, "h"); shared.yaml_truthy(value) {
-		vertex.asset_height = yaml_number(value)
+		vertex.asset_height = yaml_number(value) or_return
 	}
 	return nil
 }

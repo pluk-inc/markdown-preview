@@ -201,7 +201,7 @@ dump_model :: proc(db: ^flowchart.Flow_Db) -> string {
 dump_error :: proc(err: ^Error) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '{')
-	maybe_string(&b, "code", shared.ERROR_CODE_NAMES[err.code], true)
+	maybe_string(&b, "code", code_name(err.code), true)
 	maybe_string(&b, "message", err.message)
 	value(&b, "line", f64(err.line))
 	value(&b, "column", f64(err.column))

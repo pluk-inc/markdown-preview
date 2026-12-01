@@ -2414,6 +2414,114 @@
   {
    "source": "%%{init: {\"flowchart\":{\"wrappingWidth\":12}}}%%\nflowchart TD\nsubgraph S[\"😀<span>x</span>😀 sub\"]\nA@{ label: \"\\uD83D<span>\\uDE00​\\uD83D<span>\\uDE00\" }\nend\nA -- \"a<span>😀</span>b www\" --> B",
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 115 298\" width=\"115\" height=\"298\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-clusters\"><g class=\"diagram-cluster\" data-id=\"S\"><rect x=\"8\" y=\"8\" width=\"98.24\" height=\"146\" fill=\"var(--_a)\" fill-opacity=\"0.5\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-cluster-label\" fill=\"var(--_m)\" x=\"57.12\" y=\"33.6\" text-anchor=\"middle\">😀x😀 sub</text></g></g><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M57.12,114L57.12,235\"/><path class=\"diagram-marker\" d=\"M57.12,242L53.76,234L60.48,234Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-edge-labels\" font-size=\"14\"><g class=\"diagram-edge-label\" data-id=\"L_A_B_0\"><rect x=\"37.96\" y=\"176.5\" width=\"38.32\" height=\"36\" rx=\"3\" fill=\"var(--_bg)\"/><text text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"57.12\" y=\"190.4\">a😀b</tspan><tspan x=\"57.12\" y=\"208.4\">www</tspan></text></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(57.12,81)\"><rect x=\"-26\" y=\"-33\" width=\"52\" height=\"66\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"0\" y=\"-4.9\">😀​</tspan><tspan x=\"0\" y=\"16.1\">😀</tspan></text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(57.12,266)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">B</text></g></g></svg>"
+  },
+  {
+   "source": "flowchart TD\nA@{ label: x, z: { {toString: x}: 1 } }",
+   "error": {
+    "code": "syntax",
+    "message": "Metadata of \"A\" is not valid YAML. Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{ label: x, z: { {a: 1}: 1 } }",
+   "error": {
+    "code": "syntax",
+    "message": "Metadata of \"A\" is not valid YAML. YAML: unexpected end of the stream within a flow collection"
+   }
+  },
+  {
+   "source": "---\ntitle: {toString: x}\n---\nflowchart TD\nA",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "---\ntitle: [1, {toString: 1}]\n---\nflowchart TD\nA",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "---\ntitle:\n  valueOf: 1\n---\nflowchart TD\nA",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 129 100\" width=\"129\" height=\"100\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"64.5\" y=\"25.6\">[object Object]</tspan></text><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(64.01,68)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">A</text></g></g></svg>"
+  },
+  {
+   "source": "---\ndisplayMode:\n  toString: 1\n---\nflowchart TD\nA",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "---\nx: { [[{toString: 1}]]: 2 }\n---\nflowchart TD\nA",
+   "error": {
+    "code": "syntax",
+    "message": "Front matter is not valid YAML. Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{\n  label:\n    toString: 1\n  icon: a\n}",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{\n  shape:\n    - 1\n    - toString: 1\n}",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{\n  w:\n    toString: 1\n  icon: a\n}",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{\n  img:\n    - toString: 1\n}",
+   "error": {
+    "code": "internal",
+    "message": "Cannot convert object to primitive value"
+   }
+  },
+  {
+   "source": "flowchart TD\nA@{\n  constraint:\n    a: 1\n  icon: a\n}",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 64 64\" width=\"64\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-icon\" data-id=\"A\" transform=\"translate(32,32)\"><svg class=\"diagram-icon\" data-icon=\"a\" x=\"-14.4\" y=\"-14.4\" width=\"28.8\" height=\"28.8\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></svg></g></g></svg>"
+  },
+  {
+   "source": "flowchart TD\nA -- a  -b  --  x --> B",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\nA -- a  -b  --  x --> B\n------------^"
+   }
+  },
+  {
+   "source": "flowchart TD\nA(a  ~~~ b)",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 112 64\" width=\"112\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rounded\" data-id=\"A\" transform=\"translate(55.58,32)\"><rect x=\"-47.58\" y=\"-24\" width=\"95.17\" height=\"48\" rx=\"12\" fill=\"var(--_s)\" stroke=\"var(--_b)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">a  ~~~ b</text></g></g></svg>"
+  },
+  {
+   "source": "flowchart TD\nA -. a  -.- b .-> B",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 64 281\" width=\"64\" height=\"281\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_b_0\"><path d=\"M32,56L32,129\" stroke-dasharray=\"3 4\"/></g><g class=\"diagram-edge\" data-id=\"L_b_B_0\"><path d=\"M32,177L32,218\" stroke-dasharray=\"3 4\"/><path class=\"diagram-marker\" d=\"M32,225L28.64,217L35.36,217Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-edge-labels\" font-size=\"14\"><g class=\"diagram-edge-label\" data-id=\"L_A_b_0\"><rect x=\"24.11\" y=\"78.5\" width=\"15.78\" height=\"21\" rx=\"3\" fill=\"var(--_bg)\"/><text x=\"32\" y=\"93.9\" text-anchor=\"middle\">a</text></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(32,32)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">A</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"b\" transform=\"translate(32,153)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">b</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(32,249)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">B</text></g></g></svg>"
+  },
+  {
+   "source": "flowchart TD\nsubgraph S\nA -->B-->C-->D & E-->F\nend\nsubgraph T\nX\nend",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 320 508\" width=\"320\" height=\"508\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-clusters\"><g class=\"diagram-cluster\" data-id=\"T\"><rect x=\"224\" y=\"200\" width=\"88\" height=\"108\" fill=\"var(--_a)\" fill-opacity=\"0.5\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-cluster-label\" fill=\"var(--_m)\" x=\"242.89\" y=\"225.6\" text-anchor=\"middle\">T</text></g><g class=\"diagram-cluster\" data-id=\"S\"><rect x=\"8\" y=\"8\" width=\"176\" height=\"492\" fill=\"var(--_a)\" fill-opacity=\"0.5\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-cluster-label\" fill=\"var(--_m)\" x=\"27.34\" y=\"33.6\" text-anchor=\"middle\">S</text></g></g><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M96,96L96,137\"/><path class=\"diagram-marker\" d=\"M96,144L92.64,136L99.36,136Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M96,192L96,233\"/><path class=\"diagram-marker\" d=\"M96,240L92.64,232L99.36,232Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M88,288C88,305.5 52,305.5 52,323L52,329\"/><path class=\"diagram-marker\" d=\"M52,336L48.64,328L55.36,328Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_E_0\"><path d=\"M104,288C104,305.5 140,305.5 140,323L140,329\"/><path class=\"diagram-marker\" d=\"M140,336L136.64,328L143.36,328Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_D_F_0\"><path d=\"M52,384C52,401.5 88,401.5 88,419L88,425\"/><path class=\"diagram-marker\" d=\"M88,432L84.64,424L91.36,424Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_E_F_0\"><path d=\"M140,384C140,401.5 104,401.5 104,419L104,425\"/><path class=\"diagram-marker\" d=\"M104,432L100.64,424L107.36,424Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(96,72)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">A</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(96,168)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">B</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(96,264)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">C</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(52,360)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">D</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"E\" transform=\"translate(140,360)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">E</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"F\" transform=\"translate(96,456)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">F</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"X\" transform=\"translate(268,264)\"><rect x=\"-24\" y=\"-24\" width=\"48\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">X</text></g></g></svg>"
+  },
+  {
+   "source": "flowchart TD\nstyle A fill:#f00;stroke:#0f0;\nstyle B fill:#f00\nclassDef c color:#fff;\nA;B",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\nstyle A fill:#f00;stroke:#0f0;\n-------------^\nExpecting 'SEMI', 'NEWLINE', 'EOF', got 'UNICODE_TEXT'"
+   }
+  },
+  {
+   "source": "flowchart TD\nA[\"a<sup>b<sup>c</sup>d</sup>e<sub>x<sup>y</sub>z\"]",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 112 64\" width=\"112\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(55.64,32)\"><rect x=\"-47.64\" y=\"-24\" width=\"95.29\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"0\" y=\"5.6\">a</tspan><tspan baseline-shift=\"super\" font-size=\"smaller\">bcd</tspan><tspan>e</tspan><tspan baseline-shift=\"sub\" font-size=\"smaller\">x</tspan><tspan baseline-shift=\"super\" font-size=\"smaller\">yz</tspan></text></g></g></svg>"
   }
  ]
 }
