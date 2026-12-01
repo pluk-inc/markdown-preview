@@ -74,6 +74,18 @@ must map to the Odin file of the same name, line for line where it can.
   data). The tests use the upstream table of widths (`metricsMeasurer`),
   and the app gives one that measures with the font of the page.
 
+## Known differences
+
+- **A link to a host that is not ASCII.** JavaScript reads the host of a
+  link through UTS #46 (NFC, the IDNA mapping table, the `xn--` checks,
+  the Bidi rule), which the port does not have. So that the port never
+  draws a link that JavaScript does not draw, or a different one, it
+  refuses a host with a character that is not ASCII (other than a few
+  that map to ASCII exactly) and a host with an `xn--` label: no link is
+  drawn, as for an invalid URL. JavaScript draws the link where the host
+  is a valid name, such as `http://é.com`, `http://例え.jp` or
+  `http://xn--9ca.com`. `shared/js_url.odin` has the details.
+
 ## The tests
 
 `oracle/make.mjs` renders each input of the upstream corpus and of the
