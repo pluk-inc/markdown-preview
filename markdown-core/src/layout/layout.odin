@@ -1376,13 +1376,19 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 	// wrapped the block; it starts left of the card by as much as the
 	// block moved sideways (code_blocks.odin).
 	key := Code_Key{l.open, b.source}
-	view := l.code_views[key]
-	room := view.wrapped ? width - 2 * CODE_PAD : UNWRAPPED
 	box := &l.work.boxes[len(l.work.boxes) - 1]
-	if view.wrapped {
-		box.widest = -1
+	view: Code_View
+	if l.code_offset == 0 {
+		// A new block: the state that the reader gave it.
+		view = l.code_views[key]
+		box.widest = view.wrapped ? -1 : 0
+		box.code_x = view.x
+	} else {
+		// The rest of a block in progress: its lines go as its first
+		// ones went, also after an edit above it gave it another key.
+		view = {wrapped = box.widest < 0, x = box.code_x}
 	}
-	box.code_x = view.x
+	room := view.wrapped ? width - 2 * CODE_PAD : UNWRAPPED
 	count := 0
 	for l.code_offset <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.

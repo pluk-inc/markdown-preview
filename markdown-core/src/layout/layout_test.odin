@@ -2397,3 +2397,51 @@ test_the_number_beside_a_wide_code_block_shows :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, left_of_card > 0)
 }
+
+// A long code block that is laid out in steps keeps its lines together
+// when an edit above it gives it another key between two steps.
+@(test)
+test_a_code_block_in_progress_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
+	b: strings.Builder
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Text\n\n```\n")
+	for i in 0 ..< 400 {
+		fmt.sbprintf(&b, "line %d %s\n", i, strings.repeat("word ", 30, context.temp_allocator))
+	}
+	strings.write_string(&b, "```\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 400)
+	defer teardown(&f)
+	// Only the first view of the block.
+	step(&f.page, 300)
+	testing.expect(t, !f.page.parts[0].complete)
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first + 1]
+	found, _ := code_block_at(&f.page, card.x + 20, f.page.parts[0].top + f64(card.y + 30))
+	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
+	change := document.apply(&f.doc, {0, 0, "A"})
+	apply_change(&f.page, change)
+	// The rest of it.
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	first := part.lines[box.line_first].x
+	for line in part.lines[box.line_first:box.line_end] {
+		testing.expect_value(t, line.x, first)
+	}
+	testing.expect_value(t, box.code_x, 40)
+}
+
+// A caret after many spaces at the end of a line that fits moves its
+// block; the text of the block is cut at its card all the same.
+@(test)
+test_a_moved_block_that_fits_is_cut_at_its_card :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, fmt.tprintf("```\nshort%s\n```\n", strings.repeat(" ", 200, context.temp_allocator)), 400)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	end := document.Address{block = 0, byte = len(f.doc.parts[0].blocks[0].text.bytes)}
+	testing.expect(t, code_reveal(&f.page, end, false) > 0)
+	_, _, clipped := code_clip(&f.page, &f.page.parts[0], 0, 1)
+	testing.expect(t, clipped)
+}

@@ -308,9 +308,9 @@ code_views_forget :: proc(l: ^Layout) -> (changed: bool) {
 }
 
 // The left and right edges of the card of a code block whose lines are
-// wider than it, in device pixels, for the quads of its text: they show
-// only in its card. False for a box of another block, and for code that
-// fits in its card.
+// wider than it or moved, in device pixels, for the quads of its text:
+// they show only in its card. False for a box of another block, and for
+// code that fits in its card at its place.
 @(private)
 code_clip :: proc(l: ^Layout, part: ^Part, slot: int, scale: f32) -> (x0, x1: f32, ok: bool) {
 	box := part.boxes[slot]
@@ -318,7 +318,8 @@ code_clip :: proc(l: ^Layout, part: ^Part, slot: int, scale: f32) -> (x0, x1: f3
 		return
 	}
 	card := code_card(part, box) or_return
-	if code_most_x(box, card.w) <= 0 {
+	// A caret after many spaces moves a block whose text fits too.
+	if code_most_x(box, card.w) <= 0 && box.code_x == 0 {
 		return
 	}
 	return math.round(card.x * scale), math.round((card.x + card.w) * scale), true
