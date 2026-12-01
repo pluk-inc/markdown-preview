@@ -28,6 +28,9 @@ foreign cg {
 	CGColorSpaceRelease :: proc(space: Ref) ---
 	CGBitmapContextCreate :: proc(data: rawptr, w, h, bits, row: c.size_t, space: Ref, info: u32) -> Ref ---
 	CGBitmapContextGetData :: proc(ctx: Ref) -> [^]u8 ---
+	CGContextSetShouldSmoothFonts :: proc(ctx: Ref, should: bool) ---
+	CGContextSetAllowsFontSubpixelPositioning :: proc(ctx: Ref, allows: bool) ---
+	CGContextSetShouldSubpixelPositionFonts :: proc(ctx: Ref, should: bool) ---
 	CGContextRelease :: proc(ctx: Ref) ---
 	CGContextSaveGState :: proc(ctx: Ref) ---
 	CGContextRestoreGState :: proc(ctx: Ref) ---
@@ -557,6 +560,12 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int) ->
 		return false
 	}
 	defer CGContextRelease(ctx)
+	// Text as the page and the web page draw it: no smoothing of the
+	// font, which makes each glyph darker and thicker, and glyphs at
+	// their exact place.
+	CGContextSetShouldSmoothFonts(ctx, false)
+	CGContextSetAllowsFontSubpixelPositioning(ctx, true)
+	CGContextSetShouldSubpixelPositionFonts(ctx, true)
 	s.width, s.height = width, height
 	set_time(s, time)
 	// The view box in all of the pixels; the y of an SVG goes down.
