@@ -78,29 +78,45 @@ Line :: struct {
 // A line is no larger for its height.
 #assert(size_of(Line) == 64)
 
+// What a decoration is, and so which field of its two pairs it has.
+Decor_Kind :: enum u8 {
+	Fill, // a rectangle that is all `color`
+	Mark, // a mark that stands beside text: `to_baseline`
+	Ring, // a line of `ring` points around the rectangle, nothing in it
+	Picture, // the drawing of a figure: `picture`, and no color
+}
+
 // A background, a border, or a rule, in points. y counts from the top of
-// its part.
+// its part. Two fields that no kind has together share their place, so a
+// record is 32 bytes: there is one for each background, bar, and mark of
+// the document.
 Decor :: struct {
 	x, y, w, h: f32,
-	color:      base.Color,
+	using _:    struct #raw_union {
+		color:   base.Color,
+		// The drawing of a figure (`.Picture`): the number of its
+		// picture (figures.odin).
+		picture: u32,
+	},
 	radius:     f32,
-	// For a mark that stands beside text (the bullet of a list item):
-	// how far below y the line is that the text stands on; 0 for each
-	// other record. The text is drawn from the whole pixel of that
-	// line, so the mark is too: at the same distance from it in each
-	// line, and of the same size, in whole pixels (`mark_quad`). From
-	// y, so a record that moves down the page needs no other change.
-	to_baseline: f32,
+	using _:    struct #raw_union {
+		// A mark that stands beside text (`.Mark`, the bullet of a list
+		// item): how far below y the line is that the text stands on.
+		// The text is drawn from the whole pixel of that line, so the
+		// mark is too: at the same distance from it in each line, and of
+		// the same size, in whole pixels (`mark_quad`). From y, so a
+		// record that moves down the page needs no other change.
+		to_baseline: f32,
+		// The width of the line around the rectangle (`.Ring`, the frame
+		// of a figure), in points.
+		ring:        f32,
+	},
+	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
 	soft_done:  bool, // of text that is softer in a checked task (`done_color`)
-	// A line around the rectangle of this width in points, with nothing
-	// inside it (the frame of a figure); 0 for a rectangle that is all
-	// color.
-	ring:       f32,
-	// The drawing of a figure: the number of its picture (figures.odin);
-	// 0 for each other record.
-	picture:    u32,
 }
+
+#assert(size_of(Decor) == 32)
 
 // The place of one block and the range of its records in its part. The
 // top and the bottom count from the top of the part.
@@ -842,6 +858,7 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 			color       = b.quote_depth > 0 ? l.style.secondary : l.style.text,
 			radius      = across / 2,
 			to_baseline = text_font != nil ? baseline - top : 0,
+			kind        = text_font != nil ? .Mark : .Fill,
 		})
 		return
 	}

@@ -54,7 +54,8 @@ rect_quad :: proc(x, y, w, h: f32, color: base.Color, radius, scale: f32, top, o
 	return base.Quad{pos = {x0, f32(y0 - origin_y)}, size = {max(x1 - x0, 1), f32(max(y1 - y0, 1))}, uv = {radius * scale, ring * scale}, color = color, kind = .Rect}
 }
 
-// The quad of a mark that stands beside text (`Decor.to_baseline`): from
+// The quad of a mark that stands beside text (`Decor.to_baseline`, a
+// `.Mark`): from
 // the whole pixel of the line that the text stands on (`baseline`, the
 // one that the text itself is drawn from), as the text is drawn, with a
 // size in whole pixels. Each edge of `rect_quad` goes to
@@ -138,16 +139,17 @@ display_part :: proc(
 			if d.y + d.h < from || d.y > to {
 				continue
 			}
-			if d.picture != 0 {
-				figure_show(l, d, scale, part.top, origin_y)
-				continue
-			}
 			color := d.soft_done && done ? done_color(l) : d.color
-			if d.to_baseline != 0 {
+			switch d.kind {
+			case .Picture:
+				figure_show(l, d, scale, part.top, origin_y)
+			case .Mark:
 				append(d.above ? glyphs : rects, mark_quad(d, mark_baseline(l, p, box, d), color, scale, part.top, origin_y))
-				continue
+			case .Ring:
+				append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y, d.ring))
+			case .Fill:
+				append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
 			}
-			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y, d.ring))
 		}
 		// The text of a code block shows only in its card; the number of
 		// a list item beside it is no text of the block, and stays.

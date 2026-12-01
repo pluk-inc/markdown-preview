@@ -251,11 +251,11 @@ figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (fra
 @(private)
 place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y, width: f32) -> f32 {
 	frame, drawing := figure_frame(l, figure, x, y, width)
-	append(&l.work.decor, Decor{x = drawing[0], y = drawing[1], w = drawing[2], h = drawing[3], picture = figure.id})
+	append(&l.work.decor, Decor{x = drawing[0], y = drawing[1], w = drawing[2], h = drawing[3], picture = figure.id, kind = .Picture})
 	line := l.style.text
 	line.a = FIGURE_LINE_ALPHA
 	zoom := zoom_of(l)
-	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], color = line, radius = FIGURE_RADIUS * zoom, ring = FIGURE_LINE * zoom})
+	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], color = line, radius = FIGURE_RADIUS * zoom, ring = FIGURE_LINE * zoom, kind = .Ring})
 	push_quote_bars(l, b, y, frame[3])
 	return y + frame[3]
 }
@@ -263,7 +263,7 @@ place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y,
 // True for the box of a figure: its first decoration is the drawing.
 @(private)
 is_figure :: proc(part: ^Part, box: Box) -> bool {
-	return box.decor_end > box.decor_first && part.decor[box.decor_first].picture != 0
+	return box.decor_end > box.decor_first && part.decor[box.decor_first].kind == .Picture
 }
 
 // The quad of the drawing of a figure, for the display list: a picture,
