@@ -17,8 +17,8 @@ import shared "shared"
 @(private = "file")
 SHOWN :: 5
 
-// The code as the oracle writes it: an error with no code is `internal` there.
-@(private = "file")
+// The code as the oracle and the model writer write it: an error with no code is `internal`
+// there. The model test uses it too.
 code_name :: proc(code: Error_Code) -> string {
 	return code == .Plain ? "internal" : shared.ERROR_CODE_NAMES[code]
 }
