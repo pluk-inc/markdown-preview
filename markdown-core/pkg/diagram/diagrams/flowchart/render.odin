@@ -502,7 +502,7 @@ draw :: proc(
 
 		text := shared.label_svg(view.label, 0, view.dy, strings.concatenate({` class="diagram-label"`, ink, view.style.text}), icons)
 		// / internal-link(?: |$)/.test(classes + ' ')
-		internal := strings.contains(strings.concatenate({classes, " "}), " internal-link ")
+		internal := strings.contains(classes, " internal-link ") || strings.has_suffix(classes, " internal-link")
 		if label, has_label := node.label.?; internal && has_label && label != "" && (options.links.? or_else true) != false {
 			// The label is a note name, but it still ends up in an href, so it gets the same check as a URL.
 			name := shared.decode_entities(label)
@@ -612,11 +612,7 @@ draw :: proc(
 			} else if thickness == "dotted" {
 				attrs = ` stroke-dasharray="3 4"`
 			}
-			// edge.classes.replace(/edge-thickness-normal|edge-pattern-solid|flowchart-link/g, '')
-			plain_classes, _ := strings.replace_all(edge.classes, "edge-thickness-normal", "")
-			plain_classes, _ = strings.replace_all(plain_classes, "edge-pattern-solid", "")
-			plain_classes, _ = strings.replace_all(plain_classes, "flowchart-link", "")
-			classes := shared.class_names(plain_classes)
+			classes := shared.class_names(plain_edge_classes(edge.classes))
 			if has_over && over == "" {
 				strings.write_string(&casings, shared.edge_casing(path, start_type, end_type, resolved.line, thickness == "thick"))
 			}
@@ -674,4 +670,36 @@ draw :: proc(
 	)
 
 	return {svg, width, height, links[:]}
+}
+
+// `classes.replace(/edge-thickness-normal|edge-pattern-solid|flowchart-link/g, '')`: one pass
+// from the left, so a word that a removal joins up is kept, as in the upstream.
+@(private = "file")
+plain_edge_classes :: proc(classes: string) -> string {
+	WORDS :: [3]string{"edge-thickness-normal", "edge-pattern-solid", "flowchart-link"}
+	b: strings.Builder
+	kept := 0
+	for i := 0; i < len(classes); {
+		removed := false
+		for word in WORDS {
+			if strings.has_prefix(classes[i:], word) {
+				if b.buf == nil {
+					strings.builder_init(&b, 0, len(classes))
+				}
+				strings.write_string(&b, classes[kept:i])
+				i += len(word)
+				kept = i
+				removed = true
+				break
+			}
+		}
+		if !removed {
+			i += 1
+		}
+	}
+	if b.buf == nil {
+		return classes
+	}
+	strings.write_string(&b, classes[kept:])
+	return strings.to_string(b)
 }
