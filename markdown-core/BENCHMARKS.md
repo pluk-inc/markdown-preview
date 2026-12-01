@@ -2770,3 +2770,64 @@ that it shows on a queue of the host, after the frame that showed them,
 so they come one frame or more after their frame (an empty frame until
 then).
 
+
+## Diagrams as the web page has them: colors, size, message, zoom (2026-12-01)
+
+Four changes for diagrams that look and act as in the web page: the
+Metal layer is sRGB (and the bitmaps of emoji), the tones of a diagram
+are `color-mix()` expressions that the SVG package mixes, a frame is no
+higher than 70 % of the view below the toolbar, a diagram with an error
+shows its message, and a diagram zooms and moves in its frame.
+
+`core.py --base 7bede5ee --documents short,long,diagrams` (four runs,
+short routine; the Mac was in use, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`: each case | – | – | within 2 % (cases of less than 1 million instructions ±2 to 7 %, the noise of those cases) |
+| `short`: heap with all of the document laid out (MB) | 7.05 | 7.08 | – |
+| `long`: heap at the first frame (MB) | 13.8 | 13.8 | – |
+| `diagrams`: layout of the first view and its frame (ms) | 17.2 | 10.5 | +0.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 34.0 | 28.8 | −0.6 % |
+| `diagrams`: a step of the caret to the left or to the right (CPU ms) | 0.570 | 0.486 | −0.3 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.54 | 8.16 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.78 | 8.57 | – |
+
+A document with no diagram costs nothing more. In `diagrams` the work
+is the same (the instructions), and the heap is 0.6 to 0.8 MB higher:
+the frames of the high diagrams are lower now (70 % of the view of the
+benchmark), so the page is lower (its estimate is 2.4 % off and not 7.6
+%), and a view and the lines around it that keep their shaped text have
+more lines of text in them. Not measured further.
+
+What the colors were measured with: an off-screen WebKit view drew 270
+rectangles, solid and with a fill opacity, of `color-mix(in srgb, …)`
+values of five pairs of colors (the default light and dark themes and
+three colored ones) and gray fills with opacities over white and over
+a dark color, and its snapshot gave the pixels (in sRGB). A solid mixed
+color is the mix rounded to 8 bits (no case off); a fill with an opacity
+is `round(c × a) + round(back × (255 − a8) / 255)` with the mixed color
+`c` before its rounding and `a8 = round(a × 255)` (135 of 135 cases). On
+the screen (the hidden display), before and after, the default light
+theme:
+
+| | Web | Native before | Native after |
+| --- | --- | --- | --- |
+| node of a group (text 3 % into `#f9f9f9`) | 242 | 242 | 242 |
+| group, 5 % at half opacity over the page | 245 | 246 | 245 |
+
+The dark default theme gives the same on the two pages after the change
+(node 43, group 37). A colored theme (text `#3d3229` on `#f3ead9`)
+differs by one level in a channel (open work in `AGENTS.md`).
+
+The color space: on two hidden displays, one with the profile of the
+display (near sRGB) and one with the Display P3 profile, the native page
+gave the colors of the web page before and after the change (`#f96`:
+255 153 102 and 241 158 112; the link 0 104 218 and 43 102 211; the code
+background, the text, and a picture the same): the system matched the
+layer with no color space as sRGB there. The difference that the
+maintainer measured (`#f96` as 252 152 99 in the web window and as given
+in the native one) was on the real screen; with the layer that says sRGB
+it has the rule of the rest of the window, which is what the change is
+for. To be checked on the real screen.

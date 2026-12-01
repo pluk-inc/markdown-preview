@@ -61,7 +61,9 @@ package of the core; the core knows it only through the contract.
 draws a fenced code block of its languages as a figure: it gets the
 fonts, the size of the text, and the colors of the page (`Look`, with a
 measurer of text widths in the fonts of the page), and gives the size of
-the figure and its SVG, which the core draws.
+the figure and its SVG, which the core draws, or why it failed: the core
+then shows a message in the words that the host gives (`Messages`), or
+the code block.
 
 ### Platform code
 
@@ -214,18 +216,30 @@ read; lists, tables, and quotes written in HTML show as text.
 Diagrams of the flowchart type are in: a fenced code block of the
 language `mermaid` shows as its drawing, as the web page shows it (a
 frame of the width of the text with a thin line around it, the drawing
-in the middle at its own size, smaller when it is wider than the frame),
-in the colors and the fonts of the theme, light and dark, and larger
-with the zoom. The core makes the drawing itself, with the Odin diagram
+in the middle at its own size, smaller when it is wider than the frame
+or higher than 720 points and 70 % of the view below the toolbar), in
+the colors and the fonts of the theme, light and dark, and larger with
+the zoom. The core makes the drawing itself, with the Odin diagram
 library (`pkg/diagram`) and its own SVG package, off the main thread; the
-host reads no file for it. A diagram of another type (sequence, class,
-...) and one with an error show as their code block, with no message of
-the error. In Edit Mode the block shows as its code while the caret is
-in it (a click on the drawing, or the keys), as a block of raw HTML
-shows its source. A copy of a selection over all of a drawing gives the
-Markdown that makes it, the code between its two fences. The limits:
-no zoom or pan in the frame, no button to copy or to open the diagram in
-a window, and Find does not find the text of a drawing.
+host reads no file for it. A diagram with an error shows the message of
+the web page above its code in the frame ("The diagram has a syntax
+error. Line 2, column 8"), and one with no text "This diagram is empty.",
+in the words of the app. On macOS 26 and later the pills of the web
+reader show on hover: Zoom Out, the zoom (a click goes back to 100 %),
+Zoom In, Copy (the text of the diagram), and Open in Window. Command or
+Control with the wheel and a pinch zoom at the pointer; in Read mode a
+drag moves the drawing and a double click zooms in. The drawing is drawn
+again at each zoom, sharp. A diagram of a type that is not ported yet
+(sequence, class, ...) shows as its code block, where the web page draws
+it. In Edit Mode the block shows as its code while the caret is in it (a
+click on the drawing, or the keys), as a block of raw HTML shows its
+source. A copy of a selection over all of a drawing gives the Markdown
+that makes it, the code between its two fences. The limits: the pills
+are not there on macOS 15 and not reached with the keyboard, the
+message of an error is not text that a selection takes, and Find does
+not find the text of a drawing. One difference on purpose: a diagram
+about 16 times wider than high keeps the height that its width gives it,
+where the web page draws it a few points high.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a

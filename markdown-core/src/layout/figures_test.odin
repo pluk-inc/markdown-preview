@@ -12,24 +12,31 @@ import "core:testing"
 
 // An extension for the tests, for the language "figure-test": the text
 // "200 100" is a figure of that size, "measure" one as wide as the width
-// of "Hello" in the fonts of the page, and each other text fails. The
-// markup says the size of the text of the look.
+// of "Hello" in the fonts of the page, "error" a syntax error at line 2,
+// column 3 (a message), no text a message of no text, and each other text
+// stays code. The markup says the size of the text of the look.
 @(private = "file")
-test_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, bool) {
+test_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, extension.Made) {
+	if strings.has_prefix(source, "error") {
+		return {failure = {kind = .Syntax, line = 2, column = 3}}, .Failed
+	}
+	if len(strings.trim_space(source)) == 0 {
+		return {failure = {kind = .Empty}}, .Failed
+	}
 	svg := fmt.aprintf("<svg font-size=\"%v\"/>", look.font_size, allocator = allocator)
 	if source == "measure" {
-		return {look.measure.width(look.measure.data, "Hello", look.font_size, {}), 20, svg}, true
+		return {width = look.measure.width(look.measure.data, "Hello", look.font_size, {}), height = 20, svg = svg}, .Drawn
 	}
 	words := strings.fields(source, context.temp_allocator)
 	if len(words) == 2 {
 		w, w_ok := strconv.parse_f32(words[0])
 		h, h_ok := strconv.parse_f32(words[1])
 		if w_ok && h_ok {
-			return {w, h, svg}, true
+			return {width = w, height = h, svg = svg}, .Drawn
 		}
 	}
 	delete(svg, allocator)
-	return {}, false
+	return {}, .Code
 }
 
 @(private = "file")
@@ -41,10 +48,11 @@ Fixture :: struct {
 	style:    base.Style,
 	page:     Layout,
 	pictures: Pictures,
+	zooms:    Zooms,
 }
 
 @(private = "file")
-setup :: proc(f: ^Fixture, source: string, width: f32, zoom: f64 = 1) {
+setup :: proc(f: ^Fixture, source: string, width: f32, zoom: f64 = 1, view_height: f32 = 0) {
 	extension.use(EXTENSIONS[:])
 	f.doc = document.parse(source)
 	size := f32(15 * zoom)
@@ -60,6 +68,8 @@ setup :: proc(f: ^Fixture, source: string, width: f32, zoom: f64 = 1) {
 		zoom         = zoom,
 	}
 	f.page.pictures = &f.pictures
+	f.page.zooms = &f.zooms
+	f.page.view_height = view_height
 	begin(&f.page, &f.doc, f.style, width)
 	lay_out(&f.page, -1e30, 1e30, 0)
 }
@@ -68,6 +78,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32, zoom: f64 = 1) {
 teardown :: proc(f: ^Fixture) {
 	destroy(&f.page)
 	pictures_destroy(&f.pictures)
+	zooms_destroy(&f.zooms)
 	document.destroy(&f.doc)
 	for font in ([4]base.Font{f.style.body_font, f.style.bold_font, f.style.heading_font, f.style.code_font}) {
 		text.font_release(font)
@@ -340,4 +351,174 @@ test_a_line_up_into_a_figure :: proc(t: ^testing.T) {
 	_, after_y_now, _, _ := caret_y(&f.page, down, down_upstream)
 	moved := f.page.origin + f.page.content_height - page_end
 	testing.expect(t, abs(after_y_now - (after_y + moved)) < 0.01)
+}
+
+// A figure that fails shows its message, an empty line, and its code in
+// a frame with no fill, as the web page shows it; the message is no text
+// of the source, and the code is code that a selection is in.
+@(test)
+test_a_figure_that_fails_shows_its_message :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\nerror here\n  two\n\n```\n\n```figure-test\n```\n\nafter\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	testing.expect(t, !is_figure(part, box))
+	frame := part.decor[box.decor_first]
+	testing.expect_value(t, frame.ring, FIGURE_LINE)
+	testing.expect_value(t, frame.radius, FIGURE_RADIUS)
+	testing.expect_value(t, frame.picture, u32(0))
+	testing.expect_value(t, frame.color, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect_value(t, frame.y, box.top)
+	testing.expect_value(t, frame.h, box.bottom - box.top)
+	testing.expect_value(t, box.top - part.boxes[0].bottom, f.page.m.large_block)
+	// The message in the font of code, then the two lines of the code
+	// with no empty line at their end.
+	testing.expect_value(t, box.line_end - box.line_first, 3)
+	message := part.lines[box.line_first]
+	para := part.paras[message.para]
+	testing.expect(t, para.src == nil && para.mono)
+	testing.expect_value(t, para.size, MESSAGE_SIZE * 15)
+	testing.expect_value(t, figure_message(&f.page, document.block_at(&f.doc, 1)), "The diagram has a syntax error. Line 2, column 3")
+	testing.expect_value(t, message.top, box.top + MESSAGE_PAD_Y)
+	testing.expect_value(t, message.x, frame.x + MESSAGE_PAD_X)
+	lh := f32(MESSAGE_SIZE * 15 * 1.6)
+	code := part.lines[box.line_first + 1]
+	testing.expect(t, part.paras[code.para].src != nil)
+	testing.expect(t, abs(code.top - (message.top + 2 * lh)) < 0.01)
+	testing.expect(t, abs(box.bottom - (box.top + 2 * MESSAGE_PAD_Y + 4 * lh)) < 0.01)
+	// The words of the host.
+	words := extension.MESSAGES
+	words.kinds[.Syntax] = "Fehler."
+	words.position = "Zeile %d, Spalte %d"
+	f.page.words = &words
+	testing.expect_value(t, figure_message(&f.page, document.block_at(&f.doc, 1)), "Fehler. Zeile 2, Spalte 3")
+	f.page.words = nil
+	// No text: the message alone, in the color of secondary text.
+	empty := part.boxes[2]
+	testing.expect_value(t, empty.line_end - empty.line_first, 1)
+	testing.expect(t, part.paras[part.lines[empty.line_first].para].quote)
+	testing.expect(t, abs(empty.bottom - empty.top - (2 * MESSAGE_PAD_Y + lh)) < 0.01)
+	// A selection of all: the code is text of the page, the message not.
+	copied: [dynamic]u8
+	defer delete(copied)
+	document.text_between(&f.doc, {block = 0}, {block = 3, byte = 5}, &copied)
+	testing.expect(t, strings.contains(string(copied[:]), "error here\n  two"))
+	testing.expect(t, !strings.contains(string(copied[:]), "syntax"))
+}
+
+// A frame is no higher than 70 % of the view, as the web page has it
+// (`min(70vh, 720px)`), and a view of another height lays out again only
+// the figures that it changes.
+@(test)
+test_a_figure_no_higher_than_the_view :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n300 3000\n```\n\n```figure-test\n200 100\n```\n", 600, view_height = 400)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, FIGURE_VIEW * 400)
+	testing.expect(t, abs(drawing.h - (FIGURE_VIEW * 400 - 2 * FIGURE_PAD)) < 0.01)
+	small, _, _ := figure_of(&f, 1)
+	testing.expect_value(t, small.h, 100 + 2 * FIGURE_PAD)
+	small_top := f.page.parts[0].boxes[1].top
+	// A higher view: the high one is higher, up to the fixed limit, and
+	// the one below it moves down by as much.
+	testing.expect(t, figures_refit(&f.page, 1000))
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	frame, _, _ = figure_of(&f, 0)
+	testing.expect_value(t, frame.h, FIGURE_VIEW * 1000)
+	testing.expect(t, abs(f.page.parts[0].boxes[1].top - (small_top + FIGURE_VIEW * 600)) < 0.01)
+	testing.expect(t, figures_refit(&f.page, 2000))
+	lay_out(&f.page, -1e30, 1e30, 0)
+	frame, _, _ = figure_of(&f, 0)
+	testing.expect_value(t, frame.h, FIGURE_MOST)
+	// No change for no figure: the same view, or one that changes no
+	// frame.
+	testing.expect(t, !figures_refit(&f.page, 2000))
+	testing.expect(t, !figures_refit(&f.page, 3000))
+	testing.expect_value(t, check(&f.page), "")
+}
+
+// The zoom of a figure: steps at a point, the limits, the middle at 100 %
+// or less, a move, the picture of all of the frame, and the state
+// through a change of the document.
+@(test)
+test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\n200 100\n```\n\nafter\n", 600)
+	defer teardown(&f)
+	frame, drawing, ok := figure_place(&f.page, 1)
+	testing.expect(t, ok)
+	testing.expect_value(t, figure_percent(&f.page, 1), 100)
+	middle_x, middle_y := f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2
+	testing.expect(t, figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y))
+	testing.expect_value(t, figure_percent(&f.page, 1), 125)
+	z := f.zooms.by_block[1]
+	// The point stays where it is: the middle of the frame.
+	testing.expect(t, abs(z.x - f32(frame[2] / 2) * (1 - 1.25)) < 0.01)
+	// The picture of the zoom is all of the frame, and shows the part of
+	// the drawing that is in it.
+	rects, glyphs: [dynamic]base.Quad
+	defer delete(rects)
+	defer delete(glyphs)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	text.cache_set_scale(&cache, 2)
+	defer text.cache_destroy(&cache)
+	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
+	testing.expect_value(t, len(f.page.shown), 1)
+	shown := f.page.shown[0]
+	testing.expect_value(t, shown.id, z.id)
+	testing.expect_value(t, shown.pixels, [2]i32{i32(frame[2] * 2), i32(frame[3] * 2)})
+	testing.expect_value(t, shown.quad.uv[0], FIGURE_RADIUS * 2)
+	record := picture_numbered(&f.pictures, z.id)
+	testing.expect(t, record.figure && record.stale && record.source != 0)
+	// The drawing is 1.25 of its size from the middle: the frame shows
+	// its middle 0.8 across (it is narrower than the frame).
+	zw := 1.25 * f32(drawing[2])
+	testing.expect(t, abs(record.view[2] - f32(frame[2]) / zw) < 0.001)
+	testing.expect(t, abs(record.view[0] + record.view[2] / 2 - 0.5) < 0.001)
+	// The same view again makes no new pixels.
+	made := record.made
+	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
+	testing.expect_value(t, record.made, made)
+	// A move, and the limit of 800 %.
+	testing.expect(t, figure_pan(&f.page, 1, 10, -5))
+	testing.expect_value(t, f.zooms.by_block[1].x, z.x + 10)
+	for _ in 0 ..< 20 {
+		figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y)
+	}
+	testing.expect_value(t, figure_percent(&f.page, 1), 800)
+	testing.expect(t, !figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y))
+	// 100 % or less: in the middle of the frame, wherever the point is.
+	testing.expect(t, figure_unzoom(&f.page, 1))
+	testing.expect(t, figure_zoom(&f.page, 1, ZOOM_OUT, f32(frame[0]) + 5, frame[1] + 5))
+	z = f.zooms.by_block[1]
+	testing.expect_value(t, figure_percent(&f.page, 1), 80)
+	testing.expect(t, abs(z.x - f32(frame[2]) * 0.1) < 0.01 && abs(z.y - f32(frame[3]) * 0.1) < 0.01)
+	for _ in 0 ..< 20 {
+		figure_zoom(&f.page, 1, ZOOM_OUT, middle_x, middle_y)
+	}
+	testing.expect_value(t, figure_percent(&f.page, 1), 25)
+	// A point on the drawing is on the figure; a point on text is not.
+	block, on := figure_at(&f.page, middle_x, middle_y)
+	testing.expect(t, on && block == 1)
+	_, on = figure_at(&f.page, middle_x, f.page.parts[0].top + f64(f.page.parts[0].boxes[0].top) + 2)
+	testing.expect(t, !on)
+	// A change above the figure moves its zoom to its new number; a
+	// change of its block takes it away.
+	zooms_moved(&f.zooms, document.Change{first = 0, removed = 1, added = 2, count = 4})
+	_, kept := f.zooms.by_block[2]
+	testing.expect(t, kept && len(f.zooms.by_block) == 1)
+	zooms_moved(&f.zooms, document.Change{first = 2, removed = 1, added = 1, count = 4})
+	testing.expect_value(t, len(f.zooms.by_block), 0)
+	// The drawing as the frame shows it: no state.
+	testing.expect(t, !figure_unzoom(&f.page, 1))
+	testing.expect_value(t, figure_markup(&f.page, 1), "<svg font-size=\"15\"/>")
+	testing.expect_value(t, figure_markup(&f.page, 0), "")
 }

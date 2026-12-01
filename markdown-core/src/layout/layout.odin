@@ -19,6 +19,7 @@ package layout
 
 import "../base"
 import "../document"
+import "../extension"
 import "../text"
 import "core:bytes"
 import "core:fmt"
@@ -199,6 +200,15 @@ Layout :: struct {
 	pictures:       ^Pictures,
 	// The pictures of the last display list (`display`).
 	shown:          [dynamic]base.Shown_Picture,
+	// The height of the view, in points: a figure is no higher than a
+	// part of it (`figure_most`). 0 for no view.
+	view_height:    f32,
+	// The words of the messages of figures that failed, the owner's
+	// (`figure_message`). Nil: the English ones.
+	words:          ^extension.Messages,
+	// How the reader zoomed and moved figures, the owner's (`Zooms`).
+	// Nil: no figure is zoomed.
+	zooms:          ^Zooms,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -599,7 +609,13 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 		return
 	}
 	if para.src == nil {
-		shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))
+		// A text of no source: the number of a list item, or the message
+		// of a figure that failed (in the font of code).
+		if para.mono {
+			shape_message(l, part, para)
+		} else {
+			shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))
+		}
 		return
 	}
 	from, to := para.base, para.base + para.len
@@ -986,10 +1002,11 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		width := l.column - (x - l.column_x)
 		heading_size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 
-		// A code block that shows as its figure (figures.odin). Not one in
-		// progress: a figure is laid out in one step.
+		// A code block that shows as its figure (figures.odin). A figure
+		// is laid out in one step; the code under the message of one that
+		// failed can be in progress, as the lines of a code block.
 		figure, is_figure := Block_Figure{}, false
-		if !l.in_block && b.kind == .Code {
+		if b.kind == .Code {
 			figure, is_figure = block_figure(l, b)
 		}
 		if !l.in_block {
@@ -1015,6 +1032,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			case .Heading:
 				place_marker(l, b, x, l.y, text_line_height(l, b), block_font(l, b))
 			case .Code:
+				if is_figure && figure.failed {
+					// The line of the frame first; it and the bars of the
+					// quotes grow with the lines (`place_message`).
+					message_begin(l, b, x, width)
+					zoom := zoom_of(l)
+					place_marker(l, b, x, l.y + MESSAGE_PAD_Y * zoom, message_look(l, b, figure).line_height, block_font(l, b))
+					break
+				}
 				if is_figure {
 					// Its two records first: the first one of the box says
 					// that it is a figure (`is_figure`).
@@ -1073,11 +1098,15 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				settle_marker(l, slot, text_lines)
 			}
 		case .Code:
+			if is_figure && figure.failed {
+				finished = place_message(l, b, slot, figure, x, width, slot <= until_slot ? max(f32) : until)
+				break
+			}
 			if is_figure {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until)
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes))
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			work.decor[box.decor_first].h = bottom - box.top + 1
@@ -1375,19 +1404,14 @@ lay_out_block :: proc(l: ^Layout, block: int) -> bool {
 
 // Lays out lines of a code block down to `until`, each as its own
 // paragraph, so a very long block does not hold a frame. Returns true at
-// the end of the block.
+// the end of the block. `look`, the padding at the sides and above the
+// first line, and the end of the code: of the card of a code block, or
+// of the message of a figure (`place_message`).
 @(private)
-place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool {
-	size := l.m.code_size
-	look := Text_Look {
-		size        = size,
-		line_height = math.round(size * CODE_LINE_HEIGHT),
-		mono        = true,
-		quote       = b.quote_depth > 0,
-	}
-	bytes := b.text.bytes[:]
+place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: Text_Look, pad, pad_top: f32, end: int) -> bool {
+	bytes := b.text.bytes[:end]
 	if l.code_offset == 0 {
-		l.y += CODE_PAD
+		l.y += pad_top
 	}
 	count := 0
 	for l.code_offset <= len(bytes) {
@@ -1402,7 +1426,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 		}
 		if end > l.code_offset {
 			para := make_para(l, &b.text, l.code_offset, end, look)
-			l.y = place_para(l, para, x + CODE_PAD, l.y, width - 2 * CODE_PAD)
+			l.y = place_para(l, para, x + pad, l.y, width - 2 * pad)
 		} else {
 			// An empty line has no paragraph, only its height.
 			l.y += look.line_height
@@ -1410,6 +1434,13 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 		l.code_offset = end + 1
 	}
 	return true
+}
+
+// The look of the lines of a code block.
+@(private)
+code_look :: proc(l: ^Layout, b: ^document.Block) -> Text_Look {
+	size := l.m.code_size
+	return {size = size, line_height = math.round(size * CODE_LINE_HEIGHT), mono = true, quote = b.quote_depth > 0}
 }
 
 @(private)

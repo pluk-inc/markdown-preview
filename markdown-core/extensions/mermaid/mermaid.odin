@@ -1,9 +1,9 @@
 // The extension for Mermaid diagrams: a fenced code block of the
 // language "mermaid" is a figure, which the diagram library
 // (`pkg/diagram`) makes from its text as SVG. The core draws the SVG
-// (`extension.Figure`). A text that the library cannot draw (an error, a
-// type of diagram that is not ported yet: only flowcharts are) is no
-// figure: the block stays a code block.
+// (`extension.Figure`). A text that the library cannot draw is a message
+// in the place of the figure (an error, no text), or a code block (a type
+// of diagram that is not ported yet: only flowcharts are).
 //
 // The figure is made as the web page makes it
 // (`md-preview/Rendering/MarkdownHTML+Mermaid.swift`): the text of the
@@ -33,11 +33,16 @@ BLOCK := extension.Block {
 @(private = "file")
 registered: sync.Once
 
-// Makes the figure of the text of a block (`extension.Block.figure`).
-figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (made: extension.Figure, ok: bool) {
+// Makes the figure of the text of a block (`extension.Block.figure`). A
+// text with an error, with no text, or of no type is a message in the
+// place of the figure, as the web page shows it; a type that the library
+// knows but has not ported yet stays code (the web page draws it: a
+// message would say that the text is wrong).
+figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (made: extension.Figure, result: extension.Made) {
 	sync.once_do(&registered, diagram.register_all)
 	if len(strings.trim_space(source)) == 0 {
-		return
+		made.failure.kind = .Empty
+		return made, .Failed
 	}
 	options := diagram.Render_Options {
 		measurer       = diagram.Text_Measurer{measure, look},
@@ -49,11 +54,38 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 	}
 	svg, failed := diagram.render_into(source, options, context.temp_allocator)
 	if failed != nil {
-		return
+		_, named := failed.type.?
+		if failed.code == .Unsupported_Diagram && named {
+			return made, .Code
+		}
+		made.failure = {kind = failure_kind(failed.code), line = failed.line, column = failed.column}
+		return made, .Failed
 	}
-	made.width, made.height = view_box(svg) or_return
+	ok: bool
+	made.width, made.height, ok = view_box(svg)
+	if !ok {
+		return made, .Failed
+	}
 	made.svg = themed(svg, look, allocator)
-	return made, true
+	return made, .Drawn
+}
+
+// The kind of the message for the code of an error of the library: the
+// ones that the web page has words for, and the words for all others.
+@(private = "file")
+failure_kind :: proc(code: diagram.Error_Code) -> extension.Failure_Kind {
+	switch code {
+	case .Unsupported_Diagram:
+		return .Unsupported
+	case .Syntax:
+		return .Syntax
+	case .Semantic:
+		return .Semantic
+	case .Limit:
+		return .Limit
+	case .Plain:
+	}
+	return .Other
 }
 
 // The width of a text of a diagram, with the measurer of the core: the

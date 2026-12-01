@@ -21,6 +21,7 @@ import "core:strings"
 import "core:sync"
 import "core:time"
 import "document"
+import "extension"
 import "history"
 import "layout"
 import "renderer"
@@ -80,6 +81,13 @@ Ctx :: struct {
 	figure_lock:     sync.Mutex,
 	figure_scratch:  runtime.Default_Temp_Allocator,
 	figure_scratch_made: bool,
+	// The words of the messages of figures that failed, from the host
+	// (`mdcore_set_figure_messages`), with their bytes; the layout reads
+	// them. English until the host gives others.
+	words:           extension.Messages,
+	words_bytes:     [dynamic]u8,
+	// How the reader zoomed and moved figures (`mdcore_figure_zoom`).
+	zooms:           layout.Zooms,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -497,6 +505,9 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
 	ctx.page.pictures = &ctx.pictures
+	ctx.words = extension.MESSAGES
+	ctx.page.words = &ctx.words
+	ctx.page.zooms = &ctx.zooms
 	renderer.init(&ctx.gpu, surface)
 	return ctx
 }
@@ -529,6 +540,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.lock)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
+	layout.zooms_destroy(&ctx.zooms)
+	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.figure_jobs)
 	if ctx.figure_scratch_made {
@@ -969,6 +982,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
 	find_moved(ctx, change)
+	layout.zooms_moved(&ctx.zooms, change)
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -1051,6 +1065,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		layout.apply_change(&ctx.page, change)
 	}
 	find_moved(ctx, change)
+	layout.zooms_moved(&ctx.zooms, change)
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
 	if ctx.place.known {
@@ -2291,11 +2306,14 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	if !ctx.layout_valid || page_width != ctx.layout_width {
 		take_place(ctx)
 		ctx.layout_width = page_width
+		ctx.page.view_height = figure_view(f32(height), ctx.top_inset)
 		layout.begin(&ctx.page, &ctx.doc, ctx.style, page_width)
 		// The text that the reader was at keeps its height on the page.
 		layout.restore_place(&ctx.page, ctx.place)
 		ctx.layout_valid = true
 		layout_changed(ctx)
+	} else {
+		figures_refit(ctx, figure_view(f32(height), ctx.top_inset))
 	}
 	ctx.height, ctx.scale = f32(height), f32(scale)
 	keep_window(ctx)
@@ -2549,6 +2567,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	Taken :: struct {
 		using job: Figure_Job,
 		svg:       string,
+		view:      [4]f64,
 	}
 	for {
 		// What waits now, with a copy of each markup: the record can be
@@ -2568,9 +2587,20 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 					continue
 				}
 				record := layout.picture_numbered(&ctx.pictures, job.id)
-				if record.made == job.made && record.state == .Sized {
-					append(&taken, Taken{job, strings.clone(record.svg)})
+				if record.made != job.made || record.state != .Sized {
+					continue
 				}
+				// The picture of a figure with a zoom draws the markup of
+				// its figure, a part of it.
+				markup, view := record.svg, [4]f64{0, 0, 1, 1}
+				if record.source != 0 {
+					if int(record.source) > len(ctx.pictures.addresses) {
+						continue
+					}
+					markup = layout.picture_numbered(&ctx.pictures, record.source).svg
+					view = {f64(record.view[0]), f64(record.view[1]), f64(record.view[2]), f64(record.view[3])}
+				}
+				append(&taken, Taken{job, strings.clone(markup), view})
 			}
 			clear(&ctx.figure_jobs)
 		}
@@ -2581,7 +2611,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		made := make([]renderer.Picture_Texture, len(taken))
 		defer delete(made)
 		for t, i in taken {
-			made[i] = figure_pixels(t.svg, t.pixels)
+			made[i] = figure_pixels(t.svg, t.pixels, t.view)
 		}
 		sync.lock(&ctx.lock)
 		for t, i in taken {
@@ -2606,7 +2636,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 // markup that the SVG package does not draw: the place of the figure
 // stays empty.
 @(private)
-figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Picture_Texture) {
+figure_pixels :: proc(markup: string, pixels: [2]i32, view: [4]f64) -> (picture: renderer.Picture_Texture) {
 	width, height := int(pixels[0]), int(pixels[1])
 	if width <= 0 || height <= 0 {
 		return
@@ -2619,7 +2649,7 @@ figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Pict
 	row := width * 4
 	bytes := make([]u8, row * height)
 	defer delete(bytes)
-	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row) {
+	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row, view) {
 		return
 	}
 	return renderer.picture_make(raw_data(bytes), width, height, row)
@@ -2887,6 +2917,34 @@ mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 		ctx.top_inset = inset
 		// Another line is the first one now.
 		sync.atomic_store(&ctx.place_stale, true)
+		if ctx.layout_valid {
+			figures_refit(ctx, figure_view(ctx.height, inset))
+		}
+	}
+}
+
+// The height of the view that a figure is no higher than a part of: the
+// part that the strip at its top does not cover, as the web page counts
+// the height of its view (`70vh` there is of the view below the
+// toolbar, measured: 565.5 points for a window of 860 with a toolbar of
+// 52).
+@(private)
+figure_view :: proc(height: f32, top_inset: f64) -> f32 {
+	return max(height - f32(top_inset), 0)
+}
+
+// A figure is no higher than a part of the view: the ones that get
+// another height with a view of another height are laid out again, and
+// the text that the reader was at stays where it is.
+@(private)
+figures_refit :: proc(ctx: ^Ctx, view: f32) {
+	if view == ctx.page.view_height {
+		return
+	}
+	take_place(ctx)
+	if layout.figures_refit(&ctx.page, view) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
 	}
 }
 
@@ -2900,6 +2958,7 @@ Pointer_Shape :: enum c.int {
 	Link    = 3, // on a link, which a click opens
 	Note    = 4, // on the number of a footnote, which a click follows
 	Picture = 5, // on a picture that is in a link
+	Figure  = 6, // on the drawing of a figure, which a drag moves
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -2936,6 +2995,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 		if on_image {
 			return .Default
+		}
+		if _, on_figure := layout.figure_at(&ctx.page, f32(x), y); on_figure {
+			return .Figure
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
@@ -3385,4 +3447,194 @@ mdcore_svg_state :: proc "c" (handle: rawptr, time: f64) -> u64 {
 mdcore_svg_close :: proc "c" (handle: rawptr) {
 	context = runtime.default_context()
 	svg.close(cast(^svg.Svg)handle)
+}
+
+// The words of the messages of figures that failed, from the host: the
+// same fields as `mdcore_figure_messages` in the header. A null one keeps
+// the English words.
+Host_Messages :: struct {
+	other, unsupported, syntax, semantic, limit, empty: cstring,
+	position:                                          cstring,
+}
+
+// See the header.
+@(export)
+mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position}
+	english := extension.MESSAGES
+	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position}
+	// All of them in one piece of memory: the strings are slices of it.
+	clear(&ctx.words_bytes)
+	ends: [len(given)]int
+	for word, i in given {
+		append(&ctx.words_bytes, word != nil ? string(word) : fallback[i])
+		ends[i] = len(ctx.words_bytes)
+	}
+	piece :: proc(bytes: []u8, ends: []int, i: int) -> string {
+		return string(bytes[i > 0 ? ends[i - 1] : 0:ends[i]])
+	}
+	b := ctx.words_bytes[:]
+	ctx.words = {
+		kinds = {.Other = piece(b, ends[:], 0), .Unsupported = piece(b, ends[:], 1), .Syntax = piece(b, ends[:], 2), .Semantic = piece(b, ends[:], 3), .Limit = piece(b, ends[:], 4), .Empty = piece(b, ends[:], 5)},
+		position = piece(b, ends[:], 6),
+	}
+	// The messages that show have other words: a new layout.
+	take_place(ctx)
+	ctx.layout_valid = false
+}
+
+// A figure for the host: the number of its block, its frame in the space
+// of the page, and its zoom in percent.
+Host_Figure :: struct {
+	block:                c.long,
+	x, y, width, height:  f64,
+	percent:              c.long,
+}
+
+@(private)
+host_figure :: proc(ctx: ^Ctx, block: int, lay: bool, out: ^Host_Figure) -> bool {
+	frame, _, ok := layout.figure_place(&ctx.page, block, lay)
+	if !ok {
+		return false
+	}
+	if out != nil {
+		out^ = {c.long(block), frame[0], frame[1], frame[2], frame[3], c.long(layout.figure_percent(&ctx.page, block))}
+	}
+	return true
+}
+
+// The records of the block of a figure, with the reader's place kept
+// when its part gets its real height.
+@(private)
+figure_lay_out :: proc(ctx: ^Ctx, block: int) {
+	if block < 0 || block >= ctx.doc.count {
+		return
+	}
+	take_place(ctx)
+	if layout.lay_out_block(&ctx.page, block) {
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	block := layout.figure_at(&ctx.page, f32(x), y) or_return
+	return host_figure(ctx, block, false, out)
+}
+
+// See the header.
+@(export)
+mdcore_figure_place :: proc "c" (handle: rawptr, block: c.long, out: ^Host_Figure) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	return host_figure(ctx, int(block), false, out)
+}
+
+// See the header.
+@(export)
+mdcore_figure_zoom :: proc "c" (handle: rawptr, block: c.long, factor, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	if !layout.figure_zoom(&ctx.page, int(block), f32(factor), f32(x), y) {
+		return false
+	}
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_figure_pan :: proc "c" (handle: rawptr, block: c.long, dx, dy: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	if !layout.figure_pan(&ctx.page, int(block), f32(dx), f32(dy)) {
+		return false
+	}
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_figure_reset :: proc "c" (handle: rawptr, block: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !layout.figure_unzoom(&ctx.page, int(block)) {
+		return false
+	}
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear(&ctx.source_out)
+	if int(block) >= 0 && int(block) < ctx.doc.count {
+		b := document.block_at(&ctx.doc, int(block))
+		if b.kind == .Code {
+			// As the web page copies it: no white space at its end.
+			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
+		}
+	}
+	return out_bytes(ctx, length)
+}
+
+// See the header.
+@(export)
+mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear(&ctx.source_out)
+	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
+	return out_bytes(ctx, length)
+}
+
+// The bytes of `source_out` for the host, with their length; null for
+// none.
+@(private)
+out_bytes :: proc(ctx: ^Ctx, length: ^c.long) -> [^]u8 {
+	length^ = c.long(len(ctx.source_out))
+	if len(ctx.source_out) == 0 {
+		return nil
+	}
+	return raw_data(ctx.source_out)
 }

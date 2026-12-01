@@ -7,8 +7,8 @@ import "core:testing"
 // An extension for the tests: it draws the code blocks of the language
 // "figure-test" and makes no figure (the document does not ask for one).
 @(private = "file")
-no_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, bool) {
-	return {}, false
+no_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, extension.Made) {
+	return {}, .Code
 }
 
 @(private = "file")

@@ -67,6 +67,7 @@ final class NativeRendererView: NSView {
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
         figureDrawer = NativeFigureDrawer(ctx: ctx)
+        Self.giveFigureMessages(to: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -792,6 +793,13 @@ final class NativeRendererView: NSView {
 
     private var figureDrawer = NativeFigureDrawer(ctx: nil)
 
+    /// The zoom and actions pills of the diagram under the pointer
+    /// (`BlockGlassHUD` on macOS 26), made on the first hover.
+    private var figureControls: NSView?
+    /// The diagram that a drag moves (`mdcore_figure_pan`), and where the
+    /// pointer was at the last step.
+    fileprivate var figureDrag: (block: Int, last: NSPoint)?
+
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
 
@@ -1012,6 +1020,9 @@ final class NativeRendererView: NSView {
         // The matches of a search that is open are of the new text.
         noteFindCount()
         if firstPart != nil { loadRest(of: text) }
+        #if DEBUG
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
+        #endif
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes
@@ -1156,6 +1167,8 @@ final class NativeRendererView: NSView {
         var note = 0
         // The pointer is on a link.
         var onLink = false
+        // The pointer is on the drawing of a diagram.
+        var onFigure = false
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
@@ -1173,6 +1186,11 @@ final class NativeRendererView: NSView {
                     onLink = true
                     cursor = .pointingHand
                 }
+            case MDCORE_POINTER_FIGURE:
+                onFigure = true
+                // A drag moves the drawing, as in the web page (Read mode:
+                // in Edit mode a click puts the caret there).
+                if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -1190,6 +1208,7 @@ final class NativeRendererView: NSView {
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
         hoverLink(onLink)
+        hoverFigure(onFigure ? point : nil)
     }
 
     // MARK: - The text of a footnote beside its number
@@ -1749,8 +1768,11 @@ private final class PageArea: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
-    /// The pointer is on no footnote of the page now.
-    override func mouseExited(with event: NSEvent) { owner?.pointerLeftPage() }
+    /// The pointer is on no footnote of the page now, and on no diagram.
+    override func mouseExited(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        owner?.hoverFigure(nil)
+    }
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
     override func mouseDown(with event: NSEvent) {
@@ -1761,6 +1783,15 @@ private final class PageArea: NSView {
             return
         }
         let point = convert(event.locationInWindow, from: nil)
+        // In Read mode a press on the drawing of a diagram moves it, as in
+        // the web page: no selection starts there.
+        if let owner, !owner.isEditable, let figure = owner.figure(at: point) {
+            owner.pointerLeftPage()
+            owner.figureDrag = (figure.block, point)
+            owner.updatePointerShape()
+            if event.clickCount == 2 { owner.doubleClickFigure(figure.block, at: point) }
+            return
+        }
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
@@ -1799,6 +1830,12 @@ private final class PageArea: NSView {
     override func mouseDragged(with event: NSEvent) {
         // A drag that comes back to where it started is no click.
         let point = convert(event.locationInWindow, from: nil)
+        if let owner, let drag = owner.figureDrag {
+            // The page coordinates move with a scroll; the window's do not.
+            owner.figureDrag = (drag.block, point)
+            owner.panFigure(drag.block, by: point.x - drag.last.x, point.y - drag.last.y)
+            return
+        }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
@@ -1822,6 +1859,11 @@ private final class PageArea: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let owner, owner.figureDrag != nil {
+            owner.figureDrag = nil
+            owner.updatePointerShape()
+            return
+        }
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
@@ -1881,6 +1923,32 @@ private final class PageArea: NSView {
         if abs(point.x - down.point.x) + abs(point.y - down.point.y) < 3 {
             owner?.click(on: nil, link: down.link, at: point, withCommand: false, inNewTab: true)
         }
+    }
+
+    /// Command or Control with the wheel over a diagram zooms it at the
+    /// pointer, as in the web page (`onWheel`: e^(-dy/100), dy in CSS
+    /// pixels, down positive; a wheel of lines has 40 of them for each).
+    /// Each other wheel scrolls the page.
+    override func scrollWheel(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if !event.modifierFlags.intersection([.command, .control]).isEmpty, event.scrollingDeltaY != 0,
+           let owner, let figure = owner.figure(at: point) {
+            let dy = -event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
+            owner.zoomFigure(figure.block, by: exp(-dy * 0.01), at: point)
+            return
+        }
+        super.scrollWheel(with: event)
+    }
+
+    /// A pinch over a diagram zooms it at the pointer, as the web page
+    /// takes a pinch there (as a wheel with Control).
+    override func magnify(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let owner, let figure = owner.figure(at: point) {
+            owner.zoomFigure(figure.block, by: exp(event.magnification), at: point)
+            return
+        }
+        super.magnify(with: event)
     }
 
     /// The menu of the link under the pointer (the right button, or
@@ -2669,6 +2737,193 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         if redo ? mdcore_redo(ctx) : mdcore_undo(ctx) { didEdit() }
     }
 }
+
+// MARK: - Diagrams: zoom, move, and their controls
+
+/// The diagrams of the native page do what the ones of the web page do
+/// (`mermaidWiringFunction` in `MarkdownHTML+Mermaid.swift`): on hover,
+/// the pills of the web reader on macOS 26 (`BlockGlassHUD`, the same
+/// view) with Zoom Out, the zoom (a click goes back to 100 %), Zoom In,
+/// Copy (the text of the diagram), and Open in Window; Command or Control
+/// with the wheel, and a pinch, zoom at the pointer; in Read mode a drag
+/// moves the drawing and a double click zooms in two times there (or
+/// back to 100 %). The core keeps the zoom of each diagram and draws it
+/// again at each zoom (`mdcore_figure_zoom`).
+extension NativeRendererView {
+    /// The words of the messages of a diagram that has an error, the
+    /// ones of the web page (`MarkdownHTML.diagramMessagesJS`).
+    nonisolated static func giveFigureMessages(to ctx: UnsafeMutableRawPointer?) {
+        let words = [
+            NSLocalizedString("The diagram could not be drawn.", comment: "Mermaid diagram error"),
+            NSLocalizedString("This diagram type is not supported.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram has a syntax error.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram is not valid.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
+            NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
+            NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+        ].map { strdup($0) }
+        defer { words.forEach { free($0) } }
+        var messages = mdcore_figure_messages(
+            other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
+            limit: words[4], empty: words[5], position: words[6]
+        )
+        mdcore_set_figure_messages(ctx, &messages)
+    }
+
+    /// The diagram whose drawing is at a point of the page.
+    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
+        var found = mdcore_figure()
+        guard hasDocument, mdcore_figure_at(ctx, point.x, point.y, &found) else { return nil }
+        return found
+    }
+
+    /// The pointer is on the drawing of a diagram at `point` of the page,
+    /// or on none (`nil`): its pills show, or go.
+    fileprivate func hoverFigure(_ point: NSPoint?) {
+        guard #available(macOS 26.0, *) else { return }
+        guard let point, let figure = figure(at: point) else {
+            (figureControls as? BlockGlassHUD)?.leave(.diagram)
+            return
+        }
+        showFigureControls(figure)
+    }
+
+    /// The pills of a diagram at its frame, with its zoom.
+    @available(macOS 26.0, *)
+    private func showFigureControls(_ figure: mdcore_figure) {
+        let hud = figureHUD
+        let frame = convert(NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height), from: page)
+        hud.show(.init(kind: .diagram, id: figure.block, frame: frame, level: "\(figure.percent)%", hasPopup: true),
+                 scale: textZoom, visibleTop: topInset)
+    }
+
+    @available(macOS 26.0, *)
+    private var figureHUD: BlockGlassHUD {
+        if let hud = figureControls as? BlockGlassHUD { return hud }
+        let hud = BlockGlassHUD()
+        // The wheel over the pills scrolls the page under them.
+        hud.scrollTarget = scrollView
+        hud.didScroll = { [weak self] block in self?.refreshFigureControls(block.id) }
+        hud.perform = { [weak self] block, act in self?.figureAction(act, block: block.id) }
+        addSubview(hud, positioned: .above, relativeTo: scrollView)
+        figureControls = hud
+        return hud
+    }
+
+    /// The pills of a diagram again: its place after a scroll, its zoom
+    /// after a step.
+    private func refreshFigureControls(_ block: Int) {
+        guard #available(macOS 26.0, *) else { return }
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else {
+            (figureControls as? BlockGlassHUD)?.hide()
+            return
+        }
+        showFigureControls(figure)
+    }
+
+    /// A button of the pills, as the web page runs it (`runHudAction`).
+    fileprivate func figureAction(_ act: String, block: Int) {
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else { return }
+        let middle = NSPoint(x: figure.x + figure.width / 2, y: figure.y + figure.height / 2)
+        switch act {
+        case "in": zoomFigure(block, by: Self.figureZoomIn, at: middle)
+        case "out": zoomFigure(block, by: Self.figureZoomOut, at: middle)
+        case "reset":
+            if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
+        case "copy": copyFigureSource(block)
+        case "popup": openFigureInWindow(block, top: figure.y)
+        default: break
+        }
+    }
+
+    /// The steps of the buttons, as the web page has them.
+    static let figureZoomIn = 1.25
+    static let figureZoomOut = 0.8
+
+    /// Zooms a diagram at a point of the page.
+    fileprivate func zoomFigure(_ block: Int, by factor: Double, at point: NSPoint) {
+        guard factor.isFinite, factor > 0, mdcore_figure_zoom(ctx, block, factor, point.x, point.y) else { return }
+        figureDidZoom(block)
+    }
+
+    private func figureDidZoom(_ block: Int) {
+        setNeedsDraw()
+        refreshFigureControls(block)
+    }
+
+    /// A drag on a diagram moves its drawing.
+    fileprivate func panFigure(_ block: Int, by dx: CGFloat, _ dy: CGFloat) {
+        if mdcore_figure_pan(ctx, block, dx, dy) { setNeedsDraw() }
+    }
+
+    /// A double click on a diagram: back to 100 %, or two times larger at
+    /// the pointer (`onDoubleClick`).
+    fileprivate func doubleClickFigure(_ block: Int, at point: NSPoint) {
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else { return }
+        if figure.percent != 100 {
+            if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
+        } else {
+            zoomFigure(block, by: 2, at: point)
+        }
+    }
+
+    /// Copies the text of a diagram, with no white space at its end, as
+    /// the web page copies it.
+    private func copyFigureSource(_ block: Int) {
+        var length = 0
+        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return }
+        let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.debugFigureControls
+    /// "block,act,..."` show the pills of the diagram of that block and
+    /// run the actions ("in", "out", "reset", "pan:dx:dy", "wheel:dy",
+    /// "pinch:m"), for a check on a hidden display, which sends no pointer
+    /// to the app.
+    fileprivate func debugFigureControls() {
+        guard let value = UserDefaults.standard.string(forKey: "MarkdownPreview.debugFigureControls") else { return }
+        let parts = value.split(separator: ",").map(String.init)
+        var figure = mdcore_figure()
+        guard let block = parts.first.flatMap({ Int($0) }), mdcore_figure_place(ctx, block, &figure) else { return }
+        let middle = NSPoint(x: figure.x + figure.width / 2, y: figure.y + figure.height / 2)
+        for act in parts.dropFirst() {
+            let words = act.split(separator: ":").map(String.init)
+            switch words.first {
+            case "pan" where words.count == 3:
+                panFigure(block, by: Double(words[1]) ?? 0, Double(words[2]) ?? 0)
+            case "wheel" where words.count == 2:
+                zoomFigure(block, by: exp(-(Double(words[1]) ?? 0) * 0.01), at: middle)
+            case "pinch" where words.count == 2:
+                zoomFigure(block, by: exp(Double(words[1]) ?? 0), at: middle)
+            default:
+                figureAction(act, block: block)
+            }
+        }
+        guard #available(macOS 26.0, *) else { return }
+        refreshFigureControls(block)
+        figureControls?.isHidden = false
+    }
+    #endif
+
+    /// The diagram in a window of its own, the one of the web page
+    /// (`MermaidDiagramPopup`), with the title of the heading above it.
+    private func openFigureInWindow(_ block: Int, top: CGFloat) {
+        var length = 0
+        guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
+        let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        let heading = mdcore_heading_at(ctx, top)
+        let headings = heading >= 0 ? outlineHeadings() : []
+        let title = heading >= 0 && heading < headings.count ? headings[heading].title : nil
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: window)
+    }
+}
+
 
 /// Draws the pixels of the figures of a view of the core
 /// (`mdcore_draw_figures`) off the main thread. It holds the core and

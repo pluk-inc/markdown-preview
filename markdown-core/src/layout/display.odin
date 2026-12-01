@@ -139,7 +139,8 @@ display_part :: proc(
 				continue
 			}
 			if d.picture != 0 {
-				figure_show(l, d, scale, part.top, origin_y)
+				// The frame is the record after the drawing.
+				figure_show(l, d, part.decor[box.decor_first + 1], l.doc.starts[p] + first + i, scale, part.top, origin_y)
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color

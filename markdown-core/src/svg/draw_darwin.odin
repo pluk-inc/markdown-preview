@@ -545,8 +545,11 @@ draw_text :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 // `height` of them, rows from the top down, 4 bytes for each (blue,
 // green, red, alpha, the colors multiplied by the alpha), `row` bytes
 // from one row to the next. The pixels are clear where the drawing has
-// nothing.
-draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int) -> bool {
+// nothing. `view`: the part of the view box that the pixels show (x, y,
+// width, height, in parts of the view box; all of it by default), for a
+// drawing that is zoomed and moved in a frame: what is out of the view
+// box shows too, as it does in an SVG that is larger than its view box.
+draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, view := [4]f64{0, 0, 1, 1}) -> bool {
 	if s == nil || width <= 0 || height <= 0 || pixels == nil || row < width * 4 {
 		return false
 	}
@@ -569,8 +572,9 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int) ->
 	s.width, s.height = width, height
 	set_time(s, time)
 	// The view box in all of the pixels; the y of an SVG goes down.
-	sx, sy := f64(width) / s.box[2], f64(height) / s.box[3]
-	CGContextConcatCTM(ctx, {sx, 0, 0, -sy, -s.box[0] * sx, f64(height) + s.box[1] * sy})
+	box := [4]f64{s.box[0] + view[0] * s.box[2], s.box[1] + view[1] * s.box[3], view[2] * s.box[2], view[3] * s.box[3]}
+	sx, sy := f64(width) / box[2], f64(height) / box[3]
+	CGContextConcatCTM(ctx, {sx, 0, 0, -sy, -box[0] * sx, f64(height) + box[1] * sy})
 	draw_element(s, ctx, 0)
 	free_all(context.temp_allocator)
 	return true

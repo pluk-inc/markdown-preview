@@ -2,6 +2,7 @@ package layout
 
 import "../base"
 import "../document"
+import "../extension"
 import "../text"
 import "core:math"
 import "core:strings"
@@ -30,6 +31,9 @@ Picture_State :: enum u8 {
 	Unknown, // nothing yet: the host was asked, or will be
 	Sized, // its size is known
 	Failed, // there is no picture for its address
+	// Of a figure: it failed, and a message is in its place
+	// (`Picture.failure`, figures.odin).
+	Message,
 }
 
 Picture :: struct {
@@ -59,6 +63,12 @@ Picture :: struct {
 	stale:         bool,
 	made:          u32,
 	svg:           string,
+	failure:       extension.Failure, // of a figure that is a message
+	// Of the picture of a figure with a zoom (`zoom_show`): the figure
+	// whose markup it draws, and the part of its view box that the
+	// pixels show (x, y, width, height, in parts of the view box).
+	source:        u32,
+	view:          [4]f32,
 }
 
 // What the host is asked for: the picture of an address. With a size in

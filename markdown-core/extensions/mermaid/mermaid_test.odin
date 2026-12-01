@@ -26,9 +26,9 @@ test_look :: proc() -> extension.Look {
 @(test)
 test_a_flowchart_is_a_figure :: proc(t: ^testing.T) {
 	look := test_look()
-	made, ok := figure("mermaid", "flowchart LR\n  A[Start] --> B{Is it?}\n  B -->|Yes| C[OK]\n", &look, context.allocator)
+	made, result := figure("mermaid", "flowchart LR\n  A[Start] --> B{Is it?}\n  B -->|Yes| C[OK]\n", &look, context.allocator)
 	defer delete(made.svg)
-	testing.expect(t, ok)
+	testing.expect_value(t, result, extension.Made.Drawn)
 	testing.expect(t, made.width > 100 && made.height > 40)
 	testing.expect(t, strings.has_prefix(made.svg, "<svg "))
 	// The colors of the theme, with the recipe of the web page, at the
@@ -43,17 +43,26 @@ test_a_flowchart_is_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, strings.count(made.svg, "<svg"), 1)
 	testing.expect(t, strings.contains(made.svg, "--_bg:var(--diagram-bg,"))
 	// Wider text is a wider figure: the widths are the measurer's.
-	wide, wide_ok := figure("mermaid", "flowchart LR\n  A[Start with a much longer label] --> B{Is it?}\n  B -->|Yes| C[OK]\n", &look, context.allocator)
+	wide, wide_result := figure("mermaid", "flowchart LR\n  A[Start with a much longer label] --> B{Is it?}\n  B -->|Yes| C[OK]\n", &look, context.allocator)
 	defer delete(wide.svg)
-	testing.expect(t, wide_ok && wide.width > made.width)
+	testing.expect(t, wide_result == .Drawn && wide.width > made.width)
 }
 
 @(test)
 test_what_is_no_figure :: proc(t: ^testing.T) {
 	look := test_look()
-	// A type that is not ported, an error, and no text: code blocks.
-	for source in ([?]string{"sequenceDiagram\n  A->>B: hi\n", "flowchart LR\n  A-->\n", "", "  \n"}) {
-		made, ok := figure("mermaid", source, &look, context.allocator)
-		testing.expectf(t, !ok && made.svg == "", "a figure of %q", source)
+	// A type that is not ported is a code block: the web page draws it.
+	made, result := figure("mermaid", "sequenceDiagram\n  A->>B: hi\n", &look, context.allocator)
+	testing.expect(t, result == .Code && made.svg == "")
+	// An error: a message, with its place, as the web page has it.
+	made, result = figure("mermaid", "flowchart LR\n  A -->\n", &look, context.allocator)
+	testing.expect_value(t, result, extension.Made.Failed)
+	testing.expect_value(t, made.failure, extension.Failure{kind = .Syntax, line = 2, column = 8})
+	// A text of no type, and no text.
+	made, result = figure("mermaid", "hello there\n", &look, context.allocator)
+	testing.expect(t, result == .Failed && made.failure.kind == .Unsupported)
+	for source in ([?]string{"", "  \n"}) {
+		made, result = figure("mermaid", source, &look, context.allocator)
+		testing.expect(t, result == .Failed && made.failure.kind == .Empty && made.svg == "")
 	}
 }
