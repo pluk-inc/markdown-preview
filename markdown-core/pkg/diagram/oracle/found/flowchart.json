@@ -2,5 +2,12 @@
  "---\nconfig:\n  flowchart:\n    rankSpacing: 0.01\n---\nflowchart TD\nA-->B",
  "%%{init: {\"flowchart\": {\"rankSpacing\": 0.005}}}%%\nflowchart TD\nA-->B",
  "%%{init: {\"flowchart\": {\"rankSpacing\": 0.01, \"curve\": \"linear\"}}}%%\nflowchart TD\nA-->B",
- "%%{init: {\"flowchart\": {\"rankSpacing\": 0.01, \"curve\": \"step\"}}}%%\nflowchart LR\nA<-->B\nB--oC\nC--xD"
+ "%%{init: {\"flowchart\": {\"rankSpacing\": 0.01, \"curve\": \"step\"}}}%%\nflowchart LR\nA<-->B\nB--oC\nC--xD",
+ "flowchart TD\nA ---->|N_\\N| B",
+ "flowchart TD\nA[\"a\\Nb\"]-->|\"c\\Nd\"|B",
+ "flowchart TD\nA[\"`a\\Nb`\"]",
+ "flowchart TD\nA[\"`\\N`\"]-->B",
+ "flowchart LR\nA[\"<b>a\\Nb</b> long text here to wrap maybe more more more more more\"]-->B",
+ "flowchart TD\nsubgraph S[\"one\\Ntwo\"]\nA\nend",
+ "flowchart TD\nA[\"a<BR>b<Br/>c<bR />d\"]"
 ]
