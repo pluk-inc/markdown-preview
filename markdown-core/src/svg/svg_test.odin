@@ -394,3 +394,18 @@ test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, opened > 300)
 }
+
+// A path with an error ("NaN", which JavaScript writes for a number it
+// has not) opens, and draws up to the error, as a browser does.
+@(test)
+test_a_path_with_an_error :: proc(t: ^testing.T) {
+	s, ok := open(transmute([]u8)string(`<svg viewBox="0 0 10 10"><path d="M0,0L10,0L10,10ZMNaN,NaN"/></svg>`))
+	testing.expect(t, ok)
+	if ok {
+		close(s)
+	}
+	segments: [dynamic]Segment
+	defer delete(segments)
+	path_segments("M0,0L10,0L10,10ZMNaN,NaNL5,5", &segments)
+	testing.expect_value(t, len(segments), 4)
+}

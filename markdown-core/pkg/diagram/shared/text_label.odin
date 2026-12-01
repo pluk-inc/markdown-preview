@@ -123,7 +123,7 @@ pieces :: proc(text: string) -> []string {
 			if !test(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(text, i)
 		}
 		return i
 	}
@@ -146,13 +146,13 @@ pieces :: proc(text: string) -> []string {
 		for {
 			r := rune_at(text, at)
 			if r != -1 && is_cjk(r) {
-				token = advance(text, at + len_rune(r), close)
+				token = advance(text, at + width_at(text, at), close)
 				break
 			}
 			if at == q {
 				break
 			}
-			at -= len_rune(rune_before(text, at))
+			at -= width_before(text, at)
 		}
 		if token == -1 {
 			r := rune_at(text, q)
@@ -202,9 +202,9 @@ Marks :: struct {
 	math: [dynamic]Maybe(Math_Markup),
 }
 
-// Set while a label with math is laid out. A package variable, as in the upstream: renders
-// are not thread-safe for now.
-@(private = "file")
+// Set while a label with math is laid out. A package variable, as in the upstream, but one
+// for each thread, so that renders on two threads do not share it.
+@(private = "file", thread_local)
 marks: ^Marks
 
 // Text that goes on after `a` in memory is joined without a copy: the pieces of one text
@@ -265,14 +265,15 @@ push_text :: proc(line: ^[dynamic]Span, text: string, style: Style) {
 		found := marks
 		// text.split(RE_MARKS): the text between marks, and each mark.
 		start := 0
-		for r, i in text {
+		it := Runes{s = text}
+		for r, i in next_rune(&it) {
 			if !is_mark(r) {
 				continue
 			}
 			if i > start {
 				push_plain(line, text[start:i], style)
 			}
-			start = i + len_rune(r)
+			start = it.at
 			at := int(r) - MARK
 			m: Maybe(Math_Markup)
 			if at < len(found.math) {
@@ -429,16 +430,16 @@ inline :: proc(line: ^[dynamic]Span, source: string, markdown: bool, base: Style
 				bit := tag_style(tag)
 				if bit & SHIFT != {} {
 					flush(line, &text, style, open)
-					at := -1
-					for s, k in open.shifts {
-						if s == bit {
-							at = k
-						}
-					}
 					if !closing {
 						append(&open.shifts, bit)
-					} else if at != -1 {
-						ordered_remove(&open.shifts, at)
+					} else {
+						// The last open tag of the kind is the one that closes.
+						#reverse for s, k in open.shifts {
+							if s == bit {
+								ordered_remove(&open.shifts, k)
+								break
+							}
+						}
 					}
 				} else if bit != {} {
 					flush(line, &text, style, open)
@@ -641,7 +642,7 @@ match_math :: proc(raw: string, at: int) -> (end: int, tex: string) {
 		if is_line_end(r) {
 			return -1, ""
 		}
-		i += len_rune(r)
+		i += width_at(raw, i)
 		if strings.has_prefix(raw[i:], "$$") {
 			return i + 2, raw[start:i]
 		}
@@ -751,14 +752,14 @@ layout_markup :: proc(
 	return found != nil ? with_heights(label) : label
 }
 
-// RE_BREAK at byte `at`: where the break ends, or -1.
+// RE_BREAK at byte `at`: where the break ends, or -1. With the `i` flag, `\N` is a break too.
 @(private = "file")
 match_break :: proc(source: string, at: int) -> int {
 	switch source[at] {
 	case '\n':
 		return at + 1
 	case '\\':
-		return at + 1 < len(source) && source[at + 1] == 'n' ? at + 2 : -1
+		return at + 1 < len(source) && (source[at + 1] == 'n' || source[at + 1] == 'N') ? at + 2 : -1
 	case '<':
 		if at + 3 > len(source) || !ascii_equal_fold(source[at + 1:at + 3], "br") {
 			return -1
@@ -769,7 +770,7 @@ match_break :: proc(source: string, at: int) -> int {
 			if !is_space(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(source, i)
 		}
 		if i < len(source) && source[i] == '/' {
 			i += 1

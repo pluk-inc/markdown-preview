@@ -416,10 +416,13 @@ static const char *caret_walk(void *ctx, long length) {
     double page_end = 0, moved = 0;
     page_moved(ctx, &page_end);
     for (steps = 0; mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);) {
+        // A formula that the caret comes to shows as its source, which has
+        // another height than its box: the text of that line stands a part
+        // of a point higher or lower then.
         if (!mdcore_caret_rect(ctx, &x, &line, &height) || ++steps > length) return "no place for the caret after a line down";
         moved = page_moved(ctx, &page_end);
         bool lower = line > y || line - moved > y;
-        if (!lower && line < y) return "a line down that is higher";
+        if (!lower && line < y - 1) return "a line down that is higher";
         if (!lower && mdcore_caret_offset(ctx) != last) return "a line down that is not lower";
         y = line;
     }
@@ -428,7 +431,7 @@ static const char *caret_walk(void *ctx, long length) {
         if (!mdcore_caret_rect(ctx, &x, &line, &height) || ++steps > length) return "no place for the caret after a line up";
         moved = page_moved(ctx, &page_end);
         bool higher = line < y || line - moved < y;
-        if (!higher && line > y) return "a line up that is lower";
+        if (!higher && line > y + 1) return "a line up that is lower";
         if (!higher && mdcore_caret_offset(ctx) != first) return "a line up that is not higher";
         y = line;
     }

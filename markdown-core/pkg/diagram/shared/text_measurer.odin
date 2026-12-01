@@ -24,9 +24,10 @@ Text_Measurer :: struct {
 	data:  rawptr,
 }
 
-// `measurer.width(text, size, style)`.
+// `measurer.width(text, size, style)`. The host's measurer gets valid UTF-8: U+FFFD for a lone
+// surrogate (`usv`).
 measure :: #force_inline proc(m: Text_Measurer, text: string, size: f64, style: Style) -> f64 {
-	return m.width(m.data, text, size, style)
+	return m.width(m.data, m.width == metrics_width ? text : usv(text), size, style)
 }
 
 @(private = "file")
@@ -78,13 +79,15 @@ is_zero_width :: proc "contextless" (c: rune) -> bool {
 // Estimates widths from a table of Arial advances. Used where no canvas is available.
 //
 // The upstream loops over UTF-16 units. A character above U+FFFF is a high surrogate (wide)
-// and a low one (no width), so the port counts it as one wide character.
+// and a low one (no width), so the port counts it as one wide character. A lone surrogate is
+// one unit, wide or of no width as its half is.
 metrics_width :: proc(data: rawptr, text: string, size: f64, style: Style) -> f64 {
 	mono := .Mono in style
 	eff := style & {.Sub, .Sup} != {} ? size / SMALLER : size
 	table := .Bold in style ? &bold : &regular
 	units: f64 = 0
-	for c in text {
+	it := Runes{s = text}
+	for c in next_rune(&it) {
 		if c < 32 {
 			continue
 		}

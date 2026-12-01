@@ -57,6 +57,14 @@ Parser :: struct {
 	object_element: [2]int,
 	object_noted:   bool, // its parts are noted in `images`
 	alt:            Builder,
+	// A formula of math is such an object too, with its LaTeX in `alt`
+	// while the parser is in it. With the caret at the formula it is
+	// its source as text, in the style of code (`Document.reveal`).
+	math:           enum u8 {
+		None,
+		Object,
+		Source,
+	},
 	strike:       int,
 	link:         int, // index + 1 in doc.links
 	note:         int, // the number of the footnote whose number is appended now; 0 for none
@@ -675,6 +683,9 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			}
 		}
 		p.in_code = false
+		if p.block.fenced && p.block.language == "math" && !p.in_table {
+			math_block(p)
+		}
 		push_block(p)
 	case .Html:
 		p.in_html = false
@@ -1075,6 +1086,10 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 	if type == .Img && object_open(p, cast(^Md_Img_Detail)detail) {
 		return 0
 	}
+	if type == .Latexmath || type == .Latexmath_Display {
+		math_open(p, type)
+		return 0
+	}
 	note_mark(p, type, true, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
 	if type == .A {
 		append(&p.doc.links, Target{address = attribute_text((cast(^Md_A_Detail)detail).href)})
@@ -1083,6 +1098,106 @@ enter_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 		counter^ += 1
 	}
 	return 0
+}
+
+// Starts a formula of math, "$…$" or "$$…$$": one object of the text of
+// its block, as an image is, for all of its source. Its two marks are
+// noted as the marks of a style are, so a caret at the formula shows
+// its source: the marks as marks and the LaTeX as code, which a writer
+// changes as text.
+@(private)
+math_open :: proc(p: ^Parser, type: Md_Span) {
+	element := p.element
+	pairs := p.pairs != nil ? len(p.pairs) : 0
+	note_mark(p, type, true)
+	if p.pairs != nil && len(p.pairs) > pairs {
+		// A selection in the formula keeps it as source.
+		p.pairs[len(p.pairs) - 1].whole = true
+	}
+	reveal, shows := p.reveal.?
+	if (shows && reveal >= element[0] && reveal <= element[1]) || p.in_html || p.html.hidden != .Unknown || !text_open(p) {
+		p.math = .Source
+		p.code += 1
+		return
+	}
+	p.math = .Object
+	p.object_element = element
+	alt_begin(p)
+}
+
+// A range of the source that shows as another block with the caret in
+// it (`Block.two_shapes`), for the block that is open: a caret at an
+// offset of it asks for that (the core looks for a pair of marks with
+// the offset, `Pair.from` and `Pair.to`). Its first byte is the mark,
+// and it has no second mark. Not the line breaks after its last line:
+// a caret there is in the empty line after it. Returns its end.
+@(private)
+note_source_range :: proc(p: ^Parser, from, to: int) -> int {
+	to := to
+	for to > from && (p.bytes[to - 1] == '\n' || p.bytes[to - 1] == '\r') {
+		to -= 1
+	}
+	if p.pairs != nil && p.doc.count == p.places_block {
+		// (`whole`: a selection in the source keeps it shown; its bytes
+		// are text only as the source.)
+		append(p.pairs, Pair{open = from, open_end = min(from + 1, to), close = -1, close_end = to, from = from, to = to, line = true, whole = true})
+	}
+	return to
+}
+
+// A fenced code block of the language "math", at its end (only then is
+// its last line known): its code is one formula that stands alone, a
+// paragraph with that object for all of the lines of the block. With
+// the caret in the block it stays the code block that it is, which a
+// writer changes as code. (What a code block says of itself is taken
+// back here: a new field of one needs a line here.)
+@(private)
+math_block :: proc(p: ^Parser) {
+	from := clamp(p.block.source, 0, len(p.bytes))
+	to := note_source_range(p, from, min(from + int(p.block.lines), len(p.bytes)))
+	p.block.two_shapes = true
+	if reveal, shows := p.reveal.?; shows && reveal >= from && reveal <= to {
+		p.doc.reveal = reveal
+		return
+	}
+	latex := strings.clone(strings.trim_space(string(p.text.bytes[:])))
+	clear(&p.text.bytes)
+	clear(&p.text.spans)
+	// The places of the lines of the code are no places of the object.
+	if p.places != nil && p.doc.count == p.places_block {
+		clear(p.places)
+	}
+	delete(p.block.language)
+	p.block.language = ""
+	p.block.kind, p.block.fenced, p.block.closed = .Paragraph, false, false
+	append(&p.doc.links, Target{address = latex, alt = strings.concatenate({"$$", latex, "$$"}), math = .Display})
+	append_object(p, from, to - from, len(p.doc.links))
+}
+
+// Ends a formula: its character goes to the text of the block, with
+// its LaTeX in the links of the document.
+@(private)
+math_close :: proc(p: ^Parser, type: Md_Span) {
+	state := p.math
+	p.math = .None
+	if state == .Source {
+		p.code -= 1
+		note_mark(p, type, false)
+		return
+	}
+	from, to := p.object_element[0], p.object_element[1]
+	latex := strings.trim_space(alt_end(p))
+	mark := type == .Latexmath_Display ? "$$" : "$"
+	append(
+		&p.doc.links,
+		Target {
+			address = strings.clone(latex),
+			alt = strings.concatenate({mark, latex, mark}),
+			math = type == .Latexmath_Display ? .Display : .Inline,
+		},
+	)
+	append_object(p, from, to - from, len(p.doc.links))
+	note_mark(p, type, false)
 }
 
 // Where the parts of the source of an image are: all of it from `start`
@@ -1129,18 +1244,34 @@ object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
 	if p.object_noted {
 		append(p.images, Image_Source{start = p.element[0], label_start = p.mark[1], title = attribute_text(detail.title)})
 	}
+	alt_begin(p)
+	return true
+}
+
+// From here the text that the parser gives is text of an object (the
+// alternative text of an image, the LaTeX of a formula) and no text of
+// the block: it goes to `alt`, and no place of it is noted.
+@(private)
+alt_begin :: proc(p: ^Parser) {
 	p.image_cur, p.cur = p.cur, &p.alt
 	p.object_block, p.places_block = p.places_block, -1
-	return true
+}
+
+// The text of the object, which is valid until the next text goes to
+// `alt`; text is text of the block again.
+@(private)
+alt_end :: proc(p: ^Parser) -> string {
+	p.cur, p.places_block = p.image_cur, p.object_block
+	text := string(p.alt.bytes[:])
+	clear(&p.alt.bytes)
+	clear(&p.alt.spans)
+	return text
 }
 
 // Ends such an image: its character goes to the text of the block.
 @(private)
 object_close :: proc(p: ^Parser) {
-	p.cur, p.places_block = p.image_cur, p.object_block
-	p.doc.links[p.image_link - 1].alt = strings.clone(string(p.alt.bytes[:]))
-	clear(&p.alt.bytes)
-	clear(&p.alt.spans)
+	p.doc.links[p.image_link - 1].alt = strings.clone(alt_end(p))
 	// The parser is at the mark that closes the image: its "]" and what
 	// comes after it.
 	if p.object_noted {
@@ -1187,6 +1318,10 @@ leave_span :: proc "c" (type: Md_Span, detail: rawptr, userdata: rawptr) -> c.in
 				object_close(p)
 			}
 		}
+		return 0
+	}
+	if type == .Latexmath || type == .Latexmath_Display {
+		math_close(p, type)
 		return 0
 	}
 	note_mark(p, type, false, type == .A && (cast(^Md_A_Detail)detail).is_autolink != 0)
@@ -1273,6 +1408,12 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 			}
 			s = s[1:]
 			at += at >= 0 ? 1 : 0
+		}
+		// In a formula the parser gives a space of its own for a line
+		// break, as in inline code. A line break of LaTeX ends a
+		// comment ("a % note"): it stays one in the formula.
+		if p.math == .Object && s == " " && source_offset(p, text) < 0 {
+			s = "\n"
 		}
 		// A line of code is in the source; the line break after it and
 		// the spaces of its indent are made. In inline code, a made

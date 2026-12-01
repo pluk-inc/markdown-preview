@@ -343,7 +343,7 @@ match_scheme :: proc(text: string) -> (string, bool) {
 			if is_line_end(r) {
 				break
 			}
-			end += len_rune(r)
+			end += width_at(text, end)
 		}
 		line := text[start:end]
 		best := -1
@@ -363,7 +363,7 @@ match_scheme :: proc(text: string) -> (string, bool) {
 		if end >= len(text) {
 			break
 		}
-		start = end + len_rune(rune_at(text, end))
+		start = end + width_at(text, end)
 	}
 	return "", false
 }
@@ -377,7 +377,7 @@ invalid_protocol :: proc(protocol: string) -> bool {
 		if is_word(r) {
 			break
 		}
-		i += len_rune(r)
+		i += width_at(protocol, i)
 	}
 	rest := protocol[i:]
 	for keyword in ([]string{"javascript", "data", "vbscript"}) {
@@ -459,7 +459,7 @@ allowed :: proc(url: string, schemes: []string) -> bool {
 	if i >= len(url) || url[i] != ':' {
 		return true
 	}
-	name := strings.to_lower(url[:i])
+	name := ascii_lower(url[:i])
 	for scheme in schemes {
 		if scheme == name {
 			return true
@@ -508,7 +508,8 @@ internal_link :: proc(name: string, options: Render_Options) -> bool {
 	}
 	// Match character removal by esc() and the browser.
 	b := strings.builder_make(0, len(name))
-	for r in name {
+	it := Runes{s = name}
+	for r in next_rune(&it) {
 		if is_invalid_xml(r) || r == '\t' || r == '\n' || r == '\r' {
 			continue
 		}

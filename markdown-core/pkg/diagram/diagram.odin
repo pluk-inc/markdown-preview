@@ -4,7 +4,6 @@ package diagram
 import "core:mem"
 import "core:mem/virtual"
 import "core:strings"
-import "core:sync"
 import shared "shared"
 
 // The upstream's `mount` draws into a page element, and its `enableZoom` and
@@ -47,7 +46,8 @@ DEFAULT_MAX_EDGES :: 5000
 // Deep nesting can exhaust the stack in a few recursive spots. Report it as a limit, not a crash.
 //
 // The upstream's `guarded` turns a `RangeError` (the stack ran out) into a limit error. Odin
-// cannot catch a stack overflow, so the port has no `guarded`: the parsers limit their depth.
+// cannot catch a stack overflow, so the port has no `guarded`: the parsers limit their depth,
+// and the settings of init directives are merged with no recursion (`MERGE_DEPTH`).
 
 // The type and the Mermaid type of an error that has none, and entity codes written back as
 // the author wrote them. The upstream wraps a callback; the port takes the error it returned.
@@ -61,8 +61,9 @@ tag_errors :: proc(found: shared.Detected, error: ^Error) -> ^Error {
 	if error.mermaid_type == nil {
 		error.mermaid_type = shared.MERMAID_TYPE_NAMES[found.mermaid_type]
 	}
-	error.message = shared.written_codes(error.message)
-	error.snippet = shared.written_codes(error.snippet)
+	// The host gets U+FFFD for a lone surrogate that an escape made (`shared.usv`).
+	error.message = shared.usv(shared.written_codes(error.message))
+	error.snippet = shared.usv(shared.written_codes(error.snippet))
 	return error
 }
 
@@ -102,7 +103,12 @@ parse_source :: proc(
 	parsed: Parsed,
 	err: ^Error,
 ) {
-	if f64(shared.utf16_len(text)) > limit {
+	// The upstream gets text that its host has decoded: invalid UTF-8 is never seen there.
+	text := text
+	text = shared.well_formed(text)
+	// The length in UTF-16 units is at most the length in bytes: count the units only when the
+	// bytes are over the limit.
+	if f64(len(text)) > limit && f64(shared.utf16_len(text)) > limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram source is longer than the limit of ", shared.js_number(limit), " characters."}),
 			.Limit,
@@ -164,7 +170,7 @@ in_source_find :: proc(data: rawptr, at: int) -> (source: string, offset: int) {
 // The type of the text, when it names one. The error is that of the preprocessing (front
 // matter that does not parse), which the upstream throws.
 detect_type :: proc(text: string) -> (type: Diagram_Type, ok: bool, err: ^Error) {
-	pre := shared.preprocess(text) or_return
+	pre := shared.preprocess(shared.well_formed(text)) or_return
 	found, detected := shared.detect_diagram(pre.text)
 	return found.type, detected, nil
 }
@@ -206,7 +212,7 @@ render :: proc(source: string, options: Render_Options = {}) -> (result: Render_
 @(private = "file")
 decoded_icon :: proc(data: rawptr, name: string) -> (markup: string, ok: bool) {
 	resolver := (^shared.Icon_Resolver)(data)
-	return resolver.resolve(resolver.data, shared.decode_entities(name))
+	return resolver.resolve(resolver.data, shared.usv(shared.decode_entities(name)))
 }
 
 // The diagram's own render, with the palette, the math and the icons of this render set for
@@ -246,7 +252,7 @@ render_parsed :: proc(parsed: ^Parsed, options: Render_Options = {}) -> (result:
 		return {}, tag_errors(parsed.found, failed)
 	}
 	output_limit := options.output_limit.? or_else DEFAULT_OUTPUT_LIMIT
-	if f64(shared.utf16_len(rendered.svg)) > output_limit {
+	if f64(len(rendered.svg)) > output_limit && f64(shared.utf16_len(rendered.svg)) > output_limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram output is longer than the limit of ", shared.js_number(output_limit), " characters."}),
 			.Limit,
@@ -254,31 +260,69 @@ render_parsed :: proc(parsed: ^Parsed, options: Render_Options = {}) -> (result:
 		)
 	}
 	for &link in rendered.links {
-		link.id = shared.decode_entities(link.id)
+		link.id = shared.usv(shared.decode_entities(link.id))
 	}
 	return {rendered = rendered, type = type, mermaid_type = mermaid_type}, nil
 }
 
-// One render at a time: the palette, the math, the icons and the source positions of a render
-// are package variables, as in the upstream.
-@(private = "file")
-render_lock: sync.Mutex
+// The arena of `render_into`, one for each thread, kept from one render to the next so that a
+// render does not ask the system for memory: after a render it is emptied, or dropped when the
+// render made it larger than `KEEP_ARENA`.
+@(private = "file", thread_local)
+render_arena: virtual.Arena
 
-// Renders in an arena of its own, and copies only the SVG, or the error, into `allocator`. The
-// arena is freed before it returns. Two threads may call it: one waits for the other.
+@(private = "file")
+KEEP_ARENA :: 4 * mem.Megabyte
+
+// Whether a `render_into` on this thread is using `render_arena`.
+@(private = "file", thread_local)
+render_busy: bool
+
+// Renders in the arena of the calling thread, and copies only the SVG, or the error, into
+// `allocator`. Threads may call it at the same time: each has its own arena, and the state of
+// a render (the palette, the math, the icons, the source positions) is per thread too.
+//
+// A host callback (the measurer, a resolver) may call it again on the same thread, while the
+// outer render still uses the thread's arena: that render gets an arena of its own, which it
+// frees before it returns, and the state of the outer render is restored after it.
 render_into :: proc(source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
-	sync.mutex_guard(&render_lock)
-	arena: virtual.Arena
-	if virtual.arena_init_growing(&arena) != nil {
-		failed := new(Error, allocator)
-		failed^ = {message = "Out of memory.", code = .Plain}
-		return "", failed
+	if render_busy {
+		arena: virtual.Arena
+		if virtual.arena_init_growing(&arena) != nil {
+			return "", out_of_memory(allocator)
+		}
+		defer virtual.arena_destroy(&arena)
+		return render_in(&arena, source, options, allocator)
 	}
-	defer virtual.arena_destroy(&arena)
+	if render_arena.curr_block == nil && virtual.arena_init_growing(&render_arena) != nil {
+		return "", out_of_memory(allocator)
+	}
+	render_busy = true
+	defer {
+		render_busy = false
+		if render_arena.total_reserved > KEEP_ARENA {
+			virtual.arena_destroy(&render_arena)
+		} else {
+			virtual.arena_free_all(&render_arena)
+		}
+	}
+	return render_in(&render_arena, source, options, allocator)
+}
+
+@(private = "file")
+out_of_memory :: proc(allocator: mem.Allocator) -> ^Error {
+	failed := new(Error, allocator)
+	failed^ = {message = strings.clone("Out of memory.", allocator), code = .Plain}
+	return failed
+}
+
+// Renders in `arena`, and copies the SVG or the error into `allocator`.
+@(private = "file")
+render_in :: proc(arena: ^virtual.Arena, source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
 	result: Render_Result
 	failed: ^Error
 	{
-		context.allocator = virtual.arena_allocator(&arena)
+		context.allocator = virtual.arena_allocator(arena)
 		result, failed = render(source, options)
 	}
 	if failed != nil {
@@ -295,4 +339,27 @@ render_into :: proc(source: string, options: Render_Options, allocator: mem.Allo
 		return "", copy
 	}
 	return strings.clone(result.svg, allocator), nil
+}
+
+// Frees an error that `render_into` returned: the record and the text that it copied into
+// `allocator`.
+error_free :: proc(err: ^Error, allocator: mem.Allocator) {
+	if err == nil {
+		return
+	}
+	delete(err.message, allocator)
+	delete(err.snippet, allocator)
+	if type, ok := err.type.?; ok {
+		delete(type, allocator)
+	}
+	if type, ok := err.mermaid_type.?; ok {
+		delete(type, allocator)
+	}
+	free(err, allocator)
+}
+
+// Frees the arena that `render_into` keeps for the calling thread. A thread that has rendered
+// calls it before it ends; the next render on the thread makes a new arena.
+render_free :: proc() {
+	virtual.arena_destroy(&render_arena)
 }

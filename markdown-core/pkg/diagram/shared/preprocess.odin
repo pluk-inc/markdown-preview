@@ -67,7 +67,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if r == -1 {
 				break
 			}
-			p += len_rune(r)
+			p += width_at(text, p)
 			continue
 		}
 		// `\s*` may run over line breaks.
@@ -77,7 +77,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if !is_space(r) {
 				break
 			}
-			q += len_rune(r)
+			q += width_at(text, q)
 		}
 		if strings.has_prefix(text[q:], "%%") && q + 2 < len(text) && text[q + 2] != '{' && text[q + 2] != '\n' {
 			e := q + 2
@@ -93,7 +93,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if r == -1 {
 				break
 			}
-			p += len_rune(r)
+			p += width_at(text, p)
 		} else {
 			p = q
 		}
@@ -162,7 +162,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 		if !is_space(r) || is_line_break(r) {
 			break
 		}
-		cursor += len_rune(r)
+		cursor += width_at(text, cursor)
 	}
 	indent := text[:cursor]
 	if !strings.has_prefix(text[cursor:], "---") {
@@ -178,7 +178,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 		if is_line_break(r) {
 			append(&opening_ends, i)
 		}
-		i += len_rune(r)
+		i += width_at(text, i)
 	}
 	if len(opening_ends) == 0 {
 		return {}, false
@@ -198,7 +198,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 			if is_line_break(r) {
 				last = j
 			}
-			j += len_rune(r)
+			j += width_at(text, j)
 		}
 		return last
 	}
@@ -238,25 +238,75 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 
 is_record :: yaml_record
 
+// The most calls of `merge` that are open at one time. The upstream's `merge` recurses until
+// the stack runs out, which throws a `RangeError` at a depth that depends on the engine and on
+// the thread (about 5,500 in Node, about 24,500 in JavaScriptCore). The port keeps the open
+// calls on a stack of its own, which cannot run out, and stops at this depth as the upstream
+// stops at the end of its stack.
+MERGE_DEPTH :: 5000
+
+// The upstream recurses:
+//
+//   for (const key of Object.keys(source)) {
+//     if (UNSAFE_KEYS.has(key)) continue;
+//     const value = source[key];
+//     const current = target[key];
+//     if (isRecord(value) && isRecord(current)) merge(current, value);
+//     else if (isRecord(value)) target[key] = merge({}, value);
+//     else target[key] = value;
+//   }
+//   return target;
+//
+// The port keeps each open call in a frame. `ok` is false where the upstream throws: the
+// calls that are open then stop where they are, so a record that `merge({}, value)` was making
+// is not set, and what was set before stays set, as when the throw unwinds them.
 @(private = "file")
-merge :: proc(target: Config, source: Config) -> Config {
-	for entry in yaml_entries(source) {
+merge :: proc(target: Config, source: Config) -> (ok: bool) {
+	Frame :: struct {
+		target:  Config,
+		entries: []Yaml_Entry,
+		next:    int,
+		// Where the target goes when its call returns: `parent[key] = merge({}, value)`.
+		parent:  Config,
+		key:     string,
+	}
+	stack := make([dynamic]Frame)
+	append(&stack, Frame{target = target, entries = yaml_entries(source)})
+	for len(stack) > 0 {
+		top := &stack[len(stack) - 1]
+		if top.next == len(top.entries) {
+			done := pop(&stack)
+			if done.parent != nil {
+				yaml_set(done.parent, done.key, done.target)
+			}
+			continue
+		}
+		entry := top.entries[top.next]
+		top.next += 1
 		if is_unsafe_key(entry.key) {
 			continue
 		}
 		value := entry.value
-		current, _ := yaml_get(target, entry.key)
+		current, _ := yaml_get(top.target, entry.key)
 		value_record, value_is_record := is_record(value)
 		current_record, current_is_record := is_record(current)
+		if value_is_record && len(stack) == MERGE_DEPTH {
+			return false
+		}
 		if value_is_record && current_is_record {
-			merge(current_record, value_record)
+			append(&stack, Frame{target = current_record, entries = yaml_entries(value_record)})
 		} else if value_is_record {
-			yaml_set(target, entry.key, merge(yaml_object_make(), value_record))
+			append(&stack, Frame{target = yaml_object_make(), entries = yaml_entries(value_record), parent = top.target, key = entry.key})
 		} else {
-			yaml_set(target, entry.key, value)
+			yaml_set(top.target, entry.key, value)
 		}
 	}
-	return target
+	return true
+}
+
+// The error that the upstream's `guarded` makes of a `RangeError`.
+nested_too_deeply :: proc() -> ^Error {
+	return new_error("Diagram is nested too deeply.", .Limit)
 }
 
 @(private = "file")
@@ -264,19 +314,6 @@ Directive :: struct {
 	start, end: int,
 	type:       string, // `match[1] ?? match[2]`
 	body:       Maybe(string), // `match[4]`
-}
-
-@(private = "file")
-skip_spaces :: proc(text: string, at: int) -> int {
-	at := at
-	for at < len(text) {
-		r := rune_at(text, at)
-		if !is_space(r) {
-			break
-		}
-		at += len_rune(r)
-	}
-	return at
 }
 
 // RE_DIRECTIVE at byte `at`. Every part after the type is optional, so the greedy choice of
@@ -324,7 +361,7 @@ match_directive :: proc(text: string, at: int) -> (d: Directive, ok: bool) {
 			} else if is_line_end(r) {
 				break
 			} else {
-				i += len_rune(r)
+				i += width_at(text, i)
 			}
 		}
 		d.body = text[start:i]
@@ -368,8 +405,10 @@ directives :: proc(text: string, config: Config, steps: Steps) -> string {
 		} else if body, has := d.body.?; (d.type == "init" || d.type == "initialize") && has && body != "" {
 			// Mermaid ignores an init directive whose body is not valid JSON.
 			if args, ok := json_parse(js_trim(body)); ok {
+				// A throw in `merge` (the stack ran out) is caught here too: the rest of the
+				// directive is ignored.
 				if record, is := is_record(args); is {
-					merge(config, record)
+					_ = merge(config, record)
 				}
 			}
 		}
@@ -471,11 +510,12 @@ preprocess :: proc(source: string, steps: Steps = nil) -> (result: Preprocessed,
 		}
 		if record, ok := is_record(parsed); ok {
 			if value, has := yaml_get(record, "title"); has && yaml_truthy(value) {
-				title = yaml_string(value)
+				title = yaml_to_string(value) or_return
 			}
 			if value, has := yaml_get(record, "config"); has {
-				if c, is := is_record(value); is {
-					merge(config, c)
+				if c, is := is_record(value); is && !merge(config, c) {
+					// The front matter nests at most `MAX_DEPTH` levels, so this is not reached.
+					return {}, nested_too_deeply()
 				}
 			}
 			if value, has := yaml_get(record, "displayMode"); has && yaml_truthy(value) {
@@ -485,7 +525,7 @@ preprocess :: proc(source: string, steps: Steps = nil) -> (result: Preprocessed,
 					gantt = yaml_object_make()
 					yaml_set(config, "gantt", gantt)
 				}
-				yaml_set(gantt, "displayMode", yaml_string(value))
+				yaml_set(gantt, "displayMode", yaml_to_string(value) or_return)
 			}
 		}
 		for i := strings.index_byte(text, '\n'); i != -1 && i < front.length; i = index_from(text, "\n", i + 1) {
@@ -551,10 +591,10 @@ drop_color_semicolons :: proc(text: string, keyword: string, steps: Steps) -> st
 			r := rune_at(text, j)
 			if is_line_end(r) {
 				line_end = j
-				break_width = len_rune(r)
+				break_width = width_at(text, j)
 				break
 			}
-			j += len_rune(r)
+			j += width_at(text, j)
 		}
 		after_colon := false
 		hash := -1
@@ -570,11 +610,13 @@ drop_color_semicolons :: proc(text: string, keyword: string, steps: Steps) -> st
 			} else if is_space(c) {
 				after_colon = false
 			}
-			j += len_rune(c)
+			j += width_at(text, j)
 		}
 		if hash != -1 {
-			semi := strings.last_index_byte(text[:line_end], ';')
-			if semi > hash {
+			// The last ';' of the line, after the '#': a search of that part only.
+			semi := strings.last_index_byte(text[hash + 1:line_end], ';')
+			if semi != -1 {
+				semi += hash + 1
 				if steps != nil {
 					u := unit_of(&counter, semi)
 					append(&edits, Edit{u, u + 1, 0})
@@ -855,7 +897,7 @@ json_string :: proc(text: string, at: int) -> (value: string, end: int, ok: bool
 		case:
 			append(&units, u16(r))
 		}
-		i += len_rune(r)
+		i += width_at(text, i)
 	}
 	return
 }

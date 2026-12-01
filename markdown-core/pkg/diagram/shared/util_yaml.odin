@@ -139,7 +139,37 @@ yaml_truthy :: proc(value: Yaml_Value) -> bool {
 	return false // undefined
 }
 
-// `String(value)`.
+// What `String(value)` and `Number(value)` throw for an object with a `toString` of its own: a
+// YAML value is never a function, so JavaScript cannot call it, and `valueOf` gives back the
+// object, which is not a primitive.
+TO_PRIMITIVE_ERROR :: "Cannot convert object to primitive value"
+
+// Whether `String(value)` and `Number(value)` return rather than throw: an object has no
+// `toString` of its own, and each item of an array, which `join` makes a string, is the same.
+yaml_coercible :: proc(value: Yaml_Value) -> bool {
+	#partial switch v in value {
+	case Yaml_Array:
+		for item in v {
+			if !yaml_coercible(item) {
+				return false
+			}
+		}
+	case ^Yaml_Object:
+		_, has := yaml_get(v, "toString")
+		return !has
+	}
+	return true
+}
+
+// `String(value)`, and its error where it throws (`yaml_coercible`).
+yaml_to_string :: proc(value: Yaml_Value) -> (string, ^Error) {
+	if !yaml_coercible(value) {
+		return "", new_error(TO_PRIMITIVE_ERROR, .Plain)
+	}
+	return yaml_string(value), nil
+}
+
+// `String(value)` of a value that `yaml_coercible` accepts.
 yaml_string :: proc(value: Yaml_Value) -> string {
 	switch v in value {
 	case Yaml_Null:
@@ -601,6 +631,9 @@ flow :: proc(s: string, start: int, stops: string, depth := 0) -> (value: Yaml_V
 			if char_at(s, pos) == ':' && pos < len(s) {
 				item, pos = flow(s, pos + 1, ",}", depth + 1) or_return
 			}
+			if !yaml_coercible(key) {
+				return nil, 0, fail(TO_PRIMITIVE_ERROR)
+			}
 			assign(out, yaml_string(key), item)
 			pos = skip(s, pos, false)
 			separated = pos < len(s) && s[pos] == ','
@@ -862,7 +895,7 @@ is_block_header :: proc(rest: string) -> bool {
 		if !is_space(r) {
 			break
 		}
-		i += len_rune(r)
+		i += width_at(rest, i)
 	}
 	if i == len(rest) {
 		return true
@@ -1025,6 +1058,9 @@ block :: proc(r: ^Reader, min_indent: int, depth := 0) -> (result: Yaml_Value, e
 			return nil, fail("YAML: can not read a block mapping entry")
 		}
 		key_value, _ := flow(raw_key, 0, "") or_return
+		if !yaml_coercible(key_value) {
+			return nil, fail(TO_PRIMITIVE_ERROR)
+		}
 		key := yaml_string(key_value)
 		rest := cur[length:]
 		r.i += 1

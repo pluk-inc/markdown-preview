@@ -149,11 +149,18 @@ display_part :: proc(
 			}
 			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y, d.ring))
 		}
+		// The text of a code block shows only in its card; the number of
+		// a list item beside it is no text of the block, and stays.
+		clip_x0, clip_x1, clipped := code_clip(l, part, first + i, scale)
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if line.top + line.height < from || line.top > to {
 				continue
+			}
+			glyph_first := len(glyphs)
+			defer if clipped && para.src != nil {
+				clip_x(glyphs, glyph_first, clip_x0, clip_x1)
 			}
 			line = shaped_line(l, p, i)^
 			baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
@@ -194,7 +201,11 @@ display_part :: proc(
 							// character, which has no glyph to draw.
 							object = document.is_object(span^)
 							if object {
-								image_show(l, para.look, span^, line.x + f32(buffer.glyphs.at[k].x), baseline, scale, part.top, origin_y, rects)
+								if target, is_formula := document.formula_target(l.doc, span^); is_formula {
+									formula_show(l, cache, para.look, target, line.x + f32(buffer.glyphs.at[k].x), baseline, color, scale, part.top, origin_y, rects)
+								} else {
+									image_show(l, para.look, span^, line.x + f32(buffer.glyphs.at[k].x), baseline, scale, part.top, origin_y, rects)
+								}
 							}
 						}
 						if object {
@@ -212,6 +223,11 @@ display_part :: proc(
 			}
 			// A glyph with no pixels gave its room back.
 			non_zero_resize(glyphs, count)
+			// The glyphs of the formulas of the line.
+			if len(l.formulas.quads) > 0 {
+				append(glyphs, ..l.formulas.quads[:])
+				clear(&l.formulas.quads)
+			}
 		}
 	}
 }
@@ -227,13 +243,18 @@ glyph_quad :: #force_inline proc(cache: ^text.Glyph_Cache, font: u16, id: u16, p
 	if e.w == 0 {
 		return
 	}
-	return base.Quad {
-			pos = {fx + f32(e.left), py - f32(e.top)},
-			size = {f32(e.w), f32(e.h)},
-			uv = {f32(e.x), f32(e.y)},
-			uvsize = {f32(e.w), f32(e.h)},
-			color = color,
-			kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
-		},
-		true
+	return entry_quad(e, fx, py, color), true
+}
+
+// The quad of pixels of the atlas (a glyph, a shape of a formula) with
+// their origin at the whole pixels `fx`, `py`.
+entry_quad :: #force_inline proc(e: text.Glyph_Entry, fx, py: f32, color: base.Color) -> base.Quad {
+	return {
+		pos = {fx + f32(e.left), py - f32(e.top)},
+		size = {f32(e.w), f32(e.h)},
+		uv = {f32(e.x), f32(e.y)},
+		uvsize = {f32(e.w), f32(e.h)},
+		color = color,
+		kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
+	}
 }

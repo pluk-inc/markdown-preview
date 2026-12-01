@@ -1,5 +1,6 @@
-// What the tests use to compare a value with the upstream's: the same text from both sides.
-// No upstream file.
+// What the tests use to compare a value with the upstream's: the same text from both sides,
+// which the test generators write with `JSON.stringify` and their `dump`. In the package, not in
+// a test file, so that the tests of other packages can use it. No upstream file.
 package diagram_shared
 
 import "core:strings"
@@ -8,7 +9,8 @@ import "core:strings"
 json_quote :: proc(s: string) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '"')
-	for r in s {
+	it := Runes{s = s}
+	for r in next_rune(&it) {
 		switch r {
 		case '"':
 			strings.write_string(&b, `\"`)
@@ -25,11 +27,16 @@ json_quote :: proc(s: string) -> string {
 		case '\t':
 			strings.write_string(&b, `\t`)
 		case:
-			if r < 0x20 {
+			// A control character, and a lone surrogate (well-formed `JSON.stringify`).
+			if r < 0x20 || (r >= 0xd800 && r <= 0xdfff) {
 				hex := "0123456789abcdef"
-				strings.write_string(&b, `\u00`)
-				strings.write_byte(&b, hex[r >> 4])
-				strings.write_byte(&b, hex[r & 15])
+				strings.write_string(&b, `\u`)
+				for shift := uint(12); ; shift -= 4 {
+					strings.write_byte(&b, hex[(r >> shift) & 15])
+					if shift == 0 {
+						break
+					}
+				}
 			} else {
 				strings.write_rune(&b, r)
 			}

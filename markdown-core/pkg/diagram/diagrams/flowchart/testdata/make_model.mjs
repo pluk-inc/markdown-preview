@@ -1,7 +1,8 @@
-// Makes model.json, the expected models of model_test.odin: for each input, the flowchart
-// model that the upstream TypeScript parses from it (its preprocessing, `parseFlowchart` and
-// `FlowDb`, called as the upstream's `parse` calls them), or the error that it throws, as one
-// line of canonical text. model_test.odin writes the same text from the Odin port.
+// Makes model.json, the expected models of the model test (model_test.odin of the library's
+// top package): for each input, the flowchart model that the upstream TypeScript parses from
+// it (its preprocessing, `parseFlowchart` and `FlowDb`, called as the upstream's `parse` calls
+// them), or the error that it throws, as one line of canonical text. The test writes the same
+// text from the Odin port.
 //
 //   node --experimental-strip-types \
 //     markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
@@ -26,6 +27,8 @@ if (!repo) {
 
 // The copy that Node can run.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-model-'));
+// The copy goes when the script ends, also when a step throws.
+process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
 function patch(file) {
   let t = fs.readFileSync(file, 'utf8');
   t = t.replace(/(from\s+|import\s*\(\s*|import\s+)(['"])(\.[^'"]*?)\.js\2/g, '$1$2$3.ts$2');
@@ -90,7 +93,15 @@ register(flowchart);
 async function harvest() {
   const anything = new Proxy(function () {}, {
     get: (_t, key) => (key === 'then' ? undefined : anything),
-    apply: () => anything,
+    // `expect(() => parse(source)).toThrow()`: the callback runs, so its input is seen too.
+    apply: (_t, _this, args) => {
+      if (typeof args[0] === 'function') {
+        try {
+          args[0]();
+        } catch {}
+      }
+      return anything;
+    },
   });
   const root = { hooks: [], parent: null };
   let suite = root;
@@ -301,21 +312,33 @@ const EXTRA = [
   'graph TD\nA{x}  \nB{y}\t\nC((¦\n',
 ];
 
+// The limit of the source, in UTF-16 units, as `length` counts: an input over it is an error
+// of the limit, which the model test checks with an input that it makes, so the file does not
+// need to hold one.
+const LIMIT = 50000;
+// The word that names the upstream becomes "diagram" in each input, as in oracle/make.mjs.
+const { name, version } = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
+const neutralInput = (source) => source.replace(new RegExp(name, 'gi'), 'diagram');
+
 const oracle = JSON.parse(fs.readFileSync(path.join(here, '../../../oracle/expected/flowchart.json'), 'utf8'));
-const sources = oracle.cases.map((c) => c.source);
+const sources = oracle.cases.map((c) => neutralInput(c.source)).filter((source) => source.length <= LIMIT);
 const known = new Set(sources);
 const extra = new Set();
-for (const input of await harvest()) {
-  if (known.has(input) || typeof input !== 'string') continue;
+for (let input of await harvest()) {
+  if (typeof input !== 'string') continue;
+  input = neutralInput(input);
+  if (known.has(input) || input.length > LIMIT) continue;
   let type = null;
   try {
     type = detectType(input);
   } catch {}
   if (type === 'flowchart') extra.add(input);
 }
-for (const input of EXTRA) if (!known.has(input)) extra.add(input);
+for (let input of EXTRA) {
+  input = neutralInput(input);
+  if (!known.has(input) && input.length <= LIMIT) extra.add(input);
+}
 const all = [...sources, ...[...extra].sort()];
 const cases = all.map((source) => ({ source, model: dump(source) }));
-fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ cases }, null, 1) + '\n');
-fs.rmSync(work, { recursive: true, force: true });
+fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ version, cases }, null, 1) + '\n');
 console.log(`${cases.length} cases (${sources.length} of the oracle, ${extra.size} from the tests and EXTRA), ${cases.filter((c) => c.model.startsWith('{"code"')).length} errors`);

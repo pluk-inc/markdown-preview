@@ -51,7 +51,9 @@ Text_Style :: enum u8 {
 Text_Styles :: bit_set[Text_Style;u8]
 
 // Measures the width of one line of text, in points, with the fonts of
-// the page: a procedure and its data, which the core gives.
+// the page: a procedure and its data, which the core gives. A library may
+// call it with a `context.allocator` of its own (an arena that it
+// empties): the core keeps nothing in that allocator.
 Measurer :: struct {
 	width: proc(data: rawptr, text: string, size: f32, style: Text_Styles) -> f32,
 	data:  rawptr,

@@ -132,6 +132,9 @@ Ctx :: struct {
 	// keys for the line above and below: the x that it had in the line
 	// where those keys started. Each other move of the caret ends it.
 	caret_goal:      Maybe(f32),
+	// How far the last placing of the caret moved its code block
+	// sideways (`layout.code_reveal`); 0 for no move.
+	caret_shift:     f32,
 	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
@@ -1009,13 +1012,18 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		line := document.block_start(&ctx.doc, block)
 		line_end, _ := document.line_at(ctx.doc.source, line)
 		// And a block of raw HTML is other blocks as its source (one for
-		// all of it) than as what it says.
-		if document.bare_mark_line(ctx.doc.source, line, line_end) || document.block_at(&ctx.doc, block).html {
+		// all of it) than as what it says, and a fenced block of math
+		// is a formula or its code (`Block.two_shapes`).
+		if document.bare_mark_line(ctx.doc.source, line, line_end) || document.block_at(&ctx.doc, block).two_shapes {
 			same := strings.clone(string(ctx.doc.source[start:end]))
 			defer delete(same)
 			pending := document.prepare(&ctx.doc, {start, end, same}, reveal)
 			defer document.discard(&pending)
 			commit_held(ctx, &pending)
+			// The source did not change: a caret that came here with a
+			// key up or down keeps the column that it goes on in.
+			goal := ctx.caret_goal
+			defer ctx.caret_goal = goal
 			if ctx.caret >= 0 {
 				caret_changed(ctx)
 				// The empty lines before the line can be none now (in a
@@ -1201,6 +1209,7 @@ caret_changed :: proc(ctx: ^Ctx) {
 // caret has a place, and the quad of the caret.
 @(private)
 caret_placed :: proc(ctx: ^Ctx) {
+	ctx.caret_shift = 0
 	// The records of its block, when the caret has no place with the
 	// ones that are there: a long code block is not laid out to its end
 	// for a caret in one of its first lines.
@@ -1209,6 +1218,13 @@ caret_placed :: proc(ctx: ^Ctx) {
 			if layout.lay_out_block(&ctx.page, ctx.caret_at.block) {
 				layout_changed(ctx)
 			}
+		}
+		// A caret in a code block that is wider than its card: the
+		// block moves sideways for it to show, and a goal of a move up or
+		// down goes with the text (`caret_move`).
+		ctx.caret_shift = layout.code_reveal(&ctx.page, ctx.caret_at, ctx.caret_upstream)
+		if ctx.caret_shift != 0 {
+			layout_changed(ctx)
 		}
 	}
 	// The caret is drawn with the selection; the quads of the page are
@@ -1621,7 +1637,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 		if moved {
 			set_caret(ctx, stop, next_upstream, extend ? anchor : stop.at)
 			if keep_goal {
-				ctx.caret_goal = goal
+				// Where the text of that place is now, after a code block
+				// that moved sideways for the caret.
+				ctx.caret_goal = goal - ctx.caret_shift
 			}
 			// The move that it was: up in the first line is a move to
 			// the start of the document.
@@ -2968,6 +2986,169 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	return raw_data(ctx.source_out)
 }
 
+// A code block of the page, for the host: the same as
+// `mdcore_code_block` in the header, field by field.
+Host_Code_Block :: struct {
+	x, y, width, height: f64,
+	id:                  c.long,
+	wrapped:             bool,
+}
+
+// The number of a code block for the host, and back: its part and its
+// start in the part.
+@(private)
+code_id :: proc(key: layout.Code_Key) -> c.long {
+	return c.long(key.part) << 32 | c.long(key.source)
+}
+
+@(private)
+code_key :: proc(id: c.long) -> layout.Code_Key {
+	return {int(id >> 32), int(id & 0xffff_ffff)}
+}
+
+// See the header. It never waits, as `mdcore_pointer_shape` does not.
+@(export)
+mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Block) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -1
+	}
+	defer release(ctx)
+	context.temp_allocator = ctx.temp
+	if !ctx.layout_valid {
+		return -1
+	}
+	found, ok := layout.code_block_at(&ctx.page, f32(x), y)
+	if !ok {
+		return 0
+	}
+	out^ = {
+		x       = f64(found.left),
+		y       = found.top,
+		width   = f64(found.width),
+		height  = f64(found.height),
+		id      = code_id(found.key),
+		wrapped = found.wrapped,
+	}
+	return 1
+}
+
+// See the header.
+@(export)
+mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	code, ok := layout.code_text(&ctx.page, code_key(id))
+	if !ctx.layout_valid || !ok {
+		return nil
+	}
+	// A copy: the document can have other blocks after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ..code)
+	if len(ctx.source_out) == 0 {
+		reserve(&ctx.source_out, 1)
+	}
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// A code block that scrolls sideways, for the host: the same as
+// `mdcore_scrolling_code` in the header, field by field.
+Host_Scrolling_Code :: struct {
+	x, y, width, height: f64,
+	id:                  c.long,
+	scroll_x, most_x:    f64,
+}
+
+// See the header.
+@(export)
+mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Scrolling_Code, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	blocks := make([]layout.Code_Block, max(int(capacity), 0), context.temp_allocator)
+	count := layout.code_blocks_between(&ctx.page, top, bottom, blocks)
+	for b, i in blocks[:min(count, len(blocks))] {
+		out[i] = {f64(b.left), b.top, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
+	}
+	return c.long(count)
+}
+
+// See the header.
+@(export)
+mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || !layout.code_scroll_to(&ctx.page, code_key(id), f32(to)) {
+		return false
+	}
+	// Only the quads change: the places and the heights of the page stay,
+	// so this is no new layout for the host (`ctx.revision`).
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The block gets another height: the text that the reader is at
+	// stays where it is.
+	take_place(ctx)
+	if !layout.code_set_wrapped(&ctx.page, code_key(id), wrapped) {
+		return false
+	}
+	layout.restore_place(&ctx.page, ctx.place)
+	layout_changed(ctx)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_caret_hidden :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	return ctx.caret >= 0 && ctx.layout_valid && ctx.doc.count > 0 && layout.code_hides(&ctx.page, ctx.caret_at, ctx.caret_upstream)
+}
+
+// See the header.
+@(export)
+mdcore_forget_code_views :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		clear(&ctx.page.code_views)
+		return
+	}
+	take_place(ctx)
+	if layout.code_views_forget(&ctx.page) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
 // See the header. It never waits, as `mdcore_pointer_shape` does not.
 @(export)
 mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
@@ -3148,6 +3329,15 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
 	}
 	top^, height^ = y, f64(line)
+	// A match in a long line of code: its block moves sideways for it to
+	// show, its end and then its start (the start, in a match wider than
+	// the card).
+	end := document.Address{block = int(m.block), cell = int(m.cell), byte = int(m.end)}
+	moved := layout.code_reveal(&ctx.page, end, true)
+	moved += layout.code_reveal(&ctx.page, ctx.find_at, false)
+	if moved != 0 {
+		layout_changed(ctx)
+	}
 	// A call with no bounce ends the one that runs: the next frame takes
 	// its quads away.
 	ctx.find_bounce = bounce

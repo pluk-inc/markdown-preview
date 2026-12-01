@@ -258,6 +258,7 @@ final class NativeRendererView: NSView {
         // Another place of the page is under the pointer now.
         updatePointerShape()
         updateTaskCheckBoxes()
+        updateCodeScrollers()
         scrollDidChange?()
         guard !followsRenderLoop else { return }
         setNeedsDraw()
@@ -394,6 +395,7 @@ final class NativeRendererView: NSView {
             loadWantedImages()
             followEditedImage()
             updateTaskCheckBoxes()
+            updateCodeScrollers()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
@@ -915,6 +917,8 @@ final class NativeRendererView: NSView {
         // The boxes of the room above and below, which a resize leaves out.
         taskBoxRange = nil
         updateTaskCheckBoxes()
+        codeScrollerRange = nil
+        updateCodeScrollers()
     }
 
     /// The text of the document that the core shows now.
@@ -964,6 +968,8 @@ final class NativeRendererView: NSView {
             // The boxes take their state from the document again.
             taskBoxRange = nil
             updateTaskCheckBoxes()
+            codeScrollerRange = nil
+            updateCodeScrollers()
             return
         }
         shownMarkdown = markdown
@@ -988,7 +994,11 @@ final class NativeRendererView: NSView {
         forgetImagesOfAnotherFolder()
         // Another document: Undo has no change of it, also when its text
         // is the same as the one before (two empty files).
-        if !keepsScroll { mdcore_forget_history(ctx) }
+        if !keepsScroll {
+            mdcore_forget_history(ctx)
+            // Its code blocks are new ones: not wrapped, at their start.
+            mdcore_forget_code_views(ctx)
+        }
         hasDocument = true
         // The text of a footnote can be another text now.
         hideNoteBubble()
@@ -1102,6 +1112,13 @@ final class NativeRendererView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil { endScrollAnimation() }
+        // Scrolls over a code block go one way or the other only while the
+        // view is in a window.
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            self?.noteScroll(event)
+            return event
+        }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
@@ -1177,19 +1194,188 @@ final class NativeRendererView: NSView {
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
                 // call asks again.
-                guard !pointerShapeRetryScheduled else { return }
-                pointerShapeRetryScheduled = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-                    self?.pointerShapeRetryScheduled = false
-                    self?.updatePointerShape()
-                }
-                return
+                return retryPointerShapeSoon()
             default: break
             }
         }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
         hoverLink(onLink)
+        hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
+    }
+
+    /// The core worked on a frame: what the pointer shows stays, and one
+    /// call a little later asks again.
+    private func retryPointerShapeSoon() {
+        guard !pointerShapeRetryScheduled else { return }
+        pointerShapeRetryScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            self?.pointerShapeRetryScheduled = false
+            self?.updatePointerShape()
+        }
+    }
+
+    // MARK: - The buttons of a code block
+
+    /// The pill of the web page's code blocks (Wrap, Copy), on the code
+    /// block under the pointer: the same glass and the same buttons. Made
+    /// on the first hover over a code block. `NSView` for macOS 15, which
+    /// has no such pill on this page.
+    private var codeBlockHUD: NSView?
+
+    /// The pointer is at `point` of the page, or not on the page (`nil`).
+    private func hoverCodeBlock(at point: NSPoint?) {
+        guard #available(macOS 26.0, *) else { return }
+        var block = mdcore_code_block()
+        let found = point.map { mdcore_code_block_at(ctx, $0.x, $0.y, &block) } ?? 0
+        if found < 0 { return retryPointerShapeSoon() }
+        guard found > 0, NSEvent.pressedMouseButtons == 0 else {
+            (codeBlockHUD as? BlockGlassHUD)?.leave(.code)
+            return
+        }
+        let card = NSRect(x: block.x, y: block.y, width: block.width, height: block.height)
+        codeBlockGlassHUD.show(.init(kind: .code, id: block.id, frame: convert(card, from: page), wrapped: block.wrapped),
+                               scale: textZoom, visibleTop: topInset)
+    }
+
+    @available(macOS 26.0, *)
+    private var codeBlockGlassHUD: BlockGlassHUD {
+        if let hud = codeBlockHUD as? BlockGlassHUD { return hud }
+        let hud = BlockGlassHUD()
+        hud.scrollTarget = scrollView
+        hud.didScroll = { [weak self] _ in self?.updatePointerShape() }
+        hud.perform = { [weak self] block, act in
+            switch act {
+            case "copy": self?.copyCodeBlock(block.id)
+            case "wrap": self?.wrapCodeBlock(block.id, !block.wrapped)
+            default: break
+            }
+        }
+        addSubview(hud, positioned: .above, relativeTo: scrollView)
+        codeBlockHUD = hud
+        return hud
+    }
+
+    /// Puts the code of a block on the pasteboard: its lines, with no
+    /// fence lines, as the web page's Copy does.
+    private func copyCodeBlock(_ id: Int) {
+        // All of the code, also in a large document that is still loading.
+        finishLoading()
+        var length = 0
+        guard let bytes = mdcore_code_text(ctx, id, &length) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self),
+                                       forType: .string)
+    }
+
+    /// Wraps the lines of a block, or makes them one line each again. The
+    /// block gets another height.
+    private func wrapCodeBlock(_ id: Int, _ wrapped: Bool) {
+        finishLoading()
+        guard mdcore_code_set_wrapped(ctx, id, wrapped) else { return }
+        setNeedsDraw()
+        updatePageArea()
+        updateCaretIndicator()
+        // The pill shows the other button now, and stays on the block.
+        updatePointerShape()
+    }
+
+    // MARK: - The scroll views of code blocks
+
+    /// The system's own scroll view on each code block that scrolls
+    /// sideways, near the visible part of the page: over the card, for
+    /// its scroller and its scrolling (the wheel, the trackpad with its
+    /// momentum and its bounce). The core draws the text and moves it to
+    /// where the scroll view is. By the number of the block.
+    private var codeScrollers: [Int: CodeScrollView] = [:]
+    private var spareCodeScrollers: [CodeScrollView] = []
+    private var codeScrollerBuffer = [mdcore_scrolling_code](repeating: mdcore_scrolling_code(), count: 16)
+    /// The range of the page that the scroll views are for, and its layout.
+    private var codeScrollerRange: (top: CGFloat, bottom: CGFloat, revision: Int)?
+
+    /// As `updateTaskCheckBoxes`, for the scroll views of code blocks.
+    private func updateCodeScrollers() {
+        let viewHeight = scrollView.contentView.bounds.height
+        if let range = codeScrollerRange,
+           scrollY - viewHeight / 4 >= range.top, scrollY + viewHeight * 1.25 <= range.bottom,
+           range.revision == layoutRevision { return }
+        var count = 0
+        if hasDocument {
+            // A view of room above and below, but not while the window
+            // changes its size: each step of that moves each view.
+            let room = inLiveResize ? 0 : viewHeight
+            let top = scrollY - room, bottom = scrollY + viewHeight + room
+            count = mdcore_scrolling_codes(ctx, top, bottom, &codeScrollerBuffer, codeScrollerBuffer.count)
+            if count > codeScrollerBuffer.count {
+                codeScrollerBuffer = Array(repeating: mdcore_scrolling_code(), count: count)
+                count = min(mdcore_scrolling_codes(ctx, top, bottom, &codeScrollerBuffer, count), count)
+            }
+            codeScrollerRange = (top, bottom, layoutRevision)
+        }
+        // No animation of a move: the view goes with the text, which has
+        // none.
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0
+        NSAnimationContext.current.allowsImplicitAnimation = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {
+            CATransaction.commit()
+            NSAnimationContext.endGrouping()
+        }
+        var shown: [Int: CodeScrollView] = [:]
+        for block in codeScrollerBuffer.prefix(count) {
+            let scroller = codeScrollers.removeValue(forKey: block.id) ?? spareCodeScrollers.popLast() ?? {
+                let made = CodeScrollView()
+                made.scrolled = { [weak self] scroller, x in self?.codeBlockScrolled(scroller, to: x) }
+                page.addSubview(made)
+                return made
+            }()
+            scroller.id = block.id
+            scroller.show(card: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
+                          scrollX: block.scroll_x, mostX: block.most_x)
+            shown[block.id] = scroller
+        }
+        for scroller in codeScrollers.values {
+            scroller.isHidden = true
+            spareCodeScrollers.append(scroller)
+        }
+        codeScrollers = shown
+    }
+
+    /// Who takes a scroll over a code block that scrolls sideways: its
+    /// scroll view for a sideways one, the page's for one that goes up
+    /// and down (a scroll view keeps a scroll in the way that it cannot
+    /// go, so the page would not move with the pointer on a block). The
+    /// window's local monitor only looks at each scroll and says its way;
+    /// the window then gives the scroll to the view that its hit test
+    /// names (`CodeScrollView.hitTest`), as for each scroll. So a block's
+    /// scroll view gets the scroll the usual way, and AppKit moves it
+    /// with each refresh of the display (responsive scrolling).
+    private var scrollMonitor: Any?
+
+    /// From the window's local monitor, for each scroll event before the
+    /// window gives it to a view.
+    private func noteScroll(_ event: NSEvent) {
+        guard event.window === window else { return }
+        // A trackpad gesture or its momentum has phases; each step of a
+        // mouse wheel is one scroll of its own. The way of a gesture is
+        // the one of its first event, which the window gives the gesture
+        // to; its momentum goes the same way.
+        let gesture = event.phase != [] || event.momentumPhase != []
+        guard !gesture || event.phase.contains(.began) else { return }
+        let point = page.convert(event.locationInWindow, from: nil)
+        let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+        for scroller in codeScrollers.values {
+            scroller.takesScroll = sideways && !scroller.isHidden && scroller.frame.contains(point)
+        }
+    }
+
+    /// The scroll view of a block moved: the text goes with it.
+    private func codeBlockScrolled(_ scroller: CodeScrollView, to x: CGFloat) {
+        guard mdcore_code_scroll_to(ctx, scroller.id, x) else { return }
+        setNeedsDraw()
+        updateCaretIndicator()
     }
 
     // MARK: - The text of a footnote beside its number
@@ -1254,6 +1440,8 @@ final class NativeRendererView: NSView {
     fileprivate func pointerLeftPage() {
         hideNoteBubble()
         hoverLink(false)
+        // The pill stays while the pointer is on it (`BlockGlassHUD.leave`).
+        hoverCodeBlock(at: nil)
     }
 
     // MARK: - The address of a link under the pointer
@@ -2311,7 +2499,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // A change of the system's caret starts its blink again and
         // makes a display pass, so only what is another value is set:
         // this runs after each key and each step of a scroll.
-        guard takesKeys, !mdcore_has_selection(ctx), mdcore_caret_rect(ctx, &x, &y, &height) else {
+        // Not in the part of a code block that scrolled out of its card.
+        guard takesKeys, !mdcore_has_selection(ctx), mdcore_caret_rect(ctx, &x, &y, &height), !mdcore_caret_hidden(ctx) else {
             if caretIndicator.displayMode != .hidden { caretIndicator.displayMode = .hidden }
             return
         }
@@ -2698,5 +2887,75 @@ private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
         lock.lock()
         ctx = nil
         lock.unlock()
+    }
+}
+
+/// A scroll view over the card of a code block: the system's scrolling
+/// for the block (the wheel, the trackpad with its momentum, the bounce at
+/// the ends) and its scroller. It holds an empty view as wide as the
+/// lines; the core draws the text where the scroll view is (`scrolled`).
+/// It takes the pointer on its scroller and a sideways scroll over the
+/// card (`NativeRendererView.noteScroll`); a click on the text goes to the
+/// page. No `scrollWheel` of its own: that would turn off AppKit's
+/// responsive scrolling for it.
+private final class CodeScrollView: NSScrollView {
+    /// The number of its block in the core.
+    var id = 0
+    /// The content moved to x (points from the left): from a scroll, a
+    /// drag on the scroller, or a bounce at an end.
+    var scrolled: ((CodeScrollView, CGFloat) -> Void)?
+    /// The scroll under way is sideways over this block (`noteScroll`).
+    var takesScroll = false
+    /// While `show` moves the content: no report of it.
+    private var syncing = false
+
+    init() {
+        super.init(frame: .zero)
+        drawsBackground = false
+        contentView.drawsBackground = false
+        hasHorizontalScroller = true
+        hasVerticalScroller = false
+        autohidesScrollers = true
+        verticalScrollElasticity = .none
+        // Clear of the round corners of the card.
+        scrollerInsets = NSEdgeInsets(top: 0, left: 12, bottom: 2, right: 12)
+        documentView = NSView()
+        contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(contentMoved),
+                                               name: NSView.boundsDidChangeNotification, object: contentView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Over `card` (in the page), for content that can go `mostX` past
+    /// it, at `scrollX`. A move that did not come from the scroll view
+    /// (the caret) shows the scroller for a moment, as a scroll view does.
+    func show(card: NSRect, scrollX: CGFloat, mostX: CGFloat) {
+        syncing = true
+        defer { syncing = false }
+        if frame != card { frame = card }
+        let size = NSSize(width: card.width + mostX, height: card.height)
+        if documentView?.frame.size != size { documentView?.setFrameSize(size) }
+        if abs(contentView.bounds.origin.x - scrollX) > 0.25 {
+            contentView.scroll(to: NSPoint(x: scrollX, y: 0))
+            reflectScrolledClipView(contentView)
+            if !isHidden { flashScrollers() }
+        }
+        if isHidden { isHidden = false }
+    }
+
+    @objc private func contentMoved() {
+        guard !syncing else { return }
+        scrolled?(self, contentView.bounds.origin.x)
+    }
+
+    /// The scroller takes the pointer, and a sideways scroll over the card
+    /// comes here; a click on the text and each other scroll go to the
+    /// page under it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if let scroller = horizontalScroller, hit.isDescendant(of: scroller) { return hit }
+        return takesScroll && NSApp.currentEvent?.type == .scrollWheel ? self : nil
     }
 }

@@ -48,7 +48,15 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		auto_direction = false,
 	}
 	svg, failed := diagram.render_into(source, options, context.temp_allocator)
+	// The library keeps an arena for each thread that renders, until the
+	// thread frees it. The core makes a figure on the threads of its host
+	// (the main thread, and the queue of the frames: a thread of a pool,
+	// which the system ends when it is idle), and only one time for each
+	// block and style, so the arena goes after each figure and no thread
+	// takes its arena with it when it ends.
+	diagram.render_free()
 	if failed != nil {
+		diagram.error_free(failed, context.temp_allocator)
 		return
 	}
 	made.width, made.height = view_box(svg) or_return

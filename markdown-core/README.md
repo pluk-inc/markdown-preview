@@ -20,12 +20,14 @@ markdown-core/
     extension/     the contract between the core and its extensions
     document/      the parser and the document model
     text/          fonts, line breaking, glyph bitmaps, the glyph cache
+    formula/       the layout of math formulas, from pkg/ratex
     layout/        places of blocks and lines, the display list, the selection
     renderer/      draws the display list on the GPU
   extensions/      plug-ins that the core knows only through the contract:
     mermaid/       diagrams of `mermaid` code blocks, from pkg/diagram
   pkg/md4c/        the Markdown parser (C) with one change, built into the library
   pkg/diagram/     the diagram library (Odin): the text of a diagram in, SVG out
+  pkg/ratex/       the layout of math formulas (Rust, built ahead), and its fonts
   build.sh         builds libmdcore.a
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
@@ -73,6 +75,19 @@ the name. Everything else is the same on every platform.
 | `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
 | `renderer` | `renderer.odin` (what a backend must have) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
+`text/shape_darwin.odin` is of the same kind: a font from the bytes of
+a font file, and the pixels of a shape from its outline, for formulas.
+
+A formula of math ("$…$", "$$…$$", a fenced block of the language
+`math`) is one object of the text of its block, as an image is. Its
+layout comes from a library in `pkg/ratex` (the layout of KaTeX in
+Rust, built ahead and in the repository: `pkg/ratex/README.md`), which
+only the package `formula` calls. The layout gives the formula the room
+of its box in the line, and the display list gets its glyphs (the fonts
+of KaTeX, which are bytes of the core), its lines, and its shapes in
+the atlas of the glyphs. With the caret at a formula in Edit Mode it is
+its source. A formula with an error shows as its source in red.
+
 The pictures of images come from the host, which has the files and the
 decoders of its platform: on Apple systems
 `md-preview/Features/NativeRenderer/NativeImageStore.swift` (ImageIO).
@@ -103,7 +118,9 @@ To build the library by hand:
 ARCHS="arm64 x86_64" markdown-core/build.sh /tmp/mdcore   # → /tmp/mdcore/libmdcore.a
 ```
 
-The library has no dependency on the app. The parser is inside it, with
+The library has no dependency on the app. The layout of formulas is
+inside it (a library that is built ahead, `pkg/ratex`: the build needs
+no Rust), and so is the parser, with
 its public names changed, so a host that links another Markdown parser has
 no symbol conflict.
 
@@ -119,8 +136,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Math, diagrams of types other than the flowchart, syntax colors,
-alerts, the tags of raw HTML that are not in the list below, a change to front
+Diagrams of types other than the flowchart, syntax colors, alerts, the
+tags of raw HTML that are not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 

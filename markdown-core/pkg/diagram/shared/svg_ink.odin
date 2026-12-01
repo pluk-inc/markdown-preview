@@ -146,21 +146,11 @@ match_number :: proc(s: string) -> (unit: string, ok: bool) {
 	if rest == "" {
 		return "", true
 	}
-	switch ascii_lower_copy(rest) {
+	switch ascii_lower(rest) {
 	case "%", "deg", "grad", "rad", "turn":
 		return rest, true
 	}
 	return "", false
-}
-
-@(private = "file")
-ascii_lower_copy :: proc(s: string) -> string {
-	b := make([]u8, len(s))
-	for i in 0 ..< len(s) {
-		c := s[i]
-		b[i] = c >= 'A' && c <= 'Z' ? c + 32 : c
-	}
-	return string(b)
 }
 
 @(private = "file")
@@ -203,7 +193,7 @@ hue :: proc(raw: string) -> f64 {
 	if !ok || unit == "%" {
 		return math.nan_f64()
 	}
-	u := ascii_lower_copy(unit)
+	u := ascii_lower(unit)
 	n := js_parse_float(raw)
 	switch u {
 	case "turn":
@@ -242,12 +232,12 @@ split_list :: proc(main: string, legacy: bool) -> [dynamic]string {
 		if is_space(r) {
 			append(&out, main[start:i])
 			for i < len(main) && is_space(rune_at(main, i)) {
-				i += len_rune(rune_at(main, i))
+				i += width_at(main, i)
 			}
 			start = i
 			continue
 		}
-		i += len_rune(r)
+		i += width_at(main, i)
 	}
 	append(&out, main[start:])
 	return out

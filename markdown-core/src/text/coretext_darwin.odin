@@ -7,6 +7,7 @@ package text
 
 import "../base"
 import "core:math"
+import "core:unicode/utf16"
 import "core:unicode/utf8"
 import CF "core:sys/darwin/CoreFoundation"
 import CG "core:sys/darwin/CoreGraphics"
@@ -108,6 +109,48 @@ text_width :: proc(s: string, font: base.Font) -> f32 {
 	p := paragraph_create(s, runs[:])
 	defer paragraph_destroy(p)
 	return paragraph_natural_width(p)
+}
+
+// The font of the bytes of a font file, at a size (the fonts of the
+// formulas of math are bytes of the program). The bytes must stay as
+// long as the font (they are not copied). The caller owns the
+// result; nil for bytes that are no font.
+font_from_data :: proc(data: []u8, size: f32) -> base.Font {
+	provider := CG.DataProviderCreateWithData(nil, raw_data(data), uint(len(data)), nil)
+	if provider == nil {
+		return nil
+	}
+	defer CG.DataProviderRelease(provider)
+	face := CG.FontCreateWithDataProvider(provider)
+	if face == nil {
+		return nil
+	}
+	defer CG.FontRelease(face)
+	return base.Font(rawptr(CT.FontCreateWithGraphicsFont(face, f64(size), nil, nil)))
+}
+
+// A font that has a character, in the size of `font`: that font, or the
+// one that the system puts in its place for the character. With the
+// glyph of the character in it (0 when no font has one). The caller
+// owns the font.
+font_for_char :: proc(font: base.Font, char: rune) -> (found: base.Font, glyph: u16) {
+	units: [2]u16
+	n := utf16.encode(units[:], []rune{char})
+	s := CF.StringCreateWithCharacters(nil, &units[0], CF.Index(n))
+	defer CF.Release(CF.TypeRef(s))
+	found = base.Font(rawptr(CT.FontCreateForString(ct_font(font), s, {0, CF.Index(n)})))
+	return found, font_glyph(found, char)
+}
+
+// The glyph of a character in a font; 0 when the font has none.
+font_glyph :: proc(font: base.Font, char: rune) -> u16 {
+	units: [2]u16
+	glyphs: [2]CG.Glyph
+	n := utf16.encode(units[:], []rune{char})
+	if n == 0 || !CT.FontGetGlyphsForCharacters(ct_font(font), &units[0], &glyphs[0], CF.Index(n)) {
+		return 0
+	}
+	return u16(glyphs[0])
 }
 
 // ---- Paragraphs -------------------------------------------------------------

@@ -122,7 +122,9 @@ picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
 @(private)
 image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	target, has := document.image_target(l.doc, span)
-	if l.pictures == nil || !has {
+	// A formula is an object with no picture: its LaTeX is no address
+	// to ask the host for.
+	if l.pictures == nil || !has || target.math != .None {
 		return nil
 	}
 	record, fresh := picture_record(l.pictures, target.address)
@@ -284,6 +286,17 @@ image_asked :: proc(l: ^Layout, span: document.Span) -> Asked {
 	return {target.width, target.height, target.width_part}
 }
 
+// The room of the object of a span in its line: of a formula or of an
+// image.
+@(private)
+object_room :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> text.Object {
+	if target, is_formula := document.formula_target(l.doc, span); is_formula {
+		return formula_room(l, look, target)
+	}
+	room, _ := image_room(l, look, image_picture(l, span), image_asked(l, span))
+	return room
+}
+
 // The room of an image in its line. Its middle is at the middle of the
 // small letters of the text around it, as the web renderer has an image
 // in a paragraph (`vertical-align: middle`).
@@ -379,6 +392,10 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 			if !document.is_object(span) {
 				continue
 			}
+			if target, is_formula := document.formula_target(l.doc, span); is_formula {
+				height += formula_estimate(look, target)
+				continue
+			}
 			if _, h, known := image_size(l, look, image_picture(l, span), image_asked(l, span)); known {
 				height += max(h - look.line_height, 0)
 			}
@@ -420,6 +437,10 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 				break
 			}
 			if !document.is_object(span) {
+				continue
+			}
+			// A formula is no image: a click on it puts the caret at it.
+			if _, is_formula := document.formula_target(l.doc, span); is_formula {
 				continue
 			}
 			// A look only: a move of the pointer asks the host for no
