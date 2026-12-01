@@ -487,3 +487,40 @@ options_match_upstream :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, total > 0, "no options file")
 }
+
+// An icon resolver that renders a diagram with `render_into` on the same thread, while the
+// outer `render_into` runs: the inner render has an arena of its own, so the outer output is
+// that of a resolver that returns the same markup without rendering.
+@(private = "file")
+nested_icon :: proc(data: rawptr, name: string) -> (markup: string, ok: bool) {
+	svg, err := render_into("flowchart LR\nX[inner] --> Y[render]", {}, context.allocator)
+	if err != nil {
+		return "", false
+	}
+	return fmt.aprintf(`<rect width="%d" height="1"/>`, len(svg)), true
+}
+
+@(private = "file")
+fixed_icon :: proc(data: rawptr, name: string) -> (markup: string, ok: bool) {
+	return fmt.aprintf(`<rect width="%d" height="1"/>`, (^int)(data)^), true
+}
+
+@(test)
+render_into_from_a_callback :: proc(t: ^testing.T) {
+	register_all()
+	defer render_free()
+	inner, inner_err := render_into("flowchart LR\nX[inner] --> Y[render]", {}, context.allocator)
+	testing.expect(t, inner_err == nil)
+	n := len(inner)
+	delete(inner)
+	source := "flowchart TD\nA@{ icon: \"fa:fa-car\", label: \"Car\" }\nB@{ icon: \"mdi:home\", label: \"Home\" }\nA --> B --> C[A longer label]"
+	want, want_err := render_into(source, {icons = shared.Icon_Resolver{resolve = fixed_icon, data = rawptr(&n)}}, context.allocator)
+	defer delete(want)
+	testing.expect(t, want_err == nil)
+	for _ in 0 ..< 3 {
+		got, got_err := render_into(source, {icons = shared.Icon_Resolver{resolve = nested_icon}}, context.allocator)
+		testing.expect(t, got_err == nil)
+		testing.expect_value(t, got, want)
+		delete(got)
+	}
+}
