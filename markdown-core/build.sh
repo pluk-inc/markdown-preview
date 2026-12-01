@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds libmdcore.a, the Markdown core: the Odin source in src/ and the
-# parser in pkg/md4c.
+# Builds libmdcore.a, the Markdown core: the Odin source in src/, the
+# parser in pkg/md4c, and the layout of formulas in pkg/ratex.
 #
 #   markdown-core/build.sh <output directory>
 #
@@ -17,11 +17,11 @@ ARCHS="${ARCHS:-$(uname -m)}"
 MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 STAMP="$OUT/libmdcore.stamp"
 # The file list is part of the stamp, so a deleted source file also rebuilds.
-STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg -type f | sort | tr '\n' ' ')"
+STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg -type f -not -path 'pkg/ratex/target/*' | sort | tr '\n' ' ')"
 
 # Skip the build when nothing changed: same sources, same architectures.
 if [ -f "$LIB" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$STATE" ] &&
-   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -print -quit)" ]; then
+   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' -print -quit)" ]; then
     exit 0
 fi
 
@@ -41,6 +41,10 @@ mkdir -p "$WORK"
 # library, so the library gets the time of this moment.
 touch "$WORK/started"
 cp -R "$SRC/src" "$WORK/src"
+# The fonts of the formulas are bytes of the program: the source reads
+# them from pkg/ratex/fonts, two folders up from its package.
+mkdir -p "$WORK/pkg/ratex"
+cp -R "$SRC/pkg/ratex/fonts" "$WORK/pkg/ratex/fonts"
 xcrun -sdk macosx metal -O2 -mmacosx-version-min="$MIN_OS" \
     "$SRC/src/renderer/shaders/quad.metal" -o "$WORK/src/renderer/quad.metallib"
 
@@ -62,8 +66,11 @@ for arch in $ARCHS; do
             -Dmd_footnote_label_same=mdcore_md_footnote_label_same \
             "$SRC/pkg/md4c/$file.c" -o "$WORK/$file-$arch.o"
     done
+    # The layout of the formulas: a library that is in the repository
+    # (pkg/ratex/README.md), so this build needs no Rust.
+    lipo -thin "$arch" "$SRC/pkg/ratex/lib/libmdcore_math.a" -output "$WORK/math-$arch.a"
     libtool -static -no_warning_for_no_symbols -o "$WORK/libmdcore-$arch.a" \
-        "$WORK/odin-$arch.a" "$WORK/md4c-$arch.o" "$WORK/entity-$arch.o"
+        "$WORK/odin-$arch.a" "$WORK/md4c-$arch.o" "$WORK/entity-$arch.o" "$WORK/math-$arch.a"
     set -- "$@" "$WORK/libmdcore-$arch.a"
 done
 lipo -create "$@" -output "$LIB"

@@ -19,11 +19,11 @@ for file in md4c entity; do
 done
 libtool -static -o "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-for package in document text layout history svg; do
+for package in document text layout history svg formula; do
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     odin test "$SRC/src/$package" -out:"$WORK/$package-tests" -debug \
-        -extra-linker-flags:"-L$WORK"
+        -extra-linker-flags:"-L$WORK -L$SRC/pkg/ratex/lib"
 done
 
 # The diagram library, all of its packages.
