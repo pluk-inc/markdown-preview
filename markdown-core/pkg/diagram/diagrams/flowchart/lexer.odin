@@ -2,7 +2,6 @@
 package diagram_flowchart
 
 import "core:strings"
-import "core:unicode/utf8"
 import shared "../../shared"
 
 // The upstream reads the text by UTF-16 units; the port reads it by bytes, and reads a whole
@@ -59,7 +58,7 @@ width_at :: proc(src: string, q: int) -> int {
 	if q >= len(src) {
 		return 1
 	}
-	_, w := utf8.decode_rune_in_string(src[q:])
+	_, w := shared.decode_at(src, q)
 	return w
 }
 
@@ -123,7 +122,7 @@ RE_NODIR :: proc(src: string, q: int) -> int {
 	end := -1
 	j := q
 	for j < len(src) {
-		r, w := utf8.decode_rune_in_string(src[j:])
+		r, w := shared.decode_at(src, j)
 		if !shared.is_space(r) {
 			break
 		}
@@ -208,7 +207,7 @@ RE_DIRECTION :: proc(src: string, q: int, word: string) -> int {
 line_terminator :: proc(src: string, q: int) -> int {
 	j := q
 	for j < len(src) {
-		r, w := utf8.decode_rune_in_string(src[j:])
+		r, w := shared.decode_at(src, j)
 		if shared.is_line_end(r) {
 			return j
 		}
@@ -354,7 +353,7 @@ RE_NEWLINE :: proc(src: string, q: int) -> int {
 RE_SPACE :: proc(src: string, q: int) -> int {
 	j := q
 	for j < len(src) {
-		r, w := utf8.decode_rune_in_string(src[j:])
+		r, w := shared.decode_at(src, j)
 		if !shared.is_space(r) || r == '\n' || r == '\r' {
 			break
 		}
@@ -609,7 +608,7 @@ tokenize :: proc(src: string) -> Tokens {
 			} else {
 				q := p + w
 				for q < n {
-					ch, cw := utf8.decode_rune_in_string(src[q:])
+					ch, cw := shared.decode_at(src, q)
 					if ch == '"' || ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '{' || ch == '}' {
 						break
 					}
@@ -697,7 +696,7 @@ tokenize :: proc(src: string) -> Tokens {
 			} else {
 				q := p + w
 				for q < n {
-					ch, cw := utf8.decode_rune_in_string(src[q:])
+					ch, cw := shared.decode_at(src, q)
 					if shared.is_space(ch) {
 						break
 					}
@@ -1151,7 +1150,7 @@ initial :: proc(l: ^Lexer, c: rune) -> bool {
 			}
 			q := p
 			for q < n {
-				ch, cw := utf8.decode_rune_in_string(src[q:])
+				ch, cw := shared.decode_at(src, q)
 				if ch == '"' || shared.is_space(ch) {
 					break
 				}
@@ -1311,7 +1310,7 @@ edge_text :: proc(l: ^Lexer, c: rune, link_re: proc(src: string, q: int) -> int,
 	}
 	q := p + width_at(src, p)
 	for q < n {
-		ch, cw := utf8.decode_rune_in_string(src[q:])
+		ch, cw := shared.decode_at(src, q)
 		if ch == '"' {
 			break
 		}

@@ -67,7 +67,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if r == -1 {
 				break
 			}
-			p += len_rune(r)
+			p += width_at(text, p)
 			continue
 		}
 		// `\s*` may run over line breaks.
@@ -77,7 +77,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if !is_space(r) {
 				break
 			}
-			q += len_rune(r)
+			q += width_at(text, q)
 		}
 		if strings.has_prefix(text[q:], "%%") && q + 2 < len(text) && text[q + 2] != '{' && text[q + 2] != '\n' {
 			e := q + 2
@@ -93,7 +93,7 @@ comment_matches :: proc(text: string) -> [][2]int {
 			if r == -1 {
 				break
 			}
-			p += len_rune(r)
+			p += width_at(text, p)
 		} else {
 			p = q
 		}
@@ -162,7 +162,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 		if !is_space(r) || is_line_break(r) {
 			break
 		}
-		cursor += len_rune(r)
+		cursor += width_at(text, cursor)
 	}
 	indent := text[:cursor]
 	if !strings.has_prefix(text[cursor:], "---") {
@@ -178,7 +178,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 		if is_line_break(r) {
 			append(&opening_ends, i)
 		}
-		i += len_rune(r)
+		i += width_at(text, i)
 	}
 	if len(opening_ends) == 0 {
 		return {}, false
@@ -198,7 +198,7 @@ match_front_matter :: proc(text: string) -> (Front_Matter, bool) {
 			if is_line_break(r) {
 				last = j
 			}
-			j += len_rune(r)
+			j += width_at(text, j)
 		}
 		return last
 	}
@@ -361,7 +361,7 @@ match_directive :: proc(text: string, at: int) -> (d: Directive, ok: bool) {
 			} else if is_line_end(r) {
 				break
 			} else {
-				i += len_rune(r)
+				i += width_at(text, i)
 			}
 		}
 		d.body = text[start:i]
@@ -591,10 +591,10 @@ drop_color_semicolons :: proc(text: string, keyword: string, steps: Steps) -> st
 			r := rune_at(text, j)
 			if is_line_end(r) {
 				line_end = j
-				break_width = len_rune(r)
+				break_width = width_at(text, j)
 				break
 			}
-			j += len_rune(r)
+			j += width_at(text, j)
 		}
 		after_colon := false
 		hash := -1
@@ -610,7 +610,7 @@ drop_color_semicolons :: proc(text: string, keyword: string, steps: Steps) -> st
 			} else if is_space(c) {
 				after_colon = false
 			}
-			j += len_rune(c)
+			j += width_at(text, j)
 		}
 		if hash != -1 {
 			semi := strings.last_index_byte(text[:line_end], ';')
@@ -895,7 +895,7 @@ json_string :: proc(text: string, at: int) -> (value: string, end: int, ok: bool
 		case:
 			append(&units, u16(r))
 		}
-		i += len_rune(r)
+		i += width_at(text, i)
 	}
 	return
 }

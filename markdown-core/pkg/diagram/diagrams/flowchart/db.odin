@@ -3,7 +3,6 @@ package diagram_flowchart
 
 import "core:math"
 import "core:strings"
-import "core:unicode/utf8"
 import shared "../../shared"
 
 Flow_Db_Options :: struct {
@@ -587,7 +586,7 @@ set_acc_description :: proc(db: ^Flow_Db, text: string) {
 				if !shared.is_space(r) {
 					break
 				}
-				i += utf8.rune_size(r)
+				i += shared.width_at(text, i)
 			}
 		} else {
 			strings.write_byte(&b, text[i])

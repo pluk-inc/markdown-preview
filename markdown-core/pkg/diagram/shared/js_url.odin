@@ -584,14 +584,14 @@ js_url_href :: proc(input: string) -> (href: string, ok: bool) {
 			}
 			continue
 		}
-		r, w := utf8.decode_rune_in_string(rest[q:])
+		r, w := decode_at(rest, q)
 		write_encoded(&buffer, r, .Path)
 		q += w
 	}
 	if next == '?' {
 		b := strings.builder_make()
 		for q < len(rest) && rest[q] != '#' {
-			r, w := utf8.decode_rune_in_string(rest[q:])
+			r, w := decode_at(rest, q)
 			write_encoded(&b, r, .Special_Query)
 			q += w
 		}

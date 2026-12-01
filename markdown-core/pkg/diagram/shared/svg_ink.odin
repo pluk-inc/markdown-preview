@@ -232,12 +232,12 @@ split_list :: proc(main: string, legacy: bool) -> [dynamic]string {
 		if is_space(r) {
 			append(&out, main[start:i])
 			for i < len(main) && is_space(rune_at(main, i)) {
-				i += len_rune(rune_at(main, i))
+				i += width_at(main, i)
 			}
 			start = i
 			continue
 		}
-		i += len_rune(r)
+		i += width_at(main, i)
 	}
 	append(&out, main[start:])
 	return out

@@ -122,7 +122,7 @@ drop_default :: proc(classes: string) -> string {
 	}
 	rest := classes[len("default"):]
 	if r := shared.rune_at(rest, 0); r != -1 && shared.is_space(r) {
-		rest = rest[shared.len_rune(r):]
+		rest = rest[shared.width_at(rest, 0):]
 	}
 	return rest
 }
