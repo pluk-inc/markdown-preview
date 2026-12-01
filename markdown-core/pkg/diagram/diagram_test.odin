@@ -527,3 +527,30 @@ render_into_from_a_callback :: proc(t: ^testing.T) {
 		delete(got)
 	}
 }
+
+// A label that is broken or joined one piece at a time takes memory in proportion to its
+// length. A copy of the whole text for each piece took about 800 MB for a message of 20,000
+// combining marks at a width of 200 (the oracle has that case), and 100 MB for 5,000; and it
+// grew with the square of the pieces between icons that the host does not have.
+@(test)
+long_labels_take_linear_memory :: proc(t: ^testing.T) {
+	register_all()
+	marks := strings.concatenate({strings.repeat("́", 5000, context.temp_allocator), strings.repeat("W", 50, context.temp_allocator)}, context.temp_allocator)
+	cases := [?]struct {
+		source:  string,
+		options: Render_Options,
+	} {
+		{strings.concatenate({"sequenceDiagram\nA->>B: ", marks, "\n"}, context.temp_allocator), {max_width = 200}},
+		{strings.concatenate({"---\ntitle: ", marks, "\n---\nsequenceDiagram\nA->>B: x\n"}, context.temp_allocator), {max_width = 200}},
+		{strings.concatenate({"flowchart TD\nA[\"", strings.repeat("afa:fa-b ", 5000, context.temp_allocator), "\"]"}, context.temp_allocator), {}},
+	}
+	for c, i in cases {
+		arena: virtual.Arena
+		_ = virtual.arena_init_growing(&arena)
+		defer virtual.arena_destroy(&arena)
+		context.allocator = virtual.arena_allocator(&arena)
+		_, err := render(c.source, c.options)
+		testing.expectf(t, err == nil, "case %d: %v", i, err)
+		testing.expectf(t, arena.total_used < 8 * 1024 * 1024, "case %d: the render used %d bytes", i, arena.total_used)
+	}
+}

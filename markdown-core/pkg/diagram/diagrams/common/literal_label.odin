@@ -107,6 +107,10 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 		}
 		current := make([dynamic]shared.Span)
 		width: f64 = 0
+		// The text of the last span of `current`, which grows by one character at a time. The
+		// upstream joins strings; a copy of the joined text for each character would take memory
+		// that grows with the square of its length, so the text grows in a builder instead.
+		text: strings.Builder
 		commit :: proc(lines: ^[dynamic][]shared.Span, widths: ^[dynamic]f64, current: ^[dynamic]shared.Span, width: ^f64) {
 			append(lines, current[:])
 			append(widths, width^)
@@ -128,18 +132,28 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 				k += w
 				last: ^shared.Span = len(current) > 0 ? &current[len(current) - 1] : nil
 				joined := last != nil && last.icon == nil && last.math == nil && last.style == span.style
-				next_width := shared.measure(measurer, joined ? strings.concatenate({last.text, char}) : char, label.size, span.style)
+				if joined {
+					strings.write_string(&text, char)
+				}
+				next_width := shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
 				added := next_width - (joined ? last.width : 0)
 				if len(current) > 0 && width + added > room {
+					if joined {
+						// The builder may have moved: the span keeps its text without the character.
+						last.text = string(text.buf[:len(text.buf) - w])
+					}
 					commit(&lines, &widths, &current, &width)
 					last = nil
 					added = shared.measure(measurer, char, label.size, span.style)
 				}
 				if last != nil && last.icon == nil && last.math == nil && last.style == span.style {
-					last.text = strings.concatenate({last.text, char})
+					last.text = strings.to_string(text)
 					last.width += added
 				} else {
-					append(&current, shared.Span{text = char, style = span.style, width = added})
+					// A new builder: the spans before it keep the text they have.
+					text = strings.builder_make()
+					strings.write_string(&text, char)
+					append(&current, shared.Span{text = strings.to_string(text), style = span.style, width = added})
 				}
 				width += added
 			}

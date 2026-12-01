@@ -29,8 +29,8 @@ types that are done, with the cases that the tests compare:
 
 | Type | Package | Oracle cases | With options | Models |
 | --- | --- | --- | --- | --- |
-| flowchart | `diagram_flowchart` | 590 (54 errors) | 37 | 1,400 (104 errors) |
-| sequence | `diagram_sequence` | 165 (15 errors) | 34 | 639 (62 errors) |
+| flowchart | `diagram_flowchart` | 590 (54 errors) | 38 | 1,400 (104 errors) |
+| sequence | `diagram_sequence` | 165 (15 errors) | 35 | 639 (62 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
