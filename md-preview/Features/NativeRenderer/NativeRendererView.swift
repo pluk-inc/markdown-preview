@@ -1686,9 +1686,21 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
     }
 
+    /// Read mode copies the text that the page shows; Edit Mode copies
+    /// the Markdown source of the selection, as the web editor does, as
+    /// one plain-text type.
     @objc func copy(_ sender: Any?) {
         finishLoading()
-        guard let text = selectedText else { return }
+        guard let text = isEditable ? selectedSource : selectedText else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The item of the Edit menu that the web reader has: the text that
+    /// the page shows. Off in Edit Mode, as in the web editor.
+    @objc func copyAsPlainText(_ sender: Any?) {
+        finishLoading()
+        guard !isEditable, let text = selectedText else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
@@ -2119,6 +2131,8 @@ extension NativeRendererView: NSMenuItemValidation {
             return !(isEditable && hasCaret)
         case #selector(cut(_:)):
             return isEditable && hasCaret && mdcore_has_selection(ctx)
+        case #selector(copyAsPlainText(_:)):
+            return !isEditable && mdcore_has_selection(ctx)
         case #selector(paste(_:)):
             return isEditable && hasCaret
         // Also before a click in the text: a task that was set is a step.
@@ -2758,10 +2772,24 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         }
     }
 
-    /// The text that is selected.
+    /// The text that is selected, as the page shows it.
     private var selectedText: String? {
         var length = 0
         guard let bytes = mdcore_selection_text(ctx, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    /// The Markdown source of the text that is selected.
+    private var selectedSource: String? {
+        var length = 0
+        guard let bytes = mdcore_selection_source(ctx, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    /// The bytes of the source that the last delete took out.
+    private var deletedText: String? {
+        var length = 0
+        guard let bytes = mdcore_deleted_text(ctx, &length), length > 0 else { return nil }
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
@@ -2773,10 +2801,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             if keepsText {
                 // For Control-Y: the bytes of the source that went, from
                 // the core, which knows the marks that stayed.
-                var length = 0
-                if let bytes = mdcore_deleted_text(ctx, &length), length > 0 {
-                    Self.killed = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-                }
+                if let text = deletedText { Self.killed = text }
             }
             didEdit()
         } else {
@@ -2790,15 +2815,19 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         if mdcore_delete_lines(ctx) { didEdit() }
     }
 
+    /// Takes out the selection and puts the Markdown source that went on
+    /// the pasteboard: a paste of it at the caret gives the text back.
     @objc func cut(_ sender: Any?) {
         finishLoading()
+        guard isEditable, hasCaret, mdcore_has_selection(ctx) else { return }
+        markedText = nil
         // The text goes to the pasteboard only when it went out of the
         // document: the core has no edit for some selections.
-        guard isEditable, hasCaret, let text = selectedText else { return }
-        markedText = nil
         guard mdcore_delete(ctx, MDCORE_MOVE_LEFT) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        if let text = deletedText {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
         didEdit()
     }
 

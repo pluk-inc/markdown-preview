@@ -34,7 +34,8 @@ raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 text of any script that CoreText can shape.
-Scrolling with the system scroll bar, selection by drag, Select All, Copy.
+Scrolling with the system scroll bar, selection by drag, Select All, Copy
+(the text of the page in Read mode, the Markdown source in Edit Mode).
 Edit Mode in its first form: a caret at a click, typed text (also from an
 input method), Return, paste, cut, save, the keys that move the caret,
 with Shift to select, the delete keys of the system, and the marks of
@@ -407,6 +408,58 @@ These came from the maintainer. Do not undo one without asking.
   caret is in it (`Block.formula`: two shapes, parsed again as a block
   of HTML is). One "$" with a blank on its inner side is no mark
   (`pkg/md4c/math-flanks.patch`), as in the web renderer.
+- **A copy in Edit Mode is the Markdown source of the selection**
+  (2026-12-01, the maintainer's choice; `document/copy.odin`,
+  `mdcore_selection_source`). Read mode copies the text that the page
+  shows, as before (`text_between`). The web editor (CodeMirror) has
+  no copy of its own: its selection is a range of the source, and a
+  copy writes the bytes of that range as one plain-text type
+  (`text/plain`, nothing else), so a Copy in native Edit Mode writes
+  one plain-text type too. The native selection is two addresses of
+  the text that shows, so the core says which bytes of the source they
+  select:
+  1. Each end is at the source of the character beside it: the start
+     at the first byte of the first selected character, the end after
+     the last byte of the last one. A mark that is not between two
+     selected characters is not in the copy ("bo" of "**bold**" is
+     "bo"); each mark, list mark, quote mark, and line of a table
+     between them is ("a **bo", "oted\n> mo", "b |\n| - | - |\n| 1").
+  2. An element whose text is all selected comes with its marks:
+     "**bold**", "[docs](http://x.y)", "`make`", "[^a]" for the number
+     of a footnote, "$a+b$" for a formula (an image is one character
+     with all of its source in any case). Not while its marks show at
+     the caret (a selection that Shift made from there): then the
+     reader sees the marks that are selected. The web editor's mouse
+     selection of a word in bold text has no marks (its two ends are in
+     the text node of the word); this rule takes them, because a copy
+     of the whole thing that has a style is the copy of the style too,
+     and a paste of it in the editor gives the same text.
+  3. A block whose text is all selected, at an end of the selection,
+     comes with all of its lines: "# Title", "- [ ] task",
+     "> quoted\n> more", the fences of code, the line under a heading,
+     all the rows of a table, "[^a]: Note.". An end at the start of
+     the text of a block selects nothing of it: the copy ends with the
+     line breaks before the block (no "- " of it).
+  4. A selection of all of the text (Select All) copies all of the
+     source: front matter, a rule or HTML before the first text,
+     definitions of links and the last line break after the last one
+     (not a byte order mark). So Select All copies the file, as in the
+     web editor. Not for one end alone: the web reader takes the start
+     of the source for a selection from the start of its page, and a
+     first form here did too, but then a copy of the first heading in
+     Edit Mode had the front matter, which the web editor does not give
+     for that line.
+
+  Cut in Edit Mode takes the selection out as Delete does and puts the
+  bytes that went on the pasteboard (`mdcore_deleted_text`, the same as
+  Control-K), so the pasteboard has what left the document. Where a
+  delete takes another range than a copy, the two differ: a delete
+  keeps the marks of a style that keeps text ("bo" of "**bold**" cuts
+  "bo" and leaves "**ld**", and a paste of "bo" at the caret is then
+  outside of the bold text), and it keeps the kind of the first block. Read
+  mode has Copy as Plain Text of the Edit menu (the item of the web
+  reader), with the text of the page; it is off in Edit Mode, as in the
+  web editor.
 
 ## Rules for the code
 
@@ -919,6 +972,21 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
   choice of memory again.
 - A slot of the glyph table is 20 bytes; with the color flag of the
   glyph read from its font it is 16.
+
+Copy (2026-12-01):
+
+- Read mode copies the text of the page, and the web reader copies the
+  Markdown source of the whole blocks that a selection covers (see the
+  timeline). Ask the maintainer if native Read mode is to copy as the
+  web reader does; `copy_range` gives the source, and the rule of the
+  web reader for a part of a block is another one.
+- Copy and Cut in Edit Mode were not tried in a window: the menu items
+  are off while the app is not in front. A check needs the app in
+  front (ask first) or a key of the view itself for them.
+- A selection cannot be dragged out of the page (no drag source).
+- Cut takes what a delete takes, not the range of a copy: Cut of all of
+  the text of a heading leaves "# " and puts only the text on the
+  pasteboard.
 
 Known limits, found in review and left on purpose:
 
@@ -2738,3 +2806,23 @@ export.
   `main` too: the render thread waits in `CAMetalLayer.nextDrawable`,
   not for work of the core. Open; measured with the page's scroll bar
   moved through Accessibility on the hidden display.
+- **2026-12-01** — Copy in Edit Mode gives the Markdown source of the
+  selection (the maintainer's decision; the rules are in Decisions, "A
+  copy in Edit Mode"). `document/copy.odin` maps the two addresses of a
+  selection to a range of the source (`copy_range`), with a map of the
+  two end blocks only, so it needs no layout; `mdcore_selection_source`
+  is the call of the host, and Cut puts `mdcore_deleted_text` on the
+  pasteboard in place of the text of the page. Read mode has Copy as
+  Plain Text of the Edit menu now (before, the item was off with the
+  native page). Checked: unit tests for each rule (`copy_test.odin`),
+  and a program on the C API with the keys of Edit Mode (Shift and an
+  arrow, Select All, a cut and a paste). Not checked in the window:
+  Copy and Cut are items of the Edit menu, which are off while the app
+  is not in front, so the hidden display cannot send them (Open work).
+  Found on the way: the web reader's Copy is not the text of its page.
+  It writes the Markdown source for a selection over whole blocks (its
+  lines from `data-source-line`, with the text and HTML of a part of a
+  first or last block) and the text for a selection in one block, and
+  Copy as Plain Text is its item for the text. The decision of this
+  day kept Read mode as it was, on the belief that the web reader copies
+  text: a question for the maintainer (Open work).
