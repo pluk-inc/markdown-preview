@@ -152,6 +152,8 @@ function flowchartCases() {
   const math = 'flowchart LR\nA["$$x^2$$"] --> B["$$html:y$$ and text"] --> C["$$fail$$"]\nC --> D["a $$\\frac{1}{2}$$ b $$c$$"]';
   const image = 'flowchart LR\nA@{ img: "https://e.com/a.png", label: "pic", w: 60, h: 40 }\nB@{ img: "app://pic.png", label: "app" }\nA --> B';
   const directive = '%%{init: {"flowchart": {"nodeSpacing": 10}}}%%\n' + wide;
+  // Many pieces of text between icons that the host does not have: one label of them all.
+  const unknownIcons = 'flowchart TD\nA["' + 'afa:fa-b '.repeat(5000) + '"]';
   // The upstream writes its name where the port writes "diagram", so the two SVGs differ in
   // length: a limit between them would give different results. The Odin test checks a limit at
   // the port's own length, and one under it.
@@ -194,6 +196,7 @@ function flowchartCases() {
     [math, {}],
     [math, { math: true }],
     [math, { math: true, fontSize: 24 }],
+    [unknownIcons, { icons: true }],
   ];
 }
 
@@ -212,6 +215,10 @@ function sequenceCases() {
   const titled = '---\ntitle: A title that is longer than the diagram under it by some way\n---\nsequenceDiagram\nA->>B: hi\n';
   const icons = 'sequenceDiagram\nparticipant A as fa:fa-car Car\nA->>B: mdi:home home\nNote over B: len:例え😀 icon\n';
   const math = 'sequenceDiagram\nA->>B: $$x^2$$\nB->>A: $$html:y$$ and text\nNote over A: $$fail$$\n';
+  // A word that grows one character at a time as it is broken: 20,000 combining marks, which
+  // have no width, then letters that do, in a message and in the title.
+  const marks = '\u0301'.repeat(20000) + 'W'.repeat(50);
+  const marked = `---\ntitle: ${marks}\n---\nsequenceDiagram\nA->>B: ${marks}\n`;
   const svgLength = neutral(upstream.render(wide).svg, name).length;
   return [
     [wide, { maxWidth: 1 }],
@@ -248,6 +255,7 @@ function sequenceCases() {
     [math, {}],
     [math, { math: true }],
     [math, { math: true, fontSize: 24, maxWidth: 200 }],
+    [marked, { maxWidth: 200 }],
   ];
 }
 const OPTION_CASES = { flowchart: flowchartCases, sequence: sequenceCases };
