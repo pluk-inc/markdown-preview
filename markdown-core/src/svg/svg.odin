@@ -1169,16 +1169,23 @@ keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
 	space :: proc(b: u8) -> bool {
 		return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 	}
-	reference :: proc(out: ^[dynamic]u8, b: u8) {
-		switch b {
-		case '\t':
-			append(out, "&#9;")
-		case '\n':
-			append(out, "&#10;")
-		case '\r':
-			append(out, "&#13;")
-		case:
-			append(out, "&#32;")
+	// The spaces of an end of a text as references. A line end is one
+	// LF, as XML reads a CR LF or a CR alone before the rest: a
+	// reference to a CR would be a character of its own.
+	references :: proc(out: ^[dynamic]u8, edge: []u8) {
+		for b, i in edge {
+			switch b {
+			case '\t':
+				append(out, "&#9;")
+			case '\n':
+				append(out, "&#10;")
+			case '\r':
+				if i + 1 == len(edge) || edge[i + 1] != '\n' {
+					append(out, "&#10;")
+				}
+			case:
+				append(out, "&#32;")
+			}
 		}
 	}
 	// How many `<text>` elements the bytes are in, and the end of what
@@ -1252,13 +1259,9 @@ keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
 		}
 		append(out, ..bytes[copied:start])
 		text_start := len(out)
-		for b in bytes[start:first] {
-			reference(out, b)
-		}
+		references(out, bytes[start:first])
 		append(out, ..bytes[first:last])
-		for b in bytes[last:i] {
-			reference(out, b)
-		}
+		references(out, bytes[last:i])
 		copied = i
 		note(&longest, len(out) - text_start)
 	}

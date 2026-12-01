@@ -2997,3 +2997,20 @@ export.
   tests and leaked each copy there. `test_custom_properties_that_grow`
   made its drawings in the temporary allocator, which `open` frees: the
   second drawing was freed memory when it opened.
+- **2026-12-01** — Review fixes of the diagrams, round two. A figure
+  whose draw gave no pixels was asked for again only by a frame that
+  showed the page again, and on a page that stays no frame comes: the
+  figure stayed blank. The core now gives the time of the next ask
+  (`layout.figures_retry_at`, `mdcore_figures_retry_in`), the host asks
+  for one frame at that time after each draw of figures
+  (`scheduleFigureRetry`, one wait at a time, the earliest), and a frame
+  at or after that time shows the page again (`draw`,
+  `Ctx.figure_retry_at`), which asks for the figure
+  (`test_the_time_of_the_next_figure_retry`; the frame itself was not
+  checked in the app: a draw with no memory is not easy to make). The
+  custom properties of a drawing in a loop are all invalid, as in CSS,
+  also one with a fallback in the loop: a var() of one takes its own
+  fallback (`var_value` gives the start of the loop back up to it;
+  `test_custom_properties_in_a_loop`). A CR LF or a CR alone at an end
+  of a text is one LF reference, as XML reads a literal line end, not
+  `&#13;&#10;` (two spaces in a text that keeps its spaces).

@@ -790,12 +790,40 @@ final class NativeRendererView: NSView {
         guard mdcore_wants_figures(ctx), figureDrawer.queueDraw() else { return }
         let drawer = figureDrawer
         NativeFigureDrawer.queue.async { [weak self] in
-            guard drawer.draw() else { return }
-            DispatchQueue.main.async { self?.setNeedsDraw() }
+            let gave = drawer.draw()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if gave { self.setNeedsDraw() }
+                self.scheduleFigureRetry()
+            }
         }
     }
 
     private var figureDrawer = NativeFigureDrawer(ctx: nil)
+
+    /// The time of the frame that asks again for a figure whose draw gave
+    /// no pixels (`mdcore_figures_retry_in`), while one is scheduled.
+    private var figureRetryTime: DispatchTime?
+
+    /// A draw of a figure can give no pixels (the system had no memory
+    /// for them), and the core waits before it draws it again. Nothing
+    /// else asks for a frame on a page that stays, so one frame comes at
+    /// that time: it asks for the figure again, and a draw follows
+    /// (`drawWantedFigures`). One wait at a time, the earliest.
+    private func scheduleFigureRetry() {
+        let wait = mdcore_figures_retry_in(ctx)
+        guard wait >= 0 else { return }
+        let time = DispatchTime.now() + wait
+        if let scheduled = figureRetryTime, scheduled <= time { return }
+        figureRetryTime = time
+        DispatchQueue.main.asyncAfter(deadline: time) { [weak self] in
+            guard let self, self.figureRetryTime == time else { return }
+            self.figureRetryTime = nil
+            self.setNeedsDraw()
+            // A figure that waits longer: its frame comes later.
+            self.scheduleFigureRetry()
+        }
+    }
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()

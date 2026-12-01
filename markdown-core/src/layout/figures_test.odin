@@ -674,3 +674,44 @@ test_a_failed_figure_draw_is_asked_again :: proc(t: ^testing.T) {
 	figure_draw_failed(&record, 3, size, now)
 	testing.expect(t, figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
 }
+
+// The time of the next ask of a figure whose draw gave no pixels: the
+// owner draws a frame then, also on a page that nothing else changes. The
+// earliest of the figures that wait, and none when no figure waits.
+@(test)
+test_the_time_of_the_next_figure_retry :: proc(t: ^testing.T) {
+	pictures: Pictures
+	defer pictures_destroy(&pictures)
+	start := time.tick_now()
+	_, waits := figures_retry_at(&pictures, start)
+	testing.expect(t, !waits, "a retry with no figure")
+	size := [2]i32{400, 200}
+	for name, i in ([?]string{"a\x00mermaid", "b\x00mermaid", "c.png"}) {
+		// The record's memory: `pictures_destroy` frees it.
+		key := strings.clone(name)
+		pictures.by_address[key] = Picture {
+			figure = i < 2,
+			stale  = true,
+			made   = u32(i + 1),
+		}
+		append(&pictures.addresses, key)
+	}
+	for i in 0 ..< 2 {
+		record := picture_numbered(&pictures, u32(i + 1))
+		testing.expect(t, figure_ask(record, true, size, start))
+	}
+	// The second one failed first: it waits less.
+	figure_draw_failed(picture_numbered(&pictures, 2), 2, size, start)
+	later := time.tick_add(start, 100 * time.Millisecond)
+	figure_draw_failed(picture_numbered(&pictures, 1), 1, size, later)
+	at, has := figures_retry_at(&pictures, later)
+	testing.expect(t, has)
+	testing.expect_value(t, at, time.tick_add(start, FIGURE_RETRY_FIRST))
+	// After that time, the other one.
+	at, has = figures_retry_at(&pictures, time.tick_add(start, FIGURE_RETRY_FIRST))
+	testing.expect(t, has)
+	testing.expect_value(t, at, time.tick_add(later, FIGURE_RETRY_FIRST))
+	// After both: a frame asks them again, so no time is left to wait for.
+	_, waits = figures_retry_at(&pictures, time.tick_add(later, FIGURE_RETRY_FIRST))
+	testing.expect(t, !waits)
+}

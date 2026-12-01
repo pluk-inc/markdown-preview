@@ -75,6 +75,12 @@ Ctx :: struct {
 	// The figures that wait for their pixels, which the core makes
 	// (`mdcore_draw_figures`), in the order that frames showed them.
 	figure_jobs:     [dynamic]Figure_Job,
+	// The time at which a figure whose draw gave no pixels is asked again
+	// (`layout.figures_retry_at`): the frame at that time shows the page
+	// again for it, and the host asks for that frame
+	// (`mdcore_figures_retry_in`).
+	figure_retry_at: time.Tick,
+	figure_retry:    bool,
 	// Held for all of a draw of figures: one at a time, with working
 	// memory of its own (`ctx.temp` is for the calls that hold the state).
 	figure_lock:     sync.Mutex,
@@ -2474,6 +2480,15 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			return
 		}
 		scroll_to(ctx, scroll_y, anchor_y)
+		// A figure whose draw gave no pixels is asked for again now: a
+		// display list that stays would not ask (`show_pictures`).
+		if ctx.figure_retry {
+			now := time.tick_now()
+			if time.tick_diff(ctx.figure_retry_at, now) >= 0 {
+				ctx.display_valid = false
+				ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now)
+			}
+		}
 		if !ctx.display_valid || left_shown_part(ctx) {
 			show(ctx)
 		}
@@ -2663,10 +2678,26 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			ctx.display_valid = false
 			gave = true
 		}
+		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now)
 		sync.unlock(&ctx.lock)
 		free_all(context.temp_allocator)
 	}
 	return
+}
+
+// See the header.
+@(export)
+mdcore_figures_retry_in :: proc "c" (handle: rawptr) -> f64 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	now := time.tick_now()
+	at, waits := layout.figures_retry_at(&ctx.pictures, now)
+	if !waits {
+		return -1
+	}
+	return time.duration_seconds(time.tick_diff(now, at))
 }
 
 // See the header. With no lock: a draw that runs holds the one of the

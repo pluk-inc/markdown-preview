@@ -185,19 +185,28 @@ lookup :: proc(vars: ^Vars, name: string) -> ^Vars {
 	return nil
 }
 
-// The value of a custom property, made the first time.
-var_value :: proc(v: ^Vars, left: ^int, depth: int) -> (string, bool) {
+// The value of a custom property, made the first time. `loop` is the
+// property where a loop starts when this one is in it: as in CSS, all of
+// the properties of a loop are invalid, also one with a fallback that
+// would end it, so no var() on the way back takes its fallback until the
+// start of the loop is out.
+var_value :: proc(v: ^Vars, left: ^int, depth: int) -> (value: string, ok: bool, loop: ^Vars) {
 	switch v.state {
 	case .Done:
-		return v.value, true
-	case .Making, .Invalid:
-		return "", false
+		return v.value, true, nil
+	case .Making:
+		return "", false, v
+	case .Invalid:
+		return "", false, nil
 	case .Raw:
 	}
 	v.state = .Making
-	value, ok := resolve(v.raw, v.scope != nil ? v.scope : v, left, depth + 1)
+	value, ok, loop = resolve_in(v.raw, v.scope != nil ? v.scope : v, left, depth + 1)
 	v.value, v.state = value, ok ? .Done : .Invalid
-	return value, ok
+	if loop == v {
+		loop = nil
+	}
+	return
 }
 
 // The text of a value with each `var(--name, fallback)` in it replaced
@@ -205,16 +214,23 @@ var_value :: proc(v: ^Vars, left: ^int, depth: int) -> (string, bool) {
 // `var()` too). False for a `var()` with neither. `left` is what the
 // var() can still add (`EXPANSION_MOST`): it is less than 0 after a
 // value that would be larger or deeper, and the value is false then.
-resolve :: proc(text: string, vars: ^Vars, left: ^int, depth := 0) -> (value: string, ok: bool) {
+resolve :: proc(text: string, vars: ^Vars, left: ^int) -> (value: string, ok: bool) {
+	value, ok, _ = resolve_in(text, vars, left, 0)
+	return
+}
+
+// `resolve`, and the start of the loop that a property on the way is in
+// (`var_value`).
+resolve_in :: proc(text: string, vars: ^Vars, left: ^int, depth: int) -> (value: string, ok: bool, loop: ^Vars) {
 	if strings.index(text, "var(") < 0 {
-		return text, true
+		return text, true, nil
 	}
 	if left^ < 0 {
-		return "", false
+		return "", false, nil
 	}
 	if depth > EXPANSION_DEPTH {
 		left^ = -1
-		return "", false
+		return "", false, nil
 	}
 	out := strings.builder_make(context.temp_allocator)
 	rest := text
@@ -243,28 +259,34 @@ resolve :: proc(text: string, vars: ^Vars, left: ^int, depth := 0) -> (value: st
 			}
 		}
 		if close < 0 {
-			return "", false
+			return "", false, nil
 		}
 		name := strings.trim_space(rest[at + 4:comma >= 0 ? comma : close])
 		added: string
 		found := false
 		if v := lookup(vars, name); v != nil {
-			added, found = var_value(v, left, depth)
+			added, found, loop = var_value(v, left, depth)
+			if loop != nil {
+				return "", false, loop
+			}
 		}
 		if !found {
 			if comma < 0 || left^ < 0 {
-				return "", false
+				return "", false, nil
 			}
-			added = resolve(strings.trim_space(rest[comma + 1:close]), vars, left, depth + 1) or_return
+			added, found, loop = resolve_in(strings.trim_space(rest[comma + 1:close]), vars, left, depth + 1)
+			if !found {
+				return "", false, loop
+			}
 		}
 		left^ -= len(added)
 		if left^ < 0 {
-			return "", false
+			return "", false, nil
 		}
 		strings.write_string(&out, added)
 		rest = rest[close + 1:]
 	}
-	return strings.to_string(out), true
+	return strings.to_string(out), true, nil
 }
 
 // A color of CSS: "#rgb", "#rgba", "#rrggbb", "#rrggbbaa", `rgb()` and

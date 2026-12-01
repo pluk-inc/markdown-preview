@@ -25,6 +25,7 @@ pixel :: proc(t: ^testing.T, source: string, time: f64, x, y: int, loc := #calle
 
 RED :: [4]u8{0, 0, 255, 255}
 BLUE :: [4]u8{255, 0, 0, 255}
+GREEN :: [4]u8{0, 255, 0, 255}
 CLEAR :: [4]u8{0, 0, 0, 0}
 
 @(test)
@@ -362,17 +363,18 @@ test_text_runs_and_anchors :: proc(t: ^testing.T) {
 
 // The copy that the XML reader gets has the spaces at the ends of a text
 // as character references, and no byte that XML does not allow: a newer
-// reader rejects a byte below 0x20 but a tab and a line break.
+// reader rejects a byte below 0x20 but a tab and a line break. A line
+// end of CR LF or of a CR alone is one LF, as XML reads it.
 @(test)
 test_the_spaces_at_the_ends_of_a_text :: proc(t: ^testing.T) {
-	source := "<svg>\n  <g>\n\t</g><text> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan>  </text><style> x </style></svg>\n"
+	source := "<svg>\n  <g>\n\t</g><text> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan><tspan>d\r</tspan>\n</text><style> x </style></svg>\n"
 	out: [dynamic]u8
 	defer delete(out)
 	keep_end_spaces(transmute([]u8)source, &out)
 	testing.expect_value(
 		t,
 		string(out[:]),
-		"<svg>\n  <g>\n\t</g><text>&#32;a&amp;b&#9;<tspan>&#32;</tspan><tspan>&#13;&#10;c</tspan>&#32;&#32;</text><style>&#32;x&#32;</style></svg>\n",
+		"<svg>\n  <g>\n\t</g><text>&#32;a&amp;b&#9;<tspan>&#32;</tspan><tspan>&#10;c</tspan><tspan>d&#10;</tspan>&#10;</text><style>&#32;x&#32;</style></svg>\n",
 	)
 	for b in out {
 		testing.expect(t, b >= 0x20 || b == '\t' || b == '\n')
@@ -394,7 +396,7 @@ test_the_spaces_at_the_ends_of_a_text :: proc(t: ^testing.T) {
 	if len(runs) == 4 {
 		testing.expect_value(t, runs[0].text, " a&b ")
 		testing.expect_value(t, runs[1].text, " ")
-		testing.expect_value(t, runs[2].text, "  c")
+		testing.expect_value(t, runs[2].text, " c")
 		testing.expect_value(t, runs[3].text, "  ")
 	}
 }
@@ -461,6 +463,23 @@ test_a_custom_property_of_a_later_declaration :: proc(t: ^testing.T) {
 	// One in a child takes the later one of its own element too.
 	child := `<svg viewBox="0 0 100 100" style="--b:#ff0000"><rect width="100" height="100" style="fill:var(--a);--a:var(--b);--b:#0000ff"/></svg>`
 	testing.expect_value(t, pixel(t, child, 0, 50, 50), BLUE)
+}
+
+// Custom properties in a loop are all invalid, as in CSS, also when one
+// of them has a fallback: a var() of one takes its own fallback.
+@(test)
+test_custom_properties_in_a_loop :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--a,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 50, 50), BLUE)
+	// The other one of the loop, read first.
+	other := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--b,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, other, 0, 50, 50), BLUE)
+	// A property that reads one of the loop is not in it: its fallback.
+	outside := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000);--c:var(--a,#00ff00)"><rect width="100" height="100" fill="var(--c,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, outside, 0, 50, 50), GREEN)
+	// A loop of one, with a fallback.
+	own := `<svg viewBox="0 0 100 100" style="--a:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--a,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, own, 0, 50, 50), BLUE)
 }
 
 // Custom properties that double their size at each step: the drawing

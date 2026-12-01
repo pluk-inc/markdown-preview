@@ -158,6 +158,21 @@ figure_draw_failed :: proc(record: ^Picture, made: u32, pixels: [2]i32, now: tim
 	record.retry_at = time.tick_add(now, min(wait, FIGURE_RETRY_MOST))
 }
 
+// The earliest time after `now` at which a figure whose draw gave no
+// pixels is asked again (`figure_ask`): nothing changes the page then, so
+// the owner draws a frame at that time for it. None when no figure waits.
+figures_retry_at :: proc(p: ^Pictures, now: time.Tick) -> (at: time.Tick, waits: bool) {
+	for _, &record in p.by_address {
+		if !record.figure || !record.stale || record.failures == 0 || time.tick_diff(now, record.retry_at) <= 0 {
+			continue
+		}
+		if !waits || time.tick_diff(record.retry_at, at) > 0 {
+			at, waits = record.retry_at, true
+		}
+	}
+	return
+}
+
 // A draw of a figure gave its pixels: the next failure waits the
 // shortest time again.
 figure_drawn :: proc(record: ^Picture, made: u32) {
