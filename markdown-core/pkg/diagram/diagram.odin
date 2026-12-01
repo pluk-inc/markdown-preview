@@ -104,7 +104,9 @@ parse_source :: proc(
 	// The upstream gets text that its host has decoded: invalid UTF-8 is never seen there.
 	text := text
 	text = shared.well_formed(text)
-	if f64(shared.utf16_len(text)) > limit {
+	// The length in UTF-16 units is at most the length in bytes: count the units only when the
+	// bytes are over the limit.
+	if f64(len(text)) > limit && f64(shared.utf16_len(text)) > limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram source is longer than the limit of ", shared.js_number(limit), " characters."}),
 			.Limit,
@@ -248,7 +250,7 @@ render_parsed :: proc(parsed: ^Parsed, options: Render_Options = {}) -> (result:
 		return {}, tag_errors(parsed.found, failed)
 	}
 	output_limit := options.output_limit.? or_else DEFAULT_OUTPUT_LIMIT
-	if f64(shared.utf16_len(rendered.svg)) > output_limit {
+	if f64(len(rendered.svg)) > output_limit && f64(shared.utf16_len(rendered.svg)) > output_limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram output is longer than the limit of ", shared.js_number(output_limit), " characters."}),
 			.Limit,
