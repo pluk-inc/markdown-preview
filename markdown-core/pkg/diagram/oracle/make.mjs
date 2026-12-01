@@ -98,6 +98,11 @@ function neutral(svg, name) {
     );
 }
 
+// A few inputs name the upstream (a subgraph called after it): the word becomes "diagram" in
+// the input before it is rendered, so that the name is in no file here, and the input and its
+// output still agree.
+const neutralInput = (source) => source.replace(new RegExp(name, 'gi'), 'diagram');
+
 const corpus = path.join(repo, 'tests/corpus');
 const out = path.join(here, 'expected');
 fs.mkdirSync(out, { recursive: true });
@@ -106,7 +111,7 @@ for (const file of fs.readdirSync(corpus).sort()) {
   const type = file.replace(/-docs\.json$/, '');
   if (!file.endsWith('-docs.json') || (only.size && !only.has(type))) continue;
   const listed = JSON.parse(fs.readFileSync(path.join(corpus, file), 'utf8'));
-  const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort(), ...found(type)])];
+  const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort(), ...found(type)].map(neutralInput))];
   const cases = sources.map((source) => {
     try {
       const r = upstream.render(source);
