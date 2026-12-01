@@ -80,6 +80,10 @@ Ctx :: struct {
 	figure_lock:     sync.Mutex,
 	figure_scratch:  runtime.Default_Temp_Allocator,
 	figure_scratch_made: bool,
+	// The view goes (`mdcore_stop_figures`): a draw of figures ends after
+	// the figure that it draws, so the host does not wait for all of them.
+	// Atomic: set with no lock.
+	figures_stop:    bool,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -2580,7 +2584,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		using job: Figure_Job,
 		svg:       string,
 	}
-	for {
+	for !sync.atomic_load(&ctx.figures_stop) {
 		// What waits now, with a copy of each markup: the record can be
 		// made again while this draws.
 		taken: [dynamic]Taken
@@ -2608,7 +2612,16 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		made := make([]renderer.Picture_Texture, len(taken))
 		defer delete(made)
 		for t, i in taken {
+			if sync.atomic_load(&ctx.figures_stop) {
+				break
+			}
 			made[i] = figure_pixels(t.svg, t.pixels)
+		}
+		if sync.atomic_load(&ctx.figures_stop) {
+			for picture in made {
+				renderer.picture_drop(picture)
+			}
+			return
 		}
 		sync.lock(&ctx.lock)
 		for t, i in taken {
@@ -2627,6 +2640,15 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		sync.unlock(&ctx.lock)
 		free_all(context.temp_allocator)
 	}
+	return
+}
+
+// See the header. With no lock: a draw that runs holds the one of the
+// figures for all of its work.
+@(export)
+mdcore_stop_figures :: proc "c" (handle: rawptr) {
+	ctx := cast(^Ctx)handle
+	sync.atomic_store(&ctx.figures_stop, true)
 }
 
 // The pixels of the markup of a figure at a size, on the GPU. The layout

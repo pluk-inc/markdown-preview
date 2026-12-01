@@ -438,7 +438,8 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
-        // And no draw of a figure: one that runs ends first.
+        // And no draw of a figure: one that runs ends after the figure
+        // that it draws.
         figureDrawer.close()
         // And no load of a picture for a page that is gone.
         Task { [imageStore] in await imageStore.close() }
@@ -784,7 +785,9 @@ final class NativeRendererView: NSView {
     /// of their own, so the main thread and the frames do not wait for
     /// them; the frame after it shows them.
     private func drawWantedFigures() {
-        guard mdcore_wants_figures(ctx) else { return }
+        // One draw on the queue at a time: each frame while figures wait
+        // asks, and one draw takes all that wait when it starts.
+        guard mdcore_wants_figures(ctx), figureDrawer.queueDraw() else { return }
         let drawer = figureDrawer
         NativeFigureDrawer.queue.async { [weak self] in
             guard drawer.draw() else { return }
@@ -2861,32 +2864,53 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 
 /// Draws the pixels of the figures of a view of the core
 /// (`mdcore_draw_figures`) off the main thread. It holds the core and
-/// not the view: the view lets it go (`close`) before the core goes, and
-/// a draw that runs then ends first.
+/// not the view: the view closes it (`close`) before the core goes. A
+/// draw that runs then stops after the figure that it draws, so the view
+/// waits for a few milliseconds and not for all the figures that wait.
 private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
     /// One queue for the figures of all views: a draw is work of the
     /// processor, and a few at a time are enough.
     static let queue = DispatchQueue(label: "md-preview.native-figures", qos: .userInitiated)
 
-    private let lock = NSLock()
-    private var ctx: UnsafeMutableRawPointer?
+    private let ctx: UnsafeMutableRawPointer?
+    /// Held for all of a draw: `close` waits for the one that runs.
+    private let drawLock = NSLock()
+    private var closed = false
+    /// Held for a moment: a draw is on the queue and has not started.
+    private let queuedLock = NSLock()
+    private var queued = false
 
     init(ctx: UnsafeMutableRawPointer?) {
         self.ctx = ctx
     }
 
+    /// True when no draw waits on the queue: the caller puts one there.
+    func queueDraw() -> Bool {
+        queuedLock.lock()
+        defer { queuedLock.unlock() }
+        if queued { return false }
+        queued = true
+        return true
+    }
+
     /// True when the core got pixels: the next frame shows them.
     func draw() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let ctx else { return false }
+        queuedLock.lock()
+        queued = false
+        queuedLock.unlock()
+        drawLock.lock()
+        defer { drawLock.unlock() }
+        guard !closed, let ctx else { return false }
         return mdcore_draw_figures(ctx)
     }
 
     func close() {
-        lock.lock()
-        ctx = nil
-        lock.unlock()
+        guard let ctx else { return }
+        // With no lock: the draw that runs holds it.
+        mdcore_stop_figures(ctx)
+        drawLock.lock()
+        closed = true
+        drawLock.unlock()
     }
 }
 

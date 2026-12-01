@@ -432,6 +432,12 @@ bool mdcore_wants_figures(void *ctx);
 // One call at a time draws; a second one waits for it.
 bool mdcore_draw_figures(void *ctx);
 
+// Ends the draws of figures for a view that goes: one that runs stops
+// after the figure that it draws (a few milliseconds), and each later one
+// draws nothing. Any thread, with no wait; a host calls it before it waits
+// for a draw that runs, and before mdcore_destroy.
+void mdcore_stop_figures(void *ctx);
+
 // The size of the picture of an address.
 typedef struct {
     const char *address;   // as mdcore_image_wanted gave it
