@@ -64,6 +64,13 @@ EDGE :: 0.5
 // pixel at least: so it shows on all four sides, as wide on each, at
 // each scale, and its corners are the ones of the fill with the line
 // around them.
+// How far the line of a box with an edge reaches out of the box, in
+// points: `EDGE` in whole pixels, one pixel at least.
+@(private)
+edge_out :: proc "contextless" (scale: f32) -> f32 {
+	return max(1, math.round(EDGE * scale)) / scale
+}
+
 @(private)
 edged_quads :: proc(d: Decor, color: base.Color, scale: f32, top, origin_y: f64) -> [2]base.Quad {
 	fill := rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, top, origin_y)
@@ -127,7 +134,9 @@ display :: proc(
 ) {
 	clear(&l.shown)
 	panel_display(l, cache, y0, y1, origin_y, rects, glyphs, buffer)
-	for p in first_part_below(l, y0) ..< len(l.parts) {
+	// A box with an edge (`edged_quads`) shows its line out of the box,
+	// so the parts and boxes a little above the view count too.
+	for p in first_part_below(l, y0 - f64(edge_out(cache.scale))) ..< len(l.parts) {
 		part := &l.parts[p]
 		if part.top >= y1 {
 			break
@@ -150,14 +159,15 @@ display_part :: proc(
 ) {
 	scale := cache.scale
 	part := &l.parts[p]
-	first := first_box_below(part, from)
+	first := first_box_below(part, from - edge_out(scale))
 	for box, i in part.boxes[first:] {
 		if box.top >= to {
 			break
 		}
 		done := l.doc.parts[p].blocks[first + i].done
 		for d in part.decor[box.decor_first:box.decor_end] {
-			if d.y + d.h < from || d.y > to {
+			out := d.edge.a != 0 ? edge_out(scale) : 0
+			if d.y + d.h + out < from || d.y - out > to {
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color

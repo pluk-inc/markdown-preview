@@ -2048,6 +2048,44 @@ test_an_edge_is_whole_pixels_on_each_side :: proc(t: ^testing.T) {
 	}
 }
 
+// The line around a card shows while the view starts in it, below the
+// fill: at 2x the line is half a point under the fill.
+@(test)
+test_the_edge_of_a_card_shows_below_its_fill :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text.\n\n```\none\n```\n\nMore text.\n", 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	part := &f.page.parts[0]
+	bottom: f32 = -1
+	for d in part.decor {
+		if d.edge.a != 0 {
+			bottom = d.y + d.h
+		}
+	}
+	if !testing.expect(t, bottom > 0) {
+		return
+	}
+	cache: text.Glyph_Cache
+	defer text.cache_destroy(&cache)
+	text.cache_set_scale(&cache, 2)
+	rects, glyphs: [dynamic]base.Quad
+	buffer: text.Glyph_Buffer
+	defer delete(rects)
+	defer delete(glyphs)
+	defer text.glyph_buffer_destroy(&buffer)
+	from := part.top + f64(bottom) + 0.25
+	display(&f.page, &cache, from, from + 400, 0, &rects, &glyphs, &buffer)
+	edges := 0
+	for q in rects {
+		if q.color == f.style.code_border {
+			edges += 1
+		}
+	}
+	testing.expect_value(t, edges, 1)
+}
+
 // The highlight of Find: one quad for each part of a match in a line
 // that shows, the match that the reader is at in its own color, and none
 // for a match outside the range.
