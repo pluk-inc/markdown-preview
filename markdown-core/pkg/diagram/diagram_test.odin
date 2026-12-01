@@ -10,6 +10,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 import "core:testing"
+import "core:thread"
 import "core:unicode/utf8"
 import shared "shared"
 
@@ -124,5 +125,57 @@ invalid_utf8_renders_as_decoded :: proc(t: ^testing.T) {
 		testing.expect(t, utf8.valid_string(got.svg))
 		type, ok, _ := detect_type(c.bytes)
 		testing.expect(t, ok && type == .Flowchart)
+	}
+}
+
+// Renders on several threads at once give the output of one thread: each thread has its own
+// arena and render state, and `render_into` holds no lock.
+@(test)
+render_into_on_threads :: proc(t: ^testing.T) {
+	register_all()
+	file, _ := filepath.join({#directory, "oracle", "expected", "flowchart.json"}, context.temp_allocator)
+	data, read_err := os.read_entire_file(file, context.temp_allocator)
+	testing.expect(t, read_err == nil)
+	doc, _ := json.parse(data, allocator = context.temp_allocator)
+	Work :: struct {
+		cases:   json.Array,
+		differs: int,
+	}
+	THREADS :: 4
+	work: [THREADS]Work
+	threads: [THREADS]^thread.Thread
+	for i in 0 ..< THREADS {
+		work[i].cases = doc.(json.Object)["cases"].(json.Array)
+		threads[i] = thread.create_and_start_with_data(&work[i], proc(data: rawptr) {
+			w := (^Work)(data)
+			defer render_free()
+			for _ in 0 ..< 3 {
+				for item in w.cases {
+					c := item.(json.Object)
+					svg, err := render_into(c["source"].(json.String), {}, context.allocator)
+					want, has_svg := c["svg"].(json.String)
+					if has_svg ? (err != nil || svg != want) : err == nil {
+						w.differs += 1
+					}
+					delete(svg)
+					if err != nil {
+						delete(err.message)
+						delete(err.snippet)
+						if type, ok := err.type.?; ok {
+							delete(type)
+						}
+						if type, ok := err.mermaid_type.?; ok {
+							delete(type)
+						}
+						free(err)
+					}
+				}
+			}
+		})
+	}
+	thread.join_multiple(..threads[:])
+	for i in 0 ..< THREADS {
+		thread.destroy(threads[i])
+		testing.expectf(t, work[i].differs == 0, "thread %d: %d renders differ", i, work[i].differs)
 	}
 }

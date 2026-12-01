@@ -63,7 +63,7 @@ must map to the Odin file of the same name, line for line where it can.
   message and the code are the upstream ones, word for word: the tests
   compare them.
 - **Memory.** A render uses one arena, which is `context.allocator` for
-  all of its work, and the caller frees the arena after it has copied
+  all of its work, and the caller empties the arena after it has copied
   the SVG. Port code frees nothing, as the upstream frees nothing.
 - **Names in the output.** Where the upstream writes its own name into
   the SVG (class names, ids, CSS variables such as `--…-fg`), the port
@@ -120,17 +120,20 @@ diagram types, and the oracle and model tests of the top package);
 A type is done when all of its cases are equal. `registry.odin` lists the
 types that are done, and the test reads the file of each of them.
 
-`bench/` times the same inputs, each rendered through `render_into` with an
-arena of its own, as the app renders them:
+`bench/` times the same inputs, each rendered through `render_into`, as the
+app renders them:
 
     odin run markdown-core/pkg/diagram/bench -o:speed -- 200
 
 ## Use
 
 `render(source, options)` renders with `context.allocator`, which the
-caller sets to an arena. `render_into(source, options, allocator)` makes
-the arena itself, copies the SVG (or the error) into `allocator`, and frees
-the arena. Call `register_all` (or `register`) once first. The palette,
-the math, the icons and the source positions of a render are package
-variables, so one render runs at a time: `render_into` holds a lock, and a
-caller of `render` from more than one thread must hold its own.
+caller sets to an arena. `render_into(source, options, allocator)` renders
+in an arena that it keeps for the calling thread, copies the SVG (or the
+error) into `allocator`, and empties the arena for the next render (or
+frees it, when the render made it larger than 4 MiB). A thread that has
+called `render_into` calls `render_free` before it ends. Call
+`register_all` (or `register`) once first, before any render. The
+palette, the math, the icons and the source positions of a render are
+package variables, as in the upstream, but `@(thread_local)`: renders on
+different threads run at the same time, with no lock.
