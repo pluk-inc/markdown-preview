@@ -38,7 +38,11 @@ must map to the Odin file of the same name, line for line where it can.
   `js_round` (it rounds .5 up, also for a negative number), and a number
   that becomes text goes through `js_number` (the same digits as
   `String(n)`), never through `fmt`.
-- **Text is UTF-8**, and JavaScript text is UTF-16. Where the upstream
+- **Text is UTF-8**, and JavaScript text is UTF-16. The upstream never sees
+  invalid UTF-8, as its host decodes the text first: the entry (`render`,
+  `parse`, `detect_type`, `supports`) does the same with `well_formed`,
+  which puts one U+FFFD for each maximal invalid subpart, so the rest of
+  the port reads valid UTF-8 only. Where the upstream
   reads `length`, `charCodeAt`, an index or a `slice` of text that can
   hold more than ASCII, the result depends on UTF-16 units: use the
   helpers of `shared/js.odin` (`utf16_len`, `utf16_units`) so the result
