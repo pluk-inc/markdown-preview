@@ -56,7 +56,25 @@ Formula_Record :: struct {
 		room:    text.Object,
 		ids:     [dynamic]u16,
 		x:       [dynamic]f32,
+		// The glyphs of a font, by the font of each run (the font of
+		// code, or one that the system put in its place for a
+		// character of another script). The record owns the fonts.
+		runs:    [dynamic]Formula_Run,
 	},
+}
+
+@(private)
+Formula_Run :: struct {
+	font:       base.Font,
+	first, end: int,
+}
+
+@(private)
+formula_runs_drop :: proc(runs: ^[dynamic]Formula_Run) {
+	for run in runs {
+		text.font_release(run.font)
+	}
+	clear(runs)
 }
 
 @(private)
@@ -101,6 +119,8 @@ formulas_drop :: proc(f: ^Formulas) {
 		delete(record.shapes)
 		delete(record.wrong.ids)
 		delete(record.wrong.x)
+		formula_runs_drop(&record.wrong.runs)
+		delete(record.wrong.runs)
 		free(record)
 		delete(key)
 	}
@@ -264,6 +284,7 @@ formula_error_line :: proc(l: ^Layout, look: Text_Look, target: document.Target,
 	wrong.size, wrong.style, wrong.room = look.size, l.formulas.style, {}
 	clear(&wrong.ids)
 	clear(&wrong.x)
+	formula_runs_drop(&wrong.runs)
 	shown := formula_error_text(target)
 	runs := [1]text.Run{{start = 0, end = len(shown), font = formula_error_font(l, look)}}
 	para := text.paragraph_create(shown, runs[:])
@@ -276,16 +297,13 @@ formula_error_line :: proc(l: ^Layout, look: Text_Look, target: document.Target,
 	wrong.room = {line.width, line.ascent, line.descent}
 	buffer := &l.formulas.buffer
 	text.line_glyphs(line, buffer)
-	// The glyphs of the font of code only: a character that it has not
-	// (the font of another script) does not show in the error.
 	for run in buffer.runs {
-		if !text.font_equal(run.font, runs[0].font) {
-			continue
-		}
+		first := len(wrong.ids)
 		for k in run.first ..< run.end {
 			append(&wrong.ids, buffer.glyphs.id[k])
 			append(&wrong.x, f32(buffer.glyphs.at[k].x))
 		}
+		append(&wrong.runs, Formula_Run{text.font_retain(run.font), first, len(wrong.ids)})
 	}
 }
 
@@ -341,11 +359,13 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 	quads := &l.formulas.quads
 	if !record.ok {
 		formula_error_line(l, look, target, record)
-		fid := text.font_id(cache, formula_error_font(l, look))
 		row := f32(page_pixel(top, baseline, scale) - origin_y)
-		for id, k in record.wrong.ids {
-			if quad, ok := glyph_quad(cache, fid, id, (x + record.wrong.x[k]) * scale, row, FORMULA_ERROR); ok {
-				append(quads, quad)
+		for run in record.wrong.runs {
+			fid := text.font_id(cache, run.font)
+			for k in run.first ..< run.end {
+				if quad, ok := glyph_quad(cache, fid, record.wrong.ids[k], (x + record.wrong.x[k]) * scale, row, FORMULA_ERROR); ok {
+					append(quads, quad)
+				}
 			}
 		}
 		return

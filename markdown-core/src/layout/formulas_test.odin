@@ -96,6 +96,18 @@ test_a_formula_alone_is_in_the_middle :: proc(t: ^testing.T) {
 	testing.expect(t, abs(alone.x + alone.line.width / 2 - 300) < 1)
 }
 
+// The source of a formula with an error keeps the characters of another
+// script, in a font that has them.
+@(test)
+test_an_error_keeps_another_script :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$\\text{\u4e2d\u6587}\\nothing$\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	show(&f)
+	testing.expect_value(t, len(f.glyphs), len("$\\text{}\\nothing$") + 2)
+}
+
 // A formula with an error shows as its source, in the color of an error.
 @(test)
 test_a_formula_with_an_error_is_its_source :: proc(t: ^testing.T) {
