@@ -530,12 +530,12 @@ render_into_from_a_callback :: proc(t: ^testing.T) {
 
 // A label that is broken or joined one piece at a time takes memory in proportion to its
 // length. A copy of the whole text for each piece took about 800 MB for a message of 20,000
-// combining marks at a width of 200 (the oracle has that case), and 100 MB for 5,000; and it
+// combining marks at a width of 200 (the oracle has that case, with the title too), and it
 // grew with the square of the pieces between icons that the host does not have.
 @(test)
 long_labels_take_linear_memory :: proc(t: ^testing.T) {
 	register_all()
-	marks := strings.concatenate({strings.repeat("́", 5000, context.temp_allocator), strings.repeat("W", 50, context.temp_allocator)}, context.temp_allocator)
+	marks := strings.concatenate({strings.repeat("\u0301", 20000, context.temp_allocator), strings.repeat("W", 50, context.temp_allocator)}, context.temp_allocator)
 	cases := [?]struct {
 		source:  string,
 		options: Render_Options,

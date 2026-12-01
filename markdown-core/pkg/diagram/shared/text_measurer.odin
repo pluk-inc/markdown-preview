@@ -85,8 +85,13 @@ is_zero_width :: proc "contextless" (c: rune) -> bool {
 // and a low one (no width), so the port counts it as one wide character. A lone surrogate is
 // one unit, wide or of no width as its half is.
 metrics_width :: proc(data: rawptr, text: string, size: f64, style: Style) -> f64 {
+	return metrics_scale(metrics_units(text, style), size, style)
+}
+
+// The sum of the advances of `text` in the table: a whole number, so the units of a text are
+// the sum of the units of its parts, exactly.
+metrics_units :: proc(text: string, style: Style) -> f64 {
 	mono := .Mono in style
-	eff := style & {.Sub, .Sup} != {} ? size / SMALLER : size
 	table := .Bold in style ? &bold : &regular
 	units: f64 = 0
 	it := Runes{s = text}
@@ -106,6 +111,12 @@ metrics_width :: proc(data: rawptr, text: string, size: f64, style: Style) -> f6
 			units += mono ? 600 : 580
 		}
 	}
+	return units
+}
+
+// The width of `units` of the table at `size`: the end of `metrics_width`.
+metrics_scale :: proc(units: f64, size: f64, style: Style) -> f64 {
+	eff := style & {.Sub, .Sup} != {} ? size / SMALLER : size
 	return (units * eff) / 1000
 }
 
