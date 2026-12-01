@@ -180,7 +180,9 @@ append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, ou
 // two fences, the first one with its info string as the source has it.
 // Not the lines of the source themselves: in a list or a quote they
 // have the marks of those, which are not in the figure. A block with no
-// closing fence (code to the end of the document) gets none.
+// closing fence (code to the end of the document) gets one too: pasted
+// before more text, the copy is the figure, and not code that takes all
+// of the text after it.
 @(private)
 append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) {
 	source := doc.source[:]
@@ -210,9 +212,7 @@ append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) 
 		append(out, ..b.text.bytes)
 		append(out, '\n')
 	}
-	if b.closed {
-		append(out, ..source[fence:run])
-	}
+	append(out, ..source[fence:run])
 }
 
 // Appends the text between two addresses to `out` as UTF-8, `from` before

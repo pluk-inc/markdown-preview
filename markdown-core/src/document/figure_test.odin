@@ -126,11 +126,13 @@ test_a_copy_of_a_figure_has_its_fences :: proc(t: ^testing.T) {
 	defer delete(go_code)
 	testing.expect_value(t, go_code, "x")
 	// In a list item and a quote, with a longer fence of "~" and more
-	// words after the language; one with no closing fence.
+	// words after the language; one with no closing fence gets one: a
+	// paste of the copy before more text is the diagram, and not code
+	// that takes all of the text after it.
 	nested := parse("- ~~~~figure-test title\n  a\n  ~~~~\n\n> ```figure-test\n> b\n> ```\n\n```figure-test\nc\n")
 	defer destroy(&nested)
 	testing.expect_value(t, nested.count, 3)
-	wants := [3]string{"~~~~figure-test title\na\n~~~~", "```figure-test\nb\n```", "```figure-test\nc\n"}
+	wants := [3]string{"~~~~figure-test title\na\n~~~~", "```figure-test\nb\n```", "```figure-test\nc\n```"}
 	for want, block in wants {
 		got := copied(&nested, {block = block}, {block = block, byte = len(block_at(&nested, block).text.bytes)})
 		testing.expect_value(t, got, want)
