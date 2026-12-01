@@ -95,7 +95,11 @@ build that the web view ships, and writes `oracle/expected/<type>.json`.
 compares the SVG text, or the code and the message of the error.
 
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart
-    odin test markdown-core/pkg/diagram
+    odin test markdown-core/pkg/diagram -all-packages
+
+`-all-packages` runs the tests of every package of the library (the layout,
+`shared`, the diagram types, and the oracle test of the top package);
+`markdown-core/test.sh` runs them with the other tests of the core.
 
 A type is done when all of its cases are equal. `registry.odin` lists the
 types that are done, and the test reads the file of each of them.
