@@ -544,6 +544,55 @@ mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
 // next call of this, of mdcore_note_text or of mdcore_source. NULL for a
 // point on no link.
 const char *mdcore_link_at(void *ctx, double x, double y, long *length);
+// Code blocks. A line of code is one line, as wide as its text: a long
+// one goes past the right edge of its card, and the reader scrolls the
+// block sideways (with the host's scroll view on it), or wraps it. Each
+// block keeps that state while the document is in the view. A block
+// has a number (`id`) for the calls below; an edit above it in its part
+// gives it another one, and the state of a new block.
+//
+// The card of the code block that a point of the page is on, for a host
+// that shows its buttons (Copy, Wrap) on it: x and width in the view, y
+// (its top) and height in document space. 1 for a point on a code
+// block, 0 for a point on none. The host asks at each move of the
+// pointer, so the call never waits: -1 while a layout call or a frame
+// works on the renderer, and for a view with no layout yet; the host
+// keeps what it shows and asks again later.
+typedef struct {
+    double x, y, width, height;
+    long id;
+    bool wrapped;   // the reader wrapped its lines
+} mdcore_code_block;
+long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out);
+// The text of a code block, with no fence lines (UTF-8, not ended by a
+// zero byte), for Copy. It is good until the next call of this, of
+// mdcore_link_at, of mdcore_note_text or of mdcore_source. NULL for no
+// such block.
+const char *mdcore_code_text(void *ctx, long id, long *length);
+// The code blocks between two heights of the page whose lines are wider
+// than their cards (and are not wrapped), down the page: for a host that
+// puts its own scroll view on each. The core draws no scroll bar. The
+// card, in the space of mdcore_code_block_at; how far the lines start
+// left of their place, and how far they can. Writes at most `capacity`
+// of them and returns how many there are: with a larger number, call
+// again with more room.
+typedef struct {
+    double x, y, width, height;
+    long id;
+    double scroll_x, most_x;
+} mdcore_scrolling_code;
+long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolling_code *out, long capacity);
+// Moves a code block sideways: `to` is how far its lines start left of
+// their place, as `scroll_x`. For the host's scroll view on the block,
+// which the reader scrolls: also past the two edges, in its bounce. True
+// when the block moved; the page is the same for the host, only the
+// next frame is another. A caret in a code block moves its block for
+// itself, as far as it must to show.
+bool mdcore_code_scroll_to(void *ctx, long id, double to);
+// Wraps the lines of a code block, or makes them one line each again.
+// The block gets another height; the text that the reader is at stays
+// where it is. True when the block changed.
+bool mdcore_code_set_wrapped(void *ctx, long id, bool wrapped);
 // The height of the page where a heading starts: `index` counts the
 // headings from 0 in their order, as mdcore_outline gives them. The core
 // lays that part of the page out, so the page can be another height after

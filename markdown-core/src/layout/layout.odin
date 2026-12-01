@@ -99,6 +99,10 @@ Decor :: struct {
 // top and the bottom count from the top of the part.
 Box :: struct {
 	top, bottom:             f32,
+	// A code block that is not wrapped: the width of its widest line of
+	// text that is laid out, for how far it scrolls sideways
+	// (code_blocks.odin). 0 for each other block.
+	widest:                  f32,
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
 	para_first, para_end:    int,
@@ -192,6 +196,9 @@ Layout :: struct {
 	pictures:       ^Pictures,
 	// The pictures of the last display list (`display`).
 	shown:          [dynamic]base.Shown_Picture,
+	// The code blocks that the reader wrapped or moved sideways
+	// (code_blocks.odin). A new layout of the same document keeps them.
+	code_views:     map[Code_Key]Code_View,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -440,6 +447,7 @@ destroy :: proc(l: ^Layout) {
 	}
 	delete(l.fonts)
 	delete(l.shown)
+	delete(l.code_views)
 	delete(l.parts)
 	work_delete(&l.work)
 	work_delete(&l.below)
@@ -1359,6 +1367,13 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 	if l.code_offset == 0 {
 		l.y += CODE_PAD
 	}
+	// A line of code is one line, as wide as its text, unless the reader
+	// wrapped the block; it starts left of the card by as much as the
+	// block moved sideways (code_blocks.odin).
+	key := Code_Key{l.open, b.source}
+	view := l.code_views[key]
+	room := view.wrapped ? width - 2 * CODE_PAD : UNWRAPPED
+	box := &l.work.boxes[len(l.work.boxes) - 1]
 	count := 0
 	for l.code_offset <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.
@@ -1372,12 +1387,25 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 		}
 		if end > l.code_offset {
 			para := make_para(l, &b.text, l.code_offset, end, look)
-			l.y = place_para(l, para, x + CODE_PAD, l.y, width - 2 * CODE_PAD)
+			l.y = place_para(l, para, x + CODE_PAD - view.x, l.y, room)
+			if !view.wrapped {
+				box.widest = max(box.widest, l.work.lines[len(l.work.lines) - 1].line.width)
+			}
 		} else {
 			// An empty line has no paragraph, only its height.
 			l.y += look.line_height
 		}
 		l.code_offset = end + 1
+	}
+	// Not further sideways than the widest line needs (the card can be
+	// wider now, or the lines shorter), and not right of its place (a
+	// bounce of the host's scroll view).
+	if view.x != 0 {
+		x := clamp(view.x, 0, code_most_x(box^, width))
+		if x != view.x {
+			code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], view.x - x)
+			code_view_set(l, key, {wrapped = view.wrapped, x = x})
+		}
 	}
 	return true
 }

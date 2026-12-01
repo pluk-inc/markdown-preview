@@ -145,6 +145,9 @@ display_part :: proc(
 			}
 			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
 		}
+		// The text of a code block shows only in its card.
+		glyph_first := len(glyphs)
+		defer clip_box(l, part, first + i, scale, glyphs, glyph_first)
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]

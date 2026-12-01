@@ -2191,3 +2191,134 @@ test_a_link_in_text_from_right_to_left :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// The code block under a point, for the buttons of the host: on its
+// card only, with the text of the code, and not on the paragraph above it.
+@(test)
+test_the_code_block_at_a_point :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text\n\n```swift\nlet a = 1\nlet b = 2\n```\n\n- item\n\n  ```\n  in a list\n  ```\n", 600)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	card := part.decor[box.decor_first + 1]
+	middle := part.top + f64(card.y + card.h / 2)
+	found, ok := code_block_at(&f.page, card.x + 10, middle)
+	testing.expect(t, ok)
+	code, _ := code_text(&f.page, found.key)
+	testing.expect_value(t, string(code), "let a = 1\nlet b = 2")
+	testing.expect_value(t, [4]f32{found.left, f32(found.top - part.top), found.width, found.height}, [4]f32{card.x, card.y, card.w, card.h})
+	testing.expect_value(t, found.most_x, 0)
+	// Beside the card, and on the paragraph above it.
+	_, beside := code_block_at(&f.page, card.x - 2, middle)
+	_, above := code_block_at(&f.page, card.x + 10, part.top + f64(part.boxes[0].top + 2))
+	testing.expect(t, !beside && !above)
+	// In a list item: the indented card.
+	inner := part.decor[part.boxes[3].decor_first + 1]
+	found, ok = code_block_at(&f.page, inner.x + 4, part.top + f64(inner.y + inner.h / 2))
+	testing.expect(t, ok)
+	code, _ = code_text(&f.page, found.key)
+	testing.expect_value(t, string(code), "in a list")
+	testing.expect(t, found.left > card.x)
+	// No text for a key of no code block.
+	_, none := code_text(&f.page, {0, 1})
+	testing.expect(t, !none)
+}
+
+// A long line of code is one line past the edge of its card. The block
+// moves sideways where the host's scroll view is, also past its edges
+// for a bounce; a new layout puts it back between them. A wrapped block
+// has the line in lines of the card again.
+@(test)
+test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
+	long := strings.repeat("word ", 60, context.temp_allocator)
+	source := fmt.tprintf("```\nshort\n%s\n```\n\nAfter\n", long)
+	f: Fixture
+	setup(&f, source, 400)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	card := part.decor[box.decor_first + 1]
+	testing.expect_value(t, box.line_end - box.line_first, 2)
+	x0 := part.lines[box.line_first].x
+	testing.expect(t, part.lines[box.line_first + 1].line.width > card.w)
+	middle := part.top + f64(card.y + card.h / 2)
+	found, _ := code_block_at(&f.page, card.x + 20, middle)
+	testing.expect(t, found.most_x > 0)
+	// The block is in the list of the blocks that scroll, and the
+	// paragraph after it is not.
+	listed: [4]Code_Block
+	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 1)
+	testing.expect_value(t, listed[0].key, found.key)
+	// Sideways: each line starts that much further left.
+	testing.expect(t, code_scroll_to(&f.page, found.key, 30))
+	testing.expect_value(t, part.lines[box.line_first].x, x0 - 30)
+	testing.expect_value(t, part.lines[box.line_first + 1].x, x0 - 30)
+	testing.expect(t, !code_scroll_to(&f.page, found.key, 30))
+	// To the end: the end of the widest line, with the padding, at the
+	// right of the card.
+	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x))
+	widest := part.lines[box.line_first + 1]
+	testing.expect(t, abs(widest.x + widest.line.width + CODE_PAD - (card.x + card.w)) <= 1)
+	// The text out of the card shows nothing out of it.
+	glyphs, rects: [dynamic]base.Quad
+	defer delete(glyphs)
+	defer delete(rects)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	defer text.cache_destroy(&cache)
+	text.cache_set_scale(&cache, 1)
+	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &buffer)
+	testing.expect(t, len(glyphs) > 0)
+	for q in glyphs {
+		if q.pos.y > card.y + card.h {
+			continue // the paragraph below
+		}
+		testing.expectf(t, q.pos.x >= math.round(card.x) && q.pos.x + q.size.x <= math.round(card.x + card.w), "q %v %v card %v %v", q.pos, q.size, card.x, card.w)
+	}
+	// Past the end in a bounce; a new layout puts it back at the end.
+	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x + 40))
+	remake_blocks(&f.page, 0, 0, 1)
+	part = &f.page.parts[0]
+	testing.expect_value(t, f.page.code_views[found.key].x, found.most_x)
+	// Wrapped: the long line is lines in the card, at its left edge, and
+	// the block is higher; the text below it went down.
+	after := part.boxes[1].top
+	testing.expect(t, code_set_wrapped(&f.page, found.key, true))
+	part = &f.page.parts[0]
+	box = part.boxes[0]
+	testing.expect(t, box.line_end - box.line_first > 2)
+	testing.expect_value(t, part.lines[box.line_first].x, x0)
+	testing.expect(t, part.boxes[1].top > after)
+	testing.expect(t, !code_scroll_to(&f.page, found.key, 30))
+	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 0)
+	found, _ = code_block_at(&f.page, card.x + 20, middle)
+	testing.expect(t, found.wrapped)
+	// And back: one line, at the left edge.
+	testing.expect(t, code_set_wrapped(&f.page, found.key, false))
+	box = f.page.parts[0].boxes[0]
+	testing.expect_value(t, box.line_end - box.line_first, 2)
+}
+
+// A caret at the end of a long line of code moves its block sideways for
+// it to show, and one at the start moves it back.
+@(test)
+test_a_caret_in_a_long_line_of_code :: proc(t: ^testing.T) {
+	long := strings.repeat("word ", 60, context.temp_allocator)
+	f: Fixture
+	setup(&f, fmt.tprintf("```\n%s\n```\n", long), 400)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	part := &f.page.parts[0]
+	card := part.decor[part.boxes[0].decor_first + 1]
+	end := document.Address{block = 0, byte = len(f.doc.parts[0].blocks[0].text.bytes)}
+	testing.expect(t, code_reveal(&f.page, end, false))
+	x, _, _, _, _ := caret_place(&f.page, end)
+	testing.expectf(t, x <= card.x + card.w - CODE_PAD && x > card.x, "x %v", x)
+	testing.expect(t, !code_reveal(&f.page, end, false))
+	testing.expect(t, code_reveal(&f.page, {block = 0, byte = 0}, false))
+	testing.expect_value(t, f.page.code_views[{0, f.doc.parts[0].blocks[0].source}], Code_View{})
+}

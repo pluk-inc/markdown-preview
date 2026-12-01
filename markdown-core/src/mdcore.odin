@@ -1171,6 +1171,11 @@ caret_placed :: proc(ctx: ^Ctx) {
 				layout_changed(ctx)
 			}
 		}
+		// A caret in a code block that is wider than its card: the
+		// block moves sideways for it to show.
+		if layout.code_reveal(&ctx.page, ctx.caret_at, ctx.caret_upstream) {
+			layout_changed(ctx)
+		}
 	}
 	// The caret is drawn with the selection; the quads of the page are
 	// as they were.
@@ -2730,6 +2735,141 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	append(&ctx.source_out, ctx.doc.links[link].address)
 	length^ = c.long(len(ctx.source_out))
 	return raw_data(ctx.source_out)
+}
+
+// A code block of the page, for the host: the same as
+// `mdcore_code_block` in the header, field by field.
+Host_Code_Block :: struct {
+	x, y, width, height: f64,
+	id:                  c.long,
+	wrapped:             bool,
+}
+
+// The number of a code block for the host, and back: its part and its
+// start in the part.
+@(private)
+code_id :: proc(key: layout.Code_Key) -> c.long {
+	return c.long(key.part) << 32 | c.long(key.source)
+}
+
+@(private)
+code_key :: proc(id: c.long) -> layout.Code_Key {
+	return {int(id >> 32), int(id & 0xffff_ffff)}
+}
+
+// See the header. It never waits, as `mdcore_pointer_shape` does not.
+@(export)
+mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Block) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -1
+	}
+	defer release(ctx)
+	context.temp_allocator = ctx.temp
+	if !ctx.layout_valid {
+		return -1
+	}
+	found, ok := layout.code_block_at(&ctx.page, f32(x), y)
+	if !ok {
+		return 0
+	}
+	out^ = {
+		x       = f64(found.left),
+		y       = found.top,
+		width   = f64(found.width),
+		height  = f64(found.height),
+		id      = code_id(found.key),
+		wrapped = found.wrapped,
+	}
+	return 1
+}
+
+// See the header.
+@(export)
+mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	code, ok := layout.code_text(&ctx.page, code_key(id))
+	if !ctx.layout_valid || !ok {
+		return nil
+	}
+	// A copy: the document can have other blocks after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ..code)
+	if len(ctx.source_out) == 0 {
+		reserve(&ctx.source_out, 1)
+	}
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// A code block that scrolls sideways, for the host: the same as
+// `mdcore_scrolling_code` in the header, field by field.
+Host_Scrolling_Code :: struct {
+	x, y, width, height: f64,
+	id:                  c.long,
+	scroll_x, most_x:    f64,
+}
+
+// See the header.
+@(export)
+mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Scrolling_Code, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	blocks := make([]layout.Code_Block, max(int(capacity), 0), context.temp_allocator)
+	count := layout.code_blocks_between(&ctx.page, top, bottom, blocks)
+	for b, i in blocks[:min(count, len(blocks))] {
+		out[i] = {f64(b.left), b.top, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
+	}
+	return c.long(count)
+}
+
+// See the header.
+@(export)
+mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || !layout.code_scroll_to(&ctx.page, code_key(id), f32(to)) {
+		return false
+	}
+	// Only the quads change: the places and the heights of the page stay,
+	// so this is no new layout for the host (`ctx.revision`).
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The block gets another height: the text that the reader is at
+	// stays where it is.
+	take_place(ctx)
+	if !layout.code_set_wrapped(&ctx.page, code_key(id), wrapped) {
+		return false
+	}
+	layout.restore_place(&ctx.page, ctx.place)
+	layout_changed(ctx)
+	return true
 }
 
 // See the header. It never waits, as `mdcore_pointer_shape` does not.
