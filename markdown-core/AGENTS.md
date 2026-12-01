@@ -32,6 +32,7 @@ that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
+formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -380,16 +381,43 @@ These came from the maintainer. Do not undo one without asking.
   parts of the same change. Since 2026-11-23 the first pull request (#665)
   is the base, and each later line of work is a pull request stacked on
   the one before it.
+- **The layout of a formula of math is a library, not code of the
+  core** (2026-12-01). The maintainer wanted formulas with no web view
+  ("im trying to avoid webview") and has readers who are students
+  with many formulas, so coverage counts from the first day. A port of
+  the layout of KaTeX to Odin is not the size of the SVG player: KaTeX
+  is about 18,000 lines with no data, and a formula has no second path
+  as a picture has (the system draws an SVG that the core refuses).
+  The library is RaTeX (the layout of KaTeX in Rust) at one commit,
+  behind a wrapper of this repository (`pkg/ratex/src/lib.rs`) and one
+  package (`formula`); the built library is in the repository, so a
+  build needs no Rust. If Rust is a burden later, the inside of
+  `formula.layout` can be other code: the rest of the core sees only
+  `formula.Formula`. What the web renderer shows not is no gap ("if it
+  doesnt hanlde on web version we can sfealy ignore it"): the gaps are
+  in `pkg/ratex/README.md`.
+- **A formula is an object of the text, and its source at the caret**
+  (2026-12-01). As an image, it is one character (`document.OBJECT`)
+  with a `Target` (`math`, its LaTeX in `address`, its source in
+  `alt`, which a reader copies). Not as an image: its two marks are a
+  `Pair` with `whole`, so a caret at it shows the "$" as marks and the
+  LaTeX in the style of code, which is what the web editor does and
+  what a writer of formulas needs. A fenced block of `math` is a
+  paragraph with that object, and the code block that it is while the
+  caret is in it (`Block.formula`: two shapes, parsed again as a block
+  of HTML is). One "$" with a blank on its inner side is no mark
+  (`pkg/md4c/math-flanks.patch`), as in the web renderer.
 
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
-  `renderer/*_darwin.odin`, and `svg/*_darwin.odin`. No CoreText,
+  `renderer/*_darwin.odin`, and `svg/*_darwin.odin`
+  (`text/shape_darwin.odin` is one of the first). No CoreText,
   CoreGraphics, or Metal type anywhere else, and none in the document
   model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `document`, `text`,
-  `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them.
+  `formula` (which uses only `base`), `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them.
 - The C API in `include/mdcore.h` is the contract with hosts. A change to
   `mdcore_style` must be made in the header and in `base.Style` together;
   the two have the same fields in the same order.
@@ -2622,6 +2650,39 @@ export.
   code block around its lines and uses the font of code), because a
   code block has rules of its own for the keys (fences, the indent of
   code) that are wrong for HTML.
+- **2026-12-01** — Formulas of math. The maintainer chose them after
+  raw HTML ("i have lots of students who uses markdown rendere they
+  uses lots of fornmualas"). The decisions are above ("The layout of a
+  formula of math is a library", "A formula is an object of the
+  text"). In: `$…$` and `$$…$$` in each text (lists, tables, quotes,
+  headings, links), a fenced block of `math`, the color and the size of
+  the text around, a formula alone in the middle of its lines, one
+  that is too wide drawn smaller (to half at the least), an error as
+  the source in red. Of the 915 examples of KaTeX's list of functions
+  911 have a layout (`formula_test.odin`). Glyphs are glyphs of the
+  atlas (a font of the bytes of a file at each size that is asked
+  for), lines are rectangles, and a path is a shape of the gray atlas
+  (`text.cache_shape`), drawn one time for a size, in pieces of half
+  the width of the atlas when it is wider. The marks are the marks of
+  the web renderer: what is on the outer side of a "$" does not count
+  ("a$x$b" has a formula), and the line breaks of a formula stay in
+  its LaTeX (a comment ends at one).
+  Not done: a formula keeps its place in a line and does not break at
+  the end of one; the source of a formula with lines shows in one line
+  at the caret (a line break of a paragraph is a space); a dashed line
+  (`\hdashline`) is solid; a character that the fonts of KaTeX have
+  not is of the body font, or of the font that the system has for it,
+  with the width that the library gave it;
+  `\\(…\\)` and `\\[…\\]`, which the web renderer reads as formulas
+  too, are text;
+  Find does not look in a formula; a selection shows the room of a
+  formula, not its glyphs in another color; the layouts that are kept
+  (4096 at the most) are dropped all at one time; the three commands
+  of `pkg/ratex/README.md`. The caret walk of `mdcore-bench` allows
+  one point for the line of a formula that shows as its source, and it
+  still stops in a document where the source of a formula has more
+  lines than its box ("a line down that is higher": the block above
+  the caret got lower, which also a long address of a link does).
 - **2026-12-01** — Code blocks have the buttons of the web page (Copy,
   Wrap) on the code block under the pointer: the same glass pill
   (`BlockGlassHUD`). A line of code is one line, as wide as its text,

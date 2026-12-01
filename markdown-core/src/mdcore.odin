@@ -973,13 +973,18 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		line := document.block_start(&ctx.doc, block)
 		line_end, _ := document.line_at(ctx.doc.source, line)
 		// And a block of raw HTML is other blocks as its source (one for
-		// all of it) than as what it says.
-		if document.bare_mark_line(ctx.doc.source, line, line_end) || document.block_at(&ctx.doc, block).html {
+		// all of it) than as what it says, and a fenced block of math
+		// is a formula or its code (`Block.two_shapes`).
+		if document.bare_mark_line(ctx.doc.source, line, line_end) || document.block_at(&ctx.doc, block).two_shapes {
 			same := strings.clone(string(ctx.doc.source[start:end]))
 			defer delete(same)
 			pending := document.prepare(&ctx.doc, {start, end, same}, reveal)
 			defer document.discard(&pending)
 			commit_held(ctx, &pending)
+			// The source did not change: a caret that came here with a
+			// key up or down keeps the column that it goes on in.
+			goal := ctx.caret_goal
+			defer ctx.caret_goal = goal
 			if ctx.caret >= 0 {
 				caret_changed(ctx)
 				// The empty lines before the line can be none now (in a

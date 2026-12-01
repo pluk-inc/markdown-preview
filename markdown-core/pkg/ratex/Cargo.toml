@@ -1,0 +1,29 @@
+# The math layout of the Markdown core: RaTeX (a port of the layout of
+# KaTeX, https://github.com/erweixin/RaTeX) behind two C functions that
+# src/formula calls. See README.md in this folder.
+[package]
+name = "mdcore-math"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "mdcore_math"
+crate-type = ["staticlib"]
+
+# One exact commit: a later one comes in only with a change of this line
+# and of Cargo.lock, and a new build of lib/libmdcore_math.a.
+[dependencies]
+ratex-parser = { git = "https://github.com/erweixin/RaTeX", rev = "505481ab2640f2193a3d15d5493ee73692d6ef3b" }
+ratex-layout = { git = "https://github.com/erweixin/RaTeX", rev = "505481ab2640f2193a3d15d5493ee73692d6ef3b" }
+ratex-types = { git = "https://github.com/erweixin/RaTeX", rev = "505481ab2640f2193a3d15d5493ee73692d6ef3b" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+# No "abort": a fault in the layout must come back as an error of one
+# formula (catch_unwind in src/lib.rs), not close the app.
+panic = "unwind"
+strip = "debuginfo"

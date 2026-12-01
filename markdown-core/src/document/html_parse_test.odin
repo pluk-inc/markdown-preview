@@ -239,7 +239,7 @@ test_a_block_of_html_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
 	doc := parse(source)
 	defer destroy(&doc)
 	testing.expect_value(t, shown(&doc), "p Left: before|p Center: {a.png \"\" 20 0 0} one|p Left: after|")
-	testing.expect(t, block_at(&doc, 1).html && !block_at(&doc, 1).html_source)
+	testing.expect(t, block_at(&doc, 1).two_shapes && !block_at(&doc, 1).html_source)
 	// The block says where the caret makes it show as its source: all
 	// of its lines, not the empty line after them.
 	pairs: [dynamic]Pair
@@ -257,7 +257,7 @@ test_a_block_of_html_shows_as_its_source_at_the_caret :: proc(t: ^testing.T) {
 	show_at(&doc, 1, from + 30)
 	testing.expect_value(t, doc.count, 3)
 	b := block_at(&doc, 1)
-	testing.expect(t, b.html && b.html_source)
+	testing.expect(t, b.two_shapes && b.html_source)
 	testing.expect_value(t, b.align, base_left())
 	testing.expect_value(t, text_of(&b.text), "<p align=\"center\">\n  <img src=\"a.png\" width=\"20\"> one\n</p>")
 	// A paragraph for the keys, in the card of a code block for the eye.
