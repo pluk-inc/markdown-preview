@@ -1047,16 +1047,16 @@ test_a_long_code_block_is_laid_out_down_to_the_view_only :: proc(t: ^testing.T) 
 	testing.expect(t, !part.complete)
 	testing.expect(t, len(part.lines) > 10 && len(part.lines) < 200)
 	// The card of the block is there for what is laid out of it.
-	testing.expect_value(t, len(part.decor), 2)
-	card := part.decor[1].h
-	testing.expect(t, part.decor[1].y + card >= part.y)
+	testing.expect_value(t, len(part.decor), 1)
+	card := part.decor[0].h
+	testing.expect(t, part.decor[0].y + card >= part.y)
 	// The rest of the block is in the height as an estimate.
 	testing.expect(t, abs(f.page.content_height - estimated) < 0.05 * estimated)
 	// Farther down the same block: it goes on where it was.
 	lay_out(&f.page, 3000, 3600, 3000)
 	expect_ok(t, &f.page)
 	testing.expect(t, len(f.page.parts[0].lines) > len(part.lines))
-	testing.expect(t, f.page.parts[0].decor[1].h > card)
+	testing.expect(t, f.page.parts[0].decor[0].h > card)
 	step(&f.page, 1e30)
 	testing.expect(t, done(&f.page))
 	testing.expect_value(t, len(f.page.parts[0].lines), 3001)
@@ -1969,9 +1969,11 @@ test_the_caret_is_as_high_as_the_text_of_its_line :: proc(t: ^testing.T) {
 	}
 }
 
-// The card of a code block: its fill, and a border of half a point
-// around it, with the round corners of the card of the web renderer. The
-// fill is a color of its own, not the background of inline code.
+// The card of a code block: its fill, with the line of half a point
+// around it as its edge, and the round corners of the card of the web
+// renderer. The fill is a color of its own, not the background of inline
+// code. One record: the display makes the line from it
+// (`test_an_edge_is_whole_pixels_on_each_side`).
 @(test)
 test_the_card_of_code_has_round_corners :: proc(t: ^testing.T) {
 	f: Fixture
@@ -1981,17 +1983,69 @@ test_the_card_of_code_has_round_corners :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	part := only(&f.page)
 	box := part.boxes[0]
-	if !testing.expect(t, box.decor_end - box.decor_first >= 2) {
+	if !testing.expect(t, box.decor_end - box.decor_first >= 1) {
 		return
 	}
-	border, card := part.decor[box.decor_first], part.decor[box.decor_first + 1]
+	card := part.decor[box.decor_first]
 	testing.expect_value(t, card.radius, f32(16))
-	testing.expect_value(t, border.radius, card.radius + 0.5)
-	// The border is the card, half a point larger on each side.
-	testing.expect_value(t, border.x, card.x - 0.5)
-	testing.expect_value(t, border.w, card.w + 1)
-	testing.expect_value(t, border.color, f.style.code_border)
 	testing.expect_value(t, card.color, f.style.code_block)
+	testing.expect_value(t, card.edge, f.style.code_border)
+}
+
+// The line around a box with an edge (the card of a code block, inline
+// code) is as wide on all four sides: the quad of the line is the quad
+// of the fill with the same whole pixels more on each side, wherever the
+// box is between two pixels, at 1x, 2x, and a zoom between. At 1x two
+// records that each went to their own pixels lost the line on two sides.
+@(test)
+test_an_edge_is_whole_pixels_on_each_side :: proc(t: ^testing.T) {
+	expect_edge :: proc(t: ^testing.T, edge, fill: base.Quad, scale: f32) {
+		line := max(1, math.round(0.5 * scale))
+		testing.expectf(t, edge.pos + line == fill.pos && edge.size - 2 * line == fill.size, "scale %v: edge %v %v, fill %v %v", scale, edge.pos, edge.size, fill.pos, fill.size)
+		testing.expect_value(t, edge.uv.x, fill.uv.x + line)
+		for v in ([4]f32{fill.pos.x, fill.pos.y, fill.size.x, fill.size.y}) {
+			testing.expect_value(t, v, math.round(v))
+		}
+	}
+	for scale in ([]f32{1, 1.5, 2, 3}) {
+		for fraction in ([]f32{0, 0.2, 0.25, 0.5, 0.6, 0.75}) {
+			d := Decor{x = 40 + fraction, y = 10 + 2 * fraction, w = 300.4 + fraction, h = 50.3 + fraction, color = {5, 5, 5, 255}, radius = 16, edge = {2, 2, 2, 255}}
+			quads := edged_quads(d, d.color, scale, 123.37 + f64(fraction), 7)
+			expect_edge(t, quads[0], quads[1], scale)
+			testing.expect_value(t, quads[0].color, d.edge)
+			testing.expect_value(t, quads[1].color, d.color)
+		}
+	}
+	// In the display: the cards of code blocks at other fractions of the
+	// page, and inline code; each line has its fill right after it.
+	f: Fixture
+	setup(&f, "Some `code` here.\n\n```\none\n```\n\nText with `more` code.\n\n```\na\nb\nc\n```\n\n> `x`\n\n```\nx\ny\n```\n", 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	for scale in ([]f32{1, 2}) {
+		cache: text.Glyph_Cache
+		defer text.cache_destroy(&cache)
+		text.cache_set_scale(&cache, scale)
+		rects, glyphs: [dynamic]base.Quad
+		buffer: text.Glyph_Buffer
+		defer delete(rects)
+		defer delete(glyphs)
+		defer text.glyph_buffer_destroy(&buffer)
+		display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &buffer)
+		edges := 0
+		for q, i in rects {
+			if q.color != f.style.code_border {
+				continue
+			}
+			edges += 1
+			if testing.expect(t, i + 1 < len(rects)) {
+				expect_edge(t, q, rects[i + 1], scale)
+			}
+		}
+		// Three cards and three spans of inline code.
+		testing.expect_value(t, edges, 6)
+	}
 }
 
 // The highlight of Find: one quad for each part of a match in a line
@@ -2207,7 +2261,7 @@ test_the_code_block_at_a_point :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	part := &f.page.parts[0]
 	box := part.boxes[1]
-	card := part.decor[box.decor_first + 1]
+	card := part.decor[box.decor_first]
 	middle := part.top + f64(card.y + card.h / 2)
 	found, ok := code_block_at(&f.page, card.x + 10, middle)
 	testing.expect(t, ok)
@@ -2220,7 +2274,7 @@ test_the_code_block_at_a_point :: proc(t: ^testing.T) {
 	_, above := code_block_at(&f.page, card.x + 10, part.top + f64(part.boxes[0].top + 2))
 	testing.expect(t, !beside && !above)
 	// In a list item: the indented card.
-	inner := part.decor[part.boxes[3].decor_first + 1]
+	inner := part.decor[part.boxes[3].decor_first]
 	found, ok = code_block_at(&f.page, inner.x + 4, part.top + f64(inner.y + inner.h / 2))
 	testing.expect(t, ok)
 	code, _ = code_text(&f.page, found.key)
@@ -2245,7 +2299,7 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
-	card := part.decor[box.decor_first + 1]
+	card := part.decor[box.decor_first]
 	testing.expect_value(t, box.line_end - box.line_first, 2)
 	x0 := part.lines[box.line_first].x
 	testing.expect(t, part.lines[box.line_first + 1].line.width > card.w)
@@ -2323,7 +2377,7 @@ test_a_caret_in_a_long_line_of_code :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
 	part := &f.page.parts[0]
-	card := part.decor[part.boxes[0].decor_first + 1]
+	card := part.decor[part.boxes[0].decor_first]
 	end := document.Address{block = 0, byte = len(f.doc.parts[0].blocks[0].text.bytes)}
 	moved := code_reveal(&f.page, end, false)
 	testing.expect(t, moved > 0)
@@ -2347,7 +2401,7 @@ test_a_code_block_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
 	setup(&f, fmt.tprintf("Text\n\n```\n%s\n```\n", long), 400)
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
-	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first + 1]
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first]
 	middle := f.page.parts[0].top + f64(card.y + card.h / 2)
 	found, _ := code_block_at(&f.page, card.x + 20, middle)
 	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
@@ -2384,7 +2438,7 @@ test_the_number_beside_a_wide_code_block_shows :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
 	part := &f.page.parts[0]
-	card := part.decor[part.boxes[0].decor_first + 1]
+	card := part.decor[part.boxes[0].decor_first]
 	glyphs, rects: [dynamic]base.Quad
 	defer delete(glyphs)
 	defer delete(rects)
@@ -2421,7 +2475,7 @@ test_a_code_block_in_progress_keeps_its_place_in_an_edit_above_it :: proc(t: ^te
 	step(&f.page, 300)
 	testing.expect_value(t, check(&f.page), "")
 	testing.expect(t, !f.page.parts[0].complete)
-	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first + 1]
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first]
 	found, _ := code_block_at(&f.page, card.x + 20, f.page.parts[0].top + f64(card.y + 30))
 	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
 	testing.expect_value(t, check(&f.page), "")
@@ -2473,7 +2527,7 @@ test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	step(&f.page, 300)
 	testing.expect_value(t, check(&f.page), "")
-	card := f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first + 1]
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first]
 	found, _ := code_block_at(&f.page, card.x + 20, f.page.parts[0].top + f64(card.y + 30))
 	testing.expect(t, found.most_x > 0)
 	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x))

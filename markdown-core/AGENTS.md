@@ -431,6 +431,18 @@ These came from the maintainer. Do not undo one without asking.
   #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
   over the alert card. EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
+- **The line around a card is made from the card on the pixels**
+  (2026-12-01). The card of a code block, the card of the source of a
+  block of HTML, and inline code are one record each, with the color
+  of their line (`Decor.edge`). The display puts the fill on its whole
+  pixels and makes the line as that rectangle with half a point more on
+  each side, in whole pixels and one at least (`edged_quads`); the
+  corners of the line are the ones of the fill with the line around
+  them. Before, the line was a second record half a point larger, and
+  each record went to its own pixels: at 1x the two met at one pixel on
+  two sides, and the fill hid the line there (the maintainer measured
+  a line on the top and the right only, in dark and light). Do not
+  draw a line around a box as a second, larger record.
 
 ## Rules for the code
 

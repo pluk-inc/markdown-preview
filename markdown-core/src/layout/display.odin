@@ -54,6 +54,28 @@ rect_quad :: proc(x, y, w, h: f32, color: base.Color, radius, scale: f32, top, o
 	return base.Quad{pos = {x0, f32(y0 - origin_y)}, size = {max(x1 - x0, 1), f32(max(y1 - y0, 1))}, uv = {radius * scale, 0}, color = color, kind = .Rect}
 }
 
+// How wide the line around a box with an edge is (`Decor.edge`), in
+// points: what the border of the web renderer is.
+EDGE :: 0.5
+
+// The quads of a box with an edge (`Decor.edge`): the line, then the
+// fill over it. The fill goes to its whole pixels, and the line is that
+// rectangle with `EDGE` points of whole pixels more on each side, one
+// pixel at least: so it shows on all four sides, as wide on each, at
+// each scale, and its corners are the ones of the fill with the line
+// around them.
+@(private)
+edged_quads :: proc(d: Decor, color: base.Color, scale: f32, top, origin_y: f64) -> [2]base.Quad {
+	fill := rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, top, origin_y)
+	line := max(1, math.round(EDGE * scale))
+	edge := fill
+	edge.pos -= line
+	edge.size += 2 * line
+	edge.uv.x += line
+	edge.color = d.edge
+	return {edge, fill}
+}
+
 // The quad of a mark that stands beside text (`Decor.to_baseline`): from
 // the whole pixel of the line that the text stands on (`baseline`, the
 // one that the text itself is drawn from), as the text is drawn, with a
@@ -141,6 +163,11 @@ display_part :: proc(
 			color := d.soft_done && done ? done_color(l) : d.color
 			if d.to_baseline != 0 {
 				append(d.above ? glyphs : rects, mark_quad(d, mark_baseline(l, p, box, d), color, scale, part.top, origin_y))
+				continue
+			}
+			if d.edge.a != 0 {
+				quads := edged_quads(d, color, scale, part.top, origin_y)
+				append(rects, ..quads[:])
 				continue
 			}
 			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
