@@ -25,3 +25,6 @@ for package in document text layout history svg; do
     odin test "$SRC/src/$package" -out:"$WORK/$package-tests" -debug \
         -extra-linker-flags:"-L$WORK"
 done
+
+# The diagram library, all of its packages.
+odin test "$SRC/pkg/diagram" -all-packages -out:"$WORK/diagram-tests" -debug
