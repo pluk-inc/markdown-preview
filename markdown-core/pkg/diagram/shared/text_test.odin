@@ -517,3 +517,10 @@ test_label_linear_time :: proc(t: ^testing.T) {
 	}
 	free_all(context.temp_allocator)
 }
+
+// The table of named entities is sorted, so that its binary search finds each name.
+@(test)
+test_named_entities :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	testing.expect_value(t, decode_entities("&amp;&AMP;&omega;&Omega;&VerticalLine;&sigmaf;&nope;"), "&&ωΩ|ς&nope;")
+}

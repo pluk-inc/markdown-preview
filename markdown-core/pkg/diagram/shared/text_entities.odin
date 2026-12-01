@@ -1,51 +1,60 @@
 // Port of src/text/entities.ts.
 package diagram_shared
 
-import "base:runtime"
-import "core:strconv"
+import "core:slice"
 import "core:strings"
 
+// The named entities, sorted by name (in bytes) for a binary search: a constant, so nothing is
+// built when the app starts. The upstream builds a map on first use.
 @(private = "file")
-NAMED :: 
-	"amp:38,lt:60,gt:62,quot:34,apos:39,nbsp:160,shy:173,iexcl:161,cent:162,pound:163,curren:164,yen:165,sect:167," +
-	"copy:169,laquo:171,not:172,reg:174,deg:176,plusmn:177,sup2:178,sup3:179,micro:181,para:182,middot:183," +
-	"sup1:185,raquo:187,frac14:188,frac12:189,frac34:190,iquest:191,times:215,divide:247,ndash:8211,mdash:8212," +
-	"lsquo:8216,rsquo:8217,sbquo:8218,ldquo:8220,rdquo:8221,bdquo:8222,dagger:8224,Dagger:8225,bull:8226," +
-	"hellip:8230,permil:8240,prime:8242,Prime:8243,lsaquo:8249,rsaquo:8250,euro:8364,trade:8482,larr:8592," +
-	"uarr:8593,rarr:8594,darr:8595,harr:8596,lArr:8656,uArr:8657,rArr:8658,dArr:8659,hArr:8660,forall:8704," +
-	"part:8706,exist:8707,empty:8709,nabla:8711,isin:8712,notin:8713,ni:8715,prod:8719,sum:8721,minus:8722," +
-	"radic:8730,infin:8734,and:8743,or:8744,cap:8745,cup:8746,int:8747,there4:8756,sim:8764,cong:8773," +
-	"asymp:8776,ne:8800,equiv:8801,le:8804,ge:8805,sub:8834,sup:8835,sube:8838,supe:8839,oplus:8853,otimes:8855," +
-	"perp:8869,sdot:8901,loz:9674,spades:9824,clubs:9827,hearts:9829,diams:9830,check:10003,cross:10007," +
-	"AMP:38,LT:60,GT:62,QUOT:34,lsqb:91,rsqb:93,lcub:123,rcub:125,verbar:124,VerticalLine:124,midast:42," +
-	"DiacriticalGrave:96,Hat:94,UnderBar:95," +
-	"equals:61,colon:58,semi:59,num:35,percnt:37,lpar:40,rpar:41,lbrack:91,rbrack:93,lbrace:123,rbrace:125," +
-	"vert:124,sol:47,bsol:92,quest:63,excl:33,ast:42,plus:43,comma:44,period:46,dollar:36,commat:64,grave:96," +
-	"hat:94,lowbar:95,tilde:126,Alpha:913,Beta:914,Gamma:915,Delta:916,Epsilon:917,Zeta:918,Eta:919,Theta:920," +
-	"Iota:921,Kappa:922,Lambda:923,Mu:924,Nu:925,Xi:926,Omicron:927,Pi:928,Rho:929,Sigma:931,Tau:932," +
-	"Upsilon:933,Phi:934,Chi:935,Psi:936,Omega:937,alpha:945,beta:946,gamma:947,delta:948,epsilon:949,zeta:950," +
-	"eta:951,theta:952,iota:953,kappa:954,lambda:955,mu:956,nu:957,xi:958,omicron:959,pi:960,rho:961,sigmaf:962," +
-	"sigma:963,tau:964,upsilon:965,phi:966,chi:967,psi:968,omega:969"
+Named :: struct {
+	name: string,
+	code: rune,
+}
 
-// The upstream builds the map on first use; the port builds it before main.
 @(private = "file")
-named: map[string]rune
-
-@(init, private = "file")
-init_named :: proc "contextless" () {
-	context = runtime.default_context()
-	pairs := NAMED
-	for pair in strings.split_iterator(&pairs, ",") {
-		at := strings.index_byte(pair, ':')
-		n, _ := strconv.parse_int(pair[at + 1:])
-		named[pair[:at]] = rune(n)
-	}
+NAMED := [?]Named {
+	{"AMP", 38}, {"Alpha", 913}, {"Beta", 914}, {"Chi", 935}, {"Dagger", 8225}, {"Delta", 916},
+	{"DiacriticalGrave", 96}, {"Epsilon", 917}, {"Eta", 919}, {"GT", 62}, {"Gamma", 915}, {"Hat", 94},
+	{"Iota", 921}, {"Kappa", 922}, {"LT", 60}, {"Lambda", 923}, {"Mu", 924}, {"Nu", 925},
+	{"Omega", 937}, {"Omicron", 927}, {"Phi", 934}, {"Pi", 928}, {"Prime", 8243}, {"Psi", 936},
+	{"QUOT", 34}, {"Rho", 929}, {"Sigma", 931}, {"Tau", 932}, {"Theta", 920}, {"UnderBar", 95},
+	{"Upsilon", 933}, {"VerticalLine", 124}, {"Xi", 926}, {"Zeta", 918}, {"alpha", 945}, {"amp", 38},
+	{"and", 8743}, {"apos", 39}, {"ast", 42}, {"asymp", 8776}, {"bdquo", 8222}, {"beta", 946},
+	{"bsol", 92}, {"bull", 8226}, {"cap", 8745}, {"cent", 162}, {"check", 10003}, {"chi", 967},
+	{"clubs", 9827}, {"colon", 58}, {"comma", 44}, {"commat", 64}, {"cong", 8773}, {"copy", 169},
+	{"cross", 10007}, {"cup", 8746}, {"curren", 164}, {"dArr", 8659}, {"dagger", 8224},
+	{"darr", 8595}, {"deg", 176}, {"delta", 948}, {"diams", 9830}, {"divide", 247}, {"dollar", 36},
+	{"empty", 8709}, {"epsilon", 949}, {"equals", 61}, {"equiv", 8801}, {"eta", 951}, {"euro", 8364},
+	{"excl", 33}, {"exist", 8707}, {"forall", 8704}, {"frac12", 189}, {"frac14", 188},
+	{"frac34", 190}, {"gamma", 947}, {"ge", 8805}, {"grave", 96}, {"gt", 62}, {"hArr", 8660},
+	{"harr", 8596}, {"hat", 94}, {"hearts", 9829}, {"hellip", 8230}, {"iexcl", 161}, {"infin", 8734},
+	{"int", 8747}, {"iota", 953}, {"iquest", 191}, {"isin", 8712}, {"kappa", 954}, {"lArr", 8656},
+	{"lambda", 955}, {"laquo", 171}, {"larr", 8592}, {"lbrace", 123}, {"lbrack", 91}, {"lcub", 123},
+	{"ldquo", 8220}, {"le", 8804}, {"lowbar", 95}, {"loz", 9674}, {"lpar", 40}, {"lsaquo", 8249},
+	{"lsqb", 91}, {"lsquo", 8216}, {"lt", 60}, {"mdash", 8212}, {"micro", 181}, {"midast", 42},
+	{"middot", 183}, {"minus", 8722}, {"mu", 956}, {"nabla", 8711}, {"nbsp", 160}, {"ndash", 8211},
+	{"ne", 8800}, {"ni", 8715}, {"not", 172}, {"notin", 8713}, {"nu", 957}, {"num", 35},
+	{"omega", 969}, {"omicron", 959}, {"oplus", 8853}, {"or", 8744}, {"otimes", 8855}, {"para", 182},
+	{"part", 8706}, {"percnt", 37}, {"period", 46}, {"permil", 8240}, {"perp", 8869}, {"phi", 966},
+	{"pi", 960}, {"plus", 43}, {"plusmn", 177}, {"pound", 163}, {"prime", 8242}, {"prod", 8719},
+	{"psi", 968}, {"quest", 63}, {"quot", 34}, {"rArr", 8658}, {"radic", 8730}, {"raquo", 187},
+	{"rarr", 8594}, {"rbrace", 125}, {"rbrack", 93}, {"rcub", 125}, {"rdquo", 8221}, {"reg", 174},
+	{"rho", 961}, {"rpar", 41}, {"rsaquo", 8250}, {"rsqb", 93}, {"rsquo", 8217}, {"sbquo", 8218},
+	{"sdot", 8901}, {"sect", 167}, {"semi", 59}, {"shy", 173}, {"sigma", 963}, {"sigmaf", 962},
+	{"sim", 8764}, {"sol", 47}, {"spades", 9824}, {"sub", 8834}, {"sube", 8838}, {"sum", 8721},
+	{"sup", 8835}, {"sup1", 185}, {"sup2", 178}, {"sup3", 179}, {"supe", 8839}, {"tau", 964},
+	{"there4", 8756}, {"theta", 952}, {"tilde", 126}, {"times", 215}, {"trade", 8482}, {"uArr", 8657},
+	{"uarr", 8593}, {"upsilon", 965}, {"verbar", 124}, {"vert", 124}, {"xi", 958}, {"yen", 165},
+	{"zeta", 950},
 }
 
 @(private = "file")
 lookup :: proc(name: string) -> (rune, bool) {
-	r, ok := named[name]
-	return r, ok
+	i, found := slice.binary_search_by(NAMED[:], name, proc(e: Named, name: string) -> slice.Ordering {
+		return e.name < name ? .Less : e.name > name ? .Greater : .Equal
+	})
+	return found ? NAMED[i].code : 0, found
 }
 
 // `n` is the value of the digits, or -1 when it is past U+10FFFF.
