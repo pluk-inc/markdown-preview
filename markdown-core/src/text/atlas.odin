@@ -124,6 +124,35 @@ Glyph_Cache :: struct {
 	gray:       Atlas,
 	color:      Atlas,
 	rasterizer: Rasterizer,
+	// The shapes that were drawn (`cache_shape`): each is in the gray
+	// atlas, as a glyph is.
+	shapes:     map[Shape_Key]Glyph_Entry,
+}
+
+// A shape at one size: `id` is a number of its outline that the caller
+// makes (two outlines with one number are one shape), `size` the
+// pixels of one unit of its points.
+Shape_Key :: struct {
+	id:   u64,
+	size: f32,
+	fill: bool,
+}
+
+// The place of a shape in the gray atlas. The shape is drawn the first
+// time. `left` and `top` of the entry are from the origin of the
+// points of the shape, in pixels; y of the points goes down.
+cache_shape :: proc(c: ^Glyph_Cache, id: u64, steps: []base.Step, size: f32, fill: bool) -> Glyph_Entry {
+	key := Shape_Key{id, size, fill}
+	if entry, found := c.shapes[key]; found {
+		return entry
+	}
+	entry: Glyph_Entry
+	if bitmap, ok := rasterize_shape(steps, size, fill, c.gray.w); ok {
+		entry = atlas_put(&c.gray, bitmap, false)
+		shape_free(bitmap)
+	}
+	c.shapes[key] = entry
+	return entry
 }
 
 @(private)
@@ -183,6 +212,7 @@ cache_set_scale :: proc(c: ^Glyph_Cache, scale: f32) {
 	for &f in c.fonts {
 		slots_free(&f)
 	}
+	clear(&c.shapes)
 	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
 	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)
 }
@@ -194,6 +224,7 @@ cache_destroy :: proc(c: ^Glyph_Cache) {
 		slots_free(&f)
 	}
 	delete(c.fonts)
+	delete(c.shapes)
 	delete(c.gray.pixels)
 	delete(c.color.pixels)
 	c^ = {}
@@ -233,32 +264,30 @@ cache_get :: #force_inline proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) 
 	return cache_add(c, fid, glyph, bin)
 }
 
+// Copies a bitmap into an atlas. An atlas at its largest size has no
+// room: the entry is without pixels then (w == 0), and the glyph is
+// tried again only after the cache is emptied.
+@(private)
+atlas_put :: proc(atlas: ^Atlas, bitmap: Bitmap, is_color: bool) -> (entry: Glyph_Entry) {
+	x, y, fits := atlas_alloc(atlas, bitmap.w, bitmap.h)
+	if !fits {
+		return
+	}
+	bpp := atlas.bpp
+	for row in 0 ..< bitmap.h {
+		dst := atlas.pixels[((y + row) * atlas.w + x) * bpp:]
+		copy(dst[:bitmap.w * bpp], bitmap.pixels[row * bitmap.stride:][:bitmap.w * bpp])
+	}
+	return {x = u16(x), y = u16(y), w = u16(bitmap.w), h = u16(bitmap.h), left = i16(bitmap.left), top = i16(bitmap.top), is_color = is_color}
+}
+
 // Draws a glyph that was not asked for before, and keeps its entry.
 @(private)
 cache_add :: proc(c: ^Glyph_Cache, fid: u16, glyph: u16, bin: u8) -> Glyph_Entry {
 	f := &c.fonts[fid]
 	entry: Glyph_Entry
 	if bitmap, ok := rasterize(&c.rasterizer, f.font, glyph, bin, f.is_color); ok {
-		atlas := f.is_color ? &c.color : &c.gray
-		if x, y, fits := atlas_alloc(atlas, bitmap.w, bitmap.h); fits {
-			bpp := atlas.bpp
-			for row in 0 ..< bitmap.h {
-				dst := atlas.pixels[((y + row) * atlas.w + x) * bpp:]
-				copy(dst[:bitmap.w * bpp], bitmap.pixels[row * bitmap.stride:][:bitmap.w * bpp])
-			}
-			entry = Glyph_Entry {
-				x        = u16(x),
-				y        = u16(y),
-				w        = u16(bitmap.w),
-				h        = u16(bitmap.h),
-				left     = i16(bitmap.left),
-				top      = i16(bitmap.top),
-				is_color = f.is_color,
-			}
-		}
-		// Else the atlas is at its largest size: the entry stays without
-		// pixels (w == 0), and the glyph is tried again only after the cache
-		// is emptied.
+		entry = atlas_put(f.is_color ? &c.color : &c.gray, bitmap, f.is_color)
 	}
 	slot_add(f, slot_key(glyph, bin), entry)
 	return entry

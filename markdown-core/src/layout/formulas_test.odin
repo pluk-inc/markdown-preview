@@ -1,0 +1,128 @@
+package layout
+
+import "../base"
+import "../document"
+import "../text"
+import "core:testing"
+
+@(private = "file")
+Fixture :: struct {
+	doc:      document.Document,
+	style:    base.Style,
+	page:     Layout,
+	pictures: Pictures,
+	cache:    text.Glyph_Cache,
+	rects:    [dynamic]base.Quad,
+	glyphs:   [dynamic]base.Quad,
+	scratch:  text.Glyph_Buffer,
+}
+
+@(private = "file")
+setup :: proc(f: ^Fixture, source: string, width: f32) {
+	f.doc = document.parse(source)
+	f.style = base.Style {
+		body_font    = text.font_system(.Regular, 15),
+		bold_font    = text.font_system(.Bold, 15),
+		heading_font = text.font_system(.Semibold, 15),
+		code_font    = text.font_system(.Mono, 15),
+		body_size    = 15,
+		line_height  = 1.6,
+		page_padding = 40,
+		text         = {10, 20, 30, 255},
+	}
+	f.page.pictures = &f.pictures
+	begin(&f.page, &f.doc, f.style, width)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	text.cache_set_scale(&f.cache, 2)
+}
+
+@(private = "file")
+show :: proc(f: ^Fixture) {
+	clear(&f.rects)
+	clear(&f.glyphs)
+	display(&f.page, &f.cache, 0, 1e30, 0, &f.rects, &f.glyphs, &f.scratch)
+}
+
+@(private = "file")
+teardown :: proc(f: ^Fixture) {
+	destroy(&f.page)
+	pictures_destroy(&f.pictures)
+	document.destroy(&f.doc)
+	text.cache_destroy(&f.cache)
+	text.glyph_buffer_destroy(&f.scratch)
+	delete(f.rects)
+	delete(f.glyphs)
+	for font in ([4]base.Font{f.style.body_font, f.style.bold_font, f.style.heading_font, f.style.code_font}) {
+		text.font_release(font)
+	}
+}
+
+// A formula in a line has the room of its box, asks the host for no
+// picture, and shows its glyphs and the line of its fraction.
+@(test)
+test_a_formula_has_its_room_in_a_line :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a $\\frac{x}{y}$ b\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.wanted), 0)
+	testing.expect_value(t, len(f.pictures.by_address), 0)
+	part := &f.page.parts[0]
+	// A fraction is higher than a line of the text.
+	testing.expect(t, part.lines[0].height >= 24)
+	show(&f)
+	// "a", "b", "x", "y", and the line of the fraction in the color of
+	// the text.
+	testing.expect_value(t, len(f.glyphs), 4)
+	rules := 0
+	for quad in f.rects {
+		rules += int(quad.color == f.style.text)
+	}
+	testing.expect_value(t, rules, 1)
+}
+
+// A formula that stands alone is in the middle of the column, and is
+// larger than the same formula in a line.
+@(test)
+test_a_formula_alone_is_in_the_middle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$$x$$\n\ntext $x$\n\n```math\nx\n```\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	alone, in_text, fenced := part.lines[part.boxes[0].line_first], part.lines[part.boxes[1].line_first], part.lines[part.boxes[2].line_first]
+	testing.expect(t, alone.x > in_text.x + 100)
+	testing.expect_value(t, fenced.x, alone.x)
+	testing.expect(t, abs(alone.x + alone.line.width / 2 - 300) < 1)
+}
+
+// A formula with an error shows as its source, in the color of an error.
+@(test)
+test_a_formula_with_an_error_is_its_source :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$\\nothing$\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	show(&f)
+	testing.expect_value(t, len(f.glyphs), len("$\\nothing$"))
+	for quad in f.glyphs {
+		testing.expect_value(t, quad.color, FORMULA_ERROR)
+	}
+}
+
+// A formula that is wider than the column is drawn smaller, and a long
+// brace is a shape of the atlas.
+@(test)
+test_a_wide_formula_is_smaller :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$$\\underbrace{a+b+c+d+e+f+g+h+i+j+k+l+m}_{13}$$\n", 300)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	line := f.page.parts[0].lines[0]
+	testing.expect(t, line.line.width <= f.page.column + 0.5)
+	show(&f)
+	testing.expect(t, len(f.cache.shapes) > 0)
+	for _, entry in f.cache.shapes {
+		testing.expect(t, entry.w > 0 && entry.h > 0)
+	}
+}

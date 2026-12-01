@@ -396,8 +396,11 @@ static const char *caret_walk(void *ctx, long length) {
     // The last press in the last line goes to the end of the document,
     // in that line; each press before it is a line lower.
     for (steps = 0; mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);) {
-        if (!mdcore_caret_rect(ctx, &x, &line, &height) || line < y || ++steps > length) return "a line down that is higher";
-        if (line == y && mdcore_caret_offset(ctx) != last) return "a line down that is not lower";
+        // A formula that the caret comes to shows as its source, which has
+        // another height than its box: the text of that line stands a part
+        // of a point higher or lower then.
+        if (!mdcore_caret_rect(ctx, &x, &line, &height) || line < y - 1 || ++steps > length) return "a line down that is higher";
+        if (line <= y && mdcore_caret_offset(ctx) != last) return "a line down that is not lower";
         y = line;
     }
     if (mdcore_caret_offset(ctx) != last) return "the lines down do not end at the end of the document";

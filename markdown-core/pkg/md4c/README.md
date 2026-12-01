@@ -6,7 +6,7 @@ The Markdown parser of the core: https://github.com/mity/md4c, commit
 
 Only the files the core needs are here: `md4c.c`, `md4c.h`, and the
 entity table `entity.c`, `entity.h`. They are the files of that commit
-with two changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
+with three changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
 are in the source, through five new optional callbacks at the end of
 `MD_PARSER`. `block_offset` gives the start of each block and where its
 lines end (the closing fence of code and the line under a heading are
@@ -63,3 +63,9 @@ patches in this folder (`patch -p1 < source-offsets.patch`, then
 from the files before and after it, and change the commit above. The
 tests of the core check each block's place and each definition
 (`markdown-core/test.sh`).
+
+The third, `math-flanks.patch`, is for `MD_FLAG_LATEXMATHSPANS`: one
+"$" with a blank on its inner side is no mark of an equation, so
+"a $ b $ c" is text with two signs of money. The web renderer of the
+app has the same rule. "$$" has no such rule: a formula that stands
+alone can start with a line break.

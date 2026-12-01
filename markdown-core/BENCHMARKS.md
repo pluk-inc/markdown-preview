@@ -2721,3 +2721,57 @@ Measured by hand, not by a program of the benchmark:
 Not measured: the change of a block of HTML to its source and back (a
 parse of its piece and a new layout of it for each), and a document
 with many animated SVG files.
+
+## Formulas of math (2026-12-01)
+
+The native page draws formulas: `$…$`, `$$…$$`, and a fenced block of
+`math`, with a library for the layout (`pkg/ratex`) and the glyphs in
+the atlas of the core.
+
+`core.py --base origin/main --documents all` (four runs; the Mac was
+busy, load 19, so the times have noise and the instructions count).
+Three documents of the benchmark have formulas, which were text with
+"$" before and are formulas now: `short` (2), `front` (2), and `long`
+(256 of them, the two of `short` again and again). The run was of the
+code before the last cleanup, which took the layout of a formula out of
+the estimate of a block that nobody looked at.
+
+A document with no formula (`prose`, `cjk`, `table`, `paragraph`,
+`notes`, `pictures`): no marked difference in the parse, in the first
+view, or in the memory. The marked rows there are typed characters and
+frames with 1 to 5 % more instructions and a spread of the times of 20
+to 100 %.
+
+| With formulas | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`: parse (ms) | 0.109 | 0.119 | +1.9 %, not marked |
+| `short`: layout of the first view and its frame (ms) | 10.8 | 11.9 | +5.8 % |
+| `short`: the same in a later view of the process (ms) | 2.74 | 3.73 | +21.1 % |
+| `short`: heap at the first frame / with all laid out (MB) | 5.34 / 7.04 | 5.79 / 7.41 | +8.2 % / +5.3 % |
+| `long`: parse (ms) | 7.30 | 7.42 | -1.0 %, not marked |
+| `long`: layout of the first view and its frame (ms) | 10.3 | 11.9 | +7.5 % |
+| `long`: the same in a later view of the process (ms) | 3.04 | 4.08 | +23.1 % |
+| `long`: heap at the first frame / with all laid out (MB) | 13.8 / 20.0 | 14.3 / 20.5 | +3.5 % / +2.4 % |
+| `front`: heap with all laid out (MB) | 8.04 | 8.51 | +5.9 % |
+
+The cost in the first view is the first formula of a process: the
+library makes its tables then (3.5 ms in a program with only the
+library, 15 to 35 µs for each later formula, 0.2 ms for one of
+chemistry). A later view of the process makes the layout of its
+formulas again, because the layouts are kept for a view. The memory is
+about 0.45 MB for a process that showed a formula (the tables, and the
+fonts of the files that the formula uses).
+
+Measured by hand with `mdcore-bench`, the code of the pull request:
+
+| | |
+| --- | --- |
+| A document of 915 formulas in tables (35 KB, each example of KaTeX's list of functions): parse | 0.5 ms |
+| Its first view and frame | 8 ms |
+| A jump to its end: layout and frame there | 38 ms |
+| Heap with all of it laid out | 12.3 MB |
+| The library in the app, for each architecture | about 2.8 MB of code, and 0.54 MB of fonts in the core |
+
+Not measured: `app.py` (the launch of the app with a document), the
+frame of a page full of formulas against the same page as text, and
+the change of a formula to its source and back at the caret.

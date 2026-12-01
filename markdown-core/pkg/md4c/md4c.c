@@ -3655,6 +3655,14 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines, int table_m
                         flags &= ~MD_MARK_POTENTIAL_OPENER;
                     if(tmp < line->end  &&  !ISUNICODEWHITESPACE(tmp)  &&  !ISUNICODEPUNCT(tmp))
                         flags &= ~MD_MARK_POTENTIAL_CLOSER;
+                    /* One "$" with a blank on its inner side is a sign of
+                     * money, not a mark of an equation ("a $ b $ c"). */
+                    if(tmp - off == 1) {
+                        if(tmp >= line->end  ||  ISUNICODEWHITESPACE(tmp))
+                            flags &= ~MD_MARK_POTENTIAL_OPENER;
+                        if(off <= line->beg  ||  ISUNICODEWHITESPACEBEFORE(off))
+                            flags &= ~MD_MARK_POTENTIAL_CLOSER;
+                    }
                     if(flags != 0)
                         ADD_MARK(ch, off, tmp, flags);
                 }
@@ -3677,6 +3685,14 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines, int table_m
                         flags &= ~MD_MARK_POTENTIAL_OPENER;
                     if(tmp < line->end  &&  !ISUNICODEWHITESPACE(tmp)  &&  !ISUNICODEPUNCT(tmp))
                         flags &= ~MD_MARK_POTENTIAL_CLOSER;
+                    /* One "$" with a blank on its inner side is a sign of
+                     * money, not a mark of an equation ("a $ b $ c"). */
+                    if(tmp - off == 1) {
+                        if(tmp >= line->end  ||  ISUNICODEWHITESPACE(tmp))
+                            flags &= ~MD_MARK_POTENTIAL_OPENER;
+                        if(off <= line->beg  ||  ISUNICODEWHITESPACEBEFORE(off))
+                            flags &= ~MD_MARK_POTENTIAL_CLOSER;
+                    }
                     if(flags != 0)
                         ADD_MARK(ch, off, tmp, flags);
                 }

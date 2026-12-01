@@ -192,6 +192,8 @@ Layout :: struct {
 	pictures:       ^Pictures,
 	// The pictures of the last display list (`display`).
 	shown:          [dynamic]base.Shown_Picture,
+	// The layouts of the formulas of math (formulas.odin).
+	formulas:       Formulas,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -202,6 +204,7 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 		text.font_release(f.font)
 	}
 	clear(&l.fonts)
+	formulas_begin(&l.formulas)
 	l.doc = doc
 	l.style = style
 	l.m = base.metrics(style)
@@ -439,6 +442,7 @@ destroy :: proc(l: ^Layout) {
 		text.font_release(f.font)
 	}
 	delete(l.fonts)
+	formulas_destroy(&l.formulas)
 	delete(l.shown)
 	delete(l.parts)
 	work_delete(&l.work)
@@ -609,7 +613,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
 			if document.is_object(span) {
-				run.object, _ = image_room(l, para.look, image_picture(l, span), image_asked(l, span))
+				run.object = object_room(l, para.look, span)
 			}
 			append(&runs, run)
 		}
@@ -634,6 +638,10 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	y := y
 	start := 0
 	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	align := align
+	if pictured && formula_alone(l, para) {
+		align = .Center
+	}
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, 20)) or_break
 		lx := x
