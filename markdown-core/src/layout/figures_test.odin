@@ -683,7 +683,7 @@ test_the_time_of_the_next_figure_retry :: proc(t: ^testing.T) {
 	pictures: Pictures
 	defer pictures_destroy(&pictures)
 	start := time.tick_now()
-	_, waits := figures_retry_at(&pictures, start)
+	_, waits := figures_retry_at(&pictures, start, start)
 	testing.expect(t, !waits, "a retry with no figure")
 	size := [2]i32{400, 200}
 	for name, i in ([?]string{"a\x00mermaid", "b\x00mermaid", "c.png"}) {
@@ -700,18 +700,24 @@ test_the_time_of_the_next_figure_retry :: proc(t: ^testing.T) {
 		record := picture_numbered(&pictures, u32(i + 1))
 		testing.expect(t, figure_ask(record, true, size, start))
 	}
-	// The second one failed first: it waits less.
+	// The second one failed first: it waits less. No display list since
+	// the start (`shown_at`).
 	figure_draw_failed(picture_numbered(&pictures, 2), 2, size, start)
 	later := time.tick_add(start, 100 * time.Millisecond)
 	figure_draw_failed(picture_numbered(&pictures, 1), 1, size, later)
-	at, has := figures_retry_at(&pictures, later)
+	at, has := figures_retry_at(&pictures, later, start)
 	testing.expect(t, has)
 	testing.expect_value(t, at, time.tick_add(start, FIGURE_RETRY_FIRST))
-	// After that time, the other one.
-	at, has = figures_retry_at(&pictures, time.tick_add(start, FIGURE_RETRY_FIRST))
+	// Past both times with no display list since: both wait, and their
+	// time is now (a failure that came back after its time gets its frame).
+	past := time.tick_add(later, 2 * FIGURE_RETRY_FIRST)
+	at, has = figures_retry_at(&pictures, past, start)
 	testing.expect(t, has)
-	testing.expect_value(t, at, time.tick_add(later, FIGURE_RETRY_FIRST))
-	// After both: a frame asks them again, so no time is left to wait for.
-	_, waits = figures_retry_at(&pictures, time.tick_add(later, FIGURE_RETRY_FIRST))
+	testing.expect_value(t, at, past)
+	// The display list of that frame asks the first one again; the second
+	// one is out of the view and is not asked: neither waits after it, so
+	// no frame follows another for a figure that nobody sees.
+	testing.expect(t, figure_ask(picture_numbered(&pictures, 1), true, size, past))
+	_, waits = figures_retry_at(&pictures, past, past)
 	testing.expect(t, !waits)
 }

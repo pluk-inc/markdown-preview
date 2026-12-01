@@ -81,6 +81,9 @@ Ctx :: struct {
 	// (`mdcore_figures_retry_in`).
 	figure_retry_at: time.Tick,
 	figure_retry:    bool,
+	// When the display list was made last: a figure whose retry time is
+	// before it had its frame (`layout.figures_retry_at`).
+	figure_shown_at: time.Tick,
 	// Held for all of a draw of figures: one at a time, with working
 	// memory of its own (`ctx.temp` is for the calls that hold the state).
 	figure_lock:     sync.Mutex,
@@ -2482,15 +2485,16 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 		scroll_to(ctx, scroll_y, anchor_y)
 		// A figure whose draw gave no pixels is asked for again now: a
 		// display list that stays would not ask (`show_pictures`).
-		if ctx.figure_retry {
-			now := time.tick_now()
-			if time.tick_diff(ctx.figure_retry_at, now) >= 0 {
-				ctx.display_valid = false
-				ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now)
-			}
+		if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
+			ctx.display_valid = false
 		}
 		if !ctx.display_valid || left_shown_part(ctx) {
 			show(ctx)
+			// The figures that waited for this display list are asked
+			// for now, or are out of the view: they wait no more.
+			now := time.tick_now()
+			ctx.figure_shown_at = now
+			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now, now)
 		}
 		if ctx.find_bounce || ctx.bounce_shown {
 			bounce_show(ctx)
@@ -2678,7 +2682,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			ctx.display_valid = false
 			gave = true
 		}
-		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now)
+		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now, ctx.figure_shown_at)
 		sync.unlock(&ctx.lock)
 		free_all(context.temp_allocator)
 	}
@@ -2693,7 +2697,7 @@ mdcore_figures_retry_in :: proc "c" (handle: rawptr) -> f64 {
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
 	now := time.tick_now()
-	at, waits := layout.figures_retry_at(&ctx.pictures, now)
+	at, waits := layout.figures_retry_at(&ctx.pictures, now, ctx.figure_shown_at)
 	if !waits {
 		return -1
 	}
