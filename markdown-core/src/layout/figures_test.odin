@@ -522,3 +522,76 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, figure_markup(&f.page, 1), "<svg font-size=\"15\"/>")
 	testing.expect_value(t, figure_markup(&f.page, 0), "")
 }
+
+// A figure has no buttons of code: the host finds no code block on it.
+// With the caret in it, it is a code block, with the buttons of one. A
+// formula of math beside two figures stands between them, each block
+// below the one before.
+@(test)
+test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "```figure-test\n200 100\n```\n\n$$\nx^2 + y^2\n$$\n\n```figure-test\n300 80\n```\n\n```\ncode\n```\n"
+	setup(&f, source, 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	testing.expect_value(t, len(part.boxes), 4)
+	for i in 1 ..< len(part.boxes) {
+		testing.expectf(t, part.boxes[i].top >= part.boxes[i - 1].bottom, "block %d is above the end of the one before it", i)
+	}
+	frame, _, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	_, ok = code_block_at(&f.page, frame.x + frame.w / 2, part.top + f64(frame.y + frame.h / 2))
+	testing.expect(t, !ok)
+	second, _, second_ok := figure_of(&f, 2)
+	testing.expect(t, second_ok)
+	_, ok = code_block_at(&f.page, second.x + second.w / 2, part.top + f64(second.y + second.h / 2))
+	testing.expect(t, !ok)
+	// The code block has its buttons.
+	card := part.decor[part.boxes[3].decor_first + 1]
+	found, code_ok := code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
+	testing.expect(t, code_ok)
+	code, _ := code_text(&f.page, found.key)
+	testing.expect_value(t, string(code), "code")
+	// The caret in the first figure: a code block with its buttons.
+	places, change := document.reveal_block(&f.doc, 0, 16)
+	delete(places)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	part = &f.page.parts[0]
+	_, _, ok = figure_of(&f, 0)
+	testing.expect(t, !ok)
+	card = part.decor[part.boxes[0].decor_first + 1]
+	found, code_ok = code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
+	testing.expect(t, code_ok)
+	code, _ = code_text(&f.page, found.key)
+	testing.expect_value(t, string(code), "200 100")
+	for i in 1 ..< len(part.boxes) {
+		testing.expectf(t, part.boxes[i].top >= part.boxes[i - 1].bottom, "with the caret: block %d is above the end of the one before it", i)
+	}
+}
+
+// The message of a figure that failed has no buttons of code, and its
+// code wraps in its frame.
+@(test)
+test_a_message_has_no_buttons_of_code :: proc(t: ^testing.T) {
+	f: Fixture
+	long := strings.repeat("word ", 60, context.temp_allocator)
+	setup(&f, fmt.tprintf("```figure-test\nerror %s\n```\n", long), 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	testing.expect(t, is_message(part, box) && !is_figure(part, box))
+	frame := part.decor[box.decor_first]
+	_, ok := code_block_at(&f.page, frame.x + frame.w / 2, part.top + f64(frame.y + frame.h / 2))
+	testing.expect(t, !ok)
+	// The message, and the code in more than one line, none past the frame.
+	testing.expect(t, box.line_end - box.line_first > 2)
+	for line in part.lines[box.line_first:box.line_end] {
+		testing.expect(t, line.x + line.line.width <= frame.x + frame.w)
+	}
+	listed: [2]Code_Block
+	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 0)
+}

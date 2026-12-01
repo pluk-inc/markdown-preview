@@ -53,12 +53,21 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		auto_direction = false,
 	}
 	svg, failed := diagram.render_into(source, options, context.temp_allocator)
+	// The library keeps an arena for each thread that renders, until the
+	// thread frees it. The core makes a figure on the threads of its host
+	// (the main thread, and the queue of the frames: a thread of a pool,
+	// which the system ends when it is idle), and only one time for each
+	// block and style, so the arena goes after each figure and no thread
+	// takes its arena with it when it ends.
+	diagram.render_free()
 	if failed != nil {
 		_, named := failed.type.?
-		if failed.code == .Unsupported_Diagram && named {
+		code, line, column := failed.code, failed.line, failed.column
+		diagram.error_free(failed, context.temp_allocator)
+		if code == .Unsupported_Diagram && named {
 			return made, .Code
 		}
-		made.failure = {kind = failure_kind(failed.code), line = failed.line, column = failed.column}
+		made.failure = {kind = failure_kind(code), line = line, column = column}
 		return made, .Failed
 	}
 	ok: bool

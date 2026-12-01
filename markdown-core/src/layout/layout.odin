@@ -107,6 +107,14 @@ Decor :: struct {
 // top and the bottom count from the top of the part.
 Box :: struct {
 	top, bottom:             f32,
+	// A code block that is not wrapped: the width of its widest line of
+	// text that is laid out, for how far it scrolls sideways; -1 for one
+	// that is wrapped; 0 for each other block (code_blocks.odin).
+	widest:                  f32,
+	// A code block: how far its lines start left of their place now.
+	// The box has it, and not only the state of the block by its key:
+	// an edit above the block gives it another key and keeps its lines.
+	code_x:                  f32,
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
 	para_first, para_end:    int,
@@ -209,6 +217,11 @@ Layout :: struct {
 	// How the reader zoomed and moved figures, the owner's (`Zooms`).
 	// Nil: no figure is zoomed.
 	zooms:          ^Zooms,
+	// The code blocks that the reader wrapped or moved sideways
+	// (code_blocks.odin). A new layout of the same document keeps them.
+	code_views:     map[Code_Key]Code_View,
+	// The layouts of the formulas of math (formulas.odin).
+	formulas:       Formulas,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -219,6 +232,7 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 		text.font_release(f.font)
 	}
 	clear(&l.fonts)
+	formulas_begin(&l.formulas)
 	l.doc = doc
 	l.style = style
 	l.m = base.metrics(style)
@@ -286,6 +300,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	// The numbers of the parts are other ones after it.
 	close_part(l)
 	first := change.part_first
+	code_views_renumber(l, first, change.parts_removed, change.parts_added)
 	for &part in l.parts[first:][:change.parts_removed] {
 		part_destroy(&part)
 	}
@@ -456,7 +471,9 @@ destroy :: proc(l: ^Layout) {
 		text.font_release(f.font)
 	}
 	delete(l.fonts)
+	formulas_destroy(&l.formulas)
 	delete(l.shown)
+	delete(l.code_views)
 	delete(l.parts)
 	work_delete(&l.work)
 	work_delete(&l.below)
@@ -632,7 +649,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
 			if document.is_object(span) {
-				run.object, _ = image_room(l, para.look, image_picture(l, span), image_asked(l, span))
+				run.object = object_room(l, para.look, span)
 			}
 			append(&runs, run)
 		}
@@ -657,6 +674,10 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	y := y
 	start := 0
 	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	align := align
+	if pictured && formula_alone(l, para) {
+		align = .Center
+	}
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, 20)) or_break
 		lx := x
@@ -1106,7 +1127,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes))
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			work.decor[box.decor_first].h = bottom - box.top + 1
@@ -1406,17 +1427,37 @@ lay_out_block :: proc(l: ^Layout, block: int) -> bool {
 // paragraph, so a very long block does not hold a frame. Returns true at
 // the end of the block. `look`, the padding at the sides and above the
 // first line, and the end of the code: of the card of a code block, or
-// of the message of a figure (`place_message`).
+// of the message of a figure (`place_message`). The code of a card is as
+// the reader left it (wrapped, or moved sideways: `card`); the code under
+// a message wraps in its frame, as on the web page.
 @(private)
-place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: Text_Look, pad, pad_top: f32, end: int) -> bool {
+place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: Text_Look, pad, pad_top: f32, end: int, card: bool) -> bool {
 	bytes := b.text.bytes[:end]
 	if l.code_offset == 0 {
 		l.y += pad_top
 	}
+	// A line of code is one line, as wide as its text, unless the reader
+	// wrapped the block; it starts left of the card by as much as the
+	// block moved sideways (code_blocks.odin).
+	key := Code_Key{l.open, b.source}
+	box := &l.work.boxes[len(l.work.boxes) - 1]
+	view: Code_View
+	if l.code_offset == 0 {
+		// A new block: the state that the reader gave it.
+		view = card ? l.code_views[key] : {wrapped = true}
+		box.widest = view.wrapped ? -1 : 0
+		box.code_x = view.x
+	} else {
+		// The rest of a block in progress: its lines go as its first
+		// ones went, also after an edit above it gave it another key.
+		view = {wrapped = box.widest < 0, x = box.code_x}
+	}
+	room := view.wrapped ? width - 2 * pad : UNWRAPPED
 	count := 0
 	for l.code_offset <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.
 		if count > 0 && l.y >= until {
+			code_settle(l, key, box, view.wrapped, width)
 			return false
 		}
 		count += 1
@@ -1426,13 +1467,17 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 		}
 		if end > l.code_offset {
 			para := make_para(l, &b.text, l.code_offset, end, look)
-			l.y = place_para(l, para, x + pad, l.y, width - 2 * pad)
+			l.y = place_para(l, para, x + pad - view.x, l.y, room)
+			if !view.wrapped {
+				box.widest = max(box.widest, l.work.lines[len(l.work.lines) - 1].line.width)
+			}
 		} else {
 			// An empty line has no paragraph, only its height.
 			l.y += look.line_height
 		}
 		l.code_offset = end + 1
 	}
+	code_settle(l, key, box, view.wrapped, width)
 	return true
 }
 
@@ -1441,6 +1486,24 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 code_look :: proc(l: ^Layout, b: ^document.Block) -> Text_Look {
 	size := l.m.code_size
 	return {size = size, line_height = math.round(size * CODE_LINE_HEIGHT), mono = true, quote = b.quote_depth > 0}
+}
+
+// The lines of a code block that are laid out go no further sideways
+// than its widest one of them needs (the card can be wider now, or the
+// lines shorter), and not right of their place (a bounce of the host's
+// scroll view): also for a block in progress, which the host has no
+// scroll view for while its lines fit.
+@(private)
+code_settle :: proc(l: ^Layout, key: Code_Key, box: ^Box, wrapped: bool, width: f32) {
+	if box.code_x == 0 {
+		return
+	}
+	x := clamp(box.code_x, 0, code_most_x(box^, width))
+	if x != box.code_x {
+		code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], box.code_x - x)
+		code_view_set(l, key, {wrapped = wrapped, x = x})
+		box.code_x = x
+	}
 }
 
 @(private)

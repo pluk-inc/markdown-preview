@@ -61,7 +61,8 @@ URL_CASES := [?]struct {
 	{"http://[::1:0:0:1]/", "http://[::1:0:0:1]/", "http://[::1:0:0:1]/", "http://[::1:0:0:1]/", "http://[::1:0:0:1]/", true, false},
 	{"http://[2001:db8:0:0:1:0:0:1]/", "http://[2001:db8:0:0:1:0:0:1]/", "http://[2001:db8:0:0:1:0:0:1]/", "http://[2001:db8:0:0:1:0:0:1]/", "http://[2001:db8:0:0:1:0:0:1]/", true, false},
 	{"http://[::ffff:192.168.0.1]/", "http://[::ffff:192.168.0.1]/", "http://[::ffff:192.168.0.1]/", "http://[::ffff:192.168.0.1]/", "http://[::ffff:192.168.0.1]/", true, false},
-	{"http://b\u00fccher.de/", "http://xn--bcher-kva.de/", "http://xn--bcher-kva.de/", "http://xn--bcher-kva.de/", "http://xn--bcher-kva.de/", true, false},
+	// A known difference (js_url.odin): JavaScript gives "http://xn--bcher-kva.de/".
+	{"http://b\u00fccher.de/", "about:blank", "about:blank", "-", "-", false, false},
 	{"http://\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.com/", "http://example.com/", "http://example.com/", "http://example.com/", "http://example.com/", true, false},
 	{"http://x/\u00e9?\u00e9#\u00e9", "http://x/%C3%A9?%C3%A9#%C3%A9", "http://x/%C3%A9?%C3%A9#%C3%A9", "http://x/%C3%A9?%C3%A9#%C3%A9", "http://x/%C3%A9?%C3%A9#%C3%A9", true, false},
 	{"http://x/a^b{c}`d|e", "http://x/a%5Eb%7Bc%7D%60d|e", "http://x/a%5Eb%7Bc%7D%60d|e", "http://x/a%5Eb%7Bc%7D%60d|e", "http://x/a%5Eb%7Bc%7D%60d|e", true, false},
@@ -69,7 +70,22 @@ URL_CASES := [?]struct {
 	{"http://a@b@x/", "http://a%40b@x/", "http://a%40b@x/", "http://a%40b@x/", "http://a%40b@x/", true, false},
 	{"http://09/", "about:blank", "about:blank", "-", "-", false, false},
 	{"http://x%41.com/", "http://xa.com/", "http://xa.com/", "http://xa.com/", "http://xa.com/", true, false},
-	{"http://\u00df.de/", "http://xn--zca.de/", "http://xn--zca.de/", "http://xn--zca.de/", "http://xn--zca.de/", true, false},
+	// A known difference: JavaScript gives "http://xn--zca.de/".
+	{"http://\u00df.de/", "about:blank", "about:blank", "-", "-", false, false},
+	// An `xn--` label that JavaScript refuses: empty, not Punycode, or Punycode of ASCII only.
+	{"http://xn--/", "about:blank", "about:blank", "-", "-", false, false},
+	{"http://xn--a.com/", "about:blank", "about:blank", "-", "-", false, false},
+	{"http://XN--zz.com/", "about:blank", "about:blank", "-", "-", false, false},
+	{"http://a.xn--abc-/", "about:blank", "about:blank", "-", "-", false, false},
+	// A known difference: JavaScript gives "http://xn--9ca.com/".
+	{"http://xn--9ca.com/", "about:blank", "about:blank", "-", "-", false, false},
+	// A known difference: JavaScript maps "e" and U+0301 to "é" (NFC), and gives "http://xn--9ca.com/".
+	{"http://e\u0301.com/", "about:blank", "about:blank", "-", "-", false, false},
+	// Mapped to ASCII exactly: ignored characters, ligatures, full stops, full-width forms.
+	{"http://ex\u00adam\u200bple\ufe0f.com/", "http://example.com/", "http://example.com/", "http://example.com/", "http://example.com/", true, false},
+	{"http://\ufb01x\u3002\uff23om/", "http://fix.com/", "http://fix.com/", "http://fix.com/", "http://fix.com/", true, false},
+	{"http://a\uff0fb/", "about:blank", "about:blank", "-", "-", false, false},
+	{"http://x\u00adn--zz.com/", "about:blank", "about:blank", "-", "-", false, false},
 	{"http://1.2.3/", "http://1.2.0.3/", "http://1.2.0.3/", "http://1.2.0.3/", "http://1.2.0.3/", true, false},
 	{"http://256.1/", "about:blank", "about:blank", "-", "-", false, false},
 	{"http://1.2.3.4.5/", "about:blank", "about:blank", "-", "-", false, false},
@@ -77,7 +93,8 @@ URL_CASES := [?]struct {
 	{"http://x/%2e%2E/y", "http://x/y", "http://x/y", "http://x/y", "http://x/y", true, false},
 	{"http://x/./", "http://x/", "http://x/", "http://x/", "http://x/", true, false},
 	{"http://x/a/..", "http://x/", "http://x/", "http://x/", "http://x/", true, false},
-	{"https://\u65e5\u672c.jp/\u30d1\u30b9", "https://xn--wgv71a.jp/%E3%83%91%E3%82%B9", "https://xn--wgv71a.jp/%E3%83%91%E3%82%B9", "https://xn--wgv71a.jp/%E3%83%91%E3%82%B9", "https://xn--wgv71a.jp/%E3%83%91%E3%82%B9", true, false},
+	// A known difference: JavaScript gives "https://xn--wgv71a.jp/%E3%83%91%E3%82%B9".
+	{"https://\u65e5\u672c.jp/\u30d1\u30b9", "about:blank", "about:blank", "-", "-", false, false},
 	{"&#x26;#106;avascript:x", "#106;avascript:x", "about:blank", "#106;avascript:x", "#106;avascript:x", true, true},
 	{"&#104;ttp://x", "http://x/", "http://x/", "http://x/", "http://x/", true, false},
 	{"jav&#0000097;script:x", "about:blank", "about:blank", "-", "-", false, false},

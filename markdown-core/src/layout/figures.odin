@@ -5,6 +5,7 @@ import "../document"
 import "../extension"
 import "../text"
 import "core:fmt"
+import "core:mem"
 import "core:strings"
 
 // Figures: a fenced code block of a language that an extension draws
@@ -121,8 +122,9 @@ block_figure :: proc(l: ^Layout, b: ^document.Block) -> (figure: Block_Figure, o
 @(private)
 figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, record: ^Picture) {
 	zoom := zoom_of(l)
+	measurer := Figure_Measurer{l, context.allocator}
 	look := extension.Look {
-		measure = {figure_width, l},
+		measure = {figure_width, &measurer},
 		font_size = f32(l.style.body_size) / zoom,
 		font_family = text.font_family(l.style.body_font, context.temp_allocator),
 		mono_family = text.font_family(l.style.code_font, context.temp_allocator),
@@ -148,11 +150,24 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	record.state, record.width, record.height = .Sized, made.width, made.height
 }
 
+// The data of the measurer of a figure: the layout, and the allocator of
+// the layout. An extension's library can call the measurer with another
+// `context.allocator` (the diagram library gives the arena of its render,
+// which it empties after the render), and a size of a font that is new
+// goes into the layout's list of fonts, which must not be in that arena.
+@(private)
+Figure_Measurer :: struct {
+	l:         ^Layout,
+	allocator: mem.Allocator,
+}
+
 // The width of a text of a figure, in the fonts of the page
-// (`extension.Measurer`): the data is the layout.
+// (`extension.Measurer`): the data is a `Figure_Measurer`.
 @(private)
 figure_width :: proc(data: rawptr, s: string, size: f32, style: extension.Text_Styles) -> f32 {
-	l := (^Layout)(data)
+	m := (^Figure_Measurer)(data)
+	l := m.l
+	context.allocator = m.allocator
 	kind: Font_Kind
 	switch {
 	case .Mono in style:
@@ -278,7 +293,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 			l.y += look.line_height
 		}
 	}
-	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code)
+	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code, false)
 	bottom := l.y + (finished ? pad_y : 0)
 	for &d in l.work.decor[box.decor_first:][:1 + b.quote_depth] {
 		d.h = bottom - box.top
@@ -316,6 +331,13 @@ shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
 @(private)
 is_figure :: proc(part: ^Part, box: Box) -> bool {
 	return box.decor_end > box.decor_first && part.decor[box.decor_first].picture != 0
+}
+
+// True for the box of the message of a figure that failed: its first
+// decoration is the line of its frame (`message_begin`), which the card
+// of a code block does not have.
+is_message :: proc(part: ^Part, box: Box) -> bool {
+	return box.decor_end > box.decor_first && part.decor[box.decor_first].picture == 0 && part.decor[box.decor_first].ring > 0
 }
 
 // The quad of the drawing of a figure, for the display list: a picture,

@@ -15,10 +15,14 @@ host_width :: proc(options: shared.Render_Options) -> (f64, bool) {
 	return available, ok && available > 0
 }
 
-// Draws a chart whose plot can be any width so that the whole diagram fits the width the host
-// has. What surrounds the plot (labels, a legend) is only known once it is drawn, so the plot
-// gives up the overflow and is drawn again. `narrow` tells the chart that it did not fit at
-// its own width, for a chart that then arranges itself differently.
+// Draws a chart whose plot can be any width, and tries to make the whole diagram fit the width
+// the host has. What surrounds the plot (labels, a legend) is only known once it is drawn, so
+// the plot gives up the overflow and is drawn again. `narrow` tells the chart that it did not
+// fit at its own width, for a chart that then arranges itself differently.
+//
+// The fit is not certain: the plot is never narrower than `least` (or `natural`, when that is
+// smaller), and it is drawn again at most three times. A result can still be wider than the
+// host's width; a caller that needs it to fit checks `result.width`.
 fit_width :: proc(
 	options: shared.Render_Options,
 	natural: f64,

@@ -122,7 +122,10 @@ MD_FLAG_STRIKETHROUGH :: 0x200
 MD_FLAG_TASKLISTS :: 0x800
 
 // The Markdown that the core reads. Each pass of the parser has these.
-MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_PERMISSIVEAUTOLINKS | MD_FLAG_FOOTNOTES | MD_FLAG_FOOTNOTESINPLACE
+MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_PERMISSIVEAUTOLINKS | MD_FLAG_FOOTNOTES | MD_FLAG_FOOTNOTESINPLACE | MD_FLAG_LATEXMATHSPANS
+
+// "$…$" and "$$…$$" are formulas of math.
+MD_FLAG_LATEXMATHSPANS :: 0x1000
 
 // Footnotes, with each definition as a block in its place and the inline
 // form (the second flag is not in upstream md4c: pkg/md4c/README.md).

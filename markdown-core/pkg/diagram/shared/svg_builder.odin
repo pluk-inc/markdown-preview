@@ -1,13 +1,12 @@
 // Port of src/svg/builder.ts.
 package diagram_shared
 
-import "core:strconv"
 import "core:strings"
 
 // /[&<>"\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]/u tests for what esc()
 // changes, and /[&<>"]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]+/gu is
 // what it replaces: the four characters by their entities, and the others by nothing.
-// UTF-8 text has no lone surrogate, so the port never sees one.
+// A lone surrogate is three bytes of WTF-8 in the port (see `is_surrogate_at`).
 
 // Removing these characters in esc() can make validated values unsafe.
 // /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]/u
@@ -36,6 +35,10 @@ needs_esc :: proc "contextless" (text: string) -> bool {
 			if i + 2 < len(text) && text[i + 1] == 0xbf && (text[i + 2] == 0xbe || text[i + 2] == 0xbf) {
 				return true
 			}
+		case 0xed:
+			if is_surrogate_at(text, i) {
+				return true
+			}
 		}
 	}
 	return false
@@ -47,7 +50,8 @@ esc :: proc(text: string) -> string {
 		return text
 	}
 	b := strings.builder_make(0, len(text) + 16)
-	for r in text {
+	it := Runes{s = text}
+	for r in next_rune(&it) {
 		switch r {
 		case '&':
 			strings.write_string(&b, "&amp;")
@@ -113,12 +117,11 @@ num :: proc(value: f64) -> string {
 @(private = "file")
 hundredths :: proc(n: int, negative: bool) -> string {
 	q := n / 100
-	digits: [24]u8
 	b := strings.builder_make(0, 16)
 	if negative {
 		strings.write_byte(&b, '-')
 	}
-	strings.write_string(&b, strconv.write_int(digits[:], i64(q), 10))
+	strings.write_int(&b, q)
 	write_fraction(&b, n - q * 100)
 	return strings.to_string(b)
 }
@@ -295,7 +298,7 @@ style_value :: proc(style: string, name: string) -> (string, bool) {
 			if !is_space(r) {
 				break
 			}
-			i += len_rune(r)
+			i += width_at(style, i)
 		}
 		if strings.has_prefix(style[i:], name) && i + len(name) < len(style) + 1 && strings.has_prefix(style[i + len(name):], ":") {
 			start := i + len(name) + 1
@@ -308,19 +311,6 @@ style_value :: proc(style: string, name: string) -> (string, bool) {
 		}
 		at += next + 1
 	}
-}
-
-// The bytes of a rune in UTF-8.
-len_rune :: proc "contextless" (r: rune) -> int {
-	switch {
-	case r < 0x80:
-		return 1
-	case r < 0x800:
-		return 2
-	case r < 0x10000:
-		return 3
-	}
-	return 4
 }
 
 // Copy only color and opacity to preserve measured math dimensions.

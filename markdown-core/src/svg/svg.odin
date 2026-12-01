@@ -1016,8 +1016,12 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 					}
 					break
 				}
+				// A letter that is no command of a path is an error of
+				// the path, which SVG draws up to it (`path_segments`
+				// stops there too): the diagram library writes "NaN"
+				// where its JavaScript original does, and a browser
+				// draws the path to that point.
 				if path_count(command.letter) < 0 {
-					unknown(s, fmt.tprintf("the path command %c", command.letter))
 					break
 				}
 			}

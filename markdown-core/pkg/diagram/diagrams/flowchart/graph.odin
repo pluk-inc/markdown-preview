@@ -1,7 +1,6 @@
 // Port of src/diagrams/flowchart/graph.ts.
 package diagram_flowchart
 
-import "core:strconv"
 import "core:strings"
 import shared "../../shared"
 
@@ -61,7 +60,7 @@ Flow_Graph :: struct {
 }
 
 // `value` is set and not "": what the upstream tests for truth.
-@(private = "file")
+@(private)
 truthy :: proc(value: Maybe(string)) -> bool {
 	s, ok := value.?
 	return ok && s != ""
@@ -362,8 +361,7 @@ build_flow_graph :: proc(model: ^Flow_Db, default_curve: Maybe(string) = nil) ->
 		plain := stroke == "invisible" || (raw.type.? or_else "") == "arrow_open"
 		id := raw.id.? or_else ""
 		if id == "" {
-			buf: [32]u8
-			id = strings.concatenate({"L_", start, "_", end, "_", strings.clone(strconv.write_int(buf[:], i64(index), 10))})
+			id = strings.concatenate({"L_", start, "_", end, "_", shared.js_int(index)})
 		}
 		append(
 			&edges,

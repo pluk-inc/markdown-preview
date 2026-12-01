@@ -2,6 +2,7 @@
 package diagram_layout
 
 import "core:math"
+import "core:slice"
 
 Dir :: enum u8 {
 	TB,
@@ -522,18 +523,10 @@ route_crossings :: proc(nodes: []CNode, edges: []CEdge, style := Style.Curved) -
 inherit_crossed_directions :: proc(nodes: []CNode, ends: [][2]int) {
 	ancestors :: proc(nodes: []CNode, i: int) -> [dynamic]int {
 		set := make([dynamic]int)
-		for p := nodes[i].parent; p >= 0 && !contains(set[:], p); p = nodes[p].parent {
+		for p := nodes[i].parent; p >= 0 && !slice.contains(set[:], p); p = nodes[p].parent {
 			append(&set, p)
 		}
 		return set
-	}
-	contains :: proc(set: []int, v: int) -> bool {
-		for x in set {
-			if x == v {
-				return true
-			}
-		}
-		return false
 	}
 	for end in ends {
 		src := end[0]
@@ -544,12 +537,12 @@ inherit_crossed_directions :: proc(nodes: []CNode, ends: [][2]int) {
 		a := ancestors(nodes, src)
 		b := ancestors(nodes, dst)
 		for g in a {
-			if !contains(b[:], g) {
+			if !slice.contains(b[:], g) {
 				nodes[g].dir = nil
 			}
 		}
 		for g in b {
-			if !contains(a[:], g) {
+			if !slice.contains(a[:], g) {
 				nodes[g].dir = nil
 			}
 		}

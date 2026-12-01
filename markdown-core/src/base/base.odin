@@ -33,6 +33,22 @@ Quad :: struct #packed {
 	kind:   Quad_Kind,
 }
 
+// One step of the outline of a shape that no font has (a tall root, a
+// long brace of a formula). The points that the step has not are 0.
+Step :: struct {
+	op:             Step_Op,
+	x1, y1, x2, y2: f32, // the control points of a curve
+	x, y:           f32, // where the step ends
+}
+
+Step_Op :: enum u32 {
+	Move,
+	Line,
+	Cubic,
+	Quad,
+	Close,
+}
+
 // A picture of a display list: the number of its pixels at the renderer,
 // where it is (a quad of the kind `.Picture`), and how many pixels the
 // place shows.

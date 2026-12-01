@@ -2723,6 +2723,117 @@ Not measured: the change of a block of HTML to its source and back (a
 parse of its piece and a new layout of it for each), and a document
 with many animated SVG files.
 
+## Formulas of math (2026-12-01)
+
+The native page draws formulas: `$…$`, `$$…$$`, and a fenced block of
+`math`, with a library for the layout (`pkg/ratex`) and the glyphs in
+the atlas of the core. Measured with the last code of the pull request.
+
+`core.py --base origin/main --documents all` (four runs; load 6.6, so
+the instructions count more than the times). Three documents of the
+benchmark have formulas, which were text with "$" before and are
+formulas now: `short` (2), `front` (2), and `long` (256 of them, the
+two of `short` again and again).
+
+A document with no formula (`prose`, `cjk`, `table`, `paragraph`,
+`notes`, `pictures`, `real`): no marked difference in the parse, in the
+first view, or in the memory. The marked rows there are typed
+characters and frames with 1 to 4 % more instructions and a spread of
+the times of 5 to 70 %.
+
+| With formulas | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`: parse (ms) | 0.099 | 0.115 | +0.0 %, not marked |
+| `short`: layout of the first view and its frame (ms) | 10.5 | 11.4 | +4.4 % |
+| `short`: the same in a later view of the process (ms) | 2.56 | 3.47 | +18.5 % |
+| `short`: heap at the first frame / with all laid out (MB) | 5.33 / 6.95 | 5.76 / 7.53 | +8.0 % / +8.3 % |
+| `long`: parse (ms) | 7.25 | 7.53 | -0.9 %, not marked |
+| `long`: layout of the first view and its frame (ms) | 10.5 | 11.5 | +6.8 % |
+| `long`: the same in a later view of the process (ms) | 3.05 | 3.96 | +20.2 % |
+| `long`: heap at the first frame / with all laid out (MB) | 13.8 / 20.0 | 14.3 / 20.5 | +3.4 % / +2.3 % |
+| `front`: heap with all laid out (MB) | 8.11 | 8.43 | +4.0 % |
+
+The cost in the first view is the first formula of a process: the
+library makes its tables then (3.5 ms in a program with only the
+library, 15 to 35 µs for each later formula, 0.2 ms for one of
+chemistry). A later view of the process makes the layout of its
+formulas again, because the layouts are kept for a view. The memory is
+about 0.45 MB for a process that showed a formula (the tables, and the
+fonts of the files that the formula uses).
+
+`app.py` with Release builds of main and of this branch, ten launches
+each in turns, the native renderer: no difference that counts.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 542 / 533 | 547 / 538 | not marked |
+| `short`: instructions (millions) / memory (MB) / highest memory | 2983 / 72.6 / 167 | 2981 / 71.9 / 167 | not marked |
+| `long`: launch to the committed frame / the drawn frame (ms) | 594 / 572 | 553 / 532 | not marked |
+| `long`: instructions (millions) / memory (MB) / highest memory | 3383 / 92.1 / 187 | 3388 / 92.5 / 187 | not marked |
+| The program of the app (MB) | 14.3 | 17.9 | +3.5 MB (two architectures) |
+
+Measured by hand with `mdcore-bench`:
+
+| | |
+| --- | --- |
+| A document of 915 formulas in tables (35 KB, each example of KaTeX's list of functions): parse | 0.5 ms |
+| Its first view and frame | 8 ms |
+| A jump to its end: layout and frame there | 38 ms |
+| Heap with all of it laid out | 12.3 MB |
+
+Not measured: the frame of a page full of formulas against the same
+page as text, and the change of a formula to its source and back at the
+caret.
+
+## Code blocks that scroll sideways, with Copy and Wrap (2026-12-01)
+
+A line of code is one line now, as wide as its text, and a code block
+that is wider than its card scrolls sideways in a scroll view of the
+system over the card. Measured with the last code of the pull request,
+after a merge of `main` with the formulas.
+
+`core.py --base origin/main --documents all` (four runs; load 15.9, so
+the instructions count more than the times). No marked difference. The
+first view of `long` (+14.2 %), `notes` (+16.9 %) and `pictures`
+(+28.3 %) had more instructions in that run; a run of the open case
+again for those three gave -0.1 %, -0.1 % and +0.0 %, the start of the
+process in the first run. Each other row: instructions within a few
+per cent both ways, and the same memory.
+
+| Run of the open case again | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `long`: layout of the first view and its frame (ms) | 11.6 | 11.4 | -0.1 % |
+| `notes`: layout of the first view and its frame (ms) | 14.5 | 15.1 | -0.1 % |
+| `pictures`: layout of the first view and its frame (ms) | 12.2 | 12.2 | +0.0 % |
+
+`app.py` with Release builds of main and of this branch, ten launches
+each in turns, the native renderer (load 9.5): no difference in the
+times or the instructions. The memory at 6 s of `short` is marked lower
+(122 to 71.7 MB), with a spread of 32 and 55 %; nothing of this change
+runs then, so it is not a gain of it.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 578 / 570 | 603 / 595 | not marked |
+| `short`: instructions (millions) / highest memory (MB) | 2990 / 167 | 2990 / 166 | not marked |
+| `long`: launch to the committed frame / the drawn frame (ms) | 595 / 574 | 592 / 571 | not marked |
+| `long`: instructions (millions) / highest memory (MB) | 3398 / 186 | 3388 / 186 | not marked |
+
+No document of `corpus.py` has a code line wider than its card. The
+sideways scroll was measured on the real screen instead, with a log of
+each frame (a test build only), the maintainer's trackpad, and a
+document of 200 KB with 200 code blocks with long lines: while a block
+moves, one step and one frame every 8.3 ms, each frame drawn in about
+0.2 ms of the render thread, and 0.01 ms on the main thread for each
+step. A first form of the scroll view with a `scrollWheel` of its own
+moved at about 60 steps a second (AppKit turns off its responsive
+scrolling then).
+
+A scroll of the page from top to end of that document, with its scroll
+bar moved through Accessibility on the hidden display, had about 30
+frames of 40 to 60 ms in each run, with main and with this branch: the
+render thread waits in `CAMetalLayer.nextDrawable` then. Open.
+
 ## Diagrams (2026-12-01)
 
 A fenced `mermaid` code block of the flowchart type is a figure: the

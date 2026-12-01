@@ -1,5 +1,5 @@
 // Times the renders of the oracle's inputs: each one through `render_into`, as the app calls
-// it, with its own arena. No upstream file.
+// it. No upstream file.
 //
 //   odin run markdown-core/pkg/diagram/bench -o:speed -- [passes]
 //
@@ -20,6 +20,11 @@ main :: proc() {
 	passes := 50
 	if len(os.args) > 1 {
 		passes = strconv.parse_int(os.args[1]) or_else passes
+	}
+	// The first pass is timed apart from the later ones, so there must be one later pass.
+	if passes < 2 {
+		fmt.eprintln("passes must be 2 or more")
+		os.exit(2)
 	}
 	diagram.register_all()
 	for type in shared.Diagram_Type {
@@ -59,9 +64,7 @@ main :: proc() {
 					errors += failed != nil ? 1 : 0
 				}
 				delete(svg)
-				if failed != nil {
-					free(failed)
-				}
+				diagram.error_free(failed, context.allocator)
 			}
 		}
 

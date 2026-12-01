@@ -1,17 +1,18 @@
-// The flowchart model of each input of testdata/model.json, compared with the one the upstream
-// parses: the nodes, edges, classes, subgraphs and the rest, or the error. testdata/make_model.mjs
-// writes the file, and says how to run it. No upstream file.
-package diagram_flowchart
+// The flowchart model of each input of diagrams/flowchart/testdata/model.json, compared with the
+// one the upstream parses: the nodes, edges, classes, subgraphs and the rest, or the error.
+// diagrams/flowchart/testdata/make_model.mjs writes the file, and says how to run it. No
+// upstream file.
+package diagram
 
 import "core:encoding/json"
-import "core:fmt"
 import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
-import shared "../../shared"
+import flowchart "diagrams/flowchart"
+import shared "shared"
 
 @(private = "file")
-MODEL_JSON :: #load("testdata/model.json", string)
+MODEL_JSON :: #load("diagrams/flowchart/testdata/model.json", string)
 
 @(private = "file")
 Model_Case :: struct {
@@ -19,98 +20,26 @@ Model_Case :: struct {
 	model:  string,
 }
 
-// `JSON.stringify` of a string.
-@(private = "file")
-quote :: proc(b: ^strings.Builder, s: string) {
-	strings.write_byte(b, '"')
-	for r in s {
-		switch r {
-		case '"':
-			strings.write_string(b, `\"`)
-		case '\\':
-			strings.write_string(b, `\\`)
-		case '\b':
-			strings.write_string(b, `\b`)
-		case '\f':
-			strings.write_string(b, `\f`)
-		case '\n':
-			strings.write_string(b, `\n`)
-		case '\r':
-			strings.write_string(b, `\r`)
-		case '\t':
-			strings.write_string(b, `\t`)
-		case:
-			if r < 0x20 {
-				fmt.sbprintf(b, `\u%04x`, int(r))
-			} else {
-				strings.write_rune(b, r)
-			}
-		}
-	}
-	strings.write_byte(b, '"')
-}
-
-// The `val` of the generator.
-@(private = "file")
-value :: proc(b: ^strings.Builder, v: shared.Yaml_Value) {
-	switch x in v {
-	case shared.Yaml_Null:
-		strings.write_string(b, "null")
-	case bool:
-		strings.write_string(b, x ? "true" : "false")
-	case f64:
-		strings.write_string(b, "n:")
-		strings.write_string(b, shared.js_number(x))
-	case string:
-		quote(b, x)
-	case shared.Yaml_Array:
-		strings.write_byte(b, '[')
-		for item, i in x {
-			if i > 0 {
-				strings.write_byte(b, ',')
-			}
-			value(b, item)
-		}
-		strings.write_byte(b, ']')
-	case ^shared.Yaml_Object:
-		object(b, x)
-	case:
-		strings.write_string(b, "undefined")
-	}
-}
-
-@(private = "file")
-object :: proc(b: ^strings.Builder, o: ^shared.Yaml_Object) {
-	if o == nil {
-		strings.write_string(b, "undefined")
-		return
-	}
-	strings.write_byte(b, '{')
-	for entry, i in shared.yaml_entries(o) {
-		if i > 0 {
-			strings.write_byte(b, ',')
-		}
-		quote(b, entry.key)
-		strings.write_byte(b, ':')
-		value(b, entry.value)
-	}
-	strings.write_byte(b, '}')
-}
-
 @(private = "file")
 key :: proc(b: ^strings.Builder, name: string, first := false) {
 	if !first {
 		strings.write_byte(b, ',')
 	}
-	quote(b, name)
+	strings.write_string(b, shared.json_quote(name))
 	strings.write_byte(b, ':')
+}
+
+@(private = "file")
+value :: proc(b: ^strings.Builder, name: string, v: shared.Yaml_Value, first := false) {
+	key(b, name, first)
+	strings.write_string(b, shared.dump_value(v))
 }
 
 @(private = "file")
 maybe_string :: proc(b: ^strings.Builder, name: string, v: Maybe(string), first := false) {
 	key(b, name, first)
 	if s, ok := v.?; ok {
-		quote(b, s)
+		strings.write_string(b, shared.json_quote(s))
 	} else {
 		strings.write_string(b, "undefined")
 	}
@@ -120,10 +49,16 @@ maybe_string :: proc(b: ^strings.Builder, name: string, v: Maybe(string), first 
 maybe_number :: proc(b: ^strings.Builder, name: string, v: Maybe(f64)) {
 	key(b, name)
 	if n, ok := v.?; ok {
-		value(b, n)
+		strings.write_string(b, shared.dump_value(n))
 	} else {
 		strings.write_string(b, "undefined")
 	}
+}
+
+@(private = "file")
+object :: proc(b: ^strings.Builder, name: string, o: ^shared.Yaml_Object) {
+	key(b, name)
+	strings.write_string(b, o == nil ? "undefined" : shared.dump_value(o))
 }
 
 @(private = "file")
@@ -134,7 +69,7 @@ strings_field :: proc(b: ^strings.Builder, name: string, list: []string) {
 		if i > 0 {
 			strings.write_byte(b, ',')
 		}
-		quote(b, s)
+		strings.write_string(b, shared.json_quote(s))
 	}
 	strings.write_byte(b, ']')
 }
@@ -149,8 +84,9 @@ dynamic_strings :: proc(b: ^strings.Builder, name: string, list: ^[dynamic]strin
 	}
 }
 
+// The `dumpModel` of the generator.
 @(private = "file")
-dump_model :: proc(db: ^Flow_Db) -> string {
+dump_model :: proc(db: ^flowchart.Flow_Db) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '{')
 	maybe_string(&b, "direction", db.direction, true)
@@ -168,13 +104,12 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 		strings.write_byte(&b, '{')
 		maybe_string(&b, "id", n.id, true)
 		maybe_string(&b, "text", n.text)
-		maybe_string(&b, "labelType", LABEL_TYPE_NAMES[n.label_type])
+		maybe_string(&b, "labelType", flowchart.LABEL_TYPE_NAMES[n.label_type])
 		maybe_string(&b, "type", n.type)
 		strings_field(&b, "styles", n.styles[:])
 		strings_field(&b, "classes", n.classes[:])
 		maybe_string(&b, "dir", n.dir)
-		key(&b, "props")
-		object(&b, n.props)
+		object(&b, "props", n.props)
 		maybe_string(&b, "link", n.link)
 		maybe_string(&b, "linkTarget", n.link_target)
 		maybe_string(&b, "icon", n.icon)
@@ -198,7 +133,7 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 		maybe_string(&b, "end", e.end)
 		maybe_string(&b, "type", e.type)
 		maybe_string(&b, "text", e.text)
-		maybe_string(&b, "labelType", LABEL_TYPE_NAMES[e.label_type])
+		maybe_string(&b, "labelType", flowchart.LABEL_TYPE_NAMES[e.label_type])
 		maybe_string(&b, "stroke", e.stroke)
 		length: Maybe(f64)
 		if n, ok := e.length.?; ok {
@@ -208,14 +143,10 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 		dynamic_strings(&b, "style", e.style)
 		strings_field(&b, "classes", e.classes[:])
 		maybe_string(&b, "id", e.id)
-		key(&b, "isUserDefinedId")
-		value(&b, e.is_user_defined_id)
-		key(&b, "interpolate")
-		value(&b, e.interpolate)
-		key(&b, "animate")
-		value(&b, e.animate)
-		key(&b, "animation")
-		value(&b, e.animation)
+		value(&b, "isUserDefinedId", e.is_user_defined_id)
+		value(&b, "interpolate", e.interpolate)
+		value(&b, "animate", e.animate)
+		value(&b, "animation", e.animation)
 		strings.write_byte(&b, '}')
 	}
 	strings.write_byte(&b, ']')
@@ -244,9 +175,8 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 		maybe_string(&b, "title", s.title)
 		strings_field(&b, "classes", s.classes[:])
 		maybe_string(&b, "dir", s.dir)
-		maybe_string(&b, "labelType", LABEL_TYPE_NAMES[s.label_type])
-		key(&b, "metadata")
-		object(&b, s.metadata)
+		maybe_string(&b, "labelType", flowchart.LABEL_TYPE_NAMES[s.label_type])
+		object(&b, "metadata", s.metadata)
 		strings.write_byte(&b, '}')
 	}
 	strings.write_byte(&b, ']')
@@ -257,9 +187,9 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 			strings.write_byte(&b, ',')
 		}
 		strings.write_byte(&b, '[')
-		quote(&b, k)
+		strings.write_string(&b, shared.json_quote(k))
 		strings.write_byte(&b, ',')
-		quote(&b, db.tooltips[k])
+		strings.write_string(&b, shared.json_quote(db.tooltips[k]))
 		strings.write_byte(&b, ']')
 	}
 	strings.write_byte(&b, ']')
@@ -268,72 +198,33 @@ dump_model :: proc(db: ^Flow_Db) -> string {
 }
 
 @(private = "file")
-dump_error :: proc(err: ^shared.Error) -> string {
+dump_error :: proc(err: ^Error) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '{')
-	maybe_string(&b, "code", shared.ERROR_CODE_NAMES[err.code], true)
+	maybe_string(&b, "code", code_name(err.code), true)
 	maybe_string(&b, "message", err.message)
-	key(&b, "line")
-	value(&b, f64(err.line))
-	key(&b, "column")
-	value(&b, f64(err.column))
+	value(&b, "line", f64(err.line))
+	value(&b, "column", f64(err.column))
 	strings.write_byte(&b, '}')
 	return strings.to_string(b)
 }
 
-// The upstream core's `inSource`: the edits of the preprocessing, recorded on first use.
+// The model of a flowchart, or the error, as the generator's `dump` writes it.
 @(private = "file")
-In_Source :: struct {
-	text:   string,
-	steps:  [dynamic][]shared.Edit,
-	source: string,
-	ready:  bool,
-}
-
-@(private = "file")
-in_source_find :: proc(data: rawptr, at: int) -> (source: string, offset: int) {
-	s := (^In_Source)(data)
-	if !s.ready {
-		s.ready = true
-		pre, _ := shared.preprocess(s.text, &s.steps)
-		shared.encode_entities(shared.cleanup_comments(pre.with_comments, &s.steps), &s.steps)
-		// Match the line break appended for parsing.
-		s.source = strings.concatenate({shared.normalize_line_breaks(s.text), "\n"})
+dump :: proc(source: string) -> string {
+	parsed, err := parse_source(source)
+	if err != nil {
+		return dump_error(err)
 	}
-	return s.source, shared.input_offset(s.steps[:], at)
-}
-
-// What the upstream's `parse` does with the text of a flowchart: the core's `parseSource` and
-// `tagErrors`, and the `parse` of the type (index.ts).
-@(private = "file")
-parse_source :: proc(text: string) -> (db: ^Flow_Db, err: ^shared.Error) {
-	if shared.utf16_len(text) > 50000 {
-		return nil, shared.new_error("Diagram source is longer than the limit of 50000 characters.", .Limit)
-	}
-	pre := shared.preprocess(text) or_return
-	parsed := strings.concatenate({shared.encode_entities(pre.text), "\n"})
-	located := new(In_Source)
-	located.text = text
-	shared.locating_in({parsed = parsed, find = in_source_find, data = located})
-
-	flow, _ := shared.yaml_record(shared.yaml_get(pre.config, "flowchart") or_else nil)
-	inherit, _ := shared.yaml_get(flow, "inheritDir")
-	inherit_dir, is_bool := inherit.(bool)
-	db = flow_db_make({inherit_dir = is_bool && inherit_dir, max_edges = 5000})
-	if title, ok := pre.title.?; ok && title != "" {
-		db.title = title
-	}
-	if err = parse_flowchart(parsed, db); err != nil {
-		err.message = shared.written_codes(err.message)
-		err.snippet = shared.written_codes(err.snippet)
-	}
-	return
+	return dump_model((^flowchart.Flow_Db)(parsed.model))
 }
 
 @(test)
 model_matches_upstream :: proc(t: ^testing.T) {
+	register_all()
 	cases: struct {
-		cases: []Model_Case,
+		version: string,
+		cases:   []Model_Case,
 	}
 	// The cases are read into an arena of their own.
 	cases_arena: virtual.Arena
@@ -348,18 +239,38 @@ model_matches_upstream :: proc(t: ^testing.T) {
 		// One arena for each input, as a render has.
 		arena: virtual.Arena
 		_ = virtual.arena_init_growing(&arena)
-		outer := context.allocator
+		defer virtual.arena_destroy(&arena)
 		context.allocator = virtual.arena_allocator(&arena)
-		db, err := parse_source(c.source)
-		got := err != nil ? dump_error(err) : dump_model(db)
+		got := dump(c.source)
 		if got != c.model {
 			failed += 1
 			if failed <= 10 {
 				testing.expectf(t, false, "input %q\n got  %s\n want %s", c.source, got, c.model)
 			}
 		}
-		context.allocator = outer
-		virtual.arena_destroy(&arena)
 	}
 	testing.expectf(t, failed == 0, "%d of %d models differ", failed, len(cases.cases))
+}
+
+// The generator leaves out inputs over the limit of 50,000 characters (UTF-16 units), which
+// would only make the file large: here, one at the limit parses, and one over it does not.
+@(test)
+model_source_limit :: proc(t: ^testing.T) {
+	register_all()
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	head := "graph TD\nA["
+	// "é" is one unit and two bytes, "😀" two of each: the limit counts units, not bytes.
+	fill := strings.repeat("é😀", (DEFAULT_LIMIT - len(head) - 1) / 3)
+	at_limit := strings.concatenate({head, fill, strings.repeat("x", DEFAULT_LIMIT - len(head) - 1 - shared.utf16_len(fill)), "]"})
+	testing.expect_value(t, shared.utf16_len(at_limit), DEFAULT_LIMIT)
+	_, err := parse_source(at_limit)
+	testing.expect(t, err == nil)
+	_, err = parse_source(strings.concatenate({at_limit, " "}))
+	testing.expect(t, err != nil && err.code == .Limit)
+	if err != nil {
+		testing.expect_value(t, err.message, "Diagram source is longer than the limit of 50000 characters.")
+	}
 }

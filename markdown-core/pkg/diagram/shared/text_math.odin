@@ -4,11 +4,11 @@ package diagram_shared
 import "core:math"
 import "core:strings"
 
-// Package variables, as in the upstream: renders are not thread-safe for now (this can move to
-// a context struct later).
-@(private = "file")
+// Package variables, as in the upstream, but one for each thread, so that renders on two
+// threads do not share them.
+@(private = "file", thread_local)
 resolver: Maybe(Math_Resolver)
-@(private = "file")
+@(private = "file", thread_local)
 found: map[string]Maybe(Math_Markup)
 
 Math_State :: struct {
@@ -49,7 +49,8 @@ typeset :: proc(tex: string, size: f64) -> Maybe(Math_Markup) {
 	if markup, seen := found[key]; seen {
 		return markup
 	}
-	result, has := r.typeset(r.data, tex, size)
+	// The host gets U+FFFD for a lone surrogate (`usv`); the key keeps it, as the upstream's does.
+	result, has := r.typeset(r.data, usv(tex), size)
 	markup: Maybe(Math_Markup)
 	if has && valid(result.width) && valid(result.height) {
 		markup = result

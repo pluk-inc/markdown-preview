@@ -2,9 +2,7 @@
 package diagram_flowchart
 
 import "core:math"
-import "core:strconv"
 import "core:strings"
-import "core:unicode/utf8"
 import shared "../../shared"
 
 Flow_Db_Options :: struct {
@@ -159,7 +157,15 @@ flow_db_make :: proc(options: Flow_Db_Options = {}) -> ^Flow_Db {
 
 // `Number(value)` of a value read from YAML.
 @(private = "file")
-yaml_number :: proc(value: shared.Yaml_Value) -> f64 {
+yaml_number :: proc(value: shared.Yaml_Value) -> (f64, ^shared.Error) {
+	if !shared.yaml_coercible(value) {
+		return 0, shared.new_error(shared.TO_PRIMITIVE_ERROR, .Plain)
+	}
+	return yaml_number_of(value), nil
+}
+
+@(private = "file")
+yaml_number_of :: proc(value: shared.Yaml_Value) -> f64 {
 	switch v in value {
 	case shared.Yaml_Null:
 		return 0
@@ -295,7 +301,7 @@ add_vertex :: proc(
 	}
 
 	if value := field(doc, "shape"); shared.yaml_truthy(value) {
-		shape := shared.yaml_string(value)
+		shape := shared.yaml_to_string(value) or_return
 		if shape != shared.js_lower(shape) || strings.contains_rune(shape, '_') {
 			return shared.new_error(
 				strings.concatenate({"No such shape: ", shape, ". Shape names should be lowercase."}),
@@ -311,7 +317,7 @@ add_vertex :: proc(
 	label_value := field(doc, "label")
 	label, label_is_string := label_value.(string)
 	if shared.yaml_truthy(label_value) {
-		vertex.text = shared.yaml_string(label_value)
+		vertex.text = shared.yaml_to_string(label_value) or_return
 		vertex.label_type = label_type(field(doc, "labelType"))
 	}
 	// `!label?.trim() && vertex.text === id`
@@ -320,31 +326,31 @@ add_vertex :: proc(
 		return (!is_string || shared.js_trim(label) == "") && has && text == id
 	}
 	if value := field(doc, "icon"); shared.yaml_truthy(value) {
-		vertex.icon = shared.yaml_string(value)
+		vertex.icon = shared.yaml_to_string(value) or_return
 		if unlabeled(label, label_is_string, vertex, id) {
 			vertex.text = ""
 		}
 	}
 	if value := field(doc, "form"); shared.yaml_truthy(value) {
-		vertex.form = shared.yaml_string(value)
+		vertex.form = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "pos"); shared.yaml_truthy(value) {
-		vertex.pos = shared.yaml_string(value)
+		vertex.pos = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "img"); shared.yaml_truthy(value) {
-		vertex.img = shared.yaml_string(value)
+		vertex.img = shared.yaml_to_string(value) or_return
 		if unlabeled(label, label_is_string, vertex, id) {
 			vertex.text = ""
 		}
 	}
 	if value := field(doc, "constraint"); shared.yaml_truthy(value) {
-		vertex.constraint = shared.yaml_string(value)
+		vertex.constraint = shared.yaml_to_string(value) or_return
 	}
 	if value := field(doc, "w"); shared.yaml_truthy(value) {
-		vertex.asset_width = yaml_number(value)
+		vertex.asset_width = yaml_number(value) or_return
 	}
 	if value := field(doc, "h"); shared.yaml_truthy(value) {
-		vertex.asset_height = yaml_number(value)
+		vertex.asset_height = yaml_number(value) or_return
 	}
 	return nil
 }
@@ -383,8 +389,7 @@ add_single_link :: proc(db: ^Flow_Db, start: string, end: string, type: Maybe(Li
 		edge.id = id
 		edge.is_user_defined_id = true
 	} else {
-		buf: [32]u8
-		edge.id = strings.concatenate({"L_", start, "_", end, "_", strconv.write_int(buf[:], i64(count == 0 ? 0 : count + 1), 10)})
+		edge.id = strings.concatenate({"L_", start, "_", end, "_", shared.js_int(count == 0 ? 0 : count + 1)})
 	}
 
 	if max, has := db.options.max_edges.?; has && f64(len(db.edges)) >= max {
@@ -589,7 +594,7 @@ set_acc_description :: proc(db: ^Flow_Db, text: string) {
 				if !shared.is_space(r) {
 					break
 				}
-				i += utf8.rune_size(r)
+				i += shared.width_at(text, i)
 			}
 		} else {
 			strings.write_byte(&b, text[i])
@@ -639,7 +644,7 @@ add_sub_graph :: proc(db: ^Flow_Db, id_text: ^Flow_Text, list: []Doc_Item, title
 		}
 	}
 
-	sub_id := id.? or_else strings.concatenate({"subGraph", js_int(db.sub_count)})
+	sub_id := id.? or_else strings.concatenate({"subGraph", shared.js_int(db.sub_count)})
 	db.sub_count += 1
 
 	subgraph := new(Flow_Subgraph)
@@ -682,13 +687,6 @@ has_space :: proc(text: string) -> bool {
 		}
 	}
 	return false
-}
-
-// `String(n)` of a count.
-@(private = "file")
-js_int :: proc(n: int) -> string {
-	buf: [32]u8
-	return strings.clone(strconv.write_int(buf[:], i64(n), 10))
 }
 
 exists :: proc(db: ^Flow_Db, all: []^Flow_Subgraph, id: string) -> bool {
