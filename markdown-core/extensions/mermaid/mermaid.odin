@@ -137,17 +137,33 @@ themed :: proc(svg: string, look: ^extension.Look, allocator: mem.Allocator) -> 
 }
 
 // The declarations of the variables of a look, each with a ";" after it.
+// A tone is written as the web page writes it, `color-mix(in srgb, text
+// p%, background)`, and not as the color that the mix makes: the SVG
+// package mixes it as WebKit does, with no step to 8 bits, so a tone with
+// an opacity (a group at half of its color) is the same on the two pages.
+// A tone that was rounded to 8 bits here was one step lighter there.
 @(private = "file")
 variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
-	fg, bg := look.text, look.background
-	COLORS :: [?]struct {
-		name:   string,
-		weight: f32, // of the text in the background; < 0 for the color of a link
-	}{{"bg", 0}, {"fg", 1}, {"muted", 0.6}, {"line", 0.5}, {"surface", 0.03}, {"surface-alt", 0.05}, {"border", 0.2}, {"accent", -1}}
-	for c in COLORS {
-		color := c.weight < 0 ? look.link : mix(fg, bg, c.weight)
-		fmt.sbprintf(b, "--diagram-%s:", c.name)
-		css_color(b, color)
+	TONES :: [?]struct {
+		name:    string,
+		percent: int, // of the text in the background; < 0 for the color of a link
+	}{{"bg", 0}, {"fg", 100}, {"muted", 60}, {"line", 50}, {"surface", 3}, {"surface-alt", 5}, {"border", 20}, {"accent", -1}}
+	for tone in TONES {
+		fmt.sbprintf(b, "--diagram-%s:", tone.name)
+		switch tone.percent {
+		case -1:
+			css_color(b, look.link)
+		case 0:
+			css_color(b, look.background)
+		case 100:
+			css_color(b, look.text)
+		case:
+			strings.write_string(b, "color-mix(in srgb, ")
+			css_color(b, look.text)
+			fmt.sbprintf(b, " %d%%, ", tone.percent)
+			css_color(b, look.background)
+			strings.write_byte(b, ')')
+		}
 		strings.write_byte(b, ';')
 	}
 	// The other values of the web page: corners between those of inline
@@ -165,29 +181,13 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 	}
 }
 
-// `color-mix(in srgb, a weight, b)`: the two colors with their alpha,
-// as CSS mixes them.
-mix :: proc(a, b: base.Color, weight: f32) -> base.Color {
-	alpha := f32(a.a) * weight + f32(b.a) * (1 - weight)
-	if alpha <= 0 {
-		return {}
-	}
-	out: base.Color
-	for i in 0 ..< 3 {
-		value := (f32(a[i]) * f32(a.a) * weight + f32(b[i]) * f32(b.a) * (1 - weight)) / alpha
-		out[i] = u8(clamp(value + 0.5, 0, 255))
-	}
-	out.a = u8(clamp(alpha + 0.5, 0, 255))
-	return out
-}
-
 // A color as CSS writes it: "#rrggbb", or "rgba(...)" with an alpha.
 @(private = "file")
 css_color :: proc(b: ^strings.Builder, c: base.Color) {
 	if c.a == 255 {
 		fmt.sbprintf(b, "#%02x%02x%02x", c.r, c.g, c.b)
 	} else {
-		fmt.sbprintf(b, "rgba(%d,%d,%d,%.3f)", c.r, c.g, c.b, f32(c.a) / 255)
+		fmt.sbprintf(b, "rgba(%d,%d,%d,%.6f)", c.r, c.g, c.b, f64(c.a) / 255)
 	}
 }
 

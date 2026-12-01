@@ -1,6 +1,5 @@
 package mermaid
 
-import "../../src/base"
 import "../../src/extension"
 import "core:strings"
 import "core:testing"
@@ -35,8 +34,10 @@ test_a_flowchart_is_a_figure :: proc(t: ^testing.T) {
 	// The colors of the theme, with the recipe of the web page, at the
 	// start of the style of the root.
 	style := made.svg[strings.index(made.svg, `style="`):]
-	testing.expect(t, strings.has_prefix(style, `style="--diagram-bg:#f9f9f9;--diagram-fg:#000000;--diagram-muted:#646464;--diagram-line:#7d7d7d;`))
-	testing.expect(t, strings.contains(style, "--diagram-surface:#f2f2f2;--diagram-surface-alt:#ededed;--diagram-border:#c7c7c7;--diagram-accent:#0068da;"))
+	// A tone is the mix of the web page, which the SVG package makes with
+	// no step to 8 bits, as WebKit does.
+	testing.expect(t, strings.has_prefix(style, `style="--diagram-bg:#f9f9f9;--diagram-fg:#000000;--diagram-muted:color-mix(in srgb, #000000 60%, #f9f9f9);--diagram-line:color-mix(in srgb, #000000 50%, #f9f9f9);`))
+	testing.expect(t, strings.contains(style, "--diagram-surface:color-mix(in srgb, #000000 3%, #f9f9f9);--diagram-surface-alt:color-mix(in srgb, #000000 5%, #f9f9f9);--diagram-border:color-mix(in srgb, #000000 20%, #f9f9f9);--diagram-accent:#0068da;"))
 	testing.expect(t, strings.contains(style, "--diagram-font:'Test Sans', sans-serif;--diagram-font-mono:'Test Mono', monospace;"))
 	// One root only, and the style that the library wrote is still there.
 	testing.expect_value(t, strings.count(made.svg, "<svg"), 1)
@@ -55,12 +56,4 @@ test_what_is_no_figure :: proc(t: ^testing.T) {
 		made, ok := figure("mermaid", source, &look, context.allocator)
 		testing.expectf(t, !ok && made.svg == "", "a figure of %q", source)
 	}
-}
-
-@(test)
-test_the_mix_of_two_colors :: proc(t: ^testing.T) {
-	testing.expect_value(t, mix({0, 0, 0, 255}, {255, 255, 255, 255}, 0.5), base.Color{128, 128, 128, 255})
-	testing.expect_value(t, mix({200, 100, 0, 255}, {0, 0, 0, 255}, 1), base.Color{200, 100, 0, 255})
-	// A clear color gives no color of its own.
-	testing.expect_value(t, mix({255, 0, 0, 0}, {0, 0, 255, 255}, 0.5), base.Color{0, 0, 255, 128})
 }
