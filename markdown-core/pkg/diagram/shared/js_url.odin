@@ -2,15 +2,22 @@
 // special scheme with no base: what `sanitizeUrl` of src/util/url.ts needs. No upstream file:
 // see "How the port is written" in README.md.
 //
-// Not done here: the full UTS #46 mapping of a host that is not ASCII (the port lowercases,
-// maps full-width forms and the ideographic full stops, and drops the characters UTS #46
-// ignores, and the Latin ligatures, and refuses spaces, controls, private use and
-// noncharacters), the check of an `xn--` label, and the Bidi and joiner rules. A host that needs
-// them can serialize otherwise than in JavaScript.
+// A known difference: the host. The standard reads a host through UTS #46 (NFC, the IDNA
+// mapping table, the disallowed characters, the check of an `xn--` label, the Bidi and joiner
+// rules), which this file does not have. So that the port never makes a link that JavaScript
+// does not make, or a different one, `domain_to_ascii` takes only a host that it can map
+// exactly: ASCII, and the few characters that UTS #46 maps to ASCII or to nothing (full-width
+// ASCII, the ideographic full stops, the characters it ignores that are listed there, the
+// Latin ligatures). It refuses any other character that is not ASCII, and any label that
+// starts with `xn--`, as an invalid URL is refused: no link is drawn. JavaScript refuses such a
+// label too where it is empty, does not decode, or decodes to ASCII only (`xn--`, `xn--a`,
+// `xn--zz`); where it decodes to a valid name, JavaScript makes a link and the port does not.
+// The links that the port refuses and JavaScript makes: a host with a letter that is not
+// ASCII (`http://é.com`, `http://例え.jp`), or with an `xn--` label of a valid name
+// (`http://xn--9ca.com`).
 package diagram_shared
 
 import "core:strings"
-import "core:unicode"
 import "core:unicode/utf8"
 
 @(private = "file")
@@ -115,88 +122,17 @@ is_forbidden_domain :: proc "contextless" (c: rune) -> bool {
 	return c <= 0x1f
 }
 
-// Punycode (RFC 3492) of a label.
-@(private = "file")
-punycode :: proc(label: string) -> string {
-	BASE :: 36
-	T_MIN :: 1
-	T_MAX :: 26
-	SKEW :: 38
-	DAMP :: 700
-	adapt :: proc "contextless" (change, points: int, first: bool) -> int {
-		delta := first ? change / DAMP : change / 2
-		delta += delta / points
-		k := 0
-		for delta > ((BASE - T_MIN) * T_MAX) / 2 {
-			delta /= BASE - T_MIN
-			k += BASE
-		}
-		return k + (BASE - T_MIN + 1) * delta / (delta + SKEW)
-	}
-	digit :: proc "contextless" (d: int) -> u8 {
-		return d < 26 ? u8('a' + d) : u8('0' + d - 26)
-	}
-	runes := utf8.string_to_runes(label)
-	b := strings.builder_make()
-	basic := 0
-	for r in runes {
-		if r < 0x80 {
-			strings.write_byte(&b, u8(r))
-			basic += 1
-		}
-	}
-	h := basic
-	if basic > 0 {
-		strings.write_byte(&b, '-')
-	}
-	n := 0x80
-	delta := 0
-	bias := 72
-	for h < len(runes) {
-		m := max(int)
-		for r in runes {
-			if int(r) >= n && int(r) < m {
-				m = int(r)
-			}
-		}
-		delta += (m - n) * (h + 1)
-		n = m
-		for r in runes {
-			if int(r) < n {
-				delta += 1
-			}
-			if int(r) == n {
-				q := delta
-				for k := BASE;; k += BASE {
-					t := k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias
-					if q < t {
-						break
-					}
-					strings.write_byte(&b, digit(t + (q - t) % (BASE - t)))
-					q = (q - t) / (BASE - t)
-				}
-				strings.write_byte(&b, digit(q))
-				bias = adapt(delta, h + 1, h == basic)
-				delta = 0
-				h += 1
-			}
-		}
-		delta += 1
-		n += 1
-	}
-	return strings.to_string(b)
-}
-
-// Domain to ASCII, as far as this file goes (see the top).
+// Domain to ASCII, for the hosts that this file maps exactly (see the top): false for any
+// other, as for a host that is not valid.
 @(private = "file")
 domain_to_ascii :: proc(domain: string) -> (string, bool) {
 	mapped := strings.builder_make(0, len(domain))
-	ascii := true
 	for r in domain {
 		c := r
 		switch {
 		case c >= 'A' && c <= 'Z':
 			c += 32
+		case c < 0x80:
 		case c == 0x3002 || c == 0xff0e || c == 0xff61:
 			c = '.'
 		case c >= 0xff01 && c <= 0xff5e:
@@ -211,42 +147,22 @@ domain_to_ascii :: proc(domain: string) -> (string, bool) {
 			LIGATURES := [7]string{"ff", "fi", "fl", "ffi", "ffl", "st", "st"}
 			strings.write_string(&mapped, LIGATURES[c - 0xfb00])
 			continue
-		case is_space(c) || (c >= 0x80 && c <= 0x9f) || (c >= 0xe000 && c <= 0xf8ff) || c >= 0xfff0 && c <= 0xffff || c & 0xfffe == 0xfffe:
-			// UTS #46 disallows these, or maps them to a space, which a host cannot have.
+		case:
+			// UTS #46 disallows it, maps it to a space, or reads it in a way that this file
+			// does not.
 			return "", false
-		case c >= 0x80:
-			c = unicode.to_lower(c)
-		}
-		if c >= 0x80 {
-			ascii = false
 		}
 		strings.write_rune(&mapped, c)
 	}
 	text := strings.to_string(mapped)
-	if ascii {
-		return text, text != ""
-	}
-	b := strings.builder_make(0, len(text) + 8)
-	labels := strings.split(text, ".")
-	for label, i in labels {
-		if i > 0 {
-			strings.write_byte(&b, '.')
-		}
-		plain := true
-		for c in transmute([]u8)label {
-			if c >= 0x80 {
-				plain = false
-				break
-			}
-		}
-		if plain {
-			strings.write_string(&b, label)
-		} else {
-			strings.write_string(&b, "xn--")
-			strings.write_string(&b, punycode(label))
+	// The check of an `xn--` label needs UTS #46 for what the label decodes to.
+	labels := text
+	for label in strings.split_iterator(&labels, ".") {
+		if strings.has_prefix(label, "xn--") {
+			return "", false
 		}
 	}
-	return strings.to_string(b), true
+	return text, text != ""
 }
 
 // The IPv4 number parser: the value, or false.
