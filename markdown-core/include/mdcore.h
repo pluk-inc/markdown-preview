@@ -593,6 +593,13 @@ bool mdcore_code_scroll_to(void *ctx, long id, double to);
 // The block gets another height; the text that the reader is at stays
 // where it is. True when the block changed.
 bool mdcore_code_set_wrapped(void *ctx, long id, bool wrapped);
+// The caret is in a code block that moved sideways, out of its card: the
+// text there does not show. A host that draws its own caret hides it.
+bool mdcore_caret_hidden(void *ctx);
+// Another document: each code block is as a new one again (not wrapped,
+// at its left edge), also one that the change kept. The text that the
+// reader is at stays where it is.
+void mdcore_forget_code_views(void *ctx);
 // The height of the page where a heading starts: `index` counts the
 // headings from 0 in their order, as mdcore_outline gives them. The core
 // lays that part of the page out, so the page can be another height after

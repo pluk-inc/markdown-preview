@@ -100,9 +100,13 @@ Decor :: struct {
 Box :: struct {
 	top, bottom:             f32,
 	// A code block that is not wrapped: the width of its widest line of
-	// text that is laid out, for how far it scrolls sideways
-	// (code_blocks.odin). 0 for each other block.
+	// text that is laid out, for how far it scrolls sideways; -1 for one
+	// that is wrapped; 0 for each other block (code_blocks.odin).
 	widest:                  f32,
+	// A code block: how far its lines start left of their place now.
+	// The box has it, and not only the state of the block by its key:
+	// an edit above the block gives it another key and keeps its lines.
+	code_x:                  f32,
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
 	para_first, para_end:    int,
@@ -1374,6 +1378,10 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 	view := l.code_views[key]
 	room := view.wrapped ? width - 2 * CODE_PAD : UNWRAPPED
 	box := &l.work.boxes[len(l.work.boxes) - 1]
+	if view.wrapped {
+		box.widest = -1
+	}
+	box.code_x = view.x
 	count := 0
 	for l.code_offset <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.
@@ -1405,6 +1413,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool
 		if x != view.x {
 			code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], view.x - x)
 			code_view_set(l, key, {wrapped = view.wrapped, x = x})
+			box.code_x = x
 		}
 	}
 	return true

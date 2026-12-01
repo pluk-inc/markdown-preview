@@ -14,9 +14,11 @@ import "core:math"
 // cuts what is out of the card (`clip_x`).
 
 // A code block, by its part and the start of the block in the part
-// (`document.Block.source`). An edit above the block in its part gives it
-// another start, and the block then shows as a new one: not wrapped, at
-// its left edge.
+// (`document.Block.source`): what the reader did to it, for when its
+// records are made again (a new width, an edit in it). An edit above the
+// block in its part gives it another start; its box keeps its state
+// (`Box.code_x`, `Box.widest`) until its records are made again, and it
+// then shows as a new block: not wrapped, at its left edge.
 Code_Key :: struct {
 	part, source: int,
 }
@@ -53,7 +55,8 @@ code_lines_shift :: proc(lines: []Line, paras: []Para, dx: f32) {
 }
 
 // How far the lines of a code block can go left: its widest line with
-// the padding on its two sides, less the width of its card.
+// the padding on its two sides, less the width of its card. 0 for a
+// wrapped one.
 @(private)
 code_most_x :: proc(box: Box, card_width: f32) -> f32 {
 	return max(0, math.ceil(box.widest + 2 * CODE_PAD - card_width))
@@ -111,7 +114,8 @@ code_block_of :: proc(l: ^Layout, p, slot: int) -> Code_Block {
 	box := part.boxes[slot]
 	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
 	card, _ := code_card(part, box)
-	return {key = key, left = card.x, top = part.top + f64(card.y), width = card.w, height = card.h, view = l.code_views[key], most_x = code_most_x(box, card.w)}
+	view := Code_View{wrapped = box.widest < 0, x = box.code_x}
+	return {key = key, left = card.x, top = part.top + f64(card.y), width = card.w, height = card.h, view = view, most_x = code_most_x(box, card.w)}
 }
 
 // The code block whose card a point of the page is on. False for each
@@ -156,7 +160,7 @@ code_blocks_between :: proc(l: ^Layout, top, bottom: f64, out: []Code_Block) -> 
 				break
 			}
 			// Only an unwrapped code block has a widest line.
-			if part.boxes[slot].widest == 0 {
+			if part.boxes[slot].widest <= 0 {
 				continue
 			}
 			found := code_block_of(l, p, slot)
@@ -176,13 +180,13 @@ code_blocks_between :: proc(l: ^Layout, top, bottom: f64, out: []Code_Block) -> 
 // their place. True when they moved.
 @(private)
 code_move :: proc(l: ^Layout, key: Code_Key, slot: int, to: f32) -> bool {
-	view := l.code_views[key]
-	if view.wrapped || to == view.x {
+	part := &l.parts[key.part]
+	box := &part.boxes[slot]
+	if box.widest < 0 || to == box.code_x {
 		return false
 	}
-	part := &l.parts[key.part]
-	box := part.boxes[slot]
-	code_lines_shift(part.lines[box.line_first:box.line_end], part.paras, view.x - to)
+	code_lines_shift(part.lines[box.line_first:box.line_end], part.paras, box.code_x - to)
+	box.code_x = to
 	code_view_set(l, key, {x = to})
 	return true
 }
@@ -200,7 +204,7 @@ code_scroll_to :: proc(l: ^Layout, key: Code_Key, to: f32) -> bool {
 // after a change of the document. True when the block changed.
 code_set_wrapped :: proc(l: ^Layout, key: Code_Key, wrapped: bool) -> bool {
 	slot := code_slot(l, key) or_return
-	if l.code_views[key].wrapped == wrapped {
+	if (l.parts[key.part].boxes[slot].widest < 0) == wrapped {
 		return false
 	}
 	// A wrapped block has all its text in its card, at its left edge.
@@ -213,33 +217,72 @@ code_set_wrapped :: proc(l: ^Layout, key: Code_Key, wrapped: bool) -> bool {
 // Moves the code block of a caret sideways, as little as it takes for
 // the caret to show in its card, with the width of a character of room
 // beside it. A caret after spaces at the end of the widest line can be
-// right of it: the block then goes further than its widest line. True
-// when the block moved.
-code_reveal :: proc(l: ^Layout, at: document.Address, upstream: bool) -> bool {
+// right of it: the block then goes further than its widest line. Returns
+// how far the block moved (its text goes left for a value above 0).
+code_reveal :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (moved: f32) {
+	if l.doc == nil || at.block < 0 || at.block >= l.doc.count {
+		return
+	}
+	p, slot := document.locate(l.doc, at.block)
+	if slot >= len(l.parts[p].boxes) || l.parts[p].boxes[slot].widest <= 0 {
+		return
+	}
+	x, _, _, _, placed := caret_place(l, at, upstream)
+	if !placed {
+		return
+	}
+	box := l.parts[p].boxes[slot]
+	card, has_card := code_card(&l.parts[p], box)
+	if !has_card {
+		return
+	}
+	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
+	now := box.code_x
+	room := l.m.code_size * 0.6
+	left, right := card.x + CODE_PAD + room, card.x + card.w - CODE_PAD - room
+	to := now
+	switch {
+	case x < left:
+		to = max(0, now + x - left)
+	case x > right:
+		to = now + x - right
+	}
+	return code_move(l, key, slot, to) ? to - now : 0
+}
+
+// The caret at an address is in a code block that moved sideways, and out
+// of its card: the text there does not show, and the caret does not.
+code_hides :: proc(l: ^Layout, at: document.Address, upstream: bool) -> bool {
 	if l.doc == nil || at.block < 0 || at.block >= l.doc.count {
 		return false
 	}
 	p, slot := document.locate(l.doc, at.block)
-	if slot >= len(l.parts[p].boxes) || l.parts[p].boxes[slot].widest == 0 {
+	if slot >= len(l.parts[p].boxes) || l.parts[p].boxes[slot].widest <= 0 {
 		return false
 	}
 	x, _, _, _, placed := caret_place(l, at, upstream)
-	if !placed {
-		return false
+	card, has_card := code_card(&l.parts[p], l.parts[p].boxes[slot])
+	return placed && has_card && (x < card.x || x > card.x + card.w)
+}
+
+// Forgets what the reader did to the code blocks: for another document.
+// Each block that is wrapped or moved sideways is laid out again as a
+// new one. True when one was.
+code_views_forget :: proc(l: ^Layout) -> (changed: bool) {
+	clear(&l.code_views)
+	for p in 0 ..< len(l.parts) {
+		for slot := 0; slot < len(l.parts[p].boxes); slot += 1 {
+			box := l.parts[p].boxes[slot]
+			if box.widest < 0 || box.code_x != 0 {
+				remake_blocks(l, p, slot, 1)
+				changed = true
+			}
+		}
 	}
-	box := l.parts[p].boxes[slot]
-	card := code_card(&l.parts[p], box) or_return
-	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
-	now := l.code_views[key].x
-	room := l.m.code_size * 0.6
-	left, right := card.x + CODE_PAD + room, card.x + card.w - CODE_PAD - room
-	switch {
-	case x < left:
-		return code_move(l, key, slot, max(0, now + x - left))
-	case x > right:
-		return code_move(l, key, slot, now + x - right)
+	if changed {
+		sum_tops(l)
 	}
-	return false
+	return
 }
 
 // The left and right edges of the card of a code block whose lines are
@@ -249,7 +292,7 @@ code_reveal :: proc(l: ^Layout, at: document.Address, upstream: bool) -> bool {
 @(private)
 code_clip :: proc(l: ^Layout, part: ^Part, slot: int, scale: f32) -> (x0, x1: f32, ok: bool) {
 	box := part.boxes[slot]
-	if box.widest == 0 {
+	if box.widest <= 0 {
 		return
 	}
 	card := code_card(part, box) or_return

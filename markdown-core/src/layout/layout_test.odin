@@ -2254,6 +2254,7 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	testing.expect_value(t, listed[0].key, found.key)
 	// Sideways: each line starts that much further left.
 	testing.expect(t, code_scroll_to(&f.page, found.key, 30))
+	testing.expect_value(t, check(&f.page), "")
 	testing.expect_value(t, part.lines[box.line_first].x, x0 - 30)
 	testing.expect_value(t, part.lines[box.line_first + 1].x, x0 - 30)
 	testing.expect(t, !code_scroll_to(&f.page, found.key, 30))
@@ -2282,12 +2283,15 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	// Past the end in a bounce; a new layout puts it back at the end.
 	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x + 40))
 	remake_blocks(&f.page, 0, 0, 1)
+	testing.expect_value(t, check(&f.page), "")
 	part = &f.page.parts[0]
 	testing.expect_value(t, f.page.code_views[found.key].x, found.most_x)
+	testing.expect_value(t, part.boxes[0].code_x, found.most_x)
 	// Wrapped: the long line is lines in the card, at its left edge, and
 	// the block is higher; the text below it went down.
 	after := part.boxes[1].top
 	testing.expect(t, code_set_wrapped(&f.page, found.key, true))
+	testing.expect_value(t, check(&f.page), "")
 	part = &f.page.parts[0]
 	box = part.boxes[0]
 	testing.expect(t, box.line_end - box.line_first > 2)
@@ -2299,6 +2303,7 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	testing.expect(t, found.wrapped)
 	// And back: one line, at the left edge.
 	testing.expect(t, code_set_wrapped(&f.page, found.key, false))
+	testing.expect_value(t, check(&f.page), "")
 	box = f.page.parts[0].boxes[0]
 	testing.expect_value(t, box.line_end - box.line_first, 2)
 }
@@ -2315,10 +2320,51 @@ test_a_caret_in_a_long_line_of_code :: proc(t: ^testing.T) {
 	part := &f.page.parts[0]
 	card := part.decor[part.boxes[0].decor_first + 1]
 	end := document.Address{block = 0, byte = len(f.doc.parts[0].blocks[0].text.bytes)}
-	testing.expect(t, code_reveal(&f.page, end, false))
+	moved := code_reveal(&f.page, end, false)
+	testing.expect(t, moved > 0)
+	testing.expect_value(t, check(&f.page), "")
 	x, _, _, _, _ := caret_place(&f.page, end)
 	testing.expectf(t, x <= card.x + card.w - CODE_PAD && x > card.x, "x %v", x)
-	testing.expect(t, !code_reveal(&f.page, end, false))
-	testing.expect(t, code_reveal(&f.page, {block = 0, byte = 0}, false))
+	testing.expect_value(t, code_reveal(&f.page, end, false), 0)
+	// The start of the line: out of the card now, and back.
+	testing.expect(t, code_hides(&f.page, {block = 0, byte = 0}, false))
+	testing.expect_value(t, code_reveal(&f.page, {block = 0, byte = 0}, false), -moved)
+	testing.expect(t, !code_hides(&f.page, {block = 0, byte = 0}, false))
 	testing.expect_value(t, f.page.code_views[{0, f.doc.parts[0].blocks[0].source}], Code_View{})
+}
+
+// A code block that moved keeps its place when an edit above it gives it
+// another key, and another document forgets what the reader did.
+@(test)
+test_a_code_block_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
+	long := strings.repeat("word ", 60, context.temp_allocator)
+	f: Fixture
+	setup(&f, fmt.tprintf("Text\n\n```\n%s\n```\n", long), 400)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	card := f.page.parts[0].decor[f.page.parts[0].boxes[1].decor_first + 1]
+	middle := f.page.parts[0].top + f64(card.y + card.h / 2)
+	found, _ := code_block_at(&f.page, card.x + 20, middle)
+	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
+	x := f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x
+	// One more letter in the paragraph above: the code block has another
+	// start, and its records stay.
+	change := document.apply(&f.doc, {0, 0, "A"})
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	moved, _ := code_block_at(&f.page, card.x + 20, middle)
+	testing.expect(t, moved.key != found.key)
+	testing.expect_value(t, moved.x, 40)
+	testing.expect_value(t, f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x, x)
+	// A scroll from there goes from where the lines are.
+	testing.expect(t, code_scroll_to(&f.page, moved.key, 0))
+	testing.expect_value(t, f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x, x + 40)
+	// Another document: wrapped and moved blocks are new ones again.
+	testing.expect(t, code_set_wrapped(&f.page, moved.key, true))
+	testing.expect(t, code_views_forget(&f.page))
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.page.code_views), 0)
+	again, _ := code_block_at(&f.page, card.x + 20, middle)
+	testing.expect(t, !again.wrapped)
 }

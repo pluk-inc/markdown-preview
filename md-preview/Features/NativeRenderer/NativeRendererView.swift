@@ -975,7 +975,11 @@ final class NativeRendererView: NSView {
         forgetImagesOfAnotherFolder()
         // Another document: Undo has no change of it, also when its text
         // is the same as the one before (two empty files).
-        if !keepsScroll { mdcore_forget_history(ctx) }
+        if !keepsScroll {
+            mdcore_forget_history(ctx)
+            // Its code blocks are new ones: not wrapped, at their start.
+            mdcore_forget_code_views(ctx)
+        }
         hasDocument = true
         // The text of a footnote can be another text now.
         hideNoteBubble()
@@ -1236,6 +1240,8 @@ final class NativeRendererView: NSView {
     /// Puts the code of a block on the pasteboard: its lines, with no
     /// fence lines, as the web page's Copy does.
     private func copyCodeBlock(_ id: Int) {
+        // All of the code, also in a large document that is still loading.
+        finishLoading()
         var length = 0
         guard let bytes = mdcore_code_text(ctx, id, &length) else { return }
         NSPasteboard.general.clearContents()
@@ -1246,6 +1252,7 @@ final class NativeRendererView: NSView {
     /// Wraps the lines of a block, or makes them one line each again. The
     /// block gets another height.
     private func wrapCodeBlock(_ id: Int, _ wrapped: Bool) {
+        finishLoading()
         guard mdcore_code_set_wrapped(ctx, id, wrapped) else { return }
         setNeedsDraw()
         updatePageArea()
@@ -2473,7 +2480,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // A change of the system's caret starts its blink again and
         // makes a display pass, so only what is another value is set:
         // this runs after each key and each step of a scroll.
-        guard takesKeys, !mdcore_has_selection(ctx), mdcore_caret_rect(ctx, &x, &y, &height) else {
+        // Not in the part of a code block that scrolled out of its card.
+        guard takesKeys, !mdcore_has_selection(ctx), mdcore_caret_rect(ctx, &x, &y, &height), !mdcore_caret_hidden(ctx) else {
             if caretIndicator.displayMode != .hidden { caretIndicator.displayMode = .hidden }
             return
         }

@@ -2651,9 +2651,17 @@ export.
   block that moved start that much left (`Line.x`), so clicks, the
   selection, the caret and Find need nothing more; the display cuts
   each quad of the block at its card (`clip_x`, on the CPU, no
-  scissor). The state of a block is by its part and its start in the
-  part (`Code_Key`): an edit above it in its part gives it back its
-  first state. `code_blocks.odin`.
+  scissor). The box has the state that shows (`Box.code_x`, `widest` -1
+  for wrapped): an edit above a block gives it another key (its part
+  and its start in the part, `Code_Key`) and keeps its records, so the
+  box and not the key is what is true then. The map by key is for when
+  the records are made again (a new width, an edit in the block); after
+  an edit above it, that gives the block its first state. Another
+  document forgets the map and lays out each changed block again
+  (`mdcore_forget_code_views`). Find and the caret move a block
+  sideways to show their place; a move up or down keeps its column
+  when its block moves; the host hides its caret out of the card
+  (`mdcore_caret_hidden`). `code_blocks.odin`.
 - **2026-12-01** — Frames of 40 to 60 ms in a scroll of the page of a
   long document (200 KB, about 30 in one scroll from top to end), on
   `main` too: the render thread waits in `CAMetalLayer.nextDrawable`,
