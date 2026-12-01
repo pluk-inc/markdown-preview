@@ -10,6 +10,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 import shared "shared"
 
 @(private = "file")
@@ -104,4 +105,31 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 		testing.expectf(t, equal == len(cases), "%s: %d of %d cases differ", name, len(cases) - equal, len(cases))
 	}
 	testing.expect(t, total > 0, "no type is registered")
+}
+
+// Text that is not valid UTF-8 renders as the text a host decodes from it (a U+FFFD for each
+// maximal invalid subpart), and the SVG is valid UTF-8.
+@(test)
+invalid_utf8_renders_as_decoded :: proc(t: ^testing.T) {
+	register_all()
+	cases := [?]struct {
+		bytes, text: string,
+	} {
+		{"flowchart TD\nA[\"x\xff\"] --> B", "flowchart TD\nA[\"x\uFFFD\"] --> B"},
+		{"flowchart TD\nA[\"abc\xe2\x82\"]", "flowchart TD\nA[\"abc\uFFFD\"]"},
+		{"flowchart TD\nA[\"\xed\xa0\x80\xc0\xaf\"]-->|\"\xf0\x9f\x98\"|B", "flowchart TD\nA[\"\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\"]-->|\"\uFFFD\"|B"},
+	}
+	for c in cases {
+		arena: virtual.Arena
+		_ = virtual.arena_init_growing(&arena)
+		defer virtual.arena_destroy(&arena)
+		context.allocator = virtual.arena_allocator(&arena)
+		got, got_err := render(c.bytes)
+		want, want_err := render(c.text)
+		testing.expect(t, got_err == nil && want_err == nil)
+		testing.expect_value(t, got.svg, want.svg)
+		testing.expect(t, utf8.valid_string(got.svg))
+		type, ok, _ := detect_type(c.bytes)
+		testing.expect(t, ok && type == .Flowchart)
+	}
 }

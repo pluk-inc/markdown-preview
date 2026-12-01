@@ -87,6 +87,61 @@ js_number :: proc(x: f64, allocator := context.allocator) -> string {
 	return strings.to_string(b)
 }
 
+// The text as JavaScript gets it from a host that decodes UTF-8 (WHATWG's
+// decoder, Swift's `String(decoding:as:UTF8.self)`): each maximal subpart
+// of an invalid sequence becomes one U+FFFD. A subpart is the longest
+// start of a valid sequence: a lead byte and the continuation bytes in
+// range after it. A byte that ends a subpart early is read again, as the
+// start of what follows. Valid text is returned as it is, not copied.
+well_formed :: proc(s: string, allocator := context.allocator) -> string {
+	if utf8.valid_string(s) {
+		return s
+	}
+	b := strings.builder_make(0, len(s) + 16, allocator)
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < 0x80 {
+			strings.write_byte(&b, c)
+			i += 1
+			continue
+		}
+		// The number of continuation bytes, and the range of the first of them.
+		need := 0
+		lo, hi: u8 = 0x80, 0xbf
+		switch c {
+		case 0xc2 ..= 0xdf:
+			need = 1
+		case 0xe0:
+			need, lo = 2, 0xa0
+		case 0xe1 ..= 0xec, 0xee ..= 0xef:
+			need = 2
+		case 0xed:
+			need, hi = 2, 0x9f
+		case 0xf0:
+			need, lo = 3, 0x90
+		case 0xf1 ..= 0xf3:
+			need = 3
+		case 0xf4:
+			need, hi = 3, 0x8f
+		}
+		j := i + 1
+		for k := 0; k < need && j < len(s); k += 1 {
+			if s[j] < lo || s[j] > hi {
+				break
+			}
+			lo, hi = 0x80, 0xbf
+			j += 1
+		}
+		if need > 0 && j - i == need + 1 {
+			strings.write_string(&b, s[i:j])
+		} else {
+			strings.write_rune(&b, utf8.RUNE_ERROR)
+		}
+		i = j
+	}
+	return strings.to_string(b)
+}
+
 // The `length` of a JavaScript string: its UTF-16 units. A character above
 // U+FFFF is two.
 utf16_len :: proc "contextless" (s: string) -> int {
@@ -97,9 +152,8 @@ utf16_len :: proc "contextless" (s: string) -> int {
 	return n
 }
 
-// The UTF-16 units of a text, as `charCodeAt` reads them one by one. Text
-// that is not valid UTF-8 gives U+FFFD for each bad byte, as a decode of
-// it in JavaScript would.
+// The UTF-16 units of a text, as `charCodeAt` reads them one by one. The
+// text is valid UTF-8: the library's entry makes it so (`well_formed`).
 utf16_units :: proc(s: string, allocator := context.allocator) -> []u16 {
 	out := make([dynamic]u16, 0, len(s), allocator)
 	for r in s {

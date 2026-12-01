@@ -102,6 +102,8 @@ parse_source :: proc(
 	parsed: Parsed,
 	err: ^Error,
 ) {
+	// The upstream gets text that its host has decoded: invalid UTF-8 is never seen there.
+	text := shared.well_formed(text)
 	if f64(shared.utf16_len(text)) > limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram source is longer than the limit of ", shared.js_number(limit), " characters."}),
@@ -164,7 +166,7 @@ in_source_find :: proc(data: rawptr, at: int) -> (source: string, offset: int) {
 // The type of the text, when it names one. The error is that of the preprocessing (front
 // matter that does not parse), which the upstream throws.
 detect_type :: proc(text: string) -> (type: Diagram_Type, ok: bool, err: ^Error) {
-	pre := shared.preprocess(text) or_return
+	pre := shared.preprocess(shared.well_formed(text)) or_return
 	found, detected := shared.detect_diagram(pre.text)
 	return found.type, detected, nil
 }
