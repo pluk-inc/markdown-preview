@@ -214,9 +214,12 @@ function dumpModel(db) {
   ]);
 }
 
+// Only an error of the parser is a case: an error of `dumpModel` stops the script before
+// it writes the file.
 function dump(source) {
+  let db;
   try {
-    return dumpModel(parse(source));
+    db = parse(source);
   } catch (error) {
     return rec([
       ['code', q(error.code ?? 'internal')],
@@ -225,6 +228,7 @@ function dump(source) {
       ['column', val(error.column ?? 0)],
     ]);
   }
+  return dumpModel(db);
 }
 
 // Inputs for the parts of the port that the cases above reach little or not at all: text

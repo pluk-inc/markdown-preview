@@ -111,6 +111,11 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 		// upstream joins strings; a copy of the joined text for each character would take memory
 		// that grows with the square of its length, so the text grows in a builder instead.
 		text: strings.Builder
+		// The metrics measurer sums whole units, so the units of `text` grow with it, and a width
+		// from them is the width of the whole text, exactly: a long run of marks of no width is
+		// then not measured again for each mark.
+		metrics := measurer.width == shared.metrics_width
+		units: f64 = 0
 		commit :: proc(lines: ^[dynamic][]shared.Span, widths: ^[dynamic]f64, current: ^[dynamic]shared.Span, width: ^f64) {
 			append(lines, current[:])
 			append(widths, width^)
@@ -135,7 +140,11 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 				if joined {
 					strings.write_string(&text, char)
 				}
-				next_width := shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
+				char_units := metrics ? shared.metrics_units(char, span.style) : 0
+				next_width :=
+					metrics \
+					? shared.metrics_scale((joined ? units : 0) + char_units, label.size, span.style) \
+					: shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
 				added := next_width - (joined ? last.width : 0)
 				if len(current) > 0 && width + added > room {
 					if joined {
@@ -144,15 +153,17 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 					}
 					commit(&lines, &widths, &current, &width)
 					last = nil
-					added = shared.measure(measurer, char, label.size, span.style)
+					added = metrics ? shared.metrics_scale(char_units, label.size, span.style) : shared.measure(measurer, char, label.size, span.style)
 				}
 				if last != nil && last.icon == nil && last.math == nil && last.style == span.style {
 					last.text = strings.to_string(text)
 					last.width += added
+					units += char_units
 				} else {
 					// A new builder: the spans before it keep the text they have.
 					text = strings.builder_make()
 					strings.write_string(&text, char)
+					units = char_units
 					append(&current, shared.Span{text = strings.to_string(text), style = span.style, width = added})
 				}
 				width += added
