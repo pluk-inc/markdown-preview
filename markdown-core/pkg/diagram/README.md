@@ -88,17 +88,33 @@ must map to the Odin file of the same name, line for line where it can.
 
 ## The tests
 
-`oracle/make.mjs` renders each input of the upstream corpus and of the
-string literals in the upstream tests and website with the JavaScript
-build that the web view ships, and writes `oracle/expected/<type>.json`.
-`diagram_test.odin` renders the same inputs with the library and
-compares the SVG text, or the code and the message of the error.
+`oracle/make.mjs` renders each input of the upstream corpus, of the
+string literals in the upstream tests and website, and of
+`oracle/found/<type>.json` (inputs where a fuzzer found the port
+different) with the JavaScript build that the web view ships, and writes
+`oracle/expected/<type>.json`. `diagram_test.odin` renders the same
+inputs with the library and compares the SVG text, or the code and the
+message of the error.
+
+`diagrams/flowchart/testdata/make_model.mjs` runs the upstream TypeScript
+parser on the same inputs, on the inputs that the upstream's flowchart
+tests give to the parser, and on a list of its own, and writes the model
+that each one parses to (or the error) to `testdata/model.json`, with the
+upstream version. `model_test.odin` compares the model of the port. The
+script leaves out an input over the limit of 50,000 characters; the test
+makes one to check the limit.
+
+Both scripts write "diagram" in an input where it names the upstream,
+before they render it, so the input and its output agree. The JSON files
+are generated (`.gitattributes` keeps them out of diffs).
 
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart
+    node markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
     odin test markdown-core/pkg/diagram -all-packages
 
-`-all-packages` runs the tests of every package of the library (the layout,
-`shared`, the diagram types, and the oracle test of the top package);
+Make the oracle first: the model script reads its inputs. `-all-packages`
+runs the tests of every package of the library (the layout, `shared`, the
+diagram types, and the oracle and model tests of the top package);
 `markdown-core/test.sh` runs them with the other tests of the core.
 
 A type is done when all of its cases are equal. `registry.odin` lists the

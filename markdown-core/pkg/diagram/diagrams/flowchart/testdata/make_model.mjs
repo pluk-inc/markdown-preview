@@ -302,21 +302,34 @@ const EXTRA = [
   'graph TD\nA{x}  \nB{y}\t\nC((¦\n',
 ];
 
+// The limit of the source, in UTF-16 units, as `length` counts: an input over it is an error
+// of the limit, which the model test checks with an input that it makes, so the file does not
+// need to hold one.
+const LIMIT = 50000;
+// The word that names the upstream becomes "diagram" in each input, as in oracle/make.mjs.
+const { name, version } = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
+const neutralInput = (source) => source.replace(new RegExp(name, 'gi'), 'diagram');
+
 const oracle = JSON.parse(fs.readFileSync(path.join(here, '../../../oracle/expected/flowchart.json'), 'utf8'));
-const sources = oracle.cases.map((c) => c.source);
+const sources = oracle.cases.map((c) => neutralInput(c.source)).filter((source) => source.length <= LIMIT);
 const known = new Set(sources);
 const extra = new Set();
-for (const input of await harvest()) {
-  if (known.has(input) || typeof input !== 'string') continue;
+for (let input of await harvest()) {
+  if (typeof input !== 'string') continue;
+  input = neutralInput(input);
+  if (known.has(input) || input.length > LIMIT) continue;
   let type = null;
   try {
     type = detectType(input);
   } catch {}
   if (type === 'flowchart') extra.add(input);
 }
-for (const input of EXTRA) if (!known.has(input)) extra.add(input);
+for (let input of EXTRA) {
+  input = neutralInput(input);
+  if (!known.has(input) && input.length <= LIMIT) extra.add(input);
+}
 const all = [...sources, ...[...extra].sort()];
 const cases = all.map((source) => ({ source, model: dump(source) }));
-fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ cases }, null, 1) + '\n');
+fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ version, cases }, null, 1) + '\n');
 fs.rmSync(work, { recursive: true, force: true });
 console.log(`${cases.length} cases (${sources.length} of the oracle, ${extra.size} from the tests and EXTRA), ${cases.filter((c) => c.model.startsWith('{"code"')).length} errors`);
