@@ -88,9 +88,16 @@ near :: proc "contextless" (ax, ay, bx, by: f64) -> bool {
 	return abs(ax - bx) < 0.01 && abs(ay - by) < 0.01
 }
 
+// `list[i]` as JavaScript reads it: an index out of range gives `undefined`, which is NaN in
+// arithmetic and equal to no number. A route of one point reads past both of its ends.
+@(private = "file")
+at :: proc "contextless" (list: [dynamic]f64, i: int) -> f64 {
+	return i >= 0 && i < len(list) ? list[i] : math.nan_f64()
+}
+
 @(private = "file")
 aligned :: proc(r: ^Router, i: int) -> bool {
-	return abs(r.xs[i] - r.xs[i - 1]) < 0.01 || abs(r.ys[i] - r.ys[i - 1]) < 0.01
+	return abs(at(r.xs, i) - at(r.xs, i - 1)) < 0.01 || abs(at(r.ys, i) - at(r.ys, i - 1)) < 0.01
 }
 
 @(private = "file")
@@ -102,17 +109,17 @@ straight :: proc(r: ^Router, i: int) -> bool {
 @(private = "file")
 unit :: proc(r: ^Router, i, j: int, axis: f64) -> [2]f64 {
 	if !straight(r, max(i, j)) {
-		return axis == 0 ? {0, sign_or_one(r.ys[j] - r.ys[i])} : {sign_or_one(r.xs[j] - r.xs[i]), 0}
+		return axis == 0 ? {0, sign_or_one(at(r.ys, j) - at(r.ys, i))} : {sign_or_one(at(r.xs, j) - at(r.xs, i)), 0}
 	}
-	dx := r.xs[j] - r.xs[i]
-	dy := r.ys[j] - r.ys[i]
+	dx := at(r.xs, j) - at(r.xs, i)
+	dy := at(r.ys, j) - at(r.ys, i)
 	len := layout.js_or(layout.js_hypot(dx, dy), 1)
 	return {dx / len, dy / len}
 }
 
 @(private = "file")
 length :: proc(r: ^Router, i: int) -> f64 {
-	return abs(r.xs[i] - r.xs[i - 1]) + abs(r.ys[i] - r.ys[i - 1])
+	return abs(at(r.xs, i) - at(r.xs, i - 1)) + abs(at(r.ys, i) - at(r.ys, i - 1))
 }
 
 // Whether the route turns a corner at point i, from running one way to running the other.
@@ -126,7 +133,7 @@ turns :: proc(r: ^Router, i: int) -> bool {
 		aligned(r, i + 1) &&
 		length(r, i) >= 0.01 &&
 		length(r, i + 1) >= 0.01 &&
-		(abs(r.xs[i] - r.xs[i - 1]) < 0.01) != (abs(r.xs[i + 1] - r.xs[i]) < 0.01) \
+		(abs(at(r.xs, i) - at(r.xs, i - 1)) < 0.01) != (abs(at(r.xs, i + 1) - at(r.xs, i)) < 0.01) \
 	)
 }
 
@@ -134,7 +141,7 @@ turns :: proc(r: ^Router, i: int) -> bool {
 // room, so that the marker does not sit on the bend.
 @(private = "file")
 along :: proc(r: ^Router, i: int, ux, uy: f64) -> f64 {
-	return abs(r.xs[i] - r.xs[i - 1]) * abs(ux) + abs(r.ys[i] - r.ys[i - 1]) * abs(uy)
+	return abs(at(r.xs, i) - at(r.xs, i - 1)) * abs(ux) + abs(at(r.ys, i) - at(r.ys, i - 1)) * abs(uy)
 }
 
 // Of the way from the end of a run to where it turns, the part that makes up for a larger
@@ -184,7 +191,8 @@ line_to :: proc(p: ^Path_Writer, x, y: f64) {
 // `start_reach` and `end_reach` say how far from its nodes the edge starts to turn, where the
 // other edges on the same side of a node need it to; by default, far enough to clear its own marker.
 //
-// The upstream's `undefined` curve is "". A route has two points at least.
+// The upstream's `undefined` curve is "". A route has one point at least; a route of one point
+// (ranks closer than 0.01) reads past its ends, as the upstream does, through `at`.
 route_path :: proc(
 	route: []f64,
 	curve: string,
@@ -232,7 +240,7 @@ route_path :: proc(
 	xs := &r.xs
 	ys := &r.ys
 	axes := &r.axes
-	s := unit(&r, 0, 1, axes[1])
+	s := unit(&r, 0, 1, at(axes^, 1))
 	sdx, sdy := s[0], s[1]
 	e := unit(&r, r.last - 1, r.last, axes[r.last])
 	edx, edy := e[0], e[1]

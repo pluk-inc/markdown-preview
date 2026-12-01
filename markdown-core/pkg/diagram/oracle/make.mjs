@@ -79,6 +79,13 @@ for (const value of literals(repo, new Set())) {
   harvested.get(type).push(value);
 }
 
+// More inputs: `found/<type>.json`, the inputs where a fuzzer found the port different from
+// the upstream, or failing. They go last, so that the index of each other case stays.
+function found(type) {
+  const file = path.join(here, 'found', `${type}.json`);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+}
+
 // The upstream writes its own name into the SVG: in class names, ids and
 // CSS variables. The Odin library writes "diagram" there, so the expected
 // output gets the same change. Text that a diagram shows is not changed.
@@ -99,7 +106,7 @@ for (const file of fs.readdirSync(corpus).sort()) {
   const type = file.replace(/-docs\.json$/, '');
   if (!file.endsWith('-docs.json') || (only.size && !only.has(type))) continue;
   const listed = JSON.parse(fs.readFileSync(path.join(corpus, file), 'utf8'));
-  const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort()])];
+  const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort(), ...found(type)])];
   const cases = sources.map((source) => {
     try {
       const r = upstream.render(source);
