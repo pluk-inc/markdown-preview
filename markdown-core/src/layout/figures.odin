@@ -3,7 +3,9 @@ package layout
 import "../base"
 import "../document"
 import "../extension"
+import "../svg"
 import "../text"
+import "core:math"
 import "core:mem"
 import "core:strings"
 
@@ -100,6 +102,13 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	record.figure, record.stale = true, true
 	record.made += 1
 	record.svg = made.svg
+	// Markup that the SVG package does not read would be an empty frame
+	// for ever: the block shows as code, as for a figure that failed.
+	if ok {
+		drawing, opened := svg.open(transmute([]u8)made.svg)
+		svg.close(drawing)
+		ok = opened
+	}
 	if !ok || made.width <= 0 || made.height <= 0 {
 		delete(record.svg)
 		record.svg = ""
@@ -203,7 +212,28 @@ is_figure :: proc(part: ^Part, box: Box) -> bool {
 figure_show :: proc(l: ^Layout, d: Decor, scale: f32, top, origin_y: f64) {
 	quad := rect_quad(d.x, d.y, d.w, d.h, {}, 0, scale, top, origin_y)
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{d.picture, quad, {i32(quad.size[0]), i32(quad.size[1])}})
+	append(&l.shown, base.Shown_Picture{d.picture, quad, figure_pixel_size(quad.size)})
+}
+
+// The most pixels of the drawing of a figure: 32 MB of them. A figure is
+// as wide as the text, and up to `FIGURE_MOST` high, both larger with the
+// zoom: on a large display with a zoom, its pixels at the size that it
+// shows were more than the memory of all pictures that are not in view
+// (`renderer.PICTURES_KEPT`). A larger one is drawn at a smaller scale,
+// with its proportions, and shown larger (as an image whose file has
+// fewer pixels than its place shows, `Picture.most`).
+FIGURE_PIXELS_MOST :: 8 * 1024 * 1024
+
+// The size in pixels of the drawing of a figure that shows at a size in
+// pixels: that size, or less over `FIGURE_PIXELS_MOST`.
+@(private)
+figure_pixel_size :: proc(size: [2]f32) -> [2]i32 {
+	w, h := max(size[0], 1), max(size[1], 1)
+	if area := w * h; area > FIGURE_PIXELS_MOST {
+		scale := math.sqrt(FIGURE_PIXELS_MOST / area)
+		w, h = w * scale, h * scale
+	}
+	return {max(i32(w), 1), max(i32(h), 1)}
 }
 
 // The address of a figure at a point of the page: a figure is one thing

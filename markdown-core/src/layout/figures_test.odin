@@ -12,13 +12,18 @@ import "core:testing"
 
 // An extension for the tests, for the language "figure-test": the text
 // "200 100" is a figure of that size, "measure" one as wide as the width
-// of "Hello" in the fonts of the page, and each other text fails. The
+// of "Hello" in the fonts of the page, "no svg" one whose markup is no
+// SVG, and each other text fails. The
 // markup says the size of the text of the look.
 @(private = "file")
 test_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, bool) {
-	svg := fmt.aprintf("<svg font-size=\"%v\"/>", look.font_size, allocator = allocator)
+	svg := fmt.aprintf("<svg viewBox=\"0 0 10 10\" font-size=\"%v\"/>", look.font_size, allocator = allocator)
 	if source == "measure" {
 		return {look.measure.width(look.measure.data, "Hello", look.font_size, {}), 20, svg}, true
+	}
+	if source == "no svg" {
+		delete(svg, allocator)
+		return {100, 50, strings.clone("<svg", allocator)}, true
 	}
 	words := strings.fields(source, context.temp_allocator)
 	if len(words) == 2 {
@@ -128,7 +133,7 @@ test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 		shown := f.page.shown[0]
 		record := picture_numbered(&f.pictures, shown.id)
 		testing.expect(t, record.figure && record.state == .Sized)
-		testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+		testing.expect_value(t, record.svg, "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 		testing.expect_value(t, shown.pixels, [2]i32{400, 200})
 		testing.expect_value(t, shown.quad.kind, base.Quad_Kind.Picture)
 	}
@@ -177,7 +182,7 @@ test_a_figure_with_a_zoom :: proc(t: ^testing.T) {
 	testing.expect_value(t, frame.h, 2 * (100 + 2 * FIGURE_PAD))
 	testing.expect_value(t, frame.ring, 2 * FIGURE_LINE)
 	record := picture_numbered(&f.pictures, f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first].picture)
-	testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+	testing.expect_value(t, record.svg, "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 	_, drawing, ok = figure_of(&f, 1)
 	testing.expect(t, ok)
 	hello := text.text_width("Hello", font(&f.page, .Regular, 15))
@@ -448,4 +453,42 @@ test_up_out_of_the_first_line_of_a_figure :: proc(t: ^testing.T) {
 			testing.expectf(t, caret.block == 0, "byte %d, %d steps: the caret is in block %d", byte, steps, caret.block)
 		}
 	}
+}
+
+// A figure whose markup the SVG package does not read is a code block,
+// as one that failed: its frame would stay empty.
+@(test)
+test_a_figure_with_no_svg_is_code :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\nno svg\n```\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok := figure_of(&f, 0)
+	testing.expect(t, !ok)
+	testing.expect_value(t, picture_numbered(&f.pictures, 1).state, Picture_State.Failed)
+}
+
+// The pixels of a drawing are the size that it shows at, and no more
+// than `FIGURE_PIXELS_MOST`: a larger one keeps its proportions.
+@(test)
+test_the_pixels_of_a_large_figure :: proc(t: ^testing.T) {
+	testing.expect_value(t, figure_pixel_size({800, 600}), [2]i32{800, 600})
+	big := figure_pixel_size({6000, 4000})
+	testing.expect(t, int(big[0]) * int(big[1]) <= FIGURE_PIXELS_MOST)
+	testing.expect(t, int(big[0]) * int(big[1]) > FIGURE_PIXELS_MOST * 99 / 100)
+	testing.expect(t, abs(f32(big[0]) / f32(big[1]) - 1.5) < 0.01)
+	// A figure at a large zoom on a wide page: the display list asks for
+	// no more.
+	f: Fixture
+	setup(&f, "```figure-test\n2000 1000\n```\n", 3000, zoom = 3)
+	defer teardown(&f)
+	clear(&f.page.shown)
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	figure_show(&f.page, drawing, 2, f.page.parts[0].top, 0)
+	testing.expect_value(t, len(f.page.shown), 1)
+	pixels := f.page.shown[0].pixels
+	testing.expect(t, drawing.w * drawing.h * 4 > FIGURE_PIXELS_MOST)
+	testing.expect(t, int(pixels[0]) * int(pixels[1]) <= FIGURE_PIXELS_MOST)
+	_ = frame
 }

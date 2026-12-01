@@ -2620,9 +2620,10 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	}
 }
 
-// The pixels of the markup of a figure at a size, on the GPU. None for a
-// markup that the SVG package does not draw: the place of the figure
-// stays empty.
+// The pixels of the markup of a figure at a size, on the GPU. The layout
+// opened the markup when it made the figure (a figure that the SVG
+// package does not read is a code block), so none only when the system
+// has no memory for them.
 @(private)
 figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Picture_Texture) {
 	width, height := int(pixels[0]), int(pixels[1])
