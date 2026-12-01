@@ -1,0 +1,84 @@
+# Diagram library
+
+A Mermaid renderer in Odin: the text of a diagram in, an SVG out. It is a
+port of an MIT TypeScript renderer (`UPSTREAM` has its repository and the
+commit that is ported; `LICENSE` is its license, which a port must keep).
+The library knows nothing of Markdown or of the core: the core uses it
+through the diagram extension.
+
+## Packages
+
+| Folder | Package | Upstream | Uses |
+| --- | --- | --- | --- |
+| `layout/` | `diagram_layout` | `src/layout/` | nothing |
+| `shared/` | `diagram_shared` | `src/*.ts`, `src/util/`, `src/text/`, `src/svg/` | `diagram_layout` |
+| `diagrams/common/` | `diagram_common` | `src/diagrams/common/` | `diagram_shared` |
+| `diagrams/<type>/` | `diagram_<type>` | `src/diagrams/<type>/` | the ones above |
+| `.` | `diagram` | `src/core.ts` and the list of types | all |
+
+The upstream root files, `util/`, `text/` and `svg/` import each other in
+a circle, which Odin packages cannot do, so they are one package. A file
+keeps its folder in its name there: `src/svg/builder.ts` is
+`shared/svg_builder.odin`, `src/text/label.ts` is `shared/text_label.odin`,
+`src/errors.ts` is `shared/errors.odin`.
+
+## How the port is written
+
+The aim is the same output for the same input, byte for byte, and a port
+that follows the upstream when it changes: a diff of an upstream file
+must map to the Odin file of the same name, line for line where it can.
+
+- **One Odin file for each upstream file**, with the declarations in the
+  same order and with the same names (procedures in `snake_case`, types
+  in `Ada_Case`). The first line of the file names the upstream file.
+  The upstream comments come along: they explain quirks that the code
+  keeps on purpose.
+- **Numbers are `f64`**, as a JavaScript number is. Use an integer only
+  where the upstream value is an index or a count. `Math.round` is
+  `js_round` (it rounds .5 up, also for a negative number), and a number
+  that becomes text goes through `js_number` (the same digits as
+  `String(n)`), never through `fmt`.
+- **Text is UTF-8**, and JavaScript text is UTF-16. Where the upstream
+  reads `length`, `charCodeAt`, an index or a `slice` of text that can
+  hold more than ASCII, the result depends on UTF-16 units: use the
+  helpers of `shared/js.odin` (`utf16_len`, `utf16_units`) so the result
+  is the same. ASCII-only text (keywords, numbers) can use bytes.
+- **No regular expressions** where a hand-written matcher does the same
+  job, which is nearly always: Odin's library has no look-ahead and no
+  back-reference, and a matcher is faster. Put the upstream pattern in a
+  comment above its matcher, so a change of the pattern upstream is
+  easy to find.
+- **Order of iteration.** A `Map`, a `Set` and the keys of an object keep
+  the order in which keys were added (an object puts keys that are
+  integers first, in order). An Odin `map` has no order: where the
+  upstream iterates one, keep the keys in a `[dynamic]` array beside it.
+  `Array.prototype.sort` is stable, so use `slice.stable_sort_by` or
+  `stable_sort_by_cmp`; a `sort()` with no function compares UTF-16 text.
+- **Errors.** A function that can `throw` returns `^Error` as its last
+  value (nil for none), so a caller passes it up with `or_return`. The
+  message and the code are the upstream ones, word for word: the tests
+  compare them.
+- **Memory.** A render uses one arena, which is `context.allocator` for
+  all of its work, and the caller frees the arena after it has copied
+  the SVG. Port code frees nothing, as the upstream frees nothing.
+- **Names in the output.** Where the upstream writes its own name into
+  the SVG (class names, ids, CSS variables such as `--…-fg`), the port
+  writes `diagram` (`diagram-flowchart`, `--diagram-fg`). The oracle
+  makes the same change in the expected output. The upstream name is in
+  no file of this folder but `LICENSE` and `UPSTREAM`.
+- **Text widths** come from a `Text_Measurer` (a procedure and its
+  data). The tests use the upstream table of widths (`metricsMeasurer`),
+  and the app gives one that measures with the font of the page.
+
+## The tests
+
+`oracle/make.mjs` renders each input of the upstream corpus and of the
+string literals in the upstream tests and website with the JavaScript
+build that the web view ships, and writes `oracle/expected/<type>.json`.
+`diagram_test.odin` renders the same inputs with the library and
+compares the SVG text, or the code and the message of the error.
+
+    node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart
+    odin test markdown-core/pkg/diagram
+
+A type is done when all of its cases are equal.

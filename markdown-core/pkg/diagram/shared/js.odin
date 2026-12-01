@@ -1,0 +1,353 @@
+// What the port needs to give the same results as JavaScript: how a number
+// rounds and becomes text, and how text is counted in UTF-16 units. No
+// upstream file: see "How the port is written" in README.md.
+package diagram_shared
+
+import "core:math"
+import "core:strconv"
+import "core:strings"
+import "core:unicode"
+import "core:unicode/utf8"
+
+// `Math.round`: halves go up, also for a negative number (-2.5 is -2).
+js_round :: proc "contextless" (x: f64) -> f64 {
+	if math.is_nan(x) || math.is_inf(x) {
+		return x
+	}
+	r := math.floor(x)
+	if x - r >= 0.5 {
+		r += 1
+	}
+	// -0.4 rounds to -0, as in JavaScript.
+	if r == 0 && math.sign_bit(x) {
+		return -0.0
+	}
+	return r
+}
+
+// `String(n)`: the shortest digits that read back as the same number, in
+// the form that JavaScript writes (no ".0" on an integer, an exponent from
+// 1e21 up and below 1e-6).
+js_number :: proc(x: f64, allocator := context.allocator) -> string {
+	switch {
+	case math.is_nan(x):
+		return "NaN"
+	case math.is_inf(x, 1):
+		return "Infinity"
+	case math.is_inf(x, -1):
+		return "-Infinity"
+	case x == 0:
+		return "0"
+	}
+	buf: [64]u8
+	// "+d.ddde+XX": the shortest digits and the exponent of the first one.
+	e := strconv.write_float(buf[:], abs(x), 'e', -1, 64)
+	at := strings.index_byte(e, 'e')
+	digits: [32]u8
+	k := 0
+	for c in transmute([]u8)e[1:at] {
+		if c != '.' {
+			digits[k] = c
+			k += 1
+		}
+	}
+	exp, _ := strconv.parse_int(e[at + 1:])
+	n := exp + 1 // the place of the decimal point after the first digit
+	d := string(digits[:k])
+	b := strings.builder_make(allocator)
+	if x < 0 {
+		strings.write_byte(&b, '-')
+	}
+	switch {
+	case k <= n && n <= 21:
+		strings.write_string(&b, d)
+		for _ in 0 ..< n - k {
+			strings.write_byte(&b, '0')
+		}
+	case 0 < n && n <= 21:
+		strings.write_string(&b, d[:n])
+		strings.write_byte(&b, '.')
+		strings.write_string(&b, d[n:])
+	case -6 < n && n <= 0:
+		strings.write_string(&b, "0.")
+		for _ in 0 ..< -n {
+			strings.write_byte(&b, '0')
+		}
+		strings.write_string(&b, d)
+	case:
+		strings.write_byte(&b, d[0])
+		if k > 1 {
+			strings.write_byte(&b, '.')
+			strings.write_string(&b, d[1:])
+		}
+		strings.write_byte(&b, 'e')
+		strings.write_byte(&b, n - 1 < 0 ? '-' : '+')
+		strings.write_int(&b, abs(n - 1))
+	}
+	return strings.to_string(b)
+}
+
+// The `length` of a JavaScript string: its UTF-16 units. A character above
+// U+FFFF is two.
+utf16_len :: proc "contextless" (s: string) -> int {
+	n := 0
+	for r in s {
+		n += r > 0xffff ? 2 : 1
+	}
+	return n
+}
+
+// The UTF-16 units of a text, as `charCodeAt` reads them one by one. Text
+// that is not valid UTF-8 gives U+FFFD for each bad byte, as a decode of
+// it in JavaScript would.
+utf16_units :: proc(s: string, allocator := context.allocator) -> []u16 {
+	out := make([dynamic]u16, 0, len(s), allocator)
+	for r in s {
+		if r > 0xffff {
+			v := u32(r) - 0x10000
+			append(&out, u16(0xd800 + (v >> 10)), u16(0xdc00 + (v & 0x3ff)))
+		} else {
+			append(&out, u16(r))
+		}
+	}
+	return out[:]
+}
+
+// The text of UTF-16 units, as `String.fromCharCode` and a join make it. A
+// surrogate with no pair becomes U+FFFD, the only form UTF-8 can hold.
+utf16_text :: proc(units: []u16, allocator := context.allocator) -> string {
+	b := strings.builder_make(allocator)
+	for i := 0; i < len(units); i += 1 {
+		u := rune(units[i])
+		if u >= 0xd800 && u <= 0xdbff && i + 1 < len(units) && units[i + 1] >= 0xdc00 && units[i + 1] <= 0xdfff {
+			u = 0x10000 + ((u - 0xd800) << 10) + (rune(units[i + 1]) - 0xdc00)
+			i += 1
+		} else if u >= 0xd800 && u <= 0xdfff {
+			u = utf8.RUNE_ERROR
+		}
+		strings.write_rune(&b, u)
+	}
+	return strings.to_string(b)
+}
+
+// The byte offset of the UTF-16 index `index` in `s`, for a `slice` by an
+// index that the upstream counted in units. An index in the middle of a
+// pair gives the start of the pair.
+utf16_offset :: proc "contextless" (s: string, index: int) -> int {
+	if index <= 0 {
+		return 0
+	}
+	n := 0
+	for r, i in s {
+		w := r > 0xffff ? 2 : 1
+		if n + w > index {
+			return i
+		}
+		n += w
+	}
+	return len(s)
+}
+
+// The number of UTF-16 units in `s[:offset]`: the JavaScript index of the byte offset `offset`.
+utf16_index :: proc "contextless" (s: string, offset: int) -> int {
+	return utf16_len(s[:clamp(offset, 0, len(s))])
+}
+
+// `trim`, `trimStart` and `trimEnd`: they remove what `\s` matches.
+js_trim :: proc "contextless" (s: string) -> string {
+	return js_trim_end(js_trim_start(s))
+}
+
+js_trim_start :: proc "contextless" (s: string) -> string {
+	for r, i in s {
+		if !is_space(r) {
+			return s[i:]
+		}
+	}
+	return s[len(s):]
+}
+
+js_trim_end :: proc "contextless" (s: string) -> string {
+	end := len(s)
+	for end > 0 {
+		r, w := utf8.decode_last_rune_in_string(s[:end])
+		if !is_space(r) {
+			break
+		}
+		end -= w
+	}
+	return s[:end]
+}
+
+// The character that ends at byte `end`, as a rune; -1 at the start. Where JavaScript reads
+// the unit before an index, this reads the character before it: the two agree for every test
+// on a class of BMP characters, because the low half of a pair is in none of them.
+rune_before :: proc "contextless" (s: string, end: int) -> rune {
+	if end <= 0 {
+		return -1
+	}
+	r, _ := utf8.decode_last_rune_in_string(s[:end])
+	return r
+}
+
+// The character that starts at byte `at`, as a rune; -1 past the end.
+rune_at :: proc "contextless" (s: string, at: int) -> rune {
+	if at >= len(s) || at < 0 {
+		return -1
+	}
+	r, _ := utf8.decode_rune_in_string(s[at:])
+	return r
+}
+
+// `toLowerCase`. ASCII and the simple mappings of Unicode, and the one full mapping that
+// makes ASCII out of more than ASCII: U+0130 becomes "i" and U+0307.
+js_lower :: proc(s: string, allocator := context.allocator) -> string {
+	ascii := true
+	for i in 0 ..< len(s) {
+		c := s[i]
+		if c >= 0x80 || (c >= 'A' && c <= 'Z') {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return s
+	}
+	b := strings.builder_make(0, len(s), allocator)
+	for r in s {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			strings.write_byte(&b, u8(r) + 32)
+		case r < 0x80:
+			strings.write_byte(&b, u8(r))
+		case r == 0x130:
+			strings.write_string(&b, "i̇")
+		case:
+			strings.write_rune(&b, unicode.to_lower(r))
+		}
+	}
+	return strings.to_string(b)
+}
+
+// `Number(text)` of a string: blanks around it are ignored, "" is 0, a decimal literal, an
+// `Infinity` with a sign, or an unsigned 0x, 0o or 0b literal. Anything else is NaN.
+js_string_to_number :: proc(text: string) -> f64 {
+	s := js_trim(text)
+	if s == "" {
+		return 0
+	}
+	if len(s) > 2 && s[0] == '0' {
+		bits := 0
+		switch s[1] {
+		case 'x', 'X':
+			bits = 4
+		case 'o', 'O':
+			bits = 3
+		case 'b', 'B':
+			bits = 1
+		}
+		if bits != 0 {
+			return js_radix_number(s[2:], bits)
+		}
+	}
+	body := s
+	if body[0] == '+' || body[0] == '-' {
+		body = body[1:]
+	}
+	if body == "Infinity" {
+		return s[0] == '-' ? math.inf_f64(-1) : math.inf_f64(1)
+	}
+	// StrUnsignedDecimalLiteral: digits, an optional point and digits (one side at least),
+	// and an optional exponent.
+	i := 0
+	int_digits := 0
+	for i < len(body) && body[i] >= '0' && body[i] <= '9' {
+		i += 1
+		int_digits += 1
+	}
+	frac_digits := 0
+	if i < len(body) && body[i] == '.' {
+		i += 1
+		for i < len(body) && body[i] >= '0' && body[i] <= '9' {
+			i += 1
+			frac_digits += 1
+		}
+	}
+	if int_digits + frac_digits == 0 {
+		return math.nan_f64()
+	}
+	if i < len(body) && (body[i] == 'e' || body[i] == 'E') {
+		i += 1
+		if i < len(body) && (body[i] == '+' || body[i] == '-') {
+			i += 1
+		}
+		exp_digits := 0
+		for i < len(body) && body[i] >= '0' && body[i] <= '9' {
+			i += 1
+			exp_digits += 1
+		}
+		if exp_digits == 0 {
+			return math.nan_f64()
+		}
+	}
+	if i != len(body) {
+		return math.nan_f64()
+	}
+	v, _ := strconv.parse_f64(s)
+	return v
+}
+
+// The value of digits in base 2, 8 or 16 (`bits` bits a digit), rounded to the nearest double
+// with ties to even, as JavaScript reads a long literal. NaN for no digits or a bad one.
+js_radix_number :: proc "contextless" (digits: string, bits: int) -> f64 {
+	if digits == "" {
+		return math.nan_f64()
+	}
+	mantissa: u64 // the first 64 significant bits
+	taken := 0 // significant bits seen
+	sticky := false // a 1 among the bits after the first 64
+	for c in transmute([]u8)digits {
+		d: u64
+		switch c {
+		case '0' ..= '9':
+			d = u64(c - '0')
+		case 'a' ..= 'f':
+			d = u64(c - 'a') + 10
+		case 'A' ..= 'F':
+			d = u64(c - 'A') + 10
+		case:
+			return math.nan_f64()
+		}
+		if d >= 1 << uint(bits) {
+			return math.nan_f64()
+		}
+		for k := bits - 1; k >= 0; k -= 1 {
+			bit := (d >> uint(k)) & 1
+			if taken == 0 && bit == 0 {
+				continue
+			}
+			if taken < 64 {
+				mantissa = mantissa << 1 | bit
+			} else if bit == 1 {
+				sticky = true
+			}
+			taken += 1
+		}
+	}
+	if taken == 0 {
+		return 0
+	}
+	if taken <= 53 {
+		return f64(mantissa)
+	}
+	// Keep 53 bits of the 64 (or fewer) gathered, and round on the rest.
+	kept_bits := min(taken, 64)
+	drop := uint(kept_bits - 53)
+	top := mantissa >> drop
+	rest := mantissa & (u64(1) << drop - 1)
+	half := u64(1) << (drop - 1)
+	if rest > half || (rest == half && (sticky || top & 1 == 1)) {
+		top += 1
+	}
+	return math.ldexp(f64(top), taken - 53)
+}
