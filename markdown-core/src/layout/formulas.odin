@@ -55,7 +55,7 @@ Formula_Record :: struct {
 		style:   int, // `Formulas.style` then
 		room:    text.Object,
 		ids:     [dynamic]u16,
-		x:       [dynamic]f32,
+		at:      [dynamic][2]f32, // from the pen on the baseline; y goes up
 		// The glyphs of a font, by the font of each run (the font of
 		// code, or one that the system put in its place for a
 		// character of another script). The record owns the fonts.
@@ -118,7 +118,7 @@ formulas_drop :: proc(f: ^Formulas) {
 		delete(record.ids)
 		delete(record.shapes)
 		delete(record.wrong.ids)
-		delete(record.wrong.x)
+		delete(record.wrong.at)
 		formula_runs_drop(&record.wrong.runs)
 		delete(record.wrong.runs)
 		free(record)
@@ -283,7 +283,7 @@ formula_error_line :: proc(l: ^Layout, look: Text_Look, target: document.Target,
 	}
 	wrong.size, wrong.style, wrong.room = look.size, l.formulas.style, {}
 	clear(&wrong.ids)
-	clear(&wrong.x)
+	clear(&wrong.at)
 	formula_runs_drop(&wrong.runs)
 	shown := formula_error_text(target)
 	runs := [1]text.Run{{start = 0, end = len(shown), font = formula_error_font(l, look)}}
@@ -301,7 +301,8 @@ formula_error_line :: proc(l: ^Layout, look: Text_Look, target: document.Target,
 		first := len(wrong.ids)
 		for k in run.first ..< run.end {
 			append(&wrong.ids, buffer.glyphs.id[k])
-			append(&wrong.x, f32(buffer.glyphs.at[k].x))
+			at := buffer.glyphs.at[k]
+			append(&wrong.at, [2]f32{f32(at.x), f32(at.y)})
 		}
 		append(&wrong.runs, Formula_Run{text.font_retain(run.font), first, len(wrong.ids)})
 	}
@@ -363,7 +364,11 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 		for run in record.wrong.runs {
 			fid := text.font_id(cache, run.font)
 			for k in run.first ..< run.end {
-				if quad, ok := glyph_quad(cache, fid, record.wrong.ids[k], (x + record.wrong.x[k]) * scale, row, FORMULA_ERROR); ok {
+				at := record.wrong.at[k]
+				// Most glyphs stand on the line; a mark above or below a
+				// letter has its own place.
+				py := at.y == 0 ? row : f32(page_pixel(top, baseline - at.y, scale) - origin_y)
+				if quad, ok := glyph_quad(cache, fid, record.wrong.ids[k], (x + at.x) * scale, py, FORMULA_ERROR); ok {
 					append(quads, quad)
 				}
 			}
