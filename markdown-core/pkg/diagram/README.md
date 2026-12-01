@@ -112,6 +112,14 @@ different) with the JavaScript build that the web view ships, and writes
 inputs with the library and compares the SVG text, or the code and the
 message of the error.
 
+Those renders use the default options. The script also renders a list of
+its own with options that are not the defaults (`maxWidth`, the limits,
+`responsive`, a `config`, the fonts, links and images, and an icon and a
+math resolver that both sides define the same way) and writes
+`oracle/expected/<type>-options.json`, with the options of each case as
+JSON. `options_match_upstream` applies the same options through `render`
+and compares the SVG and the links.
+
 `diagrams/flowchart/testdata/make_model.mjs` runs the upstream TypeScript
 parser on the same inputs, on the inputs that the upstream's flowchart
 tests give to the parser, and on a list of its own, and writes the model
