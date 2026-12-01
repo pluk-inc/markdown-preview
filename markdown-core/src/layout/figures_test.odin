@@ -549,3 +549,36 @@ test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	testing.expect_value(t, picture_numbered(&f.pictures, 1).made, 5)
 }
+
+// A figure is made again for a style with other fonts or colors, and not
+// for another zoom alone: the size of the text of a page with no zoom is
+// the same, and the layout gives the figure its larger frame.
+@(test)
+test_a_zoom_alone_makes_no_figure_again :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	zoomed := f.style
+	zoomed.zoom = 2
+	zoomed.body_size *= 2
+	zoomed.body_font = text.font_system(.Regular, 30)
+	defer text.font_release(zoomed.body_font)
+	testing.expect(t, figure_look_same(f.style, zoomed))
+	colored := f.style
+	colored.link = {1, 2, 3, 255}
+	testing.expect(t, !figure_look_same(f.style, colored))
+	larger := f.style
+	larger.body_size = 18
+	testing.expect(t, !figure_look_same(f.style, larger))
+	mono := f.style
+	mono.body_font = f.style.code_font
+	testing.expect(t, !figure_look_same(f.style, mono))
+	// With the zoom the figure is the one of before, in a larger frame.
+	begin(&f.page, &f.doc, zoomed, 1000)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, drawing.w, 400)
+	testing.expect_value(t, f.pictures.made, 1)
+}

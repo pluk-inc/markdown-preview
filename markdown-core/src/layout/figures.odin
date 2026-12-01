@@ -152,9 +152,26 @@ figure_width :: proc(data: rawptr, s: string, size: f32, style: extension.Text_S
 	return text.text_width(s, font(l, kind, size))
 }
 
+// True when a figure made with one style is the figure of another one:
+// the two give an extension the same look (`extension.Look`: the faces
+// of the fonts that it measures with, the size of the text of a page
+// with no zoom, the colors). Another zoom alone is the same figure,
+// larger: its frame is made again by the layout, and its pixels by the
+// owner, which asks for more of them when the frame shows more.
+figure_look_same :: proc(a, b: base.Style) -> bool {
+	zoom :: proc(s: base.Style) -> f64 {
+		return s.zoom > 0 ? s.zoom : 1
+	}
+	if a.body_size / zoom(a) != b.body_size / zoom(b) || a.text != b.text || a.code_background != b.code_background || a.link != b.link {
+		return false
+	}
+	return text.font_same_face(a.body_font, b.body_font) && text.font_same_face(a.bold_font, b.bold_font) && text.font_same_face(a.code_font, b.code_font)
+}
+
 // Forgets how each figure was made: a new style (other fonts, other
-// colors, another zoom) makes each again when a layout meets it. Its
-// pixels show until the new ones are there (`Picture.stale`).
+// colors) makes each again when a layout meets it. Its pixels show until
+// the new ones are there (`Picture.stale`). The owner calls it only for a
+// style whose look is another one (`figure_look_same`).
 figures_forget :: proc(p: ^Pictures) {
 	for _, &record in p.by_address {
 		if record.figure {

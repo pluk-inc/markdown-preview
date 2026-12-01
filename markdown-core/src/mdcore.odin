@@ -594,9 +594,13 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	// The layout holds fonts of the old style. It still knows the place.
 	take_place(ctx)
 	layout.begin(&ctx.page, nil, fresh, 0)
-	// A figure has the fonts, the colors, and the zoom of the style: each
-	// is made again, and its pixels too.
-	layout.figures_forget(&ctx.pictures)
+	// A figure has the fonts and the colors of the style: each is made
+	// again for other ones, and its pixels too. For another zoom alone it
+	// is the same figure, and only gets more pixels or keeps the ones
+	// that it has.
+	if !layout.figure_look_same(ctx.style, fresh) {
+		layout.figures_forget(&ctx.pictures)
+	}
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false

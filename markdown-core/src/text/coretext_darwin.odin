@@ -40,6 +40,20 @@ font_equal :: proc(a, b: base.Font) -> bool {
 	return bool(CF.Equal(CF.TypeRef(rawptr(a)), CF.TypeRef(rawptr(b))))
 }
 
+// True for two fonts of the same face, at any size: the same PostScript
+// name. (Two sizes of the font of the system can be two faces; such a
+// pair is not the same here.)
+font_same_face :: proc(a, b: base.Font) -> bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	name_a := CT.FontCopyPostScriptName(ct_font(a))
+	defer CF.Release(CF.TypeRef(name_a))
+	name_b := CT.FontCopyPostScriptName(ct_font(b))
+	defer CF.Release(CF.TypeRef(name_b))
+	return bool(CF.Equal(CF.TypeRef(name_a), CF.TypeRef(name_b)))
+}
+
 // How high a font goes above the line that its text stands on, how far
 // below it, and how high its small letters are, in points.
 font_metrics :: proc(font: base.Font) -> (ascent, descent, x_height: f32) {
