@@ -46,7 +46,8 @@ DEFAULT_MAX_EDGES :: 5000
 // Deep nesting can exhaust the stack in a few recursive spots. Report it as a limit, not a crash.
 //
 // The upstream's `guarded` turns a `RangeError` (the stack ran out) into a limit error. Odin
-// cannot catch a stack overflow, so the port has no `guarded`: the parsers limit their depth.
+// cannot catch a stack overflow, so the port has no `guarded`: the parsers limit their depth,
+// and the settings of init directives are merged with no recursion (`MERGE_DEPTH`).
 
 // The type and the Mermaid type of an error that has none, and entity codes written back as
 // the author wrote them. The upstream wraps a callback; the port takes the error it returned.
