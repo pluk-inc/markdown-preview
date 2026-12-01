@@ -282,7 +282,9 @@ show :: proc(ctx: ^Ctx) {
 	evicted := make([dynamic]u32, context.temp_allocator)
 	renderer.pictures_trim(&ctx.gpu, &evicted)
 	for id in evicted {
-		layout.picture_numbered(&ctx.pictures, id).asked = {}
+		if record := layout.picture_numbered(&ctx.pictures, id); record != nil {
+			record.asked = {}
+		}
 	}
 	show_selection(ctx)
 	ctx.display_valid = true
@@ -310,6 +312,9 @@ show_pictures :: proc(ctx: ^Ctx) {
 			append(&ctx.rects, box)
 		}
 		record := layout.picture_numbered(&ctx.pictures, shown.id)
+		if record == nil {
+			continue
+		}
 		if record.figure {
 			if record.stale || f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
 				record.asked = shown.pixels
@@ -965,6 +970,13 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
+	}
+	// The figures of blocks that the change took out go, with their
+	// pixels.
+	gone := make([dynamic]u32, context.temp_allocator)
+	layout.figures_sweep(&ctx.pictures, &ctx.doc, &gone)
+	for id in gone {
+		renderer.picture_remove(&ctx.gpu, id)
 	}
 	// Each address that the view holds has the number that its block
 	// has now. One in the blocks that changed is at the start of
@@ -2582,11 +2594,8 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			sync.lock(&ctx.lock)
 			defer sync.unlock(&ctx.lock)
 			for job in ctx.figure_jobs {
-				if int(job.id) > len(ctx.pictures.addresses) {
-					continue
-				}
 				record := layout.picture_numbered(&ctx.pictures, job.id)
-				if record.made == job.made && record.state == .Sized {
+				if record != nil && record.made == job.made && record.state == .Sized {
 					append(&taken, Taken{job, strings.clone(record.svg)})
 				}
 			}
@@ -2606,7 +2615,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			if made[i].texture == nil {
 				continue
 			}
-			if int(t.id) > len(ctx.pictures.addresses) || layout.picture_numbered(&ctx.pictures, t.id).made != t.made {
+			if record := layout.picture_numbered(&ctx.pictures, t.id); record == nil || record.made != t.made {
 				renderer.picture_drop(made[i])
 				continue
 			}
@@ -2881,9 +2890,14 @@ mdcore_forget_images :: proc "c" (handle: rawptr) {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	renderer.pictures_clear(&ctx.gpu)
+	// The numbers of the pictures start again: a draw of a figure that
+	// waits is of a number that will be another picture's. One that runs
+	// now is of a make before (`Pictures.made` only grows), and its
+	// pixels go.
+	clear(&ctx.figure_jobs)
 	ctx.display_valid = false
 	if !ctx.layout_valid {
-		layout.pictures_destroy(&ctx.pictures)
+		layout.pictures_clear(&ctx.pictures)
 		return
 	}
 	take_place(ctx)

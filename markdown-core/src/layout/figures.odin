@@ -100,7 +100,9 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	made, ok := maker.figure(b.language, string(b.text.bytes), &look, context.allocator)
 	delete(record.svg)
 	record.figure, record.stale = true, true
-	record.made += 1
+	l.pictures.made += 1
+	l.pictures.figures_new = true
+	record.made = l.pictures.made
 	record.svg = made.svg
 	// Markup that the SVG package does not read would be an empty frame
 	// for ever: the block shows as code, as for a figure that failed.
@@ -159,6 +161,48 @@ figures_forget :: proc(p: ^Pictures) {
 			record.state = .Unknown
 			record.stale = true
 		}
+	}
+}
+
+// Frees the records of the figures that no block of the document has
+// now: an edit, a reload, or a new document made other ones, and each
+// record holds the text of its block (its key) and its markup. Their
+// numbers stay places in `addresses` that a new picture takes
+// (`FREE_SLOT`), and go to `gone`: the owner frees their pixels. A
+// figure that a block gets again is made again. Nothing to do when no
+// figure was made since the last sweep: then none can be left over but
+// the ones of blocks that an edit took out, which wait for the next one.
+// The owner calls this after a change of the document.
+figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, gone: ^[dynamic]u32) {
+	if !p.figures_new {
+		return
+	}
+	p.figures_new = false
+	for part in doc.parts {
+		for &b in document.part_blocks(part) {
+			if b.figure == 0 {
+				continue
+			}
+			if record, has := &p.by_address[figure_key(&b)]; has {
+				record.kept = true
+			}
+		}
+	}
+	for &address, i in p.addresses {
+		record, has := &p.by_address[address]
+		if !has || !record.figure {
+			continue
+		}
+		if record.kept {
+			record.kept = false
+			continue
+		}
+		delete(record.svg)
+		delete_key(&p.by_address, address)
+		delete(address)
+		address = FREE_SLOT
+		append(&p.free_ids, u32(i + 1))
+		append(gone, u32(i + 1))
 	}
 }
 

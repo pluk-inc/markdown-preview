@@ -210,8 +210,9 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	testing.expect_value(t, check(&f.page), "")
 	testing.expect_value(t, len(f.pictures.addresses), made)
+	// The second make of the view: the first one failed.
 	record := picture_numbered(&f.pictures, 2)
-	testing.expect_value(t, record.made, 1)
+	testing.expect_value(t, record.made, 2)
 	// The caret in the second one: code, at the same place on the page.
 	top := f.page.parts[0].boxes[1].top
 	at := len("```figure-test\nnot a figure\n```\n\n") + 16
@@ -234,12 +235,12 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	testing.expect_value(t, check(&f.page), "")
 	_, _, ok = figure_of(&f, 1)
 	testing.expect(t, ok)
-	testing.expect_value(t, record.made, 1)
-	// A new style makes it again.
+	testing.expect_value(t, record.made, 2)
+	// A new style makes it again (after the one that failed).
 	figures_forget(&f.pictures)
 	begin(&f.page, &f.doc, f.style, 700)
 	lay_out(&f.page, -1e30, 1e30, 0)
-	testing.expect_value(t, picture_numbered(&f.pictures, 2).made, 2)
+	testing.expect_value(t, picture_numbered(&f.pictures, 2).made, 4)
 	testing.expect(t, picture_numbered(&f.pictures, 2).stale)
 }
 
@@ -491,4 +492,60 @@ test_the_pixels_of_a_large_figure :: proc(t: ^testing.T) {
 	testing.expect(t, drawing.w * drawing.h * 4 > FIGURE_PIXELS_MOST)
 	testing.expect(t, int(pixels[0]) * int(pixels[1]) <= FIGURE_PIXELS_MOST)
 	_ = frame
+}
+
+// A figure that no block has after a change of the document goes, with
+// its text and its markup: its number is a place that the next new
+// picture takes, and the owner hears of it for its pixels. The number of
+// a make only grows, also when the pictures are forgotten: pixels that a
+// draw made before are of no record that has that number then.
+@(test)
+test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "```figure-test\n200 100\n```\n\n```figure-test\n300 80\n```\n"
+	setup(&f, source, 600)
+	defer teardown(&f)
+	testing.expect_value(t, len(f.pictures.addresses), 2)
+	edit :: proc(f: ^Fixture, from, to: int, text: string) {
+		pending := document.prepare(&f.doc, {from, to, text})
+		change := document.commit(&f.doc, &pending)
+		document.discard(&pending)
+		apply_change(&f.page, change)
+	}
+	gone: [dynamic]u32
+	defer delete(gone)
+	// The second one gets another text: its figure is new, and the one
+	// of before is no block's.
+	at := strings.index(source, "300")
+	edit(&f, at, at + 3, "310")
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.addresses), 3)
+	testing.expect_value(t, f.pictures.made, 3)
+	edit(&f, 0, 0, "x\n\n")
+	figures_sweep(&f.pictures, &f.doc, &gone)
+	testing.expect_value(t, len(gone), 1)
+	testing.expect_value(t, gone[0], 2)
+	testing.expect(t, picture_numbered(&f.pictures, 2) == nil)
+	testing.expect_value(t, len(f.pictures.by_address), 2)
+	// No figure was made since: nothing to look at.
+	clear(&gone)
+	figures_sweep(&f.pictures, &f.doc, &gone)
+	testing.expect_value(t, len(gone), 0)
+	// A new figure takes the free number.
+	at = strings.index(string(f.doc.source[:]), "310")
+	edit(&f, at, at + 3, "320")
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.addresses), 3)
+	record := picture_numbered(&f.pictures, 2)
+	testing.expect(t, record != nil && record.made == 4)
+	frame, _, ok := figure_of(&f, 2)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, 80 + 2 * FIGURE_PAD)
+	// Forgotten pictures (a document of another folder): the numbers
+	// start again, the makes do not.
+	pictures_forget(&f.page)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, picture_numbered(&f.pictures, 1).made, 5)
 }
