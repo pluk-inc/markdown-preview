@@ -307,16 +307,14 @@ formula_room :: proc(l: ^Layout, look: Text_Look, target: document.Target) -> te
 	return {record.width * em, record.height * em, record.depth * em}
 }
 
-// What a formula adds to the estimate of the height of its block, with
-// no layout of a formula that has none yet: the estimate is for blocks
-// that nobody looked at, and a layout of each formula of a document at
-// its start would be the work of all of it.
+// What a formula adds to the estimate of the height of its block: a
+// number of its kind only, with no layout of it. The estimate is for
+// blocks that nobody looked at (a layout of each formula of a document
+// at its start would be the work of all of it), and the estimate of a
+// block is taken back from its part later, so it must be the same then
+// (`Part.rest`): it cannot be what a layout that came between says.
 @(private)
-formula_estimate :: proc(l: ^Layout, look: Text_Look, target: document.Target) -> f32 {
-	if _, known := l.formulas.records[target.alt]; known {
-		room := formula_room(l, look, target)
-		return max(room.ascent + room.descent - look.line_height, 0)
-	}
+formula_estimate :: proc(look: Text_Look, target: document.Target) -> f32 {
 	// A formula that stands alone is most often a fraction or a sum.
 	return target.math == .Display ? look.line_height : 0
 }
@@ -393,12 +391,19 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 		px := math.floor((x + path.x * em) * scale)
 		py := f32(page_pixel(top, box + path.y * em, scale) - origin_y)
 		// A shape that is wider than the atlas is in pieces of it.
+		first := len(quads)
 		for piece := 0;; piece += 1 {
-			e := text.cache_shape(cache, record.shapes[i], path.commands, em * scale, path.fill, piece)
+			e, state := text.cache_shape(cache, record.shapes[i], path.commands, em * scale, path.fill, piece)
+			if state == .No_Room {
+				// Not a part of a shape: none of it, until the atlas
+				// is emptied.
+				resize(quads, first)
+				break
+			}
 			if e.w > 0 {
 				append(quads, entry_quad(e, px, py, tint(path.color, color)))
 			}
-			if int(e.w) < text.SHAPE_PIECE {
+			if state == .Last {
 				break
 			}
 		}

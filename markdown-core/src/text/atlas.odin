@@ -126,7 +126,7 @@ Glyph_Cache :: struct {
 	rasterizer: Rasterizer,
 	// The shapes that were drawn (`cache_shape`): each is in the gray
 	// atlas, as a glyph is.
-	shapes:     map[Shape_Key]Glyph_Entry,
+	shapes:     map[Shape_Key]Shape_Entry,
 }
 
 // A shape at one size: `id` is a number of its outline that the caller
@@ -144,23 +144,41 @@ Shape_Key :: struct {
 // point) is as many pieces as it needs, each a row of the atlas.
 SHAPE_PIECE :: GRAY_W / 2
 
+// What a piece of a shape is: one of more, the last one (it can have
+// no pixels), or one that the atlas had no room for.
+Shape_State :: enum u8 {
+	More,
+	Last,
+	No_Room,
+}
+
+@(private)
+Shape_Entry :: struct {
+	entry: Glyph_Entry,
+	state: Shape_State,
+}
+
 // The place of a piece of a shape in the gray atlas. It is drawn the
 // first time. `left` and `top` of the entry are from the origin of the
-// points of the shape, in pixels; y of the points goes down. A piece
-// that is `SHAPE_PIECE` wide can have a next one; a piece after the
-// last has no pixels.
-cache_shape :: proc(c: ^Glyph_Cache, id: u64, steps: []base.Step, size: f32, fill: bool, piece := 0) -> Glyph_Entry {
+// points of the shape, in pixels; y of the points goes down.
+cache_shape :: proc(c: ^Glyph_Cache, id: u64, steps: []base.Step, size: f32, fill: bool, piece := 0) -> (Glyph_Entry, Shape_State) {
 	key := Shape_Key{id, size, fill, piece}
-	if entry, found := c.shapes[key]; found {
-		return entry
+	if kept, found := c.shapes[key]; found {
+		return kept.entry, kept.state
 	}
-	entry: Glyph_Entry
+	kept := Shape_Entry{state = .Last}
 	if bitmap, ok := rasterize_shape(steps, size, fill, piece * SHAPE_PIECE, SHAPE_PIECE); ok {
-		entry = atlas_put(&c.gray, bitmap, false)
+		kept.entry = atlas_put(&c.gray, bitmap, false)
+		switch {
+		case kept.entry.w == 0:
+			kept.state = .No_Room
+		case bitmap.w == SHAPE_PIECE:
+			kept.state = .More
+		}
 		shape_free(bitmap)
 	}
-	c.shapes[key] = entry
-	return entry
+	c.shapes[key] = kept
+	return kept.entry, kept.state
 }
 
 @(private)

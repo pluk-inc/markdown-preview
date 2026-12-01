@@ -21,6 +21,9 @@
 		9AF000000000000000000006 /* katex.min.css in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000104 /* katex.min.css */; };
 		9AF000000000000000000007 /* copy-tex.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000105 /* copy-tex.min.js */; };
 		9AF000000000000000000008 /* KaTeX-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000106 /* KaTeX-LICENSE.txt */; };
+		9AF000000000000000000010 /* RaTeX-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000110 /* RaTeX-LICENSE.txt */; };
+		9AF000000000000000000011 /* KaTeX-fonts-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000111 /* KaTeX-fonts-NOTICE.txt */; };
+		9AF000000000000000000012 /* SIL-OFL-1.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000112 /* SIL-OFL-1.1.txt */; };
 		9AF000000000000000000009 /* highlight.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000107 /* highlight.min.js */; };
 		9AF00000000000000000000B /* Highlight-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000109 /* Highlight-LICENSE.txt */; };
 		9AF00000000000000000000C /* purify.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 9AF00000000000000000010A /* purify.min.js */; };
@@ -76,6 +79,9 @@
 		9AF000000000000000000104 /* katex.min.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = katex.min.css; path = "md-preview/Vendor/KaTeX/katex.min.css"; sourceTree = "<group>"; };
 		9AF000000000000000000105 /* copy-tex.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "copy-tex.min.js"; path = "md-preview/Vendor/KaTeX/copy-tex.min.js"; sourceTree = "<group>"; };
 		9AF000000000000000000106 /* KaTeX-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "KaTeX-LICENSE.txt"; path = "md-preview/Vendor/KaTeX/KaTeX-LICENSE.txt"; sourceTree = "<group>"; };
+		9AF000000000000000000110 /* RaTeX-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "RaTeX-LICENSE.txt"; path = "markdown-core/pkg/ratex/licenses/RaTeX-LICENSE.txt"; sourceTree = "<group>"; };
+		9AF000000000000000000111 /* KaTeX-fonts-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "KaTeX-fonts-NOTICE.txt"; path = "markdown-core/pkg/ratex/licenses/KaTeX-fonts-NOTICE.txt"; sourceTree = "<group>"; };
+		9AF000000000000000000112 /* SIL-OFL-1.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "SIL-OFL-1.1.txt"; path = "markdown-core/pkg/ratex/licenses/SIL-OFL-1.1.txt"; sourceTree = "<group>"; };
 		9AF000000000000000000107 /* highlight.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = highlight.min.js; path = "md-preview/Vendor/Highlight/highlight.min.js"; sourceTree = "<group>"; };
 		9AF000000000000000000109 /* Highlight-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Highlight-LICENSE.txt"; path = "md-preview/Vendor/Highlight/Highlight-LICENSE.txt"; sourceTree = "<group>"; };
 		9AF00000000000000000010A /* purify.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = purify.min.js; path = "md-preview/Vendor/DOMPurify/purify.min.js"; sourceTree = "<group>"; };
@@ -179,6 +185,9 @@
 				9AF000000000000000000104 /* katex.min.css */,
 				9AF000000000000000000105 /* copy-tex.min.js */,
 				9AF000000000000000000106 /* KaTeX-LICENSE.txt */,
+				9AF000000000000000000110 /* RaTeX-LICENSE.txt */,
+				9AF000000000000000000111 /* KaTeX-fonts-NOTICE.txt */,
+				9AF000000000000000000112 /* SIL-OFL-1.1.txt */,
 				9AF000000000000000000107 /* highlight.min.js */,
 				9AF000000000000000000109 /* Highlight-LICENSE.txt */,
 				9AF00000000000000000010A /* purify.min.js */,
@@ -320,6 +329,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9AF000000000000000000010 /* RaTeX-LICENSE.txt in Resources */,
+				9AF000000000000000000011 /* KaTeX-fonts-NOTICE.txt in Resources */,
+				9AF000000000000000000012 /* SIL-OFL-1.1.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

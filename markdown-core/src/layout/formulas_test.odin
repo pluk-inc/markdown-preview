@@ -122,8 +122,8 @@ test_a_wide_formula_is_smaller :: proc(t: ^testing.T) {
 	testing.expect(t, line.line.width <= f.page.column + 0.5)
 	show(&f)
 	testing.expect(t, len(f.cache.shapes) > 0)
-	for _, entry in f.cache.shapes {
-		testing.expect(t, entry.w > 0 && entry.h > 0)
+	for _, kept in f.cache.shapes {
+		testing.expect(t, kept.entry.w > 0 && kept.entry.h > 0)
 	}
 }
 
@@ -134,11 +134,12 @@ test_a_wide_shape_is_in_pieces :: proc(t: ^testing.T) {
 	f: Fixture
 	setup(&f, "$$\\overbrace{a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z}$$\n", 900)
 	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
 	show(&f)
 	pieces, right := 0, f32(0)
-	for key, entry in f.cache.shapes {
+	for key, kept in f.cache.shapes {
 		pieces = max(pieces, key.piece + 1)
-		testing.expect(t, int(entry.w) <= text.SHAPE_PIECE)
+		testing.expect(t, int(kept.entry.w) <= text.SHAPE_PIECE)
 	}
 	testing.expect(t, pieces >= 2)
 	// The quads of the pieces: the left edge of one is the right edge

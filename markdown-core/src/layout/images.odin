@@ -379,7 +379,7 @@ estimate_images :: proc(l: ^Layout, b: ^document.Block, look: Text_Look) -> (hei
 				continue
 			}
 			if target, is_formula := document.formula_target(l.doc, span); is_formula {
-				height += formula_estimate(l, look, target)
+				height += formula_estimate(look, target)
 				continue
 			}
 			if _, h, known := image_size(l, look, image_picture(l, span), image_asked(l, span)); known {

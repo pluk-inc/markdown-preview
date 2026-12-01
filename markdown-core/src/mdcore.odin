@@ -978,6 +978,10 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 			pending := document.prepare(&ctx.doc, {start, end, same}, reveal)
 			defer document.discard(&pending)
 			commit_held(ctx, &pending)
+			// The source did not change: a caret that came here with a
+			// key up or down keeps the column that it goes on in.
+			goal := ctx.caret_goal
+			defer ctx.caret_goal = goal
 			if ctx.caret >= 0 {
 				caret_changed(ctx)
 				// The empty lines before the line can be none now (in a

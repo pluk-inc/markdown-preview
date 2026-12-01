@@ -12,6 +12,7 @@ rectangles, and paths. It uses no web view and no JavaScript.
 | `Cargo.toml`, `Cargo.lock` | The library and each package that it needs, at exact versions |
 | `lib/libmdcore_math.a` | The built library, for Apple silicon and Intel. `markdown-core/build.sh` puts it into `libmdcore.a`, so a build of the app needs no Rust |
 | `build.sh` | Builds that library again |
+| `licenses/` | The license of the library as its repository has it (its last lines name a file of that repository: here the notice of the fonts is `KaTeX-fonts-NOTICE.txt` and their license `SIL-OFL-1.1.txt`). The app has the three files in its resources |
 | `fonts/` | The 20 fonts of KaTeX (SIL Open Font License, `licenses/`). The sizes in the layout are the sizes of these glyphs, so the core draws with these files: they are bytes of the core (`src/formula`) |
 
 Only `markdown-core/src/formula` calls the two functions. The rest of
@@ -23,7 +24,7 @@ the core sees a `formula.Formula`.
    `cargo update -p ratex-parser -p ratex-layout -p ratex-types`.
 2. Run `./build.sh` (Rust with the targets `aarch64-apple-darwin` and
    `x86_64-apple-darwin`).
-3. Run `markdown-core/test.sh`. `the_examples_of_katex_have_a_layout`
+3. Run `../../test.sh` (`markdown-core/test.sh` of the repository). `the_examples_of_katex_have_a_layout`
    has each example of the list of functions that KaTeX supports: it
    fails for a formula that had a layout and has none now, and for a
    command of its list of missing ones that has a layout now.
