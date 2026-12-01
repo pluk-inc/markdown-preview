@@ -3326,7 +3326,12 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		if layout.lay_out_block(&ctx.page, int(m.block)) {
 			layout_changed(ctx)
 		}
-		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+		_, y, line, placed = layout.caret_y(&ctx.page, ctx.find_at, false)
+	}
+	// A match in the code of a figure (a diagram) that shows its drawing
+	// has no line: the view goes to the figure.
+	if !placed {
+		y, line = layout.figure_y(&ctx.page, int(m.block)) or_return
 	}
 	top^, height^ = y, f64(line)
 	// A match in a long line of code: its block moves sideways for it to

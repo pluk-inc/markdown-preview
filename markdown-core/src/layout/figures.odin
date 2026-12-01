@@ -243,15 +243,37 @@ figure_hit :: proc(l: ^Layout, y: f64) -> (at: document.Address, ok: bool) {
 	return at, true
 }
 
-// The place of a caret at a figure (in a window that does not have the
-// keys, where its code does not show): the top of its frame at its
-// start, the bottom at its end, in a line of code.
+// The place of a caret at a figure: the top of its frame at its start,
+// the bottom at its end, in a line of code. A figure is one thing, so an
+// address between its two ends (a byte of its code, where the caret was
+// while the code showed, or in a window that does not have the keys) has
+// no place: a move up or down that left the code finds no line next to
+// it (`line_again` of the core), and no caret shows in the drawing.
 @(private)
-figure_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, at: document.Address) -> (x, top, height: f32) {
+figure_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, at: document.Address) -> (x, top, height: f32, ok: bool) {
+	if at.byte != 0 && at.byte != len(b.text.bytes) {
+		return
+	}
 	frame := part.decor[box.decor_first + 1]
 	height = text_line_height(l, b)
 	top = at.byte > 0 ? frame.y + frame.h - height : frame.y
-	return frame.x, top, height
+	return frame.x, top, height, true
+}
+
+// The top of the frame of a block that shows as its figure, on the page,
+// and its height. False for each other block, and for one with no
+// records.
+figure_y :: proc(l: ^Layout, block: int) -> (y: f64, height: f32, ok: bool) {
+	if l.doc == nil || block < 0 || block >= l.doc.count {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	part := &l.parts[p]
+	if slot >= blocks_done(part) || !is_figure(part, part.boxes[slot]) {
+		return
+	}
+	frame := part.decor[part.boxes[slot].decor_first + 1]
+	return part.top + f64(frame.y), frame.h, true
 }
 
 // The highlight of a figure that a selection has all of: its frame, in

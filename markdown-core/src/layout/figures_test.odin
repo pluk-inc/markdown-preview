@@ -260,9 +260,18 @@ test_a_figure_is_one_thing :: proc(t: ^testing.T) {
 	testing.expect(t, caret_ok)
 	testing.expect_value(t, caret, document.Address{block = 1, byte = len("200 100")})
 	// The caret has a place there (a window with no keys shows the
-	// figure with the caret in it).
+	// figure with the caret in it), and none at a byte between the two
+	// ends; a match of Find there goes to the frame.
 	_, y, _, placed := caret_y(&f.page, caret, false)
 	testing.expect(t, placed && y > upper)
+	_, _, _, placed = caret_y(&f.page, {block = 1, byte = 2}, false)
+	testing.expect(t, !placed)
+	frame_y, frame_h, framed := figure_y(&f.page, 1)
+	testing.expect(t, framed)
+	testing.expect_value(t, frame_y, top + f64(frame.y))
+	testing.expect_value(t, frame_h, frame.h)
+	_, _, framed = figure_y(&f.page, 0)
+	testing.expect(t, !framed)
 	// Down from the line above goes to its start.
 	first, _, _ := document.text_ends(&f.doc)
 	next, _, stepped := caret_line_step(&f.page, first, false, frame.x, true)
@@ -388,5 +397,55 @@ test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(code), "200 100")
 	for i in 1 ..< len(part.boxes) {
 		testing.expectf(t, part.boxes[i].top >= part.boxes[i - 1].bottom, "with the caret: block %d is above the end of the one before it", i)
+	}
+}
+
+// Up from the first line of the code of a figure, from a byte that is
+// not its start: the line above is the paragraph, and with the caret
+// there the figure shows again. The place that the caret left is a byte
+// of the code, in the drawing now: it has no place, so the core does
+// not look for a line next to it again (`line_again` in mdcore.odin,
+// which this test follows), and the caret stays in the paragraph for
+// each number of its steps. When such a byte had the place of the end
+// of the figure, one step up from it went to the start of the figure,
+// the code showed again, and the next step went to the paragraph: the
+// caret was right only after an even number of steps.
+@(test)
+test_up_out_of_the_first_line_of_a_figure :: proc(t: ^testing.T) {
+	source := "before\n\n```figure-test\n200\n100\n```\n\nafter\n"
+	code := strings.index(source, "200")
+	for byte in ([2]int{2, 3}) {
+		for steps in 1 ..= 3 {
+			f: Fixture
+			setup(&f, source, 600)
+			defer teardown(&f)
+			show :: proc(f: ^Fixture, reveal: Maybe(int)) {
+				places, change := document.reveal_block(&f.doc, 1, reveal)
+				delete(places)
+				apply_change(&f.page, change)
+				lay_out(&f.page, -1e30, 1e30, 0)
+			}
+			show(&f, code + byte)
+			left := document.Address{block = 1, byte = byte}
+			goal := f.page.column_x + 2
+			caret, _, ok := caret_line_step(&f.page, left, false, goal, false)
+			testing.expect(t, ok)
+			testing.expect_value(t, caret.block, 0)
+			show(&f, nil)
+			_, _, _, placed := caret_y(&f.page, left, false)
+			testing.expectf(t, !placed, "byte %d of the code has a place in the drawing", byte)
+			for _ in 0 ..< steps {
+				if _, _, _, has := caret_y(&f.page, left, false); !has {
+					break
+				}
+				next, _, found := caret_line_step(&f.page, left, false, goal, false)
+				if !found {
+					break
+				}
+				caret = next
+				show(&f, caret.block == 1 ? code + caret.byte : nil)
+			}
+			testing.expectf(t, caret.block == 0, "byte %d, %d steps: the caret is in block %d", byte, steps, caret.block)
+		}
 	}
 }

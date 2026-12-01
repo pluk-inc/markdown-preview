@@ -606,7 +606,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	}
 	box := part.boxes[slot]
 	if is_figure(part, box) && document.empty_of(l.doc, at) == 0 {
-		x, top, height = figure_caret(l, part, box, b, at)
+		x, top, height = figure_caret(l, part, box, b, at) or_return
 		bar_top, bar_height = top, height
 		return x, top, height, bar_top, bar_height, p, true
 	}
