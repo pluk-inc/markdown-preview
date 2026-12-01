@@ -127,13 +127,6 @@ drop_default :: proc(classes: string) -> string {
 	return rest
 }
 
-// `value` is set and not "": what the upstream tests for truth.
-@(private = "file")
-truthy :: proc(value: Maybe(string)) -> bool {
-	s, ok := value.?
-	return ok && s != ""
-}
-
 // `turned` draws a flowchart that runs across as one that runs down. `tight` sets nodes closer together.
 @(private = "file")
 draw :: proc(

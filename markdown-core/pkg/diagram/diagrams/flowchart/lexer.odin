@@ -53,20 +53,6 @@ NODE_CHAR :: proc "contextless" (c: rune) -> bool {
 // offset where the sticky (`y`) expression starts, and gives the offset where its match ends,
 // or -1 for none.
 
-// \s*
-@(private = "file")
-skip_spaces :: proc(src: string, q: int) -> int {
-	j := q
-	for j < len(src) {
-		r, w := utf8.decode_rune_in_string(src[j:])
-		if !shared.is_space(r) {
-			break
-		}
-		j += w
-	}
-	return j
-}
-
 // The width in bytes of the character at `q`: what the upstream's `+ 1` steps over.
 @(private = "file")
 width_at :: proc(src: string, q: int) -> int {
@@ -83,11 +69,11 @@ word_mark :: proc(src: string, q: int, word: string, mark: u8) -> int {
 	if !strings.has_prefix(src[q:], word) {
 		return -1
 	}
-	j := skip_spaces(src, q + len(word))
+	j := shared.skip_spaces(src, q + len(word))
 	if j >= len(src) || src[j] != mark {
 		return -1
 	}
-	return skip_spaces(src, j + 1)
+	return shared.skip_spaces(src, j + 1)
 }
 
 // `word\s+`.
@@ -96,7 +82,7 @@ word_space :: proc(src: string, q: int, word: string) -> int {
 	if !strings.has_prefix(src[q:], word) {
 		return -1
 	}
-	j := skip_spaces(src, q + len(word))
+	j := shared.skip_spaces(src, q + len(word))
 	return j > q + len(word) ? j : -1
 }
 
@@ -152,7 +138,7 @@ RE_NODIR :: proc(src: string, q: int) -> int {
 // const RE_DIR = /\s*(?:LR|RL|TB|BT|TD|BR)\b/y;
 @(private = "file")
 RE_DIR :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j + 2 > len(src) {
 		return -1
 	}
@@ -168,7 +154,7 @@ RE_DIR :: proc(src: string, q: int) -> int {
 // const RE_DIR_SYM = /\s*[<>^]/y;
 @(private = "file")
 RE_DIR_SYM :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j < len(src) && (src[j] == '<' || src[j] == '>' || src[j] == '^') {
 		return j + 1
 	}
@@ -178,7 +164,7 @@ RE_DIR_SYM :: proc(src: string, q: int) -> int {
 // const RE_DIR_V = /\s*v\b/y;
 @(private = "file")
 RE_DIR_V :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j < len(src) && src[j] == 'v' && !shared.is_word(shared.rune_at(src, j + 1)) {
 		return j + 1
 	}
@@ -206,7 +192,7 @@ RE_DIRECTION :: proc(src: string, q: int, word: string) -> int {
 			continue
 		}
 		j := s + len("direction")
-		k := skip_spaces(src, j)
+		k := shared.skip_spaces(src, j)
 		if k == j || !strings.has_prefix(src[k:], word) {
 			continue
 		}
@@ -236,7 +222,7 @@ line_terminator :: proc(src: string, q: int) -> int {
 // mark, so that the last one is the end.
 @(private = "file")
 solid_link :: proc(src: string, q: int, line: u8) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j < len(src) && (src[j] == 'x' || src[j] == 'o' || src[j] == '<') {
 		j += 1
 	}
@@ -249,23 +235,23 @@ solid_link :: proc(src: string, q: int, line: u8) -> int {
 	}
 	j += k
 	if j < len(src) && (src[j] == 'x' || src[j] == 'o' || src[j] == '>') {
-		return skip_spaces(src, j + 1)
+		return shared.skip_spaces(src, j + 1)
 	}
 	if k < 3 {
 		return -1
 	}
-	return skip_spaces(src, j)
+	return shared.skip_spaces(src, j)
 }
 
 // `\s*[xo<]?CC\s*`.
 @(private = "file")
 solid_start :: proc(src: string, q: int, line: u8) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j < len(src) && (src[j] == 'x' || src[j] == 'o' || src[j] == '<') {
 		j += 1
 	}
 	if j + 1 < len(src) && src[j] == line && src[j + 1] == line {
-		return skip_spaces(src, j + 2)
+		return shared.skip_spaces(src, j + 2)
 	}
 	return -1
 }
@@ -297,7 +283,7 @@ RE_THICK_START :: proc(src: string, q: int) -> int {
 // const RE_DOTTED_LINK = /\s*[xo<]?-?\.+-[xo>]?\s*/y;
 @(private = "file")
 RE_DOTTED_LINK :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	n := len(src)
 	if j < n && (src[j] == 'x' || src[j] == 'o' || src[j] == '<') {
 		j += 1
@@ -317,18 +303,18 @@ RE_DOTTED_LINK :: proc(src: string, q: int) -> int {
 	if j < n && (src[j] == 'x' || src[j] == 'o' || src[j] == '>') {
 		j += 1
 	}
-	return skip_spaces(src, j)
+	return shared.skip_spaces(src, j)
 }
 
 // const RE_DOTTED_START = /\s*[xo<]?-\.\s*/y;
 @(private = "file")
 RE_DOTTED_START :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	if j < len(src) && (src[j] == 'x' || src[j] == 'o' || src[j] == '<') {
 		j += 1
 	}
 	if j + 1 < len(src) && src[j] == '-' && src[j + 1] == '.' {
-		return skip_spaces(src, j + 2)
+		return shared.skip_spaces(src, j + 2)
 	}
 	return -1
 }
@@ -336,7 +322,7 @@ RE_DOTTED_START :: proc(src: string, q: int) -> int {
 // const RE_INVIS_LINK = /\s*~~~+\s*/y;
 @(private = "file")
 RE_INVIS_LINK :: proc(src: string, q: int) -> int {
-	j := skip_spaces(src, q)
+	j := shared.skip_spaces(src, q)
 	k := 0
 	for j + k < len(src) && src[j + k] == '~' {
 		k += 1
@@ -344,7 +330,7 @@ RE_INVIS_LINK :: proc(src: string, q: int) -> int {
 	if k < 3 {
 		return -1
 	}
-	return skip_spaces(src, j + k)
+	return shared.skip_spaces(src, j + k)
 }
 
 // const RE_NEWLINE = /(?:\r?\n)+/y;
@@ -383,7 +369,7 @@ RE_EMPTY_CALL :: proc(src: string, q: int) -> int {
 	if q >= len(src) || src[q] != '(' {
 		return -1
 	}
-	j := skip_spaces(src, q + 1)
+	j := shared.skip_spaces(src, q + 1)
 	return j < len(src) && src[j] == ')' ? j + 1 : -1
 }
 
@@ -399,7 +385,7 @@ replace_br :: proc(text: string) -> string {
 	for i < len(text) {
 		if text[i] == '\n' {
 			strings.write_string(&b, "<br/>")
-			i = skip_spaces(text, i + 1)
+			i = shared.skip_spaces(text, i + 1)
 		} else {
 			strings.write_byte(&b, text[i])
 			i += 1
@@ -835,7 +821,7 @@ link_char :: proc(l: ^Lexer, q: int) -> rune {
 	if q >= l.ws_from && q <= l.ws_to {
 		j = l.ws_to
 	} else if shared.is_space(shared.rune_at(l.src, q)) {
-		j = skip_spaces(l.src, q)
+		j = shared.skip_spaces(l.src, q)
 		l.ws_from = q
 		l.ws_to = j
 	}
@@ -849,7 +835,7 @@ invis_ahead :: proc(l: ^Lexer, q: int) -> bool {
 	if q >= l.ws_from && q <= l.ws_to {
 		j = l.ws_to
 	} else if shared.is_space(shared.rune_at(l.src, q)) {
-		j = skip_spaces(l.src, q)
+		j = shared.skip_spaces(l.src, q)
 		l.ws_from = q
 		l.ws_to = j
 	}
@@ -1113,7 +1099,7 @@ initial :: proc(l: ^Lexer, c: rune) -> bool {
 		}
 	case 'e':
 		if kw(l, "end") {
-			e = skip_spaces(src, p + 3)
+			e = shared.skip_spaces(src, p + 3)
 			emit(l, .end, p, e)
 			return true
 		}
