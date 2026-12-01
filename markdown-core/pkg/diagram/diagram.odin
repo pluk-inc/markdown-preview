@@ -274,24 +274,55 @@ render_arena: virtual.Arena
 @(private = "file")
 KEEP_ARENA :: 4 * mem.Megabyte
 
+// Whether a `render_into` on this thread is using `render_arena`.
+@(private = "file", thread_local)
+render_busy: bool
+
 // Renders in the arena of the calling thread, and copies only the SVG, or the error, into
 // `allocator`. Threads may call it at the same time: each has its own arena, and the state of
 // a render (the palette, the math, the icons, the source positions) is per thread too.
+//
+// A host callback (the measurer, a resolver) may call it again on the same thread, while the
+// outer render still uses the thread's arena: that render gets an arena of its own, which it
+// frees before it returns, and the state of the outer render is restored after it.
 render_into :: proc(source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
+	if render_busy {
+		arena: virtual.Arena
+		if virtual.arena_init_growing(&arena) != nil {
+			return "", out_of_memory(allocator)
+		}
+		defer virtual.arena_destroy(&arena)
+		return render_in(&arena, source, options, allocator)
+	}
 	if render_arena.curr_block == nil && virtual.arena_init_growing(&render_arena) != nil {
-		failed := new(Error, allocator)
-		failed^ = {message = strings.clone("Out of memory.", allocator), code = .Plain}
-		return "", failed
+		return "", out_of_memory(allocator)
 	}
-	defer if render_arena.total_reserved > KEEP_ARENA {
-		virtual.arena_destroy(&render_arena)
-	} else {
-		virtual.arena_free_all(&render_arena)
+	render_busy = true
+	defer {
+		render_busy = false
+		if render_arena.total_reserved > KEEP_ARENA {
+			virtual.arena_destroy(&render_arena)
+		} else {
+			virtual.arena_free_all(&render_arena)
+		}
 	}
+	return render_in(&render_arena, source, options, allocator)
+}
+
+@(private = "file")
+out_of_memory :: proc(allocator: mem.Allocator) -> ^Error {
+	failed := new(Error, allocator)
+	failed^ = {message = strings.clone("Out of memory.", allocator), code = .Plain}
+	return failed
+}
+
+// Renders in `arena`, and copies the SVG or the error into `allocator`.
+@(private = "file")
+render_in :: proc(arena: ^virtual.Arena, source: string, options: Render_Options, allocator: mem.Allocator) -> (svg: string, err: ^Error) {
 	result: Render_Result
 	failed: ^Error
 	{
-		context.allocator = virtual.arena_allocator(&render_arena)
+		context.allocator = virtual.arena_allocator(arena)
 		result, failed = render(source, options)
 	}
 	if failed != nil {

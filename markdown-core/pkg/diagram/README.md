@@ -156,7 +156,9 @@ caller sets to an arena. `render_into(source, options, allocator)` renders
 in an arena that it keeps for the calling thread, copies the SVG (or the
 error) into `allocator`, and empties the arena for the next render (or
 frees it, when the render made it larger than 4 MiB). `error_free(err,
-allocator)` frees an error that it returned, with the text it copied. A thread that has
+allocator)` frees an error that it returned, with the text it copied. A
+host callback may call `render_into` again on the same thread: that
+render gets an arena of its own. A thread that has
 called `render_into` calls `render_free` before it ends. Call
 `register_all` (or `register`) once first, before any render. The
 palette, the math, the icons and the source positions of a render are
