@@ -193,7 +193,8 @@ is_unsafe :: proc(value: string) -> bool {
 // `RE_INVALID_XML.test(value)`.
 @(private = "file")
 has_invalid_xml :: proc(value: string) -> bool {
-	for r in value {
+	it := Runes{s = value}
+	for r in next_rune(&it) {
 		if is_invalid_xml(r) {
 			return true
 		}

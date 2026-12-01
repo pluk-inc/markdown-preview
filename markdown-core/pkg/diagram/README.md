@@ -47,6 +47,14 @@ must map to the Odin file of the same name, line for line where it can.
   hold more than ASCII, the result depends on UTF-16 units: use the
   helpers of `shared/js.odin` (`utf16_len`, `utf16_units`) so the result
   is the same. ASCII-only text (keywords, numbers) can use bytes.
+- **A lone surrogate.** An escape in valid source (`"\uD800"` in YAML or
+  JSON) gives JavaScript text half of a pair. The port keeps it as WTF-8
+  does (the bytes ED A0 80 to ED BF BF), so that it is measured and
+  dropped as the upstream does. `for r in text` reads those three bytes as
+  three U+FFFD: where the code point matters, read with `decode_at`,
+  `rune_at` or `next_rune`. `esc` drops it, so none reaches the SVG, and
+  the host's callbacks, the link ids and the error messages have U+FFFD
+  in its place (`usv`).
 - **No regular expressions** where a hand-written matcher does the same
   job, which is nearly always: Odin's library has no look-ahead and no
   back-reference, and a matcher is faster. Put the upstream pattern in a

@@ -167,21 +167,107 @@ ascii_lower :: proc(s: string) -> string {
 	return s
 }
 
+// A lone surrogate. JavaScript text can hold one half of a pair with no other half, which an
+// escape makes in valid source (`"\uD800"` in YAML or JSON). The port keeps it as WTF-8 does:
+// the three bytes that UTF-8 would give its code point (ED A0 80 to ED BF BF), which valid
+// UTF-8 never has. `decode_at` and the helpers below read it as one code point, as the
+// upstream reads the unit; `esc` drops it, as the upstream's does, so none reaches the SVG;
+// and what the port gives the host (`usv`) has U+FFFD in its place, as a JavaScript host gets
+// when it encodes the text as UTF-8.
+//
+// Two lone halves can meet: a high one, then a low one, when the text between them is taken
+// out (`"\uD83D</b>\uDE00"` loses its tag). In JavaScript they are then one character. The
+// port reads them as that character (`decode_at`), and `esc` and `usv` write it as UTF-8.
+is_surrogate_at :: proc "contextless" (s: string, at: int) -> bool {
+	return at >= 0 && at + 2 < len(s) && s[at] == 0xed && s[at + 1] >= 0xa0 && s[at + 1] <= 0xbf && s[at + 2] & 0xc0 == 0x80
+}
+
+// The code point at byte `at` and its length in bytes: a lone surrogate is one code point, and
+// a high one with a low one after it is the character of the pair.
+decode_at :: proc "contextless" (s: string, at: int) -> (rune, int) {
+	if is_surrogate_at(s, at) {
+		r := surrogate_at(s, at)
+		if r <= 0xdbff && is_surrogate_at(s, at + 3) {
+			low := surrogate_at(s, at + 3)
+			if low >= 0xdc00 {
+				return 0x10000 + ((r - 0xd800) << 10) + (low - 0xdc00), 6
+			}
+		}
+		return r, 3
+	}
+	return utf8.decode_rune_in_string(s[at:])
+}
+
+@(private = "file")
+surrogate_at :: #force_inline proc "contextless" (s: string, at: int) -> rune {
+	return 0xd000 | rune(s[at + 1] & 0x3f) << 6 | rune(s[at + 2] & 0x3f)
+}
+
+// The code points of a text, a lone surrogate as one: `for r, i in next_rune(&it)` with
+// `it := Runes{s = text}`, where `for r, i in text` would read the three bytes of a lone
+// surrogate as three U+FFFD.
+Runes :: struct {
+	s:  string,
+	at: int,
+}
+
+next_rune :: proc "contextless" (it: ^Runes) -> (r: rune, at: int, ok: bool) {
+	if it.at >= len(it.s) {
+		return
+	}
+	w: int
+	r, w = decode_at(it.s, it.at)
+	at = it.at
+	it.at += w
+	return r, at, true
+}
+
+// Whether the text holds a lone surrogate.
+has_surrogate :: proc "contextless" (s: string) -> bool {
+	for i := 0; i + 2 < len(s); i += 1 {
+		if is_surrogate_at(s, i) {
+			return true
+		}
+	}
+	return false
+}
+
+// The text as valid UTF-8, the text that the host gets: U+FFFD for each lone surrogate, and
+// the character of two halves that meet. Text with none is returned as it is, not copied.
+usv :: proc(s: string, allocator := context.allocator) -> string {
+	if !has_surrogate(s) {
+		return s
+	}
+	b := strings.builder_make(0, len(s), allocator)
+	it := Runes{s = s}
+	for r in next_rune(&it) {
+		strings.write_rune(&b, r >= 0xd800 && r <= 0xdfff ? utf8.RUNE_ERROR : r)
+	}
+	return strings.to_string(b)
+}
+
 // The `length` of a JavaScript string: its UTF-16 units. A character above
-// U+FFFF is two.
+// U+FFFF is two, and a lone surrogate is one. The text is valid UTF-8 or
+// WTF-8, so each byte that is not a continuation byte starts a code point,
+// and one of four bytes is a pair.
 utf16_len :: proc "contextless" (s: string) -> int {
 	n := 0
-	for r in s {
-		n += r > 0xffff ? 2 : 1
+	for i in 0 ..< len(s) {
+		c := s[i]
+		if c & 0xc0 != 0x80 {
+			n += c >= 0xf0 ? 2 : 1
+		}
 	}
 	return n
 }
 
 // The UTF-16 units of a text, as `charCodeAt` reads them one by one. The
-// text is valid UTF-8: the library's entry makes it so (`well_formed`).
+// text is valid UTF-8 (the library's entry makes it so, with `well_formed`),
+// or WTF-8 where an escape made a lone surrogate.
 utf16_units :: proc(s: string, allocator := context.allocator) -> []u16 {
 	out := make([dynamic]u16, 0, len(s), allocator)
-	for r in s {
+	it := Runes{s = s}
+	for r in next_rune(&it) {
 		if r > 0xffff {
 			v := u32(r) - 0x10000
 			append(&out, u16(0xd800 + (v >> 10)), u16(0xdc00 + (v & 0x3ff)))
@@ -193,7 +279,7 @@ utf16_units :: proc(s: string, allocator := context.allocator) -> []u16 {
 }
 
 // The text of UTF-16 units, as `String.fromCharCode` and a join make it. A
-// surrogate with no pair becomes U+FFFD, the only form UTF-8 can hold.
+// surrogate with no pair is kept, in the form of WTF-8 (see `is_surrogate_at`).
 utf16_text :: proc(units: []u16, allocator := context.allocator) -> string {
 	b := strings.builder_make(allocator)
 	for i := 0; i < len(units); i += 1 {
@@ -202,7 +288,10 @@ utf16_text :: proc(units: []u16, allocator := context.allocator) -> string {
 			u = 0x10000 + ((u - 0xd800) << 10) + (rune(units[i + 1]) - 0xdc00)
 			i += 1
 		} else if u >= 0xd800 && u <= 0xdfff {
-			u = utf8.RUNE_ERROR
+			strings.write_byte(&b, 0xed)
+			strings.write_byte(&b, u8(0x80 | (u >> 6) & 0x3f))
+			strings.write_byte(&b, u8(0x80 | u & 0x3f))
+			continue
 		}
 		strings.write_rune(&b, u)
 	}
@@ -217,7 +306,8 @@ utf16_offset :: proc "contextless" (s: string, index: int) -> int {
 		return 0
 	}
 	n := 0
-	for r, i in s {
+	it := Runes{s = s}
+	for r, i in next_rune(&it) {
 		w := r > 0xffff ? 2 : 1
 		if n + w > index {
 			return i
@@ -265,6 +355,15 @@ rune_before :: proc "contextless" (s: string, end: int) -> rune {
 	if end <= 0 {
 		return -1
 	}
+	if end >= 3 && is_surrogate_at(s[:end], end - 3) {
+		if end >= 6 && is_surrogate_at(s[:end], end - 6) {
+			if r, w := decode_at(s[:end], end - 6); w == 6 {
+				return r
+			}
+		}
+		r, _ := decode_at(s[:end], end - 3)
+		return r
+	}
 	r, _ := utf8.decode_last_rune_in_string(s[:end])
 	return r
 }
@@ -274,7 +373,7 @@ rune_at :: proc "contextless" (s: string, at: int) -> rune {
 	if at >= len(s) || at < 0 {
 		return -1
 	}
-	r, _ := utf8.decode_rune_in_string(s[at:])
+	r, _ := decode_at(s, at)
 	return r
 }
 
