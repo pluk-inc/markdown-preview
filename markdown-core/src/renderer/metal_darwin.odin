@@ -147,6 +147,18 @@ init :: proc(r: ^Renderer, surface: rawptr) {
 	r.layer = cast(^CA.MetalLayer)surface
 	r.layer->setDevice(shared.device)
 	r.layer->setPixelFormat(.BGRA8Unorm)
+	// The values that the shader writes are sRGB values, as the colors of
+	// the style, the glyph images, and the pixels of pictures are: the
+	// layer says so, and the system matches them to the display, as it
+	// does for the views of the window and for a web page. A layer with no
+	// color space has its values go to the display as they are, which on
+	// a display of wider colors (P3) shows each color stronger than the
+	// same color in the rest of the window. The format stays one of plain
+	// values (not `_sRGB`): the blend of the shader is in sRGB values, as
+	// it is in CoreGraphics and in a web page.
+	srgb := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
+	r.layer->setColorspace(srgb)
+	CG.ColorSpaceRelease(srgb)
 	r.layer->setFramebufferOnly(true)
 }
 
