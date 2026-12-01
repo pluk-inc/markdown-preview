@@ -1,0 +1,107 @@
+// The oracle test: each input of oracle/expected/<type>.json of a registered type, rendered with
+// the default options and the metrics measurer, compared with the upstream's SVG, or with the
+// code and the message of its error. oracle/make.mjs writes the files. No upstream file.
+package diagram
+
+import "core:encoding/json"
+import "core:fmt"
+import "core:mem/virtual"
+import "core:os"
+import "core:path/filepath"
+import "core:strings"
+import "core:testing"
+import shared "shared"
+
+@(private = "file")
+SHOWN :: 5
+
+// The code as the oracle writes it: an error with no code is `internal` there.
+@(private = "file")
+code_name :: proc(code: Error_Code) -> string {
+	return code == .Plain ? "internal" : shared.ERROR_CODE_NAMES[code]
+}
+
+// The first byte at which two texts differ, or -1.
+@(private = "file")
+first_difference :: proc(a, b: string) -> int {
+	n := min(len(a), len(b))
+	for i in 0 ..< n {
+		if a[i] != b[i] {
+			return i
+		}
+	}
+	return len(a) == len(b) ? -1 : n
+}
+
+@(private = "file")
+around :: proc(s: string, at: int) -> string {
+	return s[max(0, at - 80):min(len(s), at + 80)]
+}
+
+@(test)
+oracle_matches_upstream :: proc(t: ^testing.T) {
+	register_all()
+	total_equal, total := 0, 0
+	for type in Diagram_Type {
+		if !registered(type) {
+			continue
+		}
+		name := shared.DIAGRAM_TYPE_NAMES[type]
+		file, _ := filepath.join({#directory, "oracle", "expected", strings.concatenate({name, ".json"}, context.temp_allocator)}, context.temp_allocator)
+		data, read_err := os.read_entire_file(file, context.temp_allocator)
+		if read_err != nil {
+			testing.expectf(t, false, "%s: no file %s", name, file)
+			continue
+		}
+		cases_arena: virtual.Arena
+		_ = virtual.arena_init_growing(&cases_arena)
+		defer virtual.arena_destroy(&cases_arena)
+		doc, parse_err := json.parse(data, allocator = virtual.arena_allocator(&cases_arena))
+		if parse_err != nil {
+			testing.expectf(t, false, "%s: the file does not parse", name)
+			continue
+		}
+		cases := doc.(json.Object)["cases"].(json.Array)
+		equal, shown := 0, 0
+		for item, index in cases {
+			c := item.(json.Object)
+			source := c["source"].(json.String)
+			arena: virtual.Arena
+			_ = virtual.arena_init_growing(&arena)
+			got, want: string
+			{
+				context.allocator = virtual.arena_allocator(&arena)
+				result, err := render(source)
+				if svg, ok := c["svg"].(json.String); ok {
+					want = svg
+					got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
+				} else {
+					e := c["error"].(json.Object)
+					want = fmt.aprintf("error %s: %s", e["code"].(json.String), e["message"].(json.String))
+					got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
+				}
+			}
+			at := first_difference(got, want)
+			if at == -1 {
+				equal += 1
+			} else if shown < SHOWN {
+				shown += 1
+				fmt.printfln(
+					"%s case %d differs at byte %d\n  source %q\n  got  …%s…\n  want …%s…",
+					name,
+					index,
+					at,
+					source,
+					around(got, at),
+					around(want, at),
+				)
+			}
+			virtual.arena_destroy(&arena)
+		}
+		fmt.printfln("%s: %d of %d equal", name, equal, len(cases))
+		total_equal += equal
+		total += len(cases)
+		testing.expectf(t, equal == len(cases), "%s: %d of %d cases differ", name, len(cases) - equal, len(cases))
+	}
+	testing.expect(t, total > 0, "no type is registered")
+}
