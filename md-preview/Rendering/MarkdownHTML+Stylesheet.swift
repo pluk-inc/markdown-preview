@@ -137,13 +137,83 @@ nonisolated extension MarkdownHTML {
     private static let alertChevronMask = cssMaskURL(
         svg: #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/></svg>"#)
 
+    /// How much of the text color a subgraph's box in a diagram mixes into
+    /// `--code-bg`, in percent.
+    static let diagramGroupTextPercent = 5
+    /// The opacity at which Pele fills a subgraph's box over the page; a
+    /// fenced code block takes the same color at the same opacity.
+    static let codeBlockOpacity = 0.5
     /// The tint of a subgraph's box in a diagram (`--pele-surface-alt`),
-    /// which Pele fills at half opacity over the page.
-    static let diagramGroupColor = "color-mix(in srgb, var(--text) 5%, var(--code-bg))"
-    /// A fenced code block's fill: a diagram's group box, the same color at
-    /// half opacity, so it lies on the page as that box does. `--code-bg`
-    /// itself stays the base that this and the diagram colors mix from.
-    static let codeBlockFillCSS = "color-mix(in srgb, \(diagramGroupColor) 50%, transparent)"
+    /// which Pele fills at `codeBlockOpacity` over the page.
+    static let diagramGroupColor = "color-mix(in srgb, var(--text) \(diagramGroupTextPercent)%, var(--code-bg))"
+    /// A fenced code block's fill when the theme has no code block color of
+    /// its own: a diagram's group box, so it lies on the page as that box
+    /// does. `--code-bg` itself stays the base that this and the diagram
+    /// colors mix from.
+    static let codeBlockFillCSS =
+        "color-mix(in srgb, \(diagramGroupColor) \(Int(codeBlockOpacity * 100))%, transparent)"
+    /// The variable that holds a theme's code block color for a fenced code
+    /// block (`ThemeOverrides.css`, `ThemeColorsSetting.editorOverrideCSS`),
+    /// so the block shows that color as it is. Every palette bucket clears
+    /// it (`codeBlockFillDefaultCSS`), so a light-only theme color does not
+    /// reach the dark page.
+    static let codeBlockFillVariable = "--mdp-code-block-fill"
+    static let codeBlockFillDefaultCSS = "\(codeBlockFillVariable): initial;"
+    /// A fenced code block's background: the theme's color, or else
+    /// `codeBlockFillCSS`. The fallback resolves on the block itself, so a
+    /// `--code-bg` that a container sets (the share viewer's sheet) counts.
+    static let codeBlockBackgroundCSS = "var(\(codeBlockFillVariable), \(codeBlockFillCSS))"
+
+    /// An sRGB color, channels and alpha from 0 to 1.
+    struct SRGBColor: Equatable, Sendable {
+        var red: Double
+        var green: Double
+        var blue: Double
+        var alpha: Double = 1
+    }
+
+    /// An opaque color in bytes.
+    struct RGBBytes: Equatable, Sendable {
+        var red: UInt8
+        var green: UInt8
+        var blue: UInt8
+    }
+
+    /// The fill of a fenced code block, opaque, as the web page shows it
+    /// over the page. With no theme code block color (`themeCode` nil), it
+    /// is `codeBlockFillCSS` (#F5F5F5 for the light default), with the
+    /// steps of the web page: `color-mix` of `diagramGroupTextPercent` text
+    /// into the code background (premultiplied, as the text color can be
+    /// translucent), at `codeBlockOpacity`; the web view keeps that in
+    /// premultiplied bytes, and the window puts it over the page color. A
+    /// gray page gets the bytes of the web page; on a colored one the web
+    /// view mixes in the display's color space, so a channel can be one step
+    /// from it. With a theme color, it is that color over the page.
+    ///
+    /// The page counts as opaque. A theme page color can have an alpha
+    /// (#RRGGBBAA), but what shows through it is not knowable here: the
+    /// window paints the same translucent color under the page, and the
+    /// system decides what is behind the window.
+    static func codeBlockFill(text t: SRGBColor, code c: SRGBColor, themeCode: SRGBColor?,
+                              page p: SRGBColor) -> RGBBytes {
+        let textWeight: Double, codeWeight: Double, opacity: Double
+        if let themeCode {
+            (textWeight, codeWeight, opacity) = (0, themeCode.alpha, 1)
+        } else {
+            let textShare = Double(diagramGroupTextPercent) / 100
+            (textWeight, codeWeight, opacity) = (textShare * t.alpha, (1 - textShare) * c.alpha, codeBlockOpacity)
+        }
+        let code = themeCode ?? c
+        let alpha = ((textWeight + codeWeight) * opacity * 255).rounded()
+        func channel(_ text: Double, _ code: Double, _ page: Double) -> UInt8 {
+            let premultiplied = ((textWeight * text + codeWeight * code) * opacity * 255).rounded()
+            let over = premultiplied + page * (255 - alpha)
+            return UInt8(min(max(over.rounded(), 0), 255))
+        }
+        return RGBBytes(red: channel(t.red, code.red, p.red),
+                        green: channel(t.green, code.green, p.green),
+                        blue: channel(t.blue, code.blue, p.blue))
+    }
 
     /// The hairline of a diagram's frame and of the control pills, so the two
     /// match: the text colour, faint, in light and dark alike.
@@ -462,6 +532,7 @@ nonisolated extension MarkdownHTML {
         --link: rgb(0, 104, 218);
         --code-bg: #f9f9f9;
         --code-border: #f0f0f0;
+        \(codeBlockFillDefaultCSS)
         /* Shared with the editor; class mappings live in MarkdownHTML+Highlight.swift. */
         \(lightCodePaletteCSS)
         --mdp-list-indent: 2.1em;
@@ -475,6 +546,7 @@ nonisolated extension MarkdownHTML {
         --link: rgb(65, 156, 255);
         --code-bg: #262626;
         --code-border: #323232;
+        \(codeBlockFillDefaultCSS)
         \(darkCodePaletteCSS)
     }
     :root[data-mdp-color-scheme],
@@ -486,6 +558,7 @@ nonisolated extension MarkdownHTML {
             --link: rgb(65, 156, 255);
             --code-bg: #262626;
             --code-border: #323232;
+            \(codeBlockFillDefaultCSS)
             \(darkCodePaletteCSS)
         }
     }
@@ -817,7 +890,7 @@ nonisolated extension MarkdownHTML {
         position: relative;
         margin: \(paragraphSpacing)px 0 0;
         padding: 16px;
-        background: \(codeBlockFillCSS);
+        background: \(codeBlockBackgroundCSS);
         border: 0.5px solid var(--code-border);
         border-radius: 8px;
         overflow-x: auto;
@@ -844,16 +917,17 @@ nonisolated extension MarkdownHTML {
         border: 0;
         \(codeBlockTypeCSS)
     }
-    /* Code blocks and alerts share one card; a code block fills it as a
-       diagram fills a group box. */
+    /* Code blocks and alerts share one card. With no theme code color, a
+       code block fills it as a diagram fills a group box; an alert keeps
+       the code background. */
     .md-code-wrap,
     .markdown-alert {
-        background: var(--code-bg);
         border: 0.5px solid var(--code-border);
         border-radius: 16px;
     }
+    .markdown-alert { background: var(--code-bg); }
     .md-code-wrap {
-        background: \(codeBlockFillCSS);
+        background: \(codeBlockBackgroundCSS);
         position: relative;
         margin: \(paragraphSpacing)px 0 0;
         overflow: hidden;

@@ -48,15 +48,20 @@ nonisolated struct NativeRendererStyle {
         style.page_padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, layout.marginsPercent) / 100)
         style.column_inset = CGFloat(layout.pageInset)
 
-        func resolved(_ color: NSColor) -> mdcore_color {
-            var result = mdcore_color(r: 0, g: 0, b: 0, a: 255)
+        /// The color's sRGB channels for this appearance; black if it has none.
+        func srgb(_ color: NSColor) -> MarkdownHTML.SRGBColor {
+            var result = MarkdownHTML.SRGBColor(red: 0, green: 0, blue: 0)
             appearance.performAsCurrentDrawingAppearance {
                 guard let rgb = color.usingColorSpace(.sRGB) else { return }
-                func byte(_ value: CGFloat) -> UInt8 { UInt8((min(max(value, 0), 1) * 255).rounded()) }
-                result = mdcore_color(r: byte(rgb.redComponent), g: byte(rgb.greenComponent),
-                                      b: byte(rgb.blueComponent), a: byte(rgb.alphaComponent))
+                result = MarkdownHTML.SRGBColor(red: rgb.redComponent, green: rgb.greenComponent,
+                                                blue: rgb.blueComponent, alpha: rgb.alphaComponent)
             }
             return result
+        }
+        func resolved(_ color: NSColor) -> mdcore_color {
+            let rgb = srgb(color)
+            func byte(_ value: Double) -> UInt8 { UInt8((min(max(value, 0), 1) * 255).rounded()) }
+            return mdcore_color(r: byte(rgb.red), g: byte(rgb.green), b: byte(rgb.blue), a: byte(rgb.alpha))
         }
         func gray(_ light: CGFloat, _ dark: CGFloat) -> NSColor { NSColor(white: (isDark ? dark : light) / 255, alpha: 1) }
 
@@ -67,21 +72,15 @@ nonisolated struct NativeRendererStyle {
         style.link = resolved(theme.color(.linkColor, scheme)
             ?? (isDark ? NSColor(srgbRed: 65 / 255, green: 156 / 255, blue: 1, alpha: 1)
                        : NSColor(srgbRed: 0, green: 104 / 255, blue: 218 / 255, alpha: 1)))
-        let codeBackground = theme.color(.codeBlockBackground, scheme) ?? gray(0xf9, 0x26)
+        let themeCode = theme.color(.codeBlockBackground, scheme)
+        let codeBackground = themeCode ?? gray(0xf9, 0x26)
         style.code_background = resolved(codeBackground)
         style.code_border = resolved(gray(0xf0, 0x32))
         // The page color: the scroll view paints it (`NativeRendererView.applyStyle`).
         let page = theme.color(.windowBackground, scheme) ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
-        func channels(_ color: NSColor) -> [CGFloat] {
-            var result: [CGFloat] = [0, 0, 0, 1]
-            appearance.performAsCurrentDrawingAppearance {
-                guard let rgb = color.usingColorSpace(.sRGB) else { return }
-                result = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent]
-            }
-            return result
-        }
-        let fill = Self.codeBlockFill(text: channels(textColor), code: channels(codeBackground), page: channels(page))
-        style.code_block = mdcore_color(r: fill[0], g: fill[1], b: fill[2], a: 255)
+        let fill = MarkdownHTML.codeBlockFill(text: srgb(textColor), code: srgb(codeBackground),
+                                              themeCode: themeCode.map(srgb), page: srgb(page))
+        style.code_block = mdcore_color(r: fill.red, g: fill.green, b: fill.blue, a: 255)
         style.rule = resolved(.separatorColor)
         style.quote_bar = resolved(.quaternaryLabelColor)
         style.selection = resolved(.selectedTextBackgroundColor)
@@ -95,26 +94,6 @@ nonisolated struct NativeRendererStyle {
         }
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
-    }
-
-    /// The fill of a fenced code block, in bytes, as the web page shows
-    /// `MarkdownHTML.codeBlockFillCSS` (#F5F5F5 for the light default). The
-    /// colors are sRGB channels from 0 to 1 with their alpha. The steps of
-    /// the web page: `color-mix` of 5% text into the code background
-    /// (premultiplied, as the text color can be translucent), at half
-    /// opacity; the web view keeps that in premultiplied bytes, and the
-    /// window puts it over the page color. A gray page gets the bytes of the
-    /// web page; on a colored one the web view mixes in the display's color
-    /// space, so a channel can be one step from it.
-    static func codeBlockFill(text t: [CGFloat], code c: [CGFloat], page p: [CGFloat]) -> [UInt8] {
-        let textWeight = 0.05 * t[3], codeWeight = 0.95 * c[3]
-        let mixAlpha = textWeight + codeWeight
-        let alpha = (mixAlpha * 0.5 * 255).rounded()
-        return (0..<3).map { i in
-            let premultiplied = ((textWeight * t[i] + codeWeight * c[i]) * 0.5 * 255).rounded()
-            let over = premultiplied + p[i] * (255 - alpha)
-            return UInt8(min(max(over.rounded(), 0), 255))
-        }
     }
 
     /// Gives the style to a renderer of the core.

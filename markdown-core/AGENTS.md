@@ -411,15 +411,26 @@ These came from the maintainer. Do not undo one without asking.
   both renderers). The maintainer chose it: #F5F5F5 on the light
   default page. It is the text 5% into the code background, at half
   opacity over the page (`MarkdownHTML.codeBlockFillCSS`, the color of
-  `--pele-surface-alt`). The card keeps its border, corners, and
+  `--pele-surface-alt`; the numbers are `diagramGroupTextPercent` and
+  `codeBlockOpacity`). The card keeps its border, corners, and
   padding; inline code, tables, and alerts keep the code background.
+  This is only for a theme with no code block color (the default,
+  "Original"). When a preset or the user ("Code block background")
+  sets one, the code block shows that color as it is, opaque, in the
+  preview, the web editor, and native (`--mdp-code-block-fill` on the
+  web); diagrams keep their colors.
   The core takes the fill as its own color of the style (`code_block`),
   opaque: the host makes it from the text, the code background, and
   the page with the steps of the web view (premultiplied bytes, then
-  over the page; `NativeRendererStyle.codeBlockFill`). Gray pages are
-  the same to the byte (#F5F5F5, #252525 on the dark default); on a
-  colored page the web view mixes in the color space of the display,
-  so one channel can be one step from the web page.
+  over the page; `MarkdownHTML.codeBlockFill`, which the tests cover).
+  Gray pages are the same to the byte (#F5F5F5, #252525 on the dark
+  default); on a colored page the web view mixes in the color space of
+  the display, so one channel can be one step from the web page. A page
+  color with an alpha counts as opaque: what shows through the window
+  is not knowable. Native has no alert card, so code inside an alert is
+  #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
+  over the alert card. EPUB keeps its own code color
+  (`EPUBPackage.swift`); it is not part of this rule.
 
 ## Rules for the code
 
