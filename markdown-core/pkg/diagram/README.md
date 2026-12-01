@@ -137,3 +137,11 @@ called `render_into` calls `render_free` before it ends. Call
 palette, the math, the icons and the source positions of a render are
 package variables, as in the upstream, but `@(thread_local)`: renders on
 different threads run at the same time, with no lock.
+
+The host's callbacks (the `Text_Measurer`, the `Icon_Resolver` and the
+`Math_Resolver` of the options) run inside the render, with
+`context.allocator` set to the render's arena. What they return (icon
+markup, math markup) can be allocated there, as the render reads it before
+it ends. A host must not keep anything that it allocates there: the arena
+is emptied after the render. Memory that the host keeps comes from an
+allocator of its own.
