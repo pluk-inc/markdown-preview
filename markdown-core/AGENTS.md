@@ -688,6 +688,14 @@ These came from the maintainer. Do not undo one without asking.
   (`mdcore_draw_with_window`). A frame that is presented at once shows one
   step before the window's new size and before the views that AppKit
   moves; keep this frame in the transaction.
+- One such frame for each turn of the main thread, at most. The frame
+  holds its drawable until the transaction ends, and the layer has two:
+  a second frame in the same turn waits the full second of the drawable
+  timeout. A theme changed the colors, the font, the layout settings,
+  and the appearance one at a time, and each switch of a theme took a
+  second. So `applyStyle` only marks the style, and the layout pass of
+  the view applies it once (`applyStyleNow`); a new layout in the same
+  turn takes the new style first.
 - A keyboard scroll is animated by the render loop, one step for each
   frame, and the scroll view follows on the main thread
   (`frameDidDraw`). The scroll view is not the clock for it.

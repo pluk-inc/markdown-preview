@@ -77,7 +77,8 @@ final class NativeRendererView: NSView {
         imageAnimator.reset(store: imageStore)
         imageAnimator.canMove = { [weak self] in self?.imagesMove ?? false }
         imageAnimator.didShow = { [weak self] in self?.setNeedsDraw() }
-        applyStyle()
+        // The core needs a style before its first layout.
+        applyStyleNow()
 
         page.owner = self
         scrollView.frame = bounds
@@ -198,6 +199,7 @@ final class NativeRendererView: NSView {
         // another size now.
         linkAddress?.place(in: bounds)
         updateTopEdgePocket()
+        if styleIsStale { applyStyleNow() }
     }
 
     /// The offset at the top of the page. The page does not start at 0:
@@ -412,9 +414,26 @@ final class NativeRendererView: NSView {
         didSet { if textZoom != oldValue { applyStyle() } }
     }
 
-    /// Reads the reader settings and the theme again and shows the document
-    /// with them. For a change of a setting, the theme, or the appearance.
+    /// The reader settings, the theme, or the appearance changed after the
+    /// style that the core has.
+    private var styleIsStale = false
+
+    /// Shows the document with the reader settings and the theme again. For
+    /// a change of a setting, the theme, or the appearance.
+    ///
+    /// The new style comes in the next layout pass, once for all of the
+    /// changes of this turn of the main thread. A new style draws a frame
+    /// with the window's transaction, which holds its drawable until the
+    /// transaction ends, and the layer has two: a second frame in the same
+    /// turn waited a full second for one. A theme changes the colors, the
+    /// font, the layout settings, and the appearance, one at a time.
     func applyStyle() {
+        styleIsStale = true
+        needsLayout = true
+    }
+
+    private func applyStyleNow() {
+        styleIsStale = false
         NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom).apply(to: ctx)
         // The scroll view paints the page color. The system makes its edge
         // under the toolbar from that background: with none (the Metal
@@ -1013,6 +1032,9 @@ final class NativeRendererView: NSView {
     /// new layout (a new width, a new style), and the top of the page
     /// where it is for a new document.
     private func relayout(force: Bool = false) {
+        // A new layout with a style that changed this turn: the layout pass
+        // would draw a second frame for it (`applyStyle`).
+        if styleIsStale { return applyStyleNow() }
         // The core needs this layout also when the view has no size now
         // and gets its old size back later.
         if force { laidOutSize = .zero }
