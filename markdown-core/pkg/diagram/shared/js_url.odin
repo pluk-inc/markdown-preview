@@ -105,12 +105,8 @@ percent_decode :: proc(s: string) -> string {
 			append(&bytes, s[i])
 		}
 	}
-	// Bad UTF-8 becomes U+FFFD, a character at a time.
-	b := strings.builder_make(0, len(bytes))
-	for r in string(bytes[:]) {
-		strings.write_rune(&b, r)
-	}
-	return strings.to_string(b)
+	// Bad UTF-8 becomes U+FFFD, one for each maximal invalid subpart.
+	return well_formed(string(bytes[:]))
 }
 
 @(private = "file")

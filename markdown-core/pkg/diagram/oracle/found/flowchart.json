@@ -9,5 +9,10 @@
  "flowchart TD\nA[\"`\\N`\"]-->B",
  "flowchart LR\nA[\"<b>a\\Nb</b> long text here to wrap maybe more more more more more\"]-->B",
  "flowchart TD\nsubgraph S[\"one\\Ntwo\"]\nA\nend",
- "flowchart TD\nA[\"a<BR>b<Br/>c<bR />d\"]"
+ "flowchart TD\nA[\"a<BR>b<Br/>c<bR />d\"]",
+ "flowchart TD\nA-->B\nclick A \"http://xn--zz.com\"",
+ "flowchart TD\nA-->B\nclick A \"http://xn--a/\" \"tooltip\"",
+ "flowchart TD\nA-->B\nclick A href \"http://XN--/\" _blank",
+ "flowchart TD\nA-->B\nclick A \"http://%C3.com/\"",
+ "flowchart TD\nA-->B\nclick A \"http://ｅｘ­ample。com/\""
 ]
