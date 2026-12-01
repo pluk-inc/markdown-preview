@@ -693,9 +693,9 @@ These came from the maintainer. Do not undo one without asking.
   a second frame in the same turn waits the full second of the drawable
   timeout. A theme changed the colors, the font, the layout settings,
   and the appearance one at a time, and each switch of a theme took a
-  second. So `applyStyle` only marks the style, and the layout pass of
-  the view applies it once (`applyStyleNow`); a new layout in the same
-  turn takes the new style first.
+  second. So `applyStyle` gives the core the style and draws nothing: the
+  first `relayout` of the turn draws the frame, from a new size or else
+  from the view's layout pass.
 - A keyboard scroll is animated by the render loop, one step for each
   frame, and the scroll view follows on the main thread
   (`frameDidDraw`). The scroll view is not the clock for it.
