@@ -102,6 +102,19 @@ font_from_data :: proc(data: []u8, size: f32) -> base.Font {
 	return base.Font(rawptr(CT.FontCreateWithGraphicsFont(face, f64(size), nil, nil)))
 }
 
+// A font that has a character, in the size of `font`: that font, or the
+// one that the system puts in its place for the character. With the
+// glyph of the character in it (0 when no font has one). The caller
+// owns the font.
+font_for_char :: proc(font: base.Font, char: rune) -> (found: base.Font, glyph: u16) {
+	units: [2]u16
+	n := utf16.encode(units[:], []rune{char})
+	s := CF.StringCreateWithCharacters(nil, &units[0], CF.Index(n))
+	defer CF.Release(CF.TypeRef(s))
+	found = base.Font(rawptr(CT.FontCreateForString(ct_font(font), s, {0, CF.Index(n)})))
+	return found, font_glyph(found, char)
+}
+
 // The glyph of a character in a font; 0 when the font has none.
 font_glyph :: proc(font: base.Font, char: rune) -> u16 {
 	units: [2]u16

@@ -28,8 +28,8 @@ FORMULA_SMALLEST :: 0.5
 // renderer shows it.
 FORMULA_ERROR :: base.Color{204, 0, 0, 255}
 
-// The most layouts that are kept. More than that: all are dropped, and
-// those that the page has are made again.
+// The most layouts that are kept. With that many, all are dropped for
+// the next one, and those that the page has are made again.
 FORMULAS_KEPT :: 4096
 
 // The longest source of a formula with an error that shows, in bytes:
@@ -66,11 +66,24 @@ Formula_Font :: struct {
 	face: base.Font,
 }
 
+// A character of a formula that the fonts of the files have not (a
+// letter of Chinese in "\text{}"), at a size: a font of the system that
+// has it, and its glyph there.
+@(private)
+Formula_Other :: struct {
+	char:  rune,
+	size:  f32,
+	face:  base.Font,
+	glyph: u16,
+}
+
 Formulas :: struct {
 	records: map[string]^Formula_Record, // by the source with its marks
 	// The fonts of the files at the sizes that were asked for, and each
 	// at one size for the numbers of its glyphs.
 	fonts:   [dynamic]Formula_Font,
+	// Of the body font of the style: dropped with each `begin`.
+	others:  [dynamic]Formula_Other,
 	faces:   [len(formula.FONT_DATA)]base.Font,
 	// A number of the style of the layout: another one after each
 	// `begin`, which can have another font of code.
@@ -102,6 +115,14 @@ formula_fonts_drop :: proc(f: ^Formulas) {
 	clear(&f.fonts)
 }
 
+@(private)
+formula_others_drop :: proc(f: ^Formulas) {
+	for other in f.others {
+		text.font_release(other.face)
+	}
+	clear(&f.others)
+}
+
 // A new layout (`begin`): the fonts and the layouts stay, which are of
 // the formulas and not of the style, up to their limits.
 @(private)
@@ -110,14 +131,13 @@ formulas_begin :: proc(f: ^Formulas) {
 	if len(f.fonts) > FORMULA_FONTS_KEPT {
 		formula_fonts_drop(f)
 	}
-	if len(f.records) > FORMULAS_KEPT {
-		formulas_drop(f)
-	}
+	formula_others_drop(f)
 }
 
 @(private)
 formulas_destroy :: proc(f: ^Formulas) {
 	formula_fonts_drop(f)
+	formula_others_drop(f)
 	formulas_drop(f)
 	for face in f.faces {
 		if face != nil {
@@ -126,6 +146,7 @@ formulas_destroy :: proc(f: ^Formulas) {
 	}
 	delete(f.records)
 	delete(f.fonts)
+	delete(f.others)
 	delete(f.quads)
 	text.glyph_buffer_destroy(&f.buffer)
 	f^ = {}
@@ -137,6 +158,11 @@ formula_record :: proc(l: ^Layout, target: document.Target) -> ^Formula_Record {
 	f := &l.formulas
 	if record, found := f.records[target.alt]; found {
 		return record
+	}
+	// The limit, here where one is added: no caller keeps a record over
+	// a call for another one.
+	if len(f.records) >= FORMULAS_KEPT {
+		formulas_drop(f)
 	}
 	record := new(Formula_Record)
 	record.f, record.ok = formula.layout(target.address, target.math == .Display)
@@ -168,12 +194,25 @@ formula_face :: proc(f: ^Formulas, which: formula.Font) -> base.Font {
 	return face^
 }
 
+// The font and the glyph for a character that the fonts of the files
+// have not: the body font, or the font that the system has for the
+// character when the body font has it not (a reader with a font of
+// Latin letters only still sees the Chinese of a formula).
+@(private)
+formula_other :: proc(l: ^Layout, char: rune, size: f32) -> (face: base.Font, glyph: u16) {
+	for other in l.formulas.others {
+		if other.char == char && other.size == size {
+			return other.face, other.glyph
+		}
+	}
+	face, glyph = text.font_for_char(font(l, .Regular, size), char)
+	append(&l.formulas.others, Formula_Other{char, size, face, glyph})
+	return
+}
+
 // A font of a file at a size, made once.
 @(private)
 formula_font :: proc(l: ^Layout, which: formula.Font, size: f32) -> base.Font {
-	if which == .Other {
-		return font(l, .Regular, size)
-	}
 	for f in l.formulas.fonts {
 		if f.font == which && f.size == size {
 			return f.face
@@ -333,13 +372,16 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 		size := g.scale * em
 		id := record.ids[i]
 		if g.font == .Other {
-			id = text.font_glyph(formula_font(l, .Other, size), g.char)
-		}
-		if id == 0 {
+			face: base.Font
+			face, id = formula_other(l, g.char, size)
+			if id == 0 {
+				continue
+			}
+			fid, last_size = text.font_id(cache, face), -1
+		} else if id == 0 {
 			continue
-		}
-		// The glyphs of one font come in runs.
-		if g.font != last || size != last_size {
+		} else if g.font != last || size != last_size {
+			// The glyphs of one font come in runs.
 			fid, last, last_size = text.font_id(cache, formula_font(l, g.font, size)), g.font, size
 		}
 		py := f32(page_pixel(top, box + g.y * em, scale) - origin_y)
@@ -348,11 +390,17 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 		}
 	}
 	for path, i in record.paths {
-		e := text.cache_shape(cache, record.shapes[i], path.commands, em * scale, path.fill)
-		if e.w == 0 {
-			continue
-		}
+		px := math.floor((x + path.x * em) * scale)
 		py := f32(page_pixel(top, box + path.y * em, scale) - origin_y)
-		append(quads, entry_quad(e, math.floor((x + path.x * em) * scale), py, tint(path.color, color)))
+		// A shape that is wider than the atlas is in pieces of it.
+		for piece := 0;; piece += 1 {
+			e := text.cache_shape(cache, record.shapes[i], path.commands, em * scale, path.fill, piece)
+			if e.w > 0 {
+				append(quads, entry_quad(e, px, py, tint(path.color, color)))
+			}
+			if int(e.w) < text.SHAPE_PIECE {
+				break
+			}
+		}
 	}
 }

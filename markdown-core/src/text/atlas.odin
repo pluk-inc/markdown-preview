@@ -131,23 +131,31 @@ Glyph_Cache :: struct {
 
 // A shape at one size: `id` is a number of its outline that the caller
 // makes (two outlines with one number are one shape), `size` the
-// pixels of one unit of its points.
+// pixels of one unit of its points, `piece` the part of its width.
 Shape_Key :: struct {
-	id:   u64,
-	size: f32,
-	fill: bool,
+	id:    u64,
+	size:  f32,
+	fill:  bool,
+	piece: int,
 }
 
-// The place of a shape in the gray atlas. The shape is drawn the first
-// time. `left` and `top` of the entry are from the origin of the
-// points of the shape, in pixels; y of the points goes down.
-cache_shape :: proc(c: ^Glyph_Cache, id: u64, steps: []base.Step, size: f32, fill: bool) -> Glyph_Entry {
-	key := Shape_Key{id, size, fill}
+// How wide a piece of a shape is at the most, in pixels: a shape that
+// is wider (a brace over all of a long formula, at two pixels for a
+// point) is as many pieces as it needs, each a row of the atlas.
+SHAPE_PIECE :: GRAY_W / 2
+
+// The place of a piece of a shape in the gray atlas. It is drawn the
+// first time. `left` and `top` of the entry are from the origin of the
+// points of the shape, in pixels; y of the points goes down. A piece
+// that is `SHAPE_PIECE` wide can have a next one; a piece after the
+// last has no pixels.
+cache_shape :: proc(c: ^Glyph_Cache, id: u64, steps: []base.Step, size: f32, fill: bool, piece := 0) -> Glyph_Entry {
+	key := Shape_Key{id, size, fill, piece}
 	if entry, found := c.shapes[key]; found {
 		return entry
 	}
 	entry: Glyph_Entry
-	if bitmap, ok := rasterize_shape(steps, size, fill, c.gray.w); ok {
+	if bitmap, ok := rasterize_shape(steps, size, fill, piece * SHAPE_PIECE, SHAPE_PIECE); ok {
 		entry = atlas_put(&c.gray, bitmap, false)
 		shape_free(bitmap)
 	}

@@ -126,3 +126,46 @@ test_a_wide_formula_is_smaller :: proc(t: ^testing.T) {
 		testing.expect(t, entry.w > 0 && entry.h > 0)
 	}
 }
+
+// A shape that is wider than a piece of the atlas is whole, in pieces
+// that stand side by side.
+@(test)
+test_a_wide_shape_is_in_pieces :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$$\\overbrace{a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z}$$\n", 900)
+	defer teardown(&f)
+	show(&f)
+	pieces, right := 0, f32(0)
+	for key, entry in f.cache.shapes {
+		pieces = max(pieces, key.piece + 1)
+		testing.expect(t, int(entry.w) <= text.SHAPE_PIECE)
+	}
+	testing.expect(t, pieces >= 2)
+	// The quads of the pieces: the left edge of one is the right edge
+	// of the one before it.
+	for quad in f.glyphs {
+		if quad.size.x == text.SHAPE_PIECE {
+			right = quad.pos.x + quad.size.x
+		}
+	}
+	found := false
+	for quad in f.glyphs {
+		found ||= right > 0 && quad.pos.x == right
+	}
+	testing.expect(t, found)
+}
+
+// A character that the fonts of the formulas have not shows with a font
+// that has it.
+@(test)
+test_a_character_of_another_script_shows :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "$\\text{中文}$\n", 600)
+	defer teardown(&f)
+	show(&f)
+	testing.expect_value(t, len(f.glyphs), 2)
+	testing.expect_value(t, len(f.page.formulas.others), 2)
+	for other in f.page.formulas.others {
+		testing.expect(t, other.glyph != 0)
+	}
+}

@@ -2662,12 +2662,19 @@ export.
   911 have a layout (`formula_test.odin`). Glyphs are glyphs of the
   atlas (a font of the bytes of a file at each size that is asked
   for), lines are rectangles, and a path is a shape of the gray atlas
-  (`text.cache_shape`), drawn one time for a size.
+  (`text.cache_shape`), drawn one time for a size, in pieces of half
+  the width of the atlas when it is wider. The marks are the marks of
+  the web renderer: what is on the outer side of a "$" does not count
+  ("a$x$b" has a formula), and the line breaks of a formula stay in
+  its LaTeX (a comment ends at one).
   Not done: a formula keeps its place in a line and does not break at
   the end of one; the source of a formula with lines shows in one line
   at the caret (a line break of a paragraph is a space); a dashed line
   (`\hdashline`) is solid; a character that the fonts of KaTeX have
-  not is of the body font with the width that the library gave it;
+  not is of the body font, or of the font that the system has for it,
+  with the width that the library gave it;
+  `\\(…\\)` and `\\[…\\]`, which the web renderer reads as formulas
+  too, are text;
   Find does not look in a formula; a selection shows the room of a
   formula, not its glyphs in another color; the layouts that are kept
   (4096 at the most) are dropped all at one time; the three commands

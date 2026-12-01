@@ -57,15 +57,19 @@ core: two readers of the same source do not agree in each case. `build.sh` compi
 `mdcore_entity_lookup`, and the two for labels), so a host app that links another copy has no
 symbol conflict.
 
-To update: copy the same four files from a newer commit, apply the two
+To update: copy the same four files from a newer commit, apply the three
 patches in this folder (`patch -p1 < source-offsets.patch`, then
-`patch -p1 < footnotes-in-place.patch`), make each patch file again
+`patch -p1 < footnotes-in-place.patch`, then
+`patch -p1 < math-flanks.patch`), make each patch file again
 from the files before and after it, and change the commit above. The
 tests of the core check each block's place and each definition
 (`markdown-core/test.sh`).
 
-The third, `math-flanks.patch`, is for `MD_FLAG_LATEXMATHSPANS`: one
-"$" with a blank on its inner side is no mark of an equation, so
-"a $ b $ c" is text with two signs of money. The web renderer of the
-app has the same rule. "$$" has no such rule: a formula that stands
-alone can start with a line break.
+The third, `math-flanks.patch`, is for `MD_FLAG_LATEXMATHSPANS`, and
+makes the marks of an equation what the web renderer of the app reads
+as such. One "$" with a blank on its inner side is no mark, so
+"a $ b $ c" is text with two signs of money ("$$" has no such rule: a
+formula that stands alone can start with a line break). And what is on
+the outer side of a mark does not count: upstream wants a blank or
+punctuation there, so "a$x$b" and a formula in text of a script with no
+blanks between its words would be text.

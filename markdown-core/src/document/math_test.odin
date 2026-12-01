@@ -26,11 +26,12 @@ test_a_formula_is_one_object_of_the_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, target, Target{address = "x^2 + y_i", alt = "$x^2 + y_i$", math = .Inline})
 	_, target, _ = formula(&doc, 1)
 	testing.expect_value(t, target, Target{address = "\\frac{1}{2}", alt = "$$\\frac{1}{2}$$", math = .Display})
-	// The lines of a formula are one formula, with a space for each
-	// line break.
+	// The lines of a formula are one formula, with its line breaks: a
+	// comment of LaTeX ends at one.
 	testing.expect_value(t, fmt.tprintf("%s", block_at(&doc, 2).text.bytes[:]), OBJECT)
 	_, target, _ = formula(&doc, 2)
-	testing.expect_value(t, target.address, "\\sum_{i=1}^{n} i = 1")
+	testing.expect_value(t, target.address, "\\sum_{i=1}^{n} i\n= 1")
+	testing.expect_value(t, target.alt, "$$\\sum_{i=1}^{n} i\n= 1$$")
 	testing.expect_value(t, target.math, Math.Display)
 }
 
@@ -49,6 +50,20 @@ test_the_text_of_a_formula_is_not_markdown :: proc(t: ^testing.T) {
 		testing.expect(t, .Italic not_in s.style && s.link == 0)
 	}
 	testing.expect_value(t, count, 2)
+}
+
+// What is on the outer side of the marks does not count, as in the
+// web renderer: a formula can stand in a word, and in text of a script
+// that has no blanks between its words.
+@(test)
+test_a_formula_can_stand_in_a_word :: proc(t: ^testing.T) {
+	for source in ([]string{"a$x$b\n", "\u5f53$x>0$\u65f6\n", "f($x$)\n", "see$$x$$now\n"}) {
+		doc := parse(source)
+		_, target, ok := formula(&doc, 0)
+		testing.expectf(t, ok, "%q has no formula", source)
+		testing.expect(t, target.address == "x" || target.address == "x>0")
+		destroy(&doc)
+	}
 }
 
 // A sign of money is no formula.

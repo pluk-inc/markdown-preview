@@ -6,12 +6,13 @@ import "../base"
 import "core:math"
 import CG "core:sys/darwin/CoreGraphics"
 
-// The pixels of a shape (`cache_shape`): one byte for each pixel, rows
-// from the top down. `left` is the pixels from the origin of the points
+// The pixels of a piece of a shape (`cache_shape`), the columns from
+// `from` of its width and `most_wide` of them at the most: one byte for
+// each pixel, rows from the top down. False for a piece after the last. `left` is the pixels from the origin of the points
 // to the left edge, `top` the pixels from the origin up to the top
 // edge. The caller frees them with `shape_free`.
 @(private)
-rasterize_shape :: proc(steps: []base.Step, size: f32, fill: bool, most_wide: int) -> (bitmap: Bitmap, ok: bool) {
+rasterize_shape :: proc(steps: []base.Step, size: f32, fill: bool, from, most_wide: int) -> (bitmap: Bitmap, ok: bool) {
 	if len(steps) == 0 || size <= 0 {
 		return
 	}
@@ -40,7 +41,7 @@ rasterize_shape :: proc(steps: []base.Step, size: f32, fill: bool, most_wide: in
 	// A line along the path is as wide as the lines of a formula.
 	line := max(0.04 * size, 1)
 	pad := fill ? f32(1) : line / 2 + 1
-	left := int(math.floor(x0 * size - pad))
+	left := int(math.floor(x0 * size - pad)) + from
 	top := int(math.floor(y0 * size - pad))
 	w := min(int(math.ceil(x1 * size + pad)) - left, most_wide)
 	h := min(int(math.ceil(y1 * size + pad)) - top, 4096)

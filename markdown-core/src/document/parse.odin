@@ -1381,6 +1381,12 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 			s = s[1:]
 			at += at >= 0 ? 1 : 0
 		}
+		// In a formula the parser gives a space of its own for a line
+		// break, as in inline code. A line break of LaTeX ends a
+		// comment ("a % note"): it stays one in the formula.
+		if p.math == .Object && s == " " && source_offset(p, text) < 0 {
+			s = "\n"
+		}
 		// A line of code is in the source; the line break after it and
 		// the spaces of its indent are made. In inline code, a made
 		// space is for a line break.
