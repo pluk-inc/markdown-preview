@@ -508,7 +508,8 @@ internal_link :: proc(name: string, options: Render_Options) -> bool {
 	}
 	// Match character removal by esc() and the browser.
 	b := strings.builder_make(0, len(name))
-	for r in name {
+	it := Runes{s = name}
+	for r in next_rune(&it) {
 		if is_invalid_xml(r) || r == '\t' || r == '\n' || r == '\r' {
 			continue
 		}

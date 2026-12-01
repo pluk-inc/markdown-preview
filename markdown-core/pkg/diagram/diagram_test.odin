@@ -76,6 +76,8 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 					want = fmt.aprintf("error %s: %s", e["code"].(json.String), e["message"].(json.String))
 				}
 			}
+			// A lone surrogate is WTF-8 inside the port: none may reach the SVG.
+			testing.expectf(t, utf8.valid_string(got), "%s case %d: the output is not valid UTF-8", name, index)
 			at := first_difference(got, want)
 			if at == -1 {
 				equal += 1

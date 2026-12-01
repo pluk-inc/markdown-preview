@@ -61,8 +61,9 @@ tag_errors :: proc(found: shared.Detected, error: ^Error) -> ^Error {
 	if error.mermaid_type == nil {
 		error.mermaid_type = shared.MERMAID_TYPE_NAMES[found.mermaid_type]
 	}
-	error.message = shared.written_codes(error.message)
-	error.snippet = shared.written_codes(error.snippet)
+	// The host gets U+FFFD for a lone surrogate that an escape made (`shared.usv`).
+	error.message = shared.usv(shared.written_codes(error.message))
+	error.snippet = shared.usv(shared.written_codes(error.snippet))
 	return error
 }
 
@@ -211,7 +212,7 @@ render :: proc(source: string, options: Render_Options = {}) -> (result: Render_
 @(private = "file")
 decoded_icon :: proc(data: rawptr, name: string) -> (markup: string, ok: bool) {
 	resolver := (^shared.Icon_Resolver)(data)
-	return resolver.resolve(resolver.data, shared.decode_entities(name))
+	return resolver.resolve(resolver.data, shared.usv(shared.decode_entities(name)))
 }
 
 // The diagram's own render, with the palette, the math and the icons of this render set for
@@ -259,7 +260,7 @@ render_parsed :: proc(parsed: ^Parsed, options: Render_Options = {}) -> (result:
 		)
 	}
 	for &link in rendered.links {
-		link.id = shared.decode_entities(link.id)
+		link.id = shared.usv(shared.decode_entities(link.id))
 	}
 	return {rendered = rendered, type = type, mermaid_type = mermaid_type}, nil
 }

@@ -6,7 +6,7 @@ import "core:strings"
 // /[&<>"\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]/u tests for what esc()
 // changes, and /[&<>"]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]+/gu is
 // what it replaces: the four characters by their entities, and the others by nothing.
-// UTF-8 text has no lone surrogate, so the port never sees one.
+// A lone surrogate is three bytes of WTF-8 in the port (see `is_surrogate_at`).
 
 // Removing these characters in esc() can make validated values unsafe.
 // /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]/u
@@ -35,6 +35,10 @@ needs_esc :: proc "contextless" (text: string) -> bool {
 			if i + 2 < len(text) && text[i + 1] == 0xbf && (text[i + 2] == 0xbe || text[i + 2] == 0xbf) {
 				return true
 			}
+		case 0xed:
+			if is_surrogate_at(text, i) {
+				return true
+			}
 		}
 	}
 	return false
@@ -46,7 +50,8 @@ esc :: proc(text: string) -> string {
 		return text
 	}
 	b := strings.builder_make(0, len(text) + 16)
-	for r in text {
+	it := Runes{s = text}
+	for r in next_rune(&it) {
 		switch r {
 		case '&':
 			strings.write_string(&b, "&amp;")

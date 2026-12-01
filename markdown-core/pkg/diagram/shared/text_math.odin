@@ -49,7 +49,8 @@ typeset :: proc(tex: string, size: f64) -> Maybe(Math_Markup) {
 	if markup, seen := found[key]; seen {
 		return markup
 	}
-	result, has := r.typeset(r.data, tex, size)
+	// The host gets U+FFFD for a lone surrogate (`usv`); the key keeps it, as the upstream's does.
+	result, has := r.typeset(r.data, usv(tex), size)
 	markup: Maybe(Math_Markup)
 	if has && valid(result.width) && valid(result.height) {
 		markup = result
