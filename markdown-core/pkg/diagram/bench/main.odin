@@ -59,9 +59,7 @@ main :: proc() {
 					errors += failed != nil ? 1 : 0
 				}
 				delete(svg)
-				if failed != nil {
-					free(failed)
-				}
+				diagram.error_free(failed, context.allocator)
 			}
 		}
 

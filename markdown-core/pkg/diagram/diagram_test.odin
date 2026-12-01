@@ -158,17 +158,7 @@ render_into_on_threads :: proc(t: ^testing.T) {
 						w.differs += 1
 					}
 					delete(svg)
-					if err != nil {
-						delete(err.message)
-						delete(err.snippet)
-						if type, ok := err.type.?; ok {
-							delete(type)
-						}
-						if type, ok := err.mermaid_type.?; ok {
-							delete(type)
-						}
-						free(err)
-					}
+					error_free(err, context.allocator)
 				}
 			}
 		})
