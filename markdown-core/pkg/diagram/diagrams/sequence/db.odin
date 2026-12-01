@@ -67,10 +67,10 @@ RE_BOX_FUNCTION :: proc(str: string) -> int {
 	return -1
 }
 
-// const RE_LINE_TERMINATOR = /[\r  ]/;
+// const RE_LINE_TERMINATOR = /[\r\u2028\u2029]/;
 @(private = "file")
 RE_LINE_TERMINATOR :: proc(str: string) -> bool {
-	return strings.contains_rune(str, '\r') || strings.contains_rune(str, ' ') || strings.contains_rune(str, ' ')
+	return strings.contains_rune(str, '\r') || strings.contains_rune(str, '\u2028') || strings.contains_rune(str, '\u2029')
 }
 
 // const RE_WORD = /^\w*/;
