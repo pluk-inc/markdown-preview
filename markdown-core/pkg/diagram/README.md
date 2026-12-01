@@ -81,4 +81,20 @@ compares the SVG text, or the code and the message of the error.
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart
     odin test markdown-core/pkg/diagram
 
-A type is done when all of its cases are equal.
+A type is done when all of its cases are equal. `registry.odin` lists the
+types that are done, and the test reads the file of each of them.
+
+`bench/` times the same inputs, each rendered through `render_into` with an
+arena of its own, as the app renders them:
+
+    odin run markdown-core/pkg/diagram/bench -o:speed -- 200
+
+## Use
+
+`render(source, options)` renders with `context.allocator`, which the
+caller sets to an arena. `render_into(source, options, allocator)` makes
+the arena itself, copies the SVG (or the error) into `allocator`, and frees
+the arena. Call `register_all` (or `register`) once first. The palette,
+the math, the icons and the source positions of a render are package
+variables, so one render runs at a time: `render_into` holds a lock, and a
+caller of `render` from more than one thread must hold its own.

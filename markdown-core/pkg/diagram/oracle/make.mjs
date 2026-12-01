@@ -36,7 +36,9 @@ if (built !== wanted) {
   console.error(`the build is version ${built} and the repository is ${wanted}: they must be the same`);
   process.exit(1);
 }
-const context = vm.createContext({});
+// The build checks http and https links with `URL`, which the web view has. Without it, each
+// such link and image is refused and left out of the drawing.
+const context = vm.createContext({ URL });
 vm.runInContext(code, context);
 const upstream = Object.values(context).find((v) => v && typeof v.render === 'function' && typeof v.detectType === 'function');
 
