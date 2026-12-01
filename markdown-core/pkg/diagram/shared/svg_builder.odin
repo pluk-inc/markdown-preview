@@ -1,7 +1,6 @@
 // Port of src/svg/builder.ts.
 package diagram_shared
 
-import "core:strconv"
 import "core:strings"
 
 // /[&<>"\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]/u tests for what esc()
@@ -113,12 +112,11 @@ num :: proc(value: f64) -> string {
 @(private = "file")
 hundredths :: proc(n: int, negative: bool) -> string {
 	q := n / 100
-	digits: [24]u8
 	b := strings.builder_make(0, 16)
 	if negative {
 		strings.write_byte(&b, '-')
 	}
-	strings.write_string(&b, strconv.write_int(digits[:], i64(q), 10))
+	strings.write_int(&b, q)
 	write_fraction(&b, n - q * 100)
 	return strings.to_string(b)
 }

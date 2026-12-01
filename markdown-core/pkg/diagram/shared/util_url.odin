@@ -459,7 +459,7 @@ allowed :: proc(url: string, schemes: []string) -> bool {
 	if i >= len(url) || url[i] != ':' {
 		return true
 	}
-	name := strings.to_lower(url[:i])
+	name := ascii_lower(url[:i])
 	for scheme in schemes {
 		if scheme == name {
 			return true

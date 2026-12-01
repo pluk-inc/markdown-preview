@@ -2,7 +2,6 @@
 package diagram_flowchart
 
 import "core:math"
-import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
 import shared "../../shared"
@@ -383,8 +382,7 @@ add_single_link :: proc(db: ^Flow_Db, start: string, end: string, type: Maybe(Li
 		edge.id = id
 		edge.is_user_defined_id = true
 	} else {
-		buf: [32]u8
-		edge.id = strings.concatenate({"L_", start, "_", end, "_", strconv.write_int(buf[:], i64(count == 0 ? 0 : count + 1), 10)})
+		edge.id = strings.concatenate({"L_", start, "_", end, "_", shared.js_int(count == 0 ? 0 : count + 1)})
 	}
 
 	if max, has := db.options.max_edges.?; has && f64(len(db.edges)) >= max {
@@ -639,7 +637,7 @@ add_sub_graph :: proc(db: ^Flow_Db, id_text: ^Flow_Text, list: []Doc_Item, title
 		}
 	}
 
-	sub_id := id.? or_else strings.concatenate({"subGraph", js_int(db.sub_count)})
+	sub_id := id.? or_else strings.concatenate({"subGraph", shared.js_int(db.sub_count)})
 	db.sub_count += 1
 
 	subgraph := new(Flow_Subgraph)
@@ -682,13 +680,6 @@ has_space :: proc(text: string) -> bool {
 		}
 	}
 	return false
-}
-
-// `String(n)` of a count.
-@(private = "file")
-js_int :: proc(n: int) -> string {
-	buf: [32]u8
-	return strings.clone(strconv.write_int(buf[:], i64(n), 10))
 }
 
 exists :: proc(db: ^Flow_Db, all: []^Flow_Subgraph, id: string) -> bool {

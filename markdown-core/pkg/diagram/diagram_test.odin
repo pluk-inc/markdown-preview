@@ -22,16 +22,10 @@ code_name :: proc(code: Error_Code) -> string {
 	return code == .Plain ? "internal" : shared.ERROR_CODE_NAMES[code]
 }
 
-// The first byte at which two texts differ, or -1.
+// The first byte at which two texts differ (at the start of a character), or -1.
 @(private = "file")
 first_difference :: proc(a, b: string) -> int {
-	n := min(len(a), len(b))
-	for i in 0 ..< n {
-		if a[i] != b[i] {
-			return i
-		}
-	}
-	return len(a) == len(b) ? -1 : n
+	return a == b ? -1 : strings.prefix_length(a, b)
 }
 
 @(private = "file")
@@ -73,13 +67,12 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 			{
 				context.allocator = virtual.arena_allocator(&arena)
 				result, err := render(source)
+				got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
 				if svg, ok := c["svg"].(json.String); ok {
 					want = svg
-					got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
 				} else {
 					e := c["error"].(json.Object)
 					want = fmt.aprintf("error %s: %s", e["code"].(json.String), e["message"].(json.String))
-					got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
 				}
 			}
 			at := first_difference(got, want)

@@ -467,7 +467,7 @@ js_url_href :: proc(input: string) -> (href: string, ok: bool) {
 	if i >= len(s) || s[i] != ':' {
 		return "", false
 	}
-	scheme := strings.to_lower(s[:i])
+	scheme := ascii_lower(s[:i])
 	default_port := -1
 	switch scheme {
 	case "http", "ws":

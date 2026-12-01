@@ -77,34 +77,21 @@ match_family :: proc(s: string, at: int) -> int {
 }
 
 @(private = "file")
-skip_space :: proc(s: string, at: int) -> int {
-	i := at
-	for i < len(s) {
-		r := rune_at(s, i)
-		if !is_space(r) {
-			break
-		}
-		i += len_rune(r)
-	}
-	return i
-}
-
-@(private = "file")
 is_families :: proc(s: string) -> bool {
-	i := skip_space(s, 0)
+	i := skip_spaces(s, 0)
 	for {
 		i = match_family(s, i)
 		if i < 0 {
 			return false
 		}
-		i = skip_space(s, i)
+		i = skip_spaces(s, i)
 		if i == len(s) {
 			return true
 		}
 		if s[i] != ',' {
 			return false
 		}
-		i = skip_space(s, i + 1)
+		i = skip_spaces(s, i + 1)
 	}
 }
 
@@ -170,24 +157,6 @@ is_text_prop :: proc(prop: string) -> bool {
 	return false
 }
 
-// ASCII letters in lower case. A pattern with the `i` flag and no `u` flag matches no other
-// character to an ASCII one, so this is what such a pattern compares.
-@(private = "file")
-ascii_lower :: proc(s: string) -> string {
-	for i in 0 ..< len(s) {
-		if s[i] >= 'A' && s[i] <= 'Z' {
-			b := transmute([]u8)strings.clone(s)
-			for j in i ..< len(b) {
-				if b[j] >= 'A' && b[j] <= 'Z' {
-					b[j] += 32
-				}
-			}
-			return string(b)
-		}
-	}
-	return s
-}
-
 // `word` followed by `\s*\(` somewhere in `s`.
 @(private = "file")
 has_call :: proc(s: string, word: string) -> bool {
@@ -197,7 +166,7 @@ has_call :: proc(s: string, word: string) -> bool {
 		if at < 0 {
 			return false
 		}
-		if rune_at(s, skip_space(s, at + len(word))) == '(' {
+		if rune_at(s, skip_spaces(s, at + len(word))) == '(' {
 			return true
 		}
 		from = at + 1

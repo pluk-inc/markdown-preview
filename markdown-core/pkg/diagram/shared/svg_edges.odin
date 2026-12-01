@@ -1029,13 +1029,8 @@ loop_path :: proc(
 	}
 }
 
-// For the tests: the points that `fill_under` samples from a path text and from its tokens.
+// For the tests: the points that `fill_under` samples from a path text.
 @(private)
 edge_path_points :: proc(d: string) -> []f64 {
 	return path_points(d)
-}
-
-@(private)
-edge_sample :: proc(tokens: []f64) -> []f64 {
-	return sample(tokens)
 }

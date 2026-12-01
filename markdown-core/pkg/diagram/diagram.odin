@@ -103,7 +103,8 @@ parse_source :: proc(
 	err: ^Error,
 ) {
 	// The upstream gets text that its host has decoded: invalid UTF-8 is never seen there.
-	text := shared.well_formed(text)
+	text := text
+	text = shared.well_formed(text)
 	if f64(shared.utf16_len(text)) > limit {
 		return {}, shared.new_error(
 			strings.concatenate({"Diagram source is longer than the limit of ", shared.js_number(limit), " characters."}),

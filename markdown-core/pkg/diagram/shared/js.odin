@@ -8,22 +8,10 @@ import "core:strconv"
 import "core:strings"
 import "core:unicode"
 import "core:unicode/utf8"
+import layout "../layout"
 
-// `Math.round`: halves go up, also for a negative number (-2.5 is -2).
-js_round :: proc "contextless" (x: f64) -> f64 {
-	if math.is_nan(x) || math.is_inf(x) {
-		return x
-	}
-	r := math.floor(x)
-	if x - r >= 0.5 {
-		r += 1
-	}
-	// -0.4 rounds to -0, as in JavaScript.
-	if r == 0 && math.sign_bit(x) {
-		return -0.0
-	}
-	return r
-}
+// `Math.round`: halves go up, also for a negative number (-2.5 is -2). The layout's.
+js_round :: layout.js_round
 
 // `String(n)`: the shortest digits that read back as the same number, in
 // the form that JavaScript writes (no ".0" on an integer, an exponent from
@@ -140,6 +128,43 @@ well_formed :: proc(s: string, allocator := context.allocator) -> string {
 		i = j
 	}
 	return strings.to_string(b)
+}
+
+// `String(n)` of an integer.
+js_int :: proc(n: int, allocator := context.allocator) -> string {
+	buf: [32]u8
+	return strings.clone(strconv.write_int(buf[:], i64(n), 10), allocator)
+}
+
+// `\s*` from byte `at`: where the blanks end.
+skip_spaces :: proc "contextless" (text: string, at: int) -> int {
+	at := at
+	for at < len(text) {
+		r := rune_at(text, at)
+		if !is_space(r) {
+			break
+		}
+		at += len_rune(r)
+	}
+	return at
+}
+
+// ASCII letters in lower case. A pattern with the `i` flag and no `u` flag matches no other
+// character to an ASCII one, so this is what such a pattern compares. Text with no capital
+// is returned as it is, not copied.
+ascii_lower :: proc(s: string) -> string {
+	for i in 0 ..< len(s) {
+		if s[i] >= 'A' && s[i] <= 'Z' {
+			b := transmute([]u8)strings.clone(s)
+			for j in i ..< len(b) {
+				if b[j] >= 'A' && b[j] <= 'Z' {
+					b[j] += 32
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
 }
 
 // The `length` of a JavaScript string: its UTF-16 units. A character above

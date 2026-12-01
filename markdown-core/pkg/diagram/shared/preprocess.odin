@@ -266,19 +266,6 @@ Directive :: struct {
 	body:       Maybe(string), // `match[4]`
 }
 
-@(private = "file")
-skip_spaces :: proc(text: string, at: int) -> int {
-	at := at
-	for at < len(text) {
-		r := rune_at(text, at)
-		if !is_space(r) {
-			break
-		}
-		at += len_rune(r)
-	}
-	return at
-}
-
 // RE_DIRECTIVE at byte `at`. Every part after the type is optional, so the greedy choice of
 // each part is the match.
 @(private = "file")
