@@ -562,7 +562,8 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int) ->
 	defer CGContextRelease(ctx)
 	// Text as the page and the web page draw it: no smoothing of the
 	// font, which makes each glyph darker and thicker, and glyphs at
-	// their exact place.
+	// their exact place. For each drawing: a figure, and an SVG image of
+	// the host (`mdcore_svg_draw`) too.
 	CGContextSetShouldSmoothFonts(ctx, false)
 	CGContextSetAllowsFontSubpixelPositioning(ctx, true)
 	CGContextSetShouldSubpixelPositionFonts(ctx, true)

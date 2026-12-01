@@ -399,9 +399,17 @@ These came from the maintainer. Do not undo one without asking.
   extension has no platform code and draws nothing itself (the first
   plan had a draw procedure in the contract; with SVG as the form of a
   figure the core does that, at each pixel size, off the main thread).
-  The comments of `src/extension/extension.odin` say how display math
-  (a block figure), inline math (a figure as the object of a span, as
-  an image is), and syntax colors (runs of color roles, no figure) fit.
+  The contract is for block figures now, and for syntax colors later:
+  those through a list of their own of another kind of extension (runs
+  of color roles, no figure), never through `claims`, which says that a
+  block is a figure. The parser asks `claims` one time for each fenced
+  code block, and the block keeps the answer (`Shape.figure`); no code
+  after the parse asks the extensions. Math is not an extension and
+  stays in the core: a formula is an object of the text (one character
+  in its line, its source as marks at the caret, in the caret, the
+  selection, and the copy), which a picture of a whole block has none
+  of, and its layout is a library of its own (`formula`, RaTeX). The
+  comments of `src/extension/extension.odin` say the same.
 - **A diagram shows as the web page shows it** (2026-12-01). A
   `mermaid` block whose figure is made (`layout/figures.odin`) is a
   frame of the width of the text with a line of the text color at 12 %
@@ -424,6 +432,10 @@ These came from the maintainer. Do not undo one without asking.
   for raw HTML): the rule that the maintainer chose for a block of HTML
   ("A block of HTML shows as its source at the caret"), which a diagram
   follows; it is no other rule of Edit Mode, since the caret makes it.
+  The SVG package draws the text of a drawing with no smoothing of the
+  font (`svg.draw`), as the page text and the web page draw text: each
+  SVG that the core draws has that, an SVG image of the host
+  (`mdcore_svg_draw`) too.
 - **One pull request for one line of work.** Do not stack branches for
   parts of the same change. Since 2026-11-23 the first pull request (#665)
   is the base, and each later line of work is a pull request stacked on
@@ -464,8 +476,8 @@ These came from the maintainer. Do not undo one without asking.
   model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `extension`,
-  `document`, `text`, `formula` (which uses only `base`), `layout`,
-  `renderer`. `mdcore.odin` is the C API and uses all of them;
+  `document`, `text`, `svg` (which uses no package of the core),
+  `formula` (which uses only `base`), `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them;
   `extensions.odin` beside it is the only file that names an extension
   (`extensions/<name>`).
 - The C API in `include/mdcore.h` is the contract with hosts. A change to
@@ -1737,18 +1749,25 @@ Diagrams (2026-12-01), left in the first form:
 - The web page has a zoom and a pan in the frame, a button that copies
   the source, and one that opens the diagram in a window; none is here.
 - Find finds text in the code of a diagram, which shows no highlight on
-  the drawing, and finds nothing of the text that the drawing shows.
+  the drawing (the view goes to the frame, `layout.figure_y`), and
+  finds nothing of the text that the drawing shows.
 - The colors of the series of charts and of a critical part are the
   syntax colors in the web page; the style of the core has none, so
   they are the library's own (no type that uses them is ported yet).
 - The frame of the web page is also no higher than 70 % of the window;
   the layout here does not read the height of the view.
-- A figure is kept for the life of the view, by its language and its
-  text: the text of each form of a block that was made (a diagram that
-  was changed in Edit Mode makes one when the caret leaves it) stays,
-  with its markup, until the view goes. A new style makes each again.
+- A figure is kept by its language and its text. After a change of the
+  document, the figures that no block has go with their pixels
+  (`figures_sweep`), but only when a figure was made since the last
+  change: the figure of a block that an edit took out, with no new
+  figure after it, stays until the next one is made. A new style makes
+  each again when its fonts or colors are others (`figure_look_same`);
+  a new zoom alone does not.
 - The pixels are made on one queue of the host for all views, all that
-  wait in one call, with no time limit; a large diagram is 2 to 5 ms.
+  wait in one call; a large diagram is 2 to 5 ms. A view that goes
+  stops the draw after the figure that it draws (`mdcore_stop_figures`).
+  A drawing has 8 M pixels at most (`FIGURE_PIXELS_MOST`): a larger one
+  on a large display with a zoom is less sharp.
   `bench.m` makes none (the benchmark has no host thread for it): the
   numbers of `BENCHMARKS.md` are of the layout with figures, and the
   draw was measured by itself.
@@ -2930,3 +2949,27 @@ export.
   to an error in it, as a browser does, and no longer refuses the
   drawing: the library writes "NaN" where its original does (an edge
   whose route has one point).
+- **2026-12-01** — A review of the diagrams. A byte of the code of a
+  diagram had the place of the end of its frame while the drawing
+  showed, so Up from the first line of the code (not from its start)
+  went up, then back to the start of the figure, then up again: right
+  only because `line_again` runs four times. A figure is one thing, and
+  only its two ends have a place (`figure_caret`;
+  `test_up_out_of_the_first_line_of_a_figure` fails for an odd number
+  of steps without it); a match of Find in the code goes to the frame.
+  The parser asks the extensions one time for a block (`Shape.figure`,
+  the number of the extension), and the range for the caret is
+  `note_source_range`, as for math and HTML. The layout opens the SVG
+  of a figure when it makes it: one that the SVG package does not read
+  is a code block, not an empty frame. The pixels of a drawing are 8 M
+  at most. A copy of a diagram with no closing fence gets one. The
+  memory: the figures that no block has go after a change of the
+  document (their numbers are places for new pictures), and the number
+  of a make of a figure is one count of the view that only grows, so a
+  draw for a figure of before that ends after the pictures were
+  forgotten puts nothing into a new one. A view that goes stops the
+  draw of figures after one figure, and frames put one draw on the
+  queue at a time. A new zoom alone makes no figure again. A
+  decoration is 32 bytes again (`Decor_Kind`, two unions; heap of the
+  benchmark -0.1 %). The settings caption no longer says that the
+  native renderer has no math.
