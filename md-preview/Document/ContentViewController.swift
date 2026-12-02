@@ -372,6 +372,12 @@ final class ContentViewController: NSViewController {
                 renderer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
             ])
             nativeRenderer = renderer
+            renderer.pinchZoomed = { [weak self] zoom, ended in
+                self?.pinchZoom(to: zoom, ended: ended)
+            }
+            #if DEBUG
+            renderer.runPinchCheckIfAsked()
+            #endif
             renderer.taskCheckboxToggled = { [weak self] line, checked in
                 self?.toggleTaskCheckbox(onLine: line, checked: checked)
             }
@@ -670,6 +676,19 @@ final class ContentViewController: NSViewController {
             MarkdownWebView.storeZoom(zoom, forKey: Self.pageZoomDefaultsKey)
         }
         zoomChanged(to: zoom)
+    }
+
+    /// A pinch on the native page, with the rules of a pinch on the web
+    /// view (`MarkdownWebView.magnifyPreview`): the same limits, no save
+    /// during the gesture, and one save at its end.
+    private func pinchZoom(to value: CGFloat, ended: Bool) {
+        if ended {
+            MarkdownWebView.storeZoom(pageZoom, forKey: Self.pageZoomDefaultsKey)
+        } else if let installedWebView {
+            installedWebView.applyPageZoom(value)
+        } else {
+            setZoomWithoutWebView(value, persist: false)
+        }
     }
 
     /// The window has a new text size: the native page takes it, and the

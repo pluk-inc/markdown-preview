@@ -197,6 +197,10 @@ Ctx :: struct {
 	display_valid:   bool,
 	shown_y0:        f64, // points
 	shown_y1:        f64,
+	// The part of the page that the display had when a full glyph atlas
+	// was last emptied (`text.cache_retry_full`).
+	emptied_y0:      f64,
+	emptied_y1:      f64,
 	origin_px:       f64, // device pixels; the y that the quads count from
 	rects:           [dynamic]base.Quad,
 	glyphs:          [dynamic]base.Quad,
@@ -303,6 +307,11 @@ default_style :: proc() -> base.Style {
 }
 
 @(private)
+style_same_fonts :: proc(a, b: base.Style) -> bool {
+	return text.font_equal(a.body_font, b.body_font) && text.font_equal(a.bold_font, b.bold_font) && text.font_equal(a.heading_font, b.heading_font) && text.font_equal(a.code_font, b.code_font)
+}
+
+@(private)
 style_release :: proc(style: ^base.Style) {
 	for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
 		text.font_release(font)
@@ -319,7 +328,21 @@ show :: proc(ctx: ^Ctx) {
 	ctx.origin_px = math.floor(ctx.shown_y0 * f64(ctx.scale))
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
+	// After new text sizes (a pinch goes through many), room for their
+	// glyphs: the frame before holds no place in the atlas now.
+	text.cache_prepare(&ctx.cache)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	other_part := ctx.shown_y1 <= ctx.emptied_y0 || ctx.shown_y0 >= ctx.emptied_y1
+	if text.cache_retry_full(&ctx.cache, other_part) {
+		// Glyphs of this display had no room, and the atlas had glyphs
+		// of other displays: the quads again, with the places of the
+		// empty cache. One time for each set of text sizes, and for a
+		// part of the page that the one that emptied it did not show.
+		ctx.emptied_y0, ctx.emptied_y1 = ctx.shown_y0, ctx.shown_y1
+		clear(&ctx.rects)
+		clear(&ctx.glyphs)
+		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	}
 	show_pictures(ctx)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
 	// The pixels of pictures that are far from the view go, over a limit
@@ -687,6 +710,11 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	// that it has.
 	if !layout.figure_look_same(ctx.style, fresh) {
 		layout.figures_forget(&ctx.pictures)
+	}
+	// Other text sizes or fonts (a step of a pinch): the glyphs of the
+	// old ones are not shown now, and the next display makes room.
+	if fresh.body_size != ctx.style.body_size || !style_same_fonts(ctx.style, fresh) {
+		text.cache_new_sizes(&ctx.cache)
 	}
 	style_release(&ctx.style)
 	ctx.style = fresh
@@ -2445,6 +2473,14 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
+}
+
+@(export)
+mdcore_glyph_cache_empties :: proc "c" (handle: rawptr) -> c.long {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return c.long(ctx.cache.empties)
 }
 
 @(export)
