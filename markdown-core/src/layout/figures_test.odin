@@ -1326,3 +1326,28 @@ test_a_reset_frees_the_picture_of_a_zoom :: proc(t: ^testing.T) {
 	changed = figure_zoom(&f.page, 0, 1.004, middle_x, middle_y)
 	testing.expect(t, !changed)
 }
+
+// A draw of a zoom that a reset freed while the draw was on its way does
+// not pass as one of the next zoom, also when that one gets the same
+// number of picture: each new zoom picture has a make number of its own.
+@(test)
+test_an_old_draw_does_not_reach_a_new_zoom :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	frame, _, _ := figure_place(&f.page, 0)
+	middle_x, middle_y := f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2
+	figure_zoom(&f.page, 0, ZOOM_IN, middle_x, middle_y)
+	show_figures(&f, -1e30, 1e30)
+	first := zoom_record(&f, 0)
+	old_id, old_made := first.id, first.made
+	testing.expect(t, figure_unzoom(&f.page, 0))
+	clear(&f.pictures.gone)
+	figure_zoom(&f.page, 0, ZOOM_IN, middle_x, middle_y)
+	show_figures(&f, -1e30, 1e30)
+	second := zoom_record(&f, 0)
+	testing.expect(t, second.made != old_made, "a new zoom picture has a new make number")
+	if second.id == old_id {
+		testing.expect(t, !figure_drawn(second, old_made, {0, 0, 1, 1}), "the old draw is refused")
+	}
+}

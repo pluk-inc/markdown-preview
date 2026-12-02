@@ -770,11 +770,14 @@ zoom_key :: proc(z: Zoom) -> string {
 zoom_picture :: proc(l: ^Layout, z: Zoom, source: u32) -> ^Picture {
 	record, fresh := picture_record(l.pictures, zoom_key(z))
 	if fresh {
-		record.figure, record.state, record.source = true, .Sized, source
+		// Its source is set below, with a new make number: a record can
+		// get the id of one that a reset freed, and a draw of that one
+		// that is still on its way must not pass as this one's.
+		record.figure, record.state = true, .Sized
 	}
 	if record.source != source {
-		// Pixels of another figure (the numbers of the pictures started
-		// again): not taken.
+		// A new record, or pixels of another figure (the numbers of the
+		// pictures started again): not taken.
 		record.source = source
 		l.pictures.made += 1
 		record.made = l.pictures.made

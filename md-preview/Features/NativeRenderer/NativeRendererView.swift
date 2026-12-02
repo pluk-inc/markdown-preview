@@ -1215,7 +1215,10 @@ final class NativeRendererView: NSView {
         // view is in a window.
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
         scrollMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            self?.noteScroll(event) ?? event
+            // nil from `noteScroll` takes the event (a zoom of a diagram):
+            // the page must not scroll with it.
+            guard let self else { return event }
+            return self.noteScroll(event)
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -1407,10 +1410,15 @@ final class NativeRendererView: NSView {
     /// stayed over other text and acted on a block that had scrolled away.
     private func followPills() {
         guard #available(macOS 26.0, *), let target = pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil else { return }
-        if target.revision != layoutRevision, target.isDiagram {
+        if target.revision == layoutRevision {
+            placePills()
+        } else if target.isDiagram {
             refreshFigurePills(target.id)
         } else {
-            placePills()
+            // A code block's frame comes from the look at the pointer, and
+            // a new layout can move the block: the pills go, and come back
+            // in the right place when the pointer moves over the block.
+            hidePills()
         }
     }
 
