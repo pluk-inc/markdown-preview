@@ -2604,6 +2604,10 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // A change from outside the popover of an image (a key, Undo): the
         // image is at another place of the text, or is none.
         if !fromImagePopover { discardImagePopover() }
+        // The pills of a diagram hold its block number, which an edit can
+        // give another block (as a new text in `open`).
+        hideFigureControls()
+        figureDrag = nil
         noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.

@@ -123,6 +123,7 @@ Decor :: struct {
 	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
 	soft_done:  bool, // of text that is softer in a checked task (`done_color`)
+	message:    bool, // the frame of the message of a figure that failed (`is_message`)
 }
 
 #assert(size_of(Decor) == 32)

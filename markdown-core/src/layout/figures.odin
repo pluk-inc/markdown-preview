@@ -399,7 +399,9 @@ figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (fra
 	// (its padding is all of it, and the web page draws it a few points
 	// high, which no one can read). Here it gets the room that its width
 	// gives it.
-	if need := min(h * across, most - 2 * pad); high - 2 * pad < need / 2 {
+	// Only with room for a drawing: a need of nothing or less (a frame
+	// whose padding is all of it) would make the frame less than none.
+	if need := min(h * across, most - 2 * pad); need > 0 && high - 2 * pad < need / 2 {
 		high = need + 2 * pad
 	}
 	// No floor but a point: a very high or wide drawing gets as small as
@@ -441,7 +443,7 @@ message_begin :: proc(l: ^Layout, b: ^document.Block, x, width: f32) {
 	line := l.style.text
 	line.a = FIGURE_LINE_ALPHA
 	zoom := zoom_of(l)
-	append(&l.work.decor, Decor{x = x, y = l.y, w = width, radius = FIGURE_RADIUS * zoom, edge = line})
+	append(&l.work.decor, Decor{x = x, y = l.y, w = width, radius = FIGURE_RADIUS * zoom, edge = line, message = true})
 	push_quote_bars(l, b, l.y, 0)
 }
 
@@ -511,14 +513,15 @@ is_figure :: proc(part: ^Part, box: Box) -> bool {
 }
 
 // True for the box of the message of a figure that failed: its first
-// decoration is its frame (`message_begin`), a box with an edge and a
-// clear fill, where the card of a code block has the color of code.
+// decoration is its frame (`message_begin`), which says so
+// (`Decor.message`). Not by its colors: a host can give the card of a
+// code block a clear fill and an edge too.
 is_message :: proc(part: ^Part, box: Box) -> bool {
 	if box.decor_end <= box.decor_first {
 		return false
 	}
 	d := part.decor[box.decor_first]
-	return d.kind == .Fill && d.color.a == 0 && d.edge.a != 0
+	return d.kind == .Fill && d.message
 }
 
 // The quad of the drawing of a figure, for the display list: a picture,
@@ -699,6 +702,10 @@ zoom_of_block :: proc(l: ^Layout, block: int, frame: [4]f64) -> Zoom {
 @(private)
 zoom_keep :: proc(l: ^Layout, block: int, z: Zoom) {
 	if zoom_none(z) {
+		// Its picture goes at the next sweep (`figure_unzoom`).
+		if _, had := l.zooms.by_block[block]; had {
+			l.pictures.figures_new = true
+		}
 		delete_key(&l.zooms.by_block, block)
 		return
 	}
@@ -789,6 +796,11 @@ figure_unzoom :: proc(l: ^Layout, block: int) -> bool {
 	}
 	_, had := l.zooms.by_block[block]
 	delete_key(&l.zooms.by_block, block)
+	// Its picture goes at the next sweep, which otherwise waits for a
+	// figure that is made.
+	if had && l.pictures != nil {
+		l.pictures.figures_new = true
+	}
 	return had
 }
 

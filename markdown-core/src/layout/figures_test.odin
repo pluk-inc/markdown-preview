@@ -596,6 +596,11 @@ test_a_very_high_figure_stays_in_its_frame :: proc(t: ^testing.T) {
 	// And a frame with no room in its padding shows a point in it.
 	small, picture := figure_frame(&f.page, {width = 200, height = 40000}, 0, 0, 20)
 	testing.expect(t, picture[2] > 0 && picture[2] <= small[2] && picture[3] > 0 && picture[3] <= small[3])
+	// A frame whose padding is all of the room of a low view is never
+	// less than no height.
+	f.page.view_height = 10
+	low, low_picture := figure_frame(&f.page, {width = 200, height = 600}, 0, 0, 20)
+	testing.expect(t, low[3] >= 0 && low_picture[3] <= low[3] && low_picture[1] >= low[1])
 }
 
 // A view of another height makes no figure that has no records yet: it
@@ -659,6 +664,7 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, shown.quad.uv[0], FIGURE_RADIUS * 2)
 	record := picture_numbered(&f.pictures, z.id)
 	testing.expect(t, record.figure && record.stale && record.source != 0)
+	first_picture := z.id
 	// The drawing is 1.25 of its size from the middle: the frame shows
 	// its middle 0.8 across (it is narrower than the frame).
 	zw := 1.25 * f32(drawing[2])
@@ -690,7 +696,10 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, figure_percent(&f.page, 1), 800)
 	testing.expect(t, !figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y))
 	// 100 % or less: in the middle of the frame, wherever the point is.
+	// Its picture goes at the next sweep, also with no figure made.
+	f.pictures.figures_new = false
 	testing.expect(t, figure_unzoom(&f.page, 1))
+	testing.expect(t, f.pictures.figures_new)
 	testing.expect(t, figure_zoom(&f.page, 1, ZOOM_OUT, f32(frame[0]) + 5, frame[1] + 5))
 	z = f.zooms.by_block[1]
 	testing.expect_value(t, figure_percent(&f.page, 1), 80)
@@ -718,7 +727,8 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	f.pictures.figures_new = true
 	figures_sweep(&f.pictures, &f.doc, &gone, &f.zooms)
 	testing.expect_value(t, len(gone), 1)
-	testing.expect(t, picture_numbered(&f.pictures, z.id) == nil)
+	testing.expect(t, len(gone) == 1 && gone[0] == first_picture)
+	testing.expect(t, picture_numbered(&f.pictures, first_picture) == nil)
 	testing.expect_value(t, figure_markup(&f.page, 0), "")
 }
 
@@ -793,6 +803,20 @@ test_a_message_has_no_buttons_of_code :: proc(t: ^testing.T) {
 	}
 	listed: [2]Code_Block
 	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 0)
+	// A code block whose card has a clear fill and an edge (a host's
+	// style) is no message: it has its buttons.
+	g: Fixture
+	setup(&g, "```\ncode\n```\n", 600)
+	defer teardown(&g)
+	g.style.code_background = {}
+	g.style.code_border = {10, 20, 30, 255}
+	begin(&g.page, &g.doc, g.style, 600)
+	lay_out(&g.page, -1e30, 1e30, 0)
+	part = &g.page.parts[0]
+	card := part.decor[part.boxes[0].decor_first]
+	testing.expect(t, !is_message(part, part.boxes[0]))
+	_, ok = code_block_at(&g.page, card.x + 4, part.top + f64(card.y + card.h / 2))
+	testing.expect(t, ok)
 }
 
 // Up from the first line of the code of a figure, from a byte that is
