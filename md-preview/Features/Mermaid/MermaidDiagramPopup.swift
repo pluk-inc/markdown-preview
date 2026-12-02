@@ -237,7 +237,10 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate {
           svg.style.removeProperty('width');
           svg.style.removeProperty('height');
           svg.style.removeProperty('max-width');
-          const background = getComputedStyle(svg).getPropertyValue('--pele-bg').trim();
+          // The web page's drawing names its background --pele-bg; the
+          // native page's drawing names it --diagram-bg.
+          const style = getComputedStyle(svg);
+          const background = (style.getPropertyValue('--pele-bg') || style.getPropertyValue('--diagram-bg')).trim();
           if (background) document.body.style.background = background;
           let scale = 1;
           let minimumScale = 0.1;

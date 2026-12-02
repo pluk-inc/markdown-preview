@@ -2,9 +2,11 @@ package layout
 
 import "../base"
 import "../document"
+import "../extension"
 import "../text"
 import "core:math"
 import "core:strings"
+import "core:time"
 
 // Images: an image of the document is one character of the text of its
 // block (`document.OBJECT`), and the layout gives that character the
@@ -30,6 +32,9 @@ Picture_State :: enum u8 {
 	Unknown, // nothing yet: the host was asked, or will be
 	Sized, // its size is known
 	Failed, // there is no picture for its address
+	// Of a figure: it failed, and a message is in its place
+	// (`Picture.failure`, figures.odin).
+	Message,
 }
 
 Picture :: struct {
@@ -49,6 +54,34 @@ Picture :: struct {
 	// The size in px of the pixels that the host was asked for last; 0
 	// for none. The owner's: the layout does not read it.
 	asked:         [2]i32,
+	// Of a figure that an extension made (figures.odin): the core makes
+	// its pixels, and the host is never asked. Its markup, memory of the
+	// pictures; the number of the make of its markup (`Pictures.made`),
+	// so that pixels of a markup before are not taken
+	// (`mdcore_draw_figures`); and that the pixels at the renderer are of
+	// another look (a theme before), or that a draw of them gave none,
+	// and are made again, while what there is shows until then.
+	figure:        bool,
+	stale:         bool,
+	made:          u32,
+	svg:           string,
+	failure:       extension.Failure, // of a figure that is a message
+	// Of the picture of a figure with a zoom (`zoom_show`): the figure
+	// whose markup it draws, the part of its view box that the frame
+	// shows now (x, y, width, height, in parts of the view box), and the
+	// part that the pixels at the renderer show (`figure_drawn`), which
+	// is a view before while a draw is slower than the steps of a drag.
+	source:        u32,
+	view:          [4]f32,
+	drawn:         [4]f32,
+	// Of a figure: the draws of its markup in a row that gave no pixels,
+	// and the time before which it is not drawn again
+	// (`figure_draw_failed`).
+	failures:      u8,
+	retry_at:      time.Tick,
+	// A block of the document has the figure, or a zoom has the
+	// picture (`figures_sweep`).
+	kept:          bool,
 }
 
 // What the host is asked for: the picture of an address. With a size in
@@ -68,16 +101,50 @@ Pictures :: struct {
 	// What the host was not asked for yet, in the order that a layout
 	// and the owner met it.
 	wanted:     [dynamic]Wanted,
+	// The numbers of pictures whose records went (`figures_sweep`): their
+	// place in `addresses` is `FREE_SLOT`, and a new picture takes one.
+	free_ids:   [dynamic]u32,
+	// How many times a figure was made, for the life of the owner: each
+	// make takes the next number (`Picture.made`). Never less, also when
+	// the pictures are forgotten (`pictures_clear`) and a number of a
+	// picture is another one's: pixels of a markup that a draw took
+	// before that are of no record then.
+	made:       u32,
+	// A figure was made since the last `figures_sweep`.
+	figures_new: bool,
+	// The numbers of figures and pictures of zooms whose records went
+	// (`picture_free`): the owner frees their pixels, and empties this.
+	gone:       [dynamic]u32,
 }
+
+// The address of a number whose picture went (`figures_sweep`): a key of
+// no record, as no address of an image starts with a zero byte and the
+// key of a figure has its language after it.
+@(private)
+FREE_SLOT :: "\x00"
 
 pictures_destroy :: proc(p: ^Pictures) {
 	for address in p.addresses {
-		delete(address)
+		if address != FREE_SLOT {
+			delete(address)
+		}
+	}
+	for _, record in p.by_address {
+		delete(record.svg)
 	}
 	delete(p.by_address)
 	delete(p.addresses)
 	delete(p.wanted)
+	delete(p.free_ids)
+	delete(p.gone)
 	p^ = {}
+}
+
+// Forgets each picture, but how many figures were made (`Pictures.made`).
+pictures_clear :: proc(p: ^Pictures) {
+	made := p.made
+	pictures_destroy(p)
+	p.made = made
 }
 
 // The record of the picture of an address, made when it is not there.
@@ -87,14 +154,27 @@ picture_record :: proc(p: ^Pictures, address: string) -> (record: ^Picture, fres
 		return known, false
 	}
 	key := strings.clone(address)
-	append(&p.addresses, key)
-	p.by_address[key] = {id = u32(len(p.addresses))}
+	id: u32
+	if len(p.free_ids) > 0 {
+		id = pop(&p.free_ids)
+		p.addresses[id - 1] = key
+	} else {
+		append(&p.addresses, key)
+		id = u32(len(p.addresses))
+	}
+	p.by_address[key] = {id = id}
 	return &p.by_address[key], true
 }
 
-// The record of the picture with a number.
+// The record of the picture with a number. Nil for a number of no
+// picture: one whose record went, and one of pictures that were
+// forgotten.
 picture_numbered :: proc(p: ^Pictures, id: u32) -> ^Picture {
-	return &p.by_address[p.addresses[id - 1]]
+	if id == 0 || int(id) > len(p.addresses) {
+		return nil
+	}
+	record, has := &p.by_address[p.addresses[id - 1]]
+	return has ? record : nil
 }
 
 // Asks the host for the pixels of a picture at a size, or with no size
@@ -155,7 +235,8 @@ remake_pictured :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 	}
 	for part, p in l.doc.parts {
 		for &b, slot in document.part_blocks(part) {
-			if b.pictured && (all || block_picture_changed(l, &b)) {
+			// All: also a figure, whose picture was one of the pictures.
+			if (b.pictured && (all || block_picture_changed(l, &b))) || (all && b.figure != 0) {
 				remake_blocks(l, p, slot, 1)
 				changed = true
 			}
@@ -204,7 +285,7 @@ pictures_forget :: proc(l: ^Layout) -> bool {
 	if l.pictures == nil {
 		return false
 	}
-	pictures_destroy(l.pictures)
+	pictures_clear(l.pictures)
 	return remake_pictured(l, true)
 }
 
@@ -324,7 +405,7 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 		wide = min(wide, record.most)
 	}
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}})
+	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}, base.ALL_PIXELS})
 }
 
 // Where the top of a line of text of a paragraph with no picture is

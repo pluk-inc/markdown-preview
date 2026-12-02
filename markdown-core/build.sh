@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds libmdcore.a, the Markdown core: the Odin source in src/, the
-# parser in pkg/md4c, and the layout of formulas in pkg/ratex.
+# extensions in extensions/ with their libraries in pkg/ (the diagram
+# library), the parser in pkg/md4c, and the layout of formulas in
+# pkg/ratex.
 #
 #   markdown-core/build.sh <output directory>
 #
@@ -17,11 +19,11 @@ ARCHS="${ARCHS:-$(uname -m)}"
 MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 STAMP="$OUT/libmdcore.stamp"
 # The file list is part of the stamp, so a deleted source file also rebuilds.
-STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg -type f -not -path 'pkg/ratex/target/*' | sort | tr '\n' ' ')"
+STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' | sort | tr '\n' ' ')"
 
 # Skip the build when nothing changed: same sources, same architectures.
 if [ -f "$LIB" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$STATE" ] &&
-   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' -print -quit)" ]; then
+   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/extensions" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' -print -quit)" ]; then
     exit 0
 fi
 
@@ -41,6 +43,13 @@ mkdir -p "$WORK"
 # library, so the library gets the time of this moment.
 touch "$WORK/started"
 cp -R "$SRC/src" "$WORK/src"
+# The extensions and their libraries, beside it, as in the repository: the
+# composition file imports "../extensions/<name>", and an extension
+# imports "../../src/extension" and "../../pkg/<library>". Copies, not
+# links, so each package has one path.
+mkdir -p "$WORK/pkg"
+cp -R "$SRC/extensions" "$WORK/extensions"
+cp -R "$SRC/pkg/diagram" "$WORK/pkg/diagram"
 # The fonts of the formulas are bytes of the program: the source reads
 # them from pkg/ratex/fonts, two folders up from its package.
 mkdir -p "$WORK/pkg/ratex"

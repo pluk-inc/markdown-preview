@@ -57,6 +57,10 @@ typedef struct {
     mdcore_color selection;
     mdcore_color find;         // the highlight of a match of Find
     mdcore_color find_active;  // and of the match that the reader is at
+    // The zoom of the page: 1 (or 0) for none. The sizes above have it
+    // already; a figure (a diagram) is made at the sizes of a page with no
+    // zoom and is drawn this much larger, as a web page does it.
+    double zoom;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
@@ -406,9 +410,113 @@ bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 // and after each frame that showed more of the page.
 const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long *pixel_height);
 
-// True when mdcore_image_wanted has an address to give: a host looks
-// after each frame, which can show an image for the first time.
+// True when mdcore_image_wanted has an address to give, or when a figure
+// waits for its pixels (mdcore_wants_figures): a host looks after each
+// frame, which can show an image or a figure for the first time.
 bool mdcore_wants_images(void *ctx);
+
+// Figures. A fenced code block of a language that an extension of the
+// core draws ("mermaid", a diagram) shows as a figure, which the core
+// makes itself: the host reads no file for it and gives no pixels. A
+// figure that fails shows a message above its code in the frame of a
+// figure (an error in the diagram, no text: see
+// mdcore_set_figure_messages), or the code block (a type of diagram that
+// is not drawn yet). In Edit Mode the block shows as its code while the
+// caret is in it. A frame is no higher than 720 points (with the zoom)
+// and than 70 % of the height of the view (mdcore_resize) below the strip
+// that the host covers (mdcore_set_top_inset), as in the web page.
+//
+// True when figures wait for their pixels.
+bool mdcore_wants_figures(void *ctx);
+
+// Draws the pixels of the figures that wait, on the thread of the call,
+// at the sizes that the page shows them: a few milliseconds each. The
+// view's state is not held while they are drawn, so a host calls this off
+// the main thread (a queue of its own) when mdcore_wants_figures says so,
+// and then asks for a frame, which shows them. True when it gave pixels.
+// One call at a time draws; a second one waits for it.
+bool mdcore_draw_figures(void *ctx);
+
+// The seconds until a figure whose draw gave no pixels (the system had
+// no memory for them) is drawn again, after a wait that grows with each
+// failure; -1 when no figure waits. Nothing else asks for a frame then,
+// so a host asks for one at that time, after a call of
+// mdcore_draw_figures; that frame asks for the figure again
+// (mdcore_wants_figures).
+double mdcore_figures_retry_in(void *ctx);
+
+// Ends the draws of figures for a view that goes: one that runs stops
+// after the figure that it draws (a few milliseconds), and each later one
+// draws nothing. Any thread, with no wait; a host calls it before it waits
+// for a draw that runs, and before mdcore_destroy.
+void mdcore_stop_figures(void *ctx);
+
+// The words of the messages of figures that failed, in the language of
+// the reader, UTF-8 and ended by a zero byte: one for each kind of
+// failure, and the place of an error, with "%d" (or "%1$d") for the
+// line and "%d" (or "%2$d") for the column ("Line %d, column %d"). The
+// message is the words of its kind, a space, and the place (when the
+// error has one), as the web page writes it. A null field keeps the
+// English words, which a renderer has until this call. The core copies
+// them. Call it before the first document; at another time, call
+// mdcore_resize after it.
+typedef struct {
+    const char *other;        // "The diagram could not be drawn."
+    const char *unsupported;  // "This diagram type is not supported."
+    const char *syntax;       // "The diagram has a syntax error."
+    const char *semantic;     // "The diagram is not valid."
+    const char *limit;        // "The diagram is too large to draw."
+    const char *empty;        // "This diagram is empty."
+    const char *position;     // "Line %d, column %d"
+} mdcore_figure_messages;
+
+void mdcore_set_figure_messages(void *ctx, const mdcore_figure_messages *messages);
+
+// Zoom and move. The reader can make the drawing of a figure larger and
+// smaller in its frame, and move it, as in the web page: the frame stays,
+// and the drawing is drawn again at each zoom (sharp, not a larger
+// picture of it). The core keeps the zoom of each figure while its block
+// does not change. A figure is known by the number of its block, which
+// a change of the document above it changes: ask again after a change.
+typedef struct {
+    long block;
+    double x, y, width, height; // the frame, in document space
+    long percent;               // the zoom, as the web page shows it ("100%")
+} mdcore_figure;
+
+// The figure whose drawing is at a point of the page (a figure with a
+// message is text, and none): 1, and the figure in `out`; 0 for a point
+// on none, also one whose part has no layout yet (it lays out nothing).
+// The host asks at each move of the pointer, so the call never waits:
+// -1 while a layout call or a frame works on the view, as
+// mdcore_code_block_at.
+long mdcore_figure_at(void *ctx, double x, double y, mdcore_figure *out);
+
+// The figure of a block again (its place after a scroll, its zoom after
+// a step), laid out when it has no layout. False for a block that shows
+// no drawing.
+bool mdcore_figure_place(void *ctx, long block, mdcore_figure *out);
+
+// Makes the drawing `factor` times larger (smaller below 1) at a point
+// of the page, which stays where it is: 25 % to 800 %. At 100 % or less
+// the drawing is in the middle of its frame. The web page: 1.25 for a
+// step in, 0.8 for a step out (at the middle of the frame), e^(-dy/100)
+// for a wheel with Command or Control (dy in points, down positive), 2
+// for a double click at 100 %. True when the zoom changed: draw a frame.
+bool mdcore_figure_zoom(void *ctx, long block, double factor, double x, double y);
+
+// Moves the drawing by a distance in points (a drag), with no limit.
+bool mdcore_figure_pan(void *ctx, long block, double dx, double dy);
+
+// The drawing as the frame shows it with no zoom and no move.
+bool mdcore_figure_reset(void *ctx, long block);
+
+// The text of the block of a figure (null for a block that is not one),
+// with no white space at its end (for Copy), and the SVG markup of its drawing, with the colors of the page
+// (for a window of its own). Not ended by a zero byte; valid until the
+// next call for the same renderer. Null for none.
+const char *mdcore_figure_source(void *ctx, long block, long *length);
+const char *mdcore_figure_markup(void *ctx, long block, long *length);
 
 // The size of the picture of an address.
 typedef struct {
@@ -533,6 +641,7 @@ typedef enum {
     MDCORE_POINTER_LINK = 3, // on a link: a click opens it
     MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
     MDCORE_POINTER_PICTURE = 5, // on a picture that is in a link: the host says what a click does
+    MDCORE_POINTER_FIGURE = 6, // on the drawing of a figure: a drag moves it (mdcore_figure_pan)
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that

@@ -66,6 +66,8 @@ final class NativeRendererView: NSView {
         layerContentsRedrawPolicy = .never
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
+        figureDrawer = NativeFigureDrawer(ctx: ctx)
+        Self.giveFigureMessages(to: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -259,7 +261,9 @@ final class NativeRendererView: NSView {
         mdcore_note_scroll(ctx, scrollY)
         // The window of an input method goes with the caret.
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
-        // Another place of the page is under the pointer now.
+        // The pills go with their block (a conversion, no call of the
+        // core), and then another place of the page is under the pointer.
+        followPills()
         updatePointerShape()
         updateTaskCheckBoxes()
         updateCodeScrollers()
@@ -400,6 +404,9 @@ final class NativeRendererView: NSView {
             followEditedImage()
             updateTaskCheckBoxes()
             updateCodeScrollers()
+            // The block of the pills has another frame after a new size,
+            // zoom, or theme.
+            followPills()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
@@ -523,6 +530,9 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
+        // And no draw of a figure: one that runs ends after the figure
+        // that it draws.
+        figureDrawer.close()
         // And no load of a picture for a page that is gone.
         Task { [imageStore] in await imageStore.close() }
         // And no parse of the rest of a large document: the core goes
@@ -825,6 +835,7 @@ final class NativeRendererView: NSView {
     /// their places in one new layout), the size of each picture of the
     /// web when it comes, and the pixels of each picture.
     private func loadWantedImages() {
+        drawWantedFigures()
         var length = 0, pixelWidth = 0, pixelHeight = 0
         var unsized: [String] = []
         let store = imageStore
@@ -860,6 +871,79 @@ final class NativeRendererView: NSView {
             }
         }
     }
+
+    /// The figures of the page (a diagram) whose pixels the core makes
+    /// itself (`mdcore_draw_figures`): a few milliseconds each, on a queue
+    /// of their own, so the main thread and the frames do not wait for
+    /// them; the frame after it shows them.
+    private func drawWantedFigures() {
+        // One draw on the queue at a time: each frame while figures wait
+        // asks, and one draw takes all that wait when it starts.
+        guard mdcore_wants_figures(ctx), figureDrawer.queueDraw() else { return }
+        let drawer = figureDrawer
+        NativeFigureDrawer.queue.async { [weak self] in
+            let gave = drawer.draw()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if gave { self.setNeedsDraw() }
+                self.scheduleFigureRetry()
+            }
+        }
+    }
+
+    private var figureDrawer = NativeFigureDrawer(ctx: nil)
+
+    /// The pills of the web page on the block under the pointer: Copy
+    /// and Wrap on a code block; the zoom, Copy, and Open in Window on a
+    /// diagram. One view for both kinds (`BlockGlassHUD`, macOS 26), made
+    /// on the first hover; `NSView` for macOS 15, which has no such pills
+    /// on this page.
+    private var blockHUD: NSView?
+    /// The block that the pills are on, with its frame in the page's
+    /// coordinates (`PillTarget`).
+    private var pillTarget: PillTarget?
+    /// The diagram that a drag moves (`mdcore_figure_pan`), and where the
+    /// pointer was at the last step, in the window: a scroll during the
+    /// drag moves the page's coordinates, not the pointer.
+    fileprivate var figureDrag: (block: Int, last: NSPoint)?
+
+    /// The time of the frame that asks again for a figure whose draw gave
+    /// no pixels (`mdcore_figures_retry_in`), while one is scheduled.
+    private var figureRetryTime: DispatchTime?
+
+    /// A draw of a figure can give no pixels (the system had no memory
+    /// for them), and the core waits before it draws it again. Nothing
+    /// else asks for a frame on a page that stays, so one frame comes at
+    /// that time: it asks for the figure again, and a draw follows
+    /// (`drawWantedFigures`). One wait at a time, the earliest.
+    ///
+    /// `atLeast`: the shortest wait. A figure whose time has come counts
+    /// until a frame showed it (the core reads the time of the last
+    /// display list), so a look right after the request of that frame
+    /// would be a wait of zero again and again until it runs.
+    private func scheduleFigureRetry(atLeast minimum: Double = 0) {
+        let wait = mdcore_figures_retry_in(ctx)
+        guard wait >= 0 else { return }
+        let time = DispatchTime.now() + max(wait, minimum)
+        if let scheduled = figureRetryTime, scheduled <= time { return }
+        figureRetryTime = time
+        DispatchQueue.main.asyncAfter(deadline: time) { [weak self] in
+            guard let self, self.figureRetryTime == time else { return }
+            self.figureRetryTime = nil
+            // With no size the view requests no frame, and none asks for
+            // the figure: the first frame with a size does, and the draw
+            // after it schedules the next wait (`drawWantedFigures`).
+            guard self.hasPageToDraw else { return }
+            self.setNeedsDraw()
+            // A figure that waits longer: its frame comes later. The
+            // frame that was just requested runs before this look.
+            self.scheduleFigureRetry(atLeast: Self.figureRetryAfterFrame)
+        }
+    }
+
+    /// The wait for the frame of a retry before the next look at the
+    /// figures that wait: many frames of the display.
+    private static let figureRetryAfterFrame = 0.1
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
@@ -1041,6 +1125,12 @@ final class NativeRendererView: NSView {
         }
         shownMarkdown = markdown
         discardImagePopover()
+        // The pills hold the number of their block, which can be another
+        // block now: they go, also under the pointer, and the next move
+        // of the pointer shows the ones of the new block. A drag of a
+        // diagram ends.
+        hidePills()
+        figureDrag = nil
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
         if markedText != nil {
@@ -1089,6 +1179,9 @@ final class NativeRendererView: NSView {
         // The matches of a search that is open are of the new text.
         noteFindCount()
         if firstPart != nil { loadRest(of: text) }
+        #if DEBUG
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
+        #endif
     }
 
     /// Gives the core the view's size and draws. Skips a call that changes
@@ -1191,8 +1284,10 @@ final class NativeRendererView: NSView {
         // view is in a window.
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
         scrollMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            self?.noteScroll(event)
-            return event
+            // nil from `noteScroll` takes the event (a zoom of a diagram):
+            // the page must not scroll with it.
+            guard let self else { return event }
+            return self.noteScroll(event)
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -1248,6 +1343,8 @@ final class NativeRendererView: NSView {
         var note = 0
         // The pointer is on a link.
         var onLink = false
+        // The pointer is on the drawing of a diagram.
+        var onFigure = false
         if hasDocument, shown.contains(point) {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
@@ -1265,6 +1362,11 @@ final class NativeRendererView: NSView {
                     onLink = true
                     cursor = .pointingHand
                 }
+            case MDCORE_POINTER_FIGURE:
+                onFigure = true
+                // A drag moves the drawing, as in the web page (Read mode:
+                // in Edit mode a click puts the caret there).
+                if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -1276,6 +1378,7 @@ final class NativeRendererView: NSView {
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
         hoverLink(onLink)
+        hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
@@ -1292,43 +1395,100 @@ final class NativeRendererView: NSView {
 
     // MARK: - The buttons of a code block
 
-    /// The pill of the web page's code blocks (Wrap, Copy), on the code
-    /// block under the pointer: the same glass and the same buttons. Made
-    /// on the first hover over a code block. `NSView` for macOS 15, which
-    /// has no such pill on this page.
-    private var codeBlockHUD: NSView?
-
     /// The pointer is at `point` of the page, or not on the page (`nil`).
     private func hoverCodeBlock(at point: NSPoint?) {
         guard #available(macOS 26.0, *) else { return }
         var block = mdcore_code_block()
         let found = point.map { mdcore_code_block_at(ctx, $0.x, $0.y, &block) } ?? 0
         if found < 0 { return retryPointerShapeSoon() }
-        guard found > 0, NSEvent.pressedMouseButtons == 0 else {
-            (codeBlockHUD as? BlockGlassHUD)?.leave(.code)
-            return
-        }
-        let card = NSRect(x: block.x, y: block.y, width: block.width, height: block.height)
-        codeBlockGlassHUD.show(.init(kind: .code, id: block.id, frame: convert(card, from: page), wrapped: block.wrapped),
-                               scale: textZoom, visibleTop: topInset)
+        guard found > 0, NSEvent.pressedMouseButtons == 0 else { return leavePills(diagram: false) }
+        showPills(on: PillTarget(isDiagram: false, id: block.id,
+                                 frame: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
+                                 wrapped: block.wrapped, revision: layoutRevision))
     }
 
+    // MARK: - The pills of a block
+
     @available(macOS 26.0, *)
-    private var codeBlockGlassHUD: BlockGlassHUD {
-        if let hud = codeBlockHUD as? BlockGlassHUD { return hud }
+    private var blockGlassHUD: BlockGlassHUD {
+        if let hud = blockHUD as? BlockGlassHUD { return hud }
         let hud = BlockGlassHUD()
+        // The wheel over the pills scrolls the page under them: they go
+        // with their block, and another place is under the pointer.
         hud.scrollTarget = scrollView
-        hud.didScroll = { [weak self] _ in self?.updatePointerShape() }
+        hud.didScroll = { [weak self] _ in
+            self?.followPills()
+            self?.updatePointerShape()
+        }
         hud.perform = { [weak self] block, act in
-            switch act {
-            case "copy": self?.copyCodeBlock(block.id)
-            case "wrap": self?.wrapCodeBlock(block.id, !block.wrapped)
+            switch (block.kind, act) {
+            case (.diagram, _): self?.figureAction(act, block: block.id)
+            case (.code, "copy"): self?.copyCodeBlock(block.id)
+            case (.code, "wrap"): self?.wrapCodeBlock(block.id, !block.wrapped)
             default: break
             }
         }
         addSubview(hud, positioned: .above, relativeTo: scrollView)
-        codeBlockHUD = hud
+        blockHUD = hud
         return hud
+    }
+
+    /// The pills on a block, or moved there. Nothing for the block where
+    /// they show already: a scroll placed them (`followPills`) before the
+    /// look at the pointer.
+    private func showPills(on target: PillTarget) {
+        guard #available(macOS 26.0, *) else { return }
+        if target == pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil { return }
+        pillTarget = target
+        placePills()
+    }
+
+    /// The pills at the place of their block in the view now.
+    private func placePills() {
+        guard #available(macOS 26.0, *), let target = pillTarget else { return }
+        let hud = blockGlassHUD
+        hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
+                       level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped),
+                 scale: textZoom, visibleTop: topInset)
+        if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// The pointer left a block of `kind`: its pills go, but not while the
+    /// pointer is on them (`BlockGlassHUD.leave`).
+    private func leavePills(diagram: Bool) {
+        guard #available(macOS 26.0, *), let hud = blockHUD as? BlockGlassHUD else { return }
+        hud.leave(diagram ? .diagram : .code)
+        if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// The pills go now, also while the pointer is on them.
+    private func hidePills() {
+        guard #available(macOS 26.0, *) else { return }
+        (blockHUD as? BlockGlassHUD)?.hide()
+        pillTarget = nil
+    }
+
+    /// The pills follow their block at each scroll of the page, by the
+    /// wheel or not (keys, the scroll bar, a jump), and after a new
+    /// layout. A scroll only moves the page: the frame of the block in
+    /// the page is the same, and only the conversion to the view is new.
+    /// A new layout (a size, a zoom, a theme) gives the block another
+    /// frame: a diagram's comes from the core, and a code block's from
+    /// the look at the pointer that follows (`updatePointerShape`). The
+    /// pointer that stays on the pills keeps them, so without this they
+    /// stayed over other text and acted on a block that had scrolled away.
+    private func followPills() {
+        guard #available(macOS 26.0, *), let target = pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil else { return }
+        if target.revision == layoutRevision {
+            placePills()
+        } else if target.isDiagram {
+            refreshFigurePills(target.id)
+        } else {
+            // A code block's frame comes from the look at the pointer, and
+            // a new layout can move the block: the pills go, and come back
+            // in the right place when the pointer moves over the block.
+            hidePills()
+        }
     }
 
     /// Puts the code of a block on the pasteboard: its lines, with no
@@ -1430,20 +1590,23 @@ final class NativeRendererView: NSView {
     private var scrollMonitor: Any?
 
     /// From the window's local monitor, for each scroll event before the
-    /// window gives it to a view.
-    private func noteScroll(_ event: NSEvent) {
-        guard event.window === window else { return }
+    /// window gives it to a view: the event that goes on, or nil for one
+    /// that zoomed a diagram.
+    private func noteScroll(_ event: NSEvent) -> NSEvent? {
+        guard event.window === window else { return event }
+        if zoomFigureByWheel(event) { return nil }
         // A trackpad gesture or its momentum has phases; each step of a
         // mouse wheel is one scroll of its own. The way of a gesture is
         // the one of its first event, which the window gives the gesture
         // to; its momentum goes the same way.
         let gesture = event.phase != [] || event.momentumPhase != []
-        guard !gesture || event.phase.contains(.began) else { return }
+        guard !gesture || event.phase.contains(.began) else { return event }
         let point = page.convert(event.locationInWindow, from: nil)
         let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
         for scroller in codeScrollers.values {
             scroller.takesScroll = sideways && !scroller.isHidden && scroller.frame.contains(point)
         }
+        return event
     }
 
     /// The scroll view of a block moved: the text goes with it.
@@ -1991,6 +2154,19 @@ private final class PageCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// The block that the pills of the page are on (`BlockGlassHUD`): its
+/// kind and number, its frame in the page's coordinates, what the pills
+/// show for it, and the layout that the frame is of (`layoutRevision`). A
+/// scroll converts the frame again, with no call of the core.
+private struct PillTarget: Equatable {
+    var isDiagram: Bool
+    var id: Int
+    var frame: NSRect
+    var level = "100%"
+    var wrapped = false
+    var revision: Int
+}
+
 /// The scroll view's document view: an empty area as tall as the page. It
 /// draws nothing; it gives the scroll view a size to scroll and takes the
 /// pointer events of the page.
@@ -2012,8 +2188,11 @@ private final class PageArea: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
-    /// The pointer is on no footnote of the page now.
-    override func mouseExited(with event: NSEvent) { owner?.pointerLeftPage() }
+    /// The pointer is on no footnote of the page now, and on no diagram.
+    override func mouseExited(with event: NSEvent) {
+        owner?.pointerLeftPage()
+        owner?.hoverFigure(nil)
+    }
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
     override func mouseDown(with event: NSEvent) {
@@ -2024,6 +2203,18 @@ private final class PageArea: NSView {
             return
         }
         let point = convert(event.locationInWindow, from: nil)
+        // In Read mode a press on the drawing of a diagram moves it, as in
+        // the web page: no selection starts there.
+        if let owner, !owner.isEditable, let figure = owner.figure(at: point) {
+            // The view takes the keys, as for each other press (a search
+            // field keeps them otherwise), with no selection.
+            window?.makeFirstResponder(owner)
+            owner.pointerLeftPage()
+            owner.figureDrag = (figure.block, event.locationInWindow)
+            owner.updatePointerShape()
+            if event.clickCount == 2 { owner.doubleClickFigure(figure.block, at: point) }
+            return
+        }
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
@@ -2062,6 +2253,14 @@ private final class PageArea: NSView {
     override func mouseDragged(with event: NSEvent) {
         // A drag that comes back to where it started is no click.
         let point = convert(event.locationInWindow, from: nil)
+        if let owner, let drag = owner.figureDrag {
+            // The page coordinates move with a scroll; the window's do not.
+            // The window's go up, the page's down.
+            let now = event.locationInWindow
+            owner.figureDrag = (drag.block, now)
+            owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
+            return
+        }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
@@ -2085,6 +2284,11 @@ private final class PageArea: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let owner, owner.figureDrag != nil {
+            owner.figureDrag = nil
+            owner.updatePointerShape()
+            return
+        }
         endDrag()
         let point = convert(event.locationInWindow, from: nil)
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) < 3 {
@@ -2146,12 +2350,25 @@ private final class PageArea: NSView {
         }
     }
 
-    /// A pinch zooms the page (`NativeRendererView.pinchPage`). An
-    /// override of `magnify` keeps responsive scrolling, which one of
-    /// `scrollWheel` would turn off (`isCompatibleWithResponsiveScrolling`
-    /// stays true).
+    // No `scrollWheel` here: AppKit turns off responsive scrolling for a
+    // document view that has one (`isCompatibleWithResponsiveScrolling`),
+    // and the page then moves on the main thread with each event. The
+    // wheel that zooms a diagram is the window monitor's
+    // (`NativeRendererView.zoomFigureByWheel`).
+
+    /// A pinch over a diagram zooms it at the pointer, as the web page
+    /// takes a pinch there (as a wheel with Control). Elsewhere a pinch
+    /// zooms the page (`NativeRendererView.pinchPage`), and one that
+    /// started there stays on the page over a diagram, as on the web
+    /// page. An override of `magnify` keeps responsive scrolling
+    /// (measured: the class stays `isCompatibleWithResponsiveScrolling`).
     override func magnify(with event: NSEvent) {
         guard let owner else { return super.magnify(with: event) }
+        let point = convert(event.locationInWindow, from: nil)
+        if !owner.isPinchingPage, let figure = owner.figure(at: point) {
+            owner.zoomFigure(figure.block, by: exp(event.magnification), at: point)
+            return
+        }
         owner.pinchPage(phase: event.phase, magnification: event.magnification)
     }
 
@@ -2173,6 +2390,9 @@ private final class PageArea: NSView {
         dragTimer?.invalidate()
         dragTimer = nil
         lastDrag = nil
+        // A drag of a diagram that got no mouse up ends too: the next
+        // press on text selects.
+        owner?.figureDrag = nil
     }
 
     /// Scrolls when the drag is outside the visible part, then moves the
@@ -2535,6 +2755,10 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // A change from outside the popover of an image (a key, Undo): the
         // image is at another place of the text, or is none.
         if !fromImagePopover { discardImagePopover() }
+        // The pills of a diagram hold its block number, which an edit can
+        // give another block (as a new text in `open`).
+        hidePills()
+        figureDrag = nil
         noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.
@@ -2940,6 +3164,288 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             markedText = nil
         }
         if redo ? mdcore_redo(ctx) : mdcore_undo(ctx) { didEdit() }
+    }
+}
+
+// MARK: - Diagrams: zoom, move, and their controls
+
+/// The diagrams of the native page do what the ones of the web page do
+/// (`mermaidWiringFunction` in `MarkdownHTML+Mermaid.swift`): on hover,
+/// the pills of the web reader on macOS 26 (`BlockGlassHUD`, the same
+/// view) with Zoom Out, the zoom (a click goes back to 100 %), Zoom In,
+/// Copy (the text of the diagram), and Open in Window; Command or Control
+/// with the wheel, and a pinch, zoom at the pointer; in Read mode a drag
+/// moves the drawing and a double click zooms in two times there (or
+/// back to 100 %). The core keeps the zoom of each diagram and draws it
+/// again at each zoom (`mdcore_figure_zoom`).
+extension NativeRendererView {
+    /// The words of the messages of a diagram that has an error, the
+    /// ones of the web page (`MarkdownHTML.diagramMessagesJS`).
+    nonisolated static func giveFigureMessages(to ctx: UnsafeMutableRawPointer?) {
+        let words = [
+            NSLocalizedString("The diagram could not be drawn.", comment: "Mermaid diagram error"),
+            NSLocalizedString("This diagram type is not supported.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram has a syntax error.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram is not valid.", comment: "Mermaid diagram error"),
+            NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
+            NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
+            NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+        ].map { strdup($0) }
+        defer { words.forEach { free($0) } }
+        var messages = mdcore_figure_messages(
+            other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
+            limit: words[4], empty: words[5], position: words[6]
+        )
+        mdcore_set_figure_messages(ctx, &messages)
+    }
+
+    /// The diagram whose drawing is at a point of the page, or none, or
+    /// `busy`: the core works on a frame, and the call does not wait.
+    private enum FigureLookup {
+        case found(mdcore_figure)
+        case none
+        case busy
+    }
+
+    private func lookUpFigure(at point: NSPoint) -> FigureLookup {
+        guard hasDocument else { return .none }
+        var found = mdcore_figure()
+        switch mdcore_figure_at(ctx, point.x, point.y, &found) {
+        case 1: return .found(found)
+        case 0: return .none
+        default: return .busy
+        }
+    }
+
+    /// The diagram whose drawing is at a point of the page. While the
+    /// core works on a frame: the one whose pills show, when the point is
+    /// on it (the pointer was on it at the last look).
+    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
+        switch lookUpFigure(at: point) {
+        case let .found(figure): return figure
+        case .none: return nil
+        case .busy:
+            guard let target = pillTarget, target.isDiagram, target.revision == layoutRevision,
+                  target.frame.contains(point) else { return nil }
+            var figure = mdcore_figure()
+            figure.block = target.id
+            figure.x = target.frame.minX
+            figure.y = target.frame.minY
+            figure.width = target.frame.width
+            figure.height = target.frame.height
+            return figure
+        }
+    }
+
+    /// The pointer is on the drawing of a diagram at `point` of the page,
+    /// or on none (`nil`): its pills show, or go. Not while a button is
+    /// down: the reader drags the drawing, or selects text.
+    fileprivate func hoverFigure(_ point: NSPoint?) {
+        guard #available(macOS 26.0, *) else { return }
+        guard let point, NSEvent.pressedMouseButtons == 0 else { return leavePills(diagram: true) }
+        switch lookUpFigure(at: point) {
+        case let .found(figure): showPills(on: pillTarget(of: figure))
+        case .none: leavePills(diagram: true)
+        case .busy: retryPointerShapeSoon()
+        }
+    }
+
+    /// The pills of a diagram: its frame in the page, and its zoom.
+    private func pillTarget(of figure: mdcore_figure) -> PillTarget {
+        PillTarget(isDiagram: true, id: figure.block,
+                   frame: NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height),
+                   level: "\(figure.percent)%", revision: layoutRevision)
+    }
+
+    /// The pills of a diagram again, from the core: its frame after a new
+    /// layout, its zoom after a step.
+    private func refreshFigurePills(_ block: Int) {
+        guard #available(macOS 26.0, *) else { return }
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else { return hidePills() }
+        pillTarget = pillTarget(of: figure)
+        placePills()
+    }
+
+    /// A button of the pills, as the web page runs it (`runHudAction`).
+    fileprivate func figureAction(_ act: String, block: Int) {
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else { return }
+        let middle = NSPoint(x: figure.x + figure.width / 2, y: figure.y + figure.height / 2)
+        switch act {
+        case "in": zoomFigure(block, by: Self.figureZoomIn, at: middle)
+        case "out": zoomFigure(block, by: Self.figureZoomOut, at: middle)
+        case "reset":
+            if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
+        case "copy": copyFigureSource(block)
+        case "popup": openFigureInWindow(block, top: figure.y)
+        default: break
+        }
+    }
+
+    /// The steps of the buttons, as the web page has them.
+    static let figureZoomIn = 1.25
+    static let figureZoomOut = 0.8
+
+    /// Zooms a diagram at a point of the page.
+    fileprivate func zoomFigure(_ block: Int, by factor: Double, at point: NSPoint) {
+        guard factor.isFinite, factor > 0, mdcore_figure_zoom(ctx, block, factor, point.x, point.y) else { return }
+        figureDidZoom(block)
+    }
+
+    /// Command or Control with the wheel over a diagram zooms it at the
+    /// pointer, as in the web page (`onWheel`: e^(-dy/100), dy in CSS
+    /// pixels, down positive; a wheel of lines has 40 of them for each).
+    /// From the window's monitor (`noteScroll`), which takes the event
+    /// then: the page has no `scrollWheel` of its own, which would turn
+    /// off responsive scrolling for all of it. True for a zoom.
+    fileprivate func zoomFigureByWheel(_ event: NSEvent) -> Bool {
+        guard !event.modifierFlags.intersection([.command, .control]).isEmpty, event.scrollingDeltaY != 0,
+              let content = window?.contentView,
+              // On the page, and not on another view over it (a toolbar).
+              let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
+              hit.isDescendant(of: self) else { return false }
+        let point = page.convert(event.locationInWindow, from: nil)
+        guard let figure = figure(at: point) else { return false }
+        let dy = -event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
+        zoomFigure(figure.block, by: exp(-dy * 0.01), at: point)
+        return true
+    }
+
+    private func figureDidZoom(_ block: Int) {
+        setNeedsDraw()
+        // Only the pills that show: a wheel zooms with no hover.
+        guard pillTarget?.isDiagram == true, pillTarget?.id == block else { return }
+        refreshFigurePills(block)
+    }
+
+    /// A drag on a diagram moves its drawing.
+    fileprivate func panFigure(_ block: Int, by dx: CGFloat, _ dy: CGFloat) {
+        if mdcore_figure_pan(ctx, block, dx, dy) { setNeedsDraw() }
+    }
+
+    /// A double click on a diagram: back to 100 %, or two times larger at
+    /// the pointer (`onDoubleClick`).
+    fileprivate func doubleClickFigure(_ block: Int, at point: NSPoint) {
+        var figure = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &figure) else { return }
+        if figure.percent != 100 {
+            if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
+        } else {
+            zoomFigure(block, by: 2, at: point)
+        }
+    }
+
+    /// Copies the text of a diagram, with no white space at its end, as
+    /// the web page copies it.
+    private func copyFigureSource(_ block: Int) {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
+        var length = 0
+        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return }
+        let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.debugFigureControls
+    /// "block,act,..."` show the pills of the diagram of that block and
+    /// run the actions ("in", "out", "reset", "pan:dx:dy", "wheel:dy",
+    /// "pinch:m"), for a check on a hidden display, which sends no pointer
+    /// to the app.
+    fileprivate func debugFigureControls() {
+        guard let value = UserDefaults.standard.string(forKey: "MarkdownPreview.debugFigureControls") else { return }
+        let parts = value.split(separator: ",").map(String.init)
+        var figure = mdcore_figure()
+        guard let block = parts.first.flatMap({ Int($0) }), mdcore_figure_place(ctx, block, &figure) else { return }
+        let middle = NSPoint(x: figure.x + figure.width / 2, y: figure.y + figure.height / 2)
+        for act in parts.dropFirst() {
+            let words = act.split(separator: ":").map(String.init)
+            switch words.first {
+            case "pan" where words.count == 3:
+                panFigure(block, by: Double(words[1]) ?? 0, Double(words[2]) ?? 0)
+            case "wheel" where words.count == 2:
+                zoomFigure(block, by: exp(-(Double(words[1]) ?? 0) * 0.01), at: middle)
+            case "pinch" where words.count == 2:
+                zoomFigure(block, by: exp(Double(words[1]) ?? 0), at: middle)
+            default:
+                figureAction(act, block: block)
+            }
+        }
+        guard #available(macOS 26.0, *) else { return }
+        var placed = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &placed) else { return }
+        pillTarget = pillTarget(of: placed)
+        placePills()
+        blockHUD?.isHidden = false
+    }
+    #endif
+
+    /// The diagram in a window of its own, the one of the web page
+    /// (`MermaidDiagramPopup`), with the title of the heading above it.
+    private func openFigureInWindow(_ block: Int, top: CGFloat) {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
+        var length = 0
+        guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
+        let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        let heading = mdcore_heading_at(ctx, top)
+        let headings = heading >= 0 ? outlineHeadings() : []
+        let title = heading >= 0 && heading < headings.count ? headings[heading].title : nil
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: window)
+    }
+}
+
+/// Draws the pixels of the figures of a view of the core
+/// (`mdcore_draw_figures`) off the main thread. It holds the core and
+/// not the view: the view closes it (`close`) before the core goes. A
+/// draw that runs then stops after the figure that it draws, so the view
+/// waits for a few milliseconds and not for all the figures that wait.
+private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
+    /// One queue for the figures of all views: a draw is work of the
+    /// processor, and a few at a time are enough.
+    static let queue = DispatchQueue(label: "md-preview.native-figures", qos: .userInitiated)
+
+    private let ctx: UnsafeMutableRawPointer?
+    /// Held for all of a draw: `close` waits for the one that runs.
+    private let drawLock = NSLock()
+    private var closed = false
+    /// Held for a moment: a draw is on the queue and has not started.
+    private let queuedLock = NSLock()
+    private var queued = false
+
+    init(ctx: UnsafeMutableRawPointer?) {
+        self.ctx = ctx
+    }
+
+    /// True when no draw waits on the queue: the caller puts one there.
+    func queueDraw() -> Bool {
+        queuedLock.lock()
+        defer { queuedLock.unlock() }
+        if queued { return false }
+        queued = true
+        return true
+    }
+
+    /// True when the core got pixels: the next frame shows them.
+    func draw() -> Bool {
+        queuedLock.lock()
+        queued = false
+        queuedLock.unlock()
+        drawLock.lock()
+        defer { drawLock.unlock() }
+        guard !closed, let ctx else { return false }
+        return mdcore_draw_figures(ctx)
+    }
+
+    func close() {
+        guard let ctx else { return }
+        // With no lock: the draw that runs holds it.
+        mdcore_stop_figures(ctx)
+        drawLock.lock()
+        closed = true
+        drawLock.unlock()
     }
 }
 

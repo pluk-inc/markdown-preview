@@ -40,6 +40,9 @@ nonisolated struct NativeRendererStyle {
         code = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
 
         style.body_size = size
+        // A diagram is made at the sizes of a page with no zoom and drawn
+        // this much larger, as the web page does.
+        style.zoom = zoom
         style.line_height = layout.lineSpacing
         style.column_width = ContentWidthSetting.current == .normal ? Double(MarkdownHTML.contentColumnWidth) : 0
         // The Margins slider, as `ReaderLayoutSetting.cssVariables` gives it to
