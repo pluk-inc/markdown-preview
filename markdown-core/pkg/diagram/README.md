@@ -12,7 +12,7 @@ through the diagram extension.
 | --- | --- | --- | --- |
 | `layout/` | `diagram_layout` | `src/layout/` | nothing |
 | `shared/` | `diagram_shared` | `src/*.ts`, `src/util/`, `src/text/`, `src/svg/` | `diagram_layout` |
-| `diagrams/common/` | `diagram_common` | `src/diagrams/common/` | `diagram_shared` |
+| `diagrams/common/` | `diagram_common` | `src/diagrams/common/` | `diagram_shared`, `diagram_layout` |
 | `diagrams/<type>/` | `diagram_<type>` | `src/diagrams/<type>/` | the ones above |
 | `.` | `diagram` | `src/core.ts` and the list of types | all |
 
@@ -115,6 +115,79 @@ must map to the Odin file of the same name, line for line where it can.
   levels (`MERGE_DEPTH` in `shared/preprocess.odin`), as if the stack had
   run out there.
 
+## Shared parts for the types
+
+The upstream files that several types import are ported, so that the port
+of a type changes no shared code. They are `diagrams/common/` (package
+`diagram_common`) and two layouts of `layout/`. Each name below is the
+upstream name in `snake_case`; where the port differs, the line says why.
+
+- **`tokens.odin`** (`tokens.ts`), the tokenizer of the types that
+  Mermaid defines with Langium grammars. `tokenize(src, types, diagram)
+  -> (Tokens, ^Error)` tries the `Token_Type`s of a table in order.
+  `Tokens` has `kinds`, `starts`, `ends` (byte offsets) and `src`. A
+  type is a literal (`pattern`), or a regular expression, which the port
+  writes as a `Matcher :: proc(src, at, type) -> int` (`regex`, and
+  `opener`): the end of the match at byte `at`, or -1. `longer` names the
+  longer alternatives (the first type of the table with each name), where
+  the upstream lists the objects. `scanner` and `match` are a `Scanner ::
+  proc(src, at, previous, type, state) -> int`: a `scanner` keeps what it
+  remembers of the text in its `Scan_State` (zero at the start of each
+  text), as the closure that the upstream makes once per text does. The
+  data that the upstream's closures capture is in the type: `word`,
+  `rest`, `tag`. The types of the upstream: `ACC_DESCR`, `ACC_TITLE`,
+  `TITLE`, `STRING`, `NEWLINE`, `WHITESPACE`, `YAML`, `DIRECTIVE`,
+  `SINGLE_LINE_COMMENT` (constants), `keyword(word)` and
+  `title_before(rest: Matcher)` (`proc "contextless"`, so that a table
+  can be a package variable). `with(type, name, longer)` is the
+  upstream's `{ ...type, name, longer }`. Values: `title_value`,
+  `acc_title_value`, `acc_descr_value`, `string_value` (of a STRING
+  token). The class `Reader` is a struct and procedures: `reader_make(tokens,
+  types, diagram)`, `reader_kind`, `reader_text(r, index = -1)`,
+  `reader_take`, `reader_accept(r, kind) -> bool`, `reader_expect(r, kind)
+  -> (string, ^Error)` and `reader_fail(r, expected) -> ^Error`, which
+  return the error that the upstream throws. The tables that a table of
+  types needs are made once for each table and kept for the program, as
+  the upstream's `WeakMap` keeps them; renders on several threads share
+  them behind a lock. Make a table a package variable, not a table for
+  each text.
+- **`acc_descr.odin`** (`accDescr.ts`): `acc_descr(name = "ACC_DESCR") ->
+  Token_Type`.
+- **`scan.odin`** (`scan.ts`), for the Jison lexers of journey and
+  timeline: `Scan_Tokens` (the upstream's `Tokens`, a name that
+  `tokens.odin` takes), `line_end`, `keyword_at`, `skip_trivia`,
+  `accessibility(src, p, out: ^Scan_Tokens, first) -> int`. Offsets are bytes.
+- **`caseless.odin`**: `word_at(src, at, word) -> bool`.
+- **`outline.odin`** (`outline.ts`), the grammar of mindmap and kanban:
+  `Outline_T` (the upstream's `T`), `token_name`, `Outline_Tokens`,
+  `NODE_TYPE`, `get_type(start, end) -> int`, `tokenize_outline(src,
+  kanban)` (the upstream's `tokenize`) and `parse_outline(src, db,
+  kanban) -> ^Error`. `Outline_Db` is the interface: `add_node(data,
+  level, id, descr, type, shape_data: Maybe(string)) -> ^Error` (the
+  error that the upstream's throws), `decorate_node(data, Decoration)`,
+  and `get_type` (nil for `get_type`). A `level` is counted in UTF-16 units.
+- **`fit.odin`**: `plain_label` and `fit_label(raw, measurer, size, max,
+  base = {}) -> Label`. **`fit_text.odin`**: `fit_text(text, max, size,
+  min, measurer, style = {}) -> (Fitted, bool)`, false for the upstream's
+  undefined.
+- **`generics.odin`**: `parse_generic_types(input) -> string`.
+  **`icon.odin`**: `icon_svg(name, x, y, side, icons:
+  Maybe(Icon_Resolver)) -> string`.
+- **`layout/components.odin`**: `wrap_components(nodes, edges, width, gap)
+  -> (Compound_Result, bool)`, false for undefined.
+  **`layout/lanes.odin`**: `lane_layout(nodes, edges, dir, opt, lane_pad
+  = 24) -> Compound_Result` (the upstream's `laneLayout`).
+
+These files have no oracle of their own. `diagrams/common/testdata/make_cases.mts`
+runs their TypeScript in Node on generated inputs (random text with the
+characters that each one treats apart, non-ASCII and lone surrogates
+among them, and the random graphs of the upstream's tests) and writes
+what each call gives into `*_cases_test.odin` tables; the tests call the
+port on the same inputs and compare. For `lane_layout` and
+`wrap_components` they compare the bits of every number (a hash for each
+graph, and every number for a few). The upstream's tests of
+`lanes.ts` and of `parseGenericTypes` are ported too.
+
 ## The tests
 
 `oracle/make.mjs` renders each input of the upstream corpus, of the
@@ -147,11 +220,13 @@ makes one to check the limit.
 
 Both scripts write "diagram" in an input where it names the upstream,
 before they render it, so the input and its output agree. The JSON files
-are generated (`.gitattributes` keeps them out of diffs).
+and the `*_cases_test.odin` tables are generated (`.gitattributes` keeps
+them out of diffs).
 
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart sequence
     node markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
     node markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
+    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/common/testdata/make_cases.mts <upstream repository>
     odin test markdown-core/pkg/diagram -all-packages
 
 Make the oracle first: the model script reads its inputs. `-all-packages`
