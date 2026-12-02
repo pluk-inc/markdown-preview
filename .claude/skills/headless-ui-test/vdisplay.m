@@ -17,6 +17,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 
 @class CGVirtualDisplay;
 
@@ -86,9 +87,17 @@ static int claimSlot(void) {
     for (int slot = 1; slot <= kSlotCount; slot++) {
         char path[64];
         snprintf(path, sizeof path, "/tmp/vdisplay-slot-%d.lock", slot);
-        int fd = open(path, O_RDONLY | O_CREAT | O_CLOEXEC, 0644);
+        // O_NONBLOCK and O_NOFOLLOW: a pipe or a link at this path must not
+        // stop or redirect the open. Use only a regular file.
+        int fd = open(path, O_RDONLY | O_CREAT | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0644);
         if (fd < 0) {
             fprintf(stderr, "vdisplay: cannot open %s: %s\n", path, strerror(errno));
+            continue;
+        }
+        struct stat st;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            fprintf(stderr, "vdisplay: cannot open %s: not a regular file\n", path);
+            close(fd);
             continue;
         }
         if (flock(fd, LOCK_EX | LOCK_NB) == 0) return slot; // keep fd open: it holds the lock
