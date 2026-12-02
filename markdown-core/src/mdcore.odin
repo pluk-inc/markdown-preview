@@ -502,7 +502,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	// After the frame and the call in progress. The locks go with the state.
 	sync.lock(&ctx.draw_lock)
 	sync.lock(&ctx.lock)
-	renderer.drawable_drop(ctx.drawable)
+	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
 	delete(ctx.address_out)
@@ -2195,8 +2195,7 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	keep_window(ctx)
 	renderer.resize(&ctx.gpu, ctx.width, ctx.height, ctx.scale, page_width)
 	// A drawable that waits for a frame has the old size.
-	renderer.drawable_drop(ctx.drawable)
-	ctx.drawable = nil
+	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
 }
@@ -2260,9 +2259,16 @@ mdcore_release_drawables :: proc "c" (handle: rawptr) {
 	// After the frame in progress, which can hold one.
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
+	drop_kept_drawable(ctx)
+	renderer.release_drawables(&ctx.gpu)
+}
+
+// Gives back the drawable that `mdcore_wait_for_drawable` kept. Under
+// `draw_lock`.
+@(private)
+drop_kept_drawable :: proc(ctx: ^Ctx) {
 	renderer.drawable_drop(ctx.drawable)
 	ctx.drawable = nil
-	renderer.release_drawables(&ctx.gpu)
 }
 
 @(export)

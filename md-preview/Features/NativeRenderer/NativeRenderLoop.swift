@@ -148,6 +148,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         if early { queue.async { [self] in tick(early: true) } } else { start() }
     }
 
+    /// A frame is asked for, or a scroll has steps to draw. Under the lock.
+    private var isFrameWanted: Bool { wantsFrame || animation != nil }
+
     /// A frame can be drawn with no wait for the refresh: no frame was
     /// drawn in the last refresh, none is in progress or waits for the
     /// main thread's transaction, and no scroll has its steps from the
@@ -241,7 +244,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             guard let self else { return }
             lock.lock()
             windowFramePending = false
-            let wanted = wantsFrame || animation != nil
+            let wanted = isFrameWanted
             lock.unlock()
             if wanted { start() }
         }
@@ -287,7 +290,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
                 return
             }
         }
-        let wanted = wantsFrame || animation != nil
+        let wanted = isFrameWanted
         // A frame of the main thread waits for its transaction, whose end
         // starts the link again for what is wanted.
         if wanted, windowFramePending {
@@ -387,7 +390,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// On the main thread.
     private func stopIfIdle() {
         lock.lock()
-        let idle = isRunning && !wantsFrame && animation == nil
+        let idle = isRunning && !isFrameWanted
         if idle { isRunning = false } else { idleTicks = 0 }
         lock.unlock()
         if idle, let link { CVDisplayLinkStop(link) }

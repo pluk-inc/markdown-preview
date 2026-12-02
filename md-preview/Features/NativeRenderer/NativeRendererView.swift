@@ -802,8 +802,14 @@ final class NativeRendererView: NSView {
     /// when the reader asked the system for less motion: the first
     /// picture of each stays then.
     private var imagesMove: Bool {
-        hasDocument && window?.occlusionState.contains(.visible) == true
+        hasDocument && windowShows
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// The window is on screen and not covered (not a tab in the back,
+    /// not minimized).
+    private var windowShows: Bool {
+        window?.occlusionState.contains(.visible) == true
     }
 
     @objc private func imagesCanMoveChanged() {
@@ -816,7 +822,7 @@ final class NativeRendererView: NSView {
         // minimized, keeps no images of the page (up to three of the
         // view's size, 13 MB each for a window of 1,100 by 720 points at
         // 2x). The next frame makes them again.
-        if window?.occlusionState.contains(.visible) != true {
+        if !windowShows {
             mdcore_release_drawables(ctx)
         }
     }
