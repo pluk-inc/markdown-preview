@@ -2243,12 +2243,10 @@ mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
 	if ctx.drawable == nil {
-		if !renderer.has_size(&ctx.gpu) {
-			return true
-		}
 		ctx.drawable = renderer.drawable_wait(&ctx.gpu)
 	}
-	return ctx.drawable != nil
+	// No size: the frame draws nothing and waits for nothing.
+	return ctx.drawable != nil || !renderer.has_size(&ctx.gpu)
 }
 
 // See the header.

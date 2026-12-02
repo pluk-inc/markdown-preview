@@ -444,10 +444,8 @@ drawable_wait :: proc(r: ^Renderer) -> Drawable {
 }
 
 // Lets the layer give its drawables back to the system. It has no call
-// for that, but it makes new ones for a new size and lets the old ones
-// go (hidden display, 2026-12-02: 8 scrolled tabs kept 311 to 339 MB of
-// surfaces, and 141 to 170 MB with this when a tab went to the back).
-// The size goes back at once, so the next frame has the right one.
+// for that, but a new size lets the old images go; the size goes back at
+// once, so the next frame has the right one.
 release_drawables :: proc(r: ^Renderer) {
 	if !has_size(r) {
 		return
@@ -474,7 +472,7 @@ drawable_drop :: proc(drawable: Drawable) {
 frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	defer frame_release(f)
 	defer drawable_drop(drawable)
-	if shared.pipeline == nil || drawable == nil || f.width <= 0 || f.height <= 0 {
+	if shared.pipeline == nil || drawable == nil {
 		return
 	}
 	f.layer->setPresentsWithTransaction(with_window)

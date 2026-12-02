@@ -359,9 +359,7 @@ void mdcore_draw_with_window(void *ctx, double scroll_y);
 // Waits for a free drawable of the layer and keeps it for the next frame
 // (of mdcore_draw, mdcore_draw_toward, or mdcore_draw_with_window). The
 // other calls go on while it waits. A host calls it before it takes the
-// scroll offset of a frame: the frame then shows where the page is when
-// the display has room for it, not where it was before the wait. A new
-// size gives the kept drawable back. Returns false when no drawable came
+// scroll offset of a frame. A new size gives the kept drawable back. Returns false when no drawable came
 // (the layer's timeout of one second), and the frame should not be drawn:
 // a draw would wait for one more. True for a layer with no size, whose
 // frame draws nothing and waits for nothing.

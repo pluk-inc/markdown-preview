@@ -126,6 +126,13 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         queue.sync {}
     }
 
+    /// Gives the layer's drawables back (`mdcore_release_drawables`). On
+    /// the loop's queue: it waits for a frame in progress, which can wait
+    /// up to a second for a drawable, and the main thread must not.
+    func releaseDrawables() {
+        queue.async { [ctx] in mdcore_release_drawables(ctx) }
+    }
+
     /// Asks for a frame at this scroll offset at the next refresh. A newer
     /// request replaces one that is not drawn yet.
     ///
@@ -238,6 +245,8 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// Lets the loop draw again at the end of the main thread's turn, after
     /// Core Animation sent the transaction with the frame of `frameNow`
     /// (its observer has the order 2,000,000; this one comes after it).
+    /// macOS has no commit handler of a transaction (`addCommitHandler`
+    /// is in the iOS SDK only).
     private func resumeAfterTransaction() {
         let activities = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
         let observer = CFRunLoopObserverCreateWithHandler(nil, activities, false, 2_000_001) { [weak self] _, _ in
@@ -313,15 +322,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             return
         }
         lock.unlock()
-        // A free drawable first, then the offset: when the display has no
-        // room for a frame for a while (the system's compositor can hold
-        // all the drawables for several refreshes), the frame shows where
-        // the page is when it gets one, not where it was before the wait.
-        // None in the layer's timeout: the frame stays wanted for the next
-        // refresh, and is not drawn now, where it would wait once more
-        // while it holds the frame lock that the main thread can wait for.
-        // A frame that did not wait for the refresh, or one with no link,
-        // has no next refresh: the clock is started for it.
+        // A free drawable first, then the offset, so a frame after a stall
+        // of the compositor shows where the page is now. None in the
+        // layer's timeout: skip this refresh, the frame stays wanted (and
+        // the clock is started when no refresh follows).
         guard mdcore_wait_for_drawable(ctx) else {
             if early || link == nil { DispatchQueue.main.async { [weak self] in self?.start() } }
             return

@@ -819,12 +819,9 @@ final class NativeRendererView: NSView {
     @objc private func windowOcclusionChanged() {
         imagesCanMoveChanged()
         // A tab that is not in front, or a window that is covered or
-        // minimized, keeps no images of the page (up to three of the
-        // view's size, 13 MB each for a window of 1,100 by 720 points at
-        // 2x). The next frame makes them again.
-        if !windowShows {
-            mdcore_release_drawables(ctx)
-        }
+        // minimized, keeps no images of the page. The next frame makes
+        // them again.
+        if !windowShows { renderLoop.releaseDrawables() }
     }
 
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []

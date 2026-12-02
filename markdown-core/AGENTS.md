@@ -737,14 +737,16 @@ These came from the maintainer. Do not undo one without asking.
   update cycle, stack of 2026-12-02). The run loop calls only the
   observers that it had when the callout started, and then sleeps: so
   `resumeAfterTransaction` wakes the main run loop after it adds the
-  observer. A refresh in that wait returns early only when a frame is
-  wanted (the observer starts the link for it); with nothing wanted it
-  counts as idle, so the link stops.
+  observer. macOS has no commit handler of a transaction
+  (`CATransaction.addCommitHandler` is in the iOS SDK only). A refresh
+  in that wait returns early only when a frame is wanted (the observer
+  starts the link for it); with nothing wanted it counts as idle, so the
+  link stops.
 - One such frame for each turn of the main thread, at most. The frame
   holds its drawable until the transaction ends, and the layer has
   three, one of them on the screen: a third frame in the same turn
-  waits the full second of the drawable timeout. A theme changed the colors, the font, the layout settings,
-  and the appearance one at a time, and each switch of a theme took a
+  waits the full second of the drawable timeout. A theme changed the
+  colors, the font, the layout settings, and the appearance one at a time, and each switch of a theme took a
   second. So `applyStyle` only marks the style: the first `relayout` of
   the turn (a new size, or else the view's layout pass) gives it to the
   core and draws the frame. Not earlier: a new style empties the core's
