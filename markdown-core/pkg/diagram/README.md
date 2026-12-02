@@ -22,6 +22,19 @@ keeps its folder in its name there: `src/svg/builder.ts` is
 `shared/svg_builder.odin`, `src/text/label.ts` is `shared/text_label.odin`,
 `src/errors.ts` is `shared/errors.odin`.
 
+## Types
+
+A type is in `registry.odin` once all of its oracle cases are equal. The
+types that are done, with the cases that the tests compare:
+
+| Type | Package | Oracle cases | With options | Models |
+| --- | --- | --- | --- | --- |
+| flowchart | `diagram_flowchart` | 590 (54 errors) | 38 | 1,400 (104 errors) |
+| sequence | `diagram_sequence` | 165 (15 errors) | 35 | 639 (62 errors) |
+
+The other types of the upstream are not ported yet: `render` gives the
+error "Diagram type … is not supported yet." for them.
+
 ## How the port is written
 
 The aim is the same output for the same input, byte for byte, and a port
@@ -113,16 +126,16 @@ inputs with the library and compares the SVG text, or the code and the
 message of the error.
 
 Those renders use the default options. The script also renders a list of
-its own with options that are not the defaults (`maxWidth`, the limits,
+its own for each type (`OPTION_CASES`) with options that are not the defaults (`maxWidth`, the limits,
 `responsive`, a `config`, the fonts, links and images, and an icon and a
 math resolver that both sides define the same way) and writes
 `oracle/expected/<type>-options.json`, with the options of each case as
 JSON. `options_match_upstream` applies the same options through `render`
 and compares the SVG and the links.
 
-`diagrams/flowchart/testdata/make_model.mjs` runs the upstream TypeScript
-parser on the same inputs, on the inputs that the upstream's flowchart
-tests give to the parser, and on a list of its own, and writes the model
+`diagrams/<type>/testdata/make_model.mjs` runs the upstream TypeScript
+parser on the same inputs, on the inputs that the upstream's tests of the
+type give to the parser, and on a list of its own, and writes the model
 that each one parses to (or the error) to `testdata/model.json`, with the
 upstream version. `model_test.odin` compares the model of the port. The
 script leaves out an input over the limit of 50,000 characters; the test
@@ -132,8 +145,9 @@ Both scripts write "diagram" in an input where it names the upstream,
 before they render it, so the input and its output agree. The JSON files
 are generated (`.gitattributes` keeps them out of diffs).
 
-    node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart
+    node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart sequence
     node markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
+    node markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
     odin test markdown-core/pkg/diagram -all-packages
 
 Make the oracle first: the model script reads its inputs. `-all-packages`
@@ -145,9 +159,18 @@ A type is done when all of its cases are equal. `registry.odin` lists the
 types that are done, and the test reads the file of each of them.
 
 `bench/` times the same inputs, each rendered through `render_into`, as the
-app renders them:
+app renders them, for each type that is done:
 
     odin run markdown-core/pkg/diagram/bench -o:speed -- 200
+
+The time of one diagram (the mean of the passes after the first), and the
+same inputs rendered by the JavaScript build in Node 24, on an M-series Mac
+(2026-12-01):
+
+| Type | Port, first pass | Port, later passes | JavaScript, first pass | JavaScript, later passes |
+| --- | --- | --- | --- | --- |
+| flowchart | 0.025 ms | 0.014 ms | 0.135 ms | 0.053 ms |
+| sequence | 0.011 ms | 0.010 ms | 0.077 ms | 0.033 ms |
 
 ## Use
 

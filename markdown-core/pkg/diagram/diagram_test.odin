@@ -472,8 +472,11 @@ options_match_upstream :: proc(t: ^testing.T) {
 		}
 		// The output limit at the length of the port's SVG, and one under it. (The upstream's SVG
 		// has its own name where the port's has "diagram", so the oracle cannot test this edge.)
-		if type == .Flowchart {
-			source := "flowchart LR\nA[Start here] --> B[Do the long thing]"
+		LIMIT_SOURCES := #partial [Diagram_Type]string {
+			.Flowchart = "flowchart LR\nA[Start here] --> B[Do the long thing]",
+			.Sequence  = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+		}
+		if source := LIMIT_SOURCES[type]; source != "" {
 			full, _ := render(source)
 			n := f64(len(full.svg))
 			at, at_err := render(source, {output_limit = n})
@@ -522,5 +525,32 @@ render_into_from_a_callback :: proc(t: ^testing.T) {
 		testing.expect(t, got_err == nil)
 		testing.expect_value(t, got, want)
 		delete(got)
+	}
+}
+
+// A label that is broken or joined one piece at a time takes memory in proportion to its
+// length. A copy of the whole text for each piece took about 800 MB for a message of 20,000
+// combining marks at a width of 200 (the oracle has that case, with the title too), and it
+// grew with the square of the pieces between icons that the host does not have.
+@(test)
+long_labels_take_linear_memory :: proc(t: ^testing.T) {
+	register_all()
+	marks := strings.concatenate({strings.repeat("\u0301", 20000, context.temp_allocator), strings.repeat("W", 50, context.temp_allocator)}, context.temp_allocator)
+	cases := [?]struct {
+		source:  string,
+		options: Render_Options,
+	} {
+		{strings.concatenate({"sequenceDiagram\nA->>B: ", marks, "\n"}, context.temp_allocator), {max_width = 200}},
+		{strings.concatenate({"---\ntitle: ", marks, "\n---\nsequenceDiagram\nA->>B: x\n"}, context.temp_allocator), {max_width = 200}},
+		{strings.concatenate({"flowchart TD\nA[\"", strings.repeat("afa:fa-b ", 5000, context.temp_allocator), "\"]"}, context.temp_allocator), {}},
+	}
+	for c, i in cases {
+		arena: virtual.Arena
+		_ = virtual.arena_init_growing(&arena)
+		defer virtual.arena_destroy(&arena)
+		context.allocator = virtual.arena_allocator(&arena)
+		_, err := render(c.source, c.options)
+		testing.expectf(t, err == nil, "case %d: %v", i, err)
+		testing.expectf(t, arena.total_used < 8 * 1024 * 1024, "case %d: the render used %d bytes", i, arena.total_used)
 	}
 }
