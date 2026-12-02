@@ -632,3 +632,26 @@ test_display_of_the_style_wins_over_the_attribute :: proc(t: ^testing.T) {
 		close(s)
 	}
 }
+
+// A text placed in units other than px, or at a place for each character,
+// is refused, so the host draws it; one number, or one in px, opens.
+@(test)
+test_a_text_place_with_a_unit_is_refused :: proc(t: ^testing.T) {
+	refused := [?]string{`x="50mm"`, `y="1em"`, `dx="10%"`, `x="1 2 3"`}
+	for place in refused {
+		source := fmt.tprintf(`<svg viewBox="0 0 100 100"><text %s>Hello</text></svg>`, place)
+		s, opened := open(transmute([]u8)source)
+		testing.expectf(t, !opened, "a text with %s", place)
+		if opened {
+			close(s)
+		}
+	}
+	for place in ([?]string{`x="50"`, `y="20px"`, `dx="-1.5"`}) {
+		source := fmt.tprintf(`<svg viewBox="0 0 100 100"><text %s>Hello</text></svg>`, place)
+		s, opened := open(transmute([]u8)source)
+		testing.expectf(t, opened, "a text with %s", place)
+		if opened {
+			close(s)
+		}
+	}
+}

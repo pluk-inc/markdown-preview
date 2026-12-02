@@ -1080,14 +1080,14 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 				unknown(s, "a style")
 			}
 		case "x", "y", "dx", "dy":
-			// A text can give each of its characters a place: the code
-			// places a run of text.
+			// A text can give each of its characters a place, and a place
+			// in other units: the code places a run of text at one number
+			// (or one in "px").
 			if el.ident == "text" || el.ident == "tspan" {
-				n: [dynamic]f64
-				n.allocator = context.temp_allocator
-				numbers(a.val, &n)
-				if len(n) > 1 {
-					unknown(s, "a place for each character of a text")
+				t := strings.trim_space(a.val)
+				t = strings.trim_space(strings.trim_suffix(t, "px"))
+				if _, ok := strconv.parse_f64(t); !ok {
+					unknown(s, "a place of a text that is not one number")
 				}
 			}
 		case "preserveAspectRatio":
