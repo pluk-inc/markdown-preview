@@ -714,6 +714,19 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	for node in own {
 		node.scope = vars
 	}
+	// A declaration that is no valid CSS for its property is left out, as
+	// CSS does when it reads the style: an earlier one or the attribute
+	// says the property then. Not one with a var(): its value is known
+	// only now, and the code below reads it.
+	{
+		kept := make([dynamic]Declaration, 0, len(decls), context.temp_allocator)
+		for d in decls {
+			if strings.has_prefix(d.name, "--") || strings.contains(d.value, "var(") || valid_declaration(d.name, strings.trim_space(d.value)) {
+				append(&kept, d)
+			}
+		}
+		decls = kept
+	}
 	// Where the element says a property: in its style (the last one wins)
 	// or in an attribute. `at` is 0 for an attribute and more for a place
 	// in the style, -1 for no place.
@@ -1063,6 +1076,115 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 	style.rx, style.has_rx = corner(s, id, decls[:], vars, "rx", style.font_size)
 	style.ry, style.has_ry = corner(s, id, decls[:], vars, "ry", style.font_size)
+}
+
+// The value is valid CSS for the property, as far as the code can say:
+// a value that is valid but not drawn here (a color function or a
+// keyword that the code does not read) is valid, so the drawing is
+// refused, not drawn wrong. A property that is not checked here is
+// valid.
+@(private)
+valid_declaration :: proc(name, value: string) -> bool {
+	switch value {
+	case "inherit", "initial", "unset", "revert", "revert-layer":
+		return true
+	}
+	// A length of CSS has no space in it: "2 px" is not one.
+	length :: proc(text: string) -> bool {
+		if strings.has_prefix(text, "min(") || strings.has_prefix(text, "max(") || strings.has_prefix(text, "calc(") {
+			return true
+		}
+		_, ok := length_of(text, 16)
+		return ok && strings.index_any(text, " \t\n\r\f") < 0
+	}
+	number :: proc(text: string) -> bool {
+		_, ok := strconv.parse_f64(strings.trim_suffix(text, "%"))
+		return ok && strings.index_any(text, " \t\n\r\f") < 0
+	}
+	switch name {
+	case "fill", "stroke":
+		return valid_paint(value)
+	case "color":
+		return value == "currentColor" || value == "currentcolor" || valid_color(value)
+	case "stroke-width", "stroke-dashoffset":
+		return length(value)
+	case "stroke-dasharray":
+		if value == "none" {
+			return true
+		}
+		count := 0
+		words := value
+		for word in strings.fields_iterator(&words) {
+			for piece in strings.split(word, ",", context.temp_allocator) {
+				if piece == "" {
+					continue
+				}
+				if !length(piece) {
+					return false
+				}
+				count += 1
+			}
+		}
+		return count > 0
+	case "stroke-miterlimit", "fill-opacity", "stroke-opacity", "opacity":
+		return number(value)
+	case "stroke-linecap":
+		return value == "butt" || value == "round" || value == "square"
+	case "stroke-linejoin":
+		return value == "miter" || value == "round" || value == "bevel" || value == "miter-clip" || value == "arcs"
+	case "text-anchor":
+		return value == "start" || value == "middle" || value == "end"
+	}
+	return true
+}
+
+// The value is a color of CSS: one that `color_of` reads, or a function
+// (`hsl(…)`, `oklch(…)`) that it does not, which is a color too.
+@(private)
+valid_color :: proc(value: string) -> bool {
+	if _, ok := color_of(value); ok {
+		return true
+	}
+	open := strings.index_byte(value, '(')
+	if open <= 0 || !strings.has_suffix(value, ")") {
+		return false
+	}
+	for c in value[:open] {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-') {
+			return false
+		}
+	}
+	level := 0
+	for c, i in value[open:] {
+		switch c {
+		case '(':
+			level += 1
+		case ')':
+			level -= 1
+			if level == 0 && open + i != len(value) - 1 {
+				return false
+			}
+		}
+	}
+	return level == 0
+}
+
+// The value is a paint of CSS: "none", `currentColor`, a color, or
+// `url(…)` with "none" or a color after it, or nothing.
+@(private)
+valid_paint :: proc(value: string) -> bool {
+	if value == "none" || value == "currentColor" || value == "currentcolor" {
+		return true
+	}
+	if strings.has_prefix(value, "url(") {
+		close := strings.index_byte(value, ')')
+		if close < 0 {
+			return false
+		}
+		fallback := strings.trim_space(value[close + 1:])
+		return fallback == "" || fallback == "none" || fallback == "currentColor" || fallback == "currentcolor" || valid_color(fallback)
+	}
+	return valid_color(value)
 }
 
 // The colors that CSS names.

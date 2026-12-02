@@ -3073,7 +3073,14 @@ export.
   tree, the color of each element), the `font` shorthand, colors
   of CSS (`rgb()`, names, `#rgba`, `color-mix(in srgb)`, at most
   `COLOR_DEPTH` deep and `COLOR_WORK_MOST` bytes read; over it `open`
-  refuses the file). Paths have
+  refuses the file), a paint with a fallback (`url(#id) #f58518`, the
+  fallback when the file has no gradient of that id), a stop color with
+  a var(), and `min()`/`max()` of lengths. A declaration of a style
+  that is no valid CSS for its property ("fill:dashed red",
+  "stroke-width:2 px") is left out, as a browser does, so an earlier one
+  or the attribute says the property (`valid_declaration`); one that is
+  valid but not drawn here (`hsl()`, `stroke-linejoin:arcs`) still
+  refuses the file. Paths have
   all commands, arcs too (`arc_segments`, with the radius that grows);
   dashes, caps, joins, opacities of fill and stroke, polygons, nested
   `svg`, `a` as a group. `image` draws nothing: a figure keeps its
@@ -3518,3 +3525,13 @@ export.
   of the gesture decides. The pinch check has the two gestures that
   cross the edge of a diagram (`runPinchCheckOwners`, with a document
   that has one, such as `samples/mermaid-heavy.md`).
+- **2026-12-02** — The figures that the SVG package refused, which then
+  showed as code, now draw as a browser draws them: the corners of a
+  small treemap cell (`rx:min(var(--_r),0.5px)`, `min()`/`max()` in
+  `length_of`), a sankey with an `idPrefix` (`fill="url(#…) var(…)"`,
+  a paint with a fallback, and `stop-color="var(…)"`, read in `cascade`
+  with the custom properties of the elements the stop is in), and a
+  venn style with a color that is no color (left out, as CSS does). The
+  only figures of the oracle that it still refuses are math as HTML
+  (`<foreignObject>`), which the app does not make
+  (`test_the_drawings_of_diagrams_open` counts them for each file).

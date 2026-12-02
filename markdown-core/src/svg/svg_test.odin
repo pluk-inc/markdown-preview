@@ -475,11 +475,9 @@ test_strokes_and_shapes :: proc(t: ^testing.T) {
 // the code does not draw: the expected output of each type, with the
 // default options and with others. The drawings that it refuses (the
 // figure is then a code block) are counted for each file, so that a
-// change either way shows:
-// - math as HTML (`<foreignObject>`, and the `<svg>` of a formula that
-//   overflows), which the tests' math resolver gives and the app does not;
-// - a color of a venn style that is no color ("dashed red"), which a
-//   browser leaves out.
+// change either way shows. All of them are math as HTML
+// (`<foreignObject>`, and the `<svg>` of a formula that overflows), which
+// the tests' math resolver gives and the app does not.
 @(test)
 test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 	refused_of :: proc(name: string) -> int {
@@ -495,7 +493,6 @@ test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 		case "state-options.json":       return 1
 		case "swimlane-options.json":    return 1
 		case "usecase-options.json":     return 1
-		case "venn.json":                return 2
 		}
 		return 0
 	}
@@ -733,4 +730,53 @@ test_a_paint_with_a_fallback_and_a_stop_with_a_var :: proc(t: ^testing.T) {
 			close(s)
 		}
 	}
+}
+
+// A declaration of a style that is no valid CSS is left out, as a
+// browser does: an earlier declaration or the attribute says the
+// property then. One that is valid but not drawn here still refuses the
+// drawing.
+@(test)
+test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
+	attribute := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#0000ff" style="fill:dashed red"/></svg>`
+	testing.expect_value(t, pixel(t, attribute, 0, 5, 5), BLUE)
+	earlier := `<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:#0000ff;fill:lightbl$$x$$ue;stroke-width:2 px"/></svg>`
+	testing.expect_value(t, pixel(t, earlier, 0, 5, 5), BLUE)
+	cases := [?]struct {
+		name, value: string,
+		valid:       bool,
+	} {
+		{"fill", "dashed red", false},
+		{"fill", "lightbl$$x$$ue", false},
+		{"fill", "url(#a) red", true},
+		{"fill", "url(#a) nocolor", false},
+		{"fill", "hsl(0 100% 50%)", true},
+		{"fill", "hsl(0 100% 50%) x", false},
+		{"color", "currentColor", true},
+		{"stroke-width", "2 px", false},
+		{"stroke-width", "2px", true},
+		{"stroke-width", "min(1px, 2px)", true},
+		{"stroke-dasharray", "4 2", true},
+		{"stroke-dasharray", "4 red", false},
+		{"opacity", "50%", true},
+		{"opacity", "half", false},
+		{"stroke-linecap", "wavy", false},
+		{"stroke-linejoin", "arcs", true},
+		{"letter-spacing", "2px", true},
+	}
+	for c in cases {
+		testing.expectf(t, valid_declaration(c.name, c.value) == c.valid, "%s: %s", c.name, c.value)
+	}
+	for source in ([?]string{
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:hsl(0 100% 50%)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="stroke-linejoin:arcs"/></svg>`,
+		`<svg viewBox="0 0 10 10"><text style="letter-spacing:2px">a</text></svg>`,
+	}) {
+		s, ok := open(transmute([]u8)source)
+		testing.expectf(t, !ok, "opened: %s", source)
+		if ok {
+			close(s)
+		}
+	}
+	free_all(context.temp_allocator)
 }
