@@ -27,8 +27,15 @@
 //                                          own references; scroll from the
 //                                          origin of the display list, in
 //                                          pixels
-//   frame_draw(frame, with_window)         draws it and waits for the display
-//                                          if it must
+//   drawable_wait(r) -> Drawable           waits for a free image of the
+//                                          surface to draw a frame into
+//                                          (nil: none), and keeps it
+//   drawable_drop(drawable)                gives back one that no frame took
+//   frame_draw(frame, with_window, kept)   draws it into `kept`, or into an
+//                                          image that it waits for, and
+//                                          sends it to the display
+//
+// The type `Drawable` is the backend's image of the surface.
 //
 // A frame draws the rectangles, then the selection, then the pictures,
 // then the glyphs, then the overlay. The

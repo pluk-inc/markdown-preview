@@ -349,6 +349,14 @@ void mdcore_layout_end(void *ctx);
 // see "Threads" above.
 void mdcore_draw(void *ctx, double scroll_y);
 
+// Waits for a free drawable of the layer and keeps it for the next frame
+// (of mdcore_draw, mdcore_draw_toward, or mdcore_draw_with_window). The
+// other calls go on while it waits. A host calls it before it takes the
+// scroll offset of a frame: the frame then shows where the page is when
+// the display has room for it, not where it was before the wait. A new
+// size gives the kept drawable back.
+void mdcore_wait_for_drawable(void *ctx);
+
 // The same, for a frame that must show together with a change of the
 // window or of the host's views (a new size, a control that the host
 // moved): the frame goes to the screen with the Core Animation
