@@ -410,8 +410,8 @@ These came from the maintainer. Do not undo one without asking.
   (`pkg/md4c/math-flanks.patch`), as in the web renderer.
 - **A copy in Edit Mode is the Markdown source of the selection**
   (2026-12-01, the maintainer's choice; `document/copy.odin`,
-  `mdcore_selection_source`). Read mode copies the text that the page
-  shows, as before (`text_between`). The web editor (CodeMirror) has
+  `mdcore_selection_source`). Read mode copies as the web reader does
+  (the next Decision, "A copy in Read mode"). The web editor (CodeMirror) has
   no copy of its own: its selection is a range of the source, and a
   copy writes the bytes of that range as one plain-text type
   (`text/plain`, nothing else), so a Copy in native Edit Mode writes
