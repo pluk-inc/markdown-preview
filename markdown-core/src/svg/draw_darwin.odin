@@ -220,7 +220,7 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	case "defs", "linearGradient", "radialGradient", "mask", "clipPath", "filter", "animate", "animateTransform", "title", "desc", "metadata", "image":
 		return
 	}
-	if display, has := live(s, id, "display"); (has && display == "none") || style.hidden {
+	if hidden_now(s, id) {
 		return
 	}
 	CGContextSaveGState(ctx)

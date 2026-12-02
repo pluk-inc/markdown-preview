@@ -84,6 +84,9 @@ Style :: struct {
 	opacity:                          f64,
 	has_opacity:                      bool,
 	hidden:                           bool,
+	// The style says `display` (then `hidden` is what it says): a
+	// declaration of the style wins over the attribute (`hidden_now`).
+	display_in_style:                 bool,
 }
 
 // The look of the root before the file says anything. The font of a
@@ -440,7 +443,10 @@ color_mix :: proc(inner: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: b
 	if p + q <= 0 {
 		return
 	}
-	p, q = p / (p + q), q / (p + q)
+	// Parts that sum to less than 100% leave the rest transparent: the
+	// alpha of the mix is multiplied by their sum (CSS Color 5).
+	sum := p + q
+	p, q = p / sum, q / sum
 	alpha := a.a * p + b.a * q
 	if alpha <= 0 {
 		return {0, 0, 0, 0}, true
@@ -448,7 +454,7 @@ color_mix :: proc(inner: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: b
 	for i in 0 ..< 3 {
 		rgba[i] = (a[i] * a.a * p + b[i] * b.a * q) / alpha
 	}
-	rgba.a = alpha
+	rgba.a = alpha * min(sum, 1)
 	return rgba, true
 }
 
@@ -594,7 +600,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	style := &s.styles[id]
 	style^ = parent^
 	style.rx, style.ry, style.has_rx, style.has_ry = 0, 0, false, false
-	style.opacity, style.has_opacity, style.hidden = 1, false, false
+	style.opacity, style.has_opacity, style.hidden, style.display_in_style = 1, false, false, false
 	vars := parent_vars
 	defer for value in el.value {
 		if child, is_element := value.(xml.Element_ID); is_element {
@@ -936,6 +942,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	if text, at := find(s, id, decls[:], "display"); at > 0 {
 		value, _ := resolve(text, vars, &s.expansion)
 		style.hidden = value == "none"
+		style.display_in_style = true
 	}
 	// The corners of a rectangle: what a style says, or an attribute with
 	// a var(). A plain attribute is read when the shape is drawn, because
