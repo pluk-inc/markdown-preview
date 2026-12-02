@@ -118,6 +118,9 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs><text>a<tspan clip-path="url(#c)">b</tspan></text></svg>`,
 		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" mask-type="alpha"><rect width="5" height="5"/></mask></defs><text>a<tspan mask="url(#m)">b</tspan></text></svg>`,
 		`<svg viewBox="0 0 10 10"><defs><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter></defs><text>a<tspan filter="url(#f)">b</tspan></text></svg>`,
+		// And of a link in a text.
+		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs><text><a clip-path="url(#c)"><tspan>H</tspan></a></text></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter></defs><text><a href="#x"><tspan filter="url(#f)">H</tspan></a></text></svg>`,
 		`not an svg`,
 		`<html></html>`,
 	}
