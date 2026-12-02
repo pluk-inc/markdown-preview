@@ -35,7 +35,7 @@ raw HTML in its first form (paragraphs and headings with `align`,
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy
-(the text of the page in Read mode, the Markdown source in Edit Mode).
+(as the web reader in Read mode, the Markdown source in Edit Mode).
 Edit Mode in its first form: a caret at a click, typed text (also from an
 input method), Return, paste, cut, save, the keys that move the caret,
 with Shift to select, the delete keys of the system, and the marks of
@@ -460,6 +460,37 @@ These came from the maintainer. Do not undo one without asking.
   mode has Copy as Plain Text of the Edit menu (the item of the web
   reader), with the text of the page; it is off in Edit Mode, as in the
   web editor.
+- **A copy in Read mode is the copy of the web reader** (2026-12-02,
+  the maintainer's choice; `document.reader_copy`,
+  `mdcore_selection_reader_copy`). The web reader's Copy works with
+  blocks and lines of the source (`markdownForSelection`, with the
+  `data-source-line` of each block), not with marks, and native Read
+  mode gives the same, as one plain-text type:
+  1. A selection in one block is the text that the page shows, also for
+     all of the text of bold text or a link ("bold", not "**bold**"), or
+     all of the lines of the block when all of its text is selected
+     ("## Title", the fences of code, all the rows of a table).
+  2. A selection over two blocks or more is the source from its first
+     block to its last one. The first and the last block each give all
+     of their lines when all of their text is selected, and the text
+     that the page shows of them when not ("ne\n- **two**\nth" for a
+     selection from "ne" of "- one" to "th" of "- three"). The source
+     between them is all there.
+  3. An end that selects no character of its block is in the block next
+     to it. The web reader, by the browser's range, takes the block of
+     such an end with nothing of its text, so the copy starts or ends
+     with an empty part and its line break; this is the one rule that
+     is not the same, as the line break was no part of the selection.
+  4. An end with no text of the page past it goes on to that end of the
+     source (a rule or HTML before the first text, definitions of links
+     and the last line break after the last one), as in the web reader.
+     Front matter only when all of the text is selected: on the web page
+     the front matter panel is text that a selection from the first
+     heading does not hold, and the native panel has no selection.
+
+  The web reader also writes HTML with the Markdown; the native page has
+  no HTML of a selection, so it writes the plain text only. Copy as Plain
+  Text stays the text of the page.
 - **A code block has the fill of a diagram's group box** (2026-12-01,
   both renderers). The maintainer chose it: #F5F5F5 on the light
   default page. It is the text 5% into the code background, at half
@@ -1011,12 +1042,7 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 Copy (2026-12-01):
 
-- Read mode copies the text of the page, and the web reader copies the
-  Markdown source of the whole blocks that a selection covers (see the
-  timeline). Ask the maintainer if native Read mode is to copy as the
-  web reader does; `copy_range` gives the source, and the rule of the
-  web reader for a part of a block is another one.
-- Copy and Cut in Edit Mode were not tried in a window: the menu items
+- Copy (both modes) and Cut were not tried in a window: the menu items
   are off while the app is not in front. A check needs the app in
   front (ask first) or a key of the view itself for them.
 - A selection cannot be dragged out of the page (no drag source).
@@ -2862,3 +2888,11 @@ export.
   Copy as Plain Text is its item for the text. The decision of this
   day kept Read mode as it was, on the belief that the web reader copies
   text: a question for the maintainer (Open work).
+- **2026-12-02** — Copy in Read mode is the copy of the web reader (the
+  maintainer's answer to the question of 2026-12-01; the rules are in
+  Decisions, "A copy in Read mode"): `document.reader_copy` takes the
+  first and the last block of the selection, their lines or their page
+  text, and the source between them; `mdcore_selection_reader_copy` is
+  the call of the host. It needs no layout and no map of the marks.
+  Checked: unit tests for each rule (`copy_test.odin`), with the outputs
+  of the web reader's rule on the same documents.

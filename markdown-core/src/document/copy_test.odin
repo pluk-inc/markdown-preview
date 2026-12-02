@@ -158,3 +158,90 @@ test_a_copy_takes_no_mark_that_shows_and_is_not_selected :: proc(t: ^testing.T) 
 	start, end, ok = copy_range(&doc, {block = 1, byte = 2}, {block = 1, byte = 10})
 	testing.expect_value(t, string(doc.source[start:end]), "**bold**")
 }
+
+// What a copy in Read mode gives for the text between two addresses of a
+// document of `source` (`reader_copy`): the copy of the web reader.
+@(private = "file")
+expect_read_copy :: proc(t: ^testing.T, source: string, from, to: Address, want: string, loc := #caller_location) {
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	defer delete(out)
+	reader_copy(&doc, from, to, &out)
+	testing.expectf(t, string(out[:]) == want, "%q from %v to %v: %q, want %q", source, from, to, string(out[:]), want, loc = loc)
+}
+
+@(test)
+test_a_read_copy_in_one_block_is_its_text_or_all_of_its_lines :: proc(t: ^testing.T) {
+	src := "Intro.\n\na **bold** c\n\n## Title\n\nEnd.\n"
+	// Part of a block: the text of the page, with no mark, also for all
+	// of the text of an element.
+	expect_read_copy(t, src, {block = 1, byte = 2}, {block = 1, byte = 4}, "bo")
+	expect_read_copy(t, src, {block = 1, byte = 2}, {block = 1, byte = 6}, "bold")
+	expect_read_copy(t, src, {block = 2}, {block = 2, byte = 3}, "Tit")
+	// All of the text of a block: its lines.
+	expect_read_copy(t, src, {block = 1}, {block = 1, byte = 8}, "a **bold** c")
+	expect_read_copy(t, src, {block = 2}, {block = 2, byte = 5}, "## Title")
+	expect_read_copy(t, "Intro.\n\n```js\nlet a\n```\n\nEnd.\n", {block = 1}, {block = 1, byte = 5}, "```js\nlet a\n```")
+	expect_read_copy(t, "Intro.\n\n```js\nlet a\n```\n\nEnd.\n", {block = 1}, {block = 1, byte = 3}, "let")
+	// Cells of a table are one block: their text, or all of the table.
+	table := "Intro.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nEnd.\n"
+	expect_read_copy(t, table, {block = 1, cell = 1}, {block = 1, cell = 2, byte = 1}, "b\n1")
+	expect_read_copy(t, table, {block = 1}, {block = 1, cell = 3, byte = 1}, "| a | b |\n| - | - |\n| 1 | 2 |")
+}
+
+@(test)
+test_a_read_copy_over_blocks_is_their_source :: proc(t: ^testing.T) {
+	list := "Intro.\n\n- one\n- **two**\n- three\n\nEnd.\n"
+	// All of the items: their lines with their marks.
+	expect_read_copy(t, list, {block = 1}, {block = 3, byte = 5}, "- one\n- **two**\n- three")
+	// A first or last item that is not all selected gives its text; the
+	// items between them come as source.
+	expect_read_copy(t, list, {block = 1, byte = 1}, {block = 3, byte = 5}, "ne\n- **two**\n- three")
+	expect_read_copy(t, list, {block = 1}, {block = 3, byte = 2}, "- one\n- **two**\nth")
+	expect_read_copy(t, list, {block = 1, byte = 1}, {block = 3, byte = 2}, "ne\n- **two**\nth")
+	// Two paragraphs: the empty line between them.
+	paragraphs := "Intro.\n\nSee [docs](http://x.y).\n\nAnd *more* here.\n\nEnd.\n"
+	expect_read_copy(t, paragraphs, {block = 1}, {block = 2, byte = 14}, "See [docs](http://x.y).\n\nAnd *more* here.")
+	expect_read_copy(t, paragraphs, {block = 1, byte = 4}, {block = 2, byte = 8}, "docs.\n\nAnd more")
+	// A quote and code: all of their lines.
+	expect_read_copy(t, "Intro.\n\n> quoted\n> more\n\n```\nx\n```\n\nEnd.\n", {block = 1}, {block = 2, byte = 1}, "> quoted\n> more\n\n```\nx\n```")
+	// A rule between two blocks is in the source between them.
+	expect_read_copy(t, "Intro.\n\nOne\n\n***\n\nTwo\n\nEnd.\n", {block = 1}, {block = 3, byte = 3}, "One\n\n***\n\nTwo")
+}
+
+@(test)
+test_a_read_copy_end_with_nothing_of_its_block_is_in_the_next_block :: proc(t: ^testing.T) {
+	src := "Intro.\n\nOne\n\n- Two\n\nEnd.\n"
+	// To the start of the next block: the block before it, all of it.
+	expect_read_copy(t, src, {block = 1}, {block = 2}, "One")
+	// From the end of a block: the next block.
+	expect_read_copy(t, src, {block = 1, byte = 3}, {block = 2, byte = 3}, "- Two")
+	expect_read_copy(t, src, {block = 1, byte = 3}, {block = 2, byte = 2}, "Tw")
+	// Only line breaks: nothing.
+	expect_read_copy(t, src, {block = 1, byte = 3}, {block = 2}, "")
+	expect_read_copy(t, src, {block = 1, byte = 1}, {block = 1, byte = 1}, "")
+}
+
+@(test)
+test_a_read_copy_to_an_end_of_the_text_goes_to_that_end_of_the_source :: proc(t: ^testing.T) {
+	// A rule before the first text, a definition of a link after the last.
+	src := "***\n\n# Head\n\nBody [l].\n\n[l]: http://x.y\n"
+	expect_read_copy(t, src, {block = 1}, {block = 2, byte = 2}, "***\n\n# Head\n\nBo")
+	expect_read_copy(t, src, {block = 1, byte = 1}, {block = 2, byte = 7}, "ead\n\nBody [l].\n\n[l]: http://x.y\n")
+	expect_read_copy(t, src, {block = 1}, {block = 2, byte = 7}, src)
+	expect_read_copy(t, "One\n", {block = 0}, {block = 0, byte = 3}, "One\n")
+	// Front matter: only with all of the text, as the panel has no
+	// selection.
+	front := "---\ntitle: x\n---\n# Head\n\nBody.\n"
+	expect_read_copy(t, front, {block = 0}, {block = 1, byte = 2}, "# Head\n\nBo")
+	expect_read_copy(t, front, {block = 0}, {block = 0, byte = 4}, "# Head")
+	doc := parse(front)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	defer delete(out)
+	selection_reader_copy(&doc, select_all(&doc), &out)
+	testing.expect_value(t, string(out[:]), front)
+	// A byte order mark is no text to copy.
+	expect_read_copy(t, "\xEF\xBB\xBFOne\n\nTwo\n", {block = 0}, {block = 1, byte = 3}, "One\n\nTwo\n")
+}

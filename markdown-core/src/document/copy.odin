@@ -5,7 +5,7 @@ package document
 // of the source, and a copy is the bytes of that range). The selection
 // of the native page is two addresses of the text that shows, so this
 // file says which bytes of the source two such addresses select. Read
-// mode copies the text of the page (`text_between`).
+// mode copies as the web reader does (`reader_copy`, at the end).
 //
 // The rules (markdown-core/AGENTS.md, Decisions, "A copy in Edit Mode"):
 //
@@ -195,5 +195,91 @@ selection_source :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
 		if start, end, has := copy_range(doc, from, to); has {
 			append(out, ..doc.source[start:end])
 		}
+	}
+}
+
+// Appends what a copy in Read mode gives for the text between two
+// addresses, `from` before `to`: the copy of the web reader, which
+// works with blocks and lines, not with marks (markdown-core/AGENTS.md,
+// Decisions, "A copy in Read mode"):
+//
+// 1. A selection in one block is the text that the page shows, or all
+//    of the lines of the block when all of its text is selected.
+// 2. A selection over two blocks or more is the source from its first
+//    block to its last one. The first and the last block each give all
+//    of their lines when all of their text is selected, and the text
+//    that the page shows of them when not. The source between them is
+//    all there: list marks, fences, empty lines, definitions.
+// 3. An end that selects no character of its block is in the block next
+//    to it: a selection from the end of a paragraph to the start of
+//    another one is the lines between them.
+// 4. An end with no text of the page past it goes on to that end of the
+//    source: a rule or HTML before the first text, definitions of links
+//    and the last line break after the last one. Front matter only when
+//    all of the text is selected: the page has it in a panel that no
+//    selection is in, and a selection from the first heading has none.
+reader_copy :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
+	if doc.count == 0 || !before(from, to) || from.block < 0 || to.block >= doc.count {
+		return
+	}
+	// 3. The first and the last block that the selection has text of.
+	first, last := from.block, to.block
+	first_whole, last_whole := at_text_start(doc, from), at_text_end(doc, to)
+	if first < last && at_text_end(doc, from) {
+		first, first_whole = first + 1, true
+	}
+	if first < last && at_text_start(doc, to) {
+		last, last_whole = last - 1, true
+	}
+	// 1. Part of the text of one block, or only line breaks.
+	if first > last || (first == last && !(first_whole && last_whole)) {
+		text_between(doc, from, to, out)
+		return
+	}
+	// 4. The ends of the source.
+	start, end := block_start(doc, first), content_end(doc, last)
+	text_first, text_last, _ := text_ends(doc)
+	all_start := first_whole && text_first.block >= first
+	all_end := last_whole && text_last.block <= last
+	if all_end {
+		end = len(doc.source)
+	}
+	if all_start && (doc.hidden <= bom_size(doc.source) || all_end) {
+		start = bom_size(doc.source)
+	}
+	if first == last {
+		append(out, ..doc.source[start:end])
+		return
+	}
+	// 2. The first block, the source between, the last block.
+	first_end := content_end(doc, first)
+	last_start := max(block_start(doc, last), first_end)
+	if first_whole {
+		append(out, ..doc.source[start:first_end])
+	} else {
+		text_between(doc, from, text_end_of(doc, first), out)
+	}
+	append(out, ..doc.source[first_end:last_start])
+	if last_whole {
+		append(out, ..doc.source[last_start:end])
+	} else {
+		text_between(doc, {block = last}, to, out)
+	}
+}
+
+// The address after the last character of a block.
+@(private = "file")
+text_end_of :: proc(doc: ^Document, block: int) -> Address {
+	texts := block_texts(block_at(doc, block))
+	if len(texts) == 0 {
+		return {block = block}
+	}
+	return {block = block, cell = len(texts) - 1, byte = len(texts[len(texts) - 1].bytes)}
+}
+
+// Appends what a copy in Read mode gives for a selection (`reader_copy`).
+selection_reader_copy :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
+	if from, to, ok := selection_range(s); ok {
+		reader_copy(doc, from, to, out)
 	}
 }

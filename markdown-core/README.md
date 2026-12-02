@@ -282,10 +282,15 @@ gets the other mark ("*" for "-", "1)" for "1."), so it stays a list of
 its own. The ">" of the later lines of a quote, a code fence, and the
 line under a heading do not show yet.
 
-Copy is not the same in the two modes. In Read mode it gives the text
-that the page shows (an image as its alternative text, bold text with
-no marks), and so does Copy as Plain Text of the Edit menu, which is
-off in Edit Mode. In Edit Mode, Copy gives the Markdown source of the
+Copy is not the same in the two modes. In Read mode it copies as the
+web reader does: a part of one block is the text that the page shows
+(an image as its alternative text, bold text with no marks); a block
+whose text is all selected is all of its lines; a selection over blocks
+is the source from the first to the last, with the page text of a first
+or last block that is not all selected. Select All gives all of the
+source, the front matter too. Copy as Plain Text of the Edit menu gives
+the text that the page shows, and is off in Edit Mode. In Edit Mode,
+Copy gives the Markdown source of the
 selection, as the web editor does, as one plain-text type: the source
 from the first selected character to the last one, with the marks and
 the list and quote marks between them. The marks of bold text, a link,

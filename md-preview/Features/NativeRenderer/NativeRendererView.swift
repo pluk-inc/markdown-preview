@@ -1686,12 +1686,13 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
     }
 
-    /// Read mode copies the text that the page shows; Edit Mode copies
-    /// the Markdown source of the selection, as the web editor does, as
-    /// one plain-text type.
+    /// Edit Mode copies the Markdown source of the selection, as the web
+    /// editor does; Read mode copies as the web reader does: the source
+    /// lines of whole blocks, the page text inside one block. One
+    /// plain-text type.
     @objc func copy(_ sender: Any?) {
         finishLoading()
-        guard let text = isEditable ? selectedSource : selectedText else { return }
+        guard let text = isEditable ? selectedSource : readerCopy else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
@@ -2772,26 +2773,24 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         }
     }
 
-    /// The text that is selected, as the page shows it.
-    private var selectedText: String? {
+    /// The UTF-8 text that a core call gives; nil when it is empty.
+    private func coreText(_ call: (UnsafeMutableRawPointer?, UnsafeMutablePointer<Int>?) -> UnsafePointer<CChar>?) -> String? {
         var length = 0
-        guard let bytes = mdcore_selection_text(ctx, &length), length > 0 else { return nil }
+        guard let bytes = call(ctx, &length), length > 0 else { return nil }
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
-    /// The Markdown source of the text that is selected.
-    private var selectedSource: String? {
-        var length = 0
-        guard let bytes = mdcore_selection_source(ctx, &length), length > 0 else { return nil }
-        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-    }
+    /// The text that is selected, as the page shows it.
+    private var selectedText: String? { coreText(mdcore_selection_text) }
+
+    /// The Markdown source of the text that is selected, for Edit Mode.
+    private var selectedSource: String? { coreText(mdcore_selection_source) }
+
+    /// What a copy in Read mode gives, as the web reader copies.
+    private var readerCopy: String? { coreText(mdcore_selection_reader_copy) }
 
     /// The bytes of the source that the last delete took out.
-    private var deletedText: String? {
-        var length = 0
-        guard let bytes = mdcore_deleted_text(ctx, &length), length > 0 else { return nil }
-        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-    }
+    private var deletedText: String? { coreText(mdcore_deleted_text) }
 
     /// Takes out the text that is selected, or the text from the caret
     /// to where a move goes. `keepsText`: for Control-Y.

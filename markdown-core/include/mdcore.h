@@ -676,8 +676,8 @@ void mdcore_select_none(void *ctx);
 // True when text is selected. A host that draws the caret itself shows
 // none then.
 bool mdcore_has_selection(void *ctx);
-// The selected text as UTF-8, as the page shows it: for a copy in Read
-// mode. The pointer is valid until the next call.
+// The selected text as UTF-8, as the page shows it: for Copy as Plain
+// Text in Read mode. The pointer is valid until the next call.
 const char *mdcore_selection_text(void *ctx, long *length);
 // The Markdown source of the selected text as UTF-8, for a copy in Edit
 // Mode: the bytes of the source from the first selected character to
@@ -686,6 +686,13 @@ const char *mdcore_selection_text(void *ctx, long *length);
 // all of the source for all of the text. The pointer is valid until the
 // next call of this or mdcore_selection_text.
 const char *mdcore_selection_source(void *ctx, long *length);
+// What a copy in Read mode gives, as UTF-8, as the web reader copies: the
+// text that the page shows for a part of one block; the source lines of
+// a block whose text is all selected; for a selection over blocks, the
+// source from the first to the last, with the page text of a first or
+// last block that is not all selected. The pointer is valid until the
+// next call of this, mdcore_selection_source, or mdcore_selection_text.
+const char *mdcore_selection_reader_copy(void *ctx, long *length);
 
 // SVG drawings that the core draws itself: the kind that an export tool
 // writes, with an animation in it (groups, shapes, gradients, masks of
