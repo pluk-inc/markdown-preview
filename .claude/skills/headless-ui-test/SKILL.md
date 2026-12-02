@@ -40,7 +40,7 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
 
    ```bash
    clang -fobjc-arc -framework Foundation -framework CoreGraphics \
-     .claude/skills/headless-ui-test/vdisplay.m -o "$OUT/vdisplay"
+     -framework ColorSync .claude/skills/headless-ui-test/vdisplay.m -o "$OUT/vdisplay"
    ```
 
 2. Remove the files of an earlier run in your own shell first, so the wait
@@ -180,18 +180,18 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
   Accessibility permissions for the terminal app.
 - At most 8 displays can run at the same time. Each display takes one of 8
   fixed serial numbers (lock files `/tmp/vdisplay-slot-<n>.lock`), so macOS
-  keeps reusing the same 8 color profiles. If `vdisplay` prints
+  keeps reusing the same 8 ColorSync display entries. If `vdisplay` prints
   `no free display slot`, wait for another session's display to end. A slot
   that printed `cannot open /tmp/vdisplay-slot-<n>.lock` stays unusable: if
   all 8 printed it, waiting does not help, so tell the user which files it
   cannot open. Never give the display a serial number that changes per run
-  (such as the PID): macOS writes a new color profile to
-  `/Library/ColorSync/Profiles/Displays` for each new display and never
-  deletes it, and with hundreds of them the ColorSync processes stay at high
-  CPU. To remove profiles that older versions left, the user runs
-  `sudo rm "/Library/ColorSync/Profiles/Displays/"Headless\ Test\ Display-*.icc`
-  when no test display runs, then
-  `sudo killall colorsyncd colorsync.useragent colorsync.displayservices`.
+  (such as the PID): ColorSync keeps an entry for each new display and never
+  removes it. With 152 old entries, one read of the list took 2.7 s instead
+  of 27 ms, and the ColorSync processes used about two CPU cores. To remove
+  entries that older versions left, the user runs `sudo "$OUT/vdisplay"
+  --cleanup` (it needs root, skips connected displays, and can take minutes).
+  Deleting the `.icc` files in `/Library/ColorSync/Profiles/Displays` does not
+  remove the entries.
 - A macOS update can break the private API. If `vdisplay` prints
   `could not create display`, fall back to a normal on-screen check and tell
   the user.

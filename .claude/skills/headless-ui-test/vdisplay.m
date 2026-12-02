@@ -6,8 +6,9 @@
 // macOS moved onto it) around. Developer tool only: never link this into the app.
 //
 // Build: clang -fobjc-arc -framework Foundation -framework CoreGraphics \
-//          .claude/skills/headless-ui-test/vdisplay.m -o <out>/vdisplay
+//          -framework ColorSync .claude/skills/headless-ui-test/vdisplay.m -o <out>/vdisplay
 // Usage: vdisplay [--width 1440] [--height 900] [--timeout 600]
+//        sudo vdisplay --cleanup   (see cleanup() below)
 // Prints one line: pid=<pid> displayID=<id> index=<n> origin=<x>,<y> size=<w>x<h>
 // `index` is the number for `screencapture -D` at that moment. Other sessions
 // can add or remove displays, which shifts it, so look it up again before each
@@ -15,6 +16,7 @@
 // when the display is gone.
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <ColorSync/ColorSync.h>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -71,10 +73,12 @@ static int displayIndex(CGDirectDisplayID did) {
 
 // The serial number is a slot from a small fixed pool, never a value that
 // changes per run. macOS keys a display's identity on vendor, product, and
-// serial, and writes a color profile to /Library/ColorSync/Profiles/Displays
-// for each new identity, which it never deletes. A serial per run (the PID)
-// left hundreds of profiles there, and ColorSync rereads all of them on every
-// display change, which kept its processes at high CPU for hours.
+// serial, and keeps a ColorSync device entry (and a profile file in
+// /Library/ColorSync/Profiles/Displays) for each identity it has seen; it
+// never removes them. ColorSync reads every entry on each request, and its
+// cost grows faster than the list: with 152 entries from a serial per run (the
+// PID), one read took 2.7 s instead of 27 ms, and the ColorSync processes used
+// about two CPU cores.
 //
 // Each slot is a lock file that this process holds until it exits (the kernel
 // drops the lock even after a crash or a kill), so parallel sessions get
@@ -106,6 +110,48 @@ static int claimSlot(void) {
     return 0;
 }
 
+static NSString *const kDisplayName = @"Headless Test Display";
+
+static bool collectTestEntry(CFDictionaryRef info, void *context) {
+    if (!CFEqual(CFDictionaryGetValue(info, kColorSyncDeviceClass), kColorSyncDisplayDeviceClass)) return true;
+    id description = (__bridge id)CFDictionaryGetValue(info, kColorSyncDeviceDescription);
+    if (![[description description] containsString:kDisplayName]) return true;
+    id device = (__bridge id)CFDictionaryGetValue(info, kColorSyncDeviceID);
+    if (device) [(__bridge NSMutableSet *)context addObject:device];
+    return true;
+}
+
+// The ColorSync entries of test displays that are not connected now.
+static NSMutableSet *staleTestEntries(void) {
+    NSMutableSet *stale = [NSMutableSet set];
+    ColorSyncIterateDeviceProfiles(collectTestEntry, (__bridge void *)stale);
+    CGDirectDisplayID ids[32];
+    uint32_t count = 0;
+    CGGetOnlineDisplayList(32, ids, &count);
+    for (uint32_t i = 0; i < count; i++) {
+        CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(ids[i]);
+        if (uuid) { [stale removeObject:(__bridge id)uuid]; CFRelease(uuid); }
+    }
+    return stale;
+}
+
+// Removes the ColorSync entries that earlier test displays left. Display
+// entries are system data: as a normal user, ColorSyncUnregisterDevice reports
+// success and removes nothing, so this needs root, and it counts again after.
+// Each removal waits for ColorSync, so a long list takes minutes.
+static int cleanup(void) {
+    if (geteuid() != 0) {
+        fprintf(stderr, "vdisplay: --cleanup needs root: sudo vdisplay --cleanup\n");
+        return 1;
+    }
+    NSMutableSet *stale = staleTestEntries();
+    for (id device in stale) ColorSyncUnregisterDevice(kColorSyncDisplayDeviceClass, (__bridge CFUUIDRef)device);
+    NSUInteger left = staleTestEntries().count;
+    printf("removed %lu old test display entries, %lu left\n", (unsigned long)(stale.count - MIN(left, stale.count)),
+           (unsigned long)left);
+    return left == 0 ? 0 : 1;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         const char *lookup = argValue(argc, argv, "--index", NULL);
@@ -115,6 +161,7 @@ int main(int argc, const char *argv[]) {
             printf("%d\n", index);
             return 0;
         }
+        for (int i = 1; i < argc; i++) if (strcmp(argv[i], "--cleanup") == 0) return cleanup();
 
         unsigned int w = (unsigned int)atoi(argValue(argc, argv, "--width", "1440"));
         unsigned int h = (unsigned int)atoi(argValue(argc, argv, "--height", "900"));
@@ -129,7 +176,7 @@ int main(int argc, const char *argv[]) {
 
         CGVirtualDisplayDescriptor *d = [CGVirtualDisplayDescriptor new];
         d.queue = dispatch_get_main_queue();
-        d.name = @"Headless Test Display";
+        d.name = kDisplayName;
         d.maxPixelsWide = w * 2;
         d.maxPixelsHigh = h * 2;
         d.sizeInMillimeters = CGSizeMake(w * 25.4 / 110.0, h * 25.4 / 110.0);
