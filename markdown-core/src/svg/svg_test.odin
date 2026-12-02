@@ -121,12 +121,30 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		// And of a link in a text.
 		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs><text><a clip-path="url(#c)"><tspan>H</tspan></a></text></svg>`,
 		`<svg viewBox="0 0 10 10"><defs><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter></defs><text><a href="#x"><tspan filter="url(#f)">H</tspan></a></text></svg>`,
+		// A transform of a run alone, or of a link in a text, is not
+		// drawn either; nor an animation of one.
+		`<svg viewBox="0 0 100 100"><text x="10" y="80"><a transform="translate(50 0)"><tspan>H</tspan></a></text></svg>`,
+		`<svg viewBox="0 0 100 100"><text x="10" y="80">a<tspan transform="translate(50 0)">H</tspan></text></svg>`,
+		`<svg viewBox="0 0 100 100"><text x="10" y="80">a<tspan>H<animateTransform attributeName="transform" type="translate" dur="1s" values="0 0;50 0" repeatCount="indefinite"/></tspan></text></svg>`,
 		`not an svg`,
 		`<html></html>`,
 	}
 	for source in refused {
 		s, ok := open(transmute([]u8)source)
 		testing.expectf(t, !ok && s == nil, "opened: %s", source)
+		if ok {
+			close(s)
+		}
+	}
+	// The transform of the text itself is drawn (`draw_element`), and
+	// its animation.
+	drawn := [?]string {
+		`<svg viewBox="0 0 100 100"><text x="10" y="80" transform="translate(50 0)"><tspan>H</tspan></text></svg>`,
+		`<svg viewBox="0 0 100 100"><text x="10" y="80">H<animateTransform attributeName="transform" type="translate" dur="1s" values="0 0;50 0" repeatCount="indefinite"/></text></svg>`,
+	}
+	for source in drawn {
+		s, ok := open(transmute([]u8)source)
+		testing.expectf(t, ok, "refused: %s", source)
 		if ok {
 			close(s)
 		}
