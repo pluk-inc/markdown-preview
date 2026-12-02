@@ -91,11 +91,29 @@ function found(type) {
 // output gets the same change. Text that a diagram shows is not changed.
 function neutral(svg, name) {
   const word = new RegExp(`(^|[\\s#])${name}(?=[-\\s"]|$)`, 'g');
-  return svg
+  return gradientIds(svg
     .replaceAll(`--${name}-`, '--diagram-')
     .replace(/\b(class|id|href|clip-path|mask|filter|marker-start|marker-end|fill|stroke|aria-labelledby|aria-describedby)="([^"]*)"/g, (all, key, value) =>
       `${key}="${value.replace(word, '$1diagram').replace(new RegExp(`url\\(#${name}-`, 'g'), 'url(#diagram-')}"`
-    );
+    ));
+}
+
+// A sankey gradient is named by a hash of its markup, which holds the CSS variables above: the
+// id is made again from the markup as it is after the change, as the Odin library makes it.
+function gradientIds(svg) {
+  if (!svg.includes('-sankey-')) return svg;
+  const renamed = new Map();
+  for (const m of svg.matchAll(/<linearGradient id="[^"]*?-sankey-([0-9a-z]+)" gradientUnits="userSpaceOnUse" (.*?)<\/linearGradient>/g)) {
+    let a = 0x811c9dc5;
+    let b = 5381;
+    for (let i = 0; i < m[2].length; i++) {
+      const c = m[2].charCodeAt(i);
+      a = Math.imul(a ^ c, 0x01000193);
+      b = (Math.imul(b, 33) + c) | 0;
+    }
+    renamed.set(m[1], (a >>> 0).toString(36) + (b >>> 0).toString(36));
+  }
+  return svg.replace(/-sankey-([0-9a-z]+)(?=[")])/g, (all, id) => (renamed.has(id) ? `-sankey-${renamed.get(id)}` : all));
 }
 
 // A few inputs name the upstream (a subgraph called after it): the word becomes "diagram" in
