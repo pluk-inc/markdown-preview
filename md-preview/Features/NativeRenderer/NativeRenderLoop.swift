@@ -246,6 +246,11 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             if wanted { start() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        // This can run in the callout of Core Animation's own observer (a
+        // layout in its commit: a new size, a new style). The run loop then
+        // calls the observers that it had before it, and would sleep with
+        // this one not called until something woke it.
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     private func start() {
@@ -282,10 +287,16 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
                 return
             }
         }
-        // Nothing is wanted, or a frame of the main thread waits for its
-        // transaction (which then starts the link again).
-        guard wantsFrame || animation != nil, isRunning || early, !windowFramePending else {
-            if early || windowFramePending {
+        let wanted = wantsFrame || animation != nil
+        // A frame of the main thread waits for its transaction, whose end
+        // starts the link again for what is wanted.
+        if wanted, windowFramePending {
+            lock.unlock()
+            return
+        }
+        // Nothing is wanted: the link stops after a few such refreshes.
+        guard wanted, isRunning || early else {
+            if early {
                 lock.unlock()
                 return
             }
