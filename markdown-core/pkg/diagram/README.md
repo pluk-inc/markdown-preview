@@ -44,6 +44,7 @@ types that are done, with the cases that the tests compare:
 | usecase | `diagram_usecase` | 116 (39 errors) | 16 | 1,141 (906 errors) |
 | agentflow | `diagram_agentflow` | 193 (32 errors) | 17 | 529 (149 errors) |
 | pie | `diagram_pie` | 80 (15 errors) | 25 | 2,393 (1,388 errors) |
+| radar | `diagram_radar` | 39 (10 errors) | 17 | 366 (192 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
