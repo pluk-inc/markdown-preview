@@ -303,7 +303,15 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // room for a frame for a while (the system's compositor can hold
         // all the drawables for several refreshes), the frame shows where
         // the page is when it gets one, not where it was before the wait.
-        mdcore_wait_for_drawable(ctx)
+        // None in the layer's timeout: the frame stays wanted for the next
+        // refresh, and is not drawn now, where it would wait once more
+        // while it holds the frame lock that the main thread can wait for.
+        // A frame that did not wait for the refresh, or one with no link,
+        // has no next refresh: the clock is started for it.
+        guard mdcore_wait_for_drawable(ctx) else {
+            if early || link == nil { DispatchQueue.main.async { [weak self] in self?.start() } }
+            return
+        }
         lock.lock()
         var step: ScrollStep?
         var target: Double?

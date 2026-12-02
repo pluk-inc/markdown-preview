@@ -2236,7 +2236,7 @@ mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 
 // See the header.
 @(export)
-mdcore_wait_for_drawable :: proc "c" (handle: rawptr) {
+mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	// Not with the state held: the other calls go on while this waits.
@@ -2244,8 +2244,12 @@ mdcore_wait_for_drawable :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
 	if ctx.drawable == nil {
+		if !renderer.has_size(&ctx.gpu) {
+			return true
+		}
 		ctx.drawable = renderer.drawable_wait(&ctx.gpu)
 	}
+	return ctx.drawable != nil
 }
 
 @(export)
@@ -2343,9 +2347,12 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	}
 	// The frame can wait for the display. Other calls go on meanwhile, but
 	// no other frame: the draw lock is held to its end.
-	kept := ctx.drawable
+	drawable := ctx.drawable
 	ctx.drawable = nil
-	renderer.frame_draw(&frame, with_window, kept)
+	if drawable == nil {
+		drawable = renderer.drawable_wait(&ctx.gpu)
+	}
+	renderer.frame_draw(&frame, with_window, drawable)
 }
 
 Host_Task :: struct {
