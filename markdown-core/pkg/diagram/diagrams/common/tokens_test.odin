@@ -7,22 +7,6 @@ import "core:strings"
 import "core:testing"
 import shared "../../shared"
 
-// /[\w]([-\w]*\w)?/y: a word character, then the longest run of word characters and hyphens that
-// ends with a word character.
-@(private = "file")
-match_id :: proc(src: string, at: int, _: ^Token_Type) -> int {
-	if at >= len(src) || !shared.is_word(rune(src[at])) {
-		return -1
-	}
-	end := at + 1
-	for p := at + 1; p < len(src) && (shared.is_word(rune(src[p])) || src[p] == '-'); p += 1 {
-		if src[p] != '-' {
-			end = p + 1
-		}
-	}
-	return end
-}
-
 // String.raw`[-\w]*\w`
 @(private = "file")
 match_name_rest :: proc(src: string, at: int, _: ^Token_Type) -> int {

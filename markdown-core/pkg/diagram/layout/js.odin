@@ -115,6 +115,16 @@ js_to_int32 :: proc "contextless" (x: f64) -> int {
 	return int(i32(u))
 }
 
+// `Math.sign`: NaN for NaN, and a zero keeps its sign.
+js_sign :: proc "contextless" (x: f64) -> f64 {
+	return x > 0 ? 1 : x < 0 ? -1 : x
+}
+
+// `Number.isFinite`.
+is_finite :: proc "contextless" (x: f64) -> bool {
+	return !math.is_nan(x) && !math.is_inf(x)
+}
+
 // `Array.prototype.sort(cmp)`: stable, and a comparator that gives NaN
 // counts as 0. The comparators of the layout are consistent, so any stable
 // sort gives the order that V8's TimSort gives.
@@ -171,5 +181,54 @@ js_sort :: proc(data: []$E, cmp: proc(a, b: E, user: rawptr) -> f64, user: rawpt
 	}
 	if raw_data(from) != raw_data(data) {
 		copy(data, from)
+	}
+}
+
+// `Array.prototype.sort(cmp)` as V8 runs it, also for a comparator that is not consistent (one
+// that gives NaN, where `js_sort` gives another order): on an array of fewer than 64 items, the
+// run at the start (reversed when it descends), then a binary insertion of the rest. A longer
+// array is merged by `js_sort`, which gives V8's order for a consistent comparator.
+js_sort_v8 :: proc(data: []$E, cmp: proc(a, b: E, user: rawptr) -> f64, user: rawptr) {
+	n := len(data)
+	if n < 2 {
+		return
+	}
+	if n >= 64 {
+		js_sort(data, cmp, user)
+		return
+	}
+	// CountAndMakeRun.
+	run := 2
+	descending := cmp(data[1], data[0], user) < 0
+	previous := data[1]
+	for i := 2; i < n; i += 1 {
+		order := cmp(data[i], previous, user)
+		if descending ? order >= 0 : order < 0 {
+			break
+		}
+		previous = data[i]
+		run += 1
+	}
+	if descending {
+		for i, j := 0, run - 1; i < j; i, j = i + 1, j - 1 {
+			data[i], data[j] = data[j], data[i]
+		}
+	}
+	// BinaryInsertionSort.
+	for start := run; start < n; start += 1 {
+		left, right := 0, start
+		pivot := data[start]
+		for left < right {
+			mid := left + ((right - left) >> 1)
+			if cmp(pivot, data[mid], user) < 0 {
+				right = mid
+			} else {
+				left = mid + 1
+			}
+		}
+		for p := start; p > left; p -= 1 {
+			data[p] = data[p - 1]
+		}
+		data[left] = pivot
 	}
 }

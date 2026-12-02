@@ -19,10 +19,26 @@ RADIUS :: "var(--diagram-radius,4px)"
 // diagram styles can override it.
 ROUNDED :: ` style="rx:var(--_r)"`
 
+// Whether a style (as `resolveStyle` writes it, ` style="a:b;c:d"`) sets the property `name`:
+// `/[";]name:/`.
+sets_property :: proc(style, name: string) -> bool {
+	for at := 0; at < len(style); {
+		i := strings.index(style[at:], name)
+		if i < 0 {
+			return false
+		}
+		i += at
+		if i > 0 && (style[i - 1] == '"' || style[i - 1] == ';') && i + len(name) < len(style) && style[i + len(name)] == ':' {
+			return true
+		}
+		at = i + 1
+	}
+	return false
+}
+
 // const RE_FILL = /[";]fill:/;
-@(private = "file")
 has_fill :: proc(s: string) -> bool {
-	return strings.contains(s, `"fill:`) || strings.contains(s, ";fill:")
+	return sets_property(s, "fill")
 }
 
 // Expects a shape style from resolveStyle().

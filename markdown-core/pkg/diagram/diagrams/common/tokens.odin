@@ -264,7 +264,6 @@ blanks :: proc "contextless" (src: string, at: int) -> int {
 }
 
 // `[^\n\r]*?(?=%%)|[^\n\r]*` from byte `at`: the end of the line, or the first `%%` before it.
-@(private = "file")
 line_or_comment :: proc "contextless" (src: string, at: int) -> int {
 	i := at
 	for i < len(src) && src[i] != '\n' && src[i] != '\r' {
@@ -287,7 +286,6 @@ line_rest :: proc "contextless" (src: string, at: int) -> int {
 }
 
 // `(?:\r?\n|(?!\S))` at byte `at`: where it ends, or -1.
-@(private = "file")
 line_break_or_space :: proc(src: string, at: int) -> int {
 	if strings.has_prefix(src[at:], "\r\n") {
 		return at + 2
@@ -410,7 +408,6 @@ STRING :: Token_Type {
 }
 
 // /\r?\n/y
-@(private = "file")
 match_newline :: proc(src: string, at: int, _: ^Token_Type) -> int {
 	if strings.has_prefix(src[at:], "\r\n") {
 		return at + 2
@@ -859,4 +856,54 @@ reader_fail :: proc(r: ^Reader, expected: string) -> ^shared.Error {
 		shared.utf16_index(src, at),
 		strings.concatenate({"Expecting ", expected, " but found ", found, "."}),
 	)
+}
+
+// /0|[1-9][0-9]*(?!\.)/y: the first alternative takes a `0` whatever follows it; the second
+// backtracks, so digits before a point give up their last digit (`12.` matches `1`, and `1.`
+// does not match).
+match_int :: proc(src: string, at: int, _: ^Token_Type) -> int {
+	if at >= len(src) {
+		return -1
+	}
+	if src[at] == '0' {
+		return at + 1
+	}
+	if src[at] < '1' || src[at] > '9' {
+		return -1
+	}
+	end := shared.digits_end(src, at + 1)
+	if end < len(src) && src[end] == '.' {
+		end -= 1
+	}
+	return end > at ? end : -1
+}
+
+// /[\w]([-\w]*\w)?/y: a word character, then the longest run of word characters and hyphens
+// that ends with a word character.
+match_id :: proc(src: string, at: int, _: ^Token_Type) -> int {
+	if at >= len(src) || !shared.is_word(rune(src[at])) {
+		return -1
+	}
+	end := at + 1
+	for p := at + 1; p < len(src) && (shared.is_word(rune(src[p])) || src[p] == '-'); p += 1 {
+		if src[p] != '-' {
+			end = p + 1
+		}
+	}
+	return end
+}
+
+// The end of a statement of a Langium grammar: the end of the input, or one or more tokens of
+// the kind `newline`; else the error that the upstream's parser throws.
+end_of_line :: proc(r: ^Reader, newline: int) -> ^shared.Error {
+	if reader_kind(r) == -1 {
+		return nil
+	}
+	if reader_kind(r) != newline {
+		return reader_fail(r, "a line break or the end of input")
+	}
+	for reader_kind(r) == newline {
+		r.i += 1
+	}
+	return nil
 }

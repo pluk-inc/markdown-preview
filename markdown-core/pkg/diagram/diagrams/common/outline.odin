@@ -216,12 +216,6 @@ letters :: proc "contextless" (src: string, p: int, word: string) -> bool {
 	return true
 }
 
-// The byte at `at`, as `charCodeAt` compares it with ASCII; -1 past the end.
-@(private = "file")
-code_at :: #force_inline proc "contextless" (src: string, at: int) -> int {
-	return at >= 0 && at < len(src) ? int(src[at]) : -1
-}
-
 tokenize_outline :: proc(src: string, kanban: bool) -> Outline_Tokens {
 	n := len(src)
 	out := Outline_Tokens {
@@ -251,15 +245,15 @@ tokenize_outline :: proc(src: string, kanban: bool) -> Outline_Tokens {
 	}
 
 	for p < n {
-		c := code_at(src, p)
-		d := code_at(src, p + 1)
+		c := shared.code_at(src, p)
+		d := shared.code_at(src, p + 1)
 		e: int
 		if state == .INITIAL {
 			w := c <= 32 || c >= 160 ? max(RE_SPACE(src, p), p) : p
 			if kanban && c == 64 && d == 123 {
 				put(&out, &p, .SHAPE_DATA, "", p + 2)
 				state = .DATA
-			} else if code_at(src, w) == 37 && code_at(src, w + 1) == 37 {
+			} else if shared.code_at(src, w) == 37 && shared.code_at(src, w + 1) == 37 {
 				emit(&out, src, &p, &state, .SPACELINE, RE_LINE(src, w), .INITIAL)
 			} else if w > p {
 				if next_break < p {
@@ -274,10 +268,10 @@ tokenize_outline :: proc(src: string, kanban: bool) -> Outline_Tokens {
 				}
 			} else if letters(src, p, keyword) && !shared.is_word(shared.rune_at(src, p + len(keyword))) {
 				emit(&out, src, &p, &state, .KEYWORD, p + len(keyword), .INITIAL)
-			} else if c == 58 && d == 58 && code_at(src, p + 2) == 58 {
+			} else if c == 58 && d == 58 && shared.code_at(src, p + 2) == 58 {
 				p += 3
 				state = .CLASS
-			} else if c == 58 && d == 58 && letters(src, p + 2, "icon") && code_at(src, p + 6) == 40 {
+			} else if c == 58 && d == 58 && letters(src, p + 2, "icon") && shared.code_at(src, p + 6) == 40 {
 				p += 7
 				state = .ICON
 			} else if (c == 45 && d == 41) || (c == 40 && (d == 45 || d == 40)) || ((c == 41 || c == 123) && d == c) {

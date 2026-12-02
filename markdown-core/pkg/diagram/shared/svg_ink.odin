@@ -107,24 +107,17 @@ match_number :: proc(s: string) -> (unit: string, ok: bool) {
 	if i < len(s) && (s[i] == '+' || s[i] == '-') {
 		i += 1
 	}
-	digits :: proc(s: string, i: int) -> int {
-		j := i
-		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
-			j += 1
-		}
-		return j
-	}
-	j := digits(s, i)
+	j := digits_end(s, i)
 	if j > i {
 		i = j
 		if i < len(s) && s[i] == '.' {
-			k := digits(s, i + 1)
+			k := digits_end(s, i + 1)
 			if k > i + 1 {
 				i = k
 			}
 		}
 	} else if i < len(s) && s[i] == '.' {
-		k := digits(s, i + 1)
+		k := digits_end(s, i + 1)
 		if k == i + 1 {
 			return "", false
 		}
@@ -137,7 +130,7 @@ match_number :: proc(s: string) -> (unit: string, ok: bool) {
 		if k < len(s) && (s[k] == '+' || s[k] == '-') {
 			k += 1
 		}
-		e := digits(s, k)
+		e := digits_end(s, k)
 		if e > k {
 			i = e
 		}

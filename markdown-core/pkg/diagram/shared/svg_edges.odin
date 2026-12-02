@@ -61,11 +61,6 @@ side_reach_of :: proc(r: Side_Reach, node: int, side: int) -> f64 {
 	return side >= 0 ? (r.reach[node * 4 + side] or_else 0) : 0
 }
 
-// `Math.sign`: -0 and NaN are themselves.
-@(private = "file")
-js_sign :: proc "contextless" (x: f64) -> f64 {
-	return x > 0 ? 1 : x < 0 ? -1 : x
-}
 
 // `Math.sign(x) || 1`.
 @(private = "file")
@@ -289,8 +284,8 @@ route_path :: proc(
 			down := axes[i] == 0
 			along := down ? y - p.at_y : x - p.at_x
 			k := abs(along) * layout.ease(down ? x - p.at_x : y - p.at_y, along)
-			ux := down ? 0 : js_sign(along) * k
-			uy := down ? js_sign(along) * k : 0
+			ux := down ? 0 : layout.js_sign(along) * k
+			uy := down ? layout.js_sign(along) * k : 0
 			append(&p.tokens, 67, 6)
 			strings.write_byte(&p.d, 'C')
 			tok(&p, p.at_x + ux)
@@ -487,12 +482,6 @@ TENS := [23]f64 {
 @(private = "file")
 path_points :: proc(d: string) -> []f64 {
 	return sample(tokenize(d))
-}
-
-// `charCodeAt`; -1 for the NaN past the end, which no test below takes.
-@(private = "file")
-code_at :: proc "contextless" (d: string, i: int) -> int {
-	return i >= 0 && i < len(d) ? int(d[i]) : -1
 }
 
 @(private = "file")
@@ -755,7 +744,7 @@ fill_under :: proc(d: string, tips: []f64, fills: []Fill, tokens: []f64 = nil) -
 // /[";]stroke:/
 @(private = "file")
 sets_stroke :: proc(line: string) -> bool {
-	return strings.contains(line, `"stroke:`) || strings.contains(line, ";stroke:")
+	return sets_property(line, "stroke")
 }
 
 // The fill's ink for an edge on it, or '' for a casing when unknown or when the line style sets a stroke.

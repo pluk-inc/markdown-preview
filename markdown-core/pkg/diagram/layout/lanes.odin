@@ -67,14 +67,6 @@ Placed :: struct {
 	work:    f64,
 }
 
-// `Math.sign`: NaN for NaN, and a zero keeps its sign.
-@(private = "file")
-js_sign :: proc "contextless" (x: f64) -> f64 {
-	if x != x || x == 0 {
-		return x
-	}
-	return x > 0 ? 1 : -1
-}
 
 // The upstream's `lanePad = LANE_PAD`.
 lane_layout :: proc(nodes: []CNode, edges: []CEdge, dir: Dir, opt: Layered_Options, lane_pad: f64 = LANE_PAD) -> Compound_Result {
