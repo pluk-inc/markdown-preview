@@ -51,6 +51,7 @@ typedef struct {
     mdcore_color link;
     mdcore_color code_background;
     mdcore_color code_border;
+    mdcore_color code_block;   // the fill of the card of a code block
     mdcore_color rule;
     mdcore_color quote_bar;
     mdcore_color selection;
@@ -435,6 +436,20 @@ bool mdcore_wants_figures(void *ctx);
 // and then asks for a frame, which shows them. True when it gave pixels.
 // One call at a time draws; a second one waits for it.
 bool mdcore_draw_figures(void *ctx);
+
+// The seconds until a figure whose draw gave no pixels (the system had
+// no memory for them) is drawn again, after a wait that grows with each
+// failure; -1 when no figure waits. Nothing else asks for a frame then,
+// so a host asks for one at that time, after a call of
+// mdcore_draw_figures; that frame asks for the figure again
+// (mdcore_wants_figures).
+double mdcore_figures_retry_in(void *ctx);
+
+// Ends the draws of figures for a view that goes: one that runs stops
+// after the figure that it draws (a few milliseconds), and each later one
+// draws nothing. Any thread, with no wait; a host calls it before it waits
+// for a draw that runs, and before mdcore_destroy.
+void mdcore_stop_figures(void *ctx);
 
 // The words of the messages of figures that failed, in the language of
 // the reader, UTF-8 and ended by a zero byte: one for each kind of

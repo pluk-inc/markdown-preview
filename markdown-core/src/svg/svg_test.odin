@@ -2,7 +2,9 @@ package svg
 
 import "core:encoding/json"
 import "core:encoding/xml"
+import "core:fmt"
 import "core:math"
+import "core:strings"
 import "core:testing"
 
 // The pixel of a drawing at a time: blue, green, red, alpha.
@@ -23,6 +25,7 @@ pixel :: proc(t: ^testing.T, source: string, time: f64, x, y: int, loc := #calle
 
 RED :: [4]u8{0, 0, 255, 255}
 BLUE :: [4]u8{255, 0, 0, 255}
+GREEN :: [4]u8{0, 255, 0, 255}
 CLEAR :: [4]u8{0, 0, 0, 0}
 
 @(test)
@@ -199,8 +202,9 @@ test_colors :: proc(t: ^testing.T) {
 
 @(test)
 test_custom_properties :: proc(t: ^testing.T) {
-	root := Vars{nil, "--a", "#ff0000"}
-	inner := Vars{&root, "--b", "4px"}
+	root := Vars{name = "--a", raw = "#ff0000"}
+	inner := Vars{parent = &root, name = "--b", raw = "4px"}
+	left := EXPANSION_MOST
 	cases := [?]struct {
 		text, value: string,
 	} {
@@ -213,10 +217,10 @@ test_custom_properties :: proc(t: ^testing.T) {
 		{"fill:var(--a)", "fill:#ff0000"},
 	}
 	for c in cases {
-		value, ok := resolve(c.text, &inner)
+		value, ok := resolve(c.text, &inner, &left)
 		testing.expectf(t, ok && value == c.value, "%s: %s", c.text, value)
 	}
-	_, ok := resolve("var(--x)", &inner)
+	_, ok := resolve("var(--x)", &inner, &left)
 	testing.expect(t, !ok, "a var() with no value and no fallback")
 	decls: [dynamic]Declaration
 	defer delete(decls)
@@ -357,6 +361,46 @@ test_text_runs_and_anchors :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, text, 0, 90, 50), CLEAR)
 }
 
+// The copy that the XML reader gets has the spaces at the ends of a text
+// as character references, and no byte that XML does not allow: a newer
+// reader rejects a byte below 0x20 but a tab and a line break. A line
+// end of CR LF or of a CR alone is one LF, as XML reads it.
+@(test)
+test_the_spaces_at_the_ends_of_a_text :: proc(t: ^testing.T) {
+	source := "<svg>\n  <g>\n\t</g><text> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan><tspan>d\r</tspan>\n</text><style> x </style></svg>\n"
+	out: [dynamic]u8
+	defer delete(out)
+	keep_end_spaces(transmute([]u8)source, &out)
+	testing.expect_value(
+		t,
+		string(out[:]),
+		"<svg>\n  <g>\n\t</g><text>&#32;a&amp;b&#9;<tspan>&#32;</tspan><tspan>&#10;c</tspan><tspan>d&#10;</tspan>&#10;</text><style>&#32;x&#32;</style></svg>\n",
+	)
+	for b in out {
+		testing.expect(t, b >= 0x20 || b == '\t' || b == '\n')
+	}
+	// The reader makes them the characters again, each one kept.
+	drawing := "<svg viewBox=\"0 0 10 10\">\n  <g>\n\t</g><text xml:space=\"preserve\"> a&amp;b\t<tspan> </tspan><tspan>\r\nc</tspan>  </text></svg>\n"
+	s, ok := open(transmute([]u8)drawing)
+	testing.expect(t, ok)
+	if !ok {
+		return
+	}
+	defer close(s)
+	text := xml.Element_ID(2)
+	testing.expect_value(t, s.doc.elements[text].ident, "text")
+	runs: [dynamic]Text_Run
+	defer delete(runs)
+	text_runs(s, text, &runs)
+	testing.expect_value(t, len(runs), 4)
+	if len(runs) == 4 {
+		testing.expect_value(t, runs[0].text, " a&b ")
+		testing.expect_value(t, runs[1].text, " ")
+		testing.expect_value(t, runs[2].text, " c")
+		testing.expect_value(t, runs[3].text, "  ")
+	}
+}
+
 // A dashed stroke, a polygon, a rectangle with round corners of a style.
 @(test)
 test_strokes_and_shapes :: proc(t: ^testing.T) {
@@ -408,4 +452,86 @@ test_a_path_with_an_error :: proc(t: ^testing.T) {
 	defer delete(segments)
 	path_segments("M0,0L10,0L10,10ZMNaN,NaNL5,5", &segments)
 	testing.expect_value(t, len(segments), 4)
+}
+
+// A custom property gets the value of one that its element declares
+// after it, as in CSS.
+@(test)
+test_a_custom_property_of_a_later_declaration :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100" style="--a:var(--b,#ff0000);--b:#0000ff"><rect width="100" height="100" fill="var(--a)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 50, 50), BLUE)
+	// One in a child takes the later one of its own element too.
+	child := `<svg viewBox="0 0 100 100" style="--b:#ff0000"><rect width="100" height="100" style="fill:var(--a);--a:var(--b);--b:#0000ff"/></svg>`
+	testing.expect_value(t, pixel(t, child, 0, 50, 50), BLUE)
+}
+
+// Custom properties in a loop are all invalid, as in CSS, also when one
+// of them has a fallback: a var() of one takes its own fallback.
+@(test)
+test_custom_properties_in_a_loop :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--a,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 50, 50), BLUE)
+	// The other one of the loop, read first.
+	other := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--b,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, other, 0, 50, 50), BLUE)
+	// A property that reads one of the loop is not in it: its fallback.
+	outside := `<svg viewBox="0 0 100 100" style="--a:var(--b);--b:var(--a,#ff0000);--c:var(--a,#00ff00)"><rect width="100" height="100" fill="var(--c,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, outside, 0, 50, 50), GREEN)
+	// A loop of one, with a fallback.
+	own := `<svg viewBox="0 0 100 100" style="--a:var(--a,#ff0000)"><rect width="100" height="100" fill="var(--a,#0000ff)"/></svg>`
+	testing.expect_value(t, pixel(t, own, 0, 50, 50), BLUE)
+}
+
+// Custom properties that double their size at each step: the drawing
+// is refused when a value needs them, and costs nothing when none does.
+@(test)
+test_custom_properties_that_grow :: proc(t: ^testing.T) {
+	// Not in the temporary allocator: `open` frees all of it.
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, `<svg viewBox="0 0 100 100" style="--p0:0123456789abcdef`)
+	for i in 1 ..= 22 {
+		fmt.sbprintf(&b, ";--p%d:var(--p%d)var(--p%d)", i, i - 1, i - 1)
+	}
+	strings.write_string(&b, `">`)
+	unused := strings.concatenate({strings.to_string(b), `<rect width="100" height="100" fill="#ff0000"/></svg>`})
+	defer delete(unused)
+	used := strings.concatenate({strings.to_string(b), `<text font-family="var(--p22)">a</text></svg>`})
+	defer delete(used)
+	s, ok := open(transmute([]u8)unused)
+	testing.expect(t, ok, "a drawing whose large custom properties no value needs")
+	if ok {
+		testing.expect(t, s.expansion > EXPANSION_MOST - 1024, "custom properties that no value needs were expanded")
+		close(s)
+	}
+	s, ok = open(transmute([]u8)used)
+	testing.expect(t, !ok, "a value of 64 MB opened")
+	if ok {
+		close(s)
+	}
+}
+
+// `currentColor` goes down the tree as a word, and each element gives it
+// its own color.
+@(test)
+test_current_color_of_a_child :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100" style="color:#00ff00"><g fill="currentColor" stroke="currentColor" stroke-width="0" color="#ff0000"><rect width="50" height="100" color="#0000ff"/><rect x="50" width="50" height="100"/></g></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 25, 50), BLUE)
+	testing.expect_value(t, pixel(t, source, 0, 75, 50), RED)
+}
+
+// The opacity of a tspan, and of a group around a text.
+@(test)
+test_the_opacity_of_text :: proc(t: ^testing.T) {
+	hidden := `<svg viewBox="0 0 100 100"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000"><tspan opacity="0">H</tspan></text></svg>`
+	testing.expect_value(t, pixel(t, hidden, 0, 18, 50), CLEAR)
+	styled := `<svg viewBox="0 0 100 100"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000"><tspan><tspan style="opacity:0">H</tspan></tspan></text></svg>`
+	testing.expect_value(t, pixel(t, styled, 0, 18, 50), CLEAR)
+	group := `<svg viewBox="0 0 100 100"><g opacity="0"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000">H</text></g></svg>`
+	testing.expect_value(t, pixel(t, group, 0, 18, 50), CLEAR)
+	half := `<svg viewBox="0 0 100 100"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000"><tspan opacity="0.5">H</tspan></text></svg>`
+	p := pixel(t, half, 0, 18, 50)
+	testing.expectf(t, p[3] > 100 && p[3] < 156, "half of the cover: %v", p)
+	shown := `<svg viewBox="0 0 100 100"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000"><tspan opacity="1">H</tspan></text></svg>`
+	testing.expect_value(t, pixel(t, shown, 0, 18, 50), RED)
 }

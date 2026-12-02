@@ -14,29 +14,30 @@
 // its own SVG package at the size that the page shows it, off the main
 // thread (`mdcore_draw_figures`). A figure that fails shows a message
 // above the text of the block, in a frame (`Made.Failed`), or leaves the
-// block a code block (`Made.Code`).
+// block a code block (`Made.Code`, and markup that the SVG package does
+// not read).
 //
-// How the next kinds of extension fit, with no change to the core for
-// each (not made yet):
+// What this contract is for, and what it is not for:
 //
-// - Display math (a "math" code block, or "$$ ... $$" with the math flags
-//   of the parser copy, `MD_FLAG_LATEXMATHSPANS`): a block extension as
-//   this one is, whose figure is the typeset formula.
-// - Inline math ("$ ... $"): an inline extension that claims a span kind
-//   of the parser and makes a `Figure` for its text, with a baseline (a
-//   field that `Figure` gets then: how far the figure goes below the line
-//   that the text stands on). The document makes the span one object of
-//   its text, as an image is (`document.OBJECT`), the layout gives the
-//   object the room of the figure in its line (`text.Object`), and the
-//   display list draws it as the picture of an image: the same pictures
-//   and the same draw as a block figure.
-// - Syntax colors: a code extension that claims the languages of code
-//   blocks and gives the text of a block as runs of color roles (keyword,
-//   string, comment, ...), with no figure. The look gets the colors of
-//   the roles (the style has none yet), and the records of the layout
-//   keep a role in place of a color (the open item "Layout records hold
-//   resolved colors" in AGENTS.md), so a change of the theme needs no
-//   new layout.
+// - Block figures, now: a fenced code block whose text an extension
+//   draws as a whole, as one picture in the place of the block. The
+//   parser asks `claims` one time for each fenced code block, and the
+//   block keeps the answer (`document.Shape.figure`).
+// - Syntax colors, later: an extension of another kind, in a list of its
+//   own (not `blocks`, and never through `claims`, which says that a
+//   block is a figure). It gives the text of a code block as runs of
+//   color roles (keyword, string, comment, ...), with no figure. The look
+//   gets the colors of the roles (the style has none yet), and the
+//   records of the layout keep a role in place of a color (the open item
+//   "Layout records hold resolved colors" in AGENTS.md), so a change of
+//   the theme needs no new layout.
+// - Not math. A formula is in the core (the package `formula`, and
+//   `math_block` and the math spans of the parser), and stays there: it
+//   is an object of the text (`document.OBJECT`), one character in its
+//   line, with its source as marks at the caret, in the caret, the
+//   selection, and the copy of the text, which a picture of a whole block
+//   has none of; and its layout is a library of its own (RaTeX), which
+//   the core calls as it calls the text system.
 package extension
 
 import "../base"
@@ -172,19 +173,26 @@ use :: proc "contextless" (list: []Block) {
 	blocks = list
 }
 
-// The block extension that draws a language. False for none.
-claims :: proc(language: string) -> (^Block, bool) {
+// The number of the block extension that draws a language, from 1; 0
+// for none. Only the parser asks, one time for a block, and the block
+// keeps the number (`document.Shape.figure`).
+claims :: proc(language: string) -> u8 {
 	if len(language) == 0 {
-		return nil, false
+		return 0
 	}
-	for &b in blocks {
+	for b, i in blocks {
 		for claimed in b.languages {
 			if claimed == language {
-				return &b, true
+				return u8(i + 1)
 			}
 		}
 	}
-	return nil, false
+	return 0
+}
+
+// The block extension with a number that `claims` gave.
+block_numbered :: proc(number: u8) -> ^Block {
+	return &blocks[number - 1]
 }
 
 // The message of a figure that failed, as the web page writes it: the

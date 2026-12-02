@@ -79,29 +79,53 @@ Line :: struct {
 // A line is no larger for its height.
 #assert(size_of(Line) == 64)
 
+// What a decoration is, and so which field of its two pairs it has.
+Decor_Kind :: enum u8 {
+	// A rectangle that is all `color`, with a line around it of the
+	// color `edge` when that has an alpha (a box with an edge). A clear
+	// `color` gives the line alone: the frame of a figure.
+	Fill,
+	Mark, // a mark that stands beside text: `to_baseline`
+	Picture, // the drawing of a figure: `picture`, and no color
+}
+
 // A background, a border, or a rule, in points. y counts from the top of
-// its part.
+// its part. Two fields that no kind has together share their place, so a
+// record is 32 bytes: there is one for each background, bar, and mark of
+// the document.
 Decor :: struct {
 	x, y, w, h: f32,
-	color:      base.Color,
+	using _:    struct #raw_union {
+		color:   base.Color,
+		// The drawing of a figure (`.Picture`): the number of its
+		// picture (figures.odin).
+		picture: u32,
+	},
 	radius:     f32,
-	// For a mark that stands beside text (the bullet of a list item):
-	// how far below y the line is that the text stands on; 0 for each
-	// other record. The text is drawn from the whole pixel of that
-	// line, so the mark is too: at the same distance from it in each
-	// line, and of the same size, in whole pixels (`mark_quad`). From
-	// y, so a record that moves down the page needs no other change.
-	to_baseline: f32,
+	using _:    struct #raw_union {
+		// A box with an edge (`.Fill`: a code block's card, inline code,
+		// the frame of a figure): the color of the line around it, out
+		// of the rectangle; alpha 0 for none (`has_edge`). The display
+		// makes the line from the rectangle as it is on the pixels, of
+		// `EDGE` points of the page in whole pixels (`edged_quads`), and
+		// not from a second, larger record: each record goes to its own
+		// pixels, so at 1x the two could meet at one pixel and the fill
+		// hide the line.
+		edge:        base.Color,
+		// A mark that stands beside text (`.Mark`, the bullet of a list
+		// item): how far below y the line is that the text stands on.
+		// The text is drawn from the whole pixel of that line, so the
+		// mark is too: at the same distance from it in each line, and of
+		// the same size, in whole pixels (`mark_quad`). From y, so a
+		// record that moves down the page needs no other change.
+		to_baseline: f32,
+	},
+	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
 	soft_done:  bool, // of text that is softer in a checked task (`done_color`)
-	// A line around the rectangle of this width in points, with nothing
-	// inside it (the frame of a figure); 0 for a rectangle that is all
-	// color.
-	ring:       f32,
-	// The drawing of a figure: the number of its picture (figures.odin);
-	// 0 for each other record.
-	picture:    u32,
 }
+
+#assert(size_of(Decor) == 32)
 
 // The place of one block and the range of its records in its part. The
 // top and the bottom count from the top of the part.
@@ -575,8 +599,8 @@ span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bo
 }
 
 @(private)
-push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 = 0) {
-	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius})
+push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 = 0, edge := base.Color{}) {
+	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius, edge = edge})
 }
 
 Text_Look :: struct {
@@ -727,8 +751,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
 		if .Code in span.style {
 			h := para.size * 1.3
 			y := top + (para.line_height - h) / 2
-			push_decor(l, x1 - 3.5, y - 0.5, x2 - x1 + 7, h + 1, l.style.code_border, 5)
-			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5)
+			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
 			thickness := max(1, math.round(para.size / 14))
@@ -858,6 +881,7 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 			color       = b.quote_depth > 0 ? l.style.secondary : l.style.text,
 			radius      = across / 2,
 			to_baseline = text_font != nil ? baseline - top : 0,
+			kind        = text_font != nil ? .Mark : .Fill,
 		})
 		return
 	}
@@ -1073,8 +1097,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// line and grow with the block: a long one can stay in
 				// progress while the reader is in it. They are the first
 				// records of the box, so the marker comes after them.
-				push_decor(l, x - 0.5, l.y - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, l.y, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
 				push_quote_bars(l, b, l.y, 0)
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
@@ -1101,15 +1124,13 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// the card around all of the lines, with its padding.
 				card := len(work.decor)
 				top := l.y
-				push_decor(l, x - 0.5, top - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, top, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, top, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
 				look.size = l.m.code_size
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, 20)) + CODE_PAD
-				work.decor[card].h = l.y - top + 1
-				work.decor[card + 1].h = l.y - top
+				work.decor[card].h = l.y - top
 				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
@@ -1130,8 +1151,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
-			work.decor[box.decor_first].h = bottom - box.top + 1
-			for &d in work.decor[box.decor_first + 1:][:1 + b.quote_depth] {
+			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
 				d.h = bottom - box.top
 			}
 			if finished {

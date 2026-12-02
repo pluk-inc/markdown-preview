@@ -9,12 +9,14 @@ import "core:mem"
 import "core:strconv"
 import "core:strings"
 import "core:testing"
+import "core:time"
 
 // An extension for the tests, for the language "figure-test": the text
 // "200 100" is a figure of that size, "measure" one as wide as the width
 // of "Hello" in the fonts of the page, "error" a syntax error at line 2,
-// column 3 (a message), no text a message of no text, and each other text
-// stays code. The markup says the size of the text of the look.
+// column 3 (a message), no text a message of no text, "no svg" one whose
+// markup is no SVG, and each other text stays code. The markup says the
+// size of the text of the look.
 @(private = "file")
 test_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, extension.Made) {
 	if strings.has_prefix(source, "error") {
@@ -23,9 +25,13 @@ test_figure :: proc(language, source: string, look: ^extension.Look, allocator: 
 	if len(strings.trim_space(source)) == 0 {
 		return {failure = {kind = .Empty}}, .Failed
 	}
-	svg := fmt.aprintf("<svg font-size=\"%v\"/>", look.font_size, allocator = allocator)
+	svg := fmt.aprintf("<svg viewBox=\"0 0 10 10\" font-size=\"%v\"/>", look.font_size, allocator = allocator)
 	if source == "measure" {
 		return {width = look.measure.width(look.measure.data, "Hello", look.font_size, {}), height = 20, svg = svg}, .Drawn
+	}
+	if source == "no svg" {
+		delete(svg, allocator)
+		return {width = 100, height = 50, svg = strings.clone("<svg", allocator)}, .Drawn
 	}
 	words := strings.fields(source, context.temp_allocator)
 	if len(words) == 2 {
@@ -115,9 +121,10 @@ test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 	testing.expect_value(t, frame.h, 100 + 2 * FIGURE_PAD)
 	testing.expect_value(t, box.bottom - box.top, frame.h)
 	testing.expect_value(t, box.top - part.boxes[0].bottom, f.page.m.large_block)
-	testing.expect_value(t, frame.ring, FIGURE_LINE)
+	testing.expect_value(t, frame.kind, Decor_Kind.Fill)
 	testing.expect_value(t, frame.radius, FIGURE_RADIUS)
-	testing.expect_value(t, frame.color, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect_value(t, frame.color, base.Color{})
+	testing.expect_value(t, frame.edge, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
 	testing.expect_value(t, drawing.w, 200)
 	testing.expect_value(t, drawing.h, 100)
 	testing.expect_value(t, drawing.x, frame.x + (frame.w - 200) / 2)
@@ -139,12 +146,60 @@ test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 		shown := f.page.shown[0]
 		record := picture_numbered(&f.pictures, shown.id)
 		testing.expect(t, record.figure && record.state == .Sized)
-		testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+		testing.expect_value(t, record.svg, "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 		testing.expect_value(t, shown.pixels, [2]i32{400, 200})
 		testing.expect_value(t, shown.quad.kind, base.Quad_Kind.Picture)
 	}
 	// The host is asked for nothing.
 	testing.expect_value(t, len(f.pictures.wanted), 0)
+}
+
+// The line of a frame is a box with an edge with no fill, as the one
+// around a code card: only the ring of `pixels` whole pixels out of the
+// frame's own whole pixels, as wide on all four sides, and no quad of a
+// fill.
+expect_frame_line :: proc(t: ^testing.T, f: ^Fixture, frame: Decor, scale, pixels: f32) {
+	rects, glyphs: [dynamic]base.Quad
+	defer delete(rects)
+	defer delete(glyphs)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	text.cache_set_scale(&cache, scale)
+	defer text.cache_destroy(&cache)
+	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
+	inside := rect_quad(frame.x, frame.y, frame.w, frame.h, {}, frame.radius, scale, f.page.parts[0].top, 0)
+	lines := 0
+	for q in rects {
+		// The line of this frame: other figures have one of the same color.
+		if q.color == frame.edge && abs(q.pos.y + pixels - inside.pos.y) < 1 {
+			lines += 1
+			testing.expectf(t, q.pos + pixels == inside.pos && q.size - 2 * pixels == inside.size, "scale %v: line %v %v, frame %v %v", scale, q.pos, q.size, inside.pos, inside.size)
+			testing.expect_value(t, q.uv, [2]f32{inside.uv.x + pixels, pixels})
+		}
+		testing.expect(t, q.color.a != 0)
+	}
+	testing.expect_value(t, lines, 1)
+}
+
+// At 1x the line of the frame shows on all four sides, one pixel wide,
+// wherever the figure is between two pixels: the frame is drawn as a box
+// with an edge (`edged_quads`).
+@(test)
+test_the_frame_line_is_whole_pixels :: proc(t: ^testing.T) {
+	for above in ([]string{"", "a\n\n", "a\nb\nc\n\n"}) {
+		f: Fixture
+		source := strings.concatenate({above, "```figure-test\n200 100\n```\n"}, context.temp_allocator)
+		setup(&f, source, 600)
+		testing.expect_value(t, check(&f.page), "")
+		frame, _, ok := figure_of(&f, len(above) > 0 ? 1 : 0)
+		if testing.expect(t, ok) {
+			expect_frame_line(t, &f, frame, 1, 1)
+			expect_frame_line(t, &f, frame, 1.5, 1)
+			expect_frame_line(t, &f, frame, 2, 1)
+		}
+		teardown(&f)
+	}
 }
 
 // A drawing that is wider than the text is as wide as the text, and the
@@ -186,9 +241,11 @@ test_a_figure_with_a_zoom :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, drawing.w, 400)
 	testing.expect_value(t, frame.h, 2 * (100 + 2 * FIGURE_PAD))
-	testing.expect_value(t, frame.ring, 2 * FIGURE_LINE)
+	testing.expect_value(t, frame.radius, 2 * FIGURE_RADIUS)
+	expect_frame_line(t, &f, frame, 1, 1)
+	expect_frame_line(t, &f, frame, 2, 2)
 	record := picture_numbered(&f.pictures, f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first].picture)
-	testing.expect_value(t, record.svg, "<svg font-size=\"15\"/>")
+	testing.expect_value(t, record.svg, "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 	_, drawing, ok = figure_of(&f, 1)
 	testing.expect(t, ok)
 	hello := text.text_width("Hello", font(&f.page, .Regular, 15))
@@ -216,8 +273,9 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	testing.expect_value(t, check(&f.page), "")
 	testing.expect_value(t, len(f.pictures.addresses), made)
+	// The second make of the view: the first one failed.
 	record := picture_numbered(&f.pictures, 2)
-	testing.expect_value(t, record.made, 1)
+	testing.expect_value(t, record.made, 2)
 	// The caret in the second one: code, at the same place on the page.
 	top := f.page.parts[0].boxes[1].top
 	at := len("```figure-test\nnot a figure\n```\n\n") + 16
@@ -240,12 +298,12 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	testing.expect_value(t, check(&f.page), "")
 	_, _, ok = figure_of(&f, 1)
 	testing.expect(t, ok)
-	testing.expect_value(t, record.made, 1)
-	// A new style makes it again.
+	testing.expect_value(t, record.made, 2)
+	// A new style makes it again (after the one that failed).
 	figures_forget(&f.pictures)
 	begin(&f.page, &f.doc, f.style, 700)
 	lay_out(&f.page, -1e30, 1e30, 0)
-	testing.expect_value(t, picture_numbered(&f.pictures, 2).made, 2)
+	testing.expect_value(t, picture_numbered(&f.pictures, 2).made, 4)
 	testing.expect(t, picture_numbered(&f.pictures, 2).stale)
 }
 
@@ -271,9 +329,18 @@ test_a_figure_is_one_thing :: proc(t: ^testing.T) {
 	testing.expect(t, caret_ok)
 	testing.expect_value(t, caret, document.Address{block = 1, byte = len("200 100")})
 	// The caret has a place there (a window with no keys shows the
-	// figure with the caret in it).
+	// figure with the caret in it), and none at a byte between the two
+	// ends; a match of Find there goes to the frame.
 	_, y, _, placed := caret_y(&f.page, caret, false)
 	testing.expect(t, placed && y > upper)
+	_, _, _, placed = caret_y(&f.page, {block = 1, byte = 2}, false)
+	testing.expect(t, !placed)
+	frame_y, frame_h, framed := figure_y(&f.page, 1)
+	testing.expect(t, framed)
+	testing.expect_value(t, frame_y, top + f64(frame.y))
+	testing.expect_value(t, frame_h, frame.h)
+	_, _, framed = figure_y(&f.page, 0)
+	testing.expect(t, !framed)
 	// Down from the line above goes to its start.
 	first, _, _ := document.text_ends(&f.doc)
 	next, _, stepped := caret_line_step(&f.page, first, false, frame.x, true)
@@ -366,10 +433,11 @@ test_a_figure_that_fails_shows_its_message :: proc(t: ^testing.T) {
 	box := part.boxes[1]
 	testing.expect(t, !is_figure(part, box))
 	frame := part.decor[box.decor_first]
-	testing.expect_value(t, frame.ring, FIGURE_LINE)
+	testing.expect_value(t, frame.kind, Decor_Kind.Fill)
 	testing.expect_value(t, frame.radius, FIGURE_RADIUS)
-	testing.expect_value(t, frame.picture, u32(0))
-	testing.expect_value(t, frame.color, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect_value(t, frame.color.a, u8(0))
+	testing.expect_value(t, frame.edge, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect(t, is_message(part, box))
 	testing.expect_value(t, frame.y, box.top)
 	testing.expect_value(t, frame.h, box.bottom - box.top)
 	testing.expect_value(t, box.top - part.boxes[0].bottom, f.page.m.large_block)
@@ -473,6 +541,7 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
 	testing.expect_value(t, len(f.page.shown), 1)
 	shown := f.page.shown[0]
+	z = f.zooms.by_block[1]
 	testing.expect_value(t, shown.id, z.id)
 	testing.expect_value(t, shown.pixels, [2]i32{i32(frame[2] * 2), i32(frame[3] * 2)})
 	testing.expect_value(t, shown.quad.uv[0], FIGURE_RADIUS * 2)
@@ -487,6 +556,13 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	made := record.made
 	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
 	testing.expect_value(t, record.made, made)
+	// A sweep keeps the picture of a zoom that a figure has.
+	gone: [dynamic]u32
+	defer delete(gone)
+	f.pictures.figures_new = true
+	figures_sweep(&f.pictures, &f.doc, &gone, &f.zooms)
+	testing.expect_value(t, len(gone), 0)
+	testing.expect(t, picture_numbered(&f.pictures, z.id) == record)
 	// A move, and the limit of 800 %.
 	testing.expect(t, figure_pan(&f.page, 1, 10, -5))
 	testing.expect_value(t, f.zooms.by_block[1].x, z.x + 10)
@@ -519,7 +595,12 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(f.zooms.by_block), 0)
 	// The drawing as the frame shows it: no state.
 	testing.expect(t, !figure_unzoom(&f.page, 1))
-	testing.expect_value(t, figure_markup(&f.page, 1), "<svg font-size=\"15\"/>")
+	testing.expect_value(t, figure_markup(&f.page, 1), "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
+	// With no zoom, a sweep frees the picture of the zoom that went.
+	f.pictures.figures_new = true
+	figures_sweep(&f.pictures, &f.doc, &gone, &f.zooms)
+	testing.expect_value(t, len(gone), 1)
+	testing.expect(t, picture_numbered(&f.pictures, z.id) == nil)
 	testing.expect_value(t, figure_markup(&f.page, 0), "")
 }
 
@@ -548,7 +629,7 @@ test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
 	_, ok = code_block_at(&f.page, second.x + second.w / 2, part.top + f64(second.y + second.h / 2))
 	testing.expect(t, !ok)
 	// The code block has its buttons.
-	card := part.decor[part.boxes[3].decor_first + 1]
+	card := part.decor[part.boxes[3].decor_first]
 	found, code_ok := code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
 	testing.expect(t, code_ok)
 	code, _ := code_text(&f.page, found.key)
@@ -562,7 +643,7 @@ test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
 	part = &f.page.parts[0]
 	_, _, ok = figure_of(&f, 0)
 	testing.expect(t, !ok)
-	card = part.decor[part.boxes[0].decor_first + 1]
+	card = part.decor[part.boxes[0].decor_first]
 	found, code_ok = code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
 	testing.expect(t, code_ok)
 	code, _ = code_text(&f.page, found.key)
@@ -594,4 +675,328 @@ test_a_message_has_no_buttons_of_code :: proc(t: ^testing.T) {
 	}
 	listed: [2]Code_Block
 	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 0)
+}
+
+// Up from the first line of the code of a figure, from a byte that is
+// not its start: the line above is the paragraph, and with the caret
+// there the figure shows again. The place that the caret left is a byte
+// of the code, in the drawing now: it has no place, so the core does
+// not look for a line next to it again (`line_again` in mdcore.odin,
+// which this test follows), and the caret stays in the paragraph for
+// each number of its steps. When such a byte had the place of the end
+// of the figure, one step up from it went to the start of the figure,
+// the code showed again, and the next step went to the paragraph: the
+// caret was right only after an even number of steps.
+@(test)
+test_up_out_of_the_first_line_of_a_figure :: proc(t: ^testing.T) {
+	source := "before\n\n```figure-test\n200\n100\n```\n\nafter\n"
+	code := strings.index(source, "200")
+	for byte in ([2]int{2, 3}) {
+		for steps in 1 ..= 3 {
+			f: Fixture
+			setup(&f, source, 600)
+			defer teardown(&f)
+			show :: proc(f: ^Fixture, reveal: Maybe(int)) {
+				places, change := document.reveal_block(&f.doc, 1, reveal)
+				delete(places)
+				apply_change(&f.page, change)
+				lay_out(&f.page, -1e30, 1e30, 0)
+			}
+			show(&f, code + byte)
+			left := document.Address{block = 1, byte = byte}
+			goal := f.page.column_x + 2
+			caret, _, ok := caret_line_step(&f.page, left, false, goal, false)
+			testing.expect(t, ok)
+			testing.expect_value(t, caret.block, 0)
+			show(&f, nil)
+			_, _, _, placed := caret_y(&f.page, left, false)
+			testing.expectf(t, !placed, "byte %d of the code has a place in the drawing", byte)
+			for _ in 0 ..< steps {
+				if _, _, _, has := caret_y(&f.page, left, false); !has {
+					break
+				}
+				next, _, found := caret_line_step(&f.page, left, false, goal, false)
+				if !found {
+					break
+				}
+				caret = next
+				show(&f, caret.block == 1 ? code + caret.byte : nil)
+			}
+			testing.expectf(t, caret.block == 0, "byte %d, %d steps: the caret is in block %d", byte, steps, caret.block)
+		}
+	}
+}
+
+// A figure whose markup the SVG package does not read is a code block,
+// as one that failed: its frame would stay empty.
+@(test)
+test_a_figure_with_no_svg_is_code :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\nno svg\n```\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	_, _, ok := figure_of(&f, 0)
+	testing.expect(t, !ok)
+	testing.expect_value(t, picture_numbered(&f.pictures, 1).state, Picture_State.Failed)
+}
+
+// The pixels of a drawing are the size that it shows at, and no more
+// than `FIGURE_PIXELS_MOST`: a larger one keeps its proportions.
+@(test)
+test_the_pixels_of_a_large_figure :: proc(t: ^testing.T) {
+	testing.expect_value(t, figure_pixel_size({800, 600}), [2]i32{800, 600})
+	big := figure_pixel_size({6000, 4000})
+	testing.expect(t, int(big[0]) * int(big[1]) <= FIGURE_PIXELS_MOST)
+	testing.expect(t, int(big[0]) * int(big[1]) > FIGURE_PIXELS_MOST * 99 / 100)
+	testing.expect(t, abs(f32(big[0]) / f32(big[1]) - 1.5) < 0.01)
+	// A figure at a large zoom on a wide page: the display list asks for
+	// no more.
+	f: Fixture
+	setup(&f, "```figure-test\n2000 1000\n```\n", 3000, zoom = 3)
+	defer teardown(&f)
+	clear(&f.page.shown)
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	figure_show(&f.page, drawing, frame, 0, 2, f.page.parts[0].top, 0)
+	testing.expect_value(t, len(f.page.shown), 1)
+	pixels := f.page.shown[0].pixels
+	testing.expect(t, drawing.w * drawing.h * 4 > FIGURE_PIXELS_MOST)
+	testing.expect(t, int(pixels[0]) * int(pixels[1]) <= FIGURE_PIXELS_MOST)
+	// The picture of a zoom, which is all of the frame, has the same
+	// limit.
+	middle_x, middle_y := frame.x + frame.w / 2, f.page.parts[0].top + f64(frame.y + frame.h / 2)
+	testing.expect(t, figure_zoom(&f.page, 0, ZOOM_IN, middle_x, middle_y))
+	clear(&f.page.shown)
+	figure_show(&f.page, drawing, frame, 0, 2, f.page.parts[0].top, 0)
+	testing.expect_value(t, len(f.page.shown), 1)
+	testing.expect(t, f.page.shown[0].id != drawing.picture)
+	pixels = f.page.shown[0].pixels
+	testing.expect(t, int(pixels[0]) * int(pixels[1]) <= FIGURE_PIXELS_MOST)
+}
+
+// A figure that no block has after a change of the document goes, with
+// its text and its markup: its number is a place that the next new
+// picture takes, and the owner hears of it for its pixels. The number of
+// a make only grows, also when the pictures are forgotten: pixels that a
+// draw made before are of no record that has that number then.
+@(test)
+test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
+	f: Fixture
+	source := "```figure-test\n200 100\n```\n\n```figure-test\n300 80\n```\n"
+	setup(&f, source, 600)
+	defer teardown(&f)
+	testing.expect_value(t, len(f.pictures.addresses), 2)
+	edit :: proc(f: ^Fixture, from, to: int, text: string) {
+		pending := document.prepare(&f.doc, {from, to, text})
+		change := document.commit(&f.doc, &pending)
+		document.discard(&pending)
+		apply_change(&f.page, change)
+	}
+	gone: [dynamic]u32
+	defer delete(gone)
+	// The second one gets another text: its figure is new, and the one
+	// of before is no block's.
+	at := strings.index(source, "300")
+	edit(&f, at, at + 3, "310")
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.addresses), 3)
+	testing.expect_value(t, f.pictures.made, 3)
+	edit(&f, 0, 0, "x\n\n")
+	figures_sweep(&f.pictures, &f.doc, &gone)
+	testing.expect_value(t, len(gone), 1)
+	testing.expect_value(t, gone[0], 2)
+	testing.expect(t, picture_numbered(&f.pictures, 2) == nil)
+	testing.expect_value(t, len(f.pictures.by_address), 2)
+	// No figure was made since: nothing to look at.
+	clear(&gone)
+	figures_sweep(&f.pictures, &f.doc, &gone)
+	testing.expect_value(t, len(gone), 0)
+	// A new figure takes the free number.
+	at = strings.index(string(f.doc.source[:]), "310")
+	edit(&f, at, at + 3, "320")
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect_value(t, len(f.pictures.addresses), 3)
+	record := picture_numbered(&f.pictures, 2)
+	testing.expect(t, record != nil && record.made == 4)
+	frame, _, ok := figure_of(&f, 2)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, 80 + 2 * FIGURE_PAD)
+	// Forgotten pictures (a document of another folder): the numbers
+	// start again, the makes do not.
+	pictures_forget(&f.page)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, picture_numbered(&f.pictures, 1).made, 5)
+}
+
+// A figure is made again for a style with other fonts or colors, and not
+// for another zoom alone: the size of the text of a page with no zoom is
+// the same, and the layout gives the figure its larger frame.
+@(test)
+test_a_zoom_alone_makes_no_figure_again :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	zoomed := f.style
+	zoomed.zoom = 2
+	zoomed.body_size *= 2
+	zoomed.body_font = text.font_system(.Regular, 30)
+	defer text.font_release(zoomed.body_font)
+	testing.expect(t, figure_look_same(f.style, zoomed))
+	colored := f.style
+	colored.link = {1, 2, 3, 255}
+	testing.expect(t, !figure_look_same(f.style, colored))
+	larger := f.style
+	larger.body_size = 18
+	testing.expect(t, !figure_look_same(f.style, larger))
+	mono := f.style
+	mono.body_font = f.style.code_font
+	testing.expect(t, !figure_look_same(f.style, mono))
+	// With the zoom the figure is the one of before, in a larger frame.
+	begin(&f.page, &f.doc, zoomed, 1000)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	_, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, drawing.w, 400)
+	testing.expect_value(t, f.pictures.made, 1)
+}
+
+// The empty lines after a figure are lines of their own at the bottom of
+// its box: a click there puts the caret in that line, not at the figure.
+@(test)
+test_the_empty_lines_after_a_figure :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "before\n\n```figure-test\n200 100\n```\n\n\n\nafter\n", 600)
+	defer teardown(&f)
+	frame, _, ok := figure_of(&f, 1)
+	testing.expect(t, ok)
+	b := document.block_at(&f.doc, 1)
+	testing.expect_value(t, int(b.empties), 2)
+	p, slot := document.locate(&f.doc, 1)
+	part := &f.page.parts[p]
+	box := part.boxes[slot]
+	each := empty_height(&f.page)
+	testing.expect(t, box.bottom - 2 * each >= frame.y + frame.h)
+	for n in 1 ..= 2 {
+		y := part.top + f64(box.bottom - f32(2 - n) * each - each / 2)
+		want, has := document.empty_address(&f.doc, 1, n)
+		testing.expect(t, has)
+		at, _, hit := caret_hit(&f.page, frame.x + 5, y)
+		testing.expect(t, hit)
+		testing.expectf(t, at == want, "a click in empty line %d: %v, not %v", n, at, want)
+		_, on := figure_hit(&f.page, y)
+		testing.expectf(t, !on, "empty line %d is the figure", n)
+	}
+	// The lower half of the frame is still the end of the figure.
+	at, _, hit := caret_hit(&f.page, frame.x + 5, part.top + f64(frame.y + frame.h - 2))
+	testing.expect(t, hit)
+	testing.expect_value(t, at, document.Address{block = 1, byte = len("200 100")})
+}
+
+// A draw of a figure that gave no pixels is asked again, after a wait
+// that doubles with each failure, to the most; a newer ask is kept, and
+// a draw that gives pixels makes the wait short again.
+@(test)
+test_a_failed_figure_draw_is_asked_again :: proc(t: ^testing.T) {
+	record := Picture {
+		figure = true,
+		stale  = true,
+		made   = 3,
+	}
+	start := time.tick_now()
+	at :: proc(start: time.Tick, wait: time.Duration) -> time.Tick {
+		return time.tick_add(start, wait)
+	}
+	size := [2]i32{400, 200}
+	// The first ask: the pixels are of no look yet.
+	testing.expect(t, figure_ask(&record, true, size, start))
+	testing.expect_value(t, record.asked, size)
+	testing.expect(t, !record.stale)
+	// The same size again: asked, so not again.
+	testing.expect(t, !figure_ask(&record, false, size, start))
+	// A draw of a make before, or of a size that a newer ask replaced,
+	// changes nothing.
+	figure_draw_failed(&record, 2, size, start)
+	figure_draw_failed(&record, 3, {800, 400}, start)
+	testing.expect_value(t, record.asked, size)
+	testing.expect_value(t, record.failures, 0)
+	// The draw failed: no pixels are installed, so the figure is asked
+	// again, but not before the wait.
+	figure_draw_failed(&record, 3, size, start)
+	testing.expect_value(t, record.failures, 1)
+	testing.expect_value(t, record.asked, [2]i32{})
+	testing.expect(t, record.stale)
+	testing.expect(t, !figure_ask(&record, false, size, start))
+	testing.expect(t, !figure_ask(&record, false, size, at(start, FIGURE_RETRY_FIRST - time.Millisecond)))
+	now := at(start, FIGURE_RETRY_FIRST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	// Each failure doubles the wait, to the most.
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect(t, !figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
+	now = at(now, 2 * FIGURE_RETRY_FIRST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	for _ in 0 ..< 300 {
+		figure_draw_failed(&record, 3, size, now)
+		now = at(now, FIGURE_RETRY_MOST)
+		testing.expect(t, figure_ask(&record, false, size, now))
+	}
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect_value(t, record.failures, 255)
+	testing.expect(t, !figure_ask(&record, false, size, at(now, FIGURE_RETRY_MOST - time.Millisecond)))
+	now = at(now, FIGURE_RETRY_MOST)
+	testing.expect(t, figure_ask(&record, false, size, now))
+	// Pixels at last: the next failure waits the shortest time.
+	figure_drawn(&record, 3)
+	testing.expect_value(t, record.failures, 0)
+	figure_draw_failed(&record, 3, size, now)
+	testing.expect(t, figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
+}
+
+// The time of the next ask of a figure whose draw gave no pixels: the
+// owner draws a frame then, also on a page that nothing else changes. The
+// earliest of the figures that wait, and none when no figure waits.
+@(test)
+test_the_time_of_the_next_figure_retry :: proc(t: ^testing.T) {
+	pictures: Pictures
+	defer pictures_destroy(&pictures)
+	start := time.tick_now()
+	_, waits := figures_retry_at(&pictures, start, start)
+	testing.expect(t, !waits, "a retry with no figure")
+	size := [2]i32{400, 200}
+	for name, i in ([?]string{"a\x00mermaid", "b\x00mermaid", "c.png"}) {
+		// The record's memory: `pictures_destroy` frees it.
+		key := strings.clone(name)
+		pictures.by_address[key] = Picture {
+			figure = i < 2,
+			stale  = true,
+			made   = u32(i + 1),
+		}
+		append(&pictures.addresses, key)
+	}
+	for i in 0 ..< 2 {
+		record := picture_numbered(&pictures, u32(i + 1))
+		testing.expect(t, figure_ask(record, true, size, start))
+	}
+	// The second one failed first: it waits less. No display list since
+	// the start (`shown_at`).
+	figure_draw_failed(picture_numbered(&pictures, 2), 2, size, start)
+	later := time.tick_add(start, 100 * time.Millisecond)
+	figure_draw_failed(picture_numbered(&pictures, 1), 1, size, later)
+	at, has := figures_retry_at(&pictures, later, start)
+	testing.expect(t, has)
+	testing.expect_value(t, at, time.tick_add(start, FIGURE_RETRY_FIRST))
+	// Past both times with no display list since: both wait, and their
+	// time is now (a failure that came back after its time gets its frame).
+	past := time.tick_add(later, 2 * FIGURE_RETRY_FIRST)
+	at, has = figures_retry_at(&pictures, past, start)
+	testing.expect(t, has)
+	testing.expect_value(t, at, past)
+	// The display list of that frame asks the first one again; the second
+	// one is out of the view and is not asked: neither waits after it, so
+	// no frame follows another for a figure that nobody sees.
+	testing.expect(t, figure_ask(picture_numbered(&pictures, 1), true, size, past))
+	_, waits = figures_retry_at(&pictures, past, past)
+	testing.expect(t, !waits)
 }

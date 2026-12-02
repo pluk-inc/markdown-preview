@@ -574,8 +574,12 @@ article.markdown-body [id] { scroll-margin-top: 16px; }
 }
 
 /* MARK: Code blocks. The app's code background (#f9f9f9) all but matches
-   the sheet here, so code sits on its own surface: white with a hairline
-   edge in light, a step above the sheet in dark. Diagrams take the edge only.
+   the sheet here, so the code background is white in light and a step
+   above the sheet in dark, with a hairline edge: inline code, tables and
+   alerts sit on it. A fenced code block mixes its fill from it as in the
+   app (a diagram's group box, at half opacity over the sheet), so in light
+   it is a gray just below the sheet (about #F7F7F7 on #fafafb), not white.
+   Diagrams take the edge only.
    On screen only: print keeps the app's light print colors. */
 
 @media screen {

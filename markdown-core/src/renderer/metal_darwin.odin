@@ -273,6 +273,15 @@ picture_drop :: proc(picture: Picture_Texture) {
 	}
 }
 
+// Frees the pixels of a picture that went: its number can be another
+// picture's later.
+picture_remove :: proc(r: ^Renderer, id: u32) {
+	if entry, has := r.textures[id]; has {
+		objc_release(entry.texture)
+		delete_key(&r.textures, id)
+	}
+}
+
 // The size of the pixels that the renderer has for a picture, in px.
 picture_size :: proc(r: ^Renderer, id: u32) -> (width, height: int, has: bool) {
 	entry := r.textures[id] or_return

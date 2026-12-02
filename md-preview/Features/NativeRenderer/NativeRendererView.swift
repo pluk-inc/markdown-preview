@@ -79,7 +79,8 @@ final class NativeRendererView: NSView {
         imageAnimator.reset(store: imageStore)
         imageAnimator.canMove = { [weak self] in self?.imagesMove ?? false }
         imageAnimator.didShow = { [weak self] in self?.setNeedsDraw() }
-        applyStyle()
+        // The core needs a style before its first document.
+        giveStyleToCore()
 
         page.owner = self
         scrollView.frame = bounds
@@ -195,6 +196,10 @@ final class NativeRendererView: NSView {
         // The safe area of this view can have changed (the tab bar came
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
+        // The frame of a new style (`applyStyle`), when no new size in this
+        // turn drew it already. Before the scroll view's layout, which then
+        // has the page's new height.
+        relayout()
         super.layout()
         // The address of a link stays in the corner of a view that has
         // another size now.
@@ -416,7 +421,23 @@ final class NativeRendererView: NSView {
 
     /// Reads the reader settings and the theme again and shows the document
     /// with them. For a change of a setting, the theme, or the appearance.
+    ///
+    /// The style and its frame come in the next layout, once for all the
+    /// changes of this turn: a theme changes the colors, the font, the
+    /// layout settings, and the appearance one at a time, and a second
+    /// frame in the same turn waits a second for a drawable.
     func applyStyle() {
+        styleIsStale = true
+        needsLayout = true
+    }
+
+    /// A style that `applyStyle` asked for and the core does not have yet.
+    /// The core gets it right before the frame of its layout (`relayout`):
+    /// a new style empties the core's page, and a callback before that
+    /// frame would read the empty page.
+    private var styleIsStale = false
+
+    private func giveStyleToCore() {
         NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom).apply(to: ctx)
         // The scroll view paints the page color. The system makes its edge
         // under the toolbar from that background: with none (the Metal
@@ -425,7 +446,6 @@ final class NativeRendererView: NSView {
         let scheme: ThemeColorScheme = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         scrollView.backgroundColor = ThemeColorsSetting.current.color(.windowBackground, scheme)
             ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
-        relayout(force: true)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -439,7 +459,8 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
-        // And no draw of a figure: one that runs ends first.
+        // And no draw of a figure: one that runs ends after the figure
+        // that it draws.
         figureDrawer.close()
         // And no load of a picture for a page that is gone.
         Task { [imageStore] in await imageStore.close() }
@@ -785,11 +806,17 @@ final class NativeRendererView: NSView {
     /// of their own, so the main thread and the frames do not wait for
     /// them; the frame after it shows them.
     private func drawWantedFigures() {
-        guard mdcore_wants_figures(ctx) else { return }
+        // One draw on the queue at a time: each frame while figures wait
+        // asks, and one draw takes all that wait when it starts.
+        guard mdcore_wants_figures(ctx), figureDrawer.queueDraw() else { return }
         let drawer = figureDrawer
         NativeFigureDrawer.queue.async { [weak self] in
-            guard drawer.draw() else { return }
-            DispatchQueue.main.async { self?.setNeedsDraw() }
+            let gave = drawer.draw()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if gave { self.setNeedsDraw() }
+                self.scheduleFigureRetry()
+            }
         }
     }
 
@@ -801,6 +828,30 @@ final class NativeRendererView: NSView {
     /// The diagram that a drag moves (`mdcore_figure_pan`), and where the
     /// pointer was at the last step.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
+
+    /// The time of the frame that asks again for a figure whose draw gave
+    /// no pixels (`mdcore_figures_retry_in`), while one is scheduled.
+    private var figureRetryTime: DispatchTime?
+
+    /// A draw of a figure can give no pixels (the system had no memory
+    /// for them), and the core waits before it draws it again. Nothing
+    /// else asks for a frame on a page that stays, so one frame comes at
+    /// that time: it asks for the figure again, and a draw follows
+    /// (`drawWantedFigures`). One wait at a time, the earliest.
+    private func scheduleFigureRetry() {
+        let wait = mdcore_figures_retry_in(ctx)
+        guard wait >= 0 else { return }
+        let time = DispatchTime.now() + wait
+        if let scheduled = figureRetryTime, scheduled <= time { return }
+        figureRetryTime = time
+        DispatchQueue.main.asyncAfter(deadline: time) { [weak self] in
+            guard let self, self.figureRetryTime == time else { return }
+            self.figureRetryTime = nil
+            self.setNeedsDraw()
+            // A figure that waits longer: its frame comes later.
+            self.scheduleFigureRetry()
+        }
+    }
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
@@ -1046,6 +1097,11 @@ final class NativeRendererView: NSView {
         // The core needs this layout also when the view has no size now
         // and gets its old size back later.
         if force { laidOutSize = .zero }
+        if styleIsStale {
+            styleIsStale = false
+            giveStyleToCore()
+            laidOutSize = .zero
+        }
         guard hasPageToDraw else { return }
         let scale = Double(window?.backingScaleFactor ?? 2)
         // The frame is as large as the view; the page is laid out in the
@@ -3113,35 +3169,55 @@ extension NativeRendererView {
     }
 }
 
-
 /// Draws the pixels of the figures of a view of the core
 /// (`mdcore_draw_figures`) off the main thread. It holds the core and
-/// not the view: the view lets it go (`close`) before the core goes, and
-/// a draw that runs then ends first.
+/// not the view: the view closes it (`close`) before the core goes. A
+/// draw that runs then stops after the figure that it draws, so the view
+/// waits for a few milliseconds and not for all the figures that wait.
 private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
     /// One queue for the figures of all views: a draw is work of the
     /// processor, and a few at a time are enough.
     static let queue = DispatchQueue(label: "md-preview.native-figures", qos: .userInitiated)
 
-    private let lock = NSLock()
-    private var ctx: UnsafeMutableRawPointer?
+    private let ctx: UnsafeMutableRawPointer?
+    /// Held for all of a draw: `close` waits for the one that runs.
+    private let drawLock = NSLock()
+    private var closed = false
+    /// Held for a moment: a draw is on the queue and has not started.
+    private let queuedLock = NSLock()
+    private var queued = false
 
     init(ctx: UnsafeMutableRawPointer?) {
         self.ctx = ctx
     }
 
+    /// True when no draw waits on the queue: the caller puts one there.
+    func queueDraw() -> Bool {
+        queuedLock.lock()
+        defer { queuedLock.unlock() }
+        if queued { return false }
+        queued = true
+        return true
+    }
+
     /// True when the core got pixels: the next frame shows them.
     func draw() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let ctx else { return false }
+        queuedLock.lock()
+        queued = false
+        queuedLock.unlock()
+        drawLock.lock()
+        defer { drawLock.unlock() }
+        guard !closed, let ctx else { return false }
         return mdcore_draw_figures(ctx)
     }
 
     func close() {
-        lock.lock()
-        ctx = nil
-        lock.unlock()
+        guard let ctx else { return }
+        // With no lock: the draw that runs holds it.
+        mdcore_stop_figures(ctx)
+        drawLock.lock()
+        closed = true
+        drawLock.unlock()
     }
 }
 

@@ -53,6 +53,10 @@ Svg :: struct {
 	unknown:  map[string]int,
 	// The look of each element, by its id (`cascade`).
 	styles:   []Style,
+	// What the var() of its custom properties can still add, in bytes
+	// (`resolve`): less than 0 when they are too large or too deep, and
+	// `open` refuses the drawing then.
+	expansion: int,
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
 	allocator: mem.Allocator,
@@ -776,8 +780,7 @@ text_runs :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Text_Run) {
 				b := strings.builder_make(context.temp_allocator)
 				for i in 0 ..< len(v) {
 					ch := v[i]
-					// `open` keeps the spaces at the ends of a text as 1.
-					if ch == 1 || ch == '\t' || ch == '\n' || ch == '\r' {
+					if ch == '\t' || ch == '\n' || ch == '\r' {
 						ch = ' '
 					}
 					if ch == ' ' && !preserve {
@@ -1141,20 +1144,23 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 		case xml.Element_ID:
 			check(s, v, masked || el.ident == "mask")
 		case string:
-			if strings.trim(v, " \t\r\n\x01") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
+			if strings.trim(v, " \t\r\n") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
 				unknown(s, "text")
 			}
 		}
 	}
 }
 
-// Each space or line break at an end of a text of the file becomes the
-// byte 1, in place (`open`), and in a `<text>` also a text of only
-// spaces (`<tspan> </tspan>`), which the XML reader would drop. The
-// length of the longest value or text that the reader keeps in its
-// blocks.
+// A copy of the bytes of a file in which each space, tab, or line break
+// at an end of a text is its character reference (`&#32;`), and in a
+// `<text>` also each one of a text of only spaces (`<tspan> </tspan>`):
+// the XML reader of some releases takes them off a text, and drops a
+// text of only spaces, but keeps a reference, which it makes the
+// character again. A text of only spaces outside a `<text>` stays as it
+// is. The length of the longest value or text of the copy that the
+// reader keeps in its blocks.
 @(private)
-keep_end_spaces :: proc(bytes: []u8) -> (longest: int) {
+keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
 	note :: proc(longest: ^int, length: int) {
 		if length < mem.DYNAMIC_ARENA_OUT_OF_BAND_SIZE_DEFAULT {
 			longest^ = max(longest^, length)
@@ -1163,8 +1169,29 @@ keep_end_spaces :: proc(bytes: []u8) -> (longest: int) {
 	space :: proc(b: u8) -> bool {
 		return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 	}
-	// How many `<text>` elements the bytes are in.
+	// The spaces of an end of a text as references. A line end is one
+	// LF, as XML reads a CR LF or a CR alone before the rest: a
+	// reference to a CR would be a character of its own.
+	references :: proc(out: ^[dynamic]u8, edge: []u8) {
+		for b, i in edge {
+			switch b {
+			case '\t':
+				append(out, "&#9;")
+			case '\n':
+				append(out, "&#10;")
+			case '\r':
+				if i + 1 == len(edge) || edge[i + 1] != '\n' {
+					append(out, "&#10;")
+				}
+			case:
+				append(out, "&#32;")
+			}
+		}
+	}
+	// How many `<text>` elements the bytes are in, and the end of what
+	// the copy has of them.
 	in_text := 0
+	copied := 0
 	i := 0
 	for i < len(bytes) {
 		if bytes[i] == '<' {
@@ -1219,7 +1246,6 @@ keep_end_spaces :: proc(bytes: []u8) -> (longest: int) {
 		for i < len(bytes) && bytes[i] != '<' {
 			i += 1
 		}
-		note(&longest, i - start)
 		first, last := start, i
 		for first < last && space(bytes[first]) {
 			first += 1
@@ -1227,16 +1253,19 @@ keep_end_spaces :: proc(bytes: []u8) -> (longest: int) {
 		for last > first && space(bytes[last - 1]) {
 			last -= 1
 		}
-		if first == last && in_text == 0 {
+		if (first == last && in_text == 0) || (first == start && last == i) {
+			note(&longest, i - start)
 			continue
 		}
-		for k in start ..< first {
-			bytes[k] = 1
-		}
-		for k in last ..< i {
-			bytes[k] = 1
-		}
+		append(out, ..bytes[copied:start])
+		text_start := len(out)
+		references(out, bytes[start:first])
+		append(out, ..bytes[first:last])
+		references(out, bytes[last:i])
+		copied = i
+		note(&longest, len(out) - text_start)
 	}
+	append(out, ..bytes[copied:])
 	return
 }
 
@@ -1244,29 +1273,30 @@ keep_end_spaces :: proc(bytes: []u8) -> (longest: int) {
 // for what is no SVG and for a drawing with a part that this code does
 // not draw: the caller draws that one in another way.
 open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
-	// The XML reader takes the spaces off the ends of a text, and a text
-	// of SVG can need them ("6H" then " + 6H" in another tspan): those
-	// spaces become the byte 1, which no XML has, and `text_runs` makes
-	// them spaces again. The reader owns this copy.
+	// The XML reader of some releases takes the spaces off the ends of a
+	// text, and a text of SVG can need them ("6H" then " + 6H" in another
+	// tspan): the copy has them as character references, which the
+	// reader makes spaces again (`keep_end_spaces`). The reader is given
+	// no leave to change its input, so it reads a copy of its own, which
+	// it owns and frees in `xml.destroy`, in each release: this one goes
+	// after the parse.
 	//
 	// The reader keeps short texts in blocks of a fourth of the size of
 	// its input, and loses the memory of a text longer than a block and
 	// shorter than what it puts out of the blocks (6554 bytes): the style
 	// of the root of a diagram is such a text. Spaces after the drawing
 	// make the blocks large enough.
-	input := make([]u8, len(bytes))
-	copy(input, bytes)
-	longest := keep_end_spaces(input)
+	input := make([dynamic]u8, 0, len(bytes) + 64)
+	defer delete(input)
+	longest := keep_end_spaces(bytes, &input)
 	if need := 4 * (longest + 64); need > len(input) {
-		padded := make([]u8, need)
-		copy(padded, input)
-		for &b in padded[len(input):] {
+		end := len(input)
+		resize(&input, need)
+		for &b in input[end:] {
 			b = ' '
 		}
-		delete(input)
-		input = padded
 	}
-	doc, err := xml.parse_bytes(input, xml.Options{flags = {.Input_May_Be_Modified, .Ignore_Unsupported, .Decode_SGML_Entities}})
+	doc, err := xml.parse_bytes(input[:], xml.Options{flags = {.Ignore_Unsupported, .Decode_SGML_Entities}})
 	if err != nil || doc == nil || doc.element_count == 0 || doc.elements[0].ident != "svg" {
 		if doc != nil {
 			xml.destroy(doc)
@@ -1315,7 +1345,11 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 	}
 	s.allocator = virtual.arena_allocator(&s.arena)
 	s.styles = make([]Style, doc.element_count, s.allocator)
+	s.expansion = EXPANSION_MOST
 	cascade(s, 0, &initial_style, nil)
+	if s.expansion < 0 {
+		unknown(s, "custom properties that are too large or too deep")
+	}
 	check(s, 0, false)
 	// The time of its animation. All that start again have one time (a
 	// loop), and one that plays one time is at its end before the loop

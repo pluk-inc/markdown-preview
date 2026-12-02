@@ -3,7 +3,8 @@
 // (`pkg/diagram`) makes from its text as SVG. The core draws the SVG
 // (`extension.Figure`). A text that the library cannot draw is a message
 // in the place of the figure (an error, no text), or a code block (a type
-// of diagram that is not ported yet: only flowcharts are).
+// of diagram that is not ported yet: flowcharts and sequence diagrams
+// are).
 //
 // The figure is made as the web page makes it
 // (`md-preview/Rendering/MarkdownHTML+Mermaid.swift`): the text of the
@@ -45,7 +46,7 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		return made, .Failed
 	}
 	options := diagram.Render_Options {
-		measurer       = diagram.Text_Measurer{measure, look},
+		measurer       = diagram.Text_Measurer{width = measure, data = look},
 		font_family    = look.font_family,
 		font_size      = f64(look.font_size),
 		// The web page keeps the direction of the author: a figure is

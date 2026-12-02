@@ -295,6 +295,49 @@ static const char *typed_code_check(void) {
 // The first caret of an editor: at the start of the first line that is
 // all in a range of the page, not at a line that the top of the range
 // cuts.
+// Up or down with text selected starts at the end of the selection in
+// that direction, also when the line that the caret comes to shows its
+// marks (inline code) and the core finds the line again: the caret goes
+// to the line next to that end, not next to the other end. A selection
+// made backward and one made forward, down and up.
+static const char *selection_line_check(void) {
+    struct { const char *start; long steps; mdcore_move select, move; long into, before; } cases[] = {
+        // Back from "th|ree" to the first paragraph, then down: into the
+        // code of the fourth.
+        {"one\n\ntwo\n\nthree\n\n`code` four\n", 12, MDCORE_MOVE_UP, MDCORE_MOVE_DOWN, 17, 1000},
+        // On from "tw|o" to the last paragraph, then up: into the code
+        // of the first.
+        {"`code` one\n\ntwo\n\nthree\n\nfour\n", 14, MDCORE_MOVE_DOWN, MDCORE_MOVE_UP, 0, 11},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+        mdcore_set_markdown(ctx, cases[i].start, (long)strlen(cases[i].start));
+        mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        mdcore_caret_set(ctx, 0, 0);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false);
+        while (mdcore_caret_offset(ctx) < cases[i].steps && mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false)) {}
+        const char *wrong = NULL;
+        if (mdcore_caret_offset(ctx) != cases[i].steps) wrong = "the caret of the selection check is not at its place";
+        for (int step = 0; step < 2 && wrong == NULL; step++) {
+            if (!mdcore_caret_move(ctx, cases[i].select, true)) wrong = "no line with the selection in the selection check";
+        }
+        if (wrong == NULL && !mdcore_has_selection(ctx)) wrong = "nothing selected in the selection check";
+        if (wrong == NULL) {
+            mdcore_caret_move(ctx, cases[i].move, false);
+            long at = mdcore_caret_offset(ctx);
+            if (mdcore_has_selection(ctx) || at < cases[i].into || at >= cases[i].before) {
+                wrong = cases[i].move == MDCORE_MOVE_DOWN
+                    ? "down with a selection made backward does not go to the line below its end"
+                    : "up with a selection made forward does not go to the line above its start";
+            }
+        }
+        mdcore_destroy(ctx);
+        if (wrong != NULL) return wrong;
+    }
+    return NULL;
+}
+
 static const char *first_caret_check(void) {
     void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
     const char *start = "one\n\ntwo\n\nthree\n";
@@ -342,6 +385,8 @@ static const char *caret_walk(void *ctx, long length) {
     if (code_wrong != NULL) return code_wrong;
     const char *first_wrong = first_caret_check();
     if (first_wrong != NULL) return first_wrong;
+    const char *selection_wrong = selection_line_check();
+    if (selection_wrong != NULL) return selection_wrong;
     // The source before the first change, for Undo at the end.
     long first_size = 0;
     const char *first_bytes = mdcore_source(ctx, &first_size);

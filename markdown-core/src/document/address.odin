@@ -1,7 +1,5 @@
 package document
 
-import "../extension"
-
 // A place in the text of a document: a block by its number, the cell for
 // a table (0 in each other block), and a byte in the text of the block or
 // of the cell. It needs no layout, so it says the same in each layout of
@@ -178,19 +176,13 @@ append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, ou
 	append(out, ..text.bytes[from:end])
 }
 
-// True for a code block that an extension draws as a figure (a diagram)
-// and that shows as the figure: the caret is not in it.
-@(private)
-copies_fenced :: proc(b: ^Block) -> bool {
-	_, claimed := extension.claims(b.language)
-	return b.kind == .Code && b.fenced && !b.as_code && claimed
-}
-
 // Appends a figure as the Markdown that makes it: its code between its
 // two fences, the first one with its info string as the source has it.
 // Not the lines of the source themselves: in a list or a quote they
 // have the marks of those, which are not in the figure. A block with no
-// closing fence (code to the end of the document) gets none.
+// closing fence (code to the end of the document) gets one too: pasted
+// before more text, the copy is the figure, and not code that takes all
+// of the text after it.
 @(private)
 append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) {
 	source := doc.source[:]
@@ -220,9 +212,7 @@ append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) 
 		append(out, ..b.text.bytes)
 		append(out, '\n')
 	}
-	if b.closed {
-		append(out, ..source[fence:run])
-	}
+	append(out, ..source[fence:run])
 }
 
 // Appends the text between two addresses to `out` as UTF-8, `from` before
@@ -261,7 +251,7 @@ text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 							append(out, '\n')
 						}
 					}
-					if start == 0 && end == len(text.bytes) && copies_fenced(&b) {
+					if start == 0 && end == len(text.bytes) && b.figure != 0 && !b.as_code {
 						append_figure(doc, block, &b, out)
 					} else {
 						append_copied(doc, &b, text, start, end, out)

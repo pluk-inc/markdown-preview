@@ -207,8 +207,23 @@ Marks :: struct {
 @(private = "file", thread_local)
 marks: ^Marks
 
+// The buffer of the last text that `join_text` copied: `used` bytes of it are text, and
+// the rest is free. Set while a label is laid out (`layout_label`), one for each thread.
+@(private = "file")
+Spare :: struct {
+	data: [^]byte,
+	used: int,
+	size: int,
+}
+
+@(private = "file", thread_local)
+spare: Spare
+
 // Text that goes on after `a` in memory is joined without a copy: the pieces of one text
-// are joined back often, and the upstream's strings make that cheap.
+// are joined back often, and the upstream's strings make that cheap. Pieces that are not next
+// to each other (text between icons that the host does not have) are copied into a buffer
+// with room to grow, and the next piece goes into its free room: a copy of the whole text for
+// each piece would take memory that grows with the square of the number of pieces.
 @(private = "file")
 join_text :: proc(a, b: string) -> string {
 	if len(a) == 0 {
@@ -220,7 +235,17 @@ join_text :: proc(a, b: string) -> string {
 	if raw_data(a)[len(a):] == raw_data(b) {
 		return string(raw_data(a)[:len(a) + len(b)])
 	}
-	return strings.concatenate({a, b})
+	// No other text holds the bytes after `used`, so `b` can go there.
+	if raw_data(a) == spare.data && len(a) == spare.used && spare.used + len(b) <= spare.size {
+		copy(spare.data[spare.used:spare.size], b)
+		spare.used += len(b)
+		return string(spare.data[:spare.used])
+	}
+	joined := make([]byte, 2 * (len(a) + len(b)))
+	copy(joined, a)
+	copy(joined[len(a):], b)
+	spare = {raw_data(joined), len(a) + len(b), len(joined)}
+	return string(joined[:spare.used])
 }
 
 @(private = "file")
@@ -661,6 +686,10 @@ layout_label :: proc(
 	if raw == "" {
 		return {}
 	}
+	// A host callback may lay out a label of its own (a render inside this one).
+	outer_spare := spare
+	spare = {}
+	defer spare = outer_spare
 	line_height := js_round(size * LINE_HEIGHT)
 
 	if math_active() && strings.contains(raw, "$$") && !has_mark(raw) {
