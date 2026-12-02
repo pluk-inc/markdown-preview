@@ -131,6 +131,16 @@ Glyph_Cache :: struct {
 	// The shapes that were drawn (`cache_shape`): each is in the gray
 	// atlas, as a glyph is.
 	shapes:     map[Shape_Key]Shape_Entry,
+	// The text sizes change (a pinch, a new style): a number that goes
+	// up for each change (`cache_new_sizes`). `prepared` is the change
+	// that the last display made room for (`cache_prepare`), and
+	// `emptied_for` the one that a full atlas emptied the cache for
+	// (`cache_retry_full`): one time at most for each.
+	sizes:       int,
+	prepared:    int,
+	emptied_for: int,
+	// How many times the cache was emptied, for a log and the tests.
+	empties:     int,
 }
 
 // A shape at one size: `id` is a number of its outline that the caller
@@ -239,6 +249,9 @@ cache_set_scale :: proc(c: ^Glyph_Cache, scale: f32) {
 		return
 	}
 	c.scale = scale
+	// Other sizes in pixels: a full atlas may be emptied again.
+	c.sizes += 1
+	c.prepared = c.sizes
 	rasterizer_set_scale(&c.rasterizer, scale)
 	for &f in c.fonts {
 		slots_free(&f)
@@ -256,16 +269,67 @@ cache_full :: proc(c: ^Glyph_Cache) -> bool {
 
 // Empties the cache at the same scale, and lets the fonts go: their
 // numbers (`font_id`) are not valid after it. Only between two frames:
-// the quads of a frame hold places in the atlases.
+// the quads of a frame hold places in the atlases. Each atlas keeps the
+// height that it grew to: the glyphs that come next fill it again, and
+// each growth costs a frame of 40 to 50 ms (the texture is made again).
 cache_empty :: proc(c: ^Glyph_Cache) {
+	c.empties += 1
 	for &f in c.fonts {
 		font_release(f.font)
 		slots_free(&f)
 	}
 	clear(&c.fonts)
 	clear(&c.shapes)
-	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
-	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)
+	atlas_reset(&c.gray, GRAY_W, max(c.gray.h, GRAY_H), 1)
+	atlas_reset(&c.color, COLOR_W, max(c.color.h, COLOR_H), 4)
+}
+
+// The text sizes changed: the glyphs of the sizes before are not
+// shown now. The owner calls it from any call that holds the cache; the
+// next display makes room (`cache_prepare`).
+cache_new_sizes :: proc(c: ^Glyph_Cache) {
+	c.sizes += 1
+}
+
+// The rows of an atlas that have glyphs, from the top.
+@(private)
+atlas_used :: proc(a: ^Atlas) -> int {
+	return a.pen_y + a.row_h
+}
+
+// How many fonts the cache keeps through changes of the text sizes:
+// each size is fonts of its own, and `font_id` looks through them.
+FONTS_KEPT :: 64
+
+// At the start of a display, after the text sizes changed: an atlas
+// that is half full or more is emptied, so the glyphs of the new sizes
+// have room, and so are the fonts of the old sizes when they are many.
+// A pinch goes through about 30 sizes; with this no display of it finds
+// the atlas full. Only between two frames, as `cache_empty`.
+cache_prepare :: proc(c: ^Glyph_Cache) {
+	if c.prepared == c.sizes {
+		return
+	}
+	c.prepared = c.sizes
+	if atlas_used(&c.gray) * 2 >= ATLAS_MAX_H || atlas_used(&c.color) * 2 >= ATLAS_MAX_H || len(c.fonts) > FONTS_KEPT {
+		cache_empty(c)
+	}
+}
+
+// After the quads of a display: true when the atlas was full, the
+// cache is now empty, and the caller makes the quads again. One time
+// for each change of the text sizes: when the glyphs of one display
+// are more than the atlas holds (text in Chinese or many emoji at a
+// large zoom), the displays after it keep the glyphs that have pixels,
+// and the others stay without pixels (`w == 0`) until the sizes change.
+// Each display would empty it again otherwise.
+cache_retry_full :: proc(c: ^Glyph_Cache) -> bool {
+	if !cache_full(c) || c.emptied_for == c.sizes {
+		return false
+	}
+	c.emptied_for = c.sizes
+	cache_empty(c)
+	return true
 }
 
 cache_destroy :: proc(c: ^Glyph_Cache) {

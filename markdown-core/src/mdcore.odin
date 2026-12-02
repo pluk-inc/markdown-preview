@@ -300,6 +300,11 @@ default_style :: proc() -> base.Style {
 }
 
 @(private)
+style_same_fonts :: proc(a, b: base.Style) -> bool {
+	return text.font_equal(a.body_font, b.body_font) && text.font_equal(a.bold_font, b.bold_font) && text.font_equal(a.heading_font, b.heading_font) && text.font_equal(a.code_font, b.code_font)
+}
+
+@(private)
 style_release :: proc(style: ^base.Style) {
 	for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
 		text.font_release(font)
@@ -316,12 +321,14 @@ show :: proc(ctx: ^Ctx) {
 	ctx.origin_px = math.floor(ctx.shown_y0 * f64(ctx.scale))
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
+	// After new text sizes (a pinch goes through many), room for their
+	// glyphs: the frame before holds no place in the atlas now.
+	text.cache_prepare(&ctx.cache)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
-	if text.cache_full(&ctx.cache) {
-		// The atlas is full of the glyphs of other text sizes (a pinch
-		// goes through many), and glyphs of this display have no pixels.
-		// An empty cache has room: the quads again, with its places.
-		text.cache_empty(&ctx.cache)
+	if text.cache_retry_full(&ctx.cache) {
+		// Glyphs of this display had no room, and the atlas had glyphs
+		// of other displays: the quads again, with the places of the
+		// empty cache. One time for each set of text sizes.
 		clear(&ctx.rects)
 		clear(&ctx.glyphs)
 		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
@@ -692,6 +699,11 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	// that it has.
 	if !layout.figure_look_same(ctx.style, fresh) {
 		layout.figures_forget(&ctx.pictures)
+	}
+	// Other text sizes or fonts (a step of a pinch): the glyphs of the
+	// old ones are not shown now, and the next display makes room.
+	if fresh.body_size != ctx.style.body_size || !style_same_fonts(ctx.style, fresh) {
+		text.cache_new_sizes(&ctx.cache)
 	}
 	style_release(&ctx.style)
 	ctx.style = fresh
@@ -2448,6 +2460,14 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	renderer.resize(&ctx.gpu, ctx.width, ctx.height, ctx.scale, page_width)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
+}
+
+@(export)
+mdcore_glyph_cache_empties :: proc "c" (handle: rawptr) -> c.long {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return c.long(ctx.cache.empties)
 }
 
 @(export)

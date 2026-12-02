@@ -339,6 +339,11 @@ void mdcore_set_page_width(void *ctx, double width);
 // page, the places of its controls) takes it again when this changed.
 long mdcore_layout_revision(void *ctx);
 
+// How many times the view emptied its glyph cache: after a change of the
+// text sizes with a half full atlas, or once for a display whose glyphs
+// are more than the atlas holds. For a log and a check of a pinch.
+long mdcore_glyph_cache_empties(void *ctx);
+
 // The top and the height of the page, and the number of the layout that
 // they are of (mdcore_layout_revision), from one look: a frame on another
 // thread can change each between two calls.
