@@ -257,6 +257,15 @@ show :: proc(ctx: ^Ctx) {
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	if text.cache_full(&ctx.cache) {
+		// The atlas is full of the glyphs of other text sizes (a pinch
+		// goes through many), and glyphs of this display have no pixels.
+		// An empty cache has room: the quads again, with its places.
+		text.cache_empty(&ctx.cache)
+		clear(&ctx.rects)
+		clear(&ctx.glyphs)
+		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	}
 	show_pictures(ctx)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
 	// The pixels of pictures that are far from the view go, over a limit

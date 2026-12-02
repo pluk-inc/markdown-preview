@@ -23,6 +23,10 @@ Atlas :: struct {
 	// Changes when the atlas is emptied or its height grows. A texture made
 	// for another generation must be made again.
 	generation:   int,
+	// A bitmap found no room at the largest size: the glyphs of other
+	// sizes fill it (a pinch goes through many text sizes). The owner
+	// empties the cache between two frames (`cache_full`, `cache_empty`).
+	full:         bool,
 }
 
 Glyph_Entry :: struct {
@@ -207,6 +211,7 @@ atlas_alloc :: proc(a: ^Atlas, w, h: int) -> (x, y: int, ok: bool) {
 	// atlas pixels, not fractions of the atlas.
 	for a.pen_y + h > a.h {
 		if a.h * 2 > ATLAS_MAX_H {
+			a.full = true
 			return
 		}
 		a.h *= 2
@@ -238,6 +243,26 @@ cache_set_scale :: proc(c: ^Glyph_Cache, scale: f32) {
 	for &f in c.fonts {
 		slots_free(&f)
 	}
+	clear(&c.shapes)
+	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
+	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)
+}
+
+// An atlas had no room for a bitmap since the cache was emptied: a glyph
+// or a shape has no pixels.
+cache_full :: proc(c: ^Glyph_Cache) -> bool {
+	return c.gray.full || c.color.full
+}
+
+// Empties the cache at the same scale, and lets the fonts go: their
+// numbers (`font_id`) are not valid after it. Only between two frames:
+// the quads of a frame hold places in the atlases.
+cache_empty :: proc(c: ^Glyph_Cache) {
+	for &f in c.fonts {
+		font_release(f.font)
+		slots_free(&f)
+	}
+	clear(&c.fonts)
 	clear(&c.shapes)
 	atlas_reset(&c.gray, GRAY_W, GRAY_H, 1)
 	atlas_reset(&c.color, COLOR_W, COLOR_H, 4)

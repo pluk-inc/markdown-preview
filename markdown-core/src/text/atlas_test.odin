@@ -86,3 +86,29 @@ test_a_new_scale_empties_the_table_of_each_font :: proc(t: ^testing.T) {
 		testing.expect_value(t, entry, entry_of(7, 1, 0))
 	}
 }
+
+@(test)
+test_a_full_atlas_says_so_and_an_empty_cache_has_room_again :: proc(t: ^testing.T) {
+	c: Glyph_Cache
+	defer cache_destroy(&c)
+	cache_set_scale(&c, 2)
+	append(&c.fonts, Cached_Font{})
+	slot_add(&c.fonts[0], slot_key(7, 1), entry_of(7, 1, 0))
+	// Rows of the full width until the atlas is at its largest size and
+	// has no room: the glyphs of many text sizes.
+	room := true
+	for i := 0; room && i < ATLAS_MAX_H; i += 1 {
+		_, _, room = atlas_alloc(&c.gray, GRAY_W, 64)
+	}
+	testing.expect(t, !room)
+	testing.expect_value(t, c.gray.h, ATLAS_MAX_H)
+	testing.expect(t, cache_full(&c))
+	generation := c.gray.generation
+	cache_empty(&c)
+	testing.expect(t, !cache_full(&c))
+	testing.expect_value(t, len(c.fonts), 0)
+	testing.expect(t, c.gray.generation != generation)
+	testing.expect_value(t, c.scale, f32(2))
+	_, _, room = atlas_alloc(&c.gray, GRAY_W, 64)
+	testing.expect(t, room)
+}
