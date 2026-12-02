@@ -439,10 +439,13 @@ final class NativeRendererView: NSView {
     private var pinchLink: CADisplayLink?
 
     /// What a pinch gesture zooms: one diagram (its block, and its frame
-    /// at the begin) or the page.
+    /// at the begin) or the page. `nothing`: the gesture of a diagram whose
+    /// block number a new text or an edit can have given another block
+    /// (`releaseFigurePinch`); the rest of the gesture zooms nothing.
     enum PinchOwner: Equatable {
         case page
         case figure(block: Int, frame: NSRect)
+        case nothing
     }
     /// The owner of the pinch gesture under way; nil with none, or while
     /// it is not decided yet.
@@ -499,9 +502,19 @@ final class NativeRendererView: NSView {
             if ends { endPinch() }
         case .page:
             pinchPage(magnification: magnification, ends: ends)
+        case .nothing:
+            if ends { endPinch() }
         case nil:
             break
         }
+    }
+
+    /// The pinch of a diagram under way holds its block number, which a
+    /// new text (`open`) or an edit (`didEdit`) can give another block:
+    /// the rest of the gesture zooms nothing. Neither the page nor
+    /// another diagram takes it, as an owner is kept to the end.
+    private func releaseFigurePinch() {
+        if case .figure = pinchOwner { pinchOwner = .nothing }
     }
 
     /// A pinch zooms the page, with the rule of the web view
@@ -1199,9 +1212,10 @@ final class NativeRendererView: NSView {
         // The pills hold the number of their block, which can be another
         // block now: they go, also under the pointer, and the next move
         // of the pointer shows the ones of the new block. A drag of a
-        // diagram ends.
+        // diagram ends, and so does the zoom of a pinch of one.
         hidePills()
         figureDrag = nil
+        releaseFigurePinch()
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
         if markedText != nil {
@@ -2829,6 +2843,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // give another block (as a new text in `open`).
         hidePills()
         figureDrag = nil
+        releaseFigurePinch()
         noteFindCount()
         // `open` compares with the text that it showed; that is another
         // one now.
