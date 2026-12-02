@@ -47,11 +47,20 @@ test_a_flowchart_is_a_figure :: proc(t: ^testing.T) {
 	testing.expect(t, wide_ok && wide.width > made.width)
 }
 
+// A sequence diagram is a figure too: each type of the library is one.
+@(test)
+test_a_sequence_diagram_is_a_figure :: proc(t: ^testing.T) {
+	look := test_look()
+	made, ok := figure("mermaid", "sequenceDiagram\n  A->>B: hi\n", &look, context.allocator)
+	defer delete(made.svg)
+	testing.expect(t, ok && made.width > 0 && made.height > 0)
+}
+
 @(test)
 test_what_is_no_figure :: proc(t: ^testing.T) {
 	look := test_look()
 	// A type that is not ported, an error, and no text: code blocks.
-	for source in ([?]string{"sequenceDiagram\n  A->>B: hi\n", "flowchart LR\n  A-->\n", "", "  \n"}) {
+	for source in ([?]string{"classDiagram\n  class A\n", "flowchart LR\n  A-->\n", "", "  \n"}) {
 		made, ok := figure("mermaid", source, &look, context.allocator)
 		testing.expectf(t, !ok && made.svg == "", "a figure of %q", source)
 	}

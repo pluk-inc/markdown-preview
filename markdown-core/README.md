@@ -136,7 +136,7 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Diagrams of types other than the flowchart, syntax colors, alerts, the
+Diagrams of types other than the flowchart and the sequence diagram, syntax colors, alerts, the
 tags of raw HTML that are not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
@@ -228,7 +228,7 @@ starts in the source of a block and ends in another block shows the
 block as what it says again, and its end can be at another place; `style` attributes are not
 read; lists, tables, and quotes written in HTML show as text.
 
-Diagrams of the flowchart type are in: a fenced code block of the
+Diagrams of the flowchart and the sequence types are in: a fenced code block of the
 language `mermaid` shows as its drawing, as the web page shows it (a
 frame of the width of the text with a thin line around it, the drawing
 in the middle at its own size, smaller when it is wider than the frame),

@@ -33,7 +33,7 @@ images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
-diagrams of the flowchart type (a `mermaid` code block, drawn by the
+diagrams of the flowchart and the sequence types (a `mermaid` code block, drawn by the
 core from the Odin diagram library),
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
@@ -1739,9 +1739,9 @@ Left on purpose in the first step:
 
 Diagrams (2026-12-01), left in the first form:
 
-- Only the flowchart type is ported (`pkg/diagram/registry.odin`); a
-  block of another type (sequence, class, ...) is a code block, where
-  the web page draws it.
+- Only the flowchart and the sequence types are ported
+  (`pkg/diagram/registry.odin`); a block of another type (class, state,
+  ...) is a code block, where the web page draws it.
 - A diagram with an error is its code block, with no message. The web
   page shows the message of the error (with its line and column) above
   the source; that needs the strings of the web page in the core or

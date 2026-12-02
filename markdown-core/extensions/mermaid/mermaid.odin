@@ -40,7 +40,7 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		return
 	}
 	options := diagram.Render_Options {
-		measurer       = diagram.Text_Measurer{measure, look},
+		measurer       = diagram.Text_Measurer{width = measure, data = look},
 		font_family    = look.font_family,
 		font_size      = f64(look.font_size),
 		// The web page keeps the direction of the author: a figure is
