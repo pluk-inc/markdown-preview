@@ -113,6 +113,11 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="var(--none)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="hsl(0, 0%, 0%)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/></linearGradient></defs><text fill="url(#g)">a</text></svg>`,
+		// A run of a text is drawn with the text: a clip, a mask, or a
+		// filter of the run alone is not drawn.
+		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs><text>a<tspan clip-path="url(#c)">b</tspan></text></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" mask-type="alpha"><rect width="5" height="5"/></mask></defs><text>a<tspan mask="url(#m)">b</tspan></text></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter></defs><text>a<tspan filter="url(#f)">b</tspan></text></svg>`,
 		`not an svg`,
 		`<html></html>`,
 	}
