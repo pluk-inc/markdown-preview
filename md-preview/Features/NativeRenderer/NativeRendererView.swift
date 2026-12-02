@@ -3537,64 +3537,15 @@ private final class CodeScrollView: NSScrollView {
 }
 
 #if DEBUG
-// MARK: - Pinch check
+// MARK: - For the pinch check
 
 extension NativeRendererView {
-    /// A check of the pinch for a test build, with no trackpad: the launch
-    /// argument `-MarkdownPreview.pinchCheck YES` scrolls into the document,
-    /// sends two pinches (out, then in) through `pinchPage`, one event each
-    /// 1/120 s of the clock and a pause of 3 s after each pinch, and writes the zoom,
-    /// the saved zoom, and the time in the event handler to standard
-    /// error.
-    func runPinchCheckIfAsked() {
-        guard UserDefaults.standard.bool(forKey: "MarkdownPreview.pinchCheck") else { return }
-        func say(_ text: String) { FileHandle.standardError.write(Data("[pinch-check] \(text)\n".utf8)) }
-        say("responsive scrolling: \(PageArea.isCompatibleWithResponsiveScrolling)")
-        let steps: [(NSEvent.Phase, CGFloat)] =
-            [(.began, 0)] + Array(repeating: (.changed, 0.02), count: 30) + [(.ended, 0)]
-            + [(.began, 0)] + Array(repeating: (.changed, -0.03), count: 30) + [(.ended, 0)]
-        var index = 0
-        var times: [Double] = []
-        var zooms = 0
-        var began: UInt64 = 0
-        var clock = DispatchTime.now()
-        func step() {
-            guard index < steps.count else {
-                let sorted = times.sorted()
-                say("events \(sorted.count): handler median \(String(format: "%.2f", sorted[sorted.count / 2])) ms max \(String(format: "%.2f", sorted.last ?? 0)) ms")
-                return
-            }
-            let (phase, magnification) = steps[index]
-            index += 1
-            let before = textZoom
-            let start = DispatchTime.now().uptimeNanoseconds
-            pinchPage(phase: phase, magnification: magnification)
-            let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
-            if magnification != 0 { times.append(ms) }
-            if textZoom != before { zooms += 1 }
-            if phase == .began { began = DispatchTime.now().uptimeNanoseconds; zooms = 0 }
-            if phase == .ended {
-                say("pinch of 30 events in \(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6) ms, \(zooms) zooms in the event handler")
-            }
-            if phase != .changed || index % 10 == 0 {
-                let saved = UserDefaults.standard.object(forKey: TextSizeSetting.defaultsKey) as? NSNumber
-                say("step \(index) phase \(phase.rawValue) zoom \(String(format: "%.3f", textZoom)) saved \(saved.map { "\($0)" } ?? "none") handler \(String(format: "%.2f", ms)) ms offset \(scrollView.contentView.bounds.minY)")
-            }
-            // The events of a trackpad come at their times, also while a
-            // frame holds the main thread; a pause of 3 s after each pinch
-            // is for a picture of the page.
-            if phase == .ended { clock = .now() + 3 } else { clock = clock + 1.0 / 120 }
-            DispatchQueue.main.asyncAfter(deadline: clock) { step() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            // Not at the top: the reader's line must stay in its place.
-            self.scroll(toY: 1500)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            say("start zoom \(self.textZoom) offset \(self.scrollView.contentView.bounds.minY)")
-            clock = .now()
-            step()
-        }
-    }
+    /// What the pinch check (`NativeRendererView+PinchCheck.swift`) reads
+    /// and does of the view's own state.
+    static var pageKeepsResponsiveScrolling: Bool { PageArea.isCompatibleWithResponsiveScrolling }
+    var pinchCheckOffset: CGFloat { scrollView.contentView.bounds.minY }
+    func pinchCheckScroll(toY y: CGFloat) { scroll(toY: y) }
+    /// How many times the core emptied its glyph cache.
+    var glyphCacheEmpties: Int { ctx.map { Int(mdcore_glyph_cache_empties($0)) } ?? 0 }
 }
 #endif
