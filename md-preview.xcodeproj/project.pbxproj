@@ -72,6 +72,7 @@
 		9A0209A02FA1100100092060 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		9A2040010000000000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = "md-preview/en.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		9A2040010000000000000003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "md-preview/zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		9A2040010000000000000005 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "md-preview/zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		9AC100010000000000000002 /* bin/markdown-preview */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "bin/markdown-preview"; sourceTree = "<group>"; };
 		9AF000000000000000000101 /* pele.global.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = pele.global.js; path = "md-preview/Vendor/Pele/pele.global.js"; sourceTree = "<group>"; };
 		9AF000000000000000000102 /* Pele-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Pele-LICENSE.txt"; path = "md-preview/Vendor/Pele/Pele-LICENSE.txt"; sourceTree = "<group>"; };
@@ -102,6 +103,7 @@
 				Helpers/ChromeStripClickThrough.swift,
 				en.lproj/Localizable.strings,
 				"zh-Hans.lproj/Localizable.strings",
+				"zh-Hant.lproj/Localizable.strings",
 				Rendering/CodeFenceInfo.swift,
 				Rendering/CodeHighlighter.swift,
 				Rendering/DocumentFontSetting.swift,
@@ -305,6 +307,7 @@
 				en,
 				Base,
 				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = 9A0207B82FA0ED7C00092060;
 			minimizedProjectReferenceProxies = 1;
@@ -430,6 +433,7 @@
 			children = (
 				9A2040010000000000000002 /* en */,
 				9A2040010000000000000003 /* zh-Hans */,
+				9A2040010000000000000005 /* zh-Hant */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";
