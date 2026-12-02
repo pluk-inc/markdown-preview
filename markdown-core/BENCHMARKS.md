@@ -2834,6 +2834,142 @@ bar moved through Accessibility on the hidden display, had about 30
 frames of 40 to 60 ms in each run, with main and with this branch: the
 render thread waits in `CAMetalLayer.nextDrawable` then. Open.
 
+## Drawable waits in a fast scroll (2026-12-02)
+
+The long frames of a scroll (the section before) wait in
+`CAMetalLayer.nextDrawable`. A test build with a log of each frame (the
+wait for the drawable, the GPU time from the command buffer, the time
+the presented handler of the drawable came, the time from the read of
+the scroll offset to the commit) and a driver in the app: 16 flings of
+the page, steps of 70 to 130 points that slow down, at 120 steps a
+second, over a document of 42 KB with 60 code blocks, on the hidden
+display. The log and the driver are not in the repository.
+
+Where the wait comes from: the wait of a frame ends within 1 ms of the
+presented handler of the frame before it, so the drawables are on the
+screen or with the compositor, and the compositor showed no new frame
+for 50 to 67 ms. The GPU time of a frame is 0.7 ms (median, at most
+7 ms). A driver that asked the render loop for frames and did not move
+the scroll view had as many waits (29 against 26). A program with a
+bare Metal layer and no work in its frames, 16 s each:
+
+| Bare Metal layer, `CVDisplayLink` | Waits over 12 ms | Pauses of the screen over 40 ms |
+| --- | --- | --- |
+| Hidden display, 60 Hz, two drawables | 29 | 26 |
+| Hidden display, 60 Hz, three drawables | 30 | 28 |
+| Built-in 120 Hz display, two drawables (10 s) | 17 | 16 |
+| External 60 Hz display, two drawables (10 s) | 16 | 17 |
+
+The pauses came in one pattern again every 5 s on each display, so
+they are of the system, not of the app (see `AGENTS.md`, timeline
+2026-12-02). The hidden display set to 120 Hz shows 60 frames a second
+(the bare program's frames come 16.7 ms apart there too).
+
+The app, base (`10f0e973`) against this change, two runs each in turns
+(load 4 to 6). "Offset age" is the time from the read of the scroll
+offset to the commit of the frame:
+
+| Hidden display at 60 Hz | Base | Change |
+| --- | --- | --- |
+| Frames | 726, 718 | 718, 724 |
+| Waits over 12 ms: count / total (ms) | 23 / 865, 28 / 1128 | 22 / 987, 18 / 814 |
+| Longest wait (ms) | 54, 60 | 74, 76 |
+| Waits over 8.3 / 16.7 ms | 190 / 19, 79 / 27 | 49 / 22, 122 / 18 |
+| Offset age: median / 90 % / 99 % / longest (ms) | 0.41 / 9.9 / 45.8 / 54.6, 0.35 / 8.8 / 47.5 / 60.1 | 0.26 / 0.42 / 2.4 / 8.0, 0.23 / 0.41 / 2.6 / 5.4 |
+| Pauses of the screen over 40 ms | 34, 41 | 38, 33 |
+
+| Hidden display at "120 Hz" (60 shown) | Base | Change |
+| --- | --- | --- |
+| Waits over 12 ms: count / total (ms) | 32 / 1316, 34 / 1344 | 26 / 1063, 20 / 861 |
+| Longest wait (ms) | 54, 100 | 52, 81 |
+| Offset age: 90 % / 99 % / longest (ms) | 4.9 / 45.2 / 54.3, 5.0 / 45.5 / 99.9 | 0.40 / 2.0 / 9.8, 0.41 / 1.4 / 6.5 |
+| Pauses of the screen over 40 ms | 44, 40 | 43, 37 |
+
+The pauses of the compositor stay, and so do most long waits: three
+drawables take a few of them away (each frame waits behind one more).
+What changed is the frame after a pause: it showed the page where it
+was before the wait, up to 60 ms of a fling behind, and now shows
+where it is. Three drawables without the drawable first (two runs at each rate):
+offset age at 99 % 39 to 44 ms, so that part is the order of the frame.
+The frames for a new size (20 sizes in a row) waited 15 ms in all, the
+same in the two builds.
+
+`app.py` with Release builds of the base and the change, ten launches
+each in turns (load 4.6): no marked difference. The highest memory of
+`long` is 9 % higher (170 to 186 MB, not marked): one drawable more is
+about that much for the window of the benchmark.
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the committed frame / the drawn frame (ms) | 560 / 552 | 564 / 556 | not marked |
+| `short`: instructions (millions) / highest memory (MB) | 2966 / 167 | 2970 / 166 | not marked |
+| `long`: launch to the committed frame / the drawn frame (ms) | 602 / 581 | 599 / 578 | not marked |
+| `long`: instructions (millions) / highest memory (MB) | 3370 / 170 | 3380 / 186 | not marked |
+
+`core.py --base origin/main` (`3bbe3bb8`, four runs): no marked
+difference; the instructions of each row are within 1 % but the start
+of the system (+1.3 %, a spread of 63 % in the time) and a step of the
+caret (-2.9 %). `bench.m` does not call the new export, and its layer
+keeps the default of three drawables.
+
+Not measured: the real 120 Hz screen with a trackpad.
+
+## Review fixes: no second drawable wait, memory of hidden views (2026-12-02)
+
+The same driver and document as the section before, hidden display at
+60 Hz, main (`10f0e973`) against the branch with the two fixes (a frame
+with no drawable after the timeout is not drawn; the run loop is woken
+after the observer of a window frame is added, and a refresh with
+nothing wanted counts as idle), two runs each in turns. The load was 8
+(4 to 6 in the section before), so all waits are longer.
+
+| Hidden display at 60 Hz, load 8 | Main | Branch |
+| --- | --- | --- |
+| Frames | 535, 529 | 544, 541 |
+| Waits over 12 ms: count / total (ms) | 114 / 5382, 113 / 4970 | 107 / 4305, 97 / 3771 |
+| Longest wait (ms) | 357, 102 | 86, 100 |
+| Offset age: 90 % / 99 % / longest (ms) | 42.6 / 85.4 / 357.5, 44.8 / 59.0 / 101.8 | 0.37 / 2.2 / 9.2, 0.45 / 16.8 / 22.3 |
+| Pauses of the screen over 40 ms | 130, 124 | 119, 114 |
+| Longest turn of the main thread (ms) | 363, 70 | 35, 47 |
+| Drawable timeouts | 0, 0 | 0, 0 |
+
+No turn of the main thread came near 1 s, and no drawable wait reached
+the timeout, in either build.
+
+The window frame of a theme switch: a log of `Thread.callStackSymbols` in
+`frameNow` had `CA::Transaction::commit` in each of 6 switches, but on
+macOS 27.2 that commit runs from a source of the update cycle
+(`UC::DriverCore::continueProcessing` → `stepTransactionFlush`), not
+from Core Animation's run loop observer, so the observer that ends the
+wait was called in the same turn with and without the wake-up (12 to
+24 ms after the frame, at the run loop's exit). With the switch made in
+a run loop observer of a test build, the run loop slept after the
+callout: the next wake came 6 ms after the frame without the wake-up and
+3 ms with it (the rest of the callout). A theme switch draws its frame
+44 ms after the change of the appearance, in one frame.
+
+Memory, `footprint` of the app (the `IOSurface` row) with long
+documents (420 KB each), after the driver scrolled each view (4
+flings). Release builds of main, of the branch before the last fix
+(three drawables), and of the branch (three drawables, given back when
+the window does not show). One drawable of the window (1,100 by 720
+points at 2x) is about 13 MB.
+
+| Surfaces (MB) | Main | Three drawables | Given back |
+| --- | --- | --- | --- |
+| 1 tab | 71 | 85 | 57 |
+| 4 tabs | 92 | 170 | 113 |
+| 8 tabs, scrolled after they went to the back | 240 | 339, 311 | 170 |
+| 8 tabs, each scrolled in front, then the next one opened | 226, 226 | 325, 142 | 141 |
+| 8 windows, one on the other | 226 | 311 | 142 |
+
+With no scroll, the three builds had the same surfaces (42, 71, 127 MB
+for 1, 4, 8 tabs; 32, 64, 117 MB for 1, 4, 8 windows): a layer makes its
+third drawable only when a frame waits for one. The numbers of one build
+can differ by 100 MB from run to run (325 and 142 above); the given-back
+build was at or below main in each run. A tab that came to the front
+again showed its page at once (screenshot 0.15 s after the switch).
+
 ## Diagrams (2026-12-01)
 
 A fenced `mermaid` code block of the flowchart type is a figure: the
