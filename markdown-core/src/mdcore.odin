@@ -2489,12 +2489,15 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			ctx.display_valid = false
 		}
 		if !ctx.display_valid || left_shown_part(ctx) {
+			// The time before the display list: the list asks for each
+			// figure in the view whose retry time is before it (it reads
+			// the clock after this), so those wait no more. A figure whose
+			// time comes while the list is made can be asked or not: it
+			// still waits, and gets one more frame.
+			before := time.tick_now()
 			show(ctx)
-			// The figures that waited for this display list are asked
-			// for now, or are out of the view: they wait no more.
-			now := time.tick_now()
-			ctx.figure_shown_at = now
-			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now, now)
+			ctx.figure_shown_at = before
+			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
 		}
 		if ctx.find_bounce || ctx.bounce_shown {
 			bounce_show(ctx)
