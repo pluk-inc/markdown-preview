@@ -3017,3 +3017,137 @@ that it shows on a queue of the host, after the frame that showed them,
 so they come one frame or more after their frame (an empty frame until
 then).
 
+
+## Diagrams as the web page has them: colors, size, message, zoom (2026-12-01)
+
+Four changes for diagrams that look and act as in the web page: the
+Metal layer is sRGB (and the bitmaps of emoji), the tones of a diagram
+are `color-mix()` expressions that the SVG package mixes, a frame is no
+higher than 70 % of the view below the toolbar, a diagram with an error
+shows its message, and a diagram zooms and moves in its frame.
+
+`core.py --base 7bede5ee --documents short,long,diagrams` (four runs,
+short routine; the Mac was in use, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`: each case | – | – | within 2 % (cases of less than 1 million instructions ±2 to 7 %, the noise of those cases) |
+| `short`: heap with all of the document laid out (MB) | 7.05 | 7.08 | – |
+| `long`: heap at the first frame (MB) | 13.8 | 13.8 | – |
+| `diagrams`: layout of the first view and its frame (ms) | 17.2 | 10.5 | +0.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 34.0 | 28.8 | −0.6 % |
+| `diagrams`: a step of the caret to the left or to the right (CPU ms) | 0.570 | 0.486 | −0.3 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.54 | 8.16 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.78 | 8.57 | – |
+
+A document with no diagram costs nothing more. In `diagrams` the work
+is the same (the instructions), and the heap is 0.6 to 0.8 MB higher:
+the frames of the high diagrams are lower now (70 % of the view of the
+benchmark), so the page is lower (its estimate is 2.4 % off and not 7.6
+%), and a view and the lines around it that keep their shaped text have
+more lines of text in them. Not measured further.
+
+What the colors were measured with: an off-screen WebKit view drew 270
+rectangles, solid and with a fill opacity, of `color-mix(in srgb, …)`
+values of five pairs of colors (the default light and dark themes and
+three colored ones) and gray fills with opacities over white and over
+a dark color, and its snapshot gave the pixels (in sRGB). A solid mixed
+color is the mix rounded to 8 bits (no case off); a fill with an opacity
+is `round(c × a) + round(back × (255 − a8) / 255)` with the mixed color
+`c` before its rounding and `a8 = round(a × 255)` (135 of 135 cases). On
+the screen (the hidden display), before and after, the default light
+theme:
+
+| | Web | Native before | Native after |
+| --- | --- | --- | --- |
+| node of a group (text 3 % into `#f9f9f9`) | 242 | 242 | 242 |
+| group, 5 % at half opacity over the page | 245 | 246 | 245 |
+
+The dark default theme gives the same on the two pages after the change
+(node 43, group 37). A colored theme (text `#3d3229` on `#f3ead9`)
+differs by one level in a channel (open work in `AGENTS.md`).
+
+The color space: on two hidden displays, one with the profile of the
+display (near sRGB) and one with the Display P3 profile, the native page
+gave the colors of the web page before and after the change (`#f96`:
+255 153 102 and 241 158 112; the link 0 104 218 and 43 102 211; the code
+background, the text, and a picture the same): the system matched the
+layer with no color space as sRGB there. The difference that the
+maintainer measured (`#f96` as 252 152 99 in the web window and as given
+in the native one) was on the real screen; with the layer that says sRGB
+it has the rule of the rest of the window, which is what the change is
+for. To be checked on the real screen.
+
+
+## Diagrams as the web page has them: all documents (2026-12-02)
+
+The rule for a change of the glyphs (the sRGB atlas of color glyphs in
+the change above) asks for all documents. `core.py --base
+origin/feature/native-diagrams --documents all` (base b71cd68d, the
+change 61208d47 with the review fixes of round four; four runs, short
+routine; the Mac had a load of 4.9, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`, `prose`, `cjk`, `table`, `paragraph`, `real`, `front`, `notes`, `pictures`: each case | – | – | none marked; within 5 % (cases below 1 million instructions, such as a step of the caret and a copy of a small document, ±2 to 5 %, the noise of those cases) |
+| the same documents: heap at the first frame, after the scroll passes, all laid out | – | – | within 1 % |
+| `diagrams`: layout of a later first view (ms) | 2.43 | 2.38 | +2.4 % |
+| `diagrams`: to the end, layout and first frame there (ms) | 8.58 | 8.85 | +4.1 % |
+| `diagrams`: copy of all of the text (ms) | 23.2 | 24.9 | +8.9 % |
+| `diagrams`: Find, a step to the next match (ms) | 0.247 | 0.260 | +4.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 43.0 | 41.1 | +5.1 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.36 | 8.06 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.59 | 8.45 | – |
+
+The color glyphs in the sRGB atlas cost nothing that the documents
+show: no row of the ten documents without diagrams moved in its
+instructions or its heap (`cjk` and `notes` have emoji). The rows of
+`diagrams` that moved are the ones of the change above: the frames of
+the high diagrams are lower (70 % of the view of the benchmark), so a
+view has more lines of text, which a layout, a jump to the end, and a
+step of Find lay out. Why a copy of all of the text does 8.9 % more
+work (it asks the layout for each figure) was not measured further. The heap is 0.7 to 0.9 MB
+higher, as in the run of `short,long,diagrams`. The caret walk passes
+on `diagrams`, `short.md`, and `samples/full.md`.
+
+## A scroll of a document with diagrams (2026-12-02)
+
+The maintainer saw the page stop for a frame and then jump in flings
+through the document of diagrams of the demo (on the built-in display,
+the window in front, the pointer on a diagram with its pills). Measured
+on a Release build of this branch on a hidden display, at 60 and at
+120 Hz, with a temporary log of each frame (the times of `draw` in the
+core: the layout, the display list, the wait for a drawable, and the
+draw of each figure on its queue; the time of each turn of the main
+thread and of each scroll step), and 16 flings driven in the app at
+each refresh (events of the wheel sent to the process do not reach a
+window that is not in front). The same documents with `text` in place
+of `mermaid` are the base. The log is not in the code.
+
+| 120 Hz, 16 flings, `diagrams` of the corpus | Diagrams | As code |
+| --- | --- | --- |
+| Frames | 1412 | 1399 |
+| CPU of a frame in the core (under its lock): 99 of 100 below / longest (ms) | 0.64 / 13.8 | 1.16 / 9.4 |
+| Frames that waited more than 12 ms for a drawable | 19 | 23 |
+| Time of those waits (ms) | 794 | 720 |
+| Main thread turns above 8 ms | 2 | 1 |
+
+At 60 Hz, two runs of each (with the pills shown at the place of the
+pointer, and with none): waits above 12 ms 7 to 13 with diagrams, 7 to
+14 as code. The draws of the figures were 14 to 18 for a run (2 to 6
+ms each, on their own queue), and no picture was freed by the limit of
+memory. `core.py --case scroll --documents diagrams,real`: the frames of
+`diagrams` cost less than the ones of `real` (99 of 100 below 9.1 and
+14.2 ms with new glyphs).
+
+So the diagrams add no work to a frame that the reader sees: each long
+frame waited for a drawable (30 to 170 ms), as often in the document as
+code. The frames that lay out a part with figures for the first time
+are the longest of the core (5 to 14 ms, 8 above 8.3 ms in a pass of
+`core.py`; text: 2 to 9 ms), one time for each part. A layer with three
+drawables in place of two had fewer waits (11 to 14 against 19 to 23 in
+two runs each), but not none; the frame for the window
+(`mdcore_draw_with_window`) depends on two, so that is not changed. Not
+measured: the same on the built-in display with the window in front.

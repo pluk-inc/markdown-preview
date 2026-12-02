@@ -507,7 +507,9 @@ rasterizer_set_scale :: proc(r: ^Rasterizer, scale: f32) {
 	rasterizer_destroy(r)
 	r.scale = scale
 	gray_space := CG.ColorSpaceCreateDeviceGray()
-	rgb_space := CG.ColorSpaceCreateDeviceRGB()
+	// sRGB, the color space of the layer: an emoji, which is a picture of
+	// its own color space, is matched to it as it is drawn.
+	rgb_space := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
 	r.gray = CG.BitmapContextCreate(nil, SCRATCH, SCRATCH, 8, SCRATCH, gray_space, CG.BitmapInfo(u32(CG.ImageAlphaInfo.None)))
 	// BGRA, premultiplied: kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little
 	r.color = CG.BitmapContextCreate(nil, SCRATCH, SCRATCH, 8, SCRATCH * 4, rgb_space, CG.BitmapInfo(u32(CG.ImageAlphaInfo.PremultipliedFirst) | 2 << 12))

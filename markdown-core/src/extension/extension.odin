@@ -12,9 +12,10 @@
 // it lays the block out, so the size of the figure must be known at
 // once; the figure is SVG markup, which the core draws into pixels with
 // its own SVG package at the size that the page shows it, off the main
-// thread (`mdcore_draw_figures`). A figure that fails, and one whose
-// markup that SVG package does not read, leaves the block as it is: a
-// code block.
+// thread (`mdcore_draw_figures`). A figure that fails shows a message
+// above the text of the block, in a frame (`Made.Failed`), or leaves the
+// block a code block (`Made.Code`, and markup that the SVG package does
+// not read).
 //
 // What this contract is for, and what it is not for:
 //
@@ -40,7 +41,9 @@
 package extension
 
 import "../base"
+import "core:fmt"
 import "core:mem"
+import "core:strings"
 
 // The styles that text of a figure can have, for its width.
 Text_Style :: enum u8 {
@@ -85,6 +88,62 @@ Look :: struct {
 Figure :: struct {
 	width, height: f32,
 	svg:           string,
+	// Of a figure that failed (`Made.Failed`): why, for the message that
+	// the core shows in its place.
+	failure:       Failure,
+}
+
+// What `Block.figure` made of a text.
+Made :: enum u8 {
+	Drawn, // a figure, with its size and its markup
+	// No figure and no message: the block shows as code. For a text of a
+	// kind that the extension knows but does not draw yet (a type of
+	// diagram that is not ported).
+	Code,
+	// No figure, and a message in its place, above the text (`Failure`):
+	// the text has an error, or no text.
+	Failed,
+}
+
+// Why a figure failed. The core makes the message from the words that
+// the host gives in its language (`Messages`), as the web page makes
+// it from the words of the app: no extension has words of its own.
+Failure :: struct {
+	kind:   Failure_Kind,
+	// Where the error is in the text, from 1; 0 for no place.
+	line:   int,
+	column: int,
+}
+
+Failure_Kind :: enum u8 {
+	Other, // an error with no kind of the ones below
+	Unsupported, // the text names no kind that the extension knows
+	Syntax,
+	Semantic, // the text reads, but what it says is not valid
+	Limit, // the text is too large to draw
+	Empty, // no text: the message alone, in the color of secondary text
+}
+
+// The words of the messages of figures that failed, in the language of
+// the reader: one for each kind of failure, and the place of an error,
+// with "%d" (or "%1$d") for the line and "%d" (or "%2$d") for the
+// column. The host gives them (`mdcore_set_figure_messages`); with none,
+// they are the English ones (`MESSAGES`).
+Messages :: struct {
+	kinds:    [Failure_Kind]string,
+	position: string,
+}
+
+MESSAGES :: Messages {
+	kinds = {
+		.Other = "The diagram could not be drawn.",
+		.Unsupported = "This diagram type is not supported.",
+		.Syntax = "The diagram has a syntax error.",
+		.Semantic = "The diagram is not valid.",
+		.Limit = "The diagram is too large to draw.",
+		.Empty = "This diagram is empty.",
+	},
+	position = "Line %d, column %d",
 }
 
 // An extension that draws code blocks of some languages as figures.
@@ -95,11 +154,12 @@ Block :: struct {
 	// and capital letters are not the same).
 	languages: []string,
 	// Makes the figure of the text of a block, with the memory of
-	// `allocator`. False for a text that it cannot draw (an error, a type
-	// that it does not have): the block shows as code then. It is called
-	// while a layout is made, on the thread of that layout, and can be
-	// called by two threads at a time (two views).
-	figure:    proc(language, source: string, look: ^Look, allocator: mem.Allocator) -> (Figure, bool),
+	// `allocator`. A text that it cannot draw is `Code` (the block shows
+	// as code) or `Failed` (a message shows in the place of the figure,
+	// above the text). It is called while a layout is made, on the thread
+	// of that layout, and can be called by two threads at a time (two
+	// views).
+	figure:    proc(language, source: string, look: ^Look, allocator: mem.Allocator) -> (Figure, Made),
 }
 
 // The block extensions of the core. Set one time when the runtime starts
@@ -133,4 +193,53 @@ claims :: proc(language: string) -> u8 {
 // The block extension with a number that `claims` gave.
 block_numbered :: proc(number: u8) -> ^Block {
 	return &blocks[number - 1]
+}
+
+// The message of a figure that failed, as the web page writes it: the
+// words of its kind, and after a space the place of the error, when it
+// has one. The first "%d" or "%1$d" of the place is the line, and the
+// next "%d" or "%2$d" the column, so a language can put the two in
+// another order.
+message :: proc(words: ^Messages, failure: Failure, allocator := context.temp_allocator) -> string {
+	summary := words.kinds[failure.kind]
+	if failure.line <= 0 || failure.kind == .Empty {
+		return strings.clone(summary, allocator)
+	}
+	b := strings.builder_make(allocator)
+	strings.write_string(&b, summary)
+	strings.write_byte(&b, ' ')
+	place := words.position
+	// The two numbers go in at their marks, one time each.
+	marks := [2]string{"1$", "2$"}
+	numbers := [2]int{failure.line, failure.column}
+	for i in 0 ..< 2 {
+		at, length := number_mark(place, marks[i])
+		if at < 0 {
+			continue
+		}
+		before := strings.clone(place[:at], context.temp_allocator)
+		after := place[at + length:]
+		place = strings.concatenate({before, fmt.tprint(numbers[i]), after}, context.temp_allocator)
+	}
+	strings.write_string(&b, place)
+	return strings.to_string(b)
+}
+
+// The first mark of a number in a text: "%d", or "%" with `positional`
+// ("1$") and "d". Its place and its length; -1 for none.
+@(private)
+number_mark :: proc(s, positional: string) -> (at, length: int) {
+	for i := 0; i < len(s); i += 1 {
+		if s[i] != '%' {
+			continue
+		}
+		rest := s[i + 1:]
+		if strings.has_prefix(rest, "d") {
+			return i, 2
+		}
+		if strings.has_prefix(rest, positional) && strings.has_prefix(rest[len(positional):], "d") {
+			return i, 2 + len(positional)
+		}
+	}
+	return -1, 0
 }

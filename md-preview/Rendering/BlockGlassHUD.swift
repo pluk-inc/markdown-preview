@@ -167,6 +167,9 @@ final class BlockGlassHUD: NSView {
         if isHidden { current = nil }
     }
 
+    /// The block whose pill shows, if one does.
+    var shownBlock: Block? { isHidden ? nil : current }
+
     /// The page left a block of `kind`. It reports that too when the pointer
     /// moves onto this view, so the pill stays while the pointer is on it;
     /// a report for the other kind leaves the pill alone.

@@ -33,8 +33,10 @@ images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
-diagrams of the flowchart and the sequence types (a `mermaid` code block, drawn by the
-core from the Odin diagram library),
+diagrams of the flowchart and the sequence types (a `mermaid` code
+block, drawn by the core from the Odin diagram library), with the
+message of an error, zoom and move in the frame, and the pills of the
+web reader on hover,
 text of any script that CoreText can shape.
 Scrolling with the system scroll bar, selection by drag, Select All, Copy.
 Edit Mode in its first form: a caret at a click, typed text (also from an
@@ -410,32 +412,77 @@ These came from the maintainer. Do not undo one without asking.
   selection, and the copy), which a picture of a whole block has none
   of, and its layout is a library of its own (`formula`, RaTeX). The
   comments of `src/extension/extension.odin` say the same.
-- **A diagram shows as the web page shows it** (2026-12-01). A
+- **A diagram shows as the web page shows it** (2026-12-01; the size
+  rule, the message, and the zoom the same day). A
   `mermaid` block whose figure is made (`layout/figures.odin`) is a
   frame of the width of the text with a line of the text color at 12 %
   and no background, corners of 15 points, the space of a table above
   it, and in it the drawing in the middle at its own size, smaller when
   the frame is narrower than the drawing with its padding of 16 points,
   never larger; the frame is as high as the drawing with its padding,
-  and no higher than 720 points (the web page: also no higher than 70 %
-  of the window; the layout does not depend on the height of the view,
-  so that part is not here). All of it is that much larger with the zoom
-  (`base.Style.zoom`, a new field of the style): the figure is made at
-  the sizes of a page with no zoom, as the web page makes it. The colors
-  are the ones of the web page (`MarkdownHTML.diagramColorVariables`):
-  the extension writes them into the style of the root of the SVG as
-  `--diagram-*` values, the text color mixed into the background of
-  code at fixed weights, and the link color as the accent. A figure
-  that fails (an error, a type that is not ported) leaves the code
-  block. In Edit Mode the block is code while the caret is in its lines
+  and no higher than 720 points and than 70 % of the view below the
+  strip that the host covers (the web page: `min(70vh, 720px)`, and its
+  `vh` is the view below the toolbar: 565.5 points for a window of 860
+  with a toolbar of 52, measured). The layout knows that height
+  (`Layout.view_height`, from `mdcore_resize` less `mdcore_set_top_inset`),
+  and a view of another height lays out again only the figures whose
+  frame it changes (`figures_refit`). All of it is that much larger with
+  the zoom (`base.Style.zoom`): the figure is made at the sizes of a page
+  with no zoom, as the web page makes it. **One difference on purpose**
+  (the maintainer agreed): a drawing more than about 16 times wider than
+  high gets the room that its width gives it; the web rule (an
+  aspect-ratio box less 32 points of padding) leaves it a few points
+  high, which no one can read. The colors are the ones of the web page
+  (`MarkdownHTML.diagramColorVariables`): the extension writes them into
+  the style of the root of the SVG as `--diagram-*` values, as the web
+  page writes them, `color-mix(in srgb, text p%, code background)`, and
+  the SVG package mixes them as WebKit does (see "Colors of the page"),
+  and the link color as the accent. A figure that fails shows what the
+  web page shows: an error (or no text) is a frame with the message
+  above the code (`Made.Failed`, `place_message`), and a type that the
+  library knows but has not ported is a code block (`Made.Code`; the web
+  page draws it, so a message would say that the text is wrong). The
+  core makes the message from the words that the host gives in the
+  language of the reader (`mdcore_set_figure_messages`, the app's
+  strings of the web page): no extension and no package of the core has
+  words of its own. The message is a text of the layout with no source
+  (`Para.src` nil, as the number of a list item), so no caret and no
+  selection is in it; the code under it is code of the block. On
+  macOS 26 the host shows the web reader's own pills (`BlockGlassHUD`)
+  on hover; the zoom of each figure is the core's (`Zoom`, by the number
+  of its block, moved through a change of the document), and a figure
+  with a zoom is a picture of all of its frame, drawn again from the SVG
+  for each zoom and move (`Picture.view`), so it is sharp and clipped to
+  the round frame by the shader that draws pictures. In Edit Mode the
+  block is code while the caret is in its lines
   (`Shape.as_code`, by the pair that the parser notes for the block, as
   for raw HTML): the rule that the maintainer chose for a block of HTML
   ("A block of HTML shows as its source at the caret"), which a diagram
   follows; it is no other rule of Edit Mode, since the caret makes it.
+  A drag that moves the drawing is of Read mode only (in Edit Mode a
+  click puts the caret); the pills and the wheel zoom in both modes.
   The SVG package draws the text of a drawing with no smoothing of the
   font (`svg.draw`), as the page text and the web page draw text: each
   SVG that the core draws has that, an SVG image of the host
   (`mdcore_svg_draw`) too.
+- **Colors of the page are sRGB, as the web page's** (2026-12-01). The
+  Metal layer says that its values are sRGB (`renderer.init`,
+  `setColorspace`), so the system matches them to the display as it
+  does for the views of the window and for WebKit; with no color space
+  the values went to the display as they were, which on a display of
+  wider colors shows each color stronger than the same color in the
+  rest of the window. The format stays one of plain values (not
+  `_sRGB`): the shader blends in sRGB values, as CoreGraphics and WebKit
+  do. The bitmaps of color glyphs (emoji) are sRGB too
+  (`rasterizer_set_scale`), so an emoji is matched once, as it is drawn.
+  Mixed colors follow WebKit: an experiment with WebKit's own pixels (an
+  off-screen web view, 270 rectangles of `color-mix` values and fill
+  opacities, `BENCHMARKS.md`) showed that it rounds a mixed color to 8
+  bits for a solid fill, and that a fill with an opacity is made from
+  the mixed color before that step (`round(c × a) + round(back × (1 −
+  a8/255))`). So the SVG gets the `color-mix` expression, not a color of
+  8 bits that the extension made (which made a group at half opacity
+  one level lighter, 246 for 245).
 - **One pull request for one line of work.** Do not stack branches for
   parts of the same change. Since 2026-11-23 the first pull request (#665)
   is the base, and each later line of work is a pull request stacked on
@@ -931,8 +978,12 @@ Things that cost time before:
 
 - Menu items such as Select All and Zoom In are disabled while the test
   app is not the front app, so a click through Accessibility does nothing.
-- A launch argument cannot set the zoom (the app reads a number, the
-  argument is a string). Zoom through the View menu.
+- A launch argument sets the zoom only as a number of a property list:
+  `-MarkdownPreview.pageZoom '<real>1.2</real>'` (a plain `1.2` is a
+  string, which the app does not read). The appearance and the colors
+  of a theme take launch arguments too, with no change of the settings
+  that other builds share: `-MarkdownPreview.appearance dark`,
+  `-MarkdownPreview.themeColor.light.textColor '#3d3229'`.
 - The appearance setting is shared between development builds. Set it back
   after a dark mode check.
 - The first launch after a build can need more than five seconds to show a
@@ -1841,28 +1892,63 @@ Diagrams (2026-12-01), left in the first form:
 
 - Only the flowchart and the sequence types are ported
   (`pkg/diagram/registry.odin`); a block of another type (class, state,
-  ...) is a code block, where the web page draws it.
-- A diagram with an error is its code block, with no message. The web
-  page shows the message of the error (with its line and column) above
-  the source; that needs the strings of the web page in the core or
-  from the host.
-- The web page has a zoom and a pan in the frame, a button that copies
-  the source, and one that opens the diagram in a window; none is here.
+  ...) is a code block, where the web page draws it. A message ("not
+  supported yet") would say that the text is wrong, so there is none. A
+  drawing whose markup the SVG package does not read is a code block
+  too, for the same reason.
+- The pills of a diagram are the web reader's view of macOS 26
+  (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML; the
+  native page has none there yet (a view that draws the pills with no
+  glass, for that system, is the next step). The keyboard does not reach
+  them (the web page: they show with the focus on the figure).
+- Hover, click, drag, the wheel, and a pinch on a diagram were not tried
+  on the hidden display (it sends no pointer to the app): the zoom and
+  the pills were checked through a launch argument of Debug builds
+  (`-MarkdownPreview.debugFigureControls "block,act,..."`) and the tests
+  of the core. The maintainer tries them by hand.
+- A drag or a step of zoom draws the pixels of the frame again on the
+  queue of figures (2 to 5 ms, more for a large frame). Until then the
+  frame shows the pixels that there are, moved and scaled by the shader
+  to the view of now (`zoom_pixels`, `Shown_Picture.view`): the pixels
+  of a view before (a late draw is kept, with the view it was drawn
+  for, and the newest view is drawn next), or before the first ones the
+  pixels of the figure itself. The quad is the frame, which cuts them.
+- The zoom of a figure goes when its block changes, and with a caret in
+  the block in Edit Mode (its code shows), as a figure of the web page
+  that is drawn again.
+- The message of an error is a text of the layout (`Para.src` nil): a
+  selection does not take it, and the line of a bullet beside a figure
+  with a message stands at its code.
+- The web page wraps the lines of a message with `text-wrap: pretty`
+  (all of its body text has it); the native page breaks lines where the
+  next word does not fit, so a long message can break one word earlier
+  or later there.
+- Mixed colors of a theme with color: the SVG package gives the colors
+  that WebKit gives in an off-screen view (rounded to 8 bits), and the
+  same as the web window on the gray themes; with a colored theme
+  (text `#3d3229` on `#f3ead9`) the web window showed 237 229 211 where
+  WebKit off screen and the native page give 238 228 212, one level in
+  each channel. Not found why; the web window may draw that layer with
+  more than 8 bits.
+- With a zoom that puts the frame between pixels (120 %), its line of
+  half a point covers two rows of pixels, where the web page puts it on
+  one.
 - Find finds text in the code of a diagram, which shows no highlight on
   the drawing (the view goes to the frame, `layout.figure_y`), and
   finds nothing of the text that the drawing shows.
 - The colors of the series of charts and of a critical part are the
   syntax colors in the web page; the style of the core has none, so
   they are the library's own (no type that uses them is ported yet).
-- The frame of the web page is also no higher than 70 % of the window;
-  the layout here does not read the height of the view.
 - A figure is kept by its language and its text. After a change of the
   document, the figures that no block has go with their pixels
   (`figures_sweep`), but only when a figure was made since the last
   change: the figure of a block that an edit took out, with no new
   figure after it, stays until the next one is made. A new style makes
   each again when its fonts or colors are others (`figure_look_same`);
-  a new zoom alone does not.
+  a new zoom alone does not. The picture of a zoom of the reader
+  (`Zoom`) goes with that sweep when no figure has the zoom now; it is
+  found by its key (`zoom_key`), so a zoom outlives the pictures being
+  forgotten (`pictures_clear`).
 - The pixels are made on one queue of the host for all views, all that
   wait in one call; a large diagram is 2 to 5 ms. A view that goes
   stops the draw after the figure that it draws (`mdcore_stop_figures`).
@@ -1890,6 +1976,10 @@ Diagrams (2026-12-01), left in the first form:
   it is). The other way, the line of the caret staying where it is on
   the screen and the lines above it moving, is a change of where the
   page is kept, for the maintainer to decide.
+- The text of a paragraph stands about 4 points higher in its line than
+  in the web page (measured above and below a figure, and above a code
+  block): the gaps around a figure are the same numbers as the web
+  page's, from a line that is placed another way. Not of diagrams.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): code colors, alerts, VoiceOver, print and
@@ -3085,6 +3175,36 @@ export.
   to an error in it, as a browser does, and no longer refuses the
   drawing: the library writes "NaN" where its original does (an edge
   whose route has one point).
+- **2026-12-01** — Diagrams as the web page has them (the maintainer's
+  list of five). The colors of the page: the Metal layer says that it
+  is sRGB, and so do the bitmaps of emoji (Decisions, "Colors of the
+  page"). The tones of a diagram are the `color-mix()` of the web page,
+  which the SVG package mixes; an experiment with WebKit's own pixels
+  found its rule (rounded to 8 bits for a solid fill, the mix before that
+  step for a fill with an opacity), and a group at half opacity is 245
+  as in the web page (246 before). The size: no higher than 70 % of the
+  view below the toolbar (`Layout.view_height`, `figures_refit`;
+  measured: the web page's `vh` is the view below the toolbar), with the
+  one difference that the maintainer agreed for a very wide diagram.
+  The message of an error and of no text, in the words of the app
+  (`mdcore_set_figure_messages`, `place_message`). Zoom and move in the
+  frame, with the web reader's pills on macOS 26 (`Zoom`, `zoom_show`,
+  `mdcore_figure_*`, `BlockGlassHUD` in the native view). The contract
+  of extensions has `Made` (drawn, code, failed) and `Failure`. Checked
+  on the hidden displays against the web page at the same window size:
+  colors, light, dark, a colored theme, zoom 120 %, frame heights and
+  corners (corners within 6 levels at their soft edge), the message
+  figures; the pills and the zoom through a launch argument of a Debug
+  build (`-MarkdownPreview.debugFigureControls "block,in,in,pan:30:-20"`:
+  156 % and 64 % with the pills at the frame). Not tried: a pointer on
+  the hidden display (hover, a drag, the wheel, a pinch, Copy, Open in
+  Window), which the maintainer tries by hand. Numbers: `BENCHMARKS.md`,
+  "Diagrams as the web page has them". Open: "Diagrams" in Open work.
+  With the code blocks of `main`: the message of a figure that failed
+  has no buttons of code either (`is_message`), and its code wraps in
+  its frame, as on the web page, with no state of the reader
+  (`place_code` with `card` false); the hover pills of a figure and the
+  buttons of a code block are never on the same block.
 - **2026-12-01** — A review of the diagrams. A byte of the code of a
   diagram had the place of the end of its frame while the drawing
   showed, so Up from the first line of the code (not from its start)
@@ -3157,8 +3277,68 @@ export.
   `draw_text` draws with its text and not as an element: the system
   draws such a file. The frame of a figure is a box with an edge with a
   clear fill (see "The line around a card", above).
+- **2026-12-02** — The diagrams as the web page has them (the branch
+  of the size, the colors, the message, and the zoom) merged with the
+  review of the diagrams and the sequence type. How the two fit: a
+  figure that fails in the library is a message (`Made.Failed`); a type
+  that is not ported, and markup that the SVG package does not read
+  (the check of the review, at the make), are code blocks
+  (`Made.Code`): the text has no error there. The frame of a message is
+  the frame of a figure, a box with an edge and a clear fill
+  (`Decor.edge`, `edged_quads`); `is_message` knows it by its flag
+  (`Decor.message`), not by its colors. The pictures of
+  zooms are figures for the draw and the retry of the review (a number
+  of a make from `Pictures.made`, the pixel limit, `figure_ask`), found
+  by their key (`zoom_key`) and freed by `figures_sweep` when no zoom
+  has them; a zoom whose figure is made again is drawn again, not
+  forgotten (`figures_forget`). The sweep runs after the zooms move to
+  the new numbers of their blocks. A copy takes a figure with a
+  message as its code, as one that shows as a code block.
+- **2026-12-02** — Review fixes of the diagrams, round four. A copy
+  needs no layout: `layout.selection_text` takes the core's document and
+  the style, and with no layout of the page (before the first one, after
+  a new style) it makes a figure with the style that the next layout
+  takes, which keeps it (`test_a_copy_with_no_layout`; copying before a
+  layout crashed). The SVG package refuses a clip, a mask, or a filter
+  on any element in a `<text>` (an `<a>` too). A retry of a figure stops
+  while the view has no size, and the look after the frame of a retry
+  waits 0.1 s for that frame: it was a loop of waits of zero. A new
+  height of the view refits only the figures that have records
+  (`test_a_new_view_height_makes_no_unseen_figure`). A drawing has no
+  scale floor of a hundredth (`FIGURE_SCALE_LEAST` is a point), so a very
+  high one stays in a frame that the view limits
+  (`test_a_very_high_figure_stays_in_its_frame`). `figures_forget` gives
+  each zoom picture a new number of its make, so a draw with the markup
+  of the look before is dropped. In the host: a drag of a diagram counts
+  in window coordinates, ends with `endDrag`, and makes the page the
+  first responder; a new text hides the pills; Copy and Open in Window
+  of a diagram wait for a staged load (`finishLoading`).
 - **2026-12-02** — Review fixes of the diagrams, round four. The SVG
   package also refuses a `transform` on an element in a `<text>` (a
   `tspan`, an `<a>`) and an `animateTransform` of one: `draw_text`
   draws the runs with no transform of their own. The transform of the
   `<text>` itself is drawn (`draw_element`).
+- **2026-12-02** — The code under the message of a long failed figure
+  is laid out in steps with the figure it started with (`Layout.figure`,
+  `Part.figure`, beside `code_offset`): a step no longer makes the key
+  of the figure, a copy of all of the code
+  (`test_a_long_message_goes_on_with_no_copy_of_its_code`).
+- **2026-12-02** — The review of #757 (`/simplify`). The page had a
+  `scrollWheel` of its own for Command and the wheel on a diagram: that
+  turned off responsive scrolling for all of the page (measured with a
+  probe: a class with that override is not
+  `isCompatibleWithResponsiveScrolling`; one with `magnify` is). The
+  window's scroll monitor zooms now and takes that event. The picture of
+  a zoom is one record for the zoom of a block, with one number of a
+  make: a view change marks it stale and does not throw away the pixels
+  that a draw gives late (`figure_drawn` keeps them with their view,
+  `Picture.drawn`). The draw keeps the parsed markup of the last zoomed
+  figures (`figure_parsed`, by the number of the make of the markup), so
+  a step does not copy and parse the SVG. A reset, and a wheel that
+  rounds to 100 %, frees the picture of the zoom at once
+  (`picture_free`, `Pictures.gone`, which the owner empties with the
+  pixels: `free_gone`). The display culls the picture of a figure by its
+  frame. `mdcore_figure_at` never waits (-1 busy). One view of pills
+  for code blocks and diagrams; it keeps its block's frame in the page
+  and only converts it at a scroll (`PillTarget`). The bitmap of an SVG
+  is sRGB (same bytes as the device RGB before, measured).

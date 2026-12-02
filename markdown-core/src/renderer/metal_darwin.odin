@@ -147,6 +147,18 @@ init :: proc(r: ^Renderer, surface: rawptr) {
 	r.layer = cast(^CA.MetalLayer)surface
 	r.layer->setDevice(shared.device)
 	r.layer->setPixelFormat(.BGRA8Unorm)
+	// The values that the shader writes are sRGB values, as the colors of
+	// the style, the glyph images, and the pixels of pictures are: the
+	// layer says so, and the system matches them to the display, as it
+	// does for the views of the window and for a web page. A layer with no
+	// color space has its values go to the display as they are, which on
+	// a display of wider colors (P3) shows each color stronger than the
+	// same color in the rest of the window. The format stays one of plain
+	// values (not `_sRGB`): the blend of the shader is in sRGB values, as
+	// it is in CoreGraphics and in a web page.
+	srgb := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
+	r.layer->setColorspace(srgb)
+	CG.ColorSpaceRelease(srgb)
 	r.layer->setFramebufferOnly(true)
 }
 
@@ -191,7 +203,16 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.S
 	clear(&r.draws)
 	quads := make([]base.Quad, len(pictures), context.temp_allocator)
 	for picture, i in pictures {
-		quads[i] = picture.quad
+		// The instance of a picture for the shader: the part of its
+		// pixels that it shows in `uv` and `uvsize`, and the radius of
+		// its corners (`uv.x` of the display list) as the bits of its
+		// color, which a picture does not use.
+		quad := picture.quad
+		radius := quad.uv[0]
+		quad.uv = {picture.view[0], picture.view[1]}
+		quad.uvsize = {picture.view[2], picture.view[3]}
+		quad.color = transmute(base.Color)radius
+		quads[i] = quad
 		if entry, has := &r.textures[picture.id]; has {
 			entry.used = r.shown
 			append(&r.draws, Picture_Draw{id = picture.id, quad = i})

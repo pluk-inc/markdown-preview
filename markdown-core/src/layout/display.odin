@@ -189,13 +189,18 @@ display_part :: proc(
 		for d in part.decor[box.decor_first:box.decor_end] {
 			edged := has_edge(d)
 			out := edged ? edge_out(scale, zoom) : 0
-			if d.y + d.h + out < from || d.y - out > to {
+			// The drawing of a figure with a zoom shows in all of its
+			// frame (`zoom_show`): the frame, the record after it, is in
+			// the view or not.
+			c := d.kind == .Picture ? part.decor[box.decor_first + 1] : d
+			if c.y + c.h + out < from || c.y - out > to {
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color
 			switch d.kind {
 			case .Picture:
-				figure_show(l, d, scale, part.top, origin_y)
+				// The frame is the record after the drawing.
+				figure_show(l, d, part.decor[box.decor_first + 1], l.doc.starts[p] + first + i, scale, part.top, origin_y)
 			case .Mark:
 				append(d.above ? glyphs : rects, mark_quad(d, mark_baseline(l, p, box, d), color, scale, part.top, origin_y))
 			case .Fill:

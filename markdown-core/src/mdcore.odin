@@ -21,6 +21,7 @@ import "core:strings"
 import "core:sync"
 import "core:time"
 import "document"
+import "extension"
 import "history"
 import "layout"
 import "renderer"
@@ -92,6 +93,18 @@ Ctx :: struct {
 	figure_lock:     sync.Mutex,
 	figure_scratch:  runtime.Default_Temp_Allocator,
 	figure_scratch_made: bool,
+	// The parsed markup of the figures whose zooms were drawn last: a
+	// step of a zoom or of a drag draws another view of the same markup,
+	// with no copy and no parse of it. The draw's (`figure_lock`).
+	figure_parsed:   [FIGURE_PARSED_KEPT]Parsed_Figure,
+	figure_parses:   u64,
+	// The words of the messages of figures that failed, from the host
+	// (`mdcore_set_figure_messages`), with their bytes; the layout reads
+	// them. English until the host gives others.
+	words:           extension.Messages,
+	words_bytes:     [dynamic]u8,
+	// How the reader zoomed and moved figures (`mdcore_figure_zoom`).
+	zooms:           layout.Zooms,
 	// The view goes (`mdcore_stop_figures`): a draw of figures ends after
 	// the figure that it draws, so the host does not wait for all of them.
 	// Atomic: set with no lock.
@@ -232,13 +245,28 @@ Ctx :: struct {
 // A figure (a diagram) whose pixels the core makes: the number of its
 // picture, how many times it was made when it was asked for
 // (`layout.Picture.made`: pixels of a figure before are not taken), and
-// the size of its pixels.
+// the size of its pixels. One for each picture: a newer ask takes the
+// place of one that waits (`figure_job`). The view of a zoom is the one
+// of the record when the draw takes the job: the newest.
 @(private)
 Figure_Job :: struct {
 	id:     u32,
 	made:   u32,
 	pixels: [2]i32,
 }
+
+// The markup of a figure, parsed, by the number of the make of that
+// markup (`layout.Picture.made`, which no other markup has); `used`: the
+// count of parses and finds when it was last used.
+@(private)
+Parsed_Figure :: struct {
+	made:    u32,
+	drawing: ^svg.Svg,
+	used:    u64,
+}
+
+// How many parsed markups the draw keeps: the zooms of a few figures.
+FIGURE_PARSED_KEPT :: 4
 
 // The start of the runtime, one time for the process. Two threads can
 // make their first view at the same time (a host warms the system on one
@@ -320,32 +348,68 @@ PIXELS_ENOUGH :: 0.9
 // them (`mdcore_draw_figures`), also when the ones that it has are of a
 // theme before (`Picture.stale`), and shows those until then; a draw that
 // gave none is asked again after a wait (`layout.figure_ask`).
+// The picture of a zoom shows the pixels that there are (of a view
+// before, or of its figure) until its own are drawn (`layout.zoom_pixels`).
 @(private)
 show_pictures :: proc(ctx: ^Ctx) {
 	now := time.tick_now()
-	for shown in ctx.page.shown {
+	for &shown in ctx.page.shown {
 		wide, _, drawn := renderer.picture_size(&ctx.gpu, shown.id)
+		record := layout.picture_numbered(&ctx.pictures, shown.id)
+		fewer := record != nil && f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
+		if record != nil && record.figure {
+			if layout.figure_ask(record, fewer, shown.pixels, now) {
+				figure_job(ctx, {shown.id, record.made, shown.pixels})
+			}
+			if record.source != 0 {
+				_, _, source := renderer.picture_size(&ctx.gpu, record.source)
+				drawn = layout.zoom_pixels(record, &shown, drawn, source)
+			}
+		}
 		if !drawn {
 			box := shown.quad
 			box.kind = .Rect
 			append(&ctx.rects, box)
 		}
-		record := layout.picture_numbered(&ctx.pictures, shown.id)
-		if record == nil {
-			continue
-		}
-		fewer := f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
-		if record.figure {
-			if layout.figure_ask(record, fewer, shown.pixels, now) {
-				append(&ctx.figure_jobs, Figure_Job{shown.id, record.made, shown.pixels})
-			}
-			continue
-		}
-		if fewer {
+		if record != nil && !record.figure && fewer {
 			record.asked = shown.pixels
 			layout.picture_want(&ctx.pictures, record, shown.pixels)
 		}
 	}
+}
+
+// Asks for the pixels of a figure: in the place of an ask of the same
+// picture that waits, so a drag that is faster than the draws asks for
+// the newest view once.
+@(private)
+figure_job :: proc(ctx: ^Ctx, job: Figure_Job) {
+	for &waiting in ctx.figure_jobs {
+		if waiting.id == job.id {
+			waiting = job
+			return
+		}
+	}
+	append(&ctx.figure_jobs, job)
+}
+
+// Frees the pixels of the figures and of the pictures of zooms whose
+// records went (`layout.Pictures.gone`), and their asks that wait: their
+// numbers can be another picture's now.
+@(private)
+free_gone :: proc(ctx: ^Ctx) {
+	if len(ctx.pictures.gone) == 0 {
+		return
+	}
+	for id in ctx.pictures.gone {
+		renderer.picture_remove(&ctx.gpu, id)
+		#reverse for job, i in ctx.figure_jobs {
+			if job.id == id {
+				ordered_remove(&ctx.figure_jobs, i)
+			}
+		}
+	}
+	clear(&ctx.pictures.gone)
+	ctx.display_valid = false
 }
 
 // The lines around the scroll position keep their shaped text. The window
@@ -523,6 +587,9 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
 	ctx.page.pictures = &ctx.pictures
+	ctx.words = extension.MESSAGES
+	ctx.page.words = &ctx.words
+	ctx.page.zooms = &ctx.zooms
 	renderer.init(&ctx.gpu, surface)
 	return ctx
 }
@@ -556,8 +623,13 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
+	layout.zooms_destroy(&ctx.zooms)
+	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.figure_jobs)
+	for parsed in ctx.figure_parsed {
+		svg.close(parsed.drawing)
+	}
 	if ctx.figure_scratch_made {
 		runtime.default_temp_allocator_destroy(&ctx.figure_scratch)
 	}
@@ -994,19 +1066,17 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
 	}
-	// The figures of blocks that the change took out go, with their
-	// pixels.
-	gone := make([dynamic]u32, context.temp_allocator)
-	layout.figures_sweep(&ctx.pictures, &ctx.doc, &gone)
-	for id in gone {
-		renderer.picture_remove(&ctx.gpu, id)
-	}
 	// Each address that the view holds has the number that its block
 	// has now. One in the blocks that changed is at the start of
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
 	find_moved(ctx, change)
+	layout.zooms_moved(&ctx.zooms, change)
+	// The figures of blocks that the change took out go, with their
+	// pixels, and the pictures of their zooms.
+	layout.figures_sweep(&ctx.pictures, &ctx.doc, &ctx.zooms)
+	free_gone(ctx)
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -1094,6 +1164,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		layout.apply_change(&ctx.page, change)
 	}
 	find_moved(ctx, change)
+	layout.zooms_moved(&ctx.zooms, change)
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
 	if ctx.place.known {
@@ -2358,11 +2429,14 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	if !ctx.layout_valid || page_width != ctx.layout_width {
 		take_place(ctx)
 		ctx.layout_width = page_width
+		ctx.page.view_height = figure_view(f32(height), ctx.top_inset)
 		layout.begin(&ctx.page, &ctx.doc, ctx.style, page_width)
 		// The text that the reader was at keeps its height on the page.
 		layout.restore_place(&ctx.page, ctx.place)
 		ctx.layout_valid = true
 		layout_changed(ctx)
+	} else {
+		figures_refit(ctx, figure_view(f32(height), ctx.top_inset))
 	}
 	ctx.height, ctx.scale = f32(height), f32(scale)
 	keep_window(ctx)
@@ -2671,7 +2745,12 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	defer free_all(context.temp_allocator)
 	Taken :: struct {
 		using job: Figure_Job,
+		// A copy of the markup, or none for a markup that is kept parsed
+		// (`figure_parsed`), and the number of its make.
 		svg:       string,
+		markup:    u32,
+		view:      [4]f32,
+		zoom:      bool,
 	}
 	for !sync.atomic_load(&ctx.figures_stop) {
 		// What waits now, with a copy of each markup: the record can be
@@ -2686,11 +2765,39 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		{
 			sync.lock(&ctx.lock)
 			defer sync.unlock(&ctx.lock)
+			zooms := 0
 			for job in ctx.figure_jobs {
 				record := layout.picture_numbered(&ctx.pictures, job.id)
-				if record != nil && record.made == job.made && record.state == .Sized {
-					append(&taken, Taken{job, strings.clone(record.svg)})
+				if record == nil || record.made != job.made || record.state != .Sized {
+					continue
 				}
+				// The picture of a figure with a zoom draws the markup of
+				// its figure, the part that the frame shows now. A figure
+				// that is made again now: the next frame asks for the zoom
+				// again.
+				markup, made, view := record.svg, record.made, base.ALL_PIXELS
+				zoom := record.source != 0
+				if zoom {
+					source := layout.picture_numbered(&ctx.pictures, record.source)
+					if source == nil || source.state != .Sized {
+						record.stale = true
+						continue
+					}
+					markup, made, view = source.svg, source.made, record.view
+				}
+				// A markup that the draw keeps parsed is not copied. It is
+				// used now, so the parse of another one in this draw does
+				// not put it out; more zooms than the draw keeps copy.
+				kept := false
+				if zoom && zooms < FIGURE_PARSED_KEPT {
+					if parsed := parsed_find(ctx, made); parsed != nil {
+						ctx.figure_parses += 1
+						parsed.used = ctx.figure_parses
+						kept = true
+					}
+				}
+				zooms += int(zoom)
+				append(&taken, Taken{job, kept ? "" : strings.clone(markup), made, view, zoom})
 			}
 			clear(&ctx.figure_jobs)
 		}
@@ -2704,7 +2811,21 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			if sync.atomic_load(&ctx.figures_stop) {
 				break
 			}
-			made[i] = figure_pixels(t.svg, t.pixels)
+			drawing: ^svg.Svg
+			if t.zoom {
+				// Kept for the next step of the zoom.
+				drawing = parsed_take(ctx, t.markup, t.svg)
+			} else {
+				opened: bool
+				drawing, opened = svg.open(transmute([]u8)t.svg, empty_images = true)
+				if !opened {
+					drawing = nil
+				}
+			}
+			made[i] = figure_pixels(drawing, t.pixels, t.view)
+			if !t.zoom {
+				svg.close(drawing)
+			}
 		}
 		if sync.atomic_load(&ctx.figures_stop) {
 			for picture in made {
@@ -2723,11 +2844,12 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 				}
 				continue
 			}
-			if record == nil || record.made != t.made {
+			// Pixels of a view of a zoom before are taken: they show moved
+			// to the view of now (`layout.zoom_pixels`).
+			if record == nil || !layout.figure_drawn(record, t.made, t.view) {
 				renderer.picture_drop(made[i])
 				continue
 			}
-			layout.figure_drawn(record, t.made)
 			// Pixels of another theme go also for fewer of them.
 			renderer.picture_put(&ctx.gpu, t.id, made[i], false)
 			ctx.display_valid = false
@@ -2768,23 +2890,55 @@ mdcore_stop_figures :: proc "c" (handle: rawptr) {
 // package does not read is a code block), so none only when the system
 // has no memory for them.
 @(private)
-figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Picture_Texture) {
+figure_pixels :: proc(drawing: ^svg.Svg, pixels: [2]i32, view: [4]f32) -> (picture: renderer.Picture_Texture) {
 	width, height := int(pixels[0]), int(pixels[1])
-	if width <= 0 || height <= 0 {
+	if drawing == nil || width <= 0 || height <= 0 {
 		return
 	}
-	drawing, ok := svg.open(transmute([]u8)markup, empty_images = true)
-	if !ok {
-		return
-	}
-	defer svg.close(drawing)
 	row := width * 4
 	bytes := make([]u8, row * height)
 	defer delete(bytes)
-	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row) {
+	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row, {f64(view[0]), f64(view[1]), f64(view[2]), f64(view[3])}) {
 		return
 	}
 	return renderer.picture_make(raw_data(bytes), width, height, row)
+}
+
+// The parsed markup of a make, when the draw keeps it. With the draw's
+// lock.
+@(private)
+parsed_find :: proc(ctx: ^Ctx, made: u32) -> ^Parsed_Figure {
+	for &parsed in ctx.figure_parsed {
+		if parsed.drawing != nil && parsed.made == made {
+			return &parsed
+		}
+	}
+	return nil
+}
+
+// The parsed markup of a make: the one that the draw keeps, or `markup`
+// parsed now, kept in the place of the one used longest ago. Nil for
+// markup that does not parse. With the draw's lock.
+@(private)
+parsed_take :: proc(ctx: ^Ctx, made: u32, markup: string) -> ^svg.Svg {
+	ctx.figure_parses += 1
+	if parsed := parsed_find(ctx, made); parsed != nil {
+		parsed.used = ctx.figure_parses
+		return parsed.drawing
+	}
+	drawing, ok := svg.open(transmute([]u8)markup, empty_images = true)
+	if !ok {
+		return nil
+	}
+	oldest := &ctx.figure_parsed[0]
+	for &parsed in ctx.figure_parsed[1:] {
+		if parsed.used < oldest.used {
+			oldest = &parsed
+		}
+	}
+	svg.close(oldest.drawing)
+	oldest^ = {made, drawing, ctx.figure_parses}
+	return drawing
 }
 
 // The size of the picture of an address, from the host: the same as
@@ -3054,6 +3208,34 @@ mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 		ctx.top_inset = inset
 		// Another line is the first one now.
 		sync.atomic_store(&ctx.place_stale, true)
+		if ctx.layout_valid {
+			figures_refit(ctx, figure_view(ctx.height, inset))
+		}
+	}
+}
+
+// The height of the view that a figure is no higher than a part of: the
+// part that the strip at its top does not cover, as the web page counts
+// the height of its view (`70vh` there is of the view below the
+// toolbar, measured: 565.5 points for a window of 860 with a toolbar of
+// 52).
+@(private)
+figure_view :: proc(height: f32, top_inset: f64) -> f32 {
+	return max(height - f32(top_inset), 0)
+}
+
+// A figure is no higher than a part of the view: the ones that get
+// another height with a view of another height are laid out again, and
+// the text that the reader was at stays where it is.
+@(private)
+figures_refit :: proc(ctx: ^Ctx, view: f32) {
+	if view == ctx.page.view_height {
+		return
+	}
+	take_place(ctx)
+	if layout.figures_refit(&ctx.page, view) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
 	}
 }
 
@@ -3067,6 +3249,7 @@ Pointer_Shape :: enum c.int {
 	Link    = 3, // on a link, which a click opens
 	Note    = 4, // on the number of a footnote, which a click follows
 	Picture = 5, // on a picture that is in a link
+	Figure  = 6, // on the drawing of a figure, which a drag moves
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -3103,6 +3286,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 		if on_image {
 			return .Default
+		}
+		if _, on_figure := layout.figure_at(&ctx.page, f32(x), y); on_figure {
+			return .Figure
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
@@ -3729,4 +3915,201 @@ mdcore_svg_state :: proc "c" (handle: rawptr, time: f64) -> u64 {
 mdcore_svg_close :: proc "c" (handle: rawptr) {
 	context = runtime.default_context()
 	svg.close(cast(^svg.Svg)handle)
+}
+
+// The words of the messages of figures that failed, from the host: the
+// same fields as `mdcore_figure_messages` in the header. A null one keeps
+// the English words.
+Host_Messages :: struct {
+	other, unsupported, syntax, semantic, limit, empty: cstring,
+	position:                                          cstring,
+}
+
+// See the header.
+@(export)
+mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position}
+	english := extension.MESSAGES
+	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position}
+	// All of them in one piece of memory: the strings are slices of it.
+	clear(&ctx.words_bytes)
+	ends: [len(given)]int
+	for word, i in given {
+		append(&ctx.words_bytes, word != nil ? string(word) : fallback[i])
+		ends[i] = len(ctx.words_bytes)
+	}
+	piece :: proc(bytes: []u8, ends: []int, i: int) -> string {
+		return string(bytes[i > 0 ? ends[i - 1] : 0:ends[i]])
+	}
+	b := ctx.words_bytes[:]
+	ctx.words = {
+		kinds = {.Other = piece(b, ends[:], 0), .Unsupported = piece(b, ends[:], 1), .Syntax = piece(b, ends[:], 2), .Semantic = piece(b, ends[:], 3), .Limit = piece(b, ends[:], 4), .Empty = piece(b, ends[:], 5)},
+		position = piece(b, ends[:], 6),
+	}
+	// The messages that show have other words: a new layout.
+	take_place(ctx)
+	ctx.layout_valid = false
+}
+
+// A figure for the host: the number of its block, its frame in the space
+// of the page, and its zoom in percent.
+Host_Figure :: struct {
+	block:                c.long,
+	x, y, width, height:  f64,
+	percent:              c.long,
+}
+
+@(private)
+host_figure :: proc(ctx: ^Ctx, block: int, lay: bool, out: ^Host_Figure) -> bool {
+	frame, _, ok := layout.figure_place(&ctx.page, block, lay)
+	if !ok {
+		return false
+	}
+	if out != nil {
+		out^ = {c.long(block), frame[0], frame[1], frame[2], frame[3], c.long(layout.figure_percent(&ctx.page, block))}
+	}
+	return true
+}
+
+// The records of the block of a figure, with the reader's place kept
+// when its part gets its real height.
+@(private)
+figure_lay_out :: proc(ctx: ^Ctx, block: int) {
+	if block < 0 || block >= ctx.doc.count {
+		return
+	}
+	take_place(ctx)
+	if layout.lay_out_block(&ctx.page, block) {
+		layout_changed(ctx)
+	}
+}
+
+// See the header. It never waits, as `mdcore_code_block_at` does not.
+@(export)
+mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -1
+	}
+	defer release(ctx)
+	context.temp_allocator = ctx.temp
+	if !ctx.layout_valid {
+		return -1
+	}
+	block, on := layout.figure_at(&ctx.page, f32(x), y)
+	return on && host_figure(ctx, block, false, out) ? 1 : 0
+}
+
+// See the header.
+@(export)
+mdcore_figure_place :: proc "c" (handle: rawptr, block: c.long, out: ^Host_Figure) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	return host_figure(ctx, int(block), false, out)
+}
+
+// See the header.
+@(export)
+mdcore_figure_zoom :: proc "c" (handle: rawptr, block: c.long, factor, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	changed := layout.figure_zoom(&ctx.page, int(block), f32(factor), f32(x), y)
+	// A zoom back to 100 % frees its picture.
+	free_gone(ctx)
+	if changed {
+		ctx.display_valid = false
+	}
+	return changed
+}
+
+// See the header.
+@(export)
+mdcore_figure_pan :: proc "c" (handle: rawptr, block: c.long, dx, dy: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	figure_lay_out(ctx, int(block))
+	moved := layout.figure_pan(&ctx.page, int(block), f32(dx), f32(dy))
+	free_gone(ctx)
+	if moved {
+		ctx.display_valid = false
+	}
+	return moved
+}
+
+// See the header.
+@(export)
+mdcore_figure_reset :: proc "c" (handle: rawptr, block: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !layout.figure_unzoom(&ctx.page, int(block)) {
+		return false
+	}
+	free_gone(ctx)
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear(&ctx.source_out)
+	if int(block) >= 0 && int(block) < ctx.doc.count {
+		b := document.block_at(&ctx.doc, int(block))
+		if b.kind == .Code && b.figure != 0 {
+			// As the web page copies it: no white space at its end.
+			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
+		}
+	}
+	return out_bytes(ctx, length)
+}
+
+// See the header.
+@(export)
+mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear(&ctx.source_out)
+	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
+	return out_bytes(ctx, length)
+}
+
+// The bytes of `source_out` for the host, with their length; null for
+// none.
+@(private)
+out_bytes :: proc(ctx: ^Ctx, length: ^c.long) -> [^]u8 {
+	length^ = c.long(len(ctx.source_out))
+	if len(ctx.source_out) == 0 {
+		return nil
+	}
+	return raw_data(ctx.source_out)
 }

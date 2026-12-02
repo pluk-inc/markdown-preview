@@ -50,13 +50,19 @@ Step_Op :: enum u32 {
 }
 
 // A picture of a display list: the number of its pixels at the renderer,
-// where it is (a quad of the kind `.Picture`), and how many pixels the
-// place shows.
+// where it is (a quad of the kind `.Picture`), how many pixels the place
+// shows, and the part of the pixels that the quad shows (x, y, width,
+// height, in parts of them; `ALL_PIXELS` for all). A part can reach out
+// of the pixels: nothing shows there. The picture of a zoomed figure
+// shows pixels of a view before that way (`layout.zoom_pixels`).
 Shown_Picture :: struct {
 	id:     u32,
 	quad:   Quad,
 	pixels: [2]i32,
+	view:   [4]f32,
 }
+
+ALL_PIXELS :: [4]f32{0, 0, 1, 1}
 
 // The reader style that the host gives the core. It mirrors `mdcore_style`
 // in include/mdcore.h field by field.

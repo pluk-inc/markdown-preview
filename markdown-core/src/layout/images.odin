@@ -2,6 +2,7 @@ package layout
 
 import "../base"
 import "../document"
+import "../extension"
 import "../text"
 import "core:math"
 import "core:strings"
@@ -31,6 +32,9 @@ Picture_State :: enum u8 {
 	Unknown, // nothing yet: the host was asked, or will be
 	Sized, // its size is known
 	Failed, // there is no picture for its address
+	// Of a figure: it failed, and a message is in its place
+	// (`Picture.failure`, figures.odin).
+	Message,
 }
 
 Picture :: struct {
@@ -61,12 +65,22 @@ Picture :: struct {
 	stale:         bool,
 	made:          u32,
 	svg:           string,
+	failure:       extension.Failure, // of a figure that is a message
+	// Of the picture of a figure with a zoom (`zoom_show`): the figure
+	// whose markup it draws, the part of its view box that the frame
+	// shows now (x, y, width, height, in parts of the view box), and the
+	// part that the pixels at the renderer show (`figure_drawn`), which
+	// is a view before while a draw is slower than the steps of a drag.
+	source:        u32,
+	view:          [4]f32,
+	drawn:         [4]f32,
 	// Of a figure: the draws of its markup in a row that gave no pixels,
 	// and the time before which it is not drawn again
 	// (`figure_draw_failed`).
 	failures:      u8,
 	retry_at:      time.Tick,
-	// A block of the document has the figure (`figures_sweep`).
+	// A block of the document has the figure, or a zoom has the
+	// picture (`figures_sweep`).
 	kept:          bool,
 }
 
@@ -98,6 +112,9 @@ Pictures :: struct {
 	made:       u32,
 	// A figure was made since the last `figures_sweep`.
 	figures_new: bool,
+	// The numbers of figures and pictures of zooms whose records went
+	// (`picture_free`): the owner frees their pixels, and empties this.
+	gone:       [dynamic]u32,
 }
 
 // The address of a number whose picture went (`figures_sweep`): a key of
@@ -119,6 +136,7 @@ pictures_destroy :: proc(p: ^Pictures) {
 	delete(p.addresses)
 	delete(p.wanted)
 	delete(p.free_ids)
+	delete(p.gone)
 	p^ = {}
 }
 
@@ -387,7 +405,7 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 		wide = min(wide, record.most)
 	}
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}})
+	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}, base.ALL_PIXELS})
 }
 
 // Where the top of a line of text of a paragraph with no picture is
