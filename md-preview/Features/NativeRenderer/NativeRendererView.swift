@@ -261,9 +261,10 @@ final class NativeRendererView: NSView {
         mdcore_note_scroll(ctx, scrollY)
         // The window of an input method goes with the caret.
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
-        // Another place of the page is under the pointer now.
+        // The pills go with their block (a conversion, no call of the
+        // core), and then another place of the page is under the pointer.
+        followPills()
         updatePointerShape()
-        followFigureControls()
         updateTaskCheckBoxes()
         updateCodeScrollers()
         scrollDidChange?()
@@ -403,6 +404,9 @@ final class NativeRendererView: NSView {
             followEditedImage()
             updateTaskCheckBoxes()
             updateCodeScrollers()
+            // The block of the pills has another frame after a new size,
+            // zoom, or theme.
+            followPills()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
@@ -823,9 +827,15 @@ final class NativeRendererView: NSView {
 
     private var figureDrawer = NativeFigureDrawer(ctx: nil)
 
-    /// The zoom and actions pills of the diagram under the pointer
-    /// (`BlockGlassHUD` on macOS 26), made on the first hover.
-    private var figureControls: NSView?
+    /// The pills of the web page on the block under the pointer: Copy
+    /// and Wrap on a code block; the zoom, Copy, and Open in Window on a
+    /// diagram. One view for both kinds (`BlockGlassHUD`, macOS 26), made
+    /// on the first hover; `NSView` for macOS 15, which has no such pills
+    /// on this page.
+    private var blockHUD: NSView?
+    /// The block that the pills are on, with its frame in the page's
+    /// coordinates (`PillTarget`).
+    private var pillTarget: PillTarget?
     /// The diagram that a drag moves (`mdcore_figure_pan`), and where the
     /// pointer was at the last step, in the window: a scroll during the
     /// drag moves the page's coordinates, not the pointer.
@@ -1049,11 +1059,11 @@ final class NativeRendererView: NSView {
         }
         shownMarkdown = markdown
         discardImagePopover()
-        // The pills of a diagram hold its block number, which can be
-        // another block now: they go, also under the pointer, and the
-        // next move of the pointer shows the ones of the new block. A
-        // drag of a diagram ends.
-        hideFigureControls()
+        // The pills hold the number of their block, which can be another
+        // block now: they go, also under the pointer, and the next move
+        // of the pointer shows the ones of the new block. A drag of a
+        // diagram ends.
+        hidePills()
         figureDrag = nil
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
@@ -1205,8 +1215,7 @@ final class NativeRendererView: NSView {
         // view is in a window.
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
         scrollMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            self?.noteScroll(event)
-            return event
+            self?.noteScroll(event) ?? event
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -1314,43 +1323,95 @@ final class NativeRendererView: NSView {
 
     // MARK: - The buttons of a code block
 
-    /// The pill of the web page's code blocks (Wrap, Copy), on the code
-    /// block under the pointer: the same glass and the same buttons. Made
-    /// on the first hover over a code block. `NSView` for macOS 15, which
-    /// has no such pill on this page.
-    private var codeBlockHUD: NSView?
-
     /// The pointer is at `point` of the page, or not on the page (`nil`).
     private func hoverCodeBlock(at point: NSPoint?) {
         guard #available(macOS 26.0, *) else { return }
         var block = mdcore_code_block()
         let found = point.map { mdcore_code_block_at(ctx, $0.x, $0.y, &block) } ?? 0
         if found < 0 { return retryPointerShapeSoon() }
-        guard found > 0, NSEvent.pressedMouseButtons == 0 else {
-            (codeBlockHUD as? BlockGlassHUD)?.leave(.code)
-            return
-        }
-        let card = NSRect(x: block.x, y: block.y, width: block.width, height: block.height)
-        codeBlockGlassHUD.show(.init(kind: .code, id: block.id, frame: convert(card, from: page), wrapped: block.wrapped),
-                               scale: textZoom, visibleTop: topInset)
+        guard found > 0, NSEvent.pressedMouseButtons == 0 else { return leavePills(diagram: false) }
+        showPills(on: PillTarget(isDiagram: false, id: block.id,
+                                 frame: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
+                                 wrapped: block.wrapped, revision: layoutRevision))
     }
 
+    // MARK: - The pills of a block
+
     @available(macOS 26.0, *)
-    private var codeBlockGlassHUD: BlockGlassHUD {
-        if let hud = codeBlockHUD as? BlockGlassHUD { return hud }
+    private var blockGlassHUD: BlockGlassHUD {
+        if let hud = blockHUD as? BlockGlassHUD { return hud }
         let hud = BlockGlassHUD()
+        // The wheel over the pills scrolls the page under them: they go
+        // with their block, and another place is under the pointer.
         hud.scrollTarget = scrollView
-        hud.didScroll = { [weak self] _ in self?.updatePointerShape() }
+        hud.didScroll = { [weak self] _ in
+            self?.followPills()
+            self?.updatePointerShape()
+        }
         hud.perform = { [weak self] block, act in
-            switch act {
-            case "copy": self?.copyCodeBlock(block.id)
-            case "wrap": self?.wrapCodeBlock(block.id, !block.wrapped)
+            switch (block.kind, act) {
+            case (.diagram, _): self?.figureAction(act, block: block.id)
+            case (.code, "copy"): self?.copyCodeBlock(block.id)
+            case (.code, "wrap"): self?.wrapCodeBlock(block.id, !block.wrapped)
             default: break
             }
         }
         addSubview(hud, positioned: .above, relativeTo: scrollView)
-        codeBlockHUD = hud
+        blockHUD = hud
         return hud
+    }
+
+    /// The pills on a block, or moved there. Nothing for the block where
+    /// they show already: a scroll placed them (`followPills`) before the
+    /// look at the pointer.
+    private func showPills(on target: PillTarget) {
+        guard #available(macOS 26.0, *) else { return }
+        if target == pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil { return }
+        pillTarget = target
+        placePills()
+    }
+
+    /// The pills at the place of their block in the view now.
+    private func placePills() {
+        guard #available(macOS 26.0, *), let target = pillTarget else { return }
+        let hud = blockGlassHUD
+        hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
+                       level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped),
+                 scale: textZoom, visibleTop: topInset)
+        if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// The pointer left a block of `kind`: its pills go, but not while the
+    /// pointer is on them (`BlockGlassHUD.leave`).
+    private func leavePills(diagram: Bool) {
+        guard #available(macOS 26.0, *), let hud = blockHUD as? BlockGlassHUD else { return }
+        hud.leave(diagram ? .diagram : .code)
+        if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// The pills go now, also while the pointer is on them.
+    private func hidePills() {
+        guard #available(macOS 26.0, *) else { return }
+        (blockHUD as? BlockGlassHUD)?.hide()
+        pillTarget = nil
+    }
+
+    /// The pills follow their block at each scroll of the page, by the
+    /// wheel or not (keys, the scroll bar, a jump), and after a new
+    /// layout. A scroll only moves the page: the frame of the block in
+    /// the page is the same, and only the conversion to the view is new.
+    /// A new layout (a size, a zoom, a theme) gives the block another
+    /// frame: a diagram's comes from the core, and a code block's from
+    /// the look at the pointer that follows (`updatePointerShape`). The
+    /// pointer that stays on the pills keeps them, so without this they
+    /// stayed over other text and acted on a block that had scrolled away.
+    private func followPills() {
+        guard #available(macOS 26.0, *), let target = pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil else { return }
+        if target.revision != layoutRevision, target.isDiagram {
+            refreshFigurePills(target.id)
+        } else {
+            placePills()
+        }
     }
 
     /// Puts the code of a block on the pasteboard: its lines, with no
@@ -1452,20 +1513,23 @@ final class NativeRendererView: NSView {
     private var scrollMonitor: Any?
 
     /// From the window's local monitor, for each scroll event before the
-    /// window gives it to a view.
-    private func noteScroll(_ event: NSEvent) {
-        guard event.window === window else { return }
+    /// window gives it to a view: the event that goes on, or nil for one
+    /// that zoomed a diagram.
+    private func noteScroll(_ event: NSEvent) -> NSEvent? {
+        guard event.window === window else { return event }
+        if zoomFigureByWheel(event) { return nil }
         // A trackpad gesture or its momentum has phases; each step of a
         // mouse wheel is one scroll of its own. The way of a gesture is
         // the one of its first event, which the window gives the gesture
         // to; its momentum goes the same way.
         let gesture = event.phase != [] || event.momentumPhase != []
-        guard !gesture || event.phase.contains(.began) else { return }
+        guard !gesture || event.phase.contains(.began) else { return event }
         let point = page.convert(event.locationInWindow, from: nil)
         let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
         for scroller in codeScrollers.values {
             scroller.takesScroll = sideways && !scroller.isHidden && scroller.frame.contains(point)
         }
+        return event
     }
 
     /// The scroll view of a block moved: the text goes with it.
@@ -2013,6 +2077,19 @@ private final class PageCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// The block that the pills of the page are on (`BlockGlassHUD`): its
+/// kind and number, its frame in the page's coordinates, what the pills
+/// show for it, and the layout that the frame is of (`layoutRevision`). A
+/// scroll converts the frame again, with no call of the core.
+private struct PillTarget: Equatable {
+    var isDiagram: Bool
+    var id: Int
+    var frame: NSRect
+    var level = "100%"
+    var wrapped = false
+    var revision: Int
+}
+
 /// The scroll view's document view: an empty area as tall as the page. It
 /// draws nothing; it gives the scroll view a size to scroll and takes the
 /// pointer events of the page.
@@ -2196,23 +2273,16 @@ private final class PageArea: NSView {
         }
     }
 
-    /// Command or Control with the wheel over a diagram zooms it at the
-    /// pointer, as in the web page (`onWheel`: e^(-dy/100), dy in CSS
-    /// pixels, down positive; a wheel of lines has 40 of them for each).
-    /// Each other wheel scrolls the page.
-    override func scrollWheel(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if !event.modifierFlags.intersection([.command, .control]).isEmpty, event.scrollingDeltaY != 0,
-           let owner, let figure = owner.figure(at: point) {
-            let dy = -event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
-            owner.zoomFigure(figure.block, by: exp(-dy * 0.01), at: point)
-            return
-        }
-        super.scrollWheel(with: event)
-    }
+    // No `scrollWheel` here: AppKit turns off responsive scrolling for a
+    // document view that has one (`isCompatibleWithResponsiveScrolling`),
+    // and the page then moves on the main thread with each event. The
+    // wheel that zooms a diagram is the window monitor's
+    // (`NativeRendererView.zoomFigureByWheel`).
 
     /// A pinch over a diagram zooms it at the pointer, as the web page
-    /// takes a pinch there (as a wheel with Control).
+    /// takes a pinch there (as a wheel with Control). An override of
+    /// `magnify` keeps responsive scrolling (measured: the class stays
+    /// `isCompatibleWithResponsiveScrolling`).
     override func magnify(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let owner, let figure = owner.figure(at: point) {
@@ -2607,7 +2677,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         if !fromImagePopover { discardImagePopover() }
         // The pills of a diagram hold its block number, which an edit can
         // give another block (as a new text in `open`).
-        hideFigureControls()
+        hidePills()
         figureDrag = nil
         noteFindCount()
         // `open` compares with the text that it showed; that is another
@@ -3049,73 +3119,72 @@ extension NativeRendererView {
         mdcore_set_figure_messages(ctx, &messages)
     }
 
-    /// The diagram whose drawing is at a point of the page.
-    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
+    /// The diagram whose drawing is at a point of the page, or none, or
+    /// `busy`: the core works on a frame, and the call does not wait.
+    private enum FigureLookup {
+        case found(mdcore_figure)
+        case none
+        case busy
+    }
+
+    private func lookUpFigure(at point: NSPoint) -> FigureLookup {
+        guard hasDocument else { return .none }
         var found = mdcore_figure()
-        guard hasDocument, mdcore_figure_at(ctx, point.x, point.y, &found) else { return nil }
-        return found
+        switch mdcore_figure_at(ctx, point.x, point.y, &found) {
+        case 1: return .found(found)
+        case 0: return .none
+        default: return .busy
+        }
+    }
+
+    /// The diagram whose drawing is at a point of the page. While the
+    /// core works on a frame: the one whose pills show, when the point is
+    /// on it (the pointer was on it at the last look).
+    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
+        switch lookUpFigure(at: point) {
+        case let .found(figure): return figure
+        case .none: return nil
+        case .busy:
+            guard let target = pillTarget, target.isDiagram, target.revision == layoutRevision,
+                  target.frame.contains(point) else { return nil }
+            var figure = mdcore_figure()
+            figure.block = target.id
+            figure.x = target.frame.minX
+            figure.y = target.frame.minY
+            figure.width = target.frame.width
+            figure.height = target.frame.height
+            return figure
+        }
     }
 
     /// The pointer is on the drawing of a diagram at `point` of the page,
-    /// or on none (`nil`): its pills show, or go.
+    /// or on none (`nil`): its pills show, or go. Not while a button is
+    /// down: the reader drags the drawing, or selects text.
     fileprivate func hoverFigure(_ point: NSPoint?) {
         guard #available(macOS 26.0, *) else { return }
-        guard let point, let figure = figure(at: point) else {
-            (figureControls as? BlockGlassHUD)?.leave(.diagram)
-            return
+        guard let point, NSEvent.pressedMouseButtons == 0 else { return leavePills(diagram: true) }
+        switch lookUpFigure(at: point) {
+        case let .found(figure): showPills(on: pillTarget(of: figure))
+        case .none: leavePills(diagram: true)
+        case .busy: retryPointerShapeSoon()
         }
-        showFigureControls(figure)
     }
 
-    /// The pills of a diagram at its frame, with its zoom.
-    @available(macOS 26.0, *)
-    private func showFigureControls(_ figure: mdcore_figure) {
-        let hud = figureHUD
-        let frame = convert(NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height), from: page)
-        hud.show(.init(kind: .diagram, id: figure.block, frame: frame, level: "\(figure.percent)%", hasPopup: true),
-                 scale: textZoom, visibleTop: topInset)
+    /// The pills of a diagram: its frame in the page, and its zoom.
+    private func pillTarget(of figure: mdcore_figure) -> PillTarget {
+        PillTarget(isDiagram: true, id: figure.block,
+                   frame: NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height),
+                   level: "\(figure.percent)%", revision: layoutRevision)
     }
 
-    @available(macOS 26.0, *)
-    private var figureHUD: BlockGlassHUD {
-        if let hud = figureControls as? BlockGlassHUD { return hud }
-        let hud = BlockGlassHUD()
-        // The wheel over the pills scrolls the page under them.
-        hud.scrollTarget = scrollView
-        hud.didScroll = { [weak self] block in self?.refreshFigureControls(block.id) }
-        hud.perform = { [weak self] block, act in self?.figureAction(act, block: block.id) }
-        addSubview(hud, positioned: .above, relativeTo: scrollView)
-        figureControls = hud
-        return hud
-    }
-
-    /// The pills of a diagram follow it at each scroll of the page, by
-    /// the wheel or not (keys, the scroll bar, a jump): they go with it,
-    /// and go away when the pointer is on neither. The pointer that stays
-    /// on the pills keeps them (`leave`), so without this they stayed over
-    /// other text and acted on a diagram that had scrolled away.
-    private func followFigureControls() {
-        guard #available(macOS 26.0, *),
-              let block = (figureControls as? BlockGlassHUD)?.shownBlock, block.kind == .diagram else { return }
-        refreshFigureControls(block.id)
-    }
-
-    /// The pills of a diagram go now, also while the pointer is on them.
-    private func hideFigureControls() {
-        guard #available(macOS 26.0, *) else { return }
-        (figureControls as? BlockGlassHUD)?.hide()
-    }
-
-    /// The pills of a diagram again: its place after a scroll, its zoom
-    /// after a step.
-    private func refreshFigureControls(_ block: Int) {
+    /// The pills of a diagram again, from the core: its frame after a new
+    /// layout, its zoom after a step.
+    private func refreshFigurePills(_ block: Int) {
         guard #available(macOS 26.0, *) else { return }
         var figure = mdcore_figure()
-        guard mdcore_figure_place(ctx, block, &figure) else {
-            hideFigureControls()
-            return
-        }
-        showFigureControls(figure)
+        guard mdcore_figure_place(ctx, block, &figure) else { return hidePills() }
+        pillTarget = pillTarget(of: figure)
+        placePills()
     }
 
     /// A button of the pills, as the web page runs it (`runHudAction`).
@@ -3144,9 +3213,30 @@ extension NativeRendererView {
         figureDidZoom(block)
     }
 
+    /// Command or Control with the wheel over a diagram zooms it at the
+    /// pointer, as in the web page (`onWheel`: e^(-dy/100), dy in CSS
+    /// pixels, down positive; a wheel of lines has 40 of them for each).
+    /// From the window's monitor (`noteScroll`), which takes the event
+    /// then: the page has no `scrollWheel` of its own, which would turn
+    /// off responsive scrolling for all of it. True for a zoom.
+    fileprivate func zoomFigureByWheel(_ event: NSEvent) -> Bool {
+        guard !event.modifierFlags.intersection([.command, .control]).isEmpty, event.scrollingDeltaY != 0,
+              let content = window?.contentView,
+              // On the page, and not on another view over it (a toolbar).
+              let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
+              hit.isDescendant(of: self) else { return false }
+        let point = page.convert(event.locationInWindow, from: nil)
+        guard let figure = figure(at: point) else { return false }
+        let dy = -event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
+        zoomFigure(figure.block, by: exp(-dy * 0.01), at: point)
+        return true
+    }
+
     private func figureDidZoom(_ block: Int) {
         setNeedsDraw()
-        refreshFigureControls(block)
+        // Only the pills that show: a wheel zooms with no hover.
+        guard pillTarget?.isDiagram == true, pillTarget?.id == block else { return }
+        refreshFigurePills(block)
     }
 
     /// A drag on a diagram moves its drawing.
@@ -3204,8 +3294,11 @@ extension NativeRendererView {
             }
         }
         guard #available(macOS 26.0, *) else { return }
-        refreshFigureControls(block)
-        figureControls?.isHidden = false
+        var placed = mdcore_figure()
+        guard mdcore_figure_place(ctx, block, &placed) else { return }
+        pillTarget = pillTarget(of: placed)
+        placePills()
+        blockHUD?.isHidden = false
     }
     #endif
 
