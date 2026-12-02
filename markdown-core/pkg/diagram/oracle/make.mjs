@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { BIG, digest } from './model_harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // A gantt chart reads dates in the local time zone and takes the current time as "now", so the
@@ -121,6 +122,10 @@ function gradientIds(svg) {
   return svg.replace(/-sankey-([0-9a-z]+)(?=[")])/g, (all, id) => (renamed.has(id) ? `-sankey-${renamed.get(id)}` : all));
 }
 
+// An SVG of more than 64 KB is its length, a hash and its ends (`digest`), which the test
+// compares: a few cases would otherwise be megabytes of the file.
+const drawing = (svg) => (svg.length > BIG ? { big: digest(svg) } : { svg });
+
 // A few inputs name the upstream (a subgraph called after it): the word becomes "diagram" in
 // the input before it is rendered, so that the name is in no file here, and the input and its
 // output still agree.
@@ -144,7 +149,7 @@ for (const file of fs.readdirSync(corpus).sort()) {
   const cases = sources.map((source) => {
     try {
       const r = upstream.render(source, { now: ORACLE_NOW });
-      return { source, svg: neutral(r.svg, name) };
+      return { source, ...drawing(neutral(r.svg, name)) };
     } catch (error) {
       return { source, error: { code: error.code ?? 'internal', message: String(error.message) } };
     }
@@ -186,27 +191,18 @@ function flowchartCases() {
   // The upstream writes its name where the port writes "diagram", so the two SVGs differ in
   // length: a limit between them would give different results. The Odin test checks a limit at
   // the port's own length, and one under it.
-  const svgLength = neutral(upstream.render(wide).svg, name).length;
   return [
-    [wide, { maxWidth: 1 }],
-    [wide, { maxWidth: 200 }],
-    [wide, { maxWidth: 400 }],
-    [wide, { maxWidth: 639 }],
-    [wide, { maxWidth: 2000 }],
+    ...commonCases(wide, { widths: [1, 200, 400, 639, 2000] }),
     [wide, { maxWidth: 300, autoDirection: false }],
     [wide, { maxWidth: 700, directionBreakpoint: 1000 }],
     [titled, { maxWidth: 150 }],
     [titled, { maxWidth: 260 }],
     [wide, { limit: 10 }],
     [wide, { limit: wide.length }],
-    [wide, { limit: wide.length - 1 }],
     [edges, { maxEdges: 9 }],
     [edges, { maxEdges: 8 }],
     [edges, { maxEdges: 0 }],
-    [wide, { outputLimit: svgLength }],
-    [wide, { outputLimit: 1000 }],
     [wide, { responsive: true }],
-    [wide, { responsive: false }],
     [wide, { config: { flowchart: { useMaxWidth: false } } }],
     [wide, { config: { flowchart: { useMaxWidth: false } }, responsive: true }],
     [wide, { config: { flowchart: { nodeSpacing: 100, rankSpacing: 20, curve: 'step' } } }],
@@ -248,15 +244,8 @@ function sequenceCases() {
   // have no width, then letters that do, in a message and in the title.
   const marks = '\u0301'.repeat(20000) + 'W'.repeat(50);
   const marked = `---\ntitle: ${marks}\n---\nsequenceDiagram\nA->>B: ${marks}\n`;
-  const svgLength = neutral(upstream.render(wide).svg, name).length;
   return [
-    [wide, { maxWidth: 1 }],
-    [wide, { maxWidth: 200 }],
-    [wide, { maxWidth: 300 }],
-    [wide, { maxWidth: 400 }],
-    [wide, { maxWidth: 500 }],
-    [wide, { maxWidth: 640 }],
-    [wide, { maxWidth: 2000 }],
+    ...commonCases(wide, { widths: [1, 200, 300, 400, 500, 640, 2000] }),
     [blocks, { maxWidth: 250 }],
     [blocks, { maxWidth: 420 }],
     [blocks, { maxWidth: 600 }],
@@ -265,10 +254,6 @@ function sequenceCases() {
     [lifecycle, {}],
     [titled, { maxWidth: 150 }],
     [titled, { maxWidth: 260 }],
-    [wide, { limit: wide.length - 1 }],
-    [wide, { outputLimit: svgLength }],
-    [wide, { outputLimit: 1000 }],
-    [wide, { responsive: false }],
     [wide, { config: { sequence: { useMaxWidth: false } } }],
     [wide, { config: { sequence: { mirrorActors: false, rightAngles: true, actorMargin: 100, width: 90, height: 70 } } }],
     [blocks, { config: { sequence: { rightAngles: true, messageMargin: 10, noteMargin: 20, boxMargin: 30, messageAlign: 'left' } } }],
@@ -288,16 +273,17 @@ function sequenceCases() {
   ];
 }
 
-// The options that every type takes, for one source: the width, the limits, the fonts and the
-// sizes. The list of a type adds its own config and labels to these.
-function commonCases(source) {
+// The options that every type takes, for one source: widths (`widths`, then the cases of
+// `extra`, which a type adds there), the limits (one under the length of the source, the length
+// of the port's SVG, and a small one), a drawing that is not responsive, and other sizes and
+// fonts. The list of a type adds its own config and labels after these.
+function commonCases(source, { widths = [1, 200, 400, 2000], extra = [] } = {}) {
+  // The upstream writes its name where the port writes "diagram", so the two SVGs differ in
+  // length: the limit at the port's own length is the one that is checked.
   const svgLength = neutral(upstream.render(source, { now: ORACLE_NOW }).svg, name).length;
   return [
-    [source, { maxWidth: 1 }],
-    [source, { maxWidth: 200 }],
-    [source, { maxWidth: 400 }],
-    [source, { maxWidth: 2000 }],
-    [source, { maxWidth: 300, autoDirection: false }],
+    ...widths.map((maxWidth) => [source, { maxWidth }]),
+    ...extra,
     [source, { limit: source.length - 1 }],
     [source, { outputLimit: svgLength }],
     [source, { outputLimit: 1000 }],
@@ -316,7 +302,7 @@ function classCases() {
   const icons = 'classDiagram\nclass A["fa:fa-car Car"]\nclass B["len:例え😀 icon and mdi:home home"]\nA --> B\n';
   const math = 'classDiagram\nclass A["$$x^2$$"]\nclass B["$$html:y$$ and text"]\nA --> B : $$fail$$\n';
   return [
-    ...commonCases(zoo),
+    ...commonCases(zoo, { extra: [[zoo, { maxWidth: 300, autoDirection: false }]] }),
     [zoo, { config: { class: { hideEmptyMembersBox: true } } }],
     [spaces, {}],
     [spaces, { config: { class: { hierarchicalNamespaces: false } } }],
@@ -336,7 +322,7 @@ function stateCases() {
   const icons = 'stateDiagram-v2\nA : fa:fa-car Car\nB : len:例え😀 icon\nA --> B : mdi:home home\n';
   const math = 'stateDiagram-v2\nA : $$x^2$$\nB : $$html:y$$ and text\nA --> B : $$fail$$\n';
   return [
-    ...commonCases(car),
+    ...commonCases(car, { extra: [[car, { maxWidth: 300, autoDirection: false }]] }),
     [car, { maxWidth: 700, directionBreakpoint: 1000 }],
     [car, { config: { state: { nodeSpacing: 100, rankSpacing: 20, wrappingWidth: 60 } } }],
     [car, { config: { state: { nodeSpacing: -1, rankSpacing: 99999 }, flowchart: { curve: 'step' } } }],
@@ -353,7 +339,7 @@ function erCases() {
   const icons = 'erDiagram\na["fa:fa-car Car"] {\n  string name\n}\nb["len:例え😀 icon"] {\n  string name\n}\na ||--o{ b : "mdi:home home"\n';
   const math = 'erDiagram\na["$$x^2$$"] {\n  string name\n}\nb["$$html:y$$ and text"] {\n  string name\n}\na ||--o{ b : "$$fail$$"\n';
   return [
-    ...commonCases(shop),
+    ...commonCases(shop, { extra: [[shop, { maxWidth: 300, autoDirection: false }]] }),
     [shop, { config: { er: { nodeSpacing: 100, rankSpacing: 20 } } }],
     [shop, { config: { er: { nodeSpacing: 0, rankSpacing: 'wide' } } }],
     [shop, { monospace: ['members'] }],
@@ -370,7 +356,12 @@ function requirementCases() {
     'element test_entity {\n  type: simulation\n  docref: reqs/test_entity\n}\ntest_entity - satisfies -> test_req\ntest_req - contains -> test_req2\n';
   const icons = 'requirementDiagram\nrequirement a {\n  text: "fa:fa-car Car and len:例え😀 icon"\n}\n';
   const math = 'requirementDiagram\nrequirement a {\n  text: "$$x^2$$ and $$html:y$$"\n}\n';
-  return [...commonCases(reqs), [icons, {}], [icons, { icons: true }], [math, { math: true }]];
+  return [
+    ...commonCases(reqs, { extra: [[reqs, { maxWidth: 300, autoDirection: false }]] }),
+    [icons, {}],
+    [icons, { icons: true }],
+    [math, { math: true }],
+  ];
 }
 
 function c4Cases() {
@@ -379,7 +370,11 @@ function c4Cases() {
     'System(bank, "Internet Banking", "Lets customers see their accounts")\nSystem_Ext(mail, "E-mail system", "The internal e-mail system")\n' +
     'Rel(customer, bank, "Uses")\nRel(bank, mail, "Sends e-mail", "SMTP")\nRel(mail, customer, "Sends e-mails to")\n';
   const icons = 'C4Context\nPerson(a, "fa:fa-car Car", "len:例え😀 icon")\nSystem(b, "mdi:home home")\nRel(a, b, "Uses")\n';
-  return [...commonCases(bank), [icons, {}], [icons, { icons: true }]];
+  return [
+    ...commonCases(bank, { extra: [[bank, { maxWidth: 300, autoDirection: false }]] }),
+    [icons, {}],
+    [icons, { icons: true }],
+  ];
 }
 
 function blockCases() {
@@ -389,7 +384,7 @@ function blockCases() {
   const icons = 'block-beta\na["fa:fa-car Car"] b["len:例え😀 icon"]\na --> b\n';
   const math = 'block-beta\na["$$x^2$$"] b["$$html:y$$ and text"]\n';
   return [
-    ...commonCases(grid),
+    ...commonCases(grid, { extra: [[grid, { maxWidth: 300, autoDirection: false }]] }),
     [grid, { config: { block: { padding: 30 } } }],
     [grid, { config: { block: { padding: -5 } } }],
     [icons, {}],
@@ -404,7 +399,7 @@ function architectureCases() {
     'service disk2(disk)[Storage] in api\nservice server(server)[Server] in api\nservice web(internet)[Web]\ndb:L -- R:server\ndisk1:T -- B:server\ndisk2:T -- B:db\nweb:R --> L:db\n';
   const icons = 'architecture-beta\nservice a(fa:fa-car)[Car]\nservice b(mdi:home)[Home]\nservice c(nope:x)[None]\na:R -- L:b\nb:R -- L:c\n';
   return [
-    ...commonCases(api),
+    ...commonCases(api, { extra: [[api, { maxWidth: 300, autoDirection: false }]] }),
     [api, { config: { architecture: { fontSize: 20, iconSize: 80, padding: 40 } } }],
     [api, { config: { architecture: { fontSize: 1, iconSize: 9999, padding: -3 } } }],
     [icons, {}],
@@ -419,7 +414,7 @@ function mindmapCases() {
   const icons = 'mindmap\nroot[fa:fa-car Car]\n  len:例え😀 icon\n  mdi:home home\n';
   const math = 'mindmap\nroot["$$x^2$$"]\n  ["$$html:y$$ and text"]\n';
   return [
-    ...commonCases(map),
+    ...commonCases(map, { extra: [[map, { maxWidth: 300, autoDirection: false }]] }),
     [map, { config: { mindmap: { maxNodeWidth: 80 } } }],
     [map, { config: { mindmap: { maxNodeWidth: 0 } } }],
     [icons, {}],
@@ -435,7 +430,7 @@ function kanbanCases() {
   const icons = 'kanban\na[fa:fa-car Car]\n  b[len:例え😀 icon]\n';
   const math = 'kanban\na["$$x^2$$"]\n  b["$$html:y$$ and text"]\n';
   return [
-    ...commonCases(board),
+    ...commonCases(board, { extra: [[board, { maxWidth: 300, autoDirection: false }]] }),
     [board, { config: { kanban: { sectionWidth: 150, ticketBaseUrl: 'https://example.com/browse/#TICKET#' } } }],
     [board, { config: { kanban: { sectionWidth: 1, ticketBaseUrl: 5 } } }],
     [board, { config: { kanban: { ticketBaseUrl: 'https://example.com/#TICKET#' } }, links: false }],
@@ -453,7 +448,7 @@ function swimlaneCases() {
   const icons = 'swimlane-beta LR\nsubgraph A\n  a[fa:fa-car Car]\nend\nsubgraph B\n  b[len:例え😀 icon]\nend\na --> b\n';
   const math = 'swimlane-beta LR\nsubgraph A\n  a["$$x^2$$"]\nend\nsubgraph B\n  b["$$html:y$$ and text"]\nend\na --> b\n';
   return [
-    ...commonCases(order),
+    ...commonCases(order, { extra: [[order, { maxWidth: 300, autoDirection: false }]] }),
     [down, { maxWidth: 300 }],
     [order, { config: { flowchart: { nodeSpacing: 100, rankSpacing: 20, curve: 'step' } } }],
     [icons, {}],
@@ -469,7 +464,7 @@ function usecaseCases() {
   const icons = 'usecase-beta\nactor A("fa:fa-car Car")\nB("len:例え😀 icon")\nA --> B\n';
   const math = 'usecase-beta\nactor A("$$x^2$$")\nB("$$html:y$$ and text")\nA --> B\n';
   return [
-    ...commonCases(shop),
+    ...commonCases(shop, { extra: [[shop, { maxWidth: 300, autoDirection: false }]] }),
     [shop, { config: { usecase: { nodeSpacing: 100, rankSpacing: 20 } } }],
     [shop, { config: { usecase: { nodeSpacing: -1, rankSpacing: 99999 } } }],
     [icons, {}],
@@ -486,7 +481,7 @@ function agentflowCases() {
   const icons = 'agentflow-beta TB\na["fa:fa-car Car"]@{ shape: task }\nb["len:例え😀 icon"]@{ shape: tool }\na --> b\n';
   const math = 'agentflow-beta TB\na["$$x^2$$"]@{ shape: task }\nb["$$html:y$$ and text"]@{ shape: tool }\na --> b\n';
   return [
-    ...commonCases(review),
+    ...commonCases(review, { extra: [[review, { maxWidth: 300, autoDirection: false }]] }),
     [across, { maxWidth: 300 }],
     [review, { config: { agentflow: { minNodeWidth: 200, nodeSpacing: 100, rankSpacing: 20, wrappingWidth: 60 } } }],
     [review, { config: { agentflow: { minNodeWidth: -1 }, flowchart: { curve: 'step' } } }],
@@ -502,15 +497,8 @@ function pieCases() {
   const one = 'pie title One\n"all" : 5\n';
   const legend = (position) => ({ config: { pie: { legendPosition: position } } });
   return [
-    [pets, { maxWidth: 1 }],
-    [pets, { maxWidth: 200 }],
-    [pets, { maxWidth: 300 }],
-    [pets, { maxWidth: 420 }],
-    [pets, { maxWidth: 2000 }],
+    ...commonCases(pets, { widths: [1, 200, 300, 420, 2000] }),
     [thin, { maxWidth: 250 }],
-    [pets, { limit: pets.length - 1 }],
-    [pets, { outputLimit: 1000 }],
-    [pets, { responsive: false }],
     [pets, legend('left')],
     [pets, { ...legend('left'), maxWidth: 300 }],
     [pets, legend('top')],
@@ -524,8 +512,6 @@ function pieCases() {
     [thin, { config: { pie: { textPosition: 2, donutHole: 0.95 } } }],
     [one, { config: { pie: { donutHole: 0.4 } } }],
     [one, { config: { pie: 'none' } }],
-    [pets, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [pets, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
   ];
 }
 
@@ -535,22 +521,13 @@ function radarCases() {
     'curve x["Alice"]{4, 3, 2, 5, 1}\ncurve y["Bob the second"]{A: 2, B: 5, C: 4, D: 1, E: 3}\nmax 5\n';
   const polygon = skills + 'graticule polygon\nticks 4\n';
   return [
-    [skills, { maxWidth: 1 }],
-    [skills, { maxWidth: 200 }],
-    [skills, { maxWidth: 300 }],
-    [skills, { maxWidth: 450 }],
-    [skills, { maxWidth: 2000 }],
+    ...commonCases(skills, { widths: [1, 200, 300, 450, 2000] }),
     [polygon, { maxWidth: 250 }],
-    [skills, { limit: skills.length - 1 }],
-    [skills, { outputLimit: 1000 }],
-    [skills, { responsive: false }],
     [skills, { config: { radar: { width: 500, height: 300, axisScaleFactor: 0.5, axisLabelFactor: 1.5, curveTension: 0.5 } } }],
     [polygon, { config: { radar: { width: 100, height: 600, marginLeft: 50, marginRight: 0, marginTop: 5, marginBottom: 90 } } }],
     [skills, { config: { radar: { width: 0, height: 99999, curveTension: 2, axisScaleFactor: -1 } } }],
     [skills, { config: { radar: { width: 800 } }, maxWidth: 400 }],
     [skills, { config: { radar: 'none' } }],
-    [skills, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [skills, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
   ];
 }
 
@@ -559,19 +536,10 @@ function journeyCases() {
     'journey\ntitle My working day, from the first coffee to the last meeting\nsection Go to work\nMake tea: 5: Me\nGo upstairs: 3: Me\n' +
     'Do work that takes a long time to describe: 1: Me, Cat\nsection Go home\nGo downstairs: 5: Me\nSit down: 3: Me, Dog, Bird with a long name\n';
   return [
-    [day, { maxWidth: 1 }],
-    [day, { maxWidth: 200 }],
-    [day, { maxWidth: 400 }],
-    [day, { maxWidth: 639 }],
-    [day, { maxWidth: 2000 }],
+    ...commonCases(day, { widths: [1, 200, 400, 639, 2000] }),
     [day, { maxWidth: 300, autoDirection: false }],
     [day, { maxWidth: 700, directionBreakpoint: 1000 }],
-    [day, { limit: day.length - 1 }],
-    [day, { outputLimit: 1000 }],
-    [day, { responsive: false }],
-    [day, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [day, { fontSize: 20, padding: 30, maxWidth: 300 }],
-    [day, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
   ];
 }
 
@@ -582,11 +550,7 @@ function timelineCases() {
   const plain = 'timeline\n2002 : LinkedIn\n2004 : Facebook : Google\n2005 : YouTube\n';
   const down = 'timeline TD\n' + history.slice('timeline\n'.length);
   return [
-    [history, { maxWidth: 1 }],
-    [history, { maxWidth: 200 }],
-    [history, { maxWidth: 400 }],
-    [history, { maxWidth: 639 }],
-    [history, { maxWidth: 2000 }],
+    ...commonCases(history, { widths: [1, 200, 400, 639, 2000] }),
     [history, { maxWidth: 300, autoDirection: false }],
     [history, { maxWidth: 700, directionBreakpoint: 1000 }],
     [down, {}],
@@ -594,11 +558,6 @@ function timelineCases() {
     [down, { maxWidth: 500 }],
     [plain, { config: { timeline: { disableMulticolor: true } } }],
     [plain, { config: { timeline: { disableMulticolor: 'yes' } } }],
-    [history, { limit: history.length - 1 }],
-    [history, { outputLimit: 1000 }],
-    [history, { responsive: false }],
-    [history, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [history, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
   ];
 }
 
@@ -609,22 +568,12 @@ function quadrantCases() {
     'Campaign A: [0.3, 0.6]\nCampaign B:::hot: [0.45, 0.23] radius: 12\nCampaign C: [0.57, 0.69] color: #ff3300, stroke-width: 3px\nCampaign D: [0.78, 0.34]\nclassDef hot color: #ff0000, stroke-color: #00ff00, stroke-width: 2px\n';
   const icons = 'quadrantChart\nx-axis fa:fa-car Car --> mdi:home Home\nquadrant-1 len:例え😀 icon\nA: [0.5, 0.5]\n';
   const math = 'quadrantChart\nquadrant-1 $$x^2$$\nquadrant-2 $$html:y$$ and text\nA: [0.5, 0.5]\n';
-  const svgLength = neutral(upstream.render(chart).svg, name).length;
   return [
-    [chart, { maxWidth: 1 }],
-    [chart, { maxWidth: 200 }],
-    [chart, { maxWidth: 300 }],
-    [chart, { maxWidth: 480 }],
-    [chart, { maxWidth: 2000 }],
-    [chart, { limit: chart.length - 1 }],
-    [chart, { outputLimit: svgLength }],
-    [chart, { outputLimit: 1000 }],
-    [chart, { responsive: false }],
+    ...commonCases(chart, { widths: [1, 200, 300, 480, 2000] }),
     [chart, { config: { quadrantChart: { useMaxWidth: false } } }],
     [chart, { config: { quadrantChart: { chartWidth: 300, chartHeight: 250, pointRadius: 9, quadrantPadding: 20 } } }],
     [chart, { config: { quadrantChart: { xAxisPosition: 'bottom', yAxisPosition: 'right', titleFontSize: 30, pointLabelFontSize: 6 } } }],
     [chart, { config: { quadrantChart: { chartWidth: 900 } }, maxWidth: 400 }],
-    [chart, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [chart, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo', monospace: ['messages'] }],
     [icons, {}],
     [icons, { icons: true }],
@@ -640,23 +589,13 @@ function xychartCases() {
   const lines = 'xychart horizontal\ntitle "Lines"\nx-axis "Day" 1 --> 30\nline Low [1 "start", 5, -3, 9 "peak", 2]\nbar High [3, 8, 1, 4, 6]\n';
   const icons = 'xychart\ntitle "fa:fa-car Cars"\nx-axis [mdi:home, "len:例え😀"]\nbar [1, 2]\n';
   const math = 'xychart\ntitle "$$x^2$$"\nx-axis ["$$html:y$$", b]\nbar [1, 2]\n';
-  const svgLength = neutral(upstream.render(bars).svg, name).length;
   return [
-    [bars, { maxWidth: 1 }],
-    [bars, { maxWidth: 200 }],
-    [bars, { maxWidth: 400 }],
-    [bars, { maxWidth: 639 }],
-    [bars, { maxWidth: 2000 }],
+    ...commonCases(bars, { widths: [1, 200, 400, 639, 2000] }),
     [lines, { maxWidth: 250 }],
-    [bars, { limit: bars.length - 1 }],
-    [bars, { outputLimit: svgLength }],
-    [bars, { outputLimit: 1000 }],
-    [bars, { responsive: false }],
     [bars, { config: { xyChart: { useMaxWidth: false } } }],
     [bars, { config: { xyChart: { width: 400, height: 300, showDataLabel: true, chartOrientation: 'horizontal' } } }],
     [lines, { config: { xyChart: { showTitle: false, showLegend: false, xAxis: { showLabel: false, showTick: false }, yAxis: { showTitle: false, showAxisLine: false } } } }],
     [lines, { config: { xyChart: { showDataLabel: true } } }],
-    [bars, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [bars, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo', monospace: ['messages'] }],
     [icons, {}],
     [icons, { icons: true }],
@@ -672,22 +611,13 @@ function gitGraphCases() {
   const titled = '---\ntitle: A title that is longer than the graph under it by some way\n---\ngitGraph\ncommit\ncommit tag: "t"\n';
   const down = 'gitGraph TB:\ncommit id: "a"\nbranch b\ncommit id: "b1" tag: "x" tag: "y"\ncheckout main\nmerge b\n';
   const up = down.replace('TB:', 'BT:');
-  const svgLength = neutral(upstream.render(wide).svg, name).length;
   return [
-    [wide, { maxWidth: 1 }],
-    [wide, { maxWidth: 200 }],
-    [wide, { maxWidth: 400 }],
-    [wide, { maxWidth: 639 }],
-    [wide, { maxWidth: 2000 }],
+    ...commonCases(wide, { widths: [1, 200, 400, 639, 2000] }),
     [wide, { maxWidth: 300, autoDirection: false }],
     [wide, { maxWidth: 700, directionBreakpoint: 1000 }],
     [down, { maxWidth: 100 }],
     [up, {}],
     [titled, { maxWidth: 150 }],
-    [wide, { limit: wide.length - 1 }],
-    [wide, { outputLimit: svgLength }],
-    [wide, { outputLimit: 1000 }],
-    [wide, { responsive: false }],
     [wide, { config: { gitGraph: { showBranches: false } } }],
     [wide, { config: { gitGraph: { showCommitLabel: false, parallelCommits: true } } }],
     [wide, { config: { gitGraph: { rotateCommitLabel: false } } }],
@@ -695,7 +625,6 @@ function gitGraphCases() {
     [up, { config: { gitGraph: { rotateCommitLabel: 'no', parallelCommits: true } } }],
     [wide, { config: { gitGraph: { mainBranchOrder: 5 } } }],
     [titled, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [wide, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
   ];
 }
 
@@ -705,17 +634,9 @@ function sankeyCases() {
     'Bio-conversion,Gas,81.144\nBiofuel imports,Liquid,35\nBiomass imports,Solid,35\nCoal imports,Coal,11.606\nCoal reserves,Coal,63.965\nCoal,Solid,75.571\n' +
     'Liquid,Industry,121.066\nSolid,Industry,300\nGas,Heating and cooling - homes,46.477\nSolid,Thermal generation,100\n';
   const titled = '---\ntitle: A title that is longer than the chart under it by some way\n---\nsankey\na,b,1\nb,c,2\n';
-  const svgLength = neutral(upstream.render(flows).svg, name).length;
   return [
-    [flows, { maxWidth: 1 }],
-    [flows, { maxWidth: 200 }],
-    [flows, { maxWidth: 400 }],
-    [flows, { maxWidth: 2000 }],
+    ...commonCases(flows),
     [titled, { maxWidth: 150 }],
-    [flows, { limit: flows.length - 1 }],
-    [flows, { outputLimit: svgLength }],
-    [flows, { outputLimit: 1000 }],
-    [flows, { responsive: false }],
     [flows, { idPrefix: 'x-' }],
     [flows, { idPrefix: 'a b' }],
     [flows, { idPrefix: 'p', config: { sankey: { nodeColors: { Coal: '#123456', Solid: 'red', Gas: 'url(x)', Liquid: 5 } } } }],
@@ -743,17 +664,17 @@ function ganttCases() {
     '  Freeze :vert, v1, 2024-01-12, 0d\n  section fa:fa-car Cars\n  Drive :c1, 2024-01-03, 2d\n  click a1 href "https://example.com/a"\n  click b1 href "obsidian://open?file=B"\n  click c1 call cb()\n';
   const compact = '---\ndisplayMode: compact\n---\n' + wide;
   const hours = 'gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n  todayMarker stroke-width:5px,stroke:#0f0\n  A :a, 09:00, 2h\n  B :b, after a, 90m\n';
-  const svgLength = neutral(upstream.render(wide, { now: ORACLE_NOW }).svg, name).length;
+  // Local times around the changes of daylight saving time: 02:30 on the day of the spring
+  // change does not exist, 01:30 on the day of the autumn change is there twice, a day is 23 or
+  // 25 hours long, and a date past the last change of the zone's file follows its rule.
+  const spring =
+    'gantt\n  dateFormat YYYY-MM-DD HH:mm\n  axisFormat %m-%d %H:%M\n  A :a, 2024-03-09 12:00, 24h\n  B :b, after a, 2h\n  C :c, 2024-03-10 02:30, 1h\n  D :d, 2024-03-10 01:59, 1d\n';
+  const autumn =
+    'gantt\n  dateFormat YYYY-MM-DD HH:mm\n  axisFormat %m-%d %H:%M\n  A :a, 2024-11-02 22:00, 6h\n  B :b, 2024-11-03 01:30, 1h\n  C :c, after b, 1d\n';
+  const days = 'gantt\n  dateFormat YYYY-MM-DD\n  excludes weekends\n  A :a, 2024-03-08, 3d\n  B :b, 2024-10-31, 5d\n  C :c, 2040-03-09, 3d\n  D :d, 2040-11-03, 2d\n';
+  const zone = (timeZone, now) => ({ timeZone, now });
   return [
-    [wide, { maxWidth: 1 }],
-    [wide, { maxWidth: 200 }],
-    [wide, { maxWidth: 400 }],
-    [wide, { maxWidth: 639 }],
-    [wide, { maxWidth: 2000 }],
-    [wide, { limit: wide.length - 1 }],
-    [wide, { outputLimit: svgLength }],
-    [wide, { outputLimit: 1000 }],
-    [wide, { responsive: false }],
+    ...commonCases(wide, { widths: [1, 200, 400, 639, 2000] }),
     [wide, { now: Date.UTC(2024, 0, 9, 12) }],
     [wide, { now: Date.UTC(2023, 0, 1) }],
     [hours, { now: Date.UTC(2024, 0, 10, 10, 15) }],
@@ -765,11 +686,16 @@ function ganttCases() {
     [wide, { config: { gantt: { tickInterval: '1week', weekday: 'friday', barHeight: 1, fontSize: 1000 } } }],
     [wide, { config: { gantt: { displayMode: 'compact' } } }],
     [compact, { maxWidth: 300 }],
-    [wide, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [wide, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [wide, { links: false }],
     [wide, { linkRel: '', linkSchemes: ['obsidian'] }],
     [wide, { icons: true }],
+    [spring, zone('America/New_York', Date.UTC(2024, 2, 10, 7))],
+    [spring, zone('America/New_York', Date.UTC(2024, 2, 10, 6, 59))],
+    [autumn, zone('America/New_York', Date.UTC(2024, 10, 3, 6, 30))],
+    [autumn, zone('America/New_York', Date.UTC(2024, 10, 3, 5, 30))],
+    [days, zone('America/New_York', Date.UTC(2040, 2, 11, 12))],
+    [days, zone('Asia/Kolkata', Date.UTC(2024, 2, 10, 7))],
+    [wide, zone('America/New_York', ORACLE_NOW)],
   ];
 }
 
@@ -790,24 +716,13 @@ function wardleyCases() {
   // A name with an icon or with math is a quoted one: the bare name has no colon or dollar.
   const icons = 'wardley-beta\ncomponent "fa:fa-car Car" [0.5, 0.5]\nnote "mdi:home home" [0.3, 0.3]\nanchor "len:例え😀 icon" [0.9, 0.9]\n';
   const math = 'wardley-beta\ncomponent "$$x^2$$" [0.5, 0.5]\nnote "$$html:y$$ and text" [0.3, 0.3]\naccelerator "$$fail$$" [0.2, 0.2]\n';
-  const svgLength = neutral(upstream.render(map).svg, name).length;
   return [
-    [map, { maxWidth: 1 }],
-    [map, { maxWidth: 200 }],
-    [map, { maxWidth: 400 }],
-    [map, { maxWidth: 640 }],
-    [map, { maxWidth: 2000 }],
+    ...commonCases(map, { widths: [1, 200, 400, 640, 2000] }),
     [pipeline, { maxWidth: 300 }],
     [pipeline, {}],
-    [map, { limit: map.length - 1 }],
-    [map, { outputLimit: svgLength }],
-    [map, { outputLimit: 1000 }],
-    [map, { responsive: false }],
     [map, { config: { 'wardley-beta': { showGrid: true, width: 500, height: 400 } } }],
     [map, { config: { 'wardley-beta': { width: 0.5, height: 2e6, showGrid: 'yes' } } }],
     [map, { config: { 'wardley-beta': 'none' } }],
-    [map, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [map, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [icons, {}],
     [icons, { icons: true }],
     [math, {}],
@@ -821,18 +736,11 @@ function infoCases() {
   const titled = 'info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n';
   const icons = 'info\ntitle fa:fa-car Car and mdi:home home and len:例え😀 icon\n';
   const math = 'info\ntitle $$x^2$$ and $$html:y$$ and $$fail$$\n';
-  const svgLength = neutral(upstream.render(titled).svg, name).length;
   return [
+    ...commonCases(titled, { widths: [1, 200] }),
     [plain, {}],
-    [titled, { maxWidth: 1 }],
-    [titled, { maxWidth: 200 }],
-    [titled, { limit: titled.length - 1 }],
-    [titled, { outputLimit: svgLength }],
     [titled, { outputLimit: 100 }],
-    [titled, { responsive: false }],
-    [titled, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [titled, { fontSize: 7.5, padding: 0 }],
-    [titled, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [titled, { config: { info: { showInfo: true } } }],
     [icons, {}],
     [icons, { icons: true }],
@@ -850,21 +758,12 @@ function railroadCases() {
   const abnf = 'railroad-abnf-beta\nrule = 2*4"a" / *b / 3c / 1*1d ( e / f ) [ g ] ;\nlong = "one" "two" "three" "four" "five" "six" "seven" "eight" "nine" "ten" ;\n';
   const peg = 'railroad-peg-beta\naccTitle: t\naccDescr: d\nr <- &a b? c* d+ !( e / f ) . "g" ;\n';
   const ir = 'railroad-beta\nr = sequence(terminal("  a  "), nonterminal("b"), special("c"), zeroOrMore(choice(terminal("x"), terminal("y"))));\n';
-  const svgLength = neutral(upstream.render(ebnf).svg, name).length;
 
   return [
-    [ebnf, { maxWidth: 1 }],
-    [ebnf, { maxWidth: 200 }],
-    [ebnf, { maxWidth: 320 }],
-    [ebnf, { maxWidth: 480 }],
-    [ebnf, { maxWidth: 2000 }],
+    ...commonCases(ebnf, { widths: [1, 200, 320, 480, 2000] }),
     [abnf, { maxWidth: 250 }],
     [abnf, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [peg, { responsive: false, idPrefix: 'p' }],
-    [ebnf, { limit: ebnf.length - 1 }],
-    [ebnf, { outputLimit: svgLength }],
-    [ebnf, { outputLimit: 1000 }],
-    [ebnf, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [ir, { config: { railroad: { fontSize: 18, padding: 4, horizontalSeparation: 30, verticalSeparation: 20, arcRadius: 14, markerRadius: 6, strokeWidth: 2 } } }],
     [ir, { config: { railroad: { showMarkers: false, arcRadius: 1000, padding: 0 } } }],
     [ebnf, { maxWidth: 300, config: { railroad: { horizontalSeparation: 4, arcRadius: 3 } } }],
@@ -882,24 +781,14 @@ function eventmodelingCases() {
     'note 03 {\n  An item is added to the cart, and the read model shows it at once.\n}\n' +
     'gwt 07 given evt ItemAdded when cmd Checkout then evt OrderPlaced\n';
   const small = 'eventmodeling\ntf 01 ui A\ntf 02 cmd B\ntf 03 evt C\n';
-  const svgLength = neutral(upstream.render(model).svg, name).length;
   return [
-    [model, { maxWidth: 1 }],
-    [model, { maxWidth: 200 }],
-    [model, { maxWidth: 320 }],
-    [model, { maxWidth: 500 }],
-    [model, { maxWidth: 639 }],
-    [model, { maxWidth: 640 }],
+    ...commonCases(model, { widths: [1, 200, 320, 500, 639, 640] }),
     [model, { maxWidth: 400, autoDirection: false }],
     [model, { maxWidth: 700, directionBreakpoint: 800 }],
     [model, { maxWidth: 300, padding: 30, fontSize: 20 }],
     [model, { fontSize: 11, padding: 0 }],
     [model, { idPrefix: 'x-', responsive: false }],
     [model, { config: { eventmodeling: { useMaxWidth: false } } }],
-    [model, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
-    [model, { limit: model.length - 1 }],
-    [model, { outputLimit: svgLength }],
-    [model, { outputLimit: 1000 }],
     [small, { maxWidth: 100 }],
   ];
 }
@@ -910,26 +799,17 @@ function treemapCases() {
     'classDef hot fill:#e45756,color:#fff\nclassDef big font-size:20px\n' +
     '"Engineering"\n  "Platform"\n    "Servers": 1200\n    "Storage": 340.5:::hot\n  "Product": 870\n' +
     '"Marketing"\n  "Ads": 450:::big\n  "Events": 120\n  "Content": 60\n"Sales": 990\n"Support": 15\n"Legal": 2\n';
-  const svgLength = neutral(upstream.render(model).svg, name).length;
   return [
-    [model, { maxWidth: 1 }],
-    [model, { maxWidth: 150 }],
-    [model, { maxWidth: 300 }],
-    [model, { maxWidth: 640 }],
-    [model, { maxWidth: 2000 }],
+    ...commonCases(model, { widths: [1, 150, 300, 640, 2000] }),
     [model, { fontSize: 20, padding: 30 }],
     [model, { fontSize: 10, padding: 0 }],
     [model, { idPrefix: 'x-', responsive: false }],
-    [model, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [model, { config: { treemap: { valueFormat: '$0,0', nodeWidth: 30, nodeHeight: 20 } } }],
     [model, { config: { treemap: { valueFormat: '.1%', padding: 12, diagramPadding: 40 } } }],
     [model, { config: { treemap: { valueFormat: '.3~e', showValues: true } } }],
     [model, { config: { treemap: { showValues: false, useMaxWidth: false } } }],
     [model, { maxWidth: 300, config: { treemap: { nodeWidth: 400, nodeHeight: 400 } } }],
     [model, { padding: 3, config: { treemap: { diagramPadding: 100 } } }],
-    [model, { limit: model.length - 1 }],
-    [model, { outputLimit: svgLength }],
-    [model, { outputLimit: 1000 }],
   ];
 }
 
@@ -939,18 +819,12 @@ function cynefinCases() {
     'complex --> complicated : "Pattern identified"\ncomplicated --> clear : "Codified"\nclear --> chaotic : "Complacency"\nchaotic --> complex : "Stabilized"\ncomplex --> clear\nclear --> complex\nconfusion --> chaotic : "x"\n';
   const long = 'cynefin-beta\ncomplex\n  "An item with a label that is long enough to wrap at two hundred pixels of width"\nclear --> complex : "a transition label that is long enough to wrap too"\n';
   const icons = 'cynefin-beta\ncomplex\n  "fa:fa-car car"\n  "len:例え😀 icon"\ncomplex --> clear : "mdi:home home"\n';
-  const svgLength = neutral(upstream.render(full).svg, name).length;
   return [
-    [full, { maxWidth: 200 }],
-    [full, { maxWidth: 2000 }],
+    ...commonCases(full, { widths: [200, 2000] }),
     [full, { fontSize: 20 }],
     [full, { fontSize: 11, padding: 30 }],
     [full, { idPrefix: 'x-' }],
     [full, { idPrefix: '' }],
-    [full, { responsive: false }],
-    [full, { limit: full.length - 1 }],
-    [full, { outputLimit: svgLength }],
-    [full, { outputLimit: 1000 }],
     [full, { config: { cynefin: { width: 300, height: 200, boundaryAmplitude: 30, seed: 42 } } }],
     [full, { config: { cynefin: { showDomainDescriptions: false, seed: -7.5, boundaryAmplitude: 0 } } }],
     [full, { config: { cynefin: { width: 99, height: 20000, boundaryAmplitude: 51, seed: 1e16 } } }],
@@ -968,18 +842,10 @@ function treeViewCases() {
     '    index.html icon()\n  README.md ## read me first, it is long enough to wrap somewhere\n  package.json\n  docs/\n    guide.md\n';
   const boxed = 'treeView-beta\nroot/\n├── a/\n│   ├── b.txt\n│   └── c.txt ## note\n└── d.txt :::highlight\n';
   const icons = 'treeView-beta\napp/\n  len:例え😀\n  icon.svg icon(mdi:home)\n  notes.md icon(empty:x)\n';
-  const svgLength = neutral(upstream.render(tree).svg, name).length;
   return [
-    [tree, { maxWidth: 100 }],
-    [tree, { maxWidth: 200 }],
-    [tree, { maxWidth: 300 }],
-    [tree, { maxWidth: 2000 }],
+    ...commonCases(tree, { widths: [100, 200, 300, 2000] }),
     [tree, { fontSize: 20, padding: 30 }],
     [tree, { idPrefix: 'x-' }],
-    [tree, { responsive: false }],
-    [tree, { limit: tree.length - 1 }],
-    [tree, { outputLimit: svgLength }],
-    [tree, { outputLimit: 1000 }],
     [tree, { monospace: ['files'] }],
     [tree, { monospace: ['files'], maxWidth: 250, fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [tree, { config: { treeView: { showIcons: true, paddingX: 20, paddingY: 10, rowIndent: 40, lineThickness: 3 } } }],
@@ -998,25 +864,14 @@ function ishikawaCases() {
     '---\ntitle: Why the build is slow\n---\nishikawa-beta\nThe build takes an hour\n  People\n    Not enough reviewers\n      Holidays\n    New hires\n  Process\n    Manual release steps that take a long time to finish\n' +
     '  Tools\n    Old compiler\n      No cache\n        Disk is full\n    Slow tests\n  Machines\n  Materials\n    Big assets\n';
   const plain = 'ishikawa-beta\nEffect\n  A\n    a1\n  B\n';
-  const svgLength = neutral(upstream.render(fish).svg, name).length;
   return [
-    [fish, { maxWidth: 1 }],
-    [fish, { maxWidth: 200 }],
-    [fish, { maxWidth: 400 }],
-    [fish, { maxWidth: 639 }],
-    [fish, { maxWidth: 640 }],
-    [fish, { maxWidth: 2000 }],
+    ...commonCases(fish, { widths: [1, 200, 400, 639, 640, 2000] }),
     [fish, { maxWidth: 300, autoDirection: false }],
     [fish, { maxWidth: 700, directionBreakpoint: 800 }],
     [fish, { maxWidth: 300, directionBreakpoint: 200 }],
     [fish, { fontSize: 20, padding: 30 }],
     [fish, { fontSize: 11, maxWidth: 250 }],
     [fish, { idPrefix: 'x-' }],
-    [fish, { responsive: false }],
-    [fish, { limit: fish.length - 1 }],
-    [fish, { outputLimit: svgLength }],
-    [fish, { outputLimit: 1000 }],
-    [fish, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [plain, { maxWidth: 100 }],
     [plain, { config: { ishikawa: { x: 1 } } }],
   ];
@@ -1030,17 +885,10 @@ function vennCases() {
     'venn-beta\nset A\nset B\nset C\nset D\nset E:30\nunion A,B\nunion B,C\nunion C,D:1\nunion D,E\nunion A,E\nunion A,C,E\nstyle A,C,E fill:#0f0\ntext A,B note["<b>bold</b> text"]\n';
   const icons = 'venn-beta\nset A["fa:fa-car Car"]\nset B["mdi:home home"]\nunion A,B["len:例え😀 icon"]\n';
   const math = 'venn-beta\nset A["$$x^2$$"]\nset B["$$html:y$$ and text"]\nunion A,B["$$fail$$"]\n';
-  const svgLength = neutral(upstream.render(three).svg, name).length;
   return [
+    ...commonCases(three, { widths: [200, 600] }),
     [three, {}],
-    [three, { maxWidth: 200 }],
-    [three, { maxWidth: 600 }],
-    [three, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
     [three, { fontSize: 11 }],
-    [three, { responsive: false }],
-    [three, { limit: three.length - 1 }],
-    [three, { outputLimit: svgLength }],
-    [three, { outputLimit: 1000 }],
     [three, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo', monospace: ['members'] }],
     [three, { config: { venn: { useMaxWidth: false } } }],
     [many, {}],
@@ -1057,22 +905,11 @@ function packetCases() {
     'packet-beta\ntitle TCP Packet with a title that is long enough to wrap\naccTitle: TCP\naccDescr: The fields of a TCP header\n0-15: "Source Port"\n16-31: "Destination Port"\n32-63: "Sequence Number"\n' +
     '64-95: "Acknowledgment Number"\n96-99: "Data Offset"\n100-105: "Reserved"\n106: "URG"\n107: "ACK"\n108: "PSH"\n109: "RST"\n110: "SYN"\n111: "FIN"\n112-127: "Window"\n128-143: "Checksum"\n144-159: "Urgent Pointer"\n160-191: "(Options and Padding)"\n192-255: "Data (variable length)"\n';
   const split = 'packet\n0-10: "a field that runs over a row"\n11-60: "another long one &amp; more"\n+3: "x"\n+70: "the rest of it"\n';
-  const svgLength = neutral(upstream.render(tcp).svg, name).length;
   return [
+    ...commonCases(tcp, { widths: [200, 320, 500, 639, 700] }),
     [tcp, {}],
-    [tcp, { maxWidth: 200 }],
-    [tcp, { maxWidth: 320 }],
-    [tcp, { maxWidth: 500 }],
-    [tcp, { maxWidth: 639 }],
-    [tcp, { maxWidth: 700 }],
     [tcp, { maxWidth: 300, autoDirection: false }],
     [tcp, { maxWidth: 700, directionBreakpoint: 900 }],
-    [tcp, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
-    [tcp, { responsive: false }],
-    [tcp, { limit: tcp.length - 1 }],
-    [tcp, { outputLimit: svgLength }],
-    [tcp, { outputLimit: 1000 }],
-    [tcp, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo' }],
     [tcp, { config: { packet: { bitsPerRow: 16, bitWidth: 20, rowHeight: 40, paddingX: 2, paddingY: 10 } } }],
     [tcp, { config: { packet: { showBits: false, bitOrder: 'descending' } }, maxWidth: 260 }],
     [split, { maxWidth: 150 }],
@@ -1123,11 +960,16 @@ for (const [type, make] of Object.entries(OPTION_CASES)) {
   const cases = make().map(([raw, options]) => {
     const source = neutralInput(raw);
     const given = { now: ORACLE_NOW, ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
+    // `timeZone` is no option of the upstream, which takes the zone of its host: the render runs
+    // with TZ set to it, and the test passes it as the port's `time_zone`.
+    if (options.timeZone) process.env.TZ = options.timeZone;
     try {
       const r = upstream.render(source, given);
-      return { source, options, svg: neutral(r.svg, name), links: r.links };
+      return { source, options, ...drawing(neutral(r.svg, name)), links: r.links };
     } catch (error) {
       return { source, options, error: { code: error.code ?? 'internal', message: String(error.message) } };
+    } finally {
+      process.env.TZ = 'UTC';
     }
   });
   fs.writeFileSync(path.join(out, `${type}-options.json`), JSON.stringify({ version: built, cases }, null, 1) + '\n');

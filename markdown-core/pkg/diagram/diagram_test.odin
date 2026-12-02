@@ -9,7 +9,6 @@ import "core:mem/virtual"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "core:thread"
 import "core:unicode/utf8"
@@ -18,19 +17,57 @@ import shared "shared"
 @(private = "file")
 SHOWN :: 5
 
-// The time and the time zone of oracle/make.mjs: a gantt chart reads dates in the local time
-// zone, which the port takes from `TZ` as JavaScript does, and takes "now" from the options.
-// A test that renders a gantt chart calls `pin_oracle_zone` first. (Not an `init`: the test
-// files of a package are built into the programs that import it too.)
+// The time of oracle/make.mjs, which renders in UTC (a case with a `timeZone` gives the port
+// that zone as `time_zone`).
 ORACLE_NOW :: 1704882600000
 
-@(private = "file")
-oracle_zone_once: sync.Once
+// A text of more than 64 KB in an expected file is its length in UTF-16 units, a hash of its
+// units and its first and last kilobyte (`digest` of oracle/model_harness.mjs). `got` when its
+// length and hash are those, else the ends that the file has, which show where `got` differs.
+big_text :: proc(got: string, length: f64, hash, head, tail: string) -> string {
+	a, b: u32 = 0x811c9dc5, 5381
+	units := shared.utf16_units(got, context.temp_allocator)
+	for c in units {
+		a = (a ~ u32(c)) * 0x01000193
+		b = b * 33 + u32(c)
+	}
+	// `n.toString(36)`.
+	base36 :: proc(n: u32) -> string {
+		digits := "0123456789abcdefghijklmnopqrstuvwxyz"
+		buf: [8]u8
+		i := len(buf)
+		for n := n; ; n /= 36 {
+			i -= 1
+			buf[i] = digits[n % 36]
+			if n < 36 {
+				break
+			}
+		}
+		return strings.clone(string(buf[i:]), context.temp_allocator)
+	}
+	if f64(len(units)) == length && strings.concatenate({base36(a), ".", base36(b)}, context.temp_allocator) == hash {
+		return got
+	}
+	return strings.concatenate({head, "…", tail}, context.temp_allocator)
+}
 
-pin_oracle_zone :: proc() {
-	sync.once_do(&oracle_zone_once, proc() {
-		os.set_env("TZ", "UTC")
-	})
+// The expected text of a case: its `key` (`svg`), or its `big` digest compared with `got`.
+expected_text :: proc(c: json.Object, key, got: string) -> (string, bool) {
+	if text, ok := c[key].(json.String); ok {
+		return text, true
+	}
+	big, ok := c["big"].(json.Object)
+	if !ok {
+		return "", false
+	}
+	length: f64
+	#partial switch n in big["length"] {
+	case json.Integer:
+		length = f64(n)
+	case json.Float:
+		length = f64(n)
+	}
+	return big_text(got, length, big["hash"].(json.String), big["head"].(json.String), big["tail"].(json.String)), true
 }
 
 // The code as the oracle and the model writer write it: an error with no code is `internal`
@@ -52,7 +89,6 @@ around :: proc(s: string, at: int) -> string {
 
 @(test)
 oracle_matches_upstream :: proc(t: ^testing.T) {
-	pin_oracle_zone()
 	register_all()
 	total_equal, total := 0, 0
 	for type in Diagram_Type {
@@ -86,7 +122,7 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 				context.allocator = virtual.arena_allocator(&arena)
 				result, err := render(source, {now = ORACLE_NOW})
 				got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
-				if svg, ok := c["svg"].(json.String); ok {
+				if svg, ok := expected_text(c, "svg", got); ok {
 					want = svg
 				} else {
 					e := c["error"].(json.Object)
@@ -382,6 +418,9 @@ options_of_json :: proc(o: json.Object) -> (options: Render_Options) {
 		return out
 	}
 	options.now = number(o, "now").? or_else ORACLE_NOW
+	if zone, ok := o["timeZone"].(json.String); ok {
+		options.time_zone = zone
+	}
 	options.max_width = number(o, "maxWidth")
 	options.limit = number(o, "limit")
 	options.max_edges = number(o, "maxEdges")
@@ -438,7 +477,6 @@ links_text :: proc(links: []shared.Link_Info) -> string {
 // its SVG and links, or with the code and the message of its error.
 @(test)
 options_match_upstream :: proc(t: ^testing.T) {
-	pin_oracle_zone()
 	register_all()
 	total := 0
 	for type in Diagram_Type {
@@ -470,7 +508,7 @@ options_match_upstream :: proc(t: ^testing.T) {
 			} else {
 				got = strings.concatenate({result.svg, "\n", links_text(result.links)})
 			}
-			if svg, ok := c["svg"].(json.String); ok {
+			if svg, ok := expected_text(c, "svg", err == nil ? result.svg : ""); ok {
 				list := c["links"].(json.Array)
 				links := make([]shared.Link_Info, len(list))
 				for l, i in list {
@@ -527,15 +565,14 @@ options_match_upstream :: proc(t: ^testing.T) {
 			.Ishikawa       = "ishikawa-beta\nEffect\n  A\n    a1\n  B",
 			.Eventmodeling  = "eventmodeling\ntf 01 ui A\ntf 02 cmd B\ntf 03 evt C",
 		}
-		if source := LIMIT_SOURCES[type]; source != "" {
-			full, full_err := render(source, {now = ORACLE_NOW})
-			testing.expectf(t, full_err == nil, "%s: the source of the limit check draws", name)
-			n := f64(shared.utf16_len(full.svg)) // the limit counts UTF-16 units, as JavaScript does
-			at, at_err := render(source, {now = ORACLE_NOW, output_limit = n})
-			testing.expectf(t, at_err == nil && at.svg == full.svg, "%s: an output at the limit is kept", name)
-			_, over_err := render(source, {now = ORACLE_NOW, output_limit = n - 1})
-			testing.expectf(t, over_err != nil && over_err.code == .Limit, "%s: an output over the limit is an error", name)
-		}
+		source := LIMIT_SOURCES[type]
+		full, full_err := render(source, {now = ORACLE_NOW})
+		testing.expectf(t, full_err == nil, "%s: the source of the limit check draws", name)
+		n := f64(shared.utf16_len(full.svg)) // the limit counts UTF-16 units, as JavaScript does
+		at, at_err := render(source, {now = ORACLE_NOW, output_limit = n})
+		testing.expectf(t, at_err == nil && at.svg == full.svg, "%s: an output at the limit is kept", name)
+		_, over_err := render(source, {now = ORACLE_NOW, output_limit = n - 1})
+		testing.expectf(t, over_err != nil && over_err.code == .Limit, "%s: an output over the limit is an error", name)
 		fmt.printfln("%s: %d of %d equal with options", name, equal, len(cases))
 		testing.expectf(t, equal == len(cases), "%s: %d of %d cases with options differ", name, len(cases) - equal, len(cases))
 		total += len(cases)
