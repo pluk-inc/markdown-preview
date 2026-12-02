@@ -32,16 +32,16 @@ import "core:time"
 // extension does not have) leaves the block a code block.
 //
 // The records of a figure are two decorations of its box: the first one
-// is the drawing (`Decor.picture`), the second the line of the frame
-// (`Decor.ring`). It has no line of text: a caret and a selection take
+// is the drawing (`Decor.picture`), the second the frame: a box with an
+// edge (`Decor.edge`) and a clear fill, so the line is drawn as the one
+// around a code card is, in whole pixels on each side (`edged_quads`). It has no line of text: a caret and a selection take
 // it as one thing, at its start or at its end (`figure_hit`).
 
 // The numbers of the web page, in points of a page with no zoom.
 FIGURE_PAD :: 16.0 // between the frame and the drawing (`diagramStagePadding`)
 FIGURE_MOST :: 720.0 // the most height of a frame (the web page: also no higher than 70 % of the window)
 FIGURE_RADIUS :: 15.0 // the corners of the frame
-FIGURE_LINE :: 0.5 // the line of the frame
-FIGURE_LINE_ALPHA :: 31 // its color: the color of the text, 12 % of it
+FIGURE_LINE_ALPHA :: 31 // the line of the frame (`EDGE` wide): the color of the text, 12 % of it
 
 // A figure that a block has: the number of its picture, and its size in
 // points of a page with no zoom.
@@ -325,7 +325,7 @@ place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y,
 	line := l.style.text
 	line.a = FIGURE_LINE_ALPHA
 	zoom := zoom_of(l)
-	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], color = line, radius = FIGURE_RADIUS * zoom, ring = FIGURE_LINE * zoom, kind = .Ring})
+	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], radius = FIGURE_RADIUS * zoom, edge = line})
 	push_quote_bars(l, b, y, frame[3])
 	return y + frame[3]
 }

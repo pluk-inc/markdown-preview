@@ -24,7 +24,9 @@ nonisolated enum ThemeColorSlot: String, CaseIterable, Codable, Sendable {
     /// The edit-mode page background.
     case editorBackground
     /// Code blocks, inline code, and the surfaces that derive from
-    /// `--code-bg` (mermaid figures, frontmatter card).
+    /// `--code-bg` (mermaid figures, frontmatter card). A fenced code block
+    /// shows this color as it is; with no value set, it takes the fill of a
+    /// diagram's group box (`MarkdownHTML.codeBlockFillCSS`).
     case codeBlockBackground
     /// Body text in the preview and the editor — the `--text` variable.
     /// Headings and secondary text derive from it; syntax highlighting
@@ -209,7 +211,8 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         func rules(for scheme: ThemeColorScheme) -> String {
             var lines: [String] = []
             if let code = sanitizedHex(.codeBlockBackground, scheme) {
-                lines.append(":root { --code-bg: \(code); }")
+                // The code block shows the theme's color as it is.
+                lines.append(":root { --code-bg: \(code); \(MarkdownHTML.codeBlockFillVariable): \(code); }")
             }
             if let text = sanitizedHex(.textColor, scheme) {
                 lines.append(":root { --text: \(text); }")

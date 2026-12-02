@@ -51,26 +51,39 @@ nonisolated struct NativeRendererStyle {
         style.page_padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, layout.marginsPercent) / 100)
         style.column_inset = CGFloat(layout.pageInset)
 
-        func resolved(_ color: NSColor) -> mdcore_color {
-            var result = mdcore_color(r: 0, g: 0, b: 0, a: 255)
+        /// The color's sRGB channels for this appearance; black if it has none.
+        func srgb(_ color: NSColor) -> MarkdownHTML.SRGBColor {
+            var result = MarkdownHTML.SRGBColor(red: 0, green: 0, blue: 0)
             appearance.performAsCurrentDrawingAppearance {
                 guard let rgb = color.usingColorSpace(.sRGB) else { return }
-                func byte(_ value: CGFloat) -> UInt8 { UInt8((min(max(value, 0), 1) * 255).rounded()) }
-                result = mdcore_color(r: byte(rgb.redComponent), g: byte(rgb.greenComponent),
-                                      b: byte(rgb.blueComponent), a: byte(rgb.alphaComponent))
+                result = MarkdownHTML.SRGBColor(red: rgb.redComponent, green: rgb.greenComponent,
+                                                blue: rgb.blueComponent, alpha: rgb.alphaComponent)
             }
             return result
+        }
+        func resolved(_ color: NSColor) -> mdcore_color {
+            let rgb = srgb(color)
+            func byte(_ value: Double) -> UInt8 { UInt8((min(max(value, 0), 1) * 255).rounded()) }
+            return mdcore_color(r: byte(rgb.red), g: byte(rgb.green), b: byte(rgb.blue), a: byte(rgb.alpha))
         }
         func gray(_ light: CGFloat, _ dark: CGFloat) -> NSColor { NSColor(white: (isDark ? dark : light) / 255, alpha: 1) }
 
         // The same values as the page's style sheet (MarkdownHTML+Stylesheet).
-        style.text = resolved(theme.color(.textColor, scheme) ?? (isDark ? .labelColor : .black))
+        let textColor = theme.color(.textColor, scheme) ?? (isDark ? .labelColor : .black)
+        style.text = resolved(textColor)
         style.secondary = resolved(.secondaryLabelColor)
         style.link = resolved(theme.color(.linkColor, scheme)
             ?? (isDark ? NSColor(srgbRed: 65 / 255, green: 156 / 255, blue: 1, alpha: 1)
                        : NSColor(srgbRed: 0, green: 104 / 255, blue: 218 / 255, alpha: 1)))
-        style.code_background = resolved(theme.color(.codeBlockBackground, scheme) ?? gray(0xf9, 0x26))
+        let themeCode = theme.color(.codeBlockBackground, scheme)
+        let codeBackground = themeCode ?? gray(0xf9, 0x26)
+        style.code_background = resolved(codeBackground)
         style.code_border = resolved(gray(0xf0, 0x32))
+        // The page color: the scroll view paints it (`NativeRendererView.applyStyle`).
+        let page = theme.color(.windowBackground, scheme) ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
+        let fill = MarkdownHTML.codeBlockFill(text: srgb(textColor), code: srgb(codeBackground),
+                                              themeCode: themeCode.map(srgb), page: srgb(page))
+        style.code_block = mdcore_color(r: fill.red, g: fill.green, b: fill.blue, a: 255)
         style.rule = resolved(.separatorColor)
         style.quote_bar = resolved(.quaternaryLabelColor)
         style.selection = resolved(.selectedTextBackgroundColor)

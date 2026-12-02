@@ -51,6 +51,7 @@ typedef struct {
     mdcore_color link;
     mdcore_color code_background;
     mdcore_color code_border;
+    mdcore_color code_block;   // the fill of the card of a code block
     mdcore_color rule;
     mdcore_color quote_bar;
     mdcore_color selection;

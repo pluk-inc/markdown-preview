@@ -57,6 +57,7 @@ nonisolated enum EditorHTML {
             --link: rgb(0, 104, 218);
             --code-bg: #f9f9f9;
             --code-border: #f0f0f0;
+            \(MarkdownHTML.codeBlockFillDefaultCSS)
             /* Same code palette as the preview stylesheet. */
             \(MarkdownHTML.lightCodePaletteCSS)
         }
@@ -65,6 +66,7 @@ nonisolated enum EditorHTML {
                 --link: rgb(65, 156, 255);
                 --code-bg: #262626;
                 --code-border: #323232;
+                \(MarkdownHTML.codeBlockFillDefaultCSS)
                 \(MarkdownHTML.darkCodePaletteCSS)
             }
         }
@@ -423,7 +425,7 @@ nonisolated enum EditorHTML {
             overflow-y: hidden;
             border: 0.5px solid var(--code-border);
             border-radius: 16px;
-            background: var(--code-bg);
+            background: \(MarkdownHTML.codeBlockBackgroundCSS);
         }
         #editor .cm-md-codeblock {
             font-family: ui-monospace, "SF Mono", Menlo, monospace;

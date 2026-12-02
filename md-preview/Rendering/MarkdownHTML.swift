@@ -105,14 +105,17 @@ nonisolated enum MarkdownHTML {
         /// Look), and the media query (app windows following the system).
         var css: String {
             var rules: [String] = []
+            // A theme's code block color fills a fenced code block as it is,
+            // not as the default's diagram group box.
             if let light = Self.sanitizedHexColor(lightCodeBackground) {
-                rules.append(":root { --code-bg: \(light); }")
+                rules.append(":root { --code-bg: \(light); \(codeBlockFillVariable): \(light); }")
             }
             if let dark = Self.sanitizedHexColor(darkCodeBackground) {
-                rules.append(":root[data-mdp-color-scheme=\"dark\"] { --code-bg: \(dark); }")
+                let values = "--code-bg: \(dark); \(codeBlockFillVariable): \(dark);"
+                rules.append(":root[data-mdp-color-scheme=\"dark\"] { \(values) }")
                 rules.append("""
                 @media (prefers-color-scheme: dark) {
-                    :root:not([data-mdp-color-scheme="light"]) { --code-bg: \(dark); }
+                    :root:not([data-mdp-color-scheme="light"]) { \(values) }
                 }
                 """)
             }

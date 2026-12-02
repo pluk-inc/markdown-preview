@@ -110,9 +110,10 @@ test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 	testing.expect_value(t, frame.h, 100 + 2 * FIGURE_PAD)
 	testing.expect_value(t, box.bottom - box.top, frame.h)
 	testing.expect_value(t, box.top - part.boxes[0].bottom, f.page.m.large_block)
-	testing.expect_value(t, frame.ring, FIGURE_LINE)
+	testing.expect_value(t, frame.kind, Decor_Kind.Fill)
 	testing.expect_value(t, frame.radius, FIGURE_RADIUS)
-	testing.expect_value(t, frame.color, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
+	testing.expect_value(t, frame.color, base.Color{})
+	testing.expect_value(t, frame.edge, base.Color{10, 20, 30, FIGURE_LINE_ALPHA})
 	testing.expect_value(t, drawing.w, 200)
 	testing.expect_value(t, drawing.h, 100)
 	testing.expect_value(t, drawing.x, frame.x + (frame.w - 200) / 2)
@@ -140,6 +141,54 @@ test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 	}
 	// The host is asked for nothing.
 	testing.expect_value(t, len(f.pictures.wanted), 0)
+}
+
+// The line of a frame is a box with an edge with no fill, as the one
+// around a code card: only the ring of `pixels` whole pixels out of the
+// frame's own whole pixels, as wide on all four sides, and no quad of a
+// fill.
+expect_frame_line :: proc(t: ^testing.T, f: ^Fixture, frame: Decor, scale, pixels: f32) {
+	rects, glyphs: [dynamic]base.Quad
+	defer delete(rects)
+	defer delete(glyphs)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	text.cache_set_scale(&cache, scale)
+	defer text.cache_destroy(&cache)
+	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
+	inside := rect_quad(frame.x, frame.y, frame.w, frame.h, {}, frame.radius, scale, f.page.parts[0].top, 0)
+	lines := 0
+	for q in rects {
+		// The line of this frame: other figures have one of the same color.
+		if q.color == frame.edge && abs(q.pos.y + pixels - inside.pos.y) < 1 {
+			lines += 1
+			testing.expectf(t, q.pos + pixels == inside.pos && q.size - 2 * pixels == inside.size, "scale %v: line %v %v, frame %v %v", scale, q.pos, q.size, inside.pos, inside.size)
+			testing.expect_value(t, q.uv, [2]f32{inside.uv.x + pixels, pixels})
+		}
+		testing.expect(t, q.color.a != 0)
+	}
+	testing.expect_value(t, lines, 1)
+}
+
+// At 1x the line of the frame shows on all four sides, one pixel wide,
+// wherever the figure is between two pixels: the frame is drawn as a box
+// with an edge (`edged_quads`).
+@(test)
+test_the_frame_line_is_whole_pixels :: proc(t: ^testing.T) {
+	for above in ([]string{"", "a\n\n", "a\nb\nc\n\n"}) {
+		f: Fixture
+		source := strings.concatenate({above, "```figure-test\n200 100\n```\n"}, context.temp_allocator)
+		setup(&f, source, 600)
+		testing.expect_value(t, check(&f.page), "")
+		frame, _, ok := figure_of(&f, len(above) > 0 ? 1 : 0)
+		if testing.expect(t, ok) {
+			expect_frame_line(t, &f, frame, 1, 1)
+			expect_frame_line(t, &f, frame, 1.5, 1)
+			expect_frame_line(t, &f, frame, 2, 1)
+		}
+		teardown(&f)
+	}
 }
 
 // A drawing that is wider than the text is as wide as the text, and the
@@ -181,7 +230,9 @@ test_a_figure_with_a_zoom :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, drawing.w, 400)
 	testing.expect_value(t, frame.h, 2 * (100 + 2 * FIGURE_PAD))
-	testing.expect_value(t, frame.ring, 2 * FIGURE_LINE)
+	testing.expect_value(t, frame.radius, 2 * FIGURE_RADIUS)
+	expect_frame_line(t, &f, frame, 1, 1)
+	expect_frame_line(t, &f, frame, 2, 2)
 	record := picture_numbered(&f.pictures, f.page.parts[0].decor[f.page.parts[0].boxes[0].decor_first].picture)
 	testing.expect_value(t, record.svg, "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 	_, drawing, ok = figure_of(&f, 1)
@@ -383,7 +434,7 @@ test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
 	_, ok = code_block_at(&f.page, second.x + second.w / 2, part.top + f64(second.y + second.h / 2))
 	testing.expect(t, !ok)
 	// The code block has its buttons.
-	card := part.decor[part.boxes[3].decor_first + 1]
+	card := part.decor[part.boxes[3].decor_first]
 	found, code_ok := code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
 	testing.expect(t, code_ok)
 	code, _ := code_text(&f.page, found.key)
@@ -397,7 +448,7 @@ test_a_figure_beside_code_and_math :: proc(t: ^testing.T) {
 	part = &f.page.parts[0]
 	_, _, ok = figure_of(&f, 0)
 	testing.expect(t, !ok)
-	card = part.decor[part.boxes[0].decor_first + 1]
+	card = part.decor[part.boxes[0].decor_first]
 	found, code_ok = code_block_at(&f.page, card.x + 4, part.top + f64(card.y + card.h / 2))
 	testing.expect(t, code_ok)
 	code, _ = code_text(&f.page, found.key)
