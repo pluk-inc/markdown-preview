@@ -226,6 +226,34 @@ test_colors :: proc(t: ^testing.T) {
 	}
 }
 
+// A mix in a mix: one as deep as `COLOR_DEPTH` is a color, a deeper one is
+// none, and so is one longer than the work of a color. A drawing with a
+// deep mix is refused, and the host draws it.
+@(test)
+test_a_deep_color_mix :: proc(t: ^testing.T) {
+	mix :: proc(depth: int) -> string {
+		return strings.concatenate(
+			{strings.repeat("color-mix(in srgb,", depth, context.temp_allocator), "red", strings.repeat(",blue)", depth, context.temp_allocator)},
+			context.temp_allocator,
+		)
+	}
+	_, ok := color_of(mix(COLOR_DEPTH))
+	testing.expect(t, ok, "a mix as deep as the limit")
+	_, ok = color_of(mix(COLOR_DEPTH + 1))
+	testing.expect(t, !ok, "a mix deeper than the limit")
+	_, ok = color_of(mix(100_000))
+	testing.expect(t, !ok, "a mix 100,000 deep")
+	_, ok = color_of(strings.concatenate({"color-mix(in srgb,red,", strings.repeat(" ", COLOR_WORK_MOST, context.temp_allocator), "blue)"}, context.temp_allocator))
+	testing.expect(t, !ok, "a color longer than the work of a color")
+	deep := strings.concatenate({`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="`, mix(COLOR_DEPTH + 1), `"/></svg>`}, context.temp_allocator)
+	s, opened := open(transmute([]u8)deep)
+	testing.expect(t, !opened, "a drawing with a mix deeper than the limit")
+	if opened {
+		close(s)
+	}
+	free_all(context.temp_allocator)
+}
+
 @(test)
 test_custom_properties :: proc(t: ^testing.T) {
 	root := Vars{name = "--a", raw = "#ff0000"}
