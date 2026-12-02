@@ -491,17 +491,50 @@ options_match_upstream :: proc(t: ^testing.T) {
 		}
 		// The output limit at the length of the port's SVG, and one under it. (The upstream's SVG
 		// has its own name where the port's has "diagram", so the oracle cannot test this edge.)
-		LIMIT_SOURCES := #partial [Diagram_Type]string {
-			.Flowchart = "flowchart LR\nA[Start here] --> B[Do the long thing]",
-			.Sequence  = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+		// A short source of each type: the limit is checked after the type has drawn.
+		LIMIT_SOURCES := [Diagram_Type]string {
+			.Flowchart      = "flowchart LR\nA[Start here] --> B[Do the long thing]",
+			.Sequence       = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+			.Class          = "classDiagram\nclass A\nA <|-- B : is",
+			.State          = "stateDiagram-v2\n[*] --> A\nA --> B : go\nB --> [*]",
+			.Er             = "erDiagram\nA ||--o{ B : has",
+			.Pie            = "pie\n\"Dogs\" : 3\n\"Cats\" : 2",
+			.Gantt          = "gantt\ndateFormat YYYY-MM-DD\nA :a, 2024-01-01, 2d\nB :b, after a, 1d",
+			.Git_Graph      = "gitGraph\ncommit\nbranch b\ncommit\ncheckout main\nmerge b",
+			.Mindmap        = "mindmap\nroot\n  A\n  B",
+			.Timeline       = "timeline\n2002 : LinkedIn\n2004 : Facebook",
+			.Journey        = "journey\nsection Work\nMake tea: 5: Me",
+			.Xychart        = "xychart\nx-axis [a, b]\nbar [1, 2]",
+			.Quadrant_Chart = "quadrantChart\nA: [0.3, 0.6]\nB: [0.7, 0.2]",
+			.Requirement    = "requirementDiagram\nrequirement a {\n  id: 1\n}\nelement b {\n  type: simulation\n}\nb - satisfies -> a",
+			.C4             = "C4Context\nPerson(a, \"A\")\nSystem(b, \"B\")\nRel(a, b, \"Uses\")",
+			.Sankey         = "sankey\na,b,1\nb,c,2",
+			.Block          = "block-beta\na b\na --> b",
+			.Packet         = "packet\n0-15: \"Source\"\n16-31: \"Destination\"",
+			.Kanban         = "kanban\ntodo[To do]\n  t1[Write the docs]",
+			.Architecture   = "architecture-beta\nservice a(server)[A]\nservice b(disk)[B]\na:R -- L:b",
+			.Radar          = "radar-beta\naxis A, B, C\ncurve x{1, 2, 3}",
+			.Treemap        = "treemap-beta\n\"A\"\n  \"B\": 10\n  \"C\": 20",
+			.Info           = "info",
+			.Agentflow      = "agentflow-beta TB\na[\"A\"]@{ shape: task }\nb[\"B\"]@{ shape: tool }\na --> b",
+			.Usecase        = "usecase-beta\nactor A\nA --> B",
+			.Railroad       = "railroad-peg-beta\nr <- a b ;",
+			.Tree_View      = "treeView-beta\nroot/\n  a.txt\n  b/\n    c.txt",
+			.Venn           = "venn-beta\nset A\nset B\nunion A,B",
+			.Cynefin        = "cynefin-beta\ncomplex\n  \"A\"\nclear\n  \"B\"\ncomplex --> clear",
+			.Wardley        = "wardley-beta\ncomponent A [0.5, 0.5]\ncomponent B [0.3, 0.3]\nA -> B",
+			.Swimlane       = "swimlane-beta LR\nsubgraph A\n  a[x]\nend\nsubgraph B\n  b[y]\nend\na --> b",
+			.Ishikawa       = "ishikawa-beta\nEffect\n  A\n    a1\n  B",
+			.Eventmodeling  = "eventmodeling\ntf 01 ui A\ntf 02 cmd B\ntf 03 evt C",
 		}
 		if source := LIMIT_SOURCES[type]; source != "" {
-			full, _ := render(source)
-			n := f64(len(full.svg))
-			at, at_err := render(source, {output_limit = n})
-			testing.expect(t, at_err == nil && at.svg == full.svg, "an output at the limit is kept")
-			_, over_err := render(source, {output_limit = n - 1})
-			testing.expect(t, over_err != nil && over_err.code == .Limit, "an output over the limit is an error")
+			full, full_err := render(source, {now = ORACLE_NOW})
+			testing.expectf(t, full_err == nil, "%s: the source of the limit check draws", name)
+			n := f64(shared.utf16_len(full.svg)) // the limit counts UTF-16 units, as JavaScript does
+			at, at_err := render(source, {now = ORACLE_NOW, output_limit = n})
+			testing.expectf(t, at_err == nil && at.svg == full.svg, "%s: an output at the limit is kept", name)
+			_, over_err := render(source, {now = ORACLE_NOW, output_limit = n - 1})
+			testing.expectf(t, over_err != nil && over_err.code == .Limit, "%s: an output over the limit is an error", name)
 		}
 		fmt.printfln("%s: %d of %d equal with options", name, equal, len(cases))
 		testing.expectf(t, equal == len(cases), "%s: %d of %d cases with options differ", name, len(cases) - equal, len(cases))
