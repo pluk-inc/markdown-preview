@@ -30,12 +30,13 @@ import timeline "diagrams/timeline"
 import treemap "diagrams/treemap"
 import treeview "diagrams/treeview"
 import usecase "diagrams/usecase"
+import venn "diagrams/venn"
 import wardley "diagrams/wardley"
 import xychart "diagrams/xychart"
 
 // Every implemented diagram type. The upstream generates its list; the port adds each type
 // here once all of its oracle cases are equal.
-ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART, xychart.XYCHART, git.GIT_GRAPH, sankey.SANKEY, gantt.GANTT, wardley.WARDLEY, info.INFO, railroad.RAILROAD, eventmodeling.EVENTMODELING, treemap.TREEMAP, cynefin.CYNEFIN, treeview.TREE_VIEW, ishikawa.ISHIKAWA}
+ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART, xychart.XYCHART, git.GIT_GRAPH, sankey.SANKEY, gantt.GANTT, wardley.WARDLEY, info.INFO, railroad.RAILROAD, eventmodeling.EVENTMODELING, treemap.TREEMAP, cynefin.CYNEFIN, treeview.TREE_VIEW, ishikawa.ISHIKAWA, venn.VENN}
 
 // What the upstream's full entry point does when it is imported: `register(...all)`.
 register_all :: proc() {
