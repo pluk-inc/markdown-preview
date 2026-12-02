@@ -1,6 +1,8 @@
 // Port of src/diagrams/sequence/lexer.ts.
 package diagram_sequence
 
+import "base:intrinsics"
+import "core:simd"
 import "core:strings"
 import shared "../../shared"
 
@@ -204,11 +206,24 @@ skip_same_line :: proc(l: ^Lexer) -> bool {
 // end of the text. Each of the three is ASCII and a character above ASCII is never one of them
 // (`has`), and no step of `width` goes over an ASCII byte (`decode_at` reads a byte that does
 // not continue a character as one character), so the first of the three bytes is where the
-// upstream's scan by units stops. One forward byte scan that stops at the first of the three:
+// upstream's scan by units stops. One forward scan that stops at the first of the three, 16
+// bytes in a step where the processor has vectors and the bytes that are left one at a time:
 // a scan for each byte over the rest of the line would read a line of many `A->B: x;` again
 // for each message.
-line_run :: proc(l: ^Lexer, q: int) -> int {
+line_run :: proc(l: ^Lexer, q: int) -> int #no_bounds_check {
 	e := q
+	when simd.HAS_HARDWARE_SIMD {
+		lf: simd.u8x16 = '\n'
+		hash: simd.u8x16 = '#'
+		semi: simd.u8x16 = ';'
+		// To the 16 bytes that have one; the loop below finds its place.
+		for ; e + 16 <= l.n; e += 16 {
+			v := intrinsics.unaligned_load((^simd.u8x16)(raw_data(l.src[e:])))
+			if simd.reduce_or(simd.bit_or(simd.bit_or(simd.lanes_eq(v, lf), simd.lanes_eq(v, hash)), simd.lanes_eq(v, semi))) != 0 {
+				break
+			}
+		}
+	}
 	for e < l.n {
 		switch l.src[e] {
 		case '\n', '#', ';':

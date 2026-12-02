@@ -93,6 +93,10 @@ literal_label :: proc(text: string, measurer: shared.Text_Measurer, size: f64, r
 	return {lines = out, widths = widths, width = width, height = f64(len(lines)) * line_height, size = size, line_height = line_height}
 }
 
+// The longest text of a span that `break_label` gives a host measurer in one call: far more
+// than a line of room has, where no character is of no width.
+HOST_PREFIX_MOST :: 1024
+
 break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f64) -> shared.Label {
 	if label.width <= room {
 		return label
@@ -141,10 +145,19 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 					strings.write_string(&text, char)
 				}
 				char_units := metrics ? shared.metrics_units(char, span.style + measurer.add) : 0
-				next_width :=
-					metrics \
-					? shared.metrics_scale((joined ? units : 0) + char_units, label.size, span.style + measurer.add) \
-					: shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
+				next_width: f64
+				if metrics {
+					next_width = shared.metrics_scale((joined ? units : 0) + char_units, label.size, span.style + measurer.add)
+				} else if joined && len(text.buf) > HOST_PREFIX_MOST {
+					// A host measurer measures the whole text of the span for each character, and
+					// characters of no width (combining marks) never end a line: a long run of
+					// them would send text that grows with the square of its length through the
+					// host. Past `HOST_PREFIX_MOST` bytes, the width of the span grows by the
+					// width of the character alone. The metrics measurer (the oracle's) is above.
+					next_width = last.width + shared.measure(measurer, char, label.size, span.style)
+				} else {
+					next_width = shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
+				}
 				added := next_width - (joined ? last.width : 0)
 				if len(current) > 0 && width + added > room {
 					if joined {
