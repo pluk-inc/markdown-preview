@@ -1426,9 +1426,24 @@ function buildTableEditors(state) {
   return Decoration.set(ranges, true)
 }
 
+// A build of the table and diagram widgets gives the parser 80 ms. In a
+// long document on a slow machine the parse ends later, in the background,
+// and a block that it reaches then must get its widget too. A tree of a
+// partial parse is as long as the text that it covers, so a longer tree is
+// a parse that went on. Not whether the parse is done: the parser marks its
+// shared parse context as done before it sends the last tree, so the state
+// before that step says so already. And not any other tree: a change of the
+// visible lines gives one too, and a build for each would not let the view
+// settle.
+function parseWentOn(transaction) {
+  return !transaction.docChanged
+    && syntaxTree(transaction.state).length > syntaxTree(transaction.startState).length
+}
+
 const tableEditors = StateField.define({
   create: buildTableEditors,
-  update: (value, transaction) => transaction.docChanged || transaction.effects.some((effect) => effect.is(setFind))
+  update: (value, transaction) => transaction.docChanged || parseWentOn(transaction)
+    || transaction.effects.some((effect) => effect.is(setFind))
     ? buildTableEditors(transaction.state)
     : value,
   provide: (field) => EditorView.decorations.from(field),
@@ -2197,14 +2212,7 @@ const mermaidPreviews = StateField.define({
       })
     }
 
-    // A build gives the parser 80 ms. In a long document on a slow machine
-    // the parse can end later, in the background, and a fence that it
-    // reaches then must get its widget too.
-    const treeGrew = !tr.docChanged
-      && !syntaxTreeAvailable(tr.startState, tr.startState.doc.length)
-      && syntaxTree(tr.state) !== syntaxTree(tr.startState)
-
-    if (activeChanged || fenceSyntaxChanged || treeGrew || tr.effects.some((effect) => effect.is(setFind))
+    if (activeChanged || fenceSyntaxChanged || parseWentOn(tr) || tr.effects.some((effect) => effect.is(setFind))
         || (tr.docChanged && tr.state.field(documentFind).query)) return buildMermaidPreviews(tr.state)
     if (tr.docChanged) return value.map(tr.changes)
     return value
