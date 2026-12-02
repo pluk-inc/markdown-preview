@@ -141,7 +141,7 @@ const resolvers = {
     return { svg: `<svg width="${tex.length * 6}"><rect width="${tex.length}" height="2"/></svg>`, width: tex.length * 6 + 0.5, height: size * 1.25 };
   },
 };
-function optionCases() {
+function flowchartCases() {
   const wide = 'flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]';
   const titled =
     '---\ntitle: A title that is longer than the diagram under it\n---\nflowchart TD\nA[A label with many words that can wrap onto lines] --> B[Short]\nA --> C[Another label that is long enough to wrap]';
@@ -152,6 +152,8 @@ function optionCases() {
   const math = 'flowchart LR\nA["$$x^2$$"] --> B["$$html:y$$ and text"] --> C["$$fail$$"]\nC --> D["a $$\\frac{1}{2}$$ b $$c$$"]';
   const image = 'flowchart LR\nA@{ img: "https://e.com/a.png", label: "pic", w: 60, h: 40 }\nB@{ img: "app://pic.png", label: "app" }\nA --> B';
   const directive = '%%{init: {"flowchart": {"nodeSpacing": 10}}}%%\n' + wide;
+  // Many pieces of text between icons that the host does not have: one label of them all.
+  const unknownIcons = 'flowchart TD\nA["' + 'afa:fa-b '.repeat(5000) + '"]';
   // The upstream writes its name where the port writes "diagram", so the two SVGs differ in
   // length: a limit between them would give different results. The Odin test checks a limit at
   // the port's own length, and one under it.
@@ -194,10 +196,72 @@ function optionCases() {
     [math, {}],
     [math, { math: true }],
     [math, { math: true, fontSize: 24 }],
+    [unknownIcons, { icons: true }],
   ];
 }
-if (!only.size || only.has('flowchart')) {
-  const cases = optionCases().map(([raw, options]) => {
+
+function sequenceCases() {
+  const wide =
+    'sequenceDiagram\nparticipant A as Alice the first\nparticipant B as Bob the second\nparticipant C as Carol the third\nparticipant D as Dave\n' +
+    'A->>B: a message that is long enough to wrap when the width is small\nB-->>C: another long message that runs on and on\n' +
+    'C->>D: short\nA->>D: a message across all of the lifelines that needs room\nD-)A: back\nNote over A,D: a note over everyone that is long\n';
+  const blocks =
+    'sequenceDiagram\nautonumber\nbox Aqua Front end\nparticipant A\nparticipant B\nend\nbox rgb(200, 150, 100) Back end\nparticipant C\nend\n' +
+    'rect rgb(191, 223, 255)\nloop every minute with a long condition text\nA->>+B: ping with a long message text here\nalt is fine\nB-->>-A: pong\nelse is broken with a long reason\nB-xA: fail\nend\nend\nend\n' +
+    'par one\nA->>C: x\nand two\nC->>A: y\nend\ncritical c\nA->>A: self message with a label\noption o\nB->>B: z\nend\nbreak b\nA-->>B: q\nend\nopt maybe\nNote left of A: left\nNote right of C: right\nend\n';
+  const lifecycle =
+    'sequenceDiagram\nparticipant A\ncreate participant B\nA->>B: make\nactor U as User\nparticipant Q@{ "type": "queue" }\nparticipant DB@{ "type": "database" }\n' +
+    'A->>Q: put\nQ->>DB: store\ndestroy B\nA-xB: bye\nU->>A: hi\nA()->>()DB: central\nA->>()Q: half\nA()->>U: other\nlinks A: {"x": "https://e.com"}\nproperties A: {"class": "hot"}\n';
+  const titled = '---\ntitle: A title that is longer than the diagram under it by some way\n---\nsequenceDiagram\nA->>B: hi\n';
+  const icons = 'sequenceDiagram\nparticipant A as fa:fa-car Car\nA->>B: mdi:home home\nNote over B: len:例え😀 icon\n';
+  const math = 'sequenceDiagram\nA->>B: $$x^2$$\nB->>A: $$html:y$$ and text\nNote over A: $$fail$$\n';
+  // A word that grows one character at a time as it is broken: 20,000 combining marks, which
+  // have no width, then letters that do, in a message and in the title.
+  const marks = '\u0301'.repeat(20000) + 'W'.repeat(50);
+  const marked = `---\ntitle: ${marks}\n---\nsequenceDiagram\nA->>B: ${marks}\n`;
+  const svgLength = neutral(upstream.render(wide).svg, name).length;
+  return [
+    [wide, { maxWidth: 1 }],
+    [wide, { maxWidth: 200 }],
+    [wide, { maxWidth: 300 }],
+    [wide, { maxWidth: 400 }],
+    [wide, { maxWidth: 500 }],
+    [wide, { maxWidth: 640 }],
+    [wide, { maxWidth: 2000 }],
+    [blocks, { maxWidth: 250 }],
+    [blocks, { maxWidth: 420 }],
+    [blocks, { maxWidth: 600 }],
+    [blocks, {}],
+    [lifecycle, { maxWidth: 300 }],
+    [lifecycle, {}],
+    [titled, { maxWidth: 150 }],
+    [titled, { maxWidth: 260 }],
+    [wide, { limit: wide.length - 1 }],
+    [wide, { outputLimit: svgLength }],
+    [wide, { outputLimit: 1000 }],
+    [wide, { responsive: false }],
+    [wide, { config: { sequence: { useMaxWidth: false } } }],
+    [wide, { config: { sequence: { mirrorActors: false, rightAngles: true, actorMargin: 100, width: 90, height: 70 } } }],
+    [blocks, { config: { sequence: { rightAngles: true, messageMargin: 10, noteMargin: 20, boxMargin: 30, messageAlign: 'left' } } }],
+    [blocks, { config: { sequence: { messageAlign: 'right', showSequenceNumbers: true } } }],
+    [lifecycle, { config: { sequence: { hideUnusedParticipants: true, wrap: true, width: 60 } } }],
+    [wide, { config: { wrap: true, sequence: { width: 3000, actorMargin: -1 } } }],
+    [wide, { config: { sequence: 'none' } }],
+    [titled, { fontSize: 20, padding: 30, idPrefix: 'x-' }],
+    [wide, { fontFamily: 'Georgia, serif', fontFamilyMono: 'Menlo', monospace: ['messages'] }],
+    [wide, { monospace: ['messages'], maxWidth: 300 }],
+    [icons, {}],
+    [icons, { icons: true }],
+    [math, {}],
+    [math, { math: true }],
+    [math, { math: true, fontSize: 24, maxWidth: 200 }],
+    [marked, { maxWidth: 200 }],
+  ];
+}
+const OPTION_CASES = { flowchart: flowchartCases, sequence: sequenceCases };
+for (const [type, make] of Object.entries(OPTION_CASES)) {
+  if (only.size && !only.has(type)) continue;
+  const cases = make().map(([raw, options]) => {
     const source = neutralInput(raw);
     const given = { ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
     try {
@@ -207,6 +271,6 @@ if (!only.size || only.has('flowchart')) {
       return { source, options, error: { code: error.code ?? 'internal', message: String(error.message) } };
     }
   });
-  fs.writeFileSync(path.join(out, 'flowchart-options.json'), JSON.stringify({ version: built, cases }, null, 1) + '\n');
-  console.log(`flowchart: ${cases.length} cases with options, ${cases.filter((c) => c.error).length} errors`);
+  fs.writeFileSync(path.join(out, `${type}-options.json`), JSON.stringify({ version: built, cases }, null, 1) + '\n');
+  console.log(`${type}: ${cases.length} cases with options, ${cases.filter((c) => c.error).length} errors`);
 }

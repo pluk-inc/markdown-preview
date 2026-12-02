@@ -1,7 +1,8 @@
-// The flowchart model of each input of diagrams/flowchart/testdata/model.json, compared with the
-// one the upstream parses: the nodes, edges, classes, subgraphs and the rest, or the error.
-// diagrams/flowchart/testdata/make_model.mjs writes the file, and says how to run it. No
-// upstream file.
+// The model of each input of diagrams/<type>/testdata/model.json, compared with the one the
+// upstream parses, or the error: for a flowchart the nodes, edges, classes, subgraphs and the
+// rest; for a sequence diagram the participants, boxes, messages and notes.
+// diagrams/<type>/testdata/make_model.mjs writes the file, and says how to run it. No upstream
+// file.
 package diagram
 
 import "core:encoding/json"
@@ -9,14 +10,21 @@ import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
 import flowchart "diagrams/flowchart"
+import sequence "diagrams/sequence"
 import shared "shared"
 
 @(private = "file")
 MODEL_JSON :: #load("diagrams/flowchart/testdata/model.json", string)
 
 @(private = "file")
+SEQUENCE_MODEL_JSON :: #load("diagrams/sequence/testdata/model.json", string)
+
+@(private = "file")
 Model_Case :: struct {
 	source: string,
+	// The config of the options that the upstream test gave with the source, as JSON text, or
+	// "" for none.
+	config: string,
 	model:  string,
 }
 
@@ -46,8 +54,8 @@ maybe_string :: proc(b: ^strings.Builder, name: string, v: Maybe(string), first 
 }
 
 @(private = "file")
-maybe_number :: proc(b: ^strings.Builder, name: string, v: Maybe(f64)) {
-	key(b, name)
+maybe_number :: proc(b: ^strings.Builder, name: string, v: Maybe(f64), first := false) {
+	key(b, name, first)
 	if n, ok := v.?; ok {
 		strings.write_string(b, shared.dump_value(n))
 	} else {
@@ -211,8 +219,8 @@ dump_error :: proc(err: ^Error) -> string {
 
 // The model of a flowchart, or the error, as the generator's `dump` writes it.
 @(private = "file")
-dump :: proc(source: string) -> string {
-	parsed, err := parse_source(source)
+dump :: proc(source: string, config: shared.Config) -> string {
+	parsed, err := parse_source(source, extra = config)
 	if err != nil {
 		return dump_error(err)
 	}
@@ -221,6 +229,198 @@ dump :: proc(source: string) -> string {
 
 @(test)
 model_matches_upstream :: proc(t: ^testing.T) {
+	models_match(t, MODEL_JSON, dump)
+}
+
+// The model of a sequence diagram, or the error, as its generator's `dump` writes it.
+@(private = "file")
+dump_sequence :: proc(source: string, config: shared.Config) -> string {
+	parsed, err := parse_source(source, extra = config)
+	if err != nil {
+		return dump_error(err)
+	}
+	return dump_sequence_model((^sequence.Seq_Db)(parsed.model))
+}
+
+@(test)
+sequence_model_matches_upstream :: proc(t: ^testing.T) {
+	models_match(t, SEQUENCE_MODEL_JSON, dump_sequence)
+}
+
+// A `Map` of a sequence diagram as its generator writes it: a list of its entries, in order.
+@(private = "file")
+seq_entries :: proc(b: ^strings.Builder, name: string, keys: []string, values: map[string]shared.Yaml_Value) {
+	key(b, name)
+	strings.write_byte(b, '[')
+	for k, i in keys {
+		if i > 0 {
+			strings.write_byte(b, ',')
+		}
+		strings.write_byte(b, '[')
+		strings.write_string(b, shared.json_quote(k))
+		strings.write_byte(b, ',')
+		strings.write_string(b, shared.dump_value(values[k]))
+		strings.write_byte(b, ']')
+	}
+	strings.write_byte(b, ']')
+}
+
+@(private = "file")
+seq_counts :: proc(b: ^strings.Builder, name: string, keys: []string, values: map[string]int) {
+	key(b, name)
+	strings.write_byte(b, '[')
+	for k, i in keys {
+		if i > 0 {
+			strings.write_byte(b, ',')
+		}
+		strings.write_byte(b, '[')
+		strings.write_string(b, shared.json_quote(k))
+		strings.write_byte(b, ',')
+		strings.write_string(b, shared.dump_value(f64(values[k])))
+		strings.write_byte(b, ']')
+	}
+	strings.write_byte(b, ']')
+}
+
+@(private = "file")
+maybe_bool :: proc(b: ^strings.Builder, name: string, v: Maybe(bool)) {
+	key(b, name)
+	if x, ok := v.?; ok {
+		strings.write_string(b, x ? "true" : "false")
+	} else {
+		strings.write_string(b, "undefined")
+	}
+}
+
+// The `dumpModel` of the sequence generator.
+@(private = "file")
+dump_sequence_model :: proc(db: ^sequence.Seq_Db) -> string {
+	b := strings.builder_make()
+	strings.write_byte(&b, '{')
+	maybe_string(&b, "title", db.title, true)
+	maybe_string(&b, "accTitle", db.acc_title)
+	maybe_string(&b, "accDescr", db.acc_descr)
+	key(&b, "actors")
+	strings.write_byte(&b, '[')
+	for id, i in db.actor_keys {
+		a := db.actors[id]
+		if i > 0 {
+			strings.write_byte(&b, ',')
+		}
+		strings.write_byte(&b, '{')
+		maybe_string(&b, "id", id, true)
+		box: Maybe(f64)
+		for x, k in db.boxes {
+			if x == a.box {
+				box = f64(k)
+				break
+			}
+		}
+		if a.box != nil && box == nil {
+			box = -1
+		}
+		maybe_number(&b, "box", box)
+		maybe_string(&b, "name", a.name)
+		maybe_string(&b, "description", a.description)
+		maybe_bool(&b, "wrap", a.wrap)
+		maybe_string(&b, "prevActor", a.prev_actor)
+		maybe_string(&b, "nextActor", a.next_actor)
+		maybe_string(&b, "details", a.details)
+		maybe_string(&b, "type", a.type)
+		seq_entries(&b, "links", a.links.keys[:], a.links.values)
+		seq_entries(&b, "properties", a.properties.keys[:], a.properties.values)
+		strings.write_byte(&b, '}')
+	}
+	strings.write_byte(&b, ']')
+	seq_counts(&b, "createdActors", db.created_keys[:], db.created_actors)
+	seq_counts(&b, "destroyedActors", db.destroyed_keys[:], db.destroyed_actors)
+	key(&b, "boxes")
+	strings.write_byte(&b, '[')
+	for x, i in db.boxes {
+		if i > 0 {
+			strings.write_byte(&b, ',')
+		}
+		strings.write_byte(&b, '{')
+		maybe_string(&b, "name", x.name, true)
+		maybe_bool(&b, "wrap", x.wrap)
+		maybe_string(&b, "fill", x.fill)
+		strings_field(&b, "actorKeys", x.actor_keys[:])
+		strings.write_byte(&b, '}')
+	}
+	strings.write_byte(&b, ']')
+	key(&b, "messages")
+	strings.write_byte(&b, '[')
+	for m, i in db.messages {
+		if i > 0 {
+			strings.write_byte(&b, ',')
+		}
+		strings.write_byte(&b, '{')
+		maybe_string(&b, "id", m.id, true)
+		maybe_string(&b, "from", m.from)
+		maybe_string(&b, "to", m.to)
+		switch v in m.message {
+		case string:
+			maybe_string(&b, "message", v)
+		case sequence.Seq_Numbering:
+			key(&b, "message")
+			strings.write_byte(&b, '{')
+			maybe_number(&b, "start", v.start, true)
+			maybe_number(&b, "step", v.step)
+			maybe_bool(&b, "visible", v.visible)
+			strings.write_byte(&b, '}')
+		}
+		maybe_bool(&b, "wrap", m.wrap)
+		type: Maybe(f64)
+		if x, ok := m.type.?; ok {
+			type = f64(x)
+		}
+		maybe_number(&b, "type", type)
+		maybe_bool(&b, "activate", m.activate)
+		placement: Maybe(f64)
+		if x, ok := m.placement.?; ok {
+			placement = f64(x)
+		}
+		maybe_number(&b, "placement", placement)
+		central: Maybe(f64)
+		if x, ok := m.central_connection.?; ok {
+			central = f64(x)
+		}
+		maybe_number(&b, "centralConnection", central)
+		strings.write_byte(&b, '}')
+	}
+	strings.write_byte(&b, ']')
+	key(&b, "notes")
+	strings.write_byte(&b, '[')
+	for n, i in db.notes {
+		if i > 0 {
+			strings.write_byte(&b, ',')
+		}
+		strings.write_byte(&b, '{')
+		switch a in n.actor {
+		case string:
+			maybe_string(&b, "actor", a, true)
+		case [2]string:
+			pair := a
+			key(&b, "actor", true)
+			strings.write_byte(&b, '[')
+			strings.write_string(&b, shared.json_quote(pair[0]))
+			strings.write_byte(&b, ',')
+			strings.write_string(&b, shared.json_quote(pair[1]))
+			strings.write_byte(&b, ']')
+		}
+		maybe_number(&b, "placement", f64(n.placement))
+		maybe_string(&b, "message", n.message)
+		maybe_bool(&b, "wrap", n.wrap)
+		strings.write_byte(&b, '}')
+	}
+	strings.write_byte(&b, ']')
+	strings.write_byte(&b, '}')
+	return strings.to_string(b)
+}
+
+// Each input of a model file, with the model of the port (or its error) beside the upstream's.
+@(private = "file")
+models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, config: shared.Config) -> string) {
 	register_all()
 	cases: struct {
 		version: string,
@@ -230,7 +430,7 @@ model_matches_upstream :: proc(t: ^testing.T) {
 	cases_arena: virtual.Arena
 	_ = virtual.arena_init_growing(&cases_arena)
 	defer virtual.arena_destroy(&cases_arena)
-	if json.unmarshal_string(MODEL_JSON, &cases, allocator = virtual.arena_allocator(&cases_arena)) != nil {
+	if json.unmarshal_string(file, &cases, allocator = virtual.arena_allocator(&cases_arena)) != nil {
 		testing.fail_now(t, "testdata/model.json does not parse")
 	}
 	testing.expect(t, len(cases.cases) > 0, "testdata/model.json has no cases")
@@ -241,7 +441,13 @@ model_matches_upstream :: proc(t: ^testing.T) {
 		_ = virtual.arena_init_growing(&arena)
 		defer virtual.arena_destroy(&arena)
 		context.allocator = virtual.arena_allocator(&arena)
-		got := dump(c.source)
+		config: shared.Config
+		if c.config != "" {
+			value, parse_err := json.parse_string(c.config)
+			testing.expectf(t, parse_err == nil, "the config %q does not parse", c.config)
+			config = yaml_of_json(value).(^shared.Yaml_Object)
+		}
+		got := dump(c.source, config)
 		if got != c.model {
 			failed += 1
 			if failed <= 10 {
