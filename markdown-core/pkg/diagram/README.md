@@ -57,6 +57,7 @@ types that are done, with the cases that the tests compare:
 | railroad | `diagram_railroad` | 149 (36 errors) | 19 | 1,158 (499 errors) |
 | eventmodeling | `diagram_eventmodeling` | 55 (17 errors) | 19 | 530 (245 errors) |
 | treemap | `diagram_treemap` | 102 (28 errors) | 20 | 383 (172 errors) |
+| cynefin | `diagram_cynefin` | 39 (4 errors) | 20 | 4,293 (2,485 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
