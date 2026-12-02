@@ -49,6 +49,7 @@ types that are done, with the cases that the tests compare:
 | timeline | `diagram_timeline` | 83 (16 errors) | 18 | 576 (93 errors) |
 | quadrantChart | `diagram_quadrant` | 144 (42 errors) | 20 | 643 (315 errors) |
 | xychart | `diagram_xychart` | 210 (84 errors) | 21 | 775 (326 errors) |
+| gitGraph | `diagram_git` | 183 (59 errors) | 23 | 225 (76 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
