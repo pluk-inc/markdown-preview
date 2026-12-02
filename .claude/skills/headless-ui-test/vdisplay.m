@@ -125,13 +125,17 @@ static bool collectTestEntry(CFDictionaryRef info, void *context) {
     return true;
 }
 
-// The ColorSync entries of test displays that are not connected now.
+// The ColorSync entries of test displays that are not connected now, or nil
+// when the connected displays cannot be read.
 static NSMutableSet *staleTestEntries(void) {
-    NSMutableSet *stale = [NSMutableSet set];
-    ColorSyncIterateDeviceProfiles(collectTestEntry, (__bridge void *)stale);
     CGDirectDisplayID ids[32];
     uint32_t count = 0;
-    CGGetOnlineDisplayList(32, ids, &count);
+    if (CGGetOnlineDisplayList(32, ids, &count) != kCGErrorSuccess) {
+        fprintf(stderr, "vdisplay: cannot read the connected displays\n");
+        return nil;
+    }
+    NSMutableSet *stale = [NSMutableSet set];
+    ColorSyncIterateDeviceProfiles(collectTestEntry, (__bridge void *)stale);
     for (uint32_t i = 0; i < count; i++) {
         CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(ids[i]);
         if (uuid) { [stale removeObject:(__bridge id)uuid]; CFRelease(uuid); }
@@ -148,15 +152,22 @@ static int cleanup(void) {
         fprintf(stderr, "vdisplay: --cleanup needs root: sudo vdisplay --cleanup\n");
         return 1;
     }
-    // Hold every free slot for the whole cleanup, so no display can start with
-    // an identity on the list below. A slot that another run holds belongs to
-    // a connected display, which the list skips; the short wait lets a run
-    // that took its slot just now connect its display first.
-    for (int slot = 1; slot <= kSlotCount; slot++) lockSlot(slot);
-    sleep(1);
+    // Run only while this process holds all slots, until it exits: then no
+    // test display runs or starts with a slot identity, and no second cleanup
+    // runs. A display from an older version (serial = PID) has an identity
+    // that is new, so it is never on the list.
+    for (int slot = 1; slot <= kSlotCount; slot++) {
+        if (!lockSlot(slot)) {
+            fprintf(stderr, "vdisplay: a test display or another cleanup holds slot %d; try again when it ends\n", slot);
+            return 1;
+        }
+    }
     NSMutableSet *stale = staleTestEntries();
+    if (!stale) return 1;
     for (id device in stale) ColorSyncUnregisterDevice(kColorSyncDisplayDeviceClass, (__bridge CFUUIDRef)device);
-    NSUInteger left = staleTestEntries().count;
+    NSMutableSet *after = staleTestEntries();
+    if (!after) return 1;
+    NSUInteger left = after.count;
     printf("removed %lu old test display entries, %lu left\n", (unsigned long)(stale.count - MIN(left, stale.count)),
            (unsigned long)left);
     return left == 0 ? 0 : 1;

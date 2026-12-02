@@ -189,7 +189,8 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
   removes it. With 152 old entries, one read of the list took 2.7 s instead
   of 27 ms, and the ColorSync processes used about two CPU cores. To remove
   entries that older versions left, the user runs `sudo "$OUT/vdisplay"
-  --cleanup` (it needs root, skips connected displays, and can take minutes).
+  --cleanup` (it needs root, runs only when no test display runs, and can
+  take minutes).
   Deleting the `.icc` files in `/Library/ColorSync/Profiles/Displays` does not
   remove the entries.
 - A macOS update can break the private API. If `vdisplay` prints
