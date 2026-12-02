@@ -1129,14 +1129,29 @@ Known limits, found in review and left on purpose:
   made it on the main thread) and reports the frame to the main thread,
   which then finds nothing to do. The hop stays: a layout that a frame
   makes is found the same way.
-- A glyph atlas that reaches 1024 × 16384 px and has no room for a
-  glyph says so (`Atlas.full`); `show` then empties the cache
-  (`text.cache_empty`, which also lets the fonts go) and makes the
-  quads of that display again. A pinch fills the atlas (each step is
-  a new text size, about 30 in one pinch): with no emptying, the page
-  lost most of its glyphs after one pinch. The frame that empties it
-  costs 30 to 65 ms. More atlas pages, or emptying only the sizes that
-  no display uses, would remove that frame.
+- The glyph atlas and a pinch. Each step of a pinch is a new text size
+  (about 30 in one pinch), so the glyphs and the fonts of old sizes
+  pile up. A new style with another size or other fonts, or a new
+  scale, marks the cache (`text.cache_new_sizes`), and the next display
+  empties it when an atlas is half full or the cache has more than 64
+  fonts (`text.cache_prepare`): a pinch then never finds a full atlas
+  (a test: 30 sizes of Chinese text), and the CTFonts of old sizes go
+  (`font_id` looks through them one by one). An atlas keeps the height
+  that it grew to when it is emptied. A display whose glyphs are more
+  than an atlas of 1024 × 16384 px holds (Chinese text, or many emoji
+  in headings, at 300 to 400 % on Retina) still finds it full
+  (`Atlas.full`): `text.cache_retry_full` empties it and the quads are
+  made again, one time for each set of sizes and one time more for a
+  display of a part of the page that the one that emptied it did not
+  show (a scroll of about 6 screens). Other displays of that part (an
+  edit, a short scroll) keep the missing glyphs missing (`w == 0`)
+  and do not empty it again: before 2026-12-02 each display did, 30 to
+  65 ms each. Measured on the hidden display (emoji headings, 400 % to
+  300 %): one full display, 2 empties; three scrolls of 6000 pt, one
+  empty each; `mdcore_glyph_cache_empties` gives the count. Not done:
+  more atlas pages, or emptying only the sizes that no display uses,
+  which would remove the frame that empties (30 to 65 ms) and the
+  missing glyphs of a display larger than the atlas.
 - The first growth of the glyph atlas costs one frame of 40 to 50 ms,
   because the whole texture is made again. A larger first size or atlas
   pages would remove it.
@@ -3282,4 +3297,14 @@ export.
   `scrollWheel`, so responsive scrolling stays on. A pinch that starts
   over a diagram zooms the diagram; one that started on the page stays
   on the page. Check with no trackpad:
-  `-MarkdownPreview.pinchCheck YES` (Debug).
+  `-MarkdownPreview.pinchCheck YES` (Debug,
+  `NativeRendererView+PinchCheck.swift`).
+- **2026-12-02** — Review fixes of the pinch. The glyph cache is
+  emptied at a change of the text sizes when it is half full, and a
+  full atlas is emptied once for each set of sizes and part of the page,
+  not at each display (the atlas item under the open work). A pinch
+  whose end went to another view (the pills, which now send a pinch to
+  the page as they send the wheel) or that is under way when the view
+  leaves its window is ended by the next pinch that begins, or by the
+  view (`endPinch`): its zoom is saved, and the next pinch over a
+  diagram zooms the diagram.
