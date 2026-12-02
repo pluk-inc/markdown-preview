@@ -21,3 +21,25 @@ js_math_matches_node :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, failed == 0, "%d of %d rows differ", failed, len(math_cases()))
 }
+
+@(test)
+js_log_matches_node :: proc(t: ^testing.T) {
+	same :: proc(got, want: f64) -> bool {
+		return got != got ? want != want : transmute(u64)got == transmute(u64)want
+	}
+	failed: [4]int
+	names := [4]string{"log", "log10", "log2", "asin"}
+	for c in log_cases() {
+		y, x := transmute(f64)c[0], transmute(f64)c[1]
+		got := [4]f64{js_log(y), js_log10(y), js_log2(y), js_asin(x)}
+		for g, i in got {
+			if !same(g, transmute(f64)c[2 + i]) {
+				failed[i] += 1
+				if failed[i] <= 3 {
+					testing.expectf(t, false, "%s(%v): %v, not %v", names[i], i == 3 ? x : y, g, transmute(f64)c[2 + i])
+				}
+			}
+		}
+	}
+	testing.expectf(t, failed == {}, "rows that differ: log %d, log10 %d, log2 %d, asin %d, of %d", failed[0], failed[1], failed[2], failed[3], len(log_cases()))
+}

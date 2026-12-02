@@ -456,3 +456,243 @@ js_cos :: proc "contextless" (x: f64) -> f64 {
 	}
 	return kernel_sin(y0, y1, 1)
 }
+
+// fdlibm's asin.
+js_asin :: proc "contextless" (x: f64) -> f64 {
+	PIO2_HI :: 0h3FF921FB54442D18
+	PIO2_LO :: 0h3C91A62633145C07
+	PIO4_HI :: 0h3FE921FB54442D18
+	PS0 :: 0h3FC5555555555555
+	PS1 :: 0hBFD4D61203EB6F7D
+	PS2 :: 0h3FC9C1550E884455
+	PS3 :: 0hBFA48228B5688F3B
+	PS4 :: 0h3F49EFE07501B288
+	PS5 :: 0h3F023DE10DFDF709
+	QS1 :: 0hC0033A271C8A2D4B
+	QS2 :: 0h40002AE59C598AC8
+	QS3 :: 0hBFE6066C1B8D0159
+	QS4 :: 0h3FB3B8C5B12E9282
+	p :: #force_inline proc "contextless" (z: f64) -> f64 {
+		return z * fma(z, fma(z, fma(z, fma(z, fma(z, PS5, PS4), PS3), PS2), PS1), PS0)
+	}
+	q :: #force_inline proc "contextless" (z: f64) -> f64 {
+		return fma(z, fma(z, fma(z, fma(z, QS4, QS3), QS2), QS1), 1)
+	}
+	hx := high(x)
+	ix := hx & 0x7fffffff
+	if ix >= 0x3ff00000 {
+		// |x| >= 1
+		if (u32(ix - 0x3ff00000) | low(x)) == 0 {
+			// asin(1) = +-pi/2
+			return fma(x, PIO2_HI, x * PIO2_LO)
+		}
+		// asin(|x|>1) is NaN
+		return math.nan_f64()
+	}
+	if ix < 0x3fe00000 {
+		// |x| < 0.5
+		if ix < 0x3e400000 {
+			// |x| < 2**-27
+			return x
+		}
+		t := x * x
+		w := p(t) / q(t)
+		return fma(x, w, x)
+	}
+	// 1 > |x| >= 0.5
+	w := 1 - abs(x)
+	t := w * 0.5
+	pt := p(t)
+	qt := q(t)
+	s := math.sqrt(t)
+	if ix >= 0x3fef3333 {
+		// |x| > 0.975
+		w = pt / qt
+		t = PIO2_HI - fma(2, fma(s, w, s), -PIO2_LO)
+	} else {
+		w = transmute(f64)(transmute(u64)s & 0xffffffff_00000000)
+		c := fma(-w, w, t) / (s + w)
+		r := pt / qt
+		pp := fma(2 * s, r, -fma(-2, c, PIO2_LO))
+		qq := fma(-2, w, PIO4_HI)
+		t = PIO4_HI - (pp - qq)
+	}
+	return hx > 0 ? t : -t
+}
+
+@(private = "file")
+LG1 :: 0h3FE5555555555593
+@(private = "file")
+LG2 :: 0h3FD999999997FA04
+@(private = "file")
+LG3 :: 0h3FD2492494229359
+@(private = "file")
+LG4 :: 0h3FCC71C51D8E78AF
+@(private = "file")
+LG5 :: 0h3FC7466496CB03DE
+@(private = "file")
+LG6 :: 0h3FC39A09D078C69F
+@(private = "file")
+LG7 :: 0h3FC2F112DF3E5244
+@(private = "file")
+TWO54 :: 0h4350000000000000
+
+@(private = "file")
+with_high :: #force_inline proc "contextless" (x: f64, hi: i32) -> f64 {
+	return transmute(f64)(u64(u32(hi)) << 32 | u64(low(x)))
+}
+
+// fdlibm's log.
+js_log :: proc "contextless" (x: f64) -> f64 {
+	LN2_HI :: 0h3FE62E42FEE00000
+	LN2_LO :: 0h3DEA39EF35793C76
+	x := x
+	hx := high(x)
+	lx := low(x)
+	k: i32 = 0
+	if hx < 0x00100000 {
+		// x < 2**-1022
+		if (u32(hx & 0x7fffffff) | lx) == 0 {
+			return math.inf_f64(-1)
+		}
+		if hx < 0 {
+			return math.nan_f64()
+		}
+		k -= 54
+		x *= TWO54
+		hx = high(x)
+	}
+	if hx >= 0x7ff00000 {
+		return x + x
+	}
+	k += (hx >> 20) - 1023
+	hx &= 0x000fffff
+	i := (hx + 0x95f64) & 0x100000
+	x = with_high(x, hx | (i ~ 0x3ff00000))
+	k += i >> 20
+	f := x - 1.0
+	if (0x000fffff & (2 + hx)) < 3 {
+		// |f| < 2**-20
+		if f == 0 {
+			if k == 0 {
+				return 0
+			}
+			dk := f64(k)
+			return fma(dk, LN2_HI, dk * LN2_LO)
+		}
+		r := f * f * fma(-0.33333333333333333, f, 0.5)
+		if k == 0 {
+			return f - r
+		}
+		dk := f64(k)
+		return fma(dk, LN2_HI, -(fma(-dk, LN2_LO, r) - f))
+	}
+	s := f / (2.0 + f)
+	dk := f64(k)
+	z := s * s
+	i = hx - 0x6147a
+	w := z * z
+	j := 0x6b851 - hx
+	t1 := w * fma(w, fma(w, LG6, LG4), LG2)
+	t2 := z * fma(w, fma(w, fma(w, LG7, LG5), LG3), LG1)
+	i |= j
+	r := t2 + t1
+	if i > 0 {
+		hfsq := 0.5 * f * f
+		if k == 0 {
+			return f - fma(-s, hfsq + r, hfsq)
+		}
+		return fma(dk, LN2_HI, -((hfsq - fma(s, hfsq + r, dk * LN2_LO)) - f))
+	}
+	if k == 0 {
+		return fma(-s, f - r, f)
+	}
+	return fma(dk, LN2_HI, -(fma(s, f - r, -dk * LN2_LO) - f))
+}
+
+// fdlibm's log10.
+js_log10 :: proc "contextless" (x: f64) -> f64 {
+	IVLN10 :: 0h3FDBCB7B1526E50E
+	LOG10_2HI :: 0h3FD34413509F6000
+	LOG10_2LO :: 0h3D59FEF311F12B36
+	x := x
+	hx := high(x)
+	lx := low(x)
+	k: i32 = 0
+	if hx < 0x00100000 {
+		if (u32(hx & 0x7fffffff) | lx) == 0 {
+			return math.inf_f64(-1)
+		}
+		if hx < 0 {
+			return math.nan_f64()
+		}
+		k -= 54
+		x *= TWO54
+		hx = high(x)
+		lx = low(x)
+	}
+	if hx >= 0x7ff00000 {
+		return x + x
+	}
+	if hx == 0x3ff00000 && lx == 0 {
+		return 0
+	}
+	k += (hx >> 20) - 1023
+	i := i32(u32(k) & 0x80000000 >> 31)
+	hx = (hx & 0x000fffff) | ((0x3ff - i) << 20)
+	y := f64(k + i)
+	x = with_high(x, hx)
+	z := fma(y, LOG10_2LO, IVLN10 * js_log(x))
+	return fma(y, LOG10_2HI, z)
+}
+
+// FreeBSD's log2, as the engine has it.
+js_log2 :: proc "contextless" (x: f64) -> f64 {
+	IVLN2HI :: 0h3FF7154765200000
+	IVLN2LO :: 0h3DE705FC2EEFA200
+	x := x
+	hx := high(x)
+	lx := low(x)
+	k: i32 = 0
+	if hx < 0x00100000 {
+		if (u32(hx & 0x7fffffff) | lx) == 0 {
+			return math.inf_f64(-1)
+		}
+		if hx < 0 {
+			return math.nan_f64()
+		}
+		k -= 54
+		x *= TWO54
+		hx = high(x)
+	}
+	if hx >= 0x7ff00000 {
+		return x + x
+	}
+	if hx == 0x3ff00000 && lx == 0 {
+		return 0
+	}
+	k += (hx >> 20) - 1023
+	hx &= 0x000fffff
+	i := (hx + 0x95f64) & 0x100000
+	x = with_high(x, hx | (i ~ 0x3ff00000))
+	k += i >> 20
+	y := f64(k)
+	f := x - 1.0
+	hfsq := 0.5 * f * f
+	// k_log1p
+	s := f / (2.0 + f)
+	z := s * s
+	w := z * z
+	t1 := w * fma(w, fma(w, LG6, LG4), LG2)
+	t2 := z * fma(w, fma(w, fma(w, LG7, LG5), LG3), LG1)
+	r := s * (hfsq + (t2 + t1))
+	hi := f - hfsq
+	hi = transmute(f64)(transmute(u64)hi & 0xffffffff_00000000)
+	lo := (f - hi) - hfsq + r
+	val_hi := hi * IVLN2HI
+	val_lo := fma(lo + hi, IVLN2LO, lo * IVLN2HI)
+	ww := y + val_hi
+	val_lo += (y - ww) + val_hi
+	val_hi = ww
+	return val_lo + val_hi
+}
