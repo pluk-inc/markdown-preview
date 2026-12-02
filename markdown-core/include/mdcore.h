@@ -677,14 +677,15 @@ void mdcore_select_none(void *ctx);
 // none then.
 bool mdcore_has_selection(void *ctx);
 // The selected text as UTF-8, as the page shows it: for Copy as Plain
-// Text in Read mode. The pointer is valid until the next call.
+// Text in Read mode. The pointer is valid until the next call of this,
+// mdcore_selection_source, or mdcore_selection_reader_copy.
 const char *mdcore_selection_text(void *ctx, long *length);
 // The Markdown source of the selected text as UTF-8, for a copy in Edit
 // Mode: the bytes of the source from the first selected character to
 // the last one, with the marks of an element whose text is all selected,
 // all the lines of a first or last block whose text is all selected, and
 // all of the source for all of the text. The pointer is valid until the
-// next call of this or mdcore_selection_text.
+// next call of this, mdcore_selection_reader_copy, or mdcore_selection_text.
 const char *mdcore_selection_source(void *ctx, long *length);
 // What a copy in Read mode gives, as UTF-8, as the web reader copies: the
 // text that the page shows for a part of one block; the source lines of

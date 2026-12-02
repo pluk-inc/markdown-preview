@@ -1,5 +1,6 @@
 package document
 
+import "core:strings"
 import "core:testing"
 
 // What a copy in Edit Mode gives for the text between two addresses of a
@@ -12,12 +13,14 @@ copied :: proc(source: string, from, to: Address) -> string {
 	if !ok {
 		return ""
 	}
-	return string(doc.source[start:end])
+	// A copy: the source goes with the document.
+	return strings.clone(string(doc.source[start:end]))
 }
 
 @(private = "file")
 expect_copy :: proc(t: ^testing.T, source: string, from, to: Address, want: string, loc := #caller_location) {
 	got := copied(source, from, to)
+	defer delete(got)
 	testing.expectf(t, got == want, "%q from %v to %v: %q, want %q", source, from, to, got, want, loc = loc)
 }
 
@@ -48,6 +51,10 @@ test_a_copy_of_all_of_the_text_of_an_element_has_its_source :: proc(t: ^testing.
 	// A link, with its address.
 	expect_copy(t, "Intro.\n\nSee [docs](http://x.y) now.\n\nEnd.\n", {block = 1, byte = 4}, {block = 1, byte = 8}, "[docs](http://x.y)")
 	expect_copy(t, "Intro.\n\nSee [docs](http://x.y) now.\n\nEnd.\n", {block = 1, byte = 5}, {block = 1, byte = 8}, "ocs")
+	// An address in "<" and ">", with them; a part of it, without.
+	auto := "Intro.\n\nSee <http://x.y> here.\n\nEnd.\n"
+	expect_copy(t, auto, {block = 1, byte = 4}, {block = 1, byte = 14}, "<http://x.y>")
+	expect_copy(t, auto, {block = 1, byte = 5}, {block = 1, byte = 14}, "ttp://x.y")
 	// Inline code, and struck text.
 	expect_copy(t, "Intro.\n\nRun `make` now ~~old~~.\n\nEnd.\n", {block = 1, byte = 4}, {block = 1, byte = 8}, "`make`")
 	expect_copy(t, "Intro.\n\nRun `make` now ~~old~~.\n\nEnd.\n", {block = 1, byte = 13}, {block = 1, byte = 16}, "~~old~~")

@@ -78,6 +78,13 @@ copy_range :: proc(doc: ^Document, from, to: Address) -> (start, end: int, ok: b
 				if pair.line || pair.close <= pair.open_end || shows_marks(doc, pair) {
 					continue
 				}
+				pair := pair
+				// The "<" and ">" of an address are marks of no width in
+				// the pairs, for the edits (`note_mark`); a copy of all of
+				// the address has them.
+				if pair.open == pair.open_end && doc.source[pair.open] == '<' && pair.close < len(doc.source) && doc.source[pair.close] == '>' {
+					pair.open_end, pair.close_end = pair.open + 1, pair.close + 1
+				}
 				if start > pair.open_end || end < pair.close {
 					continue
 				}
