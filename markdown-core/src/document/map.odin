@@ -103,6 +103,9 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 	old.text, new.text = new.text, old.text
 	old.mark_shown = new.mark_shown
 	old.typed = new.typed
+	// A figure shows as its code at the caret, and as the figure away
+	// from it.
+	old.as_code = new.as_code
 	// An image is a picture or its source, with the offset.
 	old.pictured = new.pictured
 	for &cell, i in old.cells {

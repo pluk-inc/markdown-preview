@@ -1,24 +1,29 @@
-// SVG drawings with an animation in them, of the kind that an export
-// tool writes: groups, paths, ellipses, circles, rectangles, transforms,
-// gradients, masks of cover, a clip path, a drop shadow, and values that
-// change with time (`animate`, `animateTransform`). The system draws no
-// animation of an SVG, and draws the masks of such a file wrong, so the
-// core reads the file itself (the XML reader of Odin), finds each value
-// at a time, and draws with CoreGraphics. No library draws these, and no
-// view of a browser is used.
+// SVG drawings of two kinds: the ones that an export tool writes, with
+// an animation in them (groups, paths, ellipses, circles, rectangles,
+// transforms, gradients, masks of cover, a clip path, a drop shadow,
+// and values that change with time: `animate`, `animateTransform`), and
+// the ones of diagrams (`pkg/diagram`): text, styles with custom
+// properties, arcs, dashes. The system draws no animation of an SVG,
+// draws the masks of such a file wrong, and reads no custom property,
+// so the core reads the file itself (the XML reader of Odin), finds
+// each value at a time, and draws with CoreGraphics and CoreText. No
+// library draws these, and no view of a browser is used.
 //
 // This is a part of SVG, not all of it. `open` looks at each element and
 // each attribute of a file and refuses a file with something that the
-// code does not draw (text, styles, `use`, an arc in a path, a mask of
-// light): the host draws that file with the system, as before.
+// code does not draw (`use`, a mask of light, a filter of another kind):
+// the host draws that file with the system, as before.
 //
 // This file reads a drawing and finds its values at a time, with no
-// type of a platform. `draw_darwin.odin` draws it with CoreGraphics.
+// type of a platform. `style.odin` finds the look of each element (CSS),
+// and `draw_darwin.odin` draws it with CoreGraphics.
 package svg
 
 import "core:encoding/xml"
 import "core:fmt"
 import "core:math"
+import "core:mem"
+import "core:mem/virtual"
 import "core:strconv"
 import "core:strings"
 
@@ -46,6 +51,21 @@ Svg :: struct {
 	// What `open` did not understand, by its name: none for a drawing
 	// that the code draws.
 	unknown:  map[string]int,
+	// The look of each element, by its id (`cascade`).
+	styles:   []Style,
+	// What the var() of its custom properties can still add, in bytes
+	// (`resolve`): less than 0 when they are too large or too deep, and
+	// `open` refuses the drawing then.
+	expansion: int,
+	// A picture (`<image>`) is an empty place, not a reason to refuse the
+	// drawing: for a figure, whose pictures are on nodes of a diagram
+	// (a flowchart with `img`), as the figure is code otherwise. Another
+	// drawing with a picture is refused, so the host draws it with the
+	// system, with the picture.
+	empty_images: bool,
+	// The memory of the styles, which goes with the drawing.
+	arena:     virtual.Arena,
+	allocator: mem.Allocator,
 }
 
 attr :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
@@ -70,21 +90,48 @@ number :: proc(text: string, fallback: f64 = 0) -> f64 {
 	return ok ? value : fallback
 }
 
+// Where a number that starts at an offset of a text ends: the offset
+// itself for no number. "1.5.5" is two numbers, and "-" none.
+number_end :: proc(text: string, i: int) -> int {
+	j := i
+	if j < len(text) && (text[j] == '+' || text[j] == '-') {
+		j += 1
+	}
+	digits := false
+	for j < len(text) && text[j] >= '0' && text[j] <= '9' {
+		j += 1
+		digits = true
+	}
+	if j < len(text) && text[j] == '.' {
+		j += 1
+		for j < len(text) && text[j] >= '0' && text[j] <= '9' {
+			j += 1
+			digits = true
+		}
+	}
+	if !digits {
+		return i
+	}
+	if j < len(text) && (text[j] == 'e' || text[j] == 'E') {
+		k := j + 1
+		if k < len(text) && (text[k] == '+' || text[k] == '-') {
+			k += 1
+		}
+		if k < len(text) && text[k] >= '0' && text[k] <= '9' {
+			for k < len(text) && text[k] >= '0' && text[k] <= '9' {
+				k += 1
+			}
+			j = k
+		}
+	}
+	return j
+}
+
 // The numbers of a text: of a transform, of a path, of a list of values.
 numbers :: proc(text: string, out: ^[dynamic]f64) {
 	i := 0
 	for i < len(text) {
-		ch := text[i]
-		if (ch >= '0' && ch <= '9') || ch == '-' || ch == '+' || ch == '.' {
-			j := i + 1
-			for j < len(text) {
-				d := text[j]
-				if (d >= '0' && d <= '9') || d == '.' || ((d == '-' || d == '+') && (text[j - 1] == 'e' || text[j - 1] == 'E')) || d == 'e' || d == 'E' {
-					j += 1
-				} else {
-					break
-				}
-			}
+		if j := number_end(text, i); j > i {
 			value, _ := strconv.parse_f64(text[i:j])
 			append(out, value)
 			i = j
@@ -186,17 +233,12 @@ animated :: proc(s: ^Svg, id: xml.Element_ID) -> (value: string, ok: bool) {
 	out := strings.builder_make(context.temp_allocator)
 	n := 0
 	for i := 0; i < len(from); {
-		ch := from[i]
-		if (ch >= '0' && ch <= '9') || ch == '-' || ch == '+' || ch == '.' {
-			j := i + 1
-			for j < len(from) && ((from[j] >= '0' && from[j] <= '9') || from[j] == '.' || from[j] == 'e' || from[j] == 'E' || ((from[j] == '-' || from[j] == '+') && (from[j - 1] == 'e' || from[j - 1] == 'E'))) {
-				j += 1
-			}
+		if j := number_end(from, i); j > i {
 			fmt.sbprintf(&out, "%v", a[n] + (b[n] - a[n]) * u)
 			n += 1
 			i = j
 		} else {
-			strings.write_byte(&out, ch)
+			strings.write_byte(&out, from[i])
 			i += 1
 		}
 	}
@@ -206,6 +248,30 @@ animated :: proc(s: ^Svg, id: xml.Element_ID) -> (value: string, ok: bool) {
 // An attribute of an element at the time of the draw: what an animation
 // in the element says of it, or what the element says.
 live :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
+	if text, ok := animated_attr(s, id, key); ok {
+		return text, true
+	}
+	return attr(s, id, key)
+}
+
+// The element is not drawn at the time of the draw (`display` is
+// "none"): what an animation of it says, else what the style says, else
+// the attribute, as CSS orders them (a declaration of the style wins
+// over a presentation attribute).
+hidden_now :: proc(s: ^Svg, id: xml.Element_ID) -> bool {
+	if display, ok := animated_attr(s, id, "display"); ok {
+		return display == "none"
+	}
+	if s.styles[id].display_in_style {
+		return s.styles[id].hidden
+	}
+	display, has := attr(s, id, "display")
+	return has && display == "none"
+}
+
+// What an animation in the element says of an attribute at the time of
+// the draw; false when none does.
+animated_attr :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
 	for value in s.doc.elements[id].value {
 		child, is_element := value.(xml.Element_ID)
 		if !is_element {
@@ -226,7 +292,7 @@ live :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
 			return text, true
 		}
 	}
-	return attr(s, id, key)
+	return "", false
 }
 
 // A transform: x' = a x + c y + tx, y' = b x + d y + ty.
@@ -266,6 +332,14 @@ transform_of :: proc(text: string) -> Matrix {
 			if len(n) >= 6 {
 				m = {n[0], n[1], n[2], n[3], n[4], n[5]}
 			}
+		case "skewX":
+			if len(n) >= 1 {
+				m.c = math.tan(n[0] * math.PI / 180)
+			}
+		case "skewY":
+			if len(n) >= 1 {
+				m.b = math.tan(n[0] * math.PI / 180)
+			}
 		case "rotate":
 			if len(n) >= 1 {
 				r := n[0] * math.PI / 180
@@ -291,48 +365,22 @@ transform_of :: proc(text: string) -> Matrix {
 	return t
 }
 
-color_of :: proc(text: string) -> (rgb: [3]f64, ok: bool) {
-	t := strings.trim_space(text)
-	if len(t) == 7 && t[0] == '#' {
-		value, parsed := strconv.parse_u64_of_base(t[1:], 16)
-		if parsed {
-			return {f64(value >> 16 & 255) / 255, f64(value >> 8 & 255) / 255, f64(value & 255) / 255}, true
-		}
-	}
-	if len(t) == 4 && t[0] == '#' {
-		value, parsed := strconv.parse_u64_of_base(t[1:], 16)
-		if parsed {
-			return {f64(value >> 8 & 15) / 15, f64(value >> 4 & 15) / 15, f64(value & 15) / 15}, true
-		}
-	}
-	for named in named_colors {
-		if named.name == t {
-			return named.rgb, true
-		}
-	}
-	return {}, false
-}
-
-// The id in "url(#id)".
-url_of :: proc(text: string) -> (string, bool) {
-	t := strings.trim_space(text)
-	if strings.has_prefix(t, "url(#") && strings.has_suffix(t, ")") {
-		return t[5:len(t) - 1], true
-	}
-	return "", false
-}
-
 // One command of the text of a path: its letter, and its numbers.
 Path_Command :: struct {
 	letter:  u8,
 	numbers: []f64,
 }
 
+@(private)
+is_separator :: proc(ch: u8) -> bool {
+	return ch == ' ' || ch == ',' || ch == '\n' || ch == '\t' || ch == '\r'
+}
+
 // The next command of the text of a path from an offset, which goes to
 // its end. False at the end of the text, and for what is no command.
 path_next :: proc(d: string, at: ^int, out: ^[dynamic]f64) -> (command: Path_Command, ok: bool) {
 	i := at^
-	for i < len(d) && (d[i] == ' ' || d[i] == ',' || d[i] == '\n' || d[i] == '\t' || d[i] == '\r') {
+	for i < len(d) && is_separator(d[i]) {
 		i += 1
 	}
 	if i >= len(d) {
@@ -347,13 +395,47 @@ path_next :: proc(d: string, at: ^int, out: ^[dynamic]f64) -> (command: Path_Com
 		j += 1
 	}
 	clear(out)
-	numbers(d[i + 1:j], out)
+	if letter == 'A' || letter == 'a' {
+		arc_numbers(d[i + 1:j], out)
+	} else {
+		numbers(d[i + 1:j], out)
+	}
 	at^ = j
 	return {letter, out[:]}, true
 }
 
-// How many numbers one use of a command of a path has; -1 for a command
-// that the code does not draw (an arc).
+// The numbers of an arc: its two flags are one digit each, and need no
+// space after them ("a5 5 0 0110 10" is a flag 0, a flag 1, then 10).
+@(private)
+arc_numbers :: proc(text: string, out: ^[dynamic]f64) {
+	i := 0
+	for k := 0; ; k += 1 {
+		for i < len(text) && is_separator(text[i]) {
+			i += 1
+		}
+		if i >= len(text) {
+			return
+		}
+		if part := k % 7; part == 3 || part == 4 {
+			if text[i] != '0' && text[i] != '1' {
+				return
+			}
+			append(out, f64(text[i] - '0'))
+			i += 1
+			continue
+		}
+		j := number_end(text, i)
+		if j == i {
+			return
+		}
+		value, _ := strconv.parse_f64(text[i:j])
+		append(out, value)
+		i = j
+	}
+}
+
+// How many numbers one use of a command of a path has; -1 for what is
+// no command.
 path_count :: proc(letter: u8) -> int {
 	switch letter {
 	case 'M', 'm', 'L', 'l', 'T', 't':
@@ -364,52 +446,526 @@ path_count :: proc(letter: u8) -> int {
 		return 6
 	case 'S', 's', 'Q', 'q':
 		return 4
+	case 'A', 'a':
+		return 7
 	case 'Z', 'z':
 		return 0
 	}
 	return -1
 }
 
-// The white of a color: the names that drawings use beside "#rrggbb".
-@(private)
-named_colors := [?]struct {
-	name: string,
-	rgb:  [3]f64,
-} {
-	{"black", {0, 0, 0}},
-	{"white", {1, 1, 1}},
-	{"red", {1, 0, 0}},
-	{"gray", {0.5, 0.5, 0.5}},
-	{"grey", {0.5, 0.5, 0.5}},
+// A part of the outline of a shape, with no type of a platform: a move
+// to a point, a line to it, a cubic curve (two control points, then the
+// point), or the end of a closed part.
+Segment_Kind :: enum u8 {
+	Move,
+	Line,
+	Cubic,
+	Close,
 }
 
-// The attributes that the code reads, for each element that it draws.
-// A file with another element, or with another attribute of one of
-// these, is not drawn by this code (`open`).
-@(private)
+Segment :: struct {
+	kind: Segment_Kind,
+	p:    [6]f64,
+}
+
+// The parts of the text of a path, all made of lines and cubic curves.
+// A path stops at the first command that is wrong, as SVG says.
+path_segments :: proc(d: string, out: ^[dynamic]Segment) {
+	n: [dynamic]f64
+	n.allocator = context.temp_allocator
+	at := 0
+	// The point that the path is at, where its part started, and the
+	// control point before, for the short forms of a curve.
+	x, y, start_x, start_y: f64
+	control_x, control_y: f64
+	before: u8
+	for {
+		command := path_next(d, &at, &n) or_break
+		count := path_count(command.letter)
+		if count < 0 {
+			return
+		}
+		relative := command.letter >= 'a'
+		upper := relative ? command.letter - ('a' - 'A') : command.letter
+		if count == 0 {
+			append(out, Segment{kind = .Close})
+			x, y = start_x, start_y
+			before = upper
+			continue
+		}
+		if len(command.numbers) < count {
+			return
+		}
+		for k := 0; k + count <= len(command.numbers); k += count {
+			v := command.numbers[k:k + count]
+			ox, oy := relative ? x : 0, relative ? y : 0
+			switch upper {
+			case 'M':
+				x, y = ox + v[0], oy + v[1]
+				if k == 0 {
+					append(out, Segment{kind = .Move, p = {x, y, 0, 0, 0, 0}})
+					start_x, start_y = x, y
+				} else {
+					append(out, Segment{kind = .Line, p = {x, y, 0, 0, 0, 0}})
+				}
+			case 'L':
+				x, y = ox + v[0], oy + v[1]
+				append(out, Segment{kind = .Line, p = {x, y, 0, 0, 0, 0}})
+			case 'H':
+				x = ox + v[0]
+				append(out, Segment{kind = .Line, p = {x, y, 0, 0, 0, 0}})
+			case 'V':
+				y = oy + v[0]
+				append(out, Segment{kind = .Line, p = {x, y, 0, 0, 0, 0}})
+			case 'C':
+				control_x, control_y = ox + v[2], oy + v[3]
+				append(out, Segment{.Cubic, {ox + v[0], oy + v[1], control_x, control_y, ox + v[4], oy + v[5]}})
+				x, y = ox + v[4], oy + v[5]
+			case 'S':
+				// The first control point is the one before, on the
+				// other side of the point.
+				first_x, first_y := x, y
+				if before == 'C' || before == 'S' {
+					first_x, first_y = 2 * x - control_x, 2 * y - control_y
+				}
+				control_x, control_y = ox + v[0], oy + v[1]
+				append(out, Segment{.Cubic, {first_x, first_y, control_x, control_y, ox + v[2], oy + v[3]}})
+				x, y = ox + v[2], oy + v[3]
+			case 'Q', 'T':
+				end_x, end_y: f64
+				if upper == 'Q' {
+					control_x, control_y = ox + v[0], oy + v[1]
+					end_x, end_y = ox + v[2], oy + v[3]
+				} else {
+					if before == 'Q' || before == 'T' {
+						control_x, control_y = 2 * x - control_x, 2 * y - control_y
+					} else {
+						control_x, control_y = x, y
+					}
+					end_x, end_y = ox + v[0], oy + v[1]
+				}
+				// A curve with one control point as one with two.
+				append(out, Segment{.Cubic, {x + 2.0 / 3 * (control_x - x), y + 2.0 / 3 * (control_y - y), end_x + 2.0 / 3 * (control_x - end_x), end_y + 2.0 / 3 * (control_y - end_y), end_x, end_y}})
+				x, y = end_x, end_y
+			case 'A':
+				end_x, end_y := ox + v[5], oy + v[6]
+				arc_segments(out, {x, y}, v[0], v[1], v[2], v[3] != 0, v[4] != 0, {end_x, end_y})
+				x, y = end_x, end_y
+			}
+			before = upper
+		}
+	}
+}
+
+// An arc of an ellipse as cubic curves, from the point `from` to `to`,
+// by the way that SVG says (its notes on the parameters of an arc): the
+// center is found from the two ends and the flags, and radii too small
+// to reach from one end to the other grow until they do.
+arc_segments :: proc(out: ^[dynamic]Segment, from: [2]f64, radius_x, radius_y, angle: f64, large, sweep: bool, to: [2]f64) {
+	if from == to {
+		return
+	}
+	rx, ry := abs(radius_x), abs(radius_y)
+	if rx == 0 || ry == 0 {
+		append(out, Segment{kind = .Line, p = {to.x, to.y, 0, 0, 0, 0}})
+		return
+	}
+	phi := angle * math.PI / 180
+	cos, sin := math.cos(phi), math.sin(phi)
+	// The middle of the two ends, in the turned space of the ellipse.
+	half := (from - to) / 2
+	x1 := cos * half.x + sin * half.y
+	y1 := -sin * half.x + cos * half.y
+	if lambda := x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry); lambda > 1 {
+		grow := math.sqrt(lambda)
+		rx, ry = rx * grow, ry * grow
+	}
+	top := rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1
+	bottom := rx * rx * y1 * y1 + ry * ry * x1 * x1
+	factor := math.sqrt(max(0, top / bottom))
+	if large == sweep {
+		factor = -factor
+	}
+	center_x1, center_y1 := factor * rx * y1 / ry, -factor * ry * x1 / rx
+	middle := (from + to) / 2
+	center := [2]f64{cos * center_x1 - sin * center_y1 + middle.x, sin * center_x1 + cos * center_y1 + middle.y}
+	u := [2]f64{(x1 - center_x1) / rx, (y1 - center_y1) / ry}
+	v := [2]f64{(-x1 - center_x1) / rx, (-y1 - center_y1) / ry}
+	start := math.atan2(u.y, u.x)
+	turn := math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y)
+	if !sweep && turn > 0 {
+		turn -= 2 * math.PI
+	} else if sweep && turn < 0 {
+		turn += 2 * math.PI
+	}
+	// One curve for each quarter of a turn at most.
+	count := max(1, int(math.ceil(abs(turn) / (math.PI / 2) - 1e-9)))
+	step := turn / f64(count)
+	t := 4.0 / 3 * math.tan(step / 4)
+	point :: proc(center: [2]f64, rx, ry, cos, sin: f64, unit: [2]f64) -> [2]f64 {
+		return {center.x + rx * unit.x * cos - ry * unit.y * sin, center.y + rx * unit.x * sin + ry * unit.y * cos}
+	}
+	for i in 0 ..< count {
+		a := start + f64(i) * step
+		b := a + step
+		p1 := [2]f64{math.cos(a), math.sin(a)}
+		p2 := [2]f64{math.cos(b), math.sin(b)}
+		c1 := point(center, rx, ry, cos, sin, p1 + t * [2]f64{-p1.y, p1.x})
+		c2 := point(center, rx, ry, cos, sin, p2 - t * [2]f64{-p2.y, p2.x})
+		end := i == count - 1 ? to : point(center, rx, ry, cos, sin, p2)
+		append(out, Segment{.Cubic, {c1.x, c1.y, c2.x, c2.y, end.x, end.y}})
+	}
+}
+
+// The parts of a shape that is made of points and curves: a path, a
+// rectangle, a line, a polyline, a polygon. False for another element.
+shape_segments :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Segment) -> bool {
+	switch s.doc.elements[id].ident {
+	case "path":
+		d, _ := live(s, id, "d")
+		path_segments(d, out)
+	case "line":
+		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
+			text, _ := live(s, id, key)
+			return number(text)
+		}
+		append(out, Segment{kind = .Move, p = {get(s, id, "x1"), get(s, id, "y1"), 0, 0, 0, 0}})
+		append(out, Segment{kind = .Line, p = {get(s, id, "x2"), get(s, id, "y2"), 0, 0, 0, 0}})
+	case "rect":
+		// The way SVG makes the outline of a rectangle (its dashes start
+		// there): from the end of the top left corner, to the right.
+		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
+			text, _ := live(s, id, key)
+			return number(text)
+		}
+		x, y, w, h := get(s, id, "x"), get(s, id, "y"), get(s, id, "width"), get(s, id, "height")
+		if w <= 0 || h <= 0 {
+			return true
+		}
+		style := &s.styles[id]
+		rx := style.has_rx ? style.rx : get(s, id, "rx")
+		ry := style.has_ry ? style.ry : get(s, id, "ry")
+		_, has_rx := attr(s, id, "rx")
+		_, has_ry := attr(s, id, "ry")
+		has_rx ||= style.has_rx
+		has_ry ||= style.has_ry
+		// A corner that says one radius has it for both.
+		if !has_ry {
+			ry = rx
+		} else if !has_rx {
+			rx = ry
+		}
+		rx, ry = clamp(rx, 0, w / 2), clamp(ry, 0, h / 2)
+		if rx == 0 || ry == 0 {
+			append(out, Segment{kind = .Move, p = {x, y, 0, 0, 0, 0}})
+			append(out, Segment{kind = .Line, p = {x + w, y, 0, 0, 0, 0}})
+			append(out, Segment{kind = .Line, p = {x + w, y + h, 0, 0, 0, 0}})
+			append(out, Segment{kind = .Line, p = {x, y + h, 0, 0, 0, 0}})
+			append(out, Segment{kind = .Close})
+			return true
+		}
+		append(out, Segment{kind = .Move, p = {x + rx, y, 0, 0, 0, 0}})
+		append(out, Segment{kind = .Line, p = {x + w - rx, y, 0, 0, 0, 0}})
+		arc_segments(out, {x + w - rx, y}, rx, ry, 0, false, true, {x + w, y + ry})
+		append(out, Segment{kind = .Line, p = {x + w, y + h - ry, 0, 0, 0, 0}})
+		arc_segments(out, {x + w, y + h - ry}, rx, ry, 0, false, true, {x + w - rx, y + h})
+		append(out, Segment{kind = .Line, p = {x + rx, y + h, 0, 0, 0, 0}})
+		arc_segments(out, {x + rx, y + h}, rx, ry, 0, false, true, {x, y + h - ry})
+		append(out, Segment{kind = .Line, p = {x, y + ry, 0, 0, 0, 0}})
+		arc_segments(out, {x, y + ry}, rx, ry, 0, false, true, {x + rx, y})
+		append(out, Segment{kind = .Close})
+	case "polyline", "polygon":
+		text, _ := attr(s, id, "points")
+		n: [dynamic]f64
+		n.allocator = context.temp_allocator
+		numbers(text, &n)
+		for i := 0; i + 1 < len(n); i += 2 {
+			append(out, Segment{kind = i == 0 ? .Move : .Line, p = {n[i], n[i + 1], 0, 0, 0, 0}})
+		}
+		if s.doc.elements[id].ident == "polygon" && len(n) >= 4 {
+			append(out, Segment{kind = .Close})
+		}
+	case:
+		return false
+	}
+	return true
+}
+
+// `preserveAspectRatio`: where a view box goes in a place of another
+// shape, for each axis 0 at its start, 0.5 in the middle, 1 at its end,
+// and if it covers the place (`slice`) or fits in it. "none" stretches
+// it: then `align` is -1.
+aspect_of :: proc(text: string) -> (align: [2]f64, slice: bool, ok: bool) {
+	t := strings.trim_space(text)
+	words := strings.fields(t, context.temp_allocator)
+	if len(words) == 0 || len(words) > 2 {
+		return
+	}
+	if len(words) == 2 {
+		switch words[1] {
+		case "meet":
+		case "slice":
+			slice = true
+		case:
+			return
+		}
+	}
+	if words[0] == "none" {
+		return {-1, -1}, slice, true
+	}
+	w := words[0]
+	if len(w) != 8 || w[0] != 'x' || w[4] != 'Y' {
+		return
+	}
+	part :: proc(text: string) -> (f64, bool) {
+		switch text {
+		case "Min":
+			return 0, true
+		case "Mid":
+			return 0.5, true
+		case "Max":
+			return 1, true
+		}
+		return 0, false
+	}
+	align.x = part(w[1:4]) or_return
+	align.y = part(w[5:8]) or_return
+	return align, slice, true
+}
+
+// The transform that puts a view box into a place (x, y, width, height).
+viewport_matrix :: proc(box: [4]f64, place: [4]f64, align: [2]f64, slice: bool) -> Matrix {
+	if box[2] <= 0 || box[3] <= 0 {
+		return {1, 0, 0, 1, place[0], place[1]}
+	}
+	sx, sy := place[2] / box[2], place[3] / box[3]
+	if align.x < 0 {
+		return {sx, 0, 0, sy, place[0] - box[0] * sx, place[1] - box[1] * sy}
+	}
+	scale := slice ? max(sx, sy) : min(sx, sy)
+	tx := place[0] - box[0] * scale + align.x * (place[2] - box[2] * scale)
+	ty := place[1] - box[1] * scale + align.y * (place[3] - box[3] * scale)
+	return {scale, 0, 0, scale, tx, ty}
+}
+
+// A run of a text: the characters of a text or a tspan with one look.
+Text_Run :: struct {
+	// The element whose look it has.
+	element:      xml.Element_ID,
+	text:         string,
+	// A place that the run starts at, when its element says one: it
+	// starts a new chunk of text, which its anchor places as one.
+	x, y:         f64,
+	has_x, has_y: bool,
+	dx, dy:       f64,
+	// How wide it is (the platform measures it), and where its line
+	// starts (`place_runs`).
+	width:        f64,
+	at:           [2]f64,
+}
+
+// The runs of a `<text>`, in their order, with their spaces as a
+// browser shows them: each line break and tab is a space, and without
+// `xml:space="preserve"` spaces in a row become one, and the ones at the
+// start and the end of the text go.
+text_runs :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Text_Run) {
+	// A place that an element says, for the first run in it.
+	Pending :: struct {
+		x, y, dx, dy:               f64,
+		has_x, has_y, has_d, ready: bool,
+	}
+	collect :: proc(s: ^Svg, id: xml.Element_ID, pending: ^Pending, out: ^[dynamic]Text_Run, space_before: ^bool) {
+		el := &s.doc.elements[id]
+		if hidden_now(s, id) {
+			return
+		}
+		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, ok: bool) {
+			text := live(s, id, key) or_return
+			n: [dynamic]f64
+			n.allocator = context.temp_allocator
+			numbers(text, &n)
+			return len(n) > 0 ? n[0] : 0, len(n) > 0
+		}
+		if x, has := get(s, id, "x"); has {
+			pending.x, pending.has_x, pending.ready = x, true, true
+		}
+		if y, has := get(s, id, "y"); has {
+			pending.y, pending.has_y, pending.ready = y, true, true
+		}
+		if dx, has := get(s, id, "dx"); has {
+			pending.dx, pending.has_d, pending.ready = pending.dx + dx, true, true
+		}
+		if dy, has := get(s, id, "dy"); has {
+			pending.dy, pending.has_d, pending.ready = pending.dy + dy, true, true
+		}
+		preserve := s.styles[id].preserve
+		for value in el.value {
+			switch v in value {
+			case xml.Element_ID:
+				if s.doc.elements[v].ident == "tspan" || s.doc.elements[v].ident == "a" {
+					collect(s, v, pending, out, space_before)
+				}
+			case string:
+				b := strings.builder_make(context.temp_allocator)
+				for i in 0 ..< len(v) {
+					ch := v[i]
+					if ch == '\t' || ch == '\n' || ch == '\r' {
+						ch = ' '
+					}
+					if ch == ' ' && !preserve {
+						if space_before^ {
+							continue
+						}
+						space_before^ = true
+					} else {
+						space_before^ = false
+					}
+					strings.write_byte(&b, ch)
+				}
+				text := strings.to_string(b)
+				if text == "" {
+					continue
+				}
+				run := Text_Run {
+					element = id,
+					text    = text,
+				}
+				if pending.ready {
+					run.x, run.y, run.has_x, run.has_y = pending.x, pending.y, pending.has_x, pending.has_y
+					run.dx, run.dy = pending.dx, pending.dy
+					pending^ = {}
+				}
+				append(out, run)
+			}
+		}
+	}
+	pending: Pending
+	// The start of a text is as after a space: a space there goes.
+	space_before := true
+	start := len(out)
+	collect(s, id, &pending, out, &space_before)
+	// No space at the end of a text, unless it is kept.
+	for i := len(out) - 1; i >= start; i -= 1 {
+		run := &out[i]
+		if s.styles[run.element].preserve {
+			break
+		}
+		run.text = strings.trim_right(run.text, " ")
+		if run.text != "" {
+			break
+		}
+	}
+}
+
+// The place of each run, from the widths of the runs: each run goes on
+// after the one before it, and each chunk (from a run that says an x or
+// a y to the next one that does) moves by its anchor: by its width for
+// "end", by half of it for "middle".
+place_runs :: proc(s: ^Svg, runs: []Text_Run) {
+	x, y: f64
+	chunk_start := 0
+	finish :: proc(s: ^Svg, runs: []Text_Run) {
+		if len(runs) == 0 {
+			return
+		}
+		width := runs[len(runs) - 1].at.x + runs[len(runs) - 1].width - runs[0].at.x
+		move := 0.0
+		switch s.styles[runs[0].element].anchor {
+		case .Start:
+		case .Middle:
+			move = -width / 2
+		case .End:
+			move = -width
+		}
+		for &run in runs {
+			run.at.x += move
+		}
+	}
+	for &run, i in runs {
+		if (run.has_x || run.has_y) && i > 0 {
+			finish(s, runs[chunk_start:i])
+			chunk_start = i
+		}
+		if run.has_x {
+			x = run.x
+		}
+		if run.has_y {
+			y = run.y
+		}
+		x += run.dx
+		y += run.dy
+		run.at = {x, y}
+		x += run.width
+	}
+	finish(s, runs[chunk_start:])
+}
+
+// The attributes that the code reads, for each element that it draws,
+// beside the ones of its look (`presentation`) and the ones that say
+// nothing to a picture (`ignored`). A file with another element, or
+// with another attribute of one of these, is not drawn by this code
+// (`open`).
+@(private, rodata)
 known := [?]struct {
 	element:    string,
 	attributes: []string,
+	// It is drawn, and takes the attributes of a look.
+	drawn:      bool,
 } {
-	{"svg", {"xmlns", "xmlns:xlink", "version", "viewBox", "width", "height", "fill", "id", "preserveAspectRatio"}},
-	{"defs", {"id"}},
-	{"title", {"id"}},
-	{"desc", {"id"}},
-	{"g", {"id", "transform", "opacity", "fill", "mask", "filter", "clip-path", "display"}},
-	{"path", {"id", "d", "fill", "stroke", "stroke-width", "transform", "opacity", "display"}},
-	{"ellipse", {"id", "cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width", "transform", "opacity", "display"}},
-	{"circle", {"id", "cx", "cy", "r", "fill", "stroke", "stroke-width", "transform", "opacity", "display"}},
-	{"rect", {"id", "x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "transform", "opacity", "display"}},
-	{"linearGradient", {"id", "gradientUnits", "spreadMethod", "x1", "y1", "x2", "y2"}},
-	{"radialGradient", {"id", "gradientUnits", "spreadMethod", "cx", "cy", "r", "fx", "fy"}},
-	{"stop", {"offset", "stop-color", "stop-opacity"}},
-	{"mask", {"id", "x", "y", "width", "height", "maskUnits", "maskContentUnits", "style", "mask-type"}},
-	{"clipPath", {"id"}},
-	{"filter", {"id", "x", "y", "width", "height", "filterUnits"}},
-	{"feDropShadow", {"dx", "dy", "stdDeviation", "flood-color", "flood-opacity", "result", "in"}},
-	{"feColorMatrix", {"type", "values", "result", "in"}},
-	{"animate", {"attributeName", "dur", "begin", "calcMode", "values", "keyTimes", "keySplines", "fill", "repeatCount"}},
-	{"animateTransform", {"attributeName", "type", "dur", "begin", "calcMode", "values", "keyTimes", "keySplines", "fill", "repeatCount"}},
+	{"svg", {"viewBox", "width", "height", "x", "y", "preserveAspectRatio"}, true},
+	{"defs", {}, true},
+	{"title", {}, false},
+	{"desc", {}, false},
+	{"metadata", {}, false},
+	{"g", {}, true},
+	// A link is a group: the picture has no click.
+	{"a", {"href", "xlink:href"}, true},
+	{"path", {"d"}, true},
+	{"ellipse", {"cx", "cy", "rx", "ry"}, true},
+	{"circle", {"cx", "cy", "r"}, true},
+	{"rect", {"x", "y", "width", "height", "rx", "ry"}, true},
+	{"line", {"x1", "y1", "x2", "y2"}, true},
+	{"polyline", {"points"}, true},
+	{"polygon", {"points"}, true},
+	{"text", {"x", "y", "dx", "dy"}, true},
+	{"tspan", {"x", "y", "dx", "dy"}, true},
+	// A picture from a file or the web is not drawn: the place stays
+	// empty in a figure, and `open` refuses any other drawing with one
+	// (`Svg.empty_images`).
+	{"image", {"x", "y", "width", "height", "href", "xlink:href", "preserveAspectRatio"}, true},
+	{"linearGradient", {"gradientUnits", "spreadMethod", "x1", "y1", "x2", "y2"}, false},
+	{"radialGradient", {"gradientUnits", "spreadMethod", "cx", "cy", "r", "fx", "fy"}, false},
+	{"stop", {"offset", "stop-color", "stop-opacity"}, false},
+	{"mask", {"x", "y", "width", "height", "maskUnits", "maskContentUnits", "style", "mask-type"}, false},
+	{"clipPath", {}, false},
+	{"filter", {"x", "y", "width", "height", "filterUnits"}, false},
+	{"feDropShadow", {"dx", "dy", "stdDeviation", "flood-color", "flood-opacity", "result", "in"}, false},
+	{"feColorMatrix", {"type", "values", "result", "in"}, false},
+	{"animate", {"attributeName", "dur", "begin", "calcMode", "values", "keyTimes", "keySplines", "fill", "repeatCount"}, false},
+	{"animateTransform", {"attributeName", "type", "dur", "begin", "calcMode", "values", "keyTimes", "keySplines", "fill", "repeatCount"}, false},
+}
+
+// The attributes of the look of an element that is drawn (`cascade`
+// reads them), and the ones of its place.
+@(private, rodata)
+presentation := [?]string {
+	"style", "transform", "opacity", "display", "mask", "filter", "clip-path", "fill", "stroke", "stroke-width",
+	"stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
+	"fill-opacity", "stroke-opacity", "color", "font-size", "font-family", "font-weight", "font-style",
+	"text-anchor", "text-decoration", "baseline-shift", "xml:space",
+}
+
+// What an attribute that says nothing to the picture is: a name, a class
+// of CSS (the file has no style sheet to give it a meaning), what a
+// screen reader or a script reads.
+@(private)
+ignored :: proc(key: string) -> bool {
+	switch key {
+	case "id", "class", "role", "version", "rel", "target", "xmlns", "focusable", "tabindex", "lang", "xml:lang":
+		return true
+	}
+	return strings.has_prefix(key, "xmlns:") || strings.has_prefix(key, "data-") || strings.has_prefix(key, "aria-")
 }
 
 @(private)
@@ -422,40 +978,49 @@ unknown :: proc(s: ^Svg, what: string) {
 }
 
 // Looks at an element and at all in it: what the code does not draw is
-// noted (`Svg.unknown`). `masked`: the element is in a mask.
+// noted (`Svg.unknown`). `masked`: the element is in a mask; `in_text`:
+// it is in a `<text>`.
 @(private)
-check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
+check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 	el := &s.doc.elements[id]
 	if el.kind != .Element {
 		return
 	}
 	attributes: []string
-	found := false
+	found, drawn := false, false
 	for entry in known {
 		if entry.element == el.ident {
-			attributes, found = entry.attributes, true
+			attributes, found, drawn = entry.attributes, true, entry.drawn
 			break
 		}
 	}
-	if !found {
+	if !found || (el.ident == "image" && !s.empty_images) {
 		unknown(s, fmt.tprintf("<%s>", el.ident))
 		return
 	}
 	for a in el.attribs {
-		has := false
+		has := ignored(a.key)
 		for name in attributes {
 			has ||= name == a.key
+		}
+		if drawn {
+			for name in presentation {
+				has ||= name == a.key
+			}
 		}
 		if !has {
 			unknown(s, fmt.tprintf("%s of <%s>", a.key, el.ident))
 		}
 		switch a.key {
-		case "fill", "stroke", "stop-color", "flood-color":
-			_, is_color := color_of(a.val)
-			_, is_url := url_of(a.val)
-			is_freeze := a.val == "freeze" && (el.ident == "animate" || el.ident == "animateTransform")
-			if !is_color && !is_url && a.val != "none" && !is_freeze && a.val != "remove" {
+		case "stop-color", "flood-color":
+			if _, is_color := color_of(a.val); !is_color {
 				unknown(s, fmt.tprintf("the color %s", a.val))
+			}
+		case "fill":
+			// The fill of an animation says what stays after its end; the
+			// one of a shape is read by `cascade`.
+			if !drawn && a.val != "freeze" && a.val != "remove" {
+				unknown(s, fmt.tprintf("the fill %s", a.val))
 			}
 		case "transform":
 			rest := a.val
@@ -465,7 +1030,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 					break
 				}
 				switch strings.trim(rest[:open], " ,\t\n") {
-				case "translate", "scale", "matrix", "rotate":
+				case "translate", "scale", "matrix", "rotate", "skewX", "skewY":
 				case:
 					unknown(s, fmt.tprintf("the transform %s", strings.trim(rest[:open], " ,\t\n")))
 				}
@@ -487,8 +1052,12 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 					}
 					break
 				}
+				// A letter that is no command of a path is an error of
+				// the path, which SVG draws up to it (`path_segments`
+				// stops there too): the diagram library writes "NaN"
+				// where its JavaScript original does, and a browser
+				// draws the path to that point.
 				if path_count(command.letter) < 0 {
-					unknown(s, fmt.tprintf("the path command %c", command.letter))
 					break
 				}
 			}
@@ -505,8 +1074,27 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 				unknown(s, "a mask of light")
 			}
 		case "style":
-			if strings.trim_space(a.val) != "mask-type: alpha" && strings.trim_space(a.val) != "mask-type:alpha" {
+			// The style of a shape is read by `cascade`; a mask says only
+			// that it is a mask of cover.
+			if !drawn && strings.trim_space(a.val) != "mask-type: alpha" && strings.trim_space(a.val) != "mask-type:alpha" {
 				unknown(s, "a style")
+			}
+		case "x", "y", "dx", "dy":
+			// A text can give each of its characters a place, and a place
+			// in other units: the code places a run of text at one number
+			// (or one in "px").
+			if el.ident == "text" || el.ident == "tspan" {
+				t := strings.trim_space(a.val)
+				t = strings.trim_space(strings.trim_suffix(t, "px"))
+				if _, ok := strconv.parse_f64(t); !ok {
+					unknown(s, "a place of a text that is not one number")
+				}
+			}
+		case "preserveAspectRatio":
+			if id != 0 && el.ident == "svg" {
+				if _, _, ok := aspect_of(a.val); !ok {
+					unknown(s, fmt.tprintf("preserveAspectRatio %s", a.val))
+				}
 			}
 		case "filter":
 			// A color matrix is read only where its colors are not: in a
@@ -549,6 +1137,27 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 			unknown(s, "a mask of light")
 		}
 	}
+	// A run of a text is drawn with its text (`draw_text`), not as an
+	// element of its own: a clip, a mask, a filter, or a transform of an
+	// element in a text (a `<tspan>`, an `<a>`) is not drawn, nor an
+	// animation of that transform. The ones of the text are
+	// (`draw_element`), and the ones of a link around shapes.
+	if in_text {
+		for key in ([]string{"clip-path", "mask", "filter", "transform"}) {
+			if _, has := attr(s, id, key); has {
+				unknown(s, fmt.tprintf("%s in a <text>", key))
+			}
+		}
+		if el.ident == "animateTransform" && s.doc.elements[el.parent].ident != "text" {
+			unknown(s, "transform in a <text>")
+		}
+	}
+	if el.ident == "text" || el.ident == "tspan" {
+		style := &s.styles[id]
+		if style.fill.kind == .Server || style.stroke.kind == .Server {
+			unknown(s, "a text with a gradient")
+		}
+	}
 	if el.ident == "clipPath" {
 		for value in el.value {
 			if child, is_element := value.(xml.Element_ID); is_element {
@@ -581,20 +1190,161 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 	for value in el.value {
 		switch v in value {
 		case xml.Element_ID:
-			check(s, v, masked || el.ident == "mask")
+			check(s, v, masked || el.ident == "mask", in_text || el.ident == "text")
 		case string:
-			if strings.trim_space(v) != "" && el.ident != "title" && el.ident != "desc" {
+			if strings.trim(v, " \t\r\n") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
 				unknown(s, "text")
 			}
 		}
 	}
 }
 
+// A copy of the bytes of a file in which each space, tab, or line break
+// at an end of a text is its character reference (`&#32;`), and in a
+// `<text>` also each one of a text of only spaces (`<tspan> </tspan>`):
+// the XML reader of some releases takes them off a text, and drops a
+// text of only spaces, but keeps a reference, which it makes the
+// character again. A text of only spaces outside a `<text>` stays as it
+// is. The length of the longest value or text of the copy that the
+// reader keeps in its blocks.
+@(private)
+keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
+	note :: proc(longest: ^int, length: int) {
+		if length < mem.DYNAMIC_ARENA_OUT_OF_BAND_SIZE_DEFAULT {
+			longest^ = max(longest^, length)
+		}
+	}
+	space :: proc(b: u8) -> bool {
+		return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+	}
+	// The spaces of an end of a text as references. A line end is one
+	// LF, as XML reads a CR LF or a CR alone before the rest: a
+	// reference to a CR would be a character of its own.
+	references :: proc(out: ^[dynamic]u8, edge: []u8) {
+		for b, i in edge {
+			switch b {
+			case '\t':
+				append(out, "&#9;")
+			case '\n':
+				append(out, "&#10;")
+			case '\r':
+				if i + 1 == len(edge) || edge[i + 1] != '\n' {
+					append(out, "&#10;")
+				}
+			case:
+				append(out, "&#32;")
+			}
+		}
+	}
+	// How many `<text>` elements the bytes are in, and the end of what
+	// the copy has of them.
+	in_text := 0
+	copied := 0
+	i := 0
+	for i < len(bytes) {
+		if bytes[i] == '<' {
+			// A comment, a CDATA, or a tag, with the quotes of its values.
+			rest := string(bytes[i:])
+			switch {
+			case strings.has_prefix(rest, "<!--"):
+				end := strings.index(rest, "-->")
+				i = end < 0 ? len(bytes) : i + end + 3
+			case strings.has_prefix(rest, "<![CDATA["):
+				end := strings.index(rest, "]]>")
+				i = end < 0 ? len(bytes) : i + end + 3
+			case:
+				start := i
+				quote: u8 = 0
+				quote_start := 0
+				i += 1
+				for i < len(bytes) {
+					b := bytes[i]
+					i += 1
+					if quote != 0 {
+						if b == quote {
+							quote = 0
+							note(&longest, i - quote_start)
+						}
+					} else if b == '"' || b == '\'' {
+						quote, quote_start = b, i
+					} else if b == '>' {
+						break
+					}
+				}
+				tag := string(bytes[start:i])
+				name_end := 1
+				if name_end < len(tag) && tag[name_end] == '/' {
+					name_end += 1
+				}
+				for name_end < len(tag) && !space(tag[name_end]) && tag[name_end] != '>' && tag[name_end] != '/' {
+					name_end += 1
+				}
+				switch tag[1:name_end] {
+				case "text":
+					if !strings.has_suffix(tag, "/>") {
+						in_text += 1
+					}
+				case "/text":
+					in_text = max(in_text - 1, 0)
+				}
+			}
+			continue
+		}
+		start := i
+		for i < len(bytes) && bytes[i] != '<' {
+			i += 1
+		}
+		first, last := start, i
+		for first < last && space(bytes[first]) {
+			first += 1
+		}
+		for last > first && space(bytes[last - 1]) {
+			last -= 1
+		}
+		if (first == last && in_text == 0) || (first == start && last == i) {
+			note(&longest, i - start)
+			continue
+		}
+		append(out, ..bytes[copied:start])
+		text_start := len(out)
+		references(out, bytes[start:first])
+		append(out, ..bytes[first:last])
+		references(out, bytes[last:i])
+		copied = i
+		note(&longest, len(out) - text_start)
+	}
+	append(out, ..bytes[copied:])
+	return
+}
+
 // Opens a drawing from the bytes of its file. False, with nothing open,
 // for what is no SVG and for a drawing with a part that this code does
 // not draw: the caller draws that one in another way.
-open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
-	doc, err := xml.parse_bytes(bytes, xml.Options{flags = {.Ignore_Unsupported}})
+open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
+	// The XML reader of some releases takes the spaces off the ends of a
+	// text, and a text of SVG can need them ("6H" then " + 6H" in another
+	// tspan): the copy has them as character references, which the
+	// reader makes spaces again (`keep_end_spaces`). The reader is given
+	// no leave to change its input, so it reads a copy of its own, which
+	// it owns and frees in `xml.destroy`, in each release: this one goes
+	// after the parse.
+	//
+	// The reader keeps short texts in blocks of a fourth of the size of
+	// its input, and loses the memory of a text longer than a block and
+	// shorter than what it puts out of the blocks (6554 bytes): the style
+	// of the root of a diagram is such a text. Spaces after the drawing
+	// make the blocks large enough.
+	input := make([dynamic]u8, 0, len(bytes) + 64)
+	defer delete(input)
+	longest := keep_end_spaces(bytes, &input)
+	if need := 4 * (longest + 64); need > len(input) {
+		end := len(input)
+		resize(&input, need)
+		for &b in input[end:] {
+			b = ' '
+		}
+	}
+	doc, err := xml.parse_bytes(input[:], xml.Options{flags = {.Ignore_Unsupported, .Decode_SGML_Entities}})
 	if err != nil || doc == nil || doc.element_count == 0 || doc.elements[0].ident != "svg" {
 		if doc != nil {
 			xml.destroy(doc)
@@ -603,6 +1353,7 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 	}
 	s = new(Svg)
 	s.doc = doc
+	s.empty_images = empty_images
 	platform_open(s)
 	for el, id in doc.elements[:doc.element_count] {
 		for a in el.attribs {
@@ -637,6 +1388,16 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 		if height, has_height := points(s, "height"); has_height {
 			s.size = {width, height}
 		}
+	}
+	if virtual.arena_init_growing(&s.arena, 64 * mem.Kilobyte) != nil {
+		unknown(s, "no memory")
+	}
+	s.allocator = virtual.arena_allocator(&s.arena)
+	s.styles = make([]Style, doc.element_count, s.allocator)
+	s.expansion = EXPANSION_MOST
+	cascade(s, 0, &initial_style, nil)
+	if s.expansion < 0 {
+		unknown(s, "custom properties that are too large or too deep")
 	}
 	check(s, 0, false)
 	// The time of its animation. All that start again have one time (a
@@ -675,6 +1436,7 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 	if !s.repeats {
 		s.duration = max(once_end, 0)
 	}
+	free_all(context.temp_allocator)
 	if len(s.unknown) > 0 {
 		close(s)
 		return nil, false
@@ -691,6 +1453,7 @@ close :: proc(s: ^Svg) {
 	}
 	delete(s.unknown)
 	delete(s.ids)
+	virtual.arena_destroy(&s.arena)
 	platform_close(s)
 	xml.destroy(s.doc)
 	free(s)

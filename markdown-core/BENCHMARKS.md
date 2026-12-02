@@ -203,6 +203,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-11-30 | no web view in a native window; the pictures of menu items after the first frame (see the section) | 556 / 536 to the drawn frame, 563 / 554 to the committed one (the base 573 / 556 and 581 / 575; not marked) | 72 / 91 (the base 76 / 95); highest 167 / 186 (the base 172 / 190) | 518 / 527 (the base 507 / 517; not marked) | none (the core is the same) | none | none | none |
 | 2026-11-30 | the Metal layer in the scroll view's document view, so the system's edge under the toolbar and the tab bar covers the page (see the section) | 588 / 622 to the drawn frame, 598 / 644 to the committed one (the base 558 / 600 and 566 / 622; not marked, the Mac had load) | 57 / 95 (the base 65 / 95); highest 150 / 190 (the base too) | 448 / 489 (the base 457 / 494) | – (no core code) | – | – | – |
 
+| 2026-12-01 | diagrams of the flowchart type as figures, drawn by the core (see the section) | – (no app run) | – | – | 10.3 / 10.6 (the base 10.4 / 10.3; the same instructions) | none | 0.36 / 0.32 new glyphs (the base 0.22 / 0.33; the same instructions, the Mac had load) | 6.98 / 20.2 (the base 6.89 / 20.0), before the working memory of a draw of figures was made at its first use; then 5.35 at the first frame of `short` (the base 5.34) |
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -2968,3 +2969,185 @@ third drawable only when a frame waits for one. The numbers of one build
 can differ by 100 MB from run to run (325 and 142 above); the given-back
 build was at or below main in each run. A tab that came to the front
 again showed its page at once (screenshot 0.15 s after the switch).
+
+## Diagrams (2026-12-01)
+
+A fenced `mermaid` code block of the flowchart type is a figure: the
+layout asks the extension for it (the diagram library, with the widths of
+its text measured in the fonts of the page), and the pixels are made off
+the main thread by the SVG package of the core (`mdcore_draw_figures`). A
+new document of the corpus is full of them: `diagrams` (41 KB, 60
+flowcharts of 4 to 16 nodes, across and down, some with groups and
+styles, a paragraph between each two; `corpus.py` VERSION 2).
+
+`core.py --base origin/main --documents short,long,diagrams` (base
+552d117e, four runs; the Mac had a load of 20, so the times have noise
+and the instructions are what to read). `bench.m` makes no pixels of a
+figure (no host thread for it), so these are the numbers of the layout.
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`: each case | – | – | within 1 % (a step of the caret −2.8 % / +1.8 %, not marked) |
+| `short`: heap at the first frame (MB) | 5.34 | 5.35 | – (5.43 before the working memory of a draw of figures was made at its first use) |
+| `diagrams`: layout of the first view and its frame (ms) | 11.3 | 10.2 | −10.1 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 20.0 | 23.6 | +34.5 % |
+| `diagrams`: a new width at the end (ms) | 8.20 | 8.32 | −34.3 % |
+| `diagrams`: a step of the caret to the left or to the right (CPU ms) | 0.179 | 0.432 | +563 % |
+| `diagrams`: Find, a step to the next match (ms) | 0.146 | 0.201 | +26.4 % |
+| `diagrams`: a typed character at a caret that a click put in the view (CPU ms) | 0.833 | 0.909 | +24.0 % |
+| `diagrams`: heap with all of the document laid out (MB) | 8.36 | 7.67 | – |
+| `diagrams`: estimated page height against the real one (%) | +0.7 | −7.6 | – |
+
+A document with no diagram costs nothing more. In `diagrams` a view has
+fewer lines (a drawing is one record), so the first view, a new width
+(the figures are kept: a new layout makes none again), and the heap cost
+less; the first layout of all of it costs more, for the 60 figures and
+the widths of their labels. A step of the caret in the benchmark
+crosses into a diagram and out of it: the block is code with the caret
+in it and a figure out of it, two layouts of the block for each such
+step (4 million instructions, about 1 ms). The estimate of a figure
+block that is not laid out is the one of its code, which is lower than
+its drawing.
+
+The draw of the pixels, measured by itself with the 60 diagrams of the
+document (each made with the metrics of the library, drawn at twice its
+size as on a Retina display): the diagram library 0.10 to 0.12 ms for a
+figure, the SVG package 2.3 ms for its pixels. A view draws the figures
+that it shows on a queue of the host, after the frame that showed them,
+so they come one frame or more after their frame (an empty frame until
+then).
+
+
+## Diagrams as the web page has them: colors, size, message, zoom (2026-12-01)
+
+Four changes for diagrams that look and act as in the web page: the
+Metal layer is sRGB (and the bitmaps of emoji), the tones of a diagram
+are `color-mix()` expressions that the SVG package mixes, a frame is no
+higher than 70 % of the view below the toolbar, a diagram with an error
+shows its message, and a diagram zooms and moves in its frame.
+
+`core.py --base 7bede5ee --documents short,long,diagrams` (four runs,
+short routine; the Mac was in use, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`: each case | – | – | within 2 % (cases of less than 1 million instructions ±2 to 7 %, the noise of those cases) |
+| `short`: heap with all of the document laid out (MB) | 7.05 | 7.08 | – |
+| `long`: heap at the first frame (MB) | 13.8 | 13.8 | – |
+| `diagrams`: layout of the first view and its frame (ms) | 17.2 | 10.5 | +0.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 34.0 | 28.8 | −0.6 % |
+| `diagrams`: a step of the caret to the left or to the right (CPU ms) | 0.570 | 0.486 | −0.3 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.54 | 8.16 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.78 | 8.57 | – |
+
+A document with no diagram costs nothing more. In `diagrams` the work
+is the same (the instructions), and the heap is 0.6 to 0.8 MB higher:
+the frames of the high diagrams are lower now (70 % of the view of the
+benchmark), so the page is lower (its estimate is 2.4 % off and not 7.6
+%), and a view and the lines around it that keep their shaped text have
+more lines of text in them. Not measured further.
+
+What the colors were measured with: an off-screen WebKit view drew 270
+rectangles, solid and with a fill opacity, of `color-mix(in srgb, …)`
+values of five pairs of colors (the default light and dark themes and
+three colored ones) and gray fills with opacities over white and over
+a dark color, and its snapshot gave the pixels (in sRGB). A solid mixed
+color is the mix rounded to 8 bits (no case off); a fill with an opacity
+is `round(c × a) + round(back × (255 − a8) / 255)` with the mixed color
+`c` before its rounding and `a8 = round(a × 255)` (135 of 135 cases). On
+the screen (the hidden display), before and after, the default light
+theme:
+
+| | Web | Native before | Native after |
+| --- | --- | --- | --- |
+| node of a group (text 3 % into `#f9f9f9`) | 242 | 242 | 242 |
+| group, 5 % at half opacity over the page | 245 | 246 | 245 |
+
+The dark default theme gives the same on the two pages after the change
+(node 43, group 37). A colored theme (text `#3d3229` on `#f3ead9`)
+differs by one level in a channel (open work in `AGENTS.md`).
+
+The color space: on two hidden displays, one with the profile of the
+display (near sRGB) and one with the Display P3 profile, the native page
+gave the colors of the web page before and after the change (`#f96`:
+255 153 102 and 241 158 112; the link 0 104 218 and 43 102 211; the code
+background, the text, and a picture the same): the system matched the
+layer with no color space as sRGB there. The difference that the
+maintainer measured (`#f96` as 252 152 99 in the web window and as given
+in the native one) was on the real screen; with the layer that says sRGB
+it has the rule of the rest of the window, which is what the change is
+for. To be checked on the real screen.
+
+
+## Diagrams as the web page has them: all documents (2026-12-02)
+
+The rule for a change of the glyphs (the sRGB atlas of color glyphs in
+the change above) asks for all documents. `core.py --base
+origin/feature/native-diagrams --documents all` (base b71cd68d, the
+change 61208d47 with the review fixes of round four; four runs, short
+routine; the Mac had a load of 4.9, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`, `prose`, `cjk`, `table`, `paragraph`, `real`, `front`, `notes`, `pictures`: each case | – | – | none marked; within 5 % (cases below 1 million instructions, such as a step of the caret and a copy of a small document, ±2 to 5 %, the noise of those cases) |
+| the same documents: heap at the first frame, after the scroll passes, all laid out | – | – | within 1 % |
+| `diagrams`: layout of a later first view (ms) | 2.43 | 2.38 | +2.4 % |
+| `diagrams`: to the end, layout and first frame there (ms) | 8.58 | 8.85 | +4.1 % |
+| `diagrams`: copy of all of the text (ms) | 23.2 | 24.9 | +8.9 % |
+| `diagrams`: Find, a step to the next match (ms) | 0.247 | 0.260 | +4.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 43.0 | 41.1 | +5.1 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.36 | 8.06 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.59 | 8.45 | – |
+
+The color glyphs in the sRGB atlas cost nothing that the documents
+show: no row of the ten documents without diagrams moved in its
+instructions or its heap (`cjk` and `notes` have emoji). The rows of
+`diagrams` that moved are the ones of the change above: the frames of
+the high diagrams are lower (70 % of the view of the benchmark), so a
+view has more lines of text, which a layout, a jump to the end, and a
+step of Find lay out. Why a copy of all of the text does 8.9 % more
+work (it asks the layout for each figure) was not measured further. The heap is 0.7 to 0.9 MB
+higher, as in the run of `short,long,diagrams`. The caret walk passes
+on `diagrams`, `short.md`, and `samples/full.md`.
+
+## A scroll of a document with diagrams (2026-12-02)
+
+The maintainer saw the page stop for a frame and then jump in flings
+through the document of diagrams of the demo (on the built-in display,
+the window in front, the pointer on a diagram with its pills). Measured
+on a Release build of this branch on a hidden display, at 60 and at
+120 Hz, with a temporary log of each frame (the times of `draw` in the
+core: the layout, the display list, the wait for a drawable, and the
+draw of each figure on its queue; the time of each turn of the main
+thread and of each scroll step), and 16 flings driven in the app at
+each refresh (events of the wheel sent to the process do not reach a
+window that is not in front). The same documents with `text` in place
+of `mermaid` are the base. The log is not in the code.
+
+| 120 Hz, 16 flings, `diagrams` of the corpus | Diagrams | As code |
+| --- | --- | --- |
+| Frames | 1412 | 1399 |
+| CPU of a frame in the core (under its lock): 99 of 100 below / longest (ms) | 0.64 / 13.8 | 1.16 / 9.4 |
+| Frames that waited more than 12 ms for a drawable | 19 | 23 |
+| Time of those waits (ms) | 794 | 720 |
+| Main thread turns above 8 ms | 2 | 1 |
+
+At 60 Hz, two runs of each (with the pills shown at the place of the
+pointer, and with none): waits above 12 ms 7 to 13 with diagrams, 7 to
+14 as code. The draws of the figures were 14 to 18 for a run (2 to 6
+ms each, on their own queue), and no picture was freed by the limit of
+memory. `core.py --case scroll --documents diagrams,real`: the frames of
+`diagrams` cost less than the ones of `real` (99 of 100 below 9.1 and
+14.2 ms with new glyphs).
+
+So the diagrams add no work to a frame that the reader sees: each long
+frame waited for a drawable (30 to 170 ms), as often in the document as
+code. The frames that lay out a part with figures for the first time
+are the longest of the core (5 to 14 ms, 8 above 8.3 ms in a pass of
+`core.py`; text: 2 to 9 ms), one time for each part. A layer with three
+drawables in place of two had fewer waits (11 to 14 against 19 to 23 in
+two runs each), but not none; the frame for the window
+(`mdcore_draw_with_window`) depends on two, so that is not changed. Not
+measured: the same on the built-in display with the window in front.

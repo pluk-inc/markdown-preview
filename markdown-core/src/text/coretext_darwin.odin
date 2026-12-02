@@ -40,6 +40,20 @@ font_equal :: proc(a, b: base.Font) -> bool {
 	return bool(CF.Equal(CF.TypeRef(rawptr(a)), CF.TypeRef(rawptr(b))))
 }
 
+// True for two fonts of the same face, at any size: the same PostScript
+// name. (Two sizes of the font of the system can be two faces; such a
+// pair is not the same here.)
+font_same_face :: proc(a, b: base.Font) -> bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	name_a := CT.FontCopyPostScriptName(ct_font(a))
+	defer CF.Release(CF.TypeRef(name_a))
+	name_b := CT.FontCopyPostScriptName(ct_font(b))
+	defer CF.Release(CF.TypeRef(name_b))
+	return bool(CF.Equal(CF.TypeRef(name_a), CF.TypeRef(name_b)))
+}
+
 // How high a font goes above the line that its text stands on, how far
 // below it, and how high its small letters are, in points.
 font_metrics :: proc(font: base.Font) -> (ascent, descent, x_height: f32) {
@@ -82,6 +96,33 @@ font_sized :: proc(font: base.Font, size: f32, italic := false) -> base.Font {
 		}
 	}
 	return base.Font(rawptr(sized))
+}
+
+// The name of the family of a font, as a style sheet names it
+// (".AppleSystemUIFont" for the font of the system), with the memory of
+// `allocator`.
+font_family :: proc(font: base.Font, allocator := context.allocator) -> string {
+	if font == nil {
+		return ""
+	}
+	name := CT.FontCopyFamilyName(ct_font(font))
+	if name == nil {
+		return ""
+	}
+	defer CF.Release(CF.TypeRef(name))
+	return CF.StringCopyToOdinString(name, allocator)
+}
+
+// The width of a text on one line, in a font, in points: as
+// `paragraph_natural_width` gives it for a paragraph of that text.
+text_width :: proc(s: string, font: base.Font) -> f32 {
+	if len(s) == 0 || font == nil {
+		return 0
+	}
+	runs := [1]Run{{start = 0, end = len(s), font = font}}
+	p := paragraph_create(s, runs[:])
+	defer paragraph_destroy(p)
+	return paragraph_natural_width(p)
 }
 
 // The font of the bytes of a font file, at a size (the fonts of the
@@ -466,7 +507,9 @@ rasterizer_set_scale :: proc(r: ^Rasterizer, scale: f32) {
 	rasterizer_destroy(r)
 	r.scale = scale
 	gray_space := CG.ColorSpaceCreateDeviceGray()
-	rgb_space := CG.ColorSpaceCreateDeviceRGB()
+	// sRGB, the color space of the layer: an emoji, which is a picture of
+	// its own color space, is matched to it as it is drawn.
+	rgb_space := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
 	r.gray = CG.BitmapContextCreate(nil, SCRATCH, SCRATCH, 8, SCRATCH, gray_space, CG.BitmapInfo(u32(CG.ImageAlphaInfo.None)))
 	// BGRA, premultiplied: kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little
 	r.color = CG.BitmapContextCreate(nil, SCRATCH, SCRATCH, 8, SCRATCH * 4, rgb_space, CG.BitmapInfo(u32(CG.ImageAlphaInfo.PremultipliedFirst) | 2 << 12))

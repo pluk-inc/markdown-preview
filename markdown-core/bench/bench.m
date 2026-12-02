@@ -214,7 +214,9 @@ static void scroll_pass(void *ctx, const char *name, double end) {
 // wrong, or NULL.
 // Up from a line that is only a list mark, through the empty lines above
 // it, into the list: those lines are none in the list once the caret has
-// left the mark, and the caret is where typed text goes.
+// left the mark, so the line above it is the item, where the caret goes
+// at the left edge of the mark (the start of its text), and typed text
+// goes there.
 static const char *list_caret_check(void) {
     void *ctx = open_view([@"- a\n\n\n-\n" dataUsingEncoding:NSUTF8StringEncoding]);
     mdcore_caret_set(ctx, 0, 0);
@@ -226,7 +228,7 @@ static const char *list_caret_check(void) {
     mdcore_insert(ctx, "q", 1);
     long n = 0;
     const char *out = mdcore_source(ctx, &n);
-    const char *want = "- aq\n\n\n-\n";
+    const char *want = "- qa\n\n\n-\n";
     bool same = n == (long)strlen(want) && memcmp(out, want, (size_t)n) == 0;
     mdcore_destroy(ctx);
     return same ? NULL : "text typed after Up from a list mark is not where the caret is";
@@ -293,6 +295,49 @@ static const char *typed_code_check(void) {
 // The first caret of an editor: at the start of the first line that is
 // all in a range of the page, not at a line that the top of the range
 // cuts.
+// Up or down with text selected starts at the end of the selection in
+// that direction, also when the line that the caret comes to shows its
+// marks (inline code) and the core finds the line again: the caret goes
+// to the line next to that end, not next to the other end. A selection
+// made backward and one made forward, down and up.
+static const char *selection_line_check(void) {
+    struct { const char *start; long steps; mdcore_move select, move; long into, before; } cases[] = {
+        // Back from "th|ree" to the first paragraph, then down: into the
+        // code of the fourth.
+        {"one\n\ntwo\n\nthree\n\n`code` four\n", 12, MDCORE_MOVE_UP, MDCORE_MOVE_DOWN, 17, 1000},
+        // On from "tw|o" to the last paragraph, then up: into the code
+        // of the first.
+        {"`code` one\n\ntwo\n\nthree\n\nfour\n", 14, MDCORE_MOVE_DOWN, MDCORE_MOVE_UP, 0, 11},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+        mdcore_set_markdown(ctx, cases[i].start, (long)strlen(cases[i].start));
+        mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        mdcore_caret_set(ctx, 0, 0);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false);
+        while (mdcore_caret_offset(ctx) < cases[i].steps && mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false)) {}
+        const char *wrong = NULL;
+        if (mdcore_caret_offset(ctx) != cases[i].steps) wrong = "the caret of the selection check is not at its place";
+        for (int step = 0; step < 2 && wrong == NULL; step++) {
+            if (!mdcore_caret_move(ctx, cases[i].select, true)) wrong = "no line with the selection in the selection check";
+        }
+        if (wrong == NULL && !mdcore_has_selection(ctx)) wrong = "nothing selected in the selection check";
+        if (wrong == NULL) {
+            mdcore_caret_move(ctx, cases[i].move, false);
+            long at = mdcore_caret_offset(ctx);
+            if (mdcore_has_selection(ctx) || at < cases[i].into || at >= cases[i].before) {
+                wrong = cases[i].move == MDCORE_MOVE_DOWN
+                    ? "down with a selection made backward does not go to the line below its end"
+                    : "up with a selection made forward does not go to the line above its start";
+            }
+        }
+        mdcore_destroy(ctx);
+        if (wrong != NULL) return wrong;
+    }
+    return NULL;
+}
+
 static const char *first_caret_check(void) {
     void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
     const char *start = "one\n\ntwo\n\nthree\n";
@@ -321,6 +366,18 @@ static const char *first_caret_check(void) {
     return wrong;
 }
 
+// How far the end of the page moved since the last call, which keeps it
+// in `end`. A block that changed its height moves the lines below it by
+// that much: the end of the page when the top of the page stays, and
+// nothing when the top moves (a block above the reader's place).
+static double page_moved(void *ctx, double *end) {
+    double top = 0, height = 0;
+    mdcore_page_area(ctx, &top, &height);
+    double moved = top + height - *end;
+    *end = top + height;
+    return moved;
+}
+
 static const char *caret_walk(void *ctx, long length) {
     const char *list_wrong = list_caret_check();
     if (list_wrong != NULL) return list_wrong;
@@ -328,6 +385,8 @@ static const char *caret_walk(void *ctx, long length) {
     if (code_wrong != NULL) return code_wrong;
     const char *first_wrong = first_caret_check();
     if (first_wrong != NULL) return first_wrong;
+    const char *selection_wrong = selection_line_check();
+    if (selection_wrong != NULL) return selection_wrong;
     // The source before the first change, for Undo at the end.
     long first_size = 0;
     const char *first_bytes = mdcore_source(ctx, &first_size);
@@ -394,19 +453,31 @@ static const char *caret_walk(void *ctx, long length) {
     double x = 0, y = 0, line = 0, height = 0;
     if (!mdcore_caret_rect(ctx, &x, &y, &height)) return "no place for the caret at the start";
     // The last press in the last line goes to the end of the document,
-    // in that line; each press before it is a line lower.
+    // in that line; each press before it is a line lower. A block that
+    // shows its source at the caret (raw HTML, a diagram) has another
+    // height with it, and the lines below it move by as much as the end
+    // of the page: a line is lower in the page of before or in the one
+    // of after (`page_moved`).
+    double page_end = 0, moved = 0;
+    page_moved(ctx, &page_end);
     for (steps = 0; mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);) {
         // A formula that the caret comes to shows as its source, which has
         // another height than its box: the text of that line stands a part
         // of a point higher or lower then.
-        if (!mdcore_caret_rect(ctx, &x, &line, &height) || line < y - 1 || ++steps > length) return "a line down that is higher";
-        if (line <= y && mdcore_caret_offset(ctx) != last) return "a line down that is not lower";
+        if (!mdcore_caret_rect(ctx, &x, &line, &height) || ++steps > length) return "no place for the caret after a line down";
+        moved = page_moved(ctx, &page_end);
+        bool lower = line > y || line - moved > y;
+        if (!lower && line < y - 1) return "a line down that is higher";
+        if (!lower && mdcore_caret_offset(ctx) != last) return "a line down that is not lower";
         y = line;
     }
     if (mdcore_caret_offset(ctx) != last) return "the lines down do not end at the end of the document";
     for (steps = 0; mdcore_caret_move(ctx, MDCORE_MOVE_UP, false);) {
-        if (!mdcore_caret_rect(ctx, &x, &line, &height) || line > y + 1 || ++steps > length) return "a line up that is lower";
-        if (line >= y && mdcore_caret_offset(ctx) != first) return "a line up that is not higher";
+        if (!mdcore_caret_rect(ctx, &x, &line, &height) || ++steps > length) return "no place for the caret after a line up";
+        moved = page_moved(ctx, &page_end);
+        bool higher = line < y || line - moved < y;
+        if (!higher && line > y + 1) return "a line up that is lower";
+        if (!higher && mdcore_caret_offset(ctx) != first) return "a line up that is not higher";
         y = line;
     }
     if (mdcore_caret_offset(ctx) != first) return "the lines up do not end at the start of the document";

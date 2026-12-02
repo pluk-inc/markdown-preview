@@ -91,10 +91,21 @@ select_all :: proc(doc: ^Document) -> (s: Selection) {
 	return
 }
 
+// What a copy asks of a block that an extension draws (`Shape.figure`)
+// and that is not at the caret: true when it shows as a drawing. Only
+// the layout knows: a figure that fails (a type of diagram that the
+// extension does not have, an error in its text) shows as code
+// (`layout.selection_text`). With no proc each such block counts as a
+// drawing.
+Figure_Shown :: struct {
+	shown: proc(data: rawptr, b: ^Block) -> bool,
+	data:  rawptr,
+}
+
 // Appends the selected text to `out` as UTF-8.
-selection_text :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
+selection_text :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8, figures := Figure_Shown{}) {
 	if from, to, ok := selection_range(s); ok {
-		text_between(doc, from, to, out)
+		text_between(doc, from, to, out, figures)
 	}
 }
 
@@ -176,12 +187,56 @@ append_copied :: proc(doc: ^Document, b: ^Block, text: Text, start, end: int, ou
 	append(out, ..text.bytes[from:end])
 }
 
+// Appends a figure as the Markdown that makes it: its code between its
+// two fences, the first one with its info string as the source has it.
+// Not the lines of the source themselves: in a list or a quote they
+// have the marks of those, which are not in the figure. A block with no
+// closing fence (code to the end of the document) gets one too: pasted
+// before more text, the copy is the figure, and not code that takes all
+// of the text after it.
+@(private)
+append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) {
+	source := doc.source[:]
+	start := block_start(doc, block)
+	to := min(start + int(b.lines), len(source))
+	// The fence is the first run of three "`" or "~" in the lines of the
+	// block: the marks of a list item or a quote before it have none.
+	fence := start
+	for ; fence + 2 < to; fence += 1 {
+		c := source[fence]
+		if (c == '`' || c == '~') && source[fence + 1] == c && source[fence + 2] == c {
+			break
+		}
+	}
+	if fence + 2 >= to {
+		append(out, ..b.text.bytes)
+		return
+	}
+	run := fence
+	for run < to && source[run] == source[fence] {
+		run += 1
+	}
+	line_end, _ := line_at(source, fence)
+	append(out, ..source[fence:line_end])
+	append(out, '\n')
+	if len(b.text.bytes) > 0 {
+		append(out, ..b.text.bytes)
+		append(out, '\n')
+	}
+	append(out, ..source[fence:run])
+}
+
 // Appends the text between two addresses to `out` as UTF-8, `from` before
 // `to`. Each text (a paragraph, a cell) starts a new line; the lines of a
 // code block are in its text already. A text with nothing in the range
 // gives no line at the two ends of the result, and an empty line between
-// two texts that have something. An image gives its alternative text.
-text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
+// two texts that have something. An image gives its alternative text,
+// and a figure (a diagram) that is all in the range the Markdown that
+// makes it, with its fences (`append_figure`): it shows no text of its
+// own, and its code with no fences is no diagram where it is pasted. A
+// block that shows as code copies as code, as each code block does: at
+// the caret, and where its figure failed (`figures`).
+text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8, figures := Figure_Shown{}) {
 	if doc.count == 0 || from.block < 0 || from.block >= doc.count {
 		return
 	}
@@ -209,7 +264,11 @@ text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 							append(out, '\n')
 						}
 					}
-					append_copied(doc, &b, text, start, end, out)
+					if start == 0 && end == len(text.bytes) && b.figure != 0 && !b.as_code && (figures.shown == nil || figures.shown(figures.data, &b)) {
+						append_figure(doc, block, &b, out)
+					} else {
+						append_copied(doc, &b, text, start, end, out)
+					}
 					wrote, owed = true, 0
 				}
 				owed += 1

@@ -55,35 +55,55 @@ rect_quad :: proc(x, y, w, h: f32, color: base.Color, radius, scale: f32, top, o
 }
 
 // How wide the line around a box with an edge is (`Decor.edge`), in
-// points: what the border of the web renderer is.
+// points of a page with no zoom: what the border of the web renderer is.
+// With a zoom it is that much wider, as a web page draws it.
 EDGE :: 0.5
+
+// True for a record with a line around it (`Decor.edge`).
+@(private)
+has_edge :: proc "contextless" (d: Decor) -> bool {
+	return d.kind == .Fill && d.edge.a != 0
+}
+
+// How wide the line of a box with an edge is, in pixels: `EDGE` points of
+// the page in whole pixels, one pixel at least.
+@(private)
+edge_pixels :: proc "contextless" (scale: f32, zoom: f32 = 1) -> f32 {
+	return max(1, math.round(EDGE * zoom * scale))
+}
+
+// How far the line of a box with an edge reaches out of the box, in
+// points.
+@(private)
+edge_out :: proc "contextless" (scale: f32, zoom: f32 = 1) -> f32 {
+	return edge_pixels(scale, zoom) / scale
+}
 
 // The quads of a box with an edge (`Decor.edge`): the line, then the
 // fill over it. The fill goes to its whole pixels, and the line is that
-// rectangle with `EDGE` points of whole pixels more on each side, one
-// pixel at least: so it shows on all four sides, as wide on each, at
-// each scale, and its corners are the ones of the fill with the line
-// around them.
-// How far the line of a box with an edge reaches out of the box, in
-// points: `EDGE` in whole pixels, one pixel at least.
+// rectangle with `edge_pixels` more on each side: so it shows on all
+// four sides, as wide on each, at each scale, and its corners are the
+// ones of the fill with the line around them. Under a fill that is all
+// color the line is a whole rectangle, so no light seam shows where the
+// two round corners meet; under a fill that is not (the frame of a
+// figure has none) it is only the ring out of the fill, so it does not
+// tint the fill. A fill with no alpha has no quad to show (`display`
+// leaves it out).
 @(private)
-edge_out :: proc "contextless" (scale: f32) -> f32 {
-	return max(1, math.round(EDGE * scale)) / scale
-}
-
-@(private)
-edged_quads :: proc(d: Decor, color: base.Color, scale: f32, top, origin_y: f64) -> [2]base.Quad {
+edged_quads :: proc(d: Decor, color: base.Color, scale: f32, top, origin_y: f64, zoom: f32 = 1) -> [2]base.Quad {
 	fill := rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, top, origin_y)
-	line := max(1, math.round(EDGE * scale))
+	line := edge_pixels(scale, zoom)
 	edge := fill
 	edge.pos -= line
 	edge.size += 2 * line
 	edge.uv.x += line
+	edge.uv.y = color.a == 255 ? 0 : line
 	edge.color = d.edge
 	return {edge, fill}
 }
 
-// The quad of a mark that stands beside text (`Decor.to_baseline`): from
+// The quad of a mark that stands beside text (`Decor.to_baseline`, a
+// `.Mark`): from
 // the whole pixel of the line that the text stands on (`baseline`, the
 // one that the text itself is drawn from), as the text is drawn, with a
 // size in whole pixels. Each edge of `rect_quad` goes to
@@ -136,7 +156,7 @@ display :: proc(
 	panel_display(l, cache, y0, y1, origin_y, rects, glyphs, buffer)
 	// A box with an edge (`edged_quads`) shows its line out of the box,
 	// so the parts and boxes a little above the view count too.
-	for p in first_part_below(l, y0 - f64(edge_out(cache.scale))) ..< len(l.parts) {
+	for p in first_part_below(l, y0 - f64(edge_out(cache.scale, zoom_of(l)))) ..< len(l.parts) {
 		part := &l.parts[p]
 		if part.top >= y1 {
 			break
@@ -158,29 +178,42 @@ display_part :: proc(
 	buffer: ^text.Glyph_Buffer,
 ) {
 	scale := cache.scale
+	zoom := zoom_of(l)
 	part := &l.parts[p]
-	first := first_box_below(part, from - edge_out(scale))
+	first := first_box_below(part, from - edge_out(scale, zoom))
 	for box, i in part.boxes[first:] {
 		if box.top >= to {
 			break
 		}
 		done := l.doc.parts[p].blocks[first + i].done
 		for d in part.decor[box.decor_first:box.decor_end] {
-			out := d.edge.a != 0 ? edge_out(scale) : 0
-			if d.y + d.h + out < from || d.y - out > to {
+			edged := has_edge(d)
+			out := edged ? edge_out(scale, zoom) : 0
+			// The drawing of a figure with a zoom shows in all of its
+			// frame (`zoom_show`): the frame, the record after it, is in
+			// the view or not.
+			c := d.kind == .Picture ? part.decor[box.decor_first + 1] : d
+			if c.y + c.h + out < from || c.y - out > to {
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color
-			if d.to_baseline != 0 {
+			switch d.kind {
+			case .Picture:
+				// The frame is the record after the drawing.
+				figure_show(l, d, part.decor[box.decor_first + 1], l.doc.starts[p] + first + i, scale, part.top, origin_y)
+			case .Mark:
 				append(d.above ? glyphs : rects, mark_quad(d, mark_baseline(l, p, box, d), color, scale, part.top, origin_y))
-				continue
+			case .Fill:
+				if edged {
+					quads := edged_quads(d, color, scale, part.top, origin_y, zoom)
+					append(rects, quads[0])
+					if color.a != 0 {
+						append(rects, quads[1])
+					}
+				} else {
+					append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
+				}
 			}
-			if d.edge.a != 0 {
-				quads := edged_quads(d, color, scale, part.top, origin_y)
-				append(rects, ..quads[:])
-				continue
-			}
-			append(d.above ? glyphs : rects, rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y))
 		}
 		// The text of a code block shows only in its card; the number of
 		// a list item beside it is no text of the block, and stays.

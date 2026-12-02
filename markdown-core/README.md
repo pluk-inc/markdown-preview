@@ -15,12 +15,19 @@ markdown-core/
   include/         the C API: mdcore.h, and a module map for Swift
   src/
     mdcore.odin    the C API's implementation: the state of one view
+    extensions.odin  the extensions that are built in (the one file that names them)
     base/          types that all packages share: colors, quads, the style
+    extension/     the contract between the core and its extensions
     document/      the parser and the document model
     text/          fonts, line breaking, glyph bitmaps, the glyph cache
+    formula/       the layout of math formulas, from pkg/ratex
     layout/        places of blocks and lines, the display list, the selection
     renderer/      draws the display list on the GPU
+  extensions/      plug-ins that the core knows only through the contract:
+    mermaid/       diagrams of `mermaid` code blocks, from pkg/diagram
   pkg/md4c/        the Markdown parser (C) with one change, built into the library
+  pkg/diagram/     the diagram library (Odin): the text of a diagram in, SVG out
+  pkg/ratex/       the layout of math formulas (Rust, built ahead), and its fonts
   build.sh         builds libmdcore.a
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
@@ -45,6 +52,20 @@ markdown-core/
 
 A package uses only the packages before it in the folder list, and `base`
 uses none. `mdcore.odin` uses all of them.
+
+### Extensions
+
+A library in `pkg/` knows nothing of Markdown. An extension in
+`extensions/<name>/` joins a library to the core: it imports the
+contract (`src/extension`), `base`, and its libraries, and no other
+package of the core; the core knows it only through the contract.
+`src/extensions.odin` lists the ones that are built in. A block extension
+draws a fenced code block of its languages as a figure: it gets the
+fonts, the size of the text, and the colors of the page (`Look`, with a
+measurer of text widths in the fonts of the page), and gives the size of
+the figure and its SVG, which the core draws, or why it failed: the core
+then shows a message in the words that the host gives (`Messages`), or
+the code block.
 
 ### Platform code
 
@@ -117,8 +138,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Diagrams, syntax colors, alerts, the tags of raw HTML that are
-not in the list below, a change to front
+Diagrams of types other than the flowchart and the sequence diagram, syntax colors, alerts, the
+tags of raw HTML that are not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
 
@@ -208,6 +229,35 @@ HTML changes to its source, which has other lines; a selection that
 starts in the source of a block and ends in another block shows the
 block as what it says again, and its end can be at another place; `style` attributes are not
 read; lists, tables, and quotes written in HTML show as text.
+
+Diagrams of the flowchart and the sequence types are in: a fenced code block of the
+language `mermaid` shows as its drawing, as the web page shows it (a
+frame of the width of the text with a thin line around it, the drawing
+in the middle at its own size, smaller when it is wider than the frame
+or higher than 720 points and 70 % of the view below the toolbar), in
+the colors and the fonts of the theme, light and dark, and larger with
+the zoom. The core makes the drawing itself, with the Odin diagram
+library (`pkg/diagram`) and its own SVG package, off the main thread; the
+host reads no file for it. A diagram with an error shows the message of
+the web page above its code in the frame ("The diagram has a syntax
+error. Line 2, column 8"), and one with no text "This diagram is empty.",
+in the words of the app. On macOS 26 and later the pills of the web
+reader show on hover: Zoom Out, the zoom (a click goes back to 100 %),
+Zoom In, Copy (the text of the diagram), and Open in Window. Command or
+Control with the wheel and a pinch zoom at the pointer; in Read mode a
+drag moves the drawing and a double click zooms in. The drawing is drawn
+again at each zoom, sharp. A diagram of a type that is not ported yet
+(class, state, ...) shows as its code block, where the web page draws
+it. In Edit Mode the block shows as its code while the caret is in it (a
+click on the drawing, or the keys), as a block of raw HTML shows its
+source. A copy of a selection over all of a drawing gives the Markdown
+that makes it, the code between its two fences; a diagram that shows as its code block,
+or as a message above its code, copies as code. The limits: the pills
+are not there on macOS 15 and not reached with the keyboard, the
+message of an error is not text that a selection takes, and Find does
+not find the text of a drawing. One difference on purpose: a diagram
+about 16 times wider than high keeps the height that its width gives it,
+where the web page draws it a few points high.
 
 Find is in, in Read mode and in Edit Mode: the search field of the app
 finds a text in the text that the page shows, each match has a

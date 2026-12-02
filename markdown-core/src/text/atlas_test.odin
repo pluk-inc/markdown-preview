@@ -86,3 +86,143 @@ test_a_new_scale_empties_the_table_of_each_font :: proc(t: ^testing.T) {
 		testing.expect_value(t, entry, entry_of(7, 1, 0))
 	}
 }
+
+@(test)
+test_a_full_atlas_says_so_and_an_empty_cache_has_room_again :: proc(t: ^testing.T) {
+	c: Glyph_Cache
+	defer cache_destroy(&c)
+	cache_set_scale(&c, 2)
+	append(&c.fonts, Cached_Font{})
+	slot_add(&c.fonts[0], slot_key(7, 1), entry_of(7, 1, 0))
+	// Rows of the full width until the atlas is at its largest size and
+	// has no room: the glyphs of many text sizes.
+	room := true
+	for i := 0; room && i < ATLAS_MAX_H; i += 1 {
+		_, _, room = atlas_alloc(&c.gray, GRAY_W, 64)
+	}
+	testing.expect(t, !room)
+	testing.expect_value(t, c.gray.h, ATLAS_MAX_H)
+	testing.expect(t, cache_full(&c))
+	generation := c.gray.generation
+	cache_empty(&c)
+	testing.expect(t, !cache_full(&c))
+	testing.expect_value(t, len(c.fonts), 0)
+	testing.expect(t, c.gray.generation != generation)
+	testing.expect_value(t, c.scale, f32(2))
+	_, _, room = atlas_alloc(&c.gray, GRAY_W, 64)
+	testing.expect(t, room)
+}
+
+// The glyphs of a text in Chinese at one size, as a display asks for
+// them: `count` characters of the first block of the script, in the
+// font that the system puts in for them. The number of glyphs with no
+// pixels.
+@(private = "file")
+show_chinese :: proc(c: ^Glyph_Cache, size: f32, count: int) -> (missing: int) {
+	body := font_system(.Regular, size)
+	defer font_release(body)
+	for i in 0 ..< count {
+		font, glyph := font_for_char(body, rune(0x4E00 + i))
+		fid := font_id(c, font)
+		font_release(font)
+		if cache_get(c, fid, glyph, 0).w == 0 {
+			missing += 1
+		}
+	}
+	return
+}
+
+// What a display of the view does with the cache (`show` in
+// mdcore.odin): room for new sizes first, the quads, and the quads
+// again when the atlas was full.
+@(private = "file")
+display_chinese :: proc(c: ^Glyph_Cache, size: f32, count: int, other_part := false) -> (missing: int, was_full: bool) {
+	cache_prepare(c)
+	missing = show_chinese(c, size, count)
+	was_full = cache_full(c)
+	if cache_retry_full(c, other_part) {
+		missing = show_chinese(c, size, count)
+	}
+	return
+}
+
+@(test)
+test_a_pinch_through_many_sizes_never_fills_the_atlas :: proc(t: ^testing.T) {
+	c: Glyph_Cache
+	defer cache_destroy(&c)
+	cache_set_scale(&c, 2)
+	// A pinch from 100 % to 300 % in 30 steps, each a new text size, over
+	// a page of Chinese text: all of the sizes together are more than
+	// the largest atlas holds.
+	grown := 0
+	for step in 0 ..< 30 {
+		size := 15 * (1 + 2 * f32(step) / 29)
+		cache_new_sizes(&c)
+		before := c.empties
+		missing, was_full := display_chinese(&c, size, 400)
+		// No display finds the atlas full, and each glyph has its pixels.
+		testing.expectf(t, !was_full, "the atlas is full at step %d", step)
+		testing.expect_value(t, missing, 0)
+		if c.empties > before && c.gray.h != GRAY_H {
+			grown += 1
+		}
+	}
+	// The cache was emptied on the way, and kept its grown height.
+	testing.expect(t, c.empties > 0)
+	testing.expect(t, grown > 0)
+}
+
+@(test)
+test_the_fonts_of_old_sizes_do_not_pile_up :: proc(t: ^testing.T) {
+	c: Glyph_Cache
+	defer cache_destroy(&c)
+	cache_set_scale(&c, 2)
+	// Short text in Latin letters: the atlas stays far from full, but
+	// each size is a font of its own.
+	for step in 0 ..< 200 {
+		cache_new_sizes(&c)
+		cache_prepare(&c)
+		font := font_system(.Regular, 15 + f32(step) / 10)
+		fid := font_id(&c, font)
+		font_release(font)
+		for char in "pinch" {
+			cache_get(&c, fid, font_glyph(c.fonts[fid].font, char), 0)
+		}
+		testing.expect(t, len(c.fonts) <= FONTS_KEPT + 1)
+	}
+	testing.expect(t, !cache_full(&c))
+}
+
+@(test)
+test_a_display_larger_than_the_atlas_empties_it_one_time :: proc(t: ^testing.T) {
+	c: Glyph_Cache
+	defer cache_destroy(&c)
+	cache_set_scale(&c, 2)
+	cache_new_sizes(&c)
+	// Glyphs of 240 px: the largest atlas holds less than 300 of them.
+	first, was_full := display_chinese(&c, 120, 600)
+	testing.expect(t, was_full)
+	testing.expect(t, first > 0)
+	testing.expect_value(t, c.empties, 1)
+	// The displays after it (a scroll, an edit) find the same full atlas:
+	// they keep the glyphs that it has and do not empty it again.
+	for _ in 0 ..< 5 {
+		missing, _ := display_chinese(&c, 120, 600)
+		testing.expect_value(t, missing, first)
+	}
+	testing.expect_value(t, c.empties, 1)
+	// A display of another part of the page (a scroll past the part
+	// that was shown) has other glyphs: it empties the atlas one time
+	// more, and the displays of that part after it do not.
+	display_chinese(&c, 120, 600, other_part = true)
+	testing.expect_value(t, c.empties, 2)
+	for _ in 0 ..< 3 {
+		display_chinese(&c, 120, 600)
+	}
+	testing.expect_value(t, c.empties, 2)
+	// A new size may empty it again, one time.
+	cache_new_sizes(&c)
+	display_chinese(&c, 110, 600)
+	display_chinese(&c, 110, 600)
+	testing.expect(t, c.empties <= 4)
+}

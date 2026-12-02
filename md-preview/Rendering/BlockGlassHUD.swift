@@ -38,6 +38,9 @@ final class BlockGlassHUD: NSView {
     var perform: ((Block, String) -> Void)?
     /// The web view under the pill, which scrolls when the wheel turns over it.
     weak var scrollTarget: NSView?
+    /// The view that a pinch over the pill goes to; nil: the next
+    /// responder.
+    weak var magnifyTarget: NSView?
     /// The page scrolled under the pill: report this block's place again.
     var didScroll: ((Block) -> Void)?
     private var settleReport: DispatchWorkItem?
@@ -167,6 +170,9 @@ final class BlockGlassHUD: NSView {
         if isHidden { current = nil }
     }
 
+    /// The block whose pill shows, if one does.
+    var shownBlock: Block? { isHidden ? nil : current }
+
     /// The page left a block of `kind`. It reports that too when the pointer
     /// moves onto this view, so the pill stays while the pointer is on it;
     /// a report for the other kind leaves the pill alone.
@@ -180,6 +186,10 @@ final class BlockGlassHUD: NSView {
     func hide() {
         isHidden = true
         current = nil
+    }
+
+    override func magnify(with event: NSEvent) {
+        if let magnifyTarget { magnifyTarget.magnify(with: event) } else { super.magnify(with: event) }
     }
 
     /// The page goes on scrolling under the pill, which follows its block.
