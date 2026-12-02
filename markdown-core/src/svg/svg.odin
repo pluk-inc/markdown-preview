@@ -1106,14 +1106,18 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 		}
 	}
 	// A run of a text is drawn with its text (`draw_text`), not as an
-	// element of its own: a clip, a mask, or a filter of an element in a
-	// text (a `<tspan>`, an `<a>`) is not drawn. The ones of the text
-	// are (`draw_element`), and the ones of a link around shapes.
+	// element of its own: a clip, a mask, a filter, or a transform of an
+	// element in a text (a `<tspan>`, an `<a>`) is not drawn, nor an
+	// animation of that transform. The ones of the text are
+	// (`draw_element`), and the ones of a link around shapes.
 	if in_text {
-		for key in ([]string{"clip-path", "mask", "filter"}) {
+		for key in ([]string{"clip-path", "mask", "filter", "transform"}) {
 			if _, has := attr(s, id, key); has {
 				unknown(s, fmt.tprintf("%s in a <text>", key))
 			}
+		}
+		if el.ident == "animateTransform" && s.doc.elements[el.parent].ident != "text" {
+			unknown(s, "transform in a <text>")
 		}
 	}
 	if el.ident == "text" || el.ident == "tspan" {

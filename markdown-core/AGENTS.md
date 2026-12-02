@@ -3233,3 +3233,8 @@ export.
   in window coordinates, ends with `endDrag`, and makes the page the
   first responder; a new text hides the pills; Copy and Open in Window
   of a diagram wait for a staged load (`finishLoading`).
+- **2026-12-02** — Review fixes of the diagrams, round four. The SVG
+  package also refuses a `transform` on an element in a `<text>` (a
+  `tspan`, an `<a>`) and an `animateTransform` of one: `draw_text`
+  draws the runs with no transform of their own. The transform of the
+  `<text>` itself is drawn (`draw_element`).
