@@ -684,15 +684,17 @@ const char *mdcore_selection_text(void *ctx, long *length);
 // Mode: the bytes of the source from the first selected character to
 // the last one, with the marks of an element whose text is all selected,
 // all the lines of a first or last block whose text is all selected, and
-// all of the source for all of the text. The pointer is valid until the
-// next call of this, mdcore_selection_reader_copy, or mdcore_selection_text.
+// all of the source for all of the text (with no byte order mark). The
+// pointer is valid until the next call of this,
+// mdcore_selection_reader_copy, or mdcore_selection_text.
 const char *mdcore_selection_source(void *ctx, long *length);
 // What a copy in Read mode gives, as UTF-8, as the web reader copies: the
 // text that the page shows for a part of one block; the source lines of
 // a block whose text is all selected; for a selection over blocks, the
 // source from the first to the last, with the page text of a first or
-// last block that is not all selected. The pointer is valid until the
-// next call of this, mdcore_selection_source, or mdcore_selection_text.
+// last block that is not all selected; all of the source for all of the
+// text (with no byte order mark). The pointer is valid until the next
+// call of this, mdcore_selection_source, or mdcore_selection_text.
 const char *mdcore_selection_reader_copy(void *ctx, long *length);
 
 // SVG drawings that the core draws itself: the kind that an export tool

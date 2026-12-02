@@ -75,15 +75,18 @@ copy_range :: proc(doc: ^Document, from, to: Address) -> (start, end: int, ok: b
 		grew = false
 		for pairs in ([2][]Pair{from_pairs[:], to_pairs[:]}) {
 			for pair in pairs {
-				if pair.line || pair.close <= pair.open_end || shows_marks(doc, pair) {
+				if pair.line || pair.close <= pair.open_end {
 					continue
 				}
 				pair := pair
 				// The "<" and ">" of an address are marks of no width in
-				// the pairs, for the edits (`note_mark`); a copy of all of
-				// the address has them.
-				if pair.open == pair.open_end && doc.source[pair.open] == '<' && pair.close < len(doc.source) && doc.source[pair.close] == '>' {
+				// the pairs, for the edits (`note_mark`), and never show;
+				// a copy of all of the address has them.
+				address := pair.open == pair.open_end && doc.source[pair.open] == '<' && pair.close < len(doc.source) && doc.source[pair.close] == '>'
+				if address {
 					pair.open_end, pair.close_end = pair.open + 1, pair.close + 1
+				} else if shows_marks(doc, pair) {
+					continue
 				}
 				if start > pair.open_end || end < pair.close {
 					continue
