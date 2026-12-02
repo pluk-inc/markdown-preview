@@ -3307,16 +3307,7 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 @(export)
 mdcore_selection_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context = runtime.default_context()
-	ctx := cast(^Ctx)handle
-	context.temp_allocator = ctx.temp
-	// A look at the source.
-	sync.lock(&ctx.source_lock)
-	defer sync.unlock(&ctx.source_lock)
-	hold(ctx)
-	clear(&ctx.clipboard)
-	document.selection_source(&ctx.doc, ctx.selection, &ctx.clipboard)
-	length^ = c.long(len(ctx.clipboard))
-	return raw_data(ctx.clipboard)
+	return source_copy(cast(^Ctx)handle, document.selection_source, length)
 }
 
 // What a copy in Read mode gives for the selection, as the web reader
@@ -3325,14 +3316,20 @@ mdcore_selection_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 @(export)
 mdcore_selection_reader_copy :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context = runtime.default_context()
-	ctx := cast(^Ctx)handle
+	return source_copy(cast(^Ctx)handle, document.selection_reader_copy, length)
+}
+
+// Fills the clipboard buffer with a copy of the selection that reads the
+// source, and gives it to the host.
+@(private = "file")
+source_copy :: proc(ctx: ^Ctx, fill: proc(^document.Document, document.Selection, ^[dynamic]u8), length: ^c.long) -> [^]u8 {
 	context.temp_allocator = ctx.temp
 	// A look at the source.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	clear(&ctx.clipboard)
-	document.selection_reader_copy(&ctx.doc, ctx.selection, &ctx.clipboard)
+	fill(&ctx.doc, ctx.selection, &ctx.clipboard)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }

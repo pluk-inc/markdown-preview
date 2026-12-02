@@ -247,11 +247,8 @@ reader_copy :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 	if all_start && (doc.hidden <= bom_size(doc.source) || all_end) {
 		start = bom_size(doc.source)
 	}
-	if first == last {
-		append(out, ..doc.source[start:end])
-		return
-	}
-	// 2. The first block, the source between, the last block.
+	// 2. The first block, the source between, the last block (for one
+	// block, all of its lines: the source between is empty).
 	first_end := content_end(doc, first)
 	last_start := max(block_start(doc, last), first_end)
 	if first_whole {

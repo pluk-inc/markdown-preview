@@ -1693,8 +1693,7 @@ final class NativeRendererView: NSView {
     @objc func copy(_ sender: Any?) {
         finishLoading()
         guard let text = isEditable ? selectedSource : readerCopy else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        putOnPasteboard(text)
     }
 
     /// The item of the Edit menu that the web reader has: the text that
@@ -1702,6 +1701,10 @@ final class NativeRendererView: NSView {
     @objc func copyAsPlainText(_ sender: Any?) {
         finishLoading()
         guard !isEditable, let text = selectedText else { return }
+        putOnPasteboard(text)
+    }
+
+    private func putOnPasteboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
@@ -2823,10 +2826,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The text goes to the pasteboard only when it went out of the
         // document: the core has no edit for some selections.
         guard mdcore_delete(ctx, MDCORE_MOVE_LEFT) else { return }
-        if let text = deletedText {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
+        if let text = deletedText { putOnPasteboard(text) }
         didEdit()
     }
 
