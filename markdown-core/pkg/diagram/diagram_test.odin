@@ -9,6 +9,7 @@ import "core:mem/virtual"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "core:sync"
 import "core:testing"
 import "core:thread"
 import "core:unicode/utf8"
@@ -16,6 +17,21 @@ import shared "shared"
 
 @(private = "file")
 SHOWN :: 5
+
+// The time and the time zone of oracle/make.mjs: a gantt chart reads dates in the local time
+// zone, which the port takes from `TZ` as JavaScript does, and takes "now" from the options.
+// A test that renders a gantt chart calls `pin_oracle_zone` first. (Not an `init`: the test
+// files of a package are built into the programs that import it too.)
+ORACLE_NOW :: 1704882600000
+
+@(private = "file")
+oracle_zone_once: sync.Once
+
+pin_oracle_zone :: proc() {
+	sync.once_do(&oracle_zone_once, proc() {
+		os.set_env("TZ", "UTC")
+	})
+}
 
 // The code as the oracle and the model writer write it: an error with no code is `internal`
 // there. The model test uses it too.
@@ -36,6 +52,7 @@ around :: proc(s: string, at: int) -> string {
 
 @(test)
 oracle_matches_upstream :: proc(t: ^testing.T) {
+	pin_oracle_zone()
 	register_all()
 	total_equal, total := 0, 0
 	for type in Diagram_Type {
@@ -67,7 +84,7 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 			got, want: string
 			{
 				context.allocator = virtual.arena_allocator(&arena)
-				result, err := render(source)
+				result, err := render(source, {now = ORACLE_NOW})
 				got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
 				if svg, ok := c["svg"].(json.String); ok {
 					want = svg
@@ -364,6 +381,7 @@ options_of_json :: proc(o: json.Object) -> (options: Render_Options) {
 		}
 		return out
 	}
+	options.now = number(o, "now").? or_else ORACLE_NOW
 	options.max_width = number(o, "maxWidth")
 	options.limit = number(o, "limit")
 	options.max_edges = number(o, "maxEdges")
@@ -420,6 +438,7 @@ links_text :: proc(links: []shared.Link_Info) -> string {
 // its SVG and links, or with the code and the message of its error.
 @(test)
 options_match_upstream :: proc(t: ^testing.T) {
+	pin_oracle_zone()
 	register_all()
 	total := 0
 	for type in Diagram_Type {

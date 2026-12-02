@@ -15,6 +15,11 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// A gantt chart reads dates in the local time zone and takes the current time as "now", so the
+// output would depend on the machine and the day. Every render here is in UTC at a fixed time;
+// the Odin test renders the same way (ORACLE_NOW and the TZ of diagram_test.odin).
+process.env.TZ = 'UTC';
+const ORACLE_NOW = Date.UTC(2024, 0, 10, 10, 30);
 const repo = process.argv[2];
 if (!repo) {
   console.error('usage: node make.mjs <upstream repository> [type ...]');
@@ -138,7 +143,7 @@ for (const file of fs.readdirSync(corpus).sort()) {
   const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort(), ...found(type)].map(neutralInput))];
   const cases = sources.map((source) => {
     try {
-      const r = upstream.render(source);
+      const r = upstream.render(source, { now: ORACLE_NOW });
       return { source, svg: neutral(r.svg, name) };
     } catch (error) {
       return { source, error: { code: error.code ?? 'internal', message: String(error.message) } };
@@ -287,7 +292,7 @@ for (const [type, make] of Object.entries(OPTION_CASES)) {
   if (only.size && !only.has(type) && !only.has(CORPUS_NAMES[type])) continue;
   const cases = make().map(([raw, options]) => {
     const source = neutralInput(raw);
-    const given = { ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
+    const given = { now: ORACLE_NOW, ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
     try {
       const r = upstream.render(source, given);
       return { source, options, svg: neutral(r.svg, name), links: r.links };
