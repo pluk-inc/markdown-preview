@@ -826,7 +826,8 @@ final class NativeRendererView: NSView {
     /// (`BlockGlassHUD` on macOS 26), made on the first hover.
     private var figureControls: NSView?
     /// The diagram that a drag moves (`mdcore_figure_pan`), and where the
-    /// pointer was at the last step.
+    /// pointer was at the last step, in the window: a scroll during the
+    /// drag moves the page's coordinates, not the pointer.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
 
     /// The time of the frame that asks again for a figure whose draw gave
@@ -1047,6 +1048,12 @@ final class NativeRendererView: NSView {
         }
         shownMarkdown = markdown
         discardImagePopover()
+        // The pills of a diagram hold its block number, which can be
+        // another block now: they go, also under the pointer, and the
+        // next move of the pointer shows the ones of the new block. A
+        // drag of a diagram ends.
+        hideFigureControls()
+        figureDrag = nil
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
         if markedText != nil {
@@ -2044,8 +2051,11 @@ private final class PageArea: NSView {
         // In Read mode a press on the drawing of a diagram moves it, as in
         // the web page: no selection starts there.
         if let owner, !owner.isEditable, let figure = owner.figure(at: point) {
+            // The view takes the keys, as for each other press (a search
+            // field keeps them otherwise), with no selection.
+            window?.makeFirstResponder(owner)
             owner.pointerLeftPage()
-            owner.figureDrag = (figure.block, point)
+            owner.figureDrag = (figure.block, event.locationInWindow)
             owner.updatePointerShape()
             if event.clickCount == 2 { owner.doubleClickFigure(figure.block, at: point) }
             return
@@ -2090,8 +2100,10 @@ private final class PageArea: NSView {
         let point = convert(event.locationInWindow, from: nil)
         if let owner, let drag = owner.figureDrag {
             // The page coordinates move with a scroll; the window's do not.
-            owner.figureDrag = (drag.block, point)
-            owner.panFigure(drag.block, by: point.x - drag.last.x, point.y - drag.last.y)
+            // The window's go up, the page's down.
+            let now = event.locationInWindow
+            owner.figureDrag = (drag.block, now)
+            owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
             return
         }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
@@ -2227,6 +2239,9 @@ private final class PageArea: NSView {
         dragTimer?.invalidate()
         dragTimer = nil
         lastDrag = nil
+        // A drag of a diagram that got no mouse up ends too: the next
+        // press on text selects.
+        owner?.figureDrag = nil
     }
 
     /// Scrolls when the drag is outside the visible part, then moves the
@@ -3069,13 +3084,19 @@ extension NativeRendererView {
         return hud
     }
 
+    /// The pills of a diagram go now, also while the pointer is on them.
+    private func hideFigureControls() {
+        guard #available(macOS 26.0, *) else { return }
+        (figureControls as? BlockGlassHUD)?.hide()
+    }
+
     /// The pills of a diagram again: its place after a scroll, its zoom
     /// after a step.
     private func refreshFigureControls(_ block: Int) {
         guard #available(macOS 26.0, *) else { return }
         var figure = mdcore_figure()
         guard mdcore_figure_place(ctx, block, &figure) else {
-            (figureControls as? BlockGlassHUD)?.hide()
+            hideFigureControls()
             return
         }
         showFigureControls(figure)
@@ -3132,6 +3153,8 @@ extension NativeRendererView {
     /// Copies the text of a diagram, with no white space at its end, as
     /// the web page copies it.
     private func copyFigureSource(_ block: Int) {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
         var length = 0
         guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return }
         let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
@@ -3173,6 +3196,8 @@ extension NativeRendererView {
     /// The diagram in a window of its own, the one of the web page
     /// (`MermaidDiagramPopup`), with the title of the heading above it.
     private func openFigureInWindow(_ block: Int, top: CGFloat) {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
         var length = 0
         guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
