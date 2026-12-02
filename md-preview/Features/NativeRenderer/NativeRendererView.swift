@@ -263,6 +263,7 @@ final class NativeRendererView: NSView {
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
         // Another place of the page is under the pointer now.
         updatePointerShape()
+        followFigureControls()
         updateTaskCheckBoxes()
         updateCodeScrollers()
         scrollDidChange?()
@@ -3086,6 +3087,17 @@ extension NativeRendererView {
         addSubview(hud, positioned: .above, relativeTo: scrollView)
         figureControls = hud
         return hud
+    }
+
+    /// The pills of a diagram follow it at each scroll of the page, by
+    /// the wheel or not (keys, the scroll bar, a jump): they go with it,
+    /// and go away when the pointer is on neither. The pointer that stays
+    /// on the pills keeps them (`leave`), so without this they stayed over
+    /// other text and acted on a diagram that had scrolled away.
+    private func followFigureControls() {
+        guard #available(macOS 26.0, *),
+              let block = (figureControls as? BlockGlassHUD)?.shownBlock, block.kind == .diagram else { return }
+        refreshFigureControls(block.id)
     }
 
     /// The pills of a diagram go now, also while the pointer is on them.
