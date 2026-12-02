@@ -19,11 +19,15 @@ ARCHS="${ARCHS:-$(uname -m)}"
 MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 STAMP="$OUT/libmdcore.stamp"
 # The file list is part of the stamp, so a deleted source file also rebuilds.
-STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' | sort | tr '\n' ' ')"
+# Tests and their data (`*_test.odin`, `testdata/`, the oracle of the
+# diagram library) do not change the library, so they are not in the stamp.
+STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
+    -not -name '*_test.odin' -not -path '*/testdata/*' -not -path 'pkg/diagram/oracle/*' | sort | tr '\n' ' ')"
 
 # Skip the build when nothing changed: same sources, same architectures.
 if [ -f "$LIB" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$STATE" ] &&
-   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/extensions" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' -print -quit)" ]; then
+   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/extensions" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' \
+       -not -name '*_test.odin' -not -path '*/testdata/*' -not -path '*/pkg/diagram/oracle/*' -print -quit)" ]; then
     exit 0
 fi
 
