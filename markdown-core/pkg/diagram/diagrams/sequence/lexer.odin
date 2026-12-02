@@ -200,13 +200,45 @@ skip_same_line :: proc(l: ^Lexer) -> bool {
 	return true
 }
 
-@(private = "file")
+// The end of the run of `.Line` characters from `q`: the first `#`, line feed, or `;`, or the
+// end of the text. Each of the three is ASCII and a character above ASCII is never one of them
+// (`has`), and no step of `width` goes over an ASCII byte (`decode_at` reads a byte that does
+// not continue a character as one character), so the first of the three bytes is where the
+// upstream's scan by units stops. A byte scan of the line, not a step for each character: a
+// long label is read in vectors (`index_byte`).
 line_run :: proc(l: ^Lexer, q: int) -> int {
+	if q >= l.n {
+		return q
+	}
+	line := l.src[q:]
+	if nl := strings.index_byte(line, '\n'); nl >= 0 {
+		line = line[:nl]
+	}
+	if hash := strings.index_byte(line, '#'); hash >= 0 {
+		line = line[:hash]
+	}
+	if semi := strings.index_byte(line, ';'); semi >= 0 {
+		line = line[:semi]
+	}
+	return q + len(line)
+}
+
+// The scan of `line_run` by characters, as the upstream reads it: for its test.
+@(private)
+line_run_by_characters :: proc(src: string, q: int) -> int {
+	l := Lexer{src = src, n = len(src)}
 	q := q
-	for q < l.n && has(l, q, .Line) {
-		q += width(l, q)
+	for q < l.n && has(&l, q, .Line) {
+		q += width(&l, q)
 	}
 	return q
+}
+
+// `line_run` for its test.
+@(private)
+line_run_of :: proc(src: string, q: int) -> int {
+	l := Lexer{src = src, n = len(src)}
+	return line_run(&l, q)
 }
 
 @(private = "file")
