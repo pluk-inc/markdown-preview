@@ -946,9 +946,10 @@ unknown :: proc(s: ^Svg, what: string) {
 }
 
 // Looks at an element and at all in it: what the code does not draw is
-// noted (`Svg.unknown`). `masked`: the element is in a mask.
+// noted (`Svg.unknown`). `masked`: the element is in a mask; `in_text`:
+// it is in a `<text>`.
 @(private)
-check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
+check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 	el := &s.doc.elements[id]
 	if el.kind != .Element {
 		return
@@ -1105,12 +1106,13 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 		}
 	}
 	// A run of a text is drawn with its text (`draw_text`), not as an
-	// element of its own: a clip, a mask, or a filter of the run alone
-	// is not drawn. The ones of the text are (`draw_element`).
-	if el.ident == "tspan" {
+	// element of its own: a clip, a mask, or a filter of an element in a
+	// text (a `<tspan>`, an `<a>`) is not drawn. The ones of the text
+	// are (`draw_element`), and the ones of a link around shapes.
+	if in_text {
 		for key in ([]string{"clip-path", "mask", "filter"}) {
 			if _, has := attr(s, id, key); has {
-				unknown(s, fmt.tprintf("%s of <tspan>", key))
+				unknown(s, fmt.tprintf("%s in a <text>", key))
 			}
 		}
 	}
@@ -1152,7 +1154,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 	for value in el.value {
 		switch v in value {
 		case xml.Element_ID:
-			check(s, v, masked || el.ident == "mask")
+			check(s, v, masked || el.ident == "mask", in_text || el.ident == "text")
 		case string:
 			if strings.trim(v, " \t\r\n") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
 				unknown(s, "text")

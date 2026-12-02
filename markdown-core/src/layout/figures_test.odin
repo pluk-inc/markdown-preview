@@ -264,7 +264,7 @@ test_a_copy_of_a_figure_is_what_shows :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	out: [dynamic]u8
 	defer delete(out)
-	selection_text(&f.page, document.select_all(&f.doc), &out)
+	selection_text(&f.page, &f.doc, f.style, document.select_all(&f.doc), &out)
 	testing.expect_value(t, string(out[:]), "not a figure\n```figure-test\n200 100\n```")
 	clear(&out)
 	document.selection_text(&f.doc, document.select_all(&f.doc), &out)
@@ -274,8 +274,52 @@ test_a_copy_of_a_figure_is_what_shows :: proc(t: ^testing.T) {
 	setup(&g, "```figure-test\nerror here\n```\n", 600)
 	defer teardown(&g)
 	clear(&out)
-	selection_text(&g.page, document.select_all(&g.doc), &out)
+	selection_text(&g.page, &g.doc, g.style, document.select_all(&g.doc), &out)
 	testing.expect_value(t, string(out[:]), "error here")
+}
+
+// A copy needs no layout: before the first one, and after a new style
+// took it away, the figures copy as the next layout will show them.
+@(test)
+test_a_copy_with_no_layout :: proc(t: ^testing.T) {
+	source := "Some text.\n\n```figure-test\nnot a figure\n```\n\n```figure-test\n200 100\n```\n"
+	want := "Some text.\nnot a figure\n```figure-test\n200 100\n```"
+	out: [dynamic]u8
+	defer delete(out)
+	// Before the first layout: a page with no style yet.
+	{
+		f: Fixture
+		setup(&f, source, 600)
+		defer teardown(&f)
+		destroy(&f.page)
+		pictures_destroy(&f.pictures)
+		f.page, f.pictures = {}, {}
+		f.page.pictures = &f.pictures
+		selection_text(&f.page, &f.doc, f.style, document.select_all(&f.doc), &out)
+		testing.expect_value(t, string(out[:]), want)
+		// The figure was made with the style of the next layout.
+		record := picture_numbered(&f.pictures, 2)
+		testing.expect(t, strings.contains(record.svg, "font-size=\"15\""))
+	}
+	// After a new style: the page has no document until the next layout.
+	{
+		f: Fixture
+		setup(&f, source, 600)
+		defer teardown(&f)
+		figures_forget(&f.pictures)
+		begin(&f.page, nil, f.style, 0)
+		clear(&out)
+		selection_text(&f.page, &f.doc, f.style, document.select_all(&f.doc), &out)
+		testing.expect_value(t, string(out[:]), want)
+		// And the next layout uses the figures that the copy made.
+		made := f.pictures.made
+		begin(&f.page, &f.doc, f.style, 600)
+		lay_out(&f.page, -1e30, 1e30, 0)
+		testing.expect_value(t, check(&f.page), "")
+		testing.expect_value(t, f.pictures.made, made)
+		_, _, ok := figure_of(&f, 2)
+		testing.expect(t, ok)
+	}
 }
 
 // A figure that fails, and a block whose code shows at the caret, are

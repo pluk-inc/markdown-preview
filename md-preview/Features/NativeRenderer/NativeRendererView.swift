@@ -838,20 +838,34 @@ final class NativeRendererView: NSView {
     /// else asks for a frame on a page that stays, so one frame comes at
     /// that time: it asks for the figure again, and a draw follows
     /// (`drawWantedFigures`). One wait at a time, the earliest.
-    private func scheduleFigureRetry() {
+    ///
+    /// `atLeast`: the shortest wait. A figure whose time has come counts
+    /// until a frame showed it (the core reads the time of the last
+    /// display list), so a look right after the request of that frame
+    /// would be a wait of zero again and again until it runs.
+    private func scheduleFigureRetry(atLeast minimum: Double = 0) {
         let wait = mdcore_figures_retry_in(ctx)
         guard wait >= 0 else { return }
-        let time = DispatchTime.now() + wait
+        let time = DispatchTime.now() + max(wait, minimum)
         if let scheduled = figureRetryTime, scheduled <= time { return }
         figureRetryTime = time
         DispatchQueue.main.asyncAfter(deadline: time) { [weak self] in
             guard let self, self.figureRetryTime == time else { return }
             self.figureRetryTime = nil
+            // With no size the view requests no frame, and none asks for
+            // the figure: the first frame with a size does, and the draw
+            // after it schedules the next wait (`drawWantedFigures`).
+            guard self.hasPageToDraw else { return }
             self.setNeedsDraw()
-            // A figure that waits longer: its frame comes later.
-            self.scheduleFigureRetry()
+            // A figure that waits longer: its frame comes later. The
+            // frame that was just requested runs before this look.
+            self.scheduleFigureRetry(atLeast: Self.figureRetryAfterFrame)
         }
     }
+
+    /// The wait for the frame of a retry before the next look at the
+    /// figures that wait: many frames of the display.
+    private static let figureRetryAfterFrame = 0.1
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
