@@ -450,21 +450,62 @@ frame_release :: proc(f: ^Frame) {
 	f.draws = nil
 }
 
+// An image of the layer that a frame draws into.
+Drawable :: ^CA.MetalDrawable
+
+// The layer has a size, and a frame of it draws into a drawable.
+has_size :: proc(r: ^Renderer) -> bool {
+	return r.width > 0 && r.height > 0
+}
+
+// Waits for a free drawable of the layer and keeps it for a frame (a
+// reference of its own): a frame can then take the state of the view
+// after the wait, not before it. Nil when the layer has no size, or after
+// the timeout of the layer.
+drawable_wait :: proc(r: ^Renderer) -> Drawable {
+	if !has_size(r) {
+		return nil
+	}
+	drawable := r.layer->nextDrawable()
+	if drawable != nil {
+		objc_retain(drawable)
+	}
+	return drawable
+}
+
+// Lets the layer give its drawables back to the system. It has no call
+// for that, but a new size lets the old images go; the size goes back at
+// once, so the next frame has the right one.
+release_drawables :: proc(r: ^Renderer) {
+	if !has_size(r) {
+		return
+	}
+	size := r.layer->drawableSize()
+	r.layer->setDrawableSize(CG.Size{size.width + 1, size.height})
+	r.layer->setDrawableSize(size)
+}
+
+// Gives back a drawable of `drawable_wait` that no frame used.
+drawable_drop :: proc(drawable: Drawable) {
+	if drawable != nil {
+		objc_release(drawable)
+	}
+}
+
 // Draws the frame and gives its references back. `with_window`: the frame
 // goes to the screen in the caller's Core Animation transaction, together
 // with the changes of the window and of the views in it (a new size), and
 // not at once. This is state of the layer, set for each frame: the caller
-// lets one frame at a time run for a layer.
-frame_draw :: proc(f: ^Frame, with_window: bool) {
+// lets one frame at a time run for a layer. `drawable`: one of
+// `drawable_wait`, of the size of the layer now, which this takes; with
+// none (no size, or the layer's timeout) the frame draws nothing.
+frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	defer frame_release(f)
-	if shared.pipeline == nil || f.width <= 0 || f.height <= 0 {
+	defer drawable_drop(drawable)
+	if shared.pipeline == nil || drawable == nil {
 		return
 	}
 	f.layer->setPresentsWithTransaction(with_window)
-	drawable := f.layer->nextDrawable()
-	if drawable == nil {
-		return
-	}
 	pass := MTL.RenderPassDescriptor.renderPassDescriptor()
 	att := pass->colorAttachments()->objectAtIndexedSubscript(0)
 	att->setTexture(drawable->texture())

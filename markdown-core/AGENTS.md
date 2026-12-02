@@ -841,16 +841,62 @@ These came from the maintainer. Do not undo one without asking.
   (`mdcore_draw_with_window`). A frame that is presented at once shows one
   step before the window's new size and before the views that AppKit
   moves; keep this frame in the transaction.
+- The render loop draws nothing while such a frame waits for the end
+  of the turn (`NativeRenderLoop.windowFramePending`, cleared by a run
+  loop observer after the one of Core Animation), and that frame waits
+  for a frame of the loop in progress (`frameLock`). A frame of the loop
+  is presented at once: drawn after the main thread's frame, it would
+  show first and then be covered by the older one. With two drawables
+  the layer kept that order by itself; with three it does not.
+- That observer is added in the turn of the frame, which can be in the
+  callout of the run loop's observers (the commit of Core Animation ran
+  there on older systems; on macOS 27.2 it runs from a source of the
+  update cycle, stack of 2026-12-02). The run loop calls only the
+  observers that it had when the callout started, and then sleeps: so
+  `resumeAfterTransaction` wakes the main run loop after it adds the
+  observer. macOS has no commit handler of a transaction
+  (`CATransaction.addCommitHandler` is in the iOS SDK only). A refresh
+  in that wait returns early only when a frame is wanted (the observer
+  starts the link for it); with nothing wanted it counts as idle, so the
+  link stops.
 - One such frame for each turn of the main thread, at most. The frame
-  holds its drawable until the transaction ends, and the layer has two:
-  a second frame in the same turn waits the full second of the drawable
-  timeout. A theme changed the colors, the font, the layout settings,
-  and the appearance one at a time, and each switch of a theme took a
+  holds its drawable until the transaction ends, and the layer has
+  three, one of them on the screen: a third frame in the same turn
+  waits the full second of the drawable timeout. A theme changed the
+  colors, the font, the layout settings, and the appearance one at a time, and each switch of a theme took a
   second. So `applyStyle` only marks the style: the first `relayout` of
   the turn (a new size, or else the view's layout pass) gives it to the
   core and draws the frame. Not earlier: a new style empties the core's
   page, and a callback on the main thread before the frame would read
   that empty page and move the scroll offset.
+- The layer has three drawables (2026-12-02). With two, each frame of
+  a scroll waited until the compositor gave the frame before it back,
+  up to one refresh. The
+  loop draws one frame for each refresh, so the third drawable adds no
+  frame of delay while the compositor keeps up; when it does not, a
+  frame can wait behind two others. It costs one image of the view's
+  size more (about 15 MB for a window of 1,100 by 820 points at 2x),
+  in each view that scrolled: a layer keeps the images that it made.
+- A view whose window does not show (a tab that is not in front, a
+  covered or minimized window) gives its drawables back
+  (`mdcore_release_drawables`, from the occlusion notification). A layer
+  has no call for that; a new `drawableSize` lets the old images go, so
+  the call sets another size and the old one again at once. With 8
+  scrolled tabs this took the surfaces from 311–339 MB to 141–170 MB,
+  below main with two drawables (226–240 MB). The next frame makes them
+  again.
+- A frame of the loop takes a drawable first and the scroll offset
+  after it (`mdcore_wait_for_drawable`). The compositor of the system
+  sometimes shows no new frame for 50 to 70 ms (see the timeline,
+  2026-12-02); a frame that took its offset before that wait showed a
+  place of the page that old.
+- When no drawable comes in the layer's timeout (one second),
+  `mdcore_wait_for_drawable` returns false and the loop draws no frame
+  in that refresh; the frame stays wanted for the next one. A draw would
+  wait one second more, with the frame lock and the draw lock held, and
+  the main thread's frame, a new size and the end of a view wait for
+  those. The draw takes a drawable itself when none is kept
+  (`drawable_wait`), so `frame_draw` has no wait of its own.
 - A keyboard scroll is animated by the render loop, one step for each
   frame, and the scroll view follows on the main thread
   (`frameDidDraw`). The scroll view is not the clock for it.
@@ -3017,6 +3063,34 @@ export.
   `main` too: the render thread waits in `CAMetalLayer.nextDrawable`,
   not for work of the core. Open; measured with the page's scroll bar
   moved through Accessibility on the hidden display.
+- **2026-12-02** — The long drawable waits of a fast scroll (the entry
+  above). They are the compositor of the system, not the app: a small
+  program with a bare Metal layer in a window, drawn from a
+  `CVDisplayLink` with no work in its frames, had the same pauses of
+  50 to 67 ms, about 1.6 a second, with two and with three drawables,
+  on the hidden display, on the built-in 120 Hz display, and on an
+  external one, in one pattern that came again every 5 seconds. In the
+  app, a frame's wait ended when the frame before it reached the screen
+  (its presented handler, within 1 ms), and the GPU time of a frame was
+  below 1 ms. The same waits came with a driver that asked the render
+  loop for frames and did not move the scroll view, so the main
+  thread's transactions are not the cause either. On the Mac of the
+  measurement `colorsync.useragent` and `colorsyncd` used 60 % and 40 %
+  of a core for hours, parsing property lists; that can be the cause
+  of the pauses, and was not proved. The hidden display at "120 Hz"
+  shows frames at 60 a second only, so it cannot test 120 Hz pacing.
+  What the app changed: three drawables, a drawable before the scroll
+  offset (`mdcore_wait_for_drawable`), and no frame of the loop while
+  a frame of the main thread waits for its transaction (see Rules).
+  The reference programs: the terminal draws into three surfaces of
+  its own and waits only for its GPU work, the editor has three
+  drawables, gets the drawable of a frame before the frame from its
+  display link, and presents with the transaction only for a frame
+  that must go with the window. A frame after a pause now shows the
+  page where it is (the offset was up to 60 ms old at the 99th
+  percentile, now 2 ms); the pauses stay. Numbers in `BENCHMARKS.md`,
+  "Drawable waits in a fast scroll". Not measured: the real 120 Hz
+  screen with the maintainer's trackpad.
 - **2026-12-01** — Diagrams in the native page, through the first
   extension. The structure that the maintainer asked for (Decisions,
   "Extensions"): the diagram library in `pkg/diagram` (the port of the
