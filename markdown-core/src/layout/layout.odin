@@ -84,6 +84,13 @@ Decor :: struct {
 	x, y, w, h: f32,
 	color:      base.Color,
 	radius:     f32,
+	// A box with an edge (a code block's card, inline code): the color
+	// of the line around it, out of the rectangle; alpha 0 for none. The
+	// display makes the line from the rectangle as it is on the pixels,
+	// of `EDGE` points in whole pixels (`edged_quads`), and not from a
+	// second, larger record: each record goes to its own pixels, so at
+	// 1x the two could meet at one pixel and the fill hide the line.
+	edge:       base.Color,
 	// For a mark that stands beside text (the bullet of a list item):
 	// how far below y the line is that the text stands on; 0 for each
 	// other record. The text is drawn from the whole pixel of that
@@ -558,8 +565,8 @@ span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bo
 }
 
 @(private)
-push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 = 0) {
-	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius})
+push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 = 0, edge := base.Color{}) {
+	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius, edge = edge})
 }
 
 Text_Look :: struct {
@@ -704,8 +711,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
 		if .Code in span.style {
 			h := para.size * 1.3
 			y := top + (para.line_height - h) / 2
-			push_decor(l, x1 - 3.5, y - 0.5, x2 - x1 + 7, h + 1, l.style.code_border, 5)
-			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5)
+			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
 			thickness := max(1, math.round(para.size / 14))
@@ -1021,8 +1027,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// line and grow with the block: a long one can stay in
 				// progress while the reader is in it. They are the first
 				// records of the box, so the marker comes after them.
-				push_decor(l, x - 0.5, l.y - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, l.y, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
 				push_quote_bars(l, b, l.y, 0)
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
@@ -1049,15 +1054,13 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// the card around all of the lines, with its padding.
 				card := len(work.decor)
 				top := l.y
-				push_decor(l, x - 0.5, top - 0.5, width + 1, 0, l.style.code_border, CODE_RADIUS + 0.5)
-				push_decor(l, x, top, width, 0, l.style.code_background, CODE_RADIUS)
+				push_decor(l, x, top, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
 				look.size = l.m.code_size
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, 20)) + CODE_PAD
-				work.decor[card].h = l.y - top + 1
-				work.decor[card + 1].h = l.y - top
+				work.decor[card].h = l.y - top
 				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
@@ -1071,8 +1074,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
-			work.decor[box.decor_first].h = bottom - box.top + 1
-			for &d in work.decor[box.decor_first + 1:][:1 + b.quote_depth] {
+			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
 				d.h = bottom - box.top
 			}
 			if finished {

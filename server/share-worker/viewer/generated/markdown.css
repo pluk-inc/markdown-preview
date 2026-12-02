@@ -17,6 +17,7 @@
     --link: rgb(0, 104, 218);
     --code-bg: #f9f9f9;
     --code-border: #f0f0f0;
+    --mdp-code-block-fill: initial;
     /* Shared with the editor; class mappings live in MarkdownHTML+Highlight.swift. */
     --hl-plain: var(--text);
 --hl-keyword: #9b2393;
@@ -43,6 +44,7 @@
     --link: rgb(65, 156, 255);
     --code-bg: #262626;
     --code-border: #323232;
+    --mdp-code-block-fill: initial;
     --hl-keyword: #fc5fa3;
 --hl-string: #fc6a5d;
 --hl-comment: #6c7986;
@@ -66,6 +68,7 @@
         --link: rgb(65, 156, 255);
         --code-bg: #262626;
         --code-border: #323232;
+        --mdp-code-block-fill: initial;
         --hl-keyword: #fc5fa3;
 --hl-string: #fc6a5d;
 --hl-comment: #6c7986;
@@ -409,7 +412,7 @@ pre {
     position: relative;
     margin: 12.0px 0 0;
     padding: 16px;
-    background: var(--code-bg);
+    background: var(--mdp-code-block-fill, color-mix(in srgb, color-mix(in srgb, var(--text) 5%, var(--code-bg)) 50%, transparent));
     border: 0.5px solid var(--code-border);
     border-radius: 8px;
     overflow-x: auto;
@@ -436,19 +439,22 @@ pre code {
     border: 0;
     font-size: 0.9em; line-height: round(1.3em, 1px); text-wrap-style: auto;
 }
-/* Code blocks and alerts share one card. */
+/* Code blocks and alerts share one card. With no theme code color, a
+   code block fills it as a diagram fills a group box; an alert keeps
+   the code background. */
 .md-code-wrap,
 .markdown-alert {
-    background: var(--code-bg);
     border: 0.5px solid var(--code-border);
     border-radius: 16px;
 }
+.markdown-alert { background: var(--code-bg); }
 .md-code-wrap {
+    background: var(--mdp-code-block-fill, color-mix(in srgb, color-mix(in srgb, var(--text) 5%, var(--code-bg)) 50%, transparent));
     position: relative;
     margin: 12.0px 0 0;
     overflow: hidden;
 }
-.md-code-wrap > pre { margin: 0; border: 0; border-radius: 0; padding-top: 8px; }
+.md-code-wrap > pre { margin: 0; border: 0; border-radius: 0; padding-top: 8px; background: transparent; }
 .md-code-wrap > pre::before { display: none; }
 .md-code-wrap.is-wrapped > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .md-code-header {
