@@ -407,6 +407,42 @@ These came from the maintainer. Do not undo one without asking.
   caret is in it (`Block.formula`: two shapes, parsed again as a block
   of HTML is). One "$" with a blank on its inner side is no mark
   (`pkg/md4c/math-flanks.patch`), as in the web renderer.
+- **A code block has the fill of a diagram's group box** (2026-12-01,
+  both renderers). The maintainer chose it: #F5F5F5 on the light
+  default page. It is the text 5% into the code background, at half
+  opacity over the page (`MarkdownHTML.codeBlockFillCSS`, the color of
+  `--pele-surface-alt`; the numbers are `diagramGroupTextPercent` and
+  `codeBlockOpacity`). The card keeps its border, corners, and
+  padding; inline code, tables, and alerts keep the code background.
+  This is only for a theme with no code block color (the default,
+  "Original"). When a preset or the user ("Code block background")
+  sets one, the code block shows that color as it is, opaque, in the
+  preview, the web editor, and native (`--mdp-code-block-fill` on the
+  web); diagrams keep their colors.
+  The core takes the fill as its own color of the style (`code_block`),
+  opaque: the host makes it from the text, the code background, and
+  the page with the steps of the web view (premultiplied bytes, then
+  over the page; `MarkdownHTML.codeBlockFill`, which the tests cover).
+  Gray pages are the same to the byte (#F5F5F5, #252525 on the dark
+  default); on a colored page the web view mixes in the color space of
+  the display, so one channel can be one step from the web page. A page
+  color with an alpha counts as opaque: what shows through the window
+  is not knowable. Native has no alert card, so code inside an alert is
+  #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
+  over the alert card. EPUB keeps its own code color
+  (`EPUBPackage.swift`); it is not part of this rule.
+- **The line around a card is made from the card on the pixels**
+  (2026-12-01). The card of a code block, the card of the source of a
+  block of HTML, and inline code are one record each, with the color
+  of their line (`Decor.edge`). The display puts the fill on its whole
+  pixels and makes the line as that rectangle with half a point more on
+  each side, in whole pixels and one at least (`edged_quads`); the
+  corners of the line are the ones of the fill with the line around
+  them. Before, the line was a second record half a point larger, and
+  each record went to its own pixels: at 1x the two met at one pixel on
+  two sides, and the fill hid the line there (the maintainer measured
+  a line on the top and the right only, in dark and light). Do not
+  draw a line around a box as a second, larger record.
 
 ## Rules for the code
 

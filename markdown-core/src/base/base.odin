@@ -75,6 +75,7 @@ Style :: struct {
 	link:            Color,
 	code_background: Color,
 	code_border:     Color,
+	code_block:      Color, // the fill of the card of a code block
 	rule:            Color,
 	quote_bar:       Color,
 	selection:       Color,
