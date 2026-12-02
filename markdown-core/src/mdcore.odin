@@ -2770,7 +2770,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 				drawing = parsed_take(ctx, t.markup, t.svg)
 			} else {
 				opened: bool
-				drawing, opened = svg.open(transmute([]u8)t.svg)
+				drawing, opened = svg.open(transmute([]u8)t.svg, empty_images = true)
 				if !opened {
 					drawing = nil
 				}
@@ -2879,7 +2879,7 @@ parsed_take :: proc(ctx: ^Ctx, made: u32, markup: string) -> ^svg.Svg {
 		parsed.used = ctx.figure_parses
 		return parsed.drawing
 	}
-	drawing, ok := svg.open(transmute([]u8)markup)
+	drawing, ok := svg.open(transmute([]u8)markup, empty_images = true)
 	if !ok {
 		return nil
 	}

@@ -161,7 +161,7 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	// the extension does not draw yet (`Made.Code`). Not a message: the
 	// text has no error, and the web page draws it.
 	if result == .Drawn {
-		drawing, opened := svg.open(transmute([]u8)made.svg)
+		drawing, opened := svg.open(transmute([]u8)made.svg, empty_images = true)
 		svg.close(drawing)
 		if !opened {
 			result = .Code

@@ -226,6 +226,34 @@ test_colors :: proc(t: ^testing.T) {
 	}
 }
 
+// A mix in a mix: one as deep as `COLOR_DEPTH` is a color, a deeper one is
+// none, and so is one longer than the work of a color. A drawing with a
+// deep mix is refused, and the host draws it.
+@(test)
+test_a_deep_color_mix :: proc(t: ^testing.T) {
+	mix :: proc(depth: int) -> string {
+		return strings.concatenate(
+			{strings.repeat("color-mix(in srgb,", depth, context.temp_allocator), "red", strings.repeat(",blue)", depth, context.temp_allocator)},
+			context.temp_allocator,
+		)
+	}
+	_, ok := color_of(mix(COLOR_DEPTH))
+	testing.expect(t, ok, "a mix as deep as the limit")
+	_, ok = color_of(mix(COLOR_DEPTH + 1))
+	testing.expect(t, !ok, "a mix deeper than the limit")
+	_, ok = color_of(mix(100_000))
+	testing.expect(t, !ok, "a mix 100,000 deep")
+	_, ok = color_of(strings.concatenate({"color-mix(in srgb,red,", strings.repeat(" ", COLOR_WORK_MOST, context.temp_allocator), "blue)"}, context.temp_allocator))
+	testing.expect(t, !ok, "a color longer than the work of a color")
+	deep := strings.concatenate({`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="`, mix(COLOR_DEPTH + 1), `"/></svg>`}, context.temp_allocator)
+	s, opened := open(transmute([]u8)deep)
+	testing.expect(t, !opened, "a drawing with a mix deeper than the limit")
+	if opened {
+		close(s)
+	}
+	free_all(context.temp_allocator)
+}
+
 @(test)
 test_custom_properties :: proc(t: ^testing.T) {
 	root := Vars{name = "--a", raw = "#ff0000"}
@@ -455,7 +483,7 @@ test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 		if !has {
 			continue
 		}
-		s, ok := open(transmute([]u8)text)
+		s, ok := open(transmute([]u8)text, empty_images = true)
 		testing.expectf(t, ok, "refused: %.200s", text)
 		if ok {
 			opened += 1
@@ -560,4 +588,22 @@ test_the_opacity_of_text :: proc(t: ^testing.T) {
 	testing.expectf(t, p[3] > 100 && p[3] < 156, "half of the cover: %v", p)
 	shown := `<svg viewBox="0 0 100 100"><text x="10" y="80" font-size="80" font-family="sans-serif" fill="#ff0000"><tspan opacity="1">H</tspan></text></svg>`
 	testing.expect_value(t, pixel(t, shown, 0, 18, 50), RED)
+}
+
+// A picture in the drawing is not drawn here, so the drawing is refused:
+// the host draws it, with the picture. A figure is not refused.
+@(test)
+test_a_drawing_with_an_image_is_refused :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 10 10"><image href="data:image/png;base64,AAAA" x="0" y="0" width="10" height="10"/></svg>`
+	s, opened := open(transmute([]u8)source)
+	testing.expect(t, !opened, "a drawing with an image")
+	if opened {
+		close(s)
+	}
+	// A figure keeps the place of the picture empty.
+	s, opened = open(transmute([]u8)source, empty_images = true)
+	testing.expect(t, opened, "a figure with an image")
+	if opened {
+		close(s)
+	}
 }

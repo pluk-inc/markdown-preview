@@ -289,10 +289,30 @@ resolve_in :: proc(text: string, vars: ^Vars, left: ^int, depth: int) -> (value:
 	return strings.to_string(out), true, nil
 }
 
+// How deep a `color-mix()` can be in another, and how many bytes all of
+// the colors of one color can read together (each level reads its text
+// again). A color over either is no color, and `open` refuses the
+// drawing: a value that var() made large (`EXPANSION_MOST`) or a deep
+// mix must not take the stack or time that grows with its depth.
+COLOR_DEPTH :: 16
+COLOR_WORK_MOST :: 64 * 1024
+
 // A color of CSS: "#rgb", "#rgba", "#rrggbb", "#rrggbbaa", `rgb()` and
 // `rgba()`, a name, "transparent", and `color-mix(in srgb, …)`. Red,
 // green, blue, and alpha from 0 to 1, not multiplied by the alpha.
 color_of :: proc(text: string) -> (rgba: [4]f64, ok: bool) {
+	left := COLOR_WORK_MOST
+	return color_in(text, &left, 0)
+}
+
+// `color_of`, with what the colors can still read (`left`, shared by all
+// of the levels) and the depth of the mix.
+@(private)
+color_in :: proc(text: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: bool) {
+	left^ -= len(text)
+	if left^ < 0 || depth > COLOR_DEPTH {
+		return
+	}
 	t := strings.trim_space(text)
 	if len(t) > 1 && t[0] == '#' {
 		value, parsed := strconv.parse_u64_of_base(t[1:], 16)
@@ -351,7 +371,7 @@ color_of :: proc(text: string) -> (rgba: [4]f64, ok: bool) {
 		return rgba, true
 	}
 	if strings.has_prefix(lower, "color-mix(") && strings.has_suffix(lower, ")") {
-		return color_mix(lower[len("color-mix("):len(lower) - 1])
+		return color_mix(lower[len("color-mix("):len(lower) - 1], left, depth)
 	}
 	if lower == "transparent" {
 		return {0, 0, 0, 0}, true
@@ -367,7 +387,7 @@ color_of :: proc(text: string) -> (rgba: [4]f64, ok: bool) {
 // `color-mix(in srgb, A p%, B q%)`: the two colors with their alpha, in
 // parts that a missing percent makes up to 100.
 @(private)
-color_mix :: proc(inner: string) -> (rgba: [4]f64, ok: bool) {
+color_mix :: proc(inner: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: bool) {
 	args: [3]string
 	n, level, start := 0, 0, 0
 	for i in 0 ..= len(inner) {
@@ -397,7 +417,7 @@ color_mix :: proc(inner: string) -> (rgba: [4]f64, ok: bool) {
 	if n != 3 || args[0] != "in srgb" {
 		return
 	}
-	color_and_part :: proc(text: string) -> (rgba: [4]f64, part: f64, has_part: bool, ok: bool) {
+	color_and_part :: proc(text: string, left: ^int, depth: int) -> (rgba: [4]f64, part: f64, has_part: bool, ok: bool) {
 		// The percent is the last word, when it ends with "%".
 		t := text
 		if space := strings.last_index_byte(t, ' '); space >= 0 && strings.has_suffix(t, "%") {
@@ -405,11 +425,11 @@ color_mix :: proc(inner: string) -> (rgba: [4]f64, ok: bool) {
 			part, has_part = value / 100, true
 			t = strings.trim_space(t[:space])
 		}
-		rgba = color_of(t) or_return
+		rgba = color_in(t, left, depth + 1) or_return
 		return rgba, part, has_part, true
 	}
-	a, p, has_p := color_and_part(args[1]) or_return
-	b, q, has_q := color_and_part(args[2]) or_return
+	a, p, has_p := color_and_part(args[1], left, depth) or_return
+	b, q, has_q := color_and_part(args[2], left, depth) or_return
 	if !has_p && !has_q {
 		p, q = 0.5, 0.5
 	} else if !has_q {

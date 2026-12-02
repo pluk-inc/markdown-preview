@@ -94,7 +94,9 @@ for (const dir of ['tests/compat/sequence']) {
 // Record what the tests give to the parser: the source as a test wrote it, before the
 // preprocessing took its directives (`%%{wrap}%%`) and its front matter out, so the case runs
 // the whole path. The text that the parser got is a case too, as before: a source of its own
-// for the port, with its entities already encoded.
+// for the port, with its entities already encoded. The config that the test gave in the
+// options (`config: { sequence: { wrap: true } }`) goes with each of the two, and the case
+// parses with it again.
 const coreFile = path.join(work, 'src/core.ts');
 const coreText = fs.readFileSync(coreFile, 'utf8');
 if (!/^function parseSource\(/m.test(coreText)) throw new Error('parseSource was not found');
@@ -102,24 +104,34 @@ fs.writeFileSync(
   coreFile,
   coreText.replace(/^function parseSource\(/m, 'function parseSourceRecorded(') +
     `
-function parseSource(text: string, ...rest: any[]): Parsed {
-  const outer = globalThis.__seqSource;
+function parseSource(text: string, limit?: number, maxEdges?: number, extra?: Config): Parsed {
+  const outer = [globalThis.__seqSource, globalThis.__seqConfig];
   globalThis.__seqSource = text;
+  globalThis.__seqConfig = extra;
   try {
-    return parseSourceRecorded(text, ...rest);
+    return parseSourceRecorded(text, limit, maxEdges, extra);
   } finally {
-    globalThis.__seqSource = outer;
+    [globalThis.__seqSource, globalThis.__seqConfig] = outer;
   }
 }
 `
 );
 const parserFile = path.join(work, 'src/diagrams/sequence/parser.ts');
 const parserText = fs.readFileSync(parserFile, 'utf8');
-const recorded = parserText.replace(/(export function parseSequence\(src: string, db: SeqBuilder\): void \{)/, '$1\n  globalThis.__seqInputs?.push(...new Set([globalThis.__seqSource ?? src, src]));');
+const recorded = parserText.replace(/(export function parseSequence\(src: string, db: SeqBuilder\): void \{)/, '$1\n  for (const source of new Set([globalThis.__seqSource ?? src, src])) globalThis.__seqInputs?.push({ source, config: globalThis.__seqConfig });');
 if (recorded === parserText) throw new Error('parseSequence was not found');
 fs.writeFileSync(parserFile, recorded);
 
 const { register, parse, detectType } = await import(pathToFileURL(path.join(work, 'src/core.ts')).href);
+// The upstream's error class: an error of any other class while the tests run is one of this
+// script, and stops it before it writes the file.
+const errors = await import(pathToFileURL(path.join(work, 'src/errors.ts')).href);
+const DiagramError = Object.values(errors).find((v) => typeof v === 'function' && v.prototype instanceof Error);
+if (!DiagramError) throw new Error('the error class was not found');
+const expected = (error) => {
+  if (!(error instanceof DiagramError)) throw error;
+};
+const isClass = (f) => /^class[\s{]/.test(Function.prototype.toString.call(f));
 const { sequence } = await import(pathToFileURL(path.join(work, 'src/diagrams/sequence/index.ts')).href);
 register(sequence);
 
@@ -128,12 +140,15 @@ register(sequence);
 async function harvest() {
   const anything = new Proxy(function () {}, {
     get: (_t, key) => (key === 'then' ? undefined : anything),
-    // `expect(() => parse(source)).toThrow()`: the callback runs, so its input is seen too.
+    // `expect(() => parse(source)).toThrow()`: the callback runs, so its input is seen too. A
+    // class (`toThrow(SomeError)`) is not a callback.
     apply: (_t, _this, args) => {
-      if (typeof args[0] === 'function') {
+      if (typeof args[0] === 'function' && !isClass(args[0])) {
         try {
           args[0]();
-        } catch {}
+        } catch (error) {
+          expected(error);
+        }
       }
       return anything;
     },
@@ -182,7 +197,9 @@ async function harvest() {
       try {
         for (const hook of chain) await hook();
         await t.fn();
-      } catch {}
+      } catch (error) {
+        expected(error);
+      }
     }
   }
   process.chdir(cwd);
@@ -237,10 +254,10 @@ function dumpModel(db) {
 
 // Only an error of the parser is a case: an error of `dumpModel` stops the script before
 // it writes the file.
-function dump(source) {
+function dump(source, config) {
   let db;
   try {
-    db = parse(source);
+    db = parse(source, config === undefined ? {} : { config });
   } catch (error) {
     return rec([
       ['code', q(error.code ?? 'internal')],
@@ -320,23 +337,32 @@ const neutralInput = (source) => source.replace(new RegExp(name, 'gi'), 'diagram
 
 const oracle = JSON.parse(fs.readFileSync(path.join(here, '../../../oracle/expected/sequence.json'), 'utf8'));
 const sources = oracle.cases.map((c) => neutralInput(c.source)).filter((source) => source.length <= LIMIT);
-const known = new Set(sources);
-const extra = new Set();
-for (let input of await harvest()) {
+// A case is a source and the config of the options, as JSON text (none for most cases).
+const keyOf = (source, config) => JSON.stringify([source, config ?? null]);
+const known = new Set(sources.map((source) => keyOf(source)));
+const extra = new Map();
+for (let { source: input, config } of await harvest()) {
   if (typeof input !== 'string') continue;
   input = neutralInput(input);
-  if (known.has(input) || input.length > LIMIT) continue;
+  const key = keyOf(input, config);
+  if (known.has(key) || input.length > LIMIT) continue;
   let type = null;
   try {
     type = detectType(input);
   } catch {}
-  if (type === 'sequence') extra.add(input);
+  if (type === 'sequence') extra.set(key, { source: input, config });
 }
 for (let input of EXTRA) {
   input = neutralInput(input);
-  if (!known.has(input) && input.length <= LIMIT) extra.add(input);
+  const key = keyOf(input);
+  if (!known.has(key) && input.length <= LIMIT) extra.set(key, { source: input });
 }
-const all = [...sources, ...[...extra].sort()];
-const cases = all.map((source) => ({ source, model: dump(source) }));
+// In the order of the source, as the sort of strings orders it, and then of the config.
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sorted = [...extra.values()].sort((a, b) => order(a.source, b.source) || order(JSON.stringify(a.config ?? null), JSON.stringify(b.config ?? null)));
+const all = [...sources.map((source) => ({ source })), ...sorted];
+const cases = all.map(({ source, config }) =>
+  config === undefined ? { source, model: dump(source) } : { source, config: JSON.stringify(config), model: dump(source, config) }
+);
 fs.writeFileSync(path.join(here, 'model.json'), JSON.stringify({ version, cases }, null, 1) + '\n');
 console.log(`${cases.length} cases (${sources.length} of the oracle, ${extra.size} from the tests and EXTRA), ${cases.filter((c) => c.model.startsWith('{"code"')).length} errors`);
