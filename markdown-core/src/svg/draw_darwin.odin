@@ -100,9 +100,8 @@ paint :: proc(s: ^Svg, ctx: Ref, value: Paint, opacity: f64) {
 			continue
 		}
 		offset, _ := attr(s, stop, "offset")
-		color, _ := attr(s, stop, "stop-color")
 		stop_opacity, has_opacity := attr(s, stop, "stop-opacity")
-		rgba, _ := color_of(color)
+		rgba := s.styles[stop].stop_color
 		append(&components, rgba.r, rgba.g, rgba.b, rgba.a * (has_opacity ? number(stop_opacity, 1) : 1) * opacity)
 		append(&locations, number(offset))
 	}

@@ -478,8 +478,6 @@ test_strokes_and_shapes :: proc(t: ^testing.T) {
 // change either way shows:
 // - math as HTML (`<foreignObject>`, and the `<svg>` of a formula that
 //   overflows), which the tests' math resolver gives and the app does not;
-// - `fill="url(#…) var(…)"` and `stop-color="var(…)"` of a sankey with
-//   an `idPrefix`;
 // - a color of a venn style that is no color ("dashed red"), which a
 //   browser leaves out.
 @(test)
@@ -493,7 +491,6 @@ test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 		case "kanban-options.json":      return 1
 		case "mindmap-options.json":     return 1
 		case "requirement-options.json": return 1
-		case "sankey-options.json":      return 4
 		case "sequence-options.json":    return 2
 		case "state-options.json":       return 1
 		case "swimlane-options.json":    return 1
@@ -711,4 +708,29 @@ test_min_and_max_of_lengths :: proc(t: ^testing.T) {
 	source := `<svg viewBox="0 0 100 100" style="--r:40px"><rect width="100" height="100" fill="#ff0000" style="rx:min(var(--r),50px)"/></svg>`
 	testing.expect_value(t, pixel(t, source, 0, 2, 2), CLEAR)
 	testing.expect_value(t, pixel(t, source, 0, 50, 50), RED)
+}
+
+// A paint of a gradient with a fallback after it, as a sankey with an
+// `idPrefix` writes it: the gradient when the file has it, else the
+// fallback. A stop's color can have a var(), read in the custom
+// properties of the elements that the stop is in.
+@(test)
+test_a_paint_with_a_fallback_and_a_stop_with_a_var :: proc(t: ^testing.T) {
+	missing := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) #0000ff"/></svg>`
+	testing.expect_value(t, pixel(t, missing, 0, 5, 5), BLUE)
+	missing_var := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) var(--c,#ff0000)"/></svg>`
+	testing.expect_value(t, pixel(t, missing_var, 0, 5, 5), RED)
+	found := `<svg viewBox="0 0 10 10" style="--b:#0000ff"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--b,#ff0000)"/><stop offset="1" stop-color="var(--none,#0000ff)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g) #ff0000"/></svg>`
+	testing.expect_value(t, pixel(t, found, 0, 5, 5), BLUE)
+	for source in ([?]string{
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) url(#b)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) nocolor"/></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--none)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`,
+	}) {
+		s, ok := open(transmute([]u8)source)
+		testing.expectf(t, !ok, "opened: %s", source)
+		if ok {
+			close(s)
+		}
+	}
 }

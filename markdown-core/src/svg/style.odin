@@ -87,6 +87,9 @@ Style :: struct {
 	// The style says `display` (then `hidden` is what it says): a
 	// declaration of the style wins over the attribute (`hidden_now`).
 	display_in_style:                 bool,
+	// The color of a `<stop>` of a gradient, its var() read in the
+	// custom properties of the elements that it is in.
+	stop_color:                       [4]f64,
 }
 
 // The look of the root before the file says anything. The font of a
@@ -467,9 +470,28 @@ url_of :: proc(text: string) -> (string, bool) {
 	return "", false
 }
 
-// A paint: "none", a color, `currentColor`, or a gradient of the file.
+// A paint: "none", a color, `currentColor`, or a gradient of the file,
+// with a fallback after it (`url(#id) #f58518`) that is the paint when
+// the file has no gradient of that id.
 paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: bool) {
 	t := strings.trim_space(text)
+	if strings.has_prefix(t, "url(") {
+		if close := strings.index_byte(t, ')'); close >= 0 && close < len(t) - 1 {
+			fallback := strings.trim_space(t[close + 1:])
+			if strings.has_prefix(fallback, "url(") {
+				return
+			}
+			if name, is_url := url_of(t[:close + 1]); is_url {
+				if id, has := s.ids[name]; has {
+					ident := s.doc.elements[id].ident
+					if ident == "linearGradient" || ident == "radialGradient" {
+						return {kind = .Server, server = id}, true
+					}
+				}
+			}
+			return paint_of(s, fallback, current)
+		}
+	}
 	if t == "none" {
 		return {}, true
 	}
@@ -656,6 +678,16 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 	switch el.ident {
 	case "svg", "g", "a", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "image", "defs", "mask", "clipPath":
+	case "stop":
+		if text, has := attr(s, id, "stop-color"); has {
+			value, resolved := resolve(text, vars, &s.expansion)
+			rgba, is_color := color_of(value)
+			if !resolved || !is_color {
+				unknown(s, fmt.tprintf("the color %s", text))
+			}
+			style.stop_color = rgba
+		}
+		return
 	case:
 		// The elements that are no shape (a gradient, an animation) use
 		// their attributes in their own way.
