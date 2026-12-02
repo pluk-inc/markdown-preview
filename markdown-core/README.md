@@ -246,9 +246,8 @@ reader show on hover: Zoom Out, the zoom (a click goes back to 100 %),
 Zoom In, Copy (the text of the diagram), and Open in Window. Command or
 Control with the wheel and a pinch zoom at the pointer; in Read mode a
 drag moves the drawing and a double click zooms in. The drawing is drawn
-again at each zoom, sharp. A diagram of a type that is not ported yet
-(class, state, ...) shows as its code block, where the web page draws
-it. In Edit Mode the block shows as its code while the caret is in it (a
+again at each zoom, sharp. All the types of diagrams that the web page
+draws are drawn natively (`pkg/diagram/README.md` has the list). In Edit Mode the block shows as its code while the caret is in it (a
 click on the drawing, or the keys), as a block of raw HTML shows its
 source. A copy of a selection over all of a drawing gives the Markdown
 that makes it, the code between its two fences; a diagram that shows as its code block,

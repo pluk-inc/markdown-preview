@@ -2005,12 +2005,13 @@ Left on purpose in the first step:
 
 Diagrams (2026-12-01), left in the first form:
 
-- Only the flowchart and the sequence types are ported
-  (`pkg/diagram/registry.odin`); a block of another type (class, state,
-  ...) is a code block, where the web page draws it. A message ("not
-  supported yet") would say that the text is wrong, so there is none. A
-  drawing whose markup the SVG package does not read is a code block
-  too, for the same reason.
+- All the types of the upstream are ported (2026-12-02;
+  `pkg/diagram/registry.odin`). A block of a type that the library knows
+  but has not ported (none now: a type that a later upstream adds) is a
+  code block, where the web page draws it. A message ("not supported
+  yet") would say that the text is wrong, so there is none. A drawing
+  whose markup the SVG package does not read is a code block too, for
+  the same reason.
 - The pills of a diagram are the web reader's view of macOS 26
   (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML; the
   native page has none there yet (a view that draws the pills with no

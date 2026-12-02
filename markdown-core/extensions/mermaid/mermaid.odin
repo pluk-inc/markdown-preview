@@ -3,8 +3,8 @@
 // (`pkg/diagram`) makes from its text as SVG. The core draws the SVG
 // (`extension.Figure`). A text that the library cannot draw is a message
 // in the place of the figure (an error, no text), or a code block (a type
-// of diagram that is not ported yet: flowcharts and sequence diagrams
-// are).
+// of diagram that the library knows but has not ported: none now, as all
+// the types of the upstream are ported).
 //
 // The figure is made as the web page makes it
 // (`md-preview/Rendering/MarkdownHTML+Mermaid.swift`): the text of the
