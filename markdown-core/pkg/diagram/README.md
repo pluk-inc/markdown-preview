@@ -53,6 +53,7 @@ types that are done, with the cases that the tests compare:
 | sankey | `diagram_sankey` | 41 (20 errors) | 28 | 69 (30 errors) |
 | gantt | `diagram_gantt` | 66 (15 errors) | 32 | 730 (19 errors) |
 | wardley | `diagram_wardley` | 87 (13 errors) | 21 | 563 (212 errors) |
+| info | `diagram_info` | 47 (15 errors) | 16 | 2,656 (2,442 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.

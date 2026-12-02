@@ -1,0 +1,238 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "info\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info showInfo\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info\n    showInfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info\n    showInfo\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info showInfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n    info showInfo\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "\n info \n showInfo \n title x",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">x</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "%%{init: {\"theme\":\"dark\"}}%%\ninfo showInfo %% c\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "---\ntitle: From front matter\n---\ninfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 151 72\" width=\"151\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"75.5\" y=\"25.6\">From front matter</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"75.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "---\ntitle: From front matter\n---\ninfo\ntitle Own",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">Own</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "---\ntitle: T\n---\ninfo showInfo\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">T</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "---\ntitle: x\n---\ninfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">x</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\n    showInfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\n    showInfo\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\naccDescr {",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\naccDescr {\n^"
+   }
+  },
+  {
+   "source": "info\naccDescr { a\n b }\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-describedby=\"diagram-desc\"><desc id=\"diagram-desc\">a\nb</desc><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\naccDescr { a\n b } title x",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 3:\n b } title x\n----^\nExpecting a line break or the end of input but found ` title x`."
+   }
+  },
+  {
+   "source": "info\naccDescr {}\ntitle t",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">t</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\naccTitle: ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\naccTitle: t",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\"><title id=\"diagram-title\">t</title><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\nshowInfo\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\ntitle ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\ntitle T\naccTitle: A\naccDescr: D\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">A</title><desc id=\"diagram-desc\">D</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">T</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\ntitle a\nshowInfo",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 3:\nshowInfo\n^\nExpecting a title or the end of input but found `showInfo`."
+   }
+  },
+  {
+   "source": "info\ntitle x\n\n\ntitle y",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">y</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\ntitle x\naccTitle: a\naccDescr: d",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">a</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">x</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info\ntitle x\ninfo",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 3:\ninfo\n^\nExpecting a title or the end of input but found `info`."
+   }
+  },
+  {
+   "source": "info info",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 1:\ninfo info\n-----^\nExpecting a title or the end of input but found `info`."
+   }
+  },
+  {
+   "source": "info parser against the Mermaid grammar",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo parser against the Mermaid grammar\n-----^"
+   }
+  },
+  {
+   "source": "info rendering",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo rendering\n-----^"
+   }
+  },
+  {
+   "source": "info showInfo",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info showInfo\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info showInfo\naccTitle: Name\naccDescr: Text",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">Name</title><desc id=\"diagram-desc\">Text</desc><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info showInfo showInfo",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 1:\ninfo showInfo showInfo\n--------------^\nExpecting a title or the end of input but found `showInfo`."
+   }
+  },
+  {
+   "source": "info showInfo title x\n\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">x</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info showInfox",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo showInfox\n-----^"
+   }
+  },
+  {
+   "source": "info title x",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 72\" width=\"105\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52.5\" y=\"25.6\">x</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info title x\nshowInfo",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\nshowInfo\n^\nExpecting a title or the end of input but found `showInfo`."
+   }
+  },
+  {
+   "source": "info unsupported",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo unsupported\n-----^"
+   }
+  },
+  {
+   "source": "info worst cases",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo worst cases\n-----^"
+   }
+  },
+  {
+   "source": "info%% c\nshowInfo%% d",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>"
+  },
+  {
+   "source": "info-circle",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo-circle\n^"
+   }
+  },
+  {
+   "source": "info.spec.ts",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo.spec.ts\n^"
+   }
+  },
+  {
+   "source": "info: key: value",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\ninfo: key: value\n^"
+   }
+  }
+ ]
+}
