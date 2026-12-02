@@ -274,13 +274,6 @@ render_sequence :: proc(db: ^Seq_Db, config: shared.Config, options: shared.Rend
 	return common.tighten(options, tightened, &args)
 }
 
-// The upstream's `messageMeasurer` when messages are monospaced: the measurer, with the
-// monospace style added to each text it measures.
-@(private = "file")
-mono_width :: proc(data: rawptr, text: string, size: f64, style: shared.Style) -> f64 {
-	return shared.measure((^shared.Text_Measurer)(data)^, text, size, style + {.Mono})
-}
-
 // The state of `draw` that its closures share.
 @(private = "file")
 Drawing :: struct {
@@ -763,9 +756,12 @@ draw :: proc(
 	tiny := shared.js_round(size * 0.75)
 	measurer := options.measurer.? or_else shared.default_measurer(options.font_family.? or_else "sans-serif", options.font_family_mono.? or_else "monospace")
 	monospaced := .Messages in (options.monospace.? or_else {})
-	inner_measurer := new(shared.Text_Measurer)
-	inner_measurer^ = measurer
-	message_measurer := monospaced ? shared.Text_Measurer{width = mono_width, data = inner_measurer, inner = true} : measurer
+	// The upstream's `messageMeasurer` when messages are monospaced: the measurer, with the
+	// monospace style added to each text it measures.
+	message_measurer := measurer
+	if monospaced {
+		message_measurer.add += {.Mono}
+	}
 	icons := options.icons
 	pad := options.padding.? or_else 8
 	mirror_value, _ := shared.yaml_get(conf, "mirrorActors")

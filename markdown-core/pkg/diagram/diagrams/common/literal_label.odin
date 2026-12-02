@@ -140,10 +140,10 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 				if joined {
 					strings.write_string(&text, char)
 				}
-				char_units := metrics ? shared.metrics_units(char, span.style) : 0
+				char_units := metrics ? shared.metrics_units(char, span.style + measurer.add) : 0
 				next_width :=
 					metrics \
-					? shared.metrics_scale((joined ? units : 0) + char_units, label.size, span.style) \
+					? shared.metrics_scale((joined ? units : 0) + char_units, label.size, span.style + measurer.add) \
 					: shared.measure(measurer, joined ? strings.to_string(text) : char, label.size, span.style)
 				added := next_width - (joined ? last.width : 0)
 				if len(current) > 0 && width + added > room {
@@ -153,7 +153,7 @@ break_label :: proc(label: shared.Label, measurer: shared.Text_Measurer, room: f
 					}
 					commit(&lines, &widths, &current, &width)
 					last = nil
-					added = metrics ? shared.metrics_scale(char_units, label.size, span.style) : shared.measure(measurer, char, label.size, span.style)
+					added = metrics ? shared.metrics_scale(char_units, label.size, span.style + measurer.add) : shared.measure(measurer, char, label.size, span.style)
 				}
 				if last != nil && last.icon == nil && last.math == nil && last.style == span.style {
 					last.text = strings.to_string(text)
