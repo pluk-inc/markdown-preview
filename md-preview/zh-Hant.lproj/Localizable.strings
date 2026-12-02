@@ -1,0 +1,574 @@
+/* App menu */
+"Install CLI" = "安裝命令列工具";
+"Settings…" = "設定⋯";
+
+/* Settings */
+"General" = "一般";
+"Privacy" = "隱私權";
+"About" = "關於";
+"Appearance also applies to Quick Look previews." = "外觀設定也會套用到「快速查看」預覽。";
+"Layout" = "版面配置";
+"Text size" = "文字大小";
+"Small" = "小";
+"Medium" = "中";
+"Large" = "大";
+"Content width" = "內容寬度";
+"Zooming a document window with ⌘+ and ⌘− changes this same size." = "在文件視窗中按 ⌘+ 或 ⌘− 縮放，也會調整這裡的文字大小。";
+"Editing" = "編輯";
+"Automatic saving" = "自動儲存";
+"Instant" = "立即";
+"30 seconds" = "30 秒";
+"1 minute" = "1 分鐘";
+"%d minutes" = "%d 分鐘";
+"Hand-off" = "外部打開方式";
+"Open documents in" = "打開文件的 App";
+"AI apps" = "AI App";
+"Command line tools" = "命令列工具";
+"Install…" = "安裝⋯";
+"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "將 mdp、md-preview 和 markdown-preview 加入 PATH。更新 App 後，請再次安裝這些指令。";
+"Markdown Preview" = "Markdown Preview";
+"Check for Updates" = "檢查更新";
+"Automatically check for updates" = "自動檢查更新";
+"Automatically download updates" = "自動下載更新";
+"Last checked" = "上次檢查";
+"Never" = "從未";
+"Downloaded updates install the next time you quit Markdown Preview." = "下載的更新會在你下次結束 Markdown Preview 時安裝。";
+"Colors" = "顏色";
+"Window background" = "視窗背景";
+"Editor background" = "編輯器背景";
+"Code block background" = "程式碼區塊背景";
+"Text" = "文字";
+"Link" = "連結";
+"Presets" = "預設配色";
+"Colors apply to the current appearance. Choose the Automatic appearance to set Light and Dark separately." = "顏色會套用到目前的外觀。選擇「自動」可分別設定淺色與深色外觀的配色。";
+"A preset fills every color and switches the app to its light or dark look. Adjust individual colors below afterwards." = "套用預設配色會一次設定所有顏色，並切換至對應的淺色或深色外觀。之後仍可在下方個別調整顏色。";
+"Red Graphite" = "石墨紅";
+"Dark Graphite" = "深石墨";
+"Normal" = "標準";
+"Charcoal" = "炭灰";
+"Solarized Light" = "Solarized 淺色";
+"Solarized Dark" = "Solarized 深色";
+"Dracula" = "Dracula";
+"Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "淺色與深色外觀各有一套配色。選回預設顏色即可清除自訂設定。";
+"Reset Colors" = "重置顏色";
+"Restores the default Normal theme." = "回復預設的「標準」主題。";
+"Send anonymous crash reports" = "傳送匿名當機報告";
+"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "當機報告包含堆疊追蹤、作業系統版本和 App 版本等診斷資訊，其中可能含有技術性的檔案路徑。Markdown Preview 不會主動附上文件內容或個人資料。";
+"Share anonymous usage analytics" = "傳送匿名使用統計資料";
+"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "啟用後，Markdown Preview 會在 App 切換到前景時傳送使用事件，每天最多一次。事件會與隨機產生的安裝識別碼關聯，並包含 App 版本、macOS 版本、處理器架構、語言環境的國家或地區，以及系統語言。這些資料僅用於統計每日與每月活躍的安裝數、了解基本的平台相容性，以及決定接下來要支援哪些介面語言。傳送的資料不含文件內容、檔名或路徑、操作紀錄、畫面、精確位置、個人資料或廣告識別碼。";
+
+/* View menu */
+"Appearance" = "外觀";
+"Automatic" = "自動";
+"Light" = "淺色";
+"Dark" = "深色";
+"Content Width" = "內容寬度";
+"Normal" = "標準";
+"Full Width" = "全寬";
+"Toggle Sidebar" = "切換側邊欄";
+"Hide Sidebar" = "隱藏側邊欄";
+"Table of Contents" = "目錄";
+"Project Navigator" = "專案導覽器";
+"Toggle Edit Mode" = "切換編輯模式";
+"Show Markdown Source" = "顯示 Markdown 原始碼";
+"Show Source" = "顯示原始碼";
+"Show Markdown" = "顯示 Markdown";
+
+/* File menu */
+"New Tab" = "新增分頁";
+"Choose a name and location for the new Markdown file." = "為新的 Markdown 檔案選擇名稱和儲存位置。";
+
+/* Print panel */
+"Font Size:" = "字型大小：";
+"Font Size" = "字型大小";
+"%d pt" = "%d 點";
+"pt" = "點";
+
+/* Export panel */
+"Export" = "輸出";
+"Format:" = "格式：";
+"PDF Document" = "PDF 文件";
+"HTML Document" = "HTML 文件";
+"EPUB Book" = "EPUB 電子書";
+"The document could not be prepared for export." = "無法準備要輸出的文件。";
+"The selected paper has no printable area." = "所選的紙張沒有可列印的範圍。";
+
+/* Go menu */
+"Go" = "前往";
+"Up" = "向上";
+"Down" = "向下";
+"Page Up" = "上一頁";
+"Page Down" = "下一頁";
+"Previous Item" = "上一個項目";
+"Next Item" = "下一個項目";
+"Top of Document" = "文件開頭";
+"Bottom of Document" = "文件結尾";
+
+/* Format menu */
+"Format" = "格式";
+"Body" = "內文";
+"Heading 1" = "標題 1";
+"Heading 2" = "標題 2";
+"Heading 3" = "標題 3";
+"Bold" = "粗體";
+"Italic" = "斜體";
+"Strikethrough" = "刪除線";
+"Inline Code" = "行內程式碼";
+"Link" = "連結";
+"Bulleted List" = "項目符號列表";
+"Numbered List" = "編號列表";
+"Checklist" = "待辦事項列表";
+"Block Quote" = "區塊引用";
+
+/* Open panel */
+"Choose a Markdown file or folder" = "選擇 Markdown 檔案或資料夾";
+
+/* Search toolbar */
+"Search" = "搜尋";
+"Search in Document" = "在文件中搜尋";
+
+/* Main toolbar */
+"Navigation" = "導覽";
+"Back and Forward" = "上一頁與下一頁";
+"Back" = "上一頁";
+"Forward" = "下一頁";
+"Sidebar" = "側邊欄";
+"Sidebar options" = "側邊欄選項";
+"Inspector" = "檢閱器";
+"Get Info" = "顯示簡介";
+"Always on Top" = "永遠顯示在最上層";
+"Keep Markdown Preview windows in front of other apps" = "讓 Markdown Preview 視窗一律顯示在其他 App 前方";
+"Show the inspector" = "顯示檢閱器";
+"Share" = "分享";
+"Share document" = "分享文件";
+"Print" = "列印";
+"Print document" = "列印文件";
+"Copy" = "拷貝";
+"Copy Markdown source to clipboard" = "將 Markdown 原始碼拷貝到剪貼板";
+"Copied" = "已拷貝";
+"Edit" = "編輯";
+"Edit document" = "編輯文件";
+"Stop editing and return to preview" = "停止編輯並返回預覽";
+"Open" = "打開";
+"Open document in another app" = "使用其他 App 打開文件";
+"Open in %@" = "使用 %@ 打開";
+"Open in LLM" = "使用 LLM 打開";
+"Open document in an LLM app" = "使用 LLM App 打開文件";
+"Zoom" = "縮放";
+"Zoom Out" = "縮小";
+"Zoom In" = "放大";
+"Open With" = "選擇 App 打開";
+"Open in another editor" = "使用其他編輯器打開";
+
+/* Formatting toolbar */
+"Task List" = "待辦事項列表";
+"Normal Text" = "內文";
+"Heading %d" = "標題 %d";
+
+/* Find bar */
+"Match:" = "比對方式：";
+"Contains" = "包含";
+"Begins With" = "開頭為";
+"Done" = "完成";
+"Not found" = "找不到符合項目";
+"%d of %d" = "第 %d 筆，共 %d 筆";
+"Previous match" = "上一筆符合項目";
+"Next match" = "下一筆符合項目";
+
+/* Open With context menu */
+"Open with External Editor" = "使用外部編輯器打開";
+"Open As" = "選擇編輯器打開";
+"No editors available" = "沒有可用的編輯器";
+
+/* Inspector */
+"Inspector tab" = "檢閱器分頁";
+"Document" = "文件";
+"Properties" = "屬性";
+"File Name" = "檔案名稱";
+"Full Path" = "完整路徑";
+"Document Type" = "文件類型";
+"Markdown Document" = "Markdown 文件";
+"File Size" = "檔案大小";
+"Words" = "字詞數";
+"Characters" = "字元數";
+"Selected" = "已選取";
+"Lines" = "行數";
+"Headings" = "標題";
+"Links" = "連結";
+"Images" = "圖片";
+"Modified" = "修改日期";
+"No frontmatter" = "沒有前置中繼資料";
+"Untitled" = "未命名";
+
+/* Document state and save dialogs */
+"Edited" = "已編輯";
+"Auto-save failed" = "自動儲存失敗";
+"Do you want to save your changes?" = "要儲存你的變更嗎？";
+"this document" = "這份文件";
+"Your changes to %@ will be lost if you don’t save them." = "若未儲存，你對 %@ 所做的變更將會遺失。";
+"Save" = "儲存";
+"Cancel" = "取消";
+"Don’t Save" = "不儲存";
+"The file was removed while it was open." = "檔案在打開期間遭到移除。";
+"Recreate File" = "重新建立檔案";
+"The file could not be read to verify that it is unchanged." = "無法讀取檔案，因此無法確認檔案是否已變更。";
+"Save Anyway" = "仍要儲存";
+"This document changed on disk" = "磁碟上的文件已變更";
+"Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "另一個 App 已修改 %@。選擇「取消」可保留尚未儲存的變更。請選擇要保留的版本。";
+"Keep My Changes" = "保留我的變更";
+"Reload from Disk" = "從磁碟重新載入";
+"Unable to verify the document on disk" = "無法驗證磁碟上的文件";
+"%@ Cancel keeps your changes unsaved." = "%@ 選擇「取消」可保留尚未儲存的變更。";
+"Markdown Preview needs your permission to save this file." = "Markdown Preview 需要你的授權才能儲存這個檔案。";
+"The clipboard does not contain an image." = "剪貼板中沒有圖片。";
+"The pasted image could not be placed next to the Markdown file." = "無法將貼上的圖片儲存到 Markdown 檔案所在的資料夾。";
+"Choose the folder containing this Markdown file to save the pasted image." = "請選擇此 Markdown 檔案所在的資料夾，以儲存貼上的圖片。";
+"Choose the folder containing this Markdown file." = "請選擇此 Markdown 檔案所在的資料夾。";
+"Rename Image" = "重新命名圖片";
+"Choose a new name for this image." = "輸入這張圖片的新名稱。";
+"Rename" = "重新命名";
+
+/* Open menus */
+"No document open" = "未打開文件";
+"No apps available" = "沒有可用的 App";
+"Editors" = "編輯器";
+"AI Apps" = "AI App";
+"No LLM apps available" = "沒有可用的 LLM App";
+"Open in LLM…" = "使用 LLM 打開⋯";
+"Open with…" = "選擇 App 打開⋯";
+
+/* Project navigator context menu */
+"Show in Finder" = "在 Finder 中顯示";
+"Open in New Tab" = "在新分頁中打開";
+"Open in New Window" = "在新視窗中打開";
+"Copy Path" = "拷貝路徑";
+"Loading…" = "載入中⋯";
+
+/* Project navigator context menu */
+"Add to Favorites" = "加入喜好項目";
+
+/* Project navigator context menu */
+"Remove from Favorites" = "從喜好項目移除";
+
+/* Project navigator root menu; folder name */
+"Add “%@” to Favorites" = "將「%@」加入喜好項目";
+"Remove “%@” from Favorites" = "將「%@」從喜好項目移除";
+
+/* Project navigator root menu section */
+"Recent" = "最近使用";
+"Favorites" = "喜好項目";
+
+/* Table editing */
+"Table" = "表格";
+"Row" = "列";
+"Column" = "欄";
+"Select Row" = "選取列";
+"Add Row Above" = "在上方加入一列";
+"Add Row Below" = "在下方加入一列";
+"Duplicate Row" = "複製列";
+"Delete Row" = "刪除列";
+"Select Column" = "選取欄";
+"Add Column Left" = "在左側加入一欄";
+"Add Column Right" = "在右側加入一欄";
+"Delete Column" = "刪除欄";
+"Edit Table Cell" = "編輯表格儲存格";
+"Add Row" = "加入一列";
+"Add Column" = "加入一欄";
+"Edit Table" = "編輯表格";
+
+/* Rendered preview controls */
+"Heading" = "標題";
+"Copy code" = "拷貝程式碼";
+"Code copied" = "已拷貝程式碼";
+"Mermaid diagram" = "Mermaid 圖表";
+"%@ — Mermaid diagram" = "%@ — Mermaid 圖表";
+"Reset zoom" = "重置縮放";
+"Open in Window" = "在視窗中打開";
+"Mermaid renderer is unavailable.\n\n" = "Mermaid 算繪引擎無法使用。\n\n";
+"This diagram type is not supported." = "不支援這種圖表類型。";
+"The diagram has a syntax error." = "圖表有語法錯誤。";
+"The diagram is not valid." = "圖表無效。";
+"The diagram is too large to draw." = "圖表太大，無法繪製。";
+"The diagram could not be drawn." = "無法繪製圖表。";
+"This diagram is empty." = "這張圖表沒有內容。";
+"Line %d, column %d" = "第 %d 行，第 %d 欄";
+"Empty diagram. Click to add Mermaid source." = "圖表沒有內容。按一下以加入 Mermaid 原始碼。";
+"Footnote %d" = "註腳 %d";
+"Back to reference %d" = "返回註腳 %d 的引用位置";
+"KaTeX renderer is unavailable.\n\n" = "無法使用 KaTeX 算繪引擎。\n\n";
+
+/* URL scheme errors */
+"Cannot open link" = "無法打開連結";
+"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "Markdown Preview 無法辨識連結「%@」。請在 md-preview://file/ 後加上檔案的絕對路徑，例如 md-preview://file/Users/me/notes/README.md。";
+
+/* CLI installer errors */
+"Terminal automation failed: %@" = "終端機自動化失敗：%@";
+"Terminal automation failed." = "終端機自動化失敗。";
+"Failed to write CLI installer script: %@" = "無法寫入 CLI 安裝指令稿：%@";
+"The bundled Markdown Preview CLI could not be found." = "找不到隨附的 Markdown Preview CLI。";
+
+/* Settings — Reading */
+"Reading" = "閱讀";
+"Font" = "字型";
+"System" = "系統";
+"Serif" = "襯線";
+"Rounded" = "圓體";
+"Monospace" = "等寬";
+"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "字型設定也適用於「快速查看」預覽。你可以用 ⌘+ 和 ⌘− 調整文件視窗內的文字大小。";
+
+/* Settings — Windows */
+"Windows" = "視窗";
+"Open documents in tabs" = "在分頁中打開文件";
+
+/* Search for Document */
+"Search for Document…" = "搜尋文件⋯";
+"Search files by name" = "依名稱搜尋檔案";
+"No matching files" = "找不到符合的檔案";
+"Open a folder to search its files" = "打開資料夾以搜尋其中的檔案";
+"Open Folder…" = "打開資料夾⋯";
+"Showing the first %d files in this project" = "顯示此專案中的前 %d 個檔案";
+"↑↓ browse · ↩ open · ⌘↩ new tab · ⌥↩ new window" = "↑↓ 瀏覽 · ↩ 打開 · ⌘↩ 新增分頁 · ⌥↩ 新增視窗";
+"Search for Document" = "搜尋文件";
+"Search for a file by name" = "依名稱搜尋檔案";
+
+/* Release notes */
+"Release Notes" = "版本說明";
+"Release notes are read-only" = "版本說明為唯讀";
+"Updated to %@" = "已更新至 %@";
+"What’s New" = "新功能";
+"What’s New in Markdown Preview %@" = "Markdown Preview %@ 的新功能";
+"Previous releases" = "先前版本";
+"Shipped by" = "發布者";
+"Thanks to %@." = "感謝 %@。";
+
+/* Reading preferences */
+"Strict line breaks" = "嚴格換行";
+
+/* App link approvals */
+"Reset App Link Approvals" = "重置 App 連結授權";
+"App links" = "App 連結";
+"Renderer" = "算繪引擎";
+"Use the experimental native renderer" = "使用實驗性原生算繪引擎";
+"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "打開文件的速度更快，使用的記憶體也更少。目前尚未支援圖片、數學公式、圖表、程式碼上色或輸出，編輯模式只提供基本功能。";
+"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "打開自訂 App 連結前再詢問一次。授權會依 URL 配置方式儲存，並與「快速查看」共用。";
+"No application can open this link" = "沒有可打開此連結的 App";
+"OK" = "好";
+"Allow this document to open “%@”?" = "允許此文件打開「%@」嗎？";
+"Allow" = "允許";
+"Always Allow" = "永遠允許";
+"Allow all %@: links in documents and Quick Look." = "允許文件和「快速查看」中的所有 %@: 連結。";
+
+/* App language */
+"Language" = "語言";
+"System Default" = "系統預設";
+"Restart Markdown Preview to change the language?" = "要重新啟動 Markdown Preview 以變更語言嗎？";
+"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "重新啟動 App 後，選單、設定和文件控制項會使用新語言。「快速查看」預覽仍會使用系統語言。";
+"Restart Now" = "立即重新啟動";
+"Later" = "稍後";
+
+/* Settings organization */
+"Markdown" = "Markdown";
+"Outline" = "大綱";
+"Highlight outline section under the pointer" = "反白顯示指標下方的大綱段落";
+"Open Markdown links in new windows" = "在新視窗中打開 Markdown 連結";
+"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "文字大小也適用於「快速查看」預覽。你也可以用 ⌘+ 和 ⌘− 調整文件視窗內的文字大小。字型和閱讀版面可在「外觀」設定中調整。";
+"Themes" = "主題";
+"This theme uses a fixed appearance. Choose Original to change it." = "此主題的外觀固定。若要變更外觀，請選擇「Original」。";
+
+/* Reading text alignment */
+"Text alignment" = "文字對齊";
+"Left" = "靠左對齊";
+"Center" = "置中";
+"Right" = "靠右對齊";
+"Justified" = "左右對齊";
+
+/* Paper print scale, applied before pagination. */
+"Scale:" = "縮放比例：";
+"Scale" = "縮放比例";
+
+/* Table fullscreen control. */
+"Expand Table" = "展開表格";
+"Math formula. Click to edit source." = "數學公式。按一下以編輯原始語法。";
+
+/* Additional settings, navigation, formatting, and export strings. */
+"GitHub Project" = "GitHub 專案";
+"Version" = "版本";
+"Spacing" = "間距";
+"Updates" = "更新";
+"%@:" = "%@：";
+"Advanced" = "進階";
+"Opening files" = "打開檔案";
+"Takes effect after you reopen Markdown Preview." = "重新打開 Markdown Preview 後生效。";
+"Turn this off to keep every line break as written." = "關閉後會保留原始檔案中的所有換行。";
+"Crash reports" = "當機報告";
+"Analytics" = "分析";
+"Contains technical details, not document contents." = "僅包含技術細節，不含文件內容。";
+"At most one event a day, to count active installations." = "每天最多傳送一次事件，用於統計活躍安裝數。";
+"Details" = "詳細資訊";
+"Discord Community" = "Discord 社群";
+"Buy Me a Coffee" = "Buy Me a Coffee";
+"Close" = "關閉";
+"Support Markdown Preview" = "支持 Markdown Preview";
+"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview 是免費的開放原始碼軟體。請我們喝杯咖啡，就能幫助我們繼續維護它。";
+"Bold Text" = "粗體文字";
+"Accessibility & Layout Options" = "輔助使用與版面配置選項";
+"Customize" = "自訂";
+"Line Spacing" = "行距";
+"Character Spacing" = "字元間距";
+"Word Spacing" = "字詞間距";
+"Margins" = "邊界";
+"Colors apply to the current appearance. Start with Original and choose Automatic to set Light and Dark separately." = "色彩設定會套用到目前的外觀。請先選擇「Original」主題，再將外觀設為「自動」，即可分別設定淺色與深色外觀。";
+"Reset Theme" = "重置主題";
+"Customize Theme" = "自訂主題";
+"Themes & Settings" = "主題與設定";
+"Appearance: %@" = "外觀：%@";
+"No recent files" = "沒有最近使用的檔案";
+"Recent Files" = "最近使用的檔案";
+"File Results" = "檔案搜尋結果";
+"The pasted image could not be inserted into the document." = "無法將貼上的圖片插入文件。";
+"Export PDF" = "輸出 PDF";
+"Export document as PDF" = "將文件輸出為 PDF";
+"Export document" = "輸出文件";
+"Text size, appearance, and themes" = "文字大小、外觀與主題";
+"Sidebar Mode" = "側邊欄模式";
+"Show or hide the sidebar" = "顯示或隱藏側邊欄";
+"Text Style" = "文字樣式";
+"Lists" = "列表";
+"More Formatting" = "更多格式";
+"None" = "無";
+"PNG Image" = "PNG 圖片";
+"Wrap code" = "程式碼自動換行";
+"Unwrap code" = "取消程式碼自動換行";
+"Open Link" = "打開連結";
+"Open Link in New Tab" = "在新分頁中打開連結";
+"Open Link in New Window" = "在新視窗中打開連結";
+"Copy Link" = "拷貝連結";
+"The document could not be rendered as an image." = "無法將文件算繪成圖片。";
+"The image could not be allocated." = "無法為圖片配置記憶體。";
+"The image could not be encoded." = "無法為圖片編碼。";
+"theme_Original" = "Original";
+"theme_Quiet" = "Quiet";
+"theme_Paper" = "Paper";
+"theme_Bold" = "Bold";
+"theme_Calm" = "Calm";
+"theme_Focus" = "Focus";
+"theme_Graphite" = "Graphite";
+"theme_Dusk" = "Dusk";
+"theme_Midnight" = "Midnight";
+"Original" = "Original";
+"Athelas" = "Athelas";
+"Charter" = "Charter";
+"Georgia" = "Georgia";
+"Iowan" = "Iowan";
+"Palatino" = "Palatino";
+"Seravek" = "Seravek";
+"Avenir Next" = "Avenir Next";
+"New York" = "New York";
+"SF Rounded" = "SF Rounded";
+"Times New Roman" = "Times New Roman";
+"The team looking after our recommendation system has been spiking out some new algorithms, and the results are promising enough that we are planning to put them in front of readers next month. Long paragraphs are what make a reading face show its character: the rhythm of the lines, how the spacing settles, where the eye lands when it returns from the end of one line to the start of the next." = "負責推薦系統的團隊最近試做了幾種新的演算法，初步結果不錯，預計下個月會讓讀者試用。讀一整段文字時，最容易看出字型的特色。行與行之間的節奏、文字的疏密，以及視線從行尾移到下一行開頭時的落點，都會影響閱讀感受。";
+"Nothing you change here reaches your open documents until you tap the check mark, so try a few faces and spacings, then close with the cross to leave everything exactly as you found it. The sample keeps going past the bottom of this panel, the way a page would, so the measure and the margins have somewhere to show themselves before you commit to them." = "勾選確認前，這裡的變更都不會套用到已打開的文件。你可以試試不同的字型和間距，再按叉號關閉，即可保留原來的設定。範例會像實際頁面一樣延伸到面板下方，方便你在套用前預覽行寬和邊界的效果。";
+
+/* Share popover word count */
+"%ld words" = "%ld 個字詞";
+
+/* Project navigator filter bar */
+"Filter" = "篩選";
+"Show Only Recent Files" = "只顯示最近使用的檔案";
+"Add" = "加入";
+"New Empty File" = "新增空白檔案";
+"New File from Clipboard" = "從剪貼板新增檔案";
+"New Folder" = "新增資料夾";
+"Add Files to “%@”…" = "將檔案加入「%@」⋯";
+"New File in “%@”" = "在「%@」中新增檔案";
+"New Folder in “%@”" = "在「%@」中新增資料夾";
+"Allow Markdown Preview to make files in “%@”." = "允許 Markdown Preview 在「%@」中建立檔案。";
+
+/* Share links */
+"Share as Link" = "透過連結分享";
+"Favorite Folders" = "喜好的資料夾";
+"Add folders you use often, and switch between them here." = "將常用資料夾加入喜好項目，即可在這裡切換。";
+"Share as Link…" = "透過連結分享⋯";
+"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "知道連結的人都可以閱讀這份文件，直到你停止分享或連結在 7 天後到期。文件已加密，只能透過此連結打開。";
+"Uploading Document…" = "正在上傳文件⋯";
+"Could Not Create Link" = "無法建立連結";
+"Manage Shared Document…" = "管理已分享的文件⋯";
+"Shared" = "已分享";
+"Shared · Link expires %@" = "已分享 · 連結到期時間：%@";
+"Permissions" = "權限";
+"Anyone with the link" = "知道連結的任何人";
+"People you choose" = "你選擇的人";
+"can view only" = "僅可檢視";
+"can edit" = "可以編輯";
+"Stop Sharing" = "停止分享";
+"Stop sharing this document?" = "要停止分享這份文件嗎？";
+"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "停止分享後，知道連結的人將無法再打開這份文件，伺服器上的副本也會一併刪除。";
+"This document is too large to share as a link." = "這份文件太大，無法透過連結分享。";
+"Too many links in a short time. Wait a minute, then try again." = "短時間內建立了太多連結。請等一分鐘再試。";
+"Sharing reached its daily limit. Try again after %@." = "已達每日分享上限。請在 %@ 之後再試。";
+"You are offline. Connect to the internet, then try again." = "目前離線。請連上網路後再試。";
+"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview 無法連線至分享伺服器。請稍後再試。";
+"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview 無法使用鑰匙圈。請再試一次。";
+
+/* Share links */
+"Keep Document Private" = "保持文件私密";
+
+/* Share links */
+"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview 遺失了此連結的金鑰，因此無法變更或停止分享。連結有效至 %@。選擇「拷貝連結」即可建立新連結。";
+"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview 遺失了此連結的金鑰，因此無法刪除伺服器上的副本。在 %@ 之前，知道連結的人仍可打開這份文件。";
+
+/* Opening share links */
+"Enter Password" = "輸入密碼";
+"Incorrect Password" = "密碼不正確";
+"The sender protected this shared document with a password." = "分享者已用密碼保護這份文件。";
+"Shared Document" = "已分享的文件";
+"The shared document can’t be opened." = "無法打開已分享的文件。";
+"This link has expired, or sharing was stopped." = "此連結已到期，或文件已停止分享。";
+"This link is damaged, or it does not match the shared document." = "此連結已損毀，或與分享的文件不符。";
+"Shared documents are read-only" = "已分享的文件為唯讀";
+"Continue" = "繼續";
+"Read only" = "唯讀";
+
+/* Update capsule */
+"Version %@" = "版本 %@";
+"Checking for updates" = "正在檢查更新";
+"An update is available" = "有可用的更新";
+"Downloading update" = "正在下載更新";
+"Preparing update" = "正在準備更新";
+"Update installed." = "已安裝更新。";
+"Installing update…" = "正在安裝更新⋯";
+"Markdown Preview is up to date" = "Markdown Preview 已是最新版本";
+"Update failed" = "更新失敗";
+"Download" = "下載";
+"Relaunch Now" = "立即重新啟動";
+
+/* Edit menu and reader context menu */
+"Copy as Plain Text" = "拷貝為純文字";
+
+/* Alert after the move to a new bundle identifier */
+"Update the md-preview command?" = "要更新 md-preview 指令嗎？";
+"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "更新後，終端機中的 md-preview 指令將無法再打開 Markdown Preview。終端機會自動啟動，以便重新安裝指令。";
+"Update" = "更新";
+
+/* Editor context menu in Markdown source: submenu with the places that show the open file */
+"Navigate" = "導覽";
+/* Editor context menu, Navigate submenu: show the open file in the sidebar's file tree */
+"Reveal in Project Navigator" = "在專案導覽器中顯示";
+/* Editor context menu: make the paragraph a code block without a language */
+"Plain Text Block" = "純文字區塊";
+/* Editor context menu: submenu with the languages for a fenced code block */
+"Code Block" = "程式碼區塊";
+/* Editor context menu: insert a Markdown table */
+"Insert Table" = "插入表格";
+/* Label of the alternative text field in the image popover */
+"Description" = "描述";
+/* Label of the file name in the image popover */
+"File" = "檔案";
+/* Button that chooses another file for the image, in the image popover */
+"Replace…" = "取代⋯";
+/* Button that removes the image from the document, in the image popover */
+"Remove" = "移除";
+/* Message of the file chooser that replaces an image of the document */
+"Choose an image to show in place of this one." = "選擇要用來取代目前圖片的圖片。";
+/* Message of the folder chooser when a replaced image cannot be saved */
+"Choose the folder containing this Markdown file to save the image." = "選擇此 Markdown 檔案所在的資料夾，以儲存圖片。";

@@ -309,9 +309,10 @@ final class MarkdownHTMLRenderTests: XCTestCase {
             markdown: "# Doc", vendorLoading: .lazy, themeOverrides: overrides)
         XCTAssertTrue(rendered.html.contains(
             "<style id=\"\(MarkdownHTML.themeStyleElementID)\">"))
-        XCTAssertTrue(rendered.html.contains(":root { --code-bg: #ABCDEF; }"))
         XCTAssertTrue(rendered.html.contains(
-            ":root[data-mdp-color-scheme=\"dark\"] { --code-bg: #123456; }"))
+            ":root { --code-bg: #ABCDEF; \(MarkdownHTML.codeBlockFillVariable): #ABCDEF; }"))
+        XCTAssertTrue(rendered.html.contains(
+            ":root[data-mdp-color-scheme=\"dark\"] { --code-bg: #123456; \(MarkdownHTML.codeBlockFillVariable): #123456; }"))
 
         // Without overrides the element is still emitted (empty) so a live
         // theme edit has a stable node to rewrite.
@@ -794,6 +795,140 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertTrue(rendered.html.contains(".md-code-wrap > pre { margin: 0;"))
         XCTAssertTrue(rendered.html.contains(".md-code-wrap {"))
         XCTAssertTrue(rendered.html.contains("margin: \(MarkdownHTML.paragraphSpacing)px 0 0;"))
+    }
+
+    /// A fenced code block is filled as a diagram fills a subgraph's box:
+    /// the text mixed 5% into `--code-bg`, at half opacity over the page.
+    /// Alerts, which share the card, keep `--code-bg`.
+    @MainActor
+    func testCodeBlockFillsLikeADiagramGroupAndAlertsKeepTheirCard() async throws {
+        let rendered = MarkdownHTML.render(
+            markdown: "```swift\nlet answer = 42\n```\n\n> [!NOTE]\n> Note\n",
+            vendorLoading: .lazy
+        )
+        XCTAssertTrue(rendered.html.contains("--pele-surface-alt: \(MarkdownHTML.diagramGroupColor);"))
+        let stylesheet = try XCTUnwrap(
+            rendered.html.components(separatedBy: "<style>").dropFirst().first?
+                .components(separatedBy: "</style>").first
+        )
+        let html = """
+        <!DOCTYPE html>
+        <html data-mdp-color-scheme="light"><head><style>\(stylesheet)</style></head><body>
+        <article class="markdown-body">\(rendered.articleHTML)</article>
+        <script>
+        \(MarkdownHTML.codeBlockScript)
+        enableCodeBlocks(\(MarkdownHTML.codeBlockMessagesJS), async () => true)(document);
+        </script>
+        </body></html>
+        """
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
+        webView.loadHTMLString(html, baseURL: nil)
+        while webView.isLoading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let result = try await webView.evaluateJavaScript("""
+        JSON.stringify({
+            wrap: getComputedStyle(document.querySelector('.md-code-wrap')).backgroundColor,
+            pre: getComputedStyle(document.querySelector('.md-code-wrap > pre')).backgroundColor,
+            alert: getComputedStyle(document.querySelector('.markdown-alert')).backgroundColor
+        })
+        """)
+        let json = try XCTUnwrap(result as? String)
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+        // 5% of #000 into #f9f9f9 is 236.55 of 255, at half opacity: over
+        // white, the window shows #F5F5F5.
+        let wrap = try XCTUnwrap(state["wrap"], json)
+        let numbers = wrap.split(whereSeparator: { !"0123456789.".contains($0) }).compactMap { Double($0) }
+        XCTAssertTrue(wrap.hasPrefix("color(srgb "), json)
+        XCTAssertEqual(numbers.count, 4, json)
+        for channel in numbers.prefix(3) {
+            XCTAssertEqual(channel, 0.95 * 249 / 255, accuracy: 0.0005, json)
+        }
+        XCTAssertEqual(numbers.last ?? 0, 0.5, accuracy: 0.0005, json)
+        XCTAssertEqual(state["pre"], "rgba(0, 0, 0, 0)", json)
+        XCTAssertEqual(state["alert"], "rgb(249, 249, 249)", json)
+    }
+
+    /// A theme's own code block color fills a fenced code block as it is,
+    /// opaque, not as the default's diagram group box; a diagram keeps its
+    /// group color.
+    @MainActor
+    func testThemeCodeBlockColorFillsTheCodeBlockAsItIs() async throws {
+        let midnight = try XCTUnwrap(ThemePreset.builtIn.first { $0.name == "Midnight" })
+        let overrides = try XCTUnwrap(midnight.setting.markdownThemeOverrides)
+        XCTAssertEqual(overrides.darkCodeBackground, "#313343")
+        let rendered = MarkdownHTML.render(
+            markdown: "```swift\nlet answer = 42\n```\n",
+            vendorLoading: .lazy,
+            themeOverrides: overrides
+        )
+        let stylesheet = try XCTUnwrap(
+            rendered.html.components(separatedBy: "<style>").dropFirst().first?
+                .components(separatedBy: "</style>").first
+        )
+        let html = """
+        <!DOCTYPE html>
+        <html data-mdp-color-scheme="dark"><head><style>\(stylesheet)</style>
+        <style>\(overrides.css)</style></head><body>
+        <article class="markdown-body">\(rendered.articleHTML)</article>
+        <script>
+        \(MarkdownHTML.codeBlockScript)
+        enableCodeBlocks(\(MarkdownHTML.codeBlockMessagesJS), async () => true)(document);
+        </script>
+        </body></html>
+        """
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
+        webView.loadHTMLString(html, baseURL: nil)
+        while webView.isLoading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        func fills(scheme: String) async throws -> [String: String] {
+            let result = try await webView.evaluateJavaScript("""
+            document.documentElement.setAttribute('data-mdp-color-scheme', '\(scheme)');
+            JSON.stringify({
+                wrap: getComputedStyle(document.querySelector('.md-code-wrap')).backgroundColor
+            })
+            """)
+            let json = try XCTUnwrap(result as? String)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+        }
+        let dark = try await fills(scheme: "dark")
+        XCTAssertEqual(dark["wrap"], "rgb(49, 51, 67)", "\(dark)")
+        XCTAssertTrue(rendered.html.contains("--pele-surface-alt: \(MarkdownHTML.diagramGroupColor);"))
+        // Midnight sets a light code color as well.
+        let lightCode = try XCTUnwrap(overrides.lightCodeBackground)
+        let light = try await fills(scheme: "light")
+        let expected = try XCTUnwrap(ThemeColorsSetting.color(fromHex: lightCode)?.usingColorSpace(.sRGB))
+        func byte(_ value: CGFloat) -> Int { Int((value * 255).rounded()) }
+        XCTAssertEqual(light["wrap"], "rgb(\(byte(expected.redComponent)), \(byte(expected.greenComponent)), \(byte(expected.blueComponent)))", "\(light)")
+
+        // A light-only theme color does not reach the dark page.
+        var lightOnly = MarkdownHTML.ThemeOverrides()
+        lightOnly.lightCodeBackground = "#FF0000"
+        XCTAssertTrue(lightOnly.css.contains("\(MarkdownHTML.codeBlockFillVariable): #FF0000;"))
+        XCTAssertTrue(stylesheet.contains(MarkdownHTML.codeBlockFillDefaultCSS))
+
+        // The editor gets the same rule.
+        XCTAssertTrue(midnight.setting.editorOverrideCSS.contains("\(MarkdownHTML.codeBlockFillVariable): #313343;"))
+    }
+
+    /// The native page's code block fill: the bytes the web page shows.
+    func testCodeBlockFillMatchesTheWebPageBytes() {
+        typealias C = MarkdownHTML.SRGBColor
+        func gray(_ byte: Double, alpha: Double = 1) -> C { C(red: byte / 255, green: byte / 255, blue: byte / 255, alpha: alpha) }
+        // The light default: black text, #f9f9f9 code, white page.
+        XCTAssertEqual(MarkdownHTML.codeBlockFill(text: gray(0), code: gray(0xf9), themeCode: nil, page: gray(255)),
+                       MarkdownHTML.RGBBytes(red: 0xF5, green: 0xF5, blue: 0xF5))
+        // The dark default: the label color (white at 0.85), #262626 code,
+        // the #1C1C1C page.
+        XCTAssertEqual(MarkdownHTML.codeBlockFill(text: gray(255, alpha: 0.85), code: gray(0x26), themeCode: nil,
+                                                  page: gray(0x1C)),
+                       MarkdownHTML.RGBBytes(red: 0x25, green: 0x25, blue: 0x25))
+        // A theme's code color: that color, whatever the text.
+        let midnightCode = C(red: 0x31 / 255.0, green: 0x33 / 255.0, blue: 0x43 / 255.0)
+        XCTAssertEqual(MarkdownHTML.codeBlockFill(text: gray(255), code: midnightCode, themeCode: midnightCode,
+                                                  page: C(red: 0x36 / 255.0, green: 0x38 / 255.0, blue: 0x46 / 255.0)),
+                       MarkdownHTML.RGBBytes(red: 0x31, green: 0x33, blue: 0x43))
     }
 
     func testInlineTabsRemainVisibleInReadMode() {

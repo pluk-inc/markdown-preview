@@ -386,7 +386,7 @@ test_the_source_of_html_is_in_a_card :: proc(t: ^testing.T) {
 	box := part.boxes[1]
 	// Three lines of source, and the card around them.
 	testing.expect_value(t, box.line_end - box.line_first, 3)
-	card := part.decor[box.decor_first + 1]
+	card := part.decor[box.decor_first]
 	testing.expect_value(t, card.y, box.top)
 	testing.expect_value(t, card.h, box.bottom - box.top)
 	first := part.lines[box.line_first]
