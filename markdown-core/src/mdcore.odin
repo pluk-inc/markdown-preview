@@ -2726,7 +2726,7 @@ figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Pict
 	if width <= 0 || height <= 0 {
 		return
 	}
-	drawing, ok := svg.open(transmute([]u8)markup)
+	drawing, ok := svg.open(transmute([]u8)markup, empty_images = true)
 	if !ok {
 		return
 	}

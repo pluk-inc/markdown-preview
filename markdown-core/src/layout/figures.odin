@@ -128,7 +128,7 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 	// Markup that the SVG package does not read would be an empty frame
 	// for ever: the block shows as code, as for a figure that failed.
 	if ok {
-		drawing, opened := svg.open(transmute([]u8)made.svg)
+		drawing, opened := svg.open(transmute([]u8)made.svg, empty_images = true)
 		svg.close(drawing)
 		ok = opened
 	}
