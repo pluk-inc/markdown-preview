@@ -3913,6 +3913,38 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	return raw_data(ctx.clipboard)
 }
 
+// The Markdown source of the selected text, for a copy in Edit Mode
+// (`document.copy_range`). The pointer is valid until the next call.
+@(export)
+mdcore_selection_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	return source_copy(cast(^Ctx)handle, document.selection_source, length)
+}
+
+// What a copy in Read mode gives for the selection, as the web reader
+// copies (`document.reader_copy`). The pointer is valid until the next
+// call.
+@(export)
+mdcore_selection_reader_copy :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	return source_copy(cast(^Ctx)handle, document.selection_reader_copy, length)
+}
+
+// Fills the clipboard buffer with a copy of the selection that reads the
+// source, and gives it to the host.
+@(private = "file")
+source_copy :: proc(ctx: ^Ctx, fill: proc(^document.Document, document.Selection, ^[dynamic]u8), length: ^c.long) -> [^]u8 {
+	context.temp_allocator = ctx.temp
+	// A look at the source.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	clear(&ctx.clipboard)
+	fill(&ctx.doc, ctx.selection, &ctx.clipboard)
+	length^ = c.long(len(ctx.clipboard))
+	return raw_data(ctx.clipboard)
+}
+
 // See the header: an SVG drawing that the core draws itself.
 @(export)
 mdcore_svg_open :: proc "c" (bytes: [^]u8, length: c.long) -> rawptr {

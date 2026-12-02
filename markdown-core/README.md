@@ -331,3 +331,27 @@ list, and a list that is started after empty lines below another list
 gets the other mark ("*" for "-", "1)" for "1."), so it stays a list of
 its own. The ">" of the later lines of a quote, a code fence, and the
 line under a heading do not show yet.
+
+Copy is not the same in the two modes. In Read mode it copies as the
+web reader does: a part of one block is the text that the page shows
+(an image as its alternative text, bold text with no marks); a block
+whose text is all selected is all of its lines; a selection over blocks
+is the source from the first to the last, with the page text of a first
+or last block that is not all selected. Select All gives all of the
+source, the front matter too. Copy as Plain Text of the Edit menu gives
+the text that the page shows, and is off in Edit Mode. In Edit Mode,
+Copy gives the Markdown source of the
+selection, as the web editor does, as one plain-text type: the source
+from the first selected character to the last one, with the marks and
+the list and quote marks between them. The marks of bold text, a link,
+code, a reference to a footnote, or a formula come with it when all of
+its text is selected ("**bold**", "[text](address)"), and not for a
+part of it ("bo"). A first or last block whose text is all selected
+comes with all of its lines ("# " of a heading, "- [ ] " of a task, the
+fences of code, all the rows of a table), and Select All gives all of
+the source, the front matter too. A part of a table is the source
+between its cells. Cut in Edit Mode puts the source that went out of
+the document on the pasteboard; where a delete keeps marks or the kind
+of a block, that is less than what Copy gives (Cut of all of the text
+of a heading keeps the "#" in the document and puts the text only on
+the pasteboard). A selection cannot be dragged out of the page yet.

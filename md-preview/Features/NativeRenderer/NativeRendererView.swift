@@ -2036,9 +2036,25 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
     }
 
+    /// Edit Mode copies the Markdown source of the selection, as the web
+    /// editor does; Read mode copies as the web reader does: the source
+    /// lines of whole blocks, the page text inside one block. One
+    /// plain-text type.
     @objc func copy(_ sender: Any?) {
         finishLoading()
-        guard let text = selectedText else { return }
+        guard let text = isEditable ? selectedSource : readerCopy else { return }
+        putOnPasteboard(text)
+    }
+
+    /// The item of the Edit menu that the web reader has: the text that
+    /// the page shows. Off in Edit Mode, as in the web editor.
+    @objc func copyAsPlainText(_ sender: Any?) {
+        finishLoading()
+        guard !isEditable, let text = selectedText else { return }
+        putOnPasteboard(text)
+    }
+
+    private func putOnPasteboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
@@ -2537,6 +2553,8 @@ extension NativeRendererView: NSMenuItemValidation {
             return !(isEditable && hasCaret)
         case #selector(cut(_:)):
             return isEditable && hasCaret && mdcore_has_selection(ctx)
+        case #selector(copyAsPlainText(_:)):
+            return !isEditable && mdcore_has_selection(ctx)
         case #selector(paste(_:)):
             return isEditable && hasCaret
         // Also before a click in the text: a task that was set is a step.
@@ -3181,12 +3199,24 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         }
     }
 
-    /// The text that is selected.
-    private var selectedText: String? {
+    /// The UTF-8 text that a core call gives; nil when it is empty.
+    private func coreText(_ call: (UnsafeMutableRawPointer?, UnsafeMutablePointer<Int>?) -> UnsafePointer<CChar>?) -> String? {
         var length = 0
-        guard let bytes = mdcore_selection_text(ctx, &length), length > 0 else { return nil }
+        guard let bytes = call(ctx, &length), length > 0 else { return nil }
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
+
+    /// The text that is selected, as the page shows it.
+    private var selectedText: String? { coreText(mdcore_selection_text) }
+
+    /// The Markdown source of the text that is selected, for Edit Mode.
+    private var selectedSource: String? { coreText(mdcore_selection_source) }
+
+    /// What a copy in Read mode gives, as the web reader copies.
+    private var readerCopy: String? { coreText(mdcore_selection_reader_copy) }
+
+    /// The bytes of the source that the last delete took out.
+    private var deletedText: String? { coreText(mdcore_deleted_text) }
 
     /// Takes out the text that is selected, or the text from the caret
     /// to where a move goes. `keepsText`: for Control-Y.
@@ -3196,10 +3226,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             if keepsText {
                 // For Control-Y: the bytes of the source that went, from
                 // the core, which knows the marks that stayed.
-                var length = 0
-                if let bytes = mdcore_deleted_text(ctx, &length), length > 0 {
-                    Self.killed = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-                }
+                if let text = deletedText { Self.killed = text }
             }
             didEdit()
         } else {
@@ -3213,15 +3240,16 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         if mdcore_delete_lines(ctx) { didEdit() }
     }
 
+    /// Takes out the selection and puts the Markdown source that went on
+    /// the pasteboard: a paste of it at the caret gives the text back.
     @objc func cut(_ sender: Any?) {
         finishLoading()
+        guard isEditable, hasCaret, mdcore_has_selection(ctx) else { return }
+        markedText = nil
         // The text goes to the pasteboard only when it went out of the
         // document: the core has no edit for some selections.
-        guard isEditable, hasCaret, let text = selectedText else { return }
-        markedText = nil
         guard mdcore_delete(ctx, MDCORE_MOVE_LEFT) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        if let text = deletedText { putOnPasteboard(text) }
         didEdit()
     }
 
