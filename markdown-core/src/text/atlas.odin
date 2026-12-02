@@ -318,13 +318,15 @@ cache_prepare :: proc(c: ^Glyph_Cache) {
 
 // After the quads of a display: true when the atlas was full, the
 // cache is now empty, and the caller makes the quads again. One time
-// for each change of the text sizes: when the glyphs of one display
-// are more than the atlas holds (text in Chinese or many emoji at a
-// large zoom), the displays after it keep the glyphs that have pixels,
-// and the others stay without pixels (`w == 0`) until the sizes change.
-// Each display would empty it again otherwise.
-cache_retry_full :: proc(c: ^Glyph_Cache) -> bool {
-	if !cache_full(c) || c.emptied_for == c.sizes {
+// for each change of the text sizes, and one time more for a display
+// of `other_part` of the page (a scroll past the part that was shown):
+// when the glyphs of one display are more than the atlas holds (text in
+// Chinese or many emoji at a large zoom), the displays of that part
+// after it keep the glyphs that have pixels, and the others stay without
+// pixels (`w == 0`). Each display (an edit, each frame of a scroll)
+// would empty it again otherwise, for 30 to 65 ms.
+cache_retry_full :: proc(c: ^Glyph_Cache, other_part := false) -> bool {
+	if !cache_full(c) || (c.emptied_for == c.sizes && !other_part) {
 		return false
 	}
 	c.emptied_for = c.sizes

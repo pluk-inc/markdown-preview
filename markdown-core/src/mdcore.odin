@@ -194,6 +194,10 @@ Ctx :: struct {
 	display_valid:   bool,
 	shown_y0:        f64, // points
 	shown_y1:        f64,
+	// The part of the page that the display had when a full glyph atlas
+	// was last emptied (`text.cache_retry_full`).
+	emptied_y0:      f64,
+	emptied_y1:      f64,
 	origin_px:       f64, // device pixels; the y that the quads count from
 	rects:           [dynamic]base.Quad,
 	glyphs:          [dynamic]base.Quad,
@@ -325,10 +329,13 @@ show :: proc(ctx: ^Ctx) {
 	// glyphs: the frame before holds no place in the atlas now.
 	text.cache_prepare(&ctx.cache)
 	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
-	if text.cache_retry_full(&ctx.cache) {
+	other_part := ctx.shown_y1 <= ctx.emptied_y0 || ctx.shown_y0 >= ctx.emptied_y1
+	if text.cache_retry_full(&ctx.cache, other_part) {
 		// Glyphs of this display had no room, and the atlas had glyphs
 		// of other displays: the quads again, with the places of the
-		// empty cache. One time for each set of text sizes.
+		// empty cache. One time for each set of text sizes, and for a
+		// part of the page that the one that emptied it did not show.
+		ctx.emptied_y0, ctx.emptied_y1 = ctx.shown_y0, ctx.shown_y1
 		clear(&ctx.rects)
 		clear(&ctx.glyphs)
 		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)

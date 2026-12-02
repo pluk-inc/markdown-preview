@@ -136,11 +136,11 @@ show_chinese :: proc(c: ^Glyph_Cache, size: f32, count: int) -> (missing: int) {
 // mdcore.odin): room for new sizes first, the quads, and the quads
 // again when the atlas was full.
 @(private = "file")
-display_chinese :: proc(c: ^Glyph_Cache, size: f32, count: int) -> (missing: int, was_full: bool) {
+display_chinese :: proc(c: ^Glyph_Cache, size: f32, count: int, other_part := false) -> (missing: int, was_full: bool) {
 	cache_prepare(c)
 	missing = show_chinese(c, size, count)
 	was_full = cache_full(c)
-	if cache_retry_full(c) {
+	if cache_retry_full(c, other_part) {
 		missing = show_chinese(c, size, count)
 	}
 	return
@@ -211,9 +211,18 @@ test_a_display_larger_than_the_atlas_empties_it_one_time :: proc(t: ^testing.T) 
 		testing.expect_value(t, missing, first)
 	}
 	testing.expect_value(t, c.empties, 1)
+	// A display of another part of the page (a scroll past the part
+	// that was shown) has other glyphs: it empties the atlas one time
+	// more, and the displays of that part after it do not.
+	display_chinese(&c, 120, 600, other_part = true)
+	testing.expect_value(t, c.empties, 2)
+	for _ in 0 ..< 3 {
+		display_chinese(&c, 120, 600)
+	}
+	testing.expect_value(t, c.empties, 2)
 	// A new size may empty it again, one time.
 	cache_new_sizes(&c)
 	display_chinese(&c, 110, 600)
 	display_chinese(&c, 110, 600)
-	testing.expect(t, c.empties <= 3)
+	testing.expect(t, c.empties <= 4)
 }
