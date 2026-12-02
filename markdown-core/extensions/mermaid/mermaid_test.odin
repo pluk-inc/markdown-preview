@@ -1,5 +1,6 @@
 package mermaid
 
+import "../../pkg/diagram"
 import "../../src/extension"
 import "core:strings"
 import "core:testing"
@@ -60,9 +61,21 @@ test_a_sequence_diagram_is_a_figure :: proc(t: ^testing.T) {
 @(test)
 test_what_is_no_figure :: proc(t: ^testing.T) {
 	look := test_look()
-	// A type that is not ported is a code block: the web page draws it.
-	made, result := figure("mermaid", "classDiagram\n  class A\n", &look, context.allocator)
-	testing.expect(t, result == .Code && made.svg == "")
+	// A type that is not ported is a code block: the web page draws it. A type that is ported
+	// is not, so the check holds while the types are ported one by one.
+	for source in ([?]string{"classDiagram\n  class A\n", "gantt\n  title T\n", "wardley-beta\n", "venn-beta\n", "usecase-beta\n", "cynefin-beta\n"}) {
+		type, ok, _ := diagram.detect_type(source)
+		testing.expect(t, ok, source)
+		made, result := figure("mermaid", source, &look, context.allocator)
+		if diagram.registered(type) {
+			testing.expectf(t, result != .Code, "%q: a ported type is not a code block", source)
+		} else {
+			testing.expectf(t, result == .Code && made.svg == "", "%q: a type that is not ported is a code block", source)
+		}
+		delete(made.svg)
+	}
+	made: extension.Figure
+	result: extension.Made
 	// An error: a message, with its place, as the web page has it.
 	made, result = figure("mermaid", "flowchart LR\n  A -->\n", &look, context.allocator)
 	testing.expect_value(t, result, extension.Made.Failed)
