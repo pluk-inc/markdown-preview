@@ -282,6 +282,13 @@ final class NativeRendererView: NSView {
     /// (`NativeRenderLoop.requestFrame`).
     private func setNeedsDraw(soon: Bool = false) {
         guard hasPageToDraw else { return }
+        // A view in a window that does not show gave its drawables back
+        // (`windowOcclusionChanged`), and a frame would make them again:
+        // it is drawn when the window shows.
+        if window != nil, !windowShows {
+            drawWhenShown = true
+            return
+        }
         renderLoop.requestFrame(at: scrollY, soon: soon)
         // The draw can show a picture that moves.
         imageAnimator.play()
@@ -422,7 +429,7 @@ final class NativeRendererView: NSView {
     ///
     /// The style and its frame come in the next layout, once for all the
     /// changes of this turn: a theme changes the colors, the font, the
-    /// layout settings, and the appearance one at a time, and a second
+    /// layout settings, and the appearance one at a time, and a third
     /// frame in the same turn waits a second for a drawable.
     func applyStyle() {
         styleIsStale = true
@@ -821,8 +828,16 @@ final class NativeRendererView: NSView {
         // A tab that is not in front, or a window that is covered or
         // minimized, keeps no images of the page. The next frame makes
         // them again.
-        if !windowShows { renderLoop.releaseDrawables() }
+        if !windowShows {
+            renderLoop.releaseDrawables()
+        } else if drawWhenShown {
+            drawWhenShown = false
+            setNeedsDraw()
+        }
     }
+
+    /// A frame was asked for while the window did not show.
+    private var drawWhenShown = false
 
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
     private var imageSizesScheduled = false

@@ -130,7 +130,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// the loop's queue: it waits for a frame in progress, which can wait
     /// up to a second for a drawable, and the main thread must not.
     func releaseDrawables() {
-        queue.async { [ctx] in mdcore_release_drawables(ctx) }
+        queue.async { [ctx] in autoreleasepool { mdcore_release_drawables(ctx) } }
     }
 
     /// Asks for a frame at this scroll offset at the next refresh. A newer
@@ -326,7 +326,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         // of the compositor shows where the page is now. None in the
         // layer's timeout: skip this refresh, the frame stays wanted (and
         // the clock is started when no refresh follows).
-        guard mdcore_wait_for_drawable(ctx) else {
+        // In a pool of its own: the drawable is autoreleased, and the
+        // thread's outer pool can drain late.
+        guard autoreleasepool(invoking: { mdcore_wait_for_drawable(ctx) }) else {
             if early || link == nil { DispatchQueue.main.async { [weak self] in self?.start() } }
             return
         }
