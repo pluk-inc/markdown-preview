@@ -2197,7 +2197,14 @@ const mermaidPreviews = StateField.define({
       })
     }
 
-    if (activeChanged || fenceSyntaxChanged || tr.effects.some((effect) => effect.is(setFind))
+    // A build gives the parser 80 ms. In a long document on a slow machine
+    // the parse can end later, in the background, and a fence that it
+    // reaches then must get its widget too.
+    const treeGrew = !tr.docChanged
+      && !syntaxTreeAvailable(tr.startState, tr.startState.doc.length)
+      && syntaxTree(tr.state) !== syntaxTree(tr.startState)
+
+    if (activeChanged || fenceSyntaxChanged || treeGrew || tr.effects.some((effect) => effect.is(setFind))
         || (tr.docChanged && tr.state.field(documentFind).query)) return buildMermaidPreviews(tr.state)
     if (tr.docChanged) return value.map(tr.changes)
     return value
