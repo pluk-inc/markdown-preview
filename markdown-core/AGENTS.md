@@ -3238,3 +3238,8 @@ export.
   `tspan`, an `<a>`) and an `animateTransform` of one: `draw_text`
   draws the runs with no transform of their own. The transform of the
   `<text>` itself is drawn (`draw_element`).
+- **2026-12-02** — The code under the message of a long failed figure
+  is laid out in steps with the figure it started with (`Layout.figure`,
+  `Part.figure`, beside `code_offset`): a step no longer makes the key
+  of the figure, a copy of all of the code
+  (`test_a_long_message_goes_on_with_no_copy_of_its_code`).
