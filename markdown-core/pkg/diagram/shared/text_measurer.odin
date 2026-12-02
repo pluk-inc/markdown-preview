@@ -22,15 +22,17 @@ SMALLER :: 1.2
 Text_Measurer :: struct {
 	width: proc(data: rawptr, text: string, size: f64, style: Style) -> f64,
 	data:  rawptr,
-	// A measurer of the port that passes the text on to another one through `measure` (as an
-	// upstream closure that calls `measurer.width` does): it gets the text as it is.
-	inner: bool,
+	// Styles that `measure` adds to each style it is given: the upstream's closure that calls
+	// `measurer.width` with a style added (the monospaced messages of a sequence diagram). A
+	// field, not a procedure around the measurer, so the metrics measurer stays one that
+	// `break_label` knows and measures a growing text in steps.
+	add:   Style,
 }
 
 // `measurer.width(text, size, style)`. The host's measurer gets valid UTF-8: U+FFFD for a lone
 // surrogate (`usv`).
 measure :: #force_inline proc(m: Text_Measurer, text: string, size: f64, style: Style) -> f64 {
-	return m.width(m.data, m.width == metrics_width || m.inner ? text : usv(text), size, style)
+	return m.width(m.data, m.width == metrics_width ? text : usv(text), size, style + m.add)
 }
 
 @(private = "file")

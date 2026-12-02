@@ -306,7 +306,7 @@ test_math :: proc(data: rawptr, tex: string, size: f64) -> (markup: Math_Markup,
 Math_Markup :: shared.Math_Markup
 
 // A JSON value as the value of a config.
-@(private = "file")
+@(private)
 yaml_of_json :: proc(value: json.Value) -> shared.Yaml_Value {
 	#partial switch v in value {
 	case json.Object:

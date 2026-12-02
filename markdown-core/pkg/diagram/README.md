@@ -30,7 +30,7 @@ types that are done, with the cases that the tests compare:
 | Type | Package | Oracle cases | With options | Models |
 | --- | --- | --- | --- | --- |
 | flowchart | `diagram_flowchart` | 590 (54 errors) | 38 | 1,400 (104 errors) |
-| sequence | `diagram_sequence` | 165 (15 errors) | 35 | 798 (76 errors) |
+| sequence | `diagram_sequence` | 165 (15 errors) | 35 | 815 (76 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
@@ -137,7 +137,9 @@ and compares the SVG and the links.
 parser on the same inputs, on the inputs that the upstream's tests of the
 type give to the parser (for a sequence diagram both the source as the
 test wrote it, with its directives, and the text that the parser got
-after the preprocessing), and on a list of its own, and writes the model
+after the preprocessing, each with the config that the test gave in the
+options, which the model test gives again), and on a list of its own, and
+writes the model
 that each one parses to (or the error) to `testdata/model.json`, with the
 upstream version. `model_test.odin` compares the model of the port. The
 script leaves out an input over the limit of 50,000 characters; the test
