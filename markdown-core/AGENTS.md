@@ -3214,3 +3214,22 @@ export.
   forgotten (`figures_forget`). The sweep runs after the zooms move to
   the new numbers of their blocks. A copy takes a figure with a
   message as its code, as one that shows as a code block.
+- **2026-12-02** — Review fixes of the diagrams, round four. A copy
+  needs no layout: `layout.selection_text` takes the core's document and
+  the style, and with no layout of the page (before the first one, after
+  a new style) it makes a figure with the style that the next layout
+  takes, which keeps it (`test_a_copy_with_no_layout`; copying before a
+  layout crashed). The SVG package refuses a clip, a mask, or a filter
+  on any element in a `<text>` (an `<a>` too). A retry of a figure stops
+  while the view has no size, and the look after the frame of a retry
+  waits 0.1 s for that frame: it was a loop of waits of zero. A new
+  height of the view refits only the figures that have records
+  (`test_a_new_view_height_makes_no_unseen_figure`). A drawing has no
+  scale floor of a hundredth (`FIGURE_SCALE_LEAST` is a point), so a very
+  high one stays in a frame that the view limits
+  (`test_a_very_high_figure_stays_in_its_frame`). `figures_forget` gives
+  each zoom picture a new number of its make, so a draw with the markup
+  of the look before is dropped. In the host: a drag of a diagram counts
+  in window coordinates, ends with `endDrag`, and makes the page the
+  first responder; a new text hides the pills; Copy and Open in Window
+  of a diagram wait for a staged load (`finishLoading`).

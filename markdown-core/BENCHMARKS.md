@@ -2942,3 +2942,36 @@ maintainer measured (`#f96` as 252 152 99 in the web window and as given
 in the native one) was on the real screen; with the layer that says sRGB
 it has the rule of the rest of the window, which is what the change is
 for. To be checked on the real screen.
+
+
+## Diagrams as the web page has them: all documents (2026-12-02)
+
+The rule for a change of the glyphs (the sRGB atlas of color glyphs in
+the change above) asks for all documents. `core.py --base
+origin/feature/native-diagrams --documents all` (base b71cd68d, the
+change 61208d47 with the review fixes of round four; four runs, short
+routine; the Mac had a load of 4.9, so read the instructions):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `short`, `long`, `prose`, `cjk`, `table`, `paragraph`, `real`, `front`, `notes`, `pictures`: each case | – | – | none marked; within 5 % (cases below 1 million instructions, such as a step of the caret and a copy of a small document, ±2 to 5 %, the noise of those cases) |
+| the same documents: heap at the first frame, after the scroll passes, all laid out | – | – | within 1 % |
+| `diagrams`: layout of a later first view (ms) | 2.43 | 2.38 | +2.4 % |
+| `diagrams`: to the end, layout and first frame there (ms) | 8.58 | 8.85 | +4.1 % |
+| `diagrams`: copy of all of the text (ms) | 23.2 | 24.9 | +8.9 % |
+| `diagrams`: Find, a step to the next match (ms) | 0.247 | 0.260 | +4.4 % |
+| `diagrams`: all of the document laid out, by frames (CPU ms) | 43.0 | 41.1 | +5.1 % |
+| `diagrams`: estimated page height against the real one (%) | −7.6 | −2.4 | – |
+| `diagrams`: heap after the scroll passes (MB) | 7.36 | 8.06 | – |
+| `diagrams`: heap with all of the document laid out (MB) | 7.59 | 8.45 | – |
+
+The color glyphs in the sRGB atlas cost nothing that the documents
+show: no row of the ten documents without diagrams moved in its
+instructions or its heap (`cjk` and `notes` have emoji). The rows of
+`diagrams` that moved are the ones of the change above: the frames of
+the high diagrams are lower (70 % of the view of the benchmark), so a
+view has more lines of text, which a layout, a jump to the end, and a
+step of Find lay out. Why a copy of all of the text does 8.9 % more
+work (it asks the layout for each figure) was not measured further. The heap is 0.7 to 0.9 MB
+higher, as in the run of `short,long,diagrams`. The caret walk passes
+on `diagrams`, `short.md`, and `samples/full.md`.
