@@ -419,8 +419,23 @@ dump_sequence_model :: proc(db: ^sequence.Seq_Db) -> string {
 }
 
 // Each input of a model file, with the model of the port (or its error) beside the upstream's.
+// The model test of each type is a file of its own in this package: a type whose upstream tests
+// give no config passes a dump of the source alone.
+models_match :: proc {
+	models_match_with_config,
+	models_match_of_source,
+}
+
+models_match_with_config :: proc(t: ^testing.T, file: string, dump: proc(source: string, config: shared.Config) -> string) {
+	models_match_either(t, file, dump, nil)
+}
+
+models_match_of_source :: proc(t: ^testing.T, file: string, dump: proc(source: string) -> string) {
+	models_match_either(t, file, nil, dump)
+}
+
 @(private = "file")
-models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, config: shared.Config) -> string) {
+models_match_either :: proc(t: ^testing.T, file: string, dump_config: proc(source: string, config: shared.Config) -> string, dump_source: proc(source: string) -> string) {
 	register_all()
 	cases: struct {
 		version: string,
@@ -447,7 +462,7 @@ models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, con
 			testing.expectf(t, parse_err == nil, "the config %q does not parse", c.config)
 			config = yaml_of_json(value).(^shared.Yaml_Object)
 		}
-		got := dump(c.source, config)
+		got := dump_config != nil ? dump_config(c.source, config) : dump_source(c.source)
 		if got != c.model {
 			failed += 1
 			if failed <= 10 {
