@@ -33,6 +33,7 @@ types that are done, with the cases that the tests compare:
 | sequence | `diagram_sequence` | 165 (15 errors) | 37 | 815 (76 errors) |
 | class | `diagram_class` | 83 (11 errors) | 20 | 1,146 (271 errors) |
 | state | `diagram_state` | 131 (7 errors) | 17 | 452 (43 errors) |
+| er | `diagram_er` | 73 (11 errors) | 17 | 1,330 (438 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
