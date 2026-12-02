@@ -39,6 +39,7 @@ types that are done, with the cases that the tests compare:
 | kanban | `diagram_kanban` | 79 (17 errors) | 17 | 156 (34 errors) |
 | architecture | `diagram_architecture` | 74 (25 errors) | 15 | 843 (354 errors) |
 | block | `diagram_block` | 141 (38 errors) | 16 | 492 (102 errors) |
+| c4 | `diagram_c4` | 44 (14 errors) | 13 | 424 (74 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
