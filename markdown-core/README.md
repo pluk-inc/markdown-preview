@@ -247,11 +247,12 @@ Zoom In, Copy (the text of the diagram), and Open in Window. Command or
 Control with the wheel and a pinch zoom at the pointer; in Read mode a
 drag moves the drawing and a double click zooms in. The drawing is drawn
 again at each zoom, sharp. A diagram of a type that is not ported yet
-(sequence, class, ...) shows as its code block, where the web page draws
+(class, state, ...) shows as its code block, where the web page draws
 it. In Edit Mode the block shows as its code while the caret is in it (a
 click on the drawing, or the keys), as a block of raw HTML shows its
 source. A copy of a selection over all of a drawing gives the Markdown
-that makes it, the code between its two fences. The limits: the pills
+that makes it, the code between its two fences; a diagram that shows as its code block,
+or as a message above its code, copies as code. The limits: the pills
 are not there on macOS 15 and not reached with the keyboard, the
 message of an error is not text that a selection takes, and Find does
 not find the text of a drawing. One difference on purpose: a diagram

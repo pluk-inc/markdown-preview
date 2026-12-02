@@ -1104,6 +1104,16 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool) {
 			unknown(s, "a mask of light")
 		}
 	}
+	// A run of a text is drawn with its text (`draw_text`), not as an
+	// element of its own: a clip, a mask, or a filter of the run alone
+	// is not drawn. The ones of the text are (`draw_element`).
+	if el.ident == "tspan" {
+		for key in ([]string{"clip-path", "mask", "filter"}) {
+			if _, has := attr(s, id, key); has {
+				unknown(s, fmt.tprintf("%s of <tspan>", key))
+			}
+		}
+	}
 	if el.ident == "text" || el.ident == "tspan" {
 		style := &s.styles[id]
 		if style.fill.kind == .Server || style.stroke.kind == .Server {

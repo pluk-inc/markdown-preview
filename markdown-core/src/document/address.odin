@@ -91,10 +91,21 @@ select_all :: proc(doc: ^Document) -> (s: Selection) {
 	return
 }
 
+// What a copy asks of a block that an extension draws (`Shape.figure`)
+// and that is not at the caret: true when it shows as a drawing. Only
+// the layout knows: a figure that fails (a type of diagram that the
+// extension does not have, an error in its text) shows as code
+// (`layout.selection_text`). With no proc each such block counts as a
+// drawing.
+Figure_Shown :: struct {
+	shown: proc(data: rawptr, b: ^Block) -> bool,
+	data:  rawptr,
+}
+
 // Appends the selected text to `out` as UTF-8.
-selection_text :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
+selection_text :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8, figures := Figure_Shown{}) {
 	if from, to, ok := selection_range(s); ok {
-		text_between(doc, from, to, out)
+		text_between(doc, from, to, out, figures)
 	}
 }
 
@@ -222,8 +233,10 @@ append_figure :: proc(doc: ^Document, block: int, b: ^Block, out: ^[dynamic]u8) 
 // two texts that have something. An image gives its alternative text,
 // and a figure (a diagram) that is all in the range the Markdown that
 // makes it, with its fences (`append_figure`): it shows no text of its
-// own, and its code with no fences is no diagram where it is pasted.
-text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
+// own, and its code with no fences is no diagram where it is pasted. A
+// block that shows as code copies as code, as each code block does: at
+// the caret, and where its figure failed (`figures`).
+text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8, figures := Figure_Shown{}) {
 	if doc.count == 0 || from.block < 0 || from.block >= doc.count {
 		return
 	}
@@ -251,7 +264,7 @@ text_between :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 							append(out, '\n')
 						}
 					}
-					if start == 0 && end == len(text.bytes) && b.figure != 0 && !b.as_code {
+					if start == 0 && end == len(text.bytes) && b.figure != 0 && !b.as_code && (figures.shown == nil || figures.shown(figures.data, &b)) {
 						append_figure(doc, block, &b, out)
 					} else {
 						append_copied(doc, &b, text, start, end, out)

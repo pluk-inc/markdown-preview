@@ -253,6 +253,31 @@ test_a_figure_with_a_zoom :: proc(t: ^testing.T) {
 	testing.expect_value(t, drawing.w, 2 * hello)
 }
 
+// A copy is of what shows: a figure that shows as a drawing as the
+// Markdown that makes it, with its fences, and one that failed as its
+// code, as each code block is copied. The document alone does not know
+// which one failed.
+@(test)
+test_a_copy_of_a_figure_is_what_shows :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\nnot a figure\n```\n\n```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	out: [dynamic]u8
+	defer delete(out)
+	selection_text(&f.page, document.select_all(&f.doc), &out)
+	testing.expect_value(t, string(out[:]), "not a figure\n```figure-test\n200 100\n```")
+	clear(&out)
+	document.selection_text(&f.doc, document.select_all(&f.doc), &out)
+	testing.expect_value(t, string(out[:]), "```figure-test\nnot a figure\n```\n```figure-test\n200 100\n```")
+	// A figure with a message above its code copies as its code too.
+	g: Fixture
+	setup(&g, "```figure-test\nerror here\n```\n", 600)
+	defer teardown(&g)
+	clear(&out)
+	selection_text(&g.page, document.select_all(&g.doc), &out)
+	testing.expect_value(t, string(out[:]), "error here")
+}
+
 // A figure that fails, and a block whose code shows at the caret, are
 // code blocks; a figure keeps its record through a new layout.
 @(test)

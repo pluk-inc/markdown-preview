@@ -3186,6 +3186,17 @@ export.
   `test_custom_properties_in_a_loop`). A CR LF or a CR alone at an end
   of a text is one LF reference, as XML reads a literal line end, not
   `&#13;&#10;` (two spaces in a text that keeps its spaces).
+- **2026-12-02** — Review fixes of the diagrams, round three. A copy of
+  a whole diagram block gives the fences only when it shows as a
+  drawing: the core copies with `layout.selection_text`, which asks the
+  layout for each claimed block (`document.Figure_Shown`, the answer of
+  `block_figure`, which makes a figure of a block that was not laid out
+  yet), so a type the library does not have and a failed figure copy as
+  code (`test_a_copy_of_a_figure_is_what_shows`). The SVG package now
+  refuses `clip-path`, `mask`, and `filter` on a `tspan`, which
+  `draw_text` draws with its text and not as an element: the system
+  draws such a file. The frame of a figure is a box with an edge with a
+  clear fill (see "The line around a card", above).
 - **2026-12-02** — The diagrams as the web page has them (the branch
   of the size, the colors, the message, and the zoom) merged with the
   review of the diagrams and the sequence type. How the two fit: a
@@ -3201,4 +3212,5 @@ export.
   by their key (`zoom_key`) and freed by `figures_sweep` when no zoom
   has them; a zoom whose figure is made again is drawn again, not
   forgotten (`figures_forget`). The sweep runs after the zooms move to
-  the new numbers of their blocks.
+  the new numbers of their blocks. A copy takes a figure with a
+  message as its code, as one that shows as a code block.
