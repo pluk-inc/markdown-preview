@@ -77,15 +77,20 @@ static int displayIndex(CGDirectDisplayID did) {
 //
 // Each slot is a lock file that this process holds until it exits (the kernel
 // drops the lock even after a crash or a kill), so parallel sessions get
-// different serials and therefore separate displays.
+// different serials and therefore separate displays. The file is opened
+// read-only: flock needs no write access, so a file that another account
+// created (mode 0644 under the usual umask) still works for every account.
 static const int kSlotCount = 8;
 
 static int claimSlot(void) {
     for (int slot = 1; slot <= kSlotCount; slot++) {
         char path[64];
         snprintf(path, sizeof path, "/tmp/vdisplay-slot-%d.lock", slot);
-        int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
-        if (fd < 0) continue;
+        int fd = open(path, O_RDONLY | O_CREAT | O_CLOEXEC, 0644);
+        if (fd < 0) {
+            fprintf(stderr, "vdisplay: cannot open %s: %s\n", path, strerror(errno));
+            continue;
+        }
         if (flock(fd, LOCK_EX | LOCK_NB) == 0) return slot; // keep fd open: it holds the lock
         close(fd);
     }
@@ -109,7 +114,7 @@ int main(int argc, const char *argv[]) {
 
         int slot = claimSlot();
         if (!slot) {
-            fprintf(stderr, "vdisplay: all %d display slots are in use\n", kSlotCount);
+            fprintf(stderr, "vdisplay: no free display slot (all %d are in use or cannot be opened)\n", kSlotCount);
             return 1;
         }
 

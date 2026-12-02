@@ -181,8 +181,9 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
 - At most 8 displays can run at the same time. Each display takes one of 8
   fixed serial numbers (lock files `/tmp/vdisplay-slot-<n>.lock`), so macOS
   keeps reusing the same 8 color profiles. If `vdisplay` prints
-  `all 8 display slots are in use`, wait for another session's display to
-  end. Never give the display a serial number that changes per run (such as
+  `no free display slot`, wait for another session's display to end. If it
+  also printed `cannot open /tmp/vdisplay-slot-<n>.lock`, waiting does not
+  help: tell the user which file it cannot open. Never give the display a serial number that changes per run (such as
   the PID): macOS writes a new color profile to
   `/Library/ColorSync/Profiles/Displays` for each new display and never
   deletes it, and with hundreds of them the ColorSync processes stay at high
