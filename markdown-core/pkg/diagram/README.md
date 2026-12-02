@@ -59,6 +59,7 @@ types that are done, with the cases that the tests compare:
 | treemap | `diagram_treemap` | 102 (28 errors) | 20 | 383 (172 errors) |
 | cynefin | `diagram_cynefin` | 39 (4 errors) | 20 | 4,293 (2,485 errors) |
 | treeView | `diagram_treeview` | 79 (15 errors) | 22 | 543 (86 errors) |
+| ishikawa | `diagram_ishikawa` | 38 (10 errors) | 20 | 508 (16 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
