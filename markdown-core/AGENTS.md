@@ -2933,10 +2933,14 @@ export.
   `EXPANSION_MOST`; over it `open` refuses the file),
   `var()` with fallbacks, `currentColor` (a word that goes down the
   tree, the color of each element), the `font` shorthand, colors
-  of CSS (`rgb()`, names, `#rgba`, `color-mix(in srgb)`). Paths have
+  of CSS (`rgb()`, names, `#rgba`, `color-mix(in srgb)`, at most
+  `COLOR_DEPTH` deep and `COLOR_WORK_MOST` bytes read; over it `open`
+  refuses the file). Paths have
   all commands, arcs too (`arc_segments`, with the radius that grows);
   dashes, caps, joins, opacities of fill and stroke, polygons, nested
-  `svg`, `a` as a group, `image` draws nothing. Text: `text_runs` and
+  `svg`, `a` as a group. `image` draws nothing: a figure keeps its
+  place empty (`empty_images`), and `open` refuses another file with
+  one, which the system then draws. Text: `text_runs` and
   `place_runs` (no platform) make the runs of a `<text>` and place each
   chunk by its anchor; `draw_darwin.odin` measures and draws them with
   CoreText ("sans-serif" is the system font), with sub and super moved

@@ -204,23 +204,19 @@ skip_same_line :: proc(l: ^Lexer) -> bool {
 // end of the text. Each of the three is ASCII and a character above ASCII is never one of them
 // (`has`), and no step of `width` goes over an ASCII byte (`decode_at` reads a byte that does
 // not continue a character as one character), so the first of the three bytes is where the
-// upstream's scan by units stops. A byte scan of the line, not a step for each character: a
-// long label is read in vectors (`index_byte`).
+// upstream's scan by units stops. One forward byte scan that stops at the first of the three:
+// a scan for each byte over the rest of the line would read a line of many `A->B: x;` again
+// for each message.
 line_run :: proc(l: ^Lexer, q: int) -> int {
-	if q >= l.n {
-		return q
+	e := q
+	for e < l.n {
+		switch l.src[e] {
+		case '\n', '#', ';':
+			return e
+		}
+		e += 1
 	}
-	line := l.src[q:]
-	if nl := strings.index_byte(line, '\n'); nl >= 0 {
-		line = line[:nl]
-	}
-	if hash := strings.index_byte(line, '#'); hash >= 0 {
-		line = line[:hash]
-	}
-	if semi := strings.index_byte(line, ';'); semi >= 0 {
-		line = line[:semi]
-	}
-	return q + len(line)
+	return e
 }
 
 // The scan of `line_run` by characters, as the upstream reads it: for its test.

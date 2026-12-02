@@ -57,6 +57,12 @@ Svg :: struct {
 	// (`resolve`): less than 0 when they are too large or too deep, and
 	// `open` refuses the drawing then.
 	expansion: int,
+	// A picture (`<image>`) is an empty place, not a reason to refuse the
+	// drawing: for a figure, whose pictures are on nodes of a diagram
+	// (a flowchart with `img`), as the figure is code otherwise. Another
+	// drawing with a picture is refused, so the host draws it with the
+	// system, with the picture.
+	empty_images: bool,
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
 	allocator: mem.Allocator,
@@ -900,7 +906,9 @@ known := [?]struct {
 	{"polygon", {"points"}, true},
 	{"text", {"x", "y", "dx", "dy"}, true},
 	{"tspan", {"x", "y", "dx", "dy"}, true},
-	// A picture from a file or the web is not drawn: the place stays empty.
+	// A picture from a file or the web is not drawn: the place stays
+	// empty in a figure, and `open` refuses any other drawing with one
+	// (`Svg.empty_images`).
 	{"image", {"x", "y", "width", "height", "href", "xlink:href", "preserveAspectRatio"}, true},
 	{"linearGradient", {"gradientUnits", "spreadMethod", "x1", "y1", "x2", "y2"}, false},
 	{"radialGradient", {"gradientUnits", "spreadMethod", "cx", "cy", "r", "fx", "fy"}, false},
@@ -962,7 +970,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 			break
 		}
 	}
-	if !found {
+	if !found || (el.ident == "image" && !s.empty_images) {
 		unknown(s, fmt.tprintf("<%s>", el.ident))
 		return
 	}
@@ -1288,7 +1296,7 @@ keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
 // Opens a drawing from the bytes of its file. False, with nothing open,
 // for what is no SVG and for a drawing with a part that this code does
 // not draw: the caller draws that one in another way.
-open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
+open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 	// The XML reader of some releases takes the spaces off the ends of a
 	// text, and a text of SVG can need them ("6H" then " + 6H" in another
 	// tspan): the copy has them as character references, which the
@@ -1321,6 +1329,7 @@ open :: proc(bytes: []u8) -> (s: ^Svg, ok: bool) {
 	}
 	s = new(Svg)
 	s.doc = doc
+	s.empty_images = empty_images
 	platform_open(s)
 	for el, id in doc.elements[:doc.element_count] {
 		for a in el.attribs {
