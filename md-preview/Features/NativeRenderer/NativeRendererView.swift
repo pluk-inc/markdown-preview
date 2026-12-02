@@ -451,7 +451,8 @@ final class NativeRendererView: NSView {
     /// `samples/full.md`), more than the time between two events. So the
     /// events of one refresh of the screen give one zoom: the last one.
     func pinchPage(phase: NSEvent.Phase, magnification: CGFloat) {
-        if phase.contains(.began) || pinchStartZoom == nil {
+        if phase.contains(.began) { endPinch() }
+        if pinchStartZoom == nil {
             pinchStartZoom = textZoom
             pinchMagnification = 0
         }
@@ -466,12 +467,22 @@ final class NativeRendererView: NSView {
         }
         // An event with no phase is a pinch of its own.
         if phase.isEmpty || phase.contains(.ended) || phase.contains(.cancelled) {
-            pinchFrame()
-            let changed = pinchMagnification != 0
-            pinchStartZoom = nil
-            pinchMagnification = 0
-            if changed { pinchZoomed?(textZoom, true) }
+            endPinch()
         }
+    }
+
+    /// Ends the pinch under way, if any: its last zoom now, and the owner
+    /// saves it when it changed. Also for a pinch whose end went to
+    /// another view, or that is under way when the view leaves its
+    /// window: else the next pinch over a diagram zooms the page, and
+    /// the zoom is never saved.
+    func endPinch() {
+        guard pinchStartZoom != nil else { return }
+        pinchFrame()
+        let changed = pinchMagnification != 0
+        pinchStartZoom = nil
+        pinchMagnification = 0
+        if changed { pinchZoomed?(textZoom, true) }
     }
 
     /// The link holds this view, so it goes when the view leaves its
@@ -1278,6 +1289,7 @@ final class NativeRendererView: NSView {
         super.viewDidMoveToWindow()
         if window == nil {
             endScrollAnimation()
+            endPinch()
             endPinchLink()
         }
         // Scrolls over a code block go one way or the other only while the
@@ -1416,6 +1428,8 @@ final class NativeRendererView: NSView {
         // The wheel over the pills scrolls the page under them: they go
         // with their block, and another place is under the pointer.
         hud.scrollTarget = scrollView
+        // A pinch over the pills is one over the page or its diagram.
+        hud.magnifyTarget = page
         hud.didScroll = { [weak self] _ in
             self?.followPills()
             self?.updatePointerShape()
@@ -2365,6 +2379,9 @@ private final class PageArea: NSView {
     override func magnify(with event: NSEvent) {
         guard let owner else { return super.magnify(with: event) }
         let point = convert(event.locationInWindow, from: nil)
+        // A new pinch: one before it whose end went to another view does
+        // not keep it on the page.
+        if event.phase.contains(.began) { owner.endPinch() }
         if !owner.isPinchingPage, let figure = owner.figure(at: point) {
             owner.zoomFigure(figure.block, by: exp(event.magnification), at: point)
             return
