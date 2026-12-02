@@ -286,6 +286,13 @@ final class NativeRendererView: NSView {
     /// (`NativeRenderLoop.requestFrame`).
     private func setNeedsDraw(soon: Bool = false) {
         guard hasPageToDraw else { return }
+        // A view in a window that does not show gave its drawables back
+        // (`windowOcclusionChanged`), and a frame would make them again:
+        // it is drawn when the window shows.
+        if window != nil, !windowShows {
+            drawWhenShown = true
+            return
+        }
         renderLoop.requestFrame(at: scrollY, soon: soon)
         // The draw can show a picture that moves.
         imageAnimator.play()
@@ -579,7 +586,7 @@ final class NativeRendererView: NSView {
     ///
     /// The style and its frame come in the next layout, once for all the
     /// changes of this turn: a theme changes the colors, the font, the
-    /// layout settings, and the appearance one at a time, and a second
+    /// layout settings, and the appearance one at a time, and a third
     /// frame in the same turn waits a second for a drawable.
     func applyStyle() {
         styleIsStale = true
@@ -1036,13 +1043,35 @@ final class NativeRendererView: NSView {
     /// when the reader asked the system for less motion: the first
     /// picture of each stays then.
     private var imagesMove: Bool {
-        hasDocument && window?.occlusionState.contains(.visible) == true
+        hasDocument && windowShows
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// The window is on screen and not covered (not a tab in the back,
+    /// not minimized).
+    private var windowShows: Bool {
+        window?.occlusionState.contains(.visible) == true
     }
 
     @objc private func imagesCanMoveChanged() {
         imageAnimator.play()
     }
+
+    @objc private func windowOcclusionChanged() {
+        imagesCanMoveChanged()
+        // A tab that is not in front, or a window that is covered or
+        // minimized, keeps no images of the page. The next frame makes
+        // them again.
+        if !windowShows {
+            renderLoop.releaseDrawables()
+        } else if drawWhenShown {
+            drawWhenShown = false
+            setNeedsDraw()
+        }
+    }
+
+    /// A frame was asked for while the window did not show.
+    private var drawWhenShown = false
 
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
     private var imageSizesScheduled = false
@@ -1393,9 +1422,10 @@ final class NativeRendererView: NSView {
                 self, selector: #selector(followDisplay),
                 name: NSWindow.didChangeScreenNotification, object: window
             )
-            // The pictures that move stop in a window that does not show.
+            // The pictures that move stop in a window that does not show,
+            // and its drawables go back to the system.
             NotificationCenter.default.addObserver(
-                self, selector: #selector(imagesCanMoveChanged),
+                self, selector: #selector(windowOcclusionChanged),
                 name: NSWindow.didChangeOcclusionStateNotification, object: window
             )
         }
@@ -2229,7 +2259,13 @@ private final class PageCanvas: NSView {
 
     override func makeBackingLayer() -> CALayer {
         let layer = CAMetalLayer()
-        layer.maximumDrawableCount = 2
+        // Three: one on the screen, one that the compositor has, and one to
+        // draw into. With two, each frame of a scroll waited for the
+        // compositor to give the one before back, up to a refresh. The
+        // frames come one for each refresh (`NativeRenderLoop`), so the
+        // third adds no frame of delay; it costs one more image of the
+        // view's size (about 15 MB for a window of 1,100 by 820 points).
+        layer.maximumDrawableCount = 3
         // Transparent: the scroll view's background behind it paints the
         // page color (`NativeRendererView.applyStyle`).
         layer.isOpaque = false

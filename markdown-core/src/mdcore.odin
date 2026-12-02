@@ -62,6 +62,9 @@ Ctx :: struct {
 	// the display. A call that the frame in progress cannot live with (a
 	// new size, the end of the view) takes it first.
 	draw_lock:       sync.Mutex,
+	// A drawable that `mdcore_wait_for_drawable` took for the next frame,
+	// of the layer's size now. Under `draw_lock`.
+	drawable:        renderer.Drawable,
 	// Working memory of one call. The context's own is one for each
 	// thread, and the threads of a host's queue come and go.
 	scratch:         runtime.Default_Temp_Allocator,
@@ -640,6 +643,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.draw_lock)
 	sync.lock(&ctx.figure_lock)
 	sync.lock(&ctx.lock)
+	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
@@ -2465,6 +2469,8 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	ctx.height, ctx.scale = f32(height), f32(scale)
 	keep_window(ctx)
 	renderer.resize(&ctx.gpu, ctx.width, ctx.height, ctx.scale, page_width)
+	// A drawable that waits for a frame has the old size.
+	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
 }
@@ -2508,6 +2514,42 @@ mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 	defer sync.unlock(&ctx.lock)
 	top^, height^ = ctx.page.origin, ctx.page.content_height
 	return c.long(ctx.revision)
+}
+
+// See the header.
+@(export)
+mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	// Not with the state held: the other calls go on while this waits.
+	// The layer and its size change only under `draw_lock`.
+	sync.lock(&ctx.draw_lock)
+	defer sync.unlock(&ctx.draw_lock)
+	if ctx.drawable == nil {
+		ctx.drawable = renderer.drawable_wait(&ctx.gpu)
+	}
+	// No size: the frame draws nothing and waits for nothing.
+	return ctx.drawable != nil || !renderer.has_size(&ctx.gpu)
+}
+
+// See the header.
+@(export)
+mdcore_release_drawables :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	// After the frame in progress, which can hold one.
+	sync.lock(&ctx.draw_lock)
+	defer sync.unlock(&ctx.draw_lock)
+	drop_kept_drawable(ctx)
+	renderer.release_drawables(&ctx.gpu)
+}
+
+// Gives back the drawable that `mdcore_wait_for_drawable` kept. Under
+// `draw_lock`.
+@(private)
+drop_kept_drawable :: proc(ctx: ^Ctx) {
+	renderer.drawable_drop(ctx.drawable)
+	ctx.drawable = nil
 }
 
 @(export)
@@ -2618,7 +2660,12 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	}
 	// The frame can wait for the display. Other calls go on meanwhile, but
 	// no other frame: the draw lock is held to its end.
-	renderer.frame_draw(&frame, with_window)
+	drawable := ctx.drawable
+	ctx.drawable = nil
+	if drawable == nil {
+		drawable = renderer.drawable_wait(&ctx.gpu)
+	}
+	renderer.frame_draw(&frame, with_window, drawable)
 }
 
 Host_Task :: struct {
