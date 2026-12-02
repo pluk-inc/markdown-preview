@@ -580,6 +580,49 @@ test_a_figure_no_higher_than_the_view :: proc(t: ^testing.T) {
 	testing.expect_value(t, check(&f.page), "")
 }
 
+// A drawing stays in its frame however high it is: the limit of the
+// view can ask for a scale far below a hundredth.
+@(test)
+test_a_very_high_figure_stays_in_its_frame :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 40000\n```\n", 600, view_height = 500)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	frame, drawing, ok := figure_of(&f, 0)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, FIGURE_VIEW * 500)
+	testing.expect(t, drawing.h > 0 && drawing.h <= frame.h - 2 * FIGURE_PAD + 0.01)
+	testing.expect(t, drawing.y >= frame.y && drawing.y + drawing.h <= frame.y + frame.h)
+	// And a frame with no room in its padding shows a point in it.
+	small, picture := figure_frame(&f.page, {width = 200, height = 40000}, 0, 0, 20)
+	testing.expect(t, picture[2] > 0 && picture[2] <= small[2] && picture[3] > 0 && picture[3] <= small[3])
+}
+
+// A view of another height makes no figure that has no records yet: it
+// is made, with the new height, when its part is laid out.
+@(test)
+test_a_new_view_height_makes_no_unseen_figure :: proc(t: ^testing.T) {
+	f: Fixture
+	source := strings.concatenate({strings.repeat("Some text.\n\n", 3 * document.PART_BLOCKS, context.temp_allocator), "```figure-test\n300 3000\n```\n"}, context.temp_allocator)
+	setup(&f, source, 600, view_height = 400)
+	defer teardown(&f)
+	last := f.doc.count - 1
+	// A new layout of the top alone, with no figure made yet.
+	figures_forget(&f.pictures)
+	begin(&f.page, &f.doc, f.style, 600)
+	lay_out(&f.page, 0, 100, 0)
+	testing.expect(t, len(f.page.parts[len(f.page.parts) - 1].boxes) == 0)
+	made := f.pictures.made
+	testing.expect(t, !figures_refit(&f.page, 1000))
+	testing.expect_value(t, f.pictures.made, made)
+	// Its layout has the new height.
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	frame, _, ok := figure_of(&f, last)
+	testing.expect(t, ok)
+	testing.expect_value(t, frame.h, FIGURE_VIEW * 1000)
+}
+
 // The zoom of a figure: steps at a point, the limits, the middle at 100 %
 // or less, a move, the picture of all of the frame, and the state
 // through a change of the document.
@@ -625,6 +668,12 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	made := record.made
 	display(&f.page, &cache, -1e30, 1e30, 0, &rects, &glyphs, &buffer)
 	testing.expect_value(t, record.made, made)
+	// A new look: a draw of the zoom that started before it is not
+	// taken (its markup is of the look before).
+	figures_forget(&f.pictures)
+	testing.expect(t, record.made != made && record.stale)
+	begin(&f.page, &f.doc, f.style, 600)
+	lay_out(&f.page, -1e30, 1e30, 0)
 	// A sweep keeps the picture of a zoom that a figure has.
 	gone: [dynamic]u32
 	defer delete(gone)

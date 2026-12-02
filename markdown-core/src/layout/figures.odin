@@ -50,6 +50,9 @@ import "core:time"
 
 // The numbers of the web page, in points of a page with no zoom.
 FIGURE_PAD :: 16.0 // between the frame and the drawing (`diagramStagePadding`)
+// The least scale of a drawing in its frame: one that is no size at all
+// would have no part of it to show (`zoom_show` divides by its size).
+FIGURE_SCALE_LEAST :: 1e-6
 FIGURE_MOST :: 720.0 // the most height of a frame
 FIGURE_VIEW :: 0.7 // and no more of the height of the view than this
 FIGURE_RADIUS :: 15.0 // the corners of the frame
@@ -300,8 +303,13 @@ figures_forget :: proc(p: ^Pictures) {
 	for key, &record in p.by_address {
 		if record.figure {
 			// The picture of a zoom has no markup of its own: it is
-			// drawn again from the new markup of its figure.
-			if !is_zoom_key(key) {
+			// drawn again from the new markup of its figure. A draw of
+			// it that started before took the markup of the look before:
+			// a new number of its make, so that draw is not taken.
+			if is_zoom_key(key) {
+				p.made += 1
+				record.made = p.made
+			} else {
 				record.state = .Unknown
 			}
 			record.stale = true
@@ -385,7 +393,7 @@ figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (fra
 	// fixed). The drawing fits in the frame less its padding, in the
 	// middle, never larger than its size.
 	high := min(width * h / w, most, h + 2 * pad)
-	across := max(min((width - 2 * pad) / w, 1), 0.01)
+	across := min((width - 2 * pad) / w, 1)
 	// One difference, on purpose (the maintainer's choice): a drawing
 	// more than about 16 times wider than high has no room in that frame
 	// (its padding is all of it, and the web page draws it a few points
@@ -394,7 +402,11 @@ figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (fra
 	if need := min(h * across, most - 2 * pad); high - 2 * pad < need / 2 {
 		high = need + 2 * pad
 	}
-	scale := max(min(across, (high - 2 * pad) / h), 0.01)
+	// No floor but a point: a very high or wide drawing gets as small as
+	// its frame needs (the limit of the view can make that less than a
+	// hundredth), and a frame with no room in its padding shows a point,
+	// never a drawing larger than it.
+	scale := max(min(across, (high - 2 * pad) / h), FIGURE_SCALE_LEAST)
 	dw, dh := w * scale, h * scale
 	return {x, y, width, high}, {x + (width - dw) / 2, y + (high - dh) / 2, dw, dh}
 }
@@ -902,11 +914,13 @@ figure_selected :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, b
 	append(out, rect_quad(frame.x, frame.y, frame.w, frame.h, l.style.selection, frame.radius, scale, part.top, origin_y))
 }
 
-// A new height of the view: each figure whose frame gets another height
-// with it (`figure_most`) is laid out again, in one pass of the document.
-// True when one was; the caller puts the reader's place back, as after a
-// change of the document. A figure that is lower than the limit of the
-// view before and after it keeps its records.
+// A new height of the view: each figure with records whose frame gets
+// another height with it (`figure_most`) is laid out again, in one pass
+// of the document. True when one was; the caller puts the reader's place
+// back, as after a change of the document. A figure that is lower than
+// the limit of the view before and after it keeps its records, and one
+// that has none yet (a part that nobody looked at) is not made here: its
+// first layout uses the new height.
 figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 	before := l.view_height
 	l.view_height = height
@@ -914,8 +928,9 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 		return
 	}
 	for part, p in l.doc.parts {
-		for &b, slot in document.part_blocks(part) {
-			if b.figure == 0 {
+		records := &l.parts[p]
+		for &b, slot in document.part_blocks(part)[:min(blocks_done(records), len(part.blocks))] {
+			if b.figure == 0 || !is_figure(records, records.boxes[slot]) {
 				continue
 			}
 			figure, ok := block_figure(l, &b)
