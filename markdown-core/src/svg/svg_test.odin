@@ -478,7 +478,6 @@ test_strokes_and_shapes :: proc(t: ^testing.T) {
 // change either way shows:
 // - math as HTML (`<foreignObject>`, and the `<svg>` of a formula that
 //   overflows), which the tests' math resolver gives and the app does not;
-// - `rx:min(var(--_r),0.5px)`, the corners of a small treemap cell;
 // - `fill="url(#…) var(…)"` and `stop-color="var(…)"` of a sankey with
 //   an `idPrefix`;
 // - a color of a venn style that is no color ("dashed red"), which a
@@ -498,7 +497,6 @@ test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
 		case "sequence-options.json":    return 2
 		case "state-options.json":       return 1
 		case "swimlane-options.json":    return 1
-		case "treemap-options.json":     return 16
 		case "usecase-options.json":     return 1
 		case "venn.json":                return 2
 		}
@@ -688,4 +686,29 @@ test_a_text_place_with_a_unit_is_refused :: proc(t: ^testing.T) {
 			close(s)
 		}
 	}
+}
+
+// `min()` and `max()` of lengths, also with a var() in them and one in
+// another, as the corners of a treemap say them.
+@(test)
+test_min_and_max_of_lengths :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		text:  string,
+		value: f64,
+	}{{"min(4px,0.5px)", 0.5}, {"max(4px, 0.5px)", 4}, {"min(2em,30px)", 20}, {"max(1px,min(3px,2px),0.5px)", 2}, {"min(7)", 7}}
+	for c in cases {
+		value, ok := length_of(c.text, 10)
+		testing.expectf(t, ok && value == c.value, "%s: %v %v", c.text, value, ok)
+	}
+	for text in ([?]string{"min()", "min(4px,)", "min(4px,red)", "min(4px", "min(1px))"}) {
+		_, ok := length_of(text, 10)
+		testing.expectf(t, !ok, "a length: %s", text)
+	}
+	deep := strings.concatenate({strings.repeat("min(", LENGTH_DEPTH + 1, context.temp_allocator), "1px", strings.repeat(")", LENGTH_DEPTH + 1, context.temp_allocator)}, context.temp_allocator)
+	_, ok := length_of(deep, 10)
+	testing.expect(t, !ok, "a min() deeper than the limit")
+	// A rectangle of a style with round corners of `min(var(), …)`.
+	source := `<svg viewBox="0 0 100 100" style="--r:40px"><rect width="100" height="100" fill="#ff0000" style="rx:min(var(--r),50px)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 2, 2), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 50, 50), RED)
 }

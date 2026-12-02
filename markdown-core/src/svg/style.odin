@@ -489,9 +489,56 @@ paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: b
 }
 
 // A length in the units of the drawing: a number, or one with "px",
-// "pt", or "em" (of the size of the font).
+// "pt", or "em" (of the size of the font), or `min()` or `max()` of
+// lengths (`rx:min(var(--_r),0.5px)`).
 length_of :: proc(text: string, font_size: f64) -> (f64, bool) {
+	return length_in(text, font_size, 0)
+}
+
+// How deep a `min()` or `max()` can be in another.
+LENGTH_DEPTH :: 16
+
+@(private)
+length_in :: proc(text: string, font_size: f64, depth: int) -> (f64, bool) {
 	t := strings.trim_space(text)
+	if (strings.has_prefix(t, "min(") || strings.has_prefix(t, "max(")) && strings.has_suffix(t, ")") {
+		if depth >= LENGTH_DEPTH {
+			return 0, false
+		}
+		is_min := t[1] == 'i'
+		inner := t[4:len(t) - 1]
+		result: f64
+		count, level, start := 0, 0, 0
+		for i in 0 ..= len(inner) {
+			if i < len(inner) {
+				switch inner[i] {
+				case '(':
+					level += 1
+					continue
+				case ')':
+					level -= 1
+					if level < 0 {
+						return 0, false
+					}
+					continue
+				case ',':
+					if level != 0 {
+						continue
+					}
+				case:
+					continue
+				}
+			}
+			value, ok := length_in(inner[start:i], font_size, depth + 1)
+			if !ok {
+				return 0, false
+			}
+			result = count == 0 ? value : is_min ? min(result, value) : max(result, value)
+			count += 1
+			start = i + 1
+		}
+		return result, count > 0 && level == 0
+	}
 	scale := 1.0
 	switch {
 	case strings.has_suffix(t, "px"):
