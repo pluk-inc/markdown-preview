@@ -1142,3 +1142,58 @@ test_the_time_of_the_next_figure_retry :: proc(t: ^testing.T) {
 	_, waits = figures_retry_at(&pictures, past, past)
 	testing.expect(t, !waits)
 }
+
+// Counts the bytes that are asked of an allocator, and gives the work to
+// the allocator under it.
+@(private = "file")
+Counted :: struct {
+	under: mem.Allocator,
+	bytes: int,
+}
+
+@(private = "file")
+counted_proc :: proc(data: rawptr, mode: mem.Allocator_Mode, size, alignment: int, old_memory: rawptr, old_size: int, location := #caller_location) -> ([]byte, mem.Allocator_Error) {
+	c := (^Counted)(data)
+	if mode == .Alloc || mode == .Alloc_Non_Zeroed || mode == .Resize || mode == .Resize_Non_Zeroed {
+		c.bytes += size
+	}
+	return c.under.procedure(c.under.data, mode, size, alignment, old_memory, old_size, location)
+}
+
+// The code of a long figure that failed is laid out in steps, as the
+// lines of a code block. A step goes on with the figure of the block in
+// progress: it does not look for the figure again by its key, which is a
+// copy of all of the code.
+@(test)
+test_a_long_message_goes_on_with_no_copy_of_its_code :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "```figure-test\nerror\n")
+	for i in 0 ..< 20000 {
+		fmt.sbprintf(&b, "line %d of the code of a diagram\n", i)
+	}
+	strings.write_string(&b, "```\n\nafter\n")
+	source := strings.to_string(b)
+	f: Fixture
+	setup(&f, source, 500)
+	defer teardown(&f)
+	// A new layout, down to the view only: the block is in progress.
+	begin(&f.page, &f.doc, f.style, 500)
+	lay_out(&f.page, 0, 600, 0)
+	testing.expect(t, f.page.parts[0].in_block)
+	testing.expect(t, is_message(&f.page.parts[0], f.page.parts[0].boxes[0]))
+	counted := Counted{under = context.temp_allocator}
+	{
+		context.temp_allocator = {counted_proc, &counted}
+		for y in ([?]f64{4000, 8000, 12000, 16000, 20000}) {
+			lay_out(&f.page, y, y + 600, y)
+		}
+	}
+	testing.expect_value(t, check(&f.page), "")
+	testing.expect(t, f.page.parts[0].in_block)
+	// Five steps: less than one copy of the code in all.
+	testing.expectf(t, counted.bytes < len(source), "%d bytes in steps of a code of %d", counted.bytes, len(source))
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect(t, f.page.parts[0].complete)
+	testing.expect(t, is_message(&f.page.parts[0], f.page.parts[0].boxes[0]))
+}

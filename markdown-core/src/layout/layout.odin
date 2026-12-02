@@ -176,6 +176,7 @@ Part :: struct {
 	complete:    bool, // each block has all its records
 	in_block:    bool, // the last box is of a block in progress (a long code block)
 	code_offset: int, // of that block: the byte offset of its next line
+	figure:      Block_Figure, // of that block: the figure that failed, whose code it is
 	y:           f32, // the bottom of what is laid out
 	rest:        f32, // the estimated height of the blocks that have no box yet
 	block_rest:  f32, // the estimated height of the block in progress, at its start
@@ -211,7 +212,7 @@ Layout :: struct {
 	// of the reader.
 	origin:         f64,
 	content_height: f64,
-	// The part whose records are in `work`, or -1. The three values after
+	// The part whose records are in `work`, or -1. The four values after
 	// it are of that part, and of its block in progress.
 	open:           int,
 	work:           Work,
@@ -220,6 +221,7 @@ Layout :: struct {
 	below:          Work,
 	code_offset:    int,
 	in_block:       bool,
+	figure:         Block_Figure,
 	y:              f32, // from the top of the open part
 	// The range of the page that keeps its shaped text (window.odin).
 	keep_y0:        f64,
@@ -443,7 +445,7 @@ open_for_work :: proc(l: ^Layout, index: int) {
 	free(part.memory)
 	part.memory = nil
 	show_work(l)
-	l.in_block, l.code_offset, l.y = part.in_block, part.code_offset, part.y
+	l.in_block, l.code_offset, l.figure, l.y = part.in_block, part.code_offset, part.figure, part.y
 }
 
 @(private)
@@ -1050,9 +1052,13 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 
 		// A code block that shows as its figure (figures.odin). A figure
 		// is laid out in one step; the code under the message of one that
-		// failed can be in progress, as the lines of a code block.
+		// failed can be in progress, as the lines of a code block, and
+		// goes on with the figure that it started with: its key is a copy
+		// of all of the code, too much for each step of a long one.
 		figure, is_figure := Block_Figure{}, false
-		if b.kind == .Code {
+		if l.in_block {
+			figure, is_figure = l.figure, l.figure.failed
+		} else if b.kind == .Code {
 			figure, is_figure = block_figure(l, b)
 		}
 		if !l.in_block {
@@ -1069,6 +1075,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras)})
 			l.in_block = true
 			l.code_offset = 0
+			l.figure = figure
 			// The marker of a list item stands at the first line of its
 			// first block, whatever the kind of the block.
 			body_line := math.round(l.m.body * l.m.line_height)
@@ -1200,7 +1207,7 @@ end_work :: proc(l: ^Layout) {
 	part := open_part(l)
 	blocks := l.doc.parts[l.open]
 	work := &l.work
-	part.y, part.in_block, part.code_offset = l.y, l.in_block, l.code_offset
+	part.y, part.in_block, part.code_offset, part.figure = l.y, l.in_block, l.code_offset, l.figure
 	if !l.in_block && len(work.boxes) == blocks.count {
 		part.height = l.y
 		part.complete = true
@@ -1283,7 +1290,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	resize(&work.paras, a.para_first)
 	resize(&work.tasks, tasks)
 	show_work(l)
-	l.y, l.in_block, l.code_offset = above, false, 0
+	l.y, l.in_block, l.code_offset, l.figure = above, false, 0, {}
 	// The lines that can have shaped text: the ones above the change now,
 	// then the new ones, then the ones below.
 	part.live_first, part.live_end = min(was.live_first, a.line_first), min(was.live_end, a.line_first)
@@ -1339,7 +1346,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 		note_live(part, max(was.live_first, b.line_end) + lines - b.line_end, was.live_end + lines - b.line_end)
 	}
 	// The layout of the part is where it was, that much lower.
-	l.y, l.in_block, l.code_offset = was.y + down, was.in_block, was.code_offset
+	l.y, l.in_block, l.code_offset, l.figure = was.y + down, was.in_block, was.code_offset, was.figure
 	end_work(l)
 }
 
