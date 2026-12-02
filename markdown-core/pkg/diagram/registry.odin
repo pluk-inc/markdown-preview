@@ -20,10 +20,11 @@ import state "diagrams/state"
 import swimlane "diagrams/swimlane"
 import timeline "diagrams/timeline"
 import usecase "diagrams/usecase"
+import xychart "diagrams/xychart"
 
 // Every implemented diagram type. The upstream generates its list; the port adds each type
 // here once all of its oracle cases are equal.
-ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART}
+ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART, xychart.XYCHART}
 
 // What the upstream's full entry point does when it is imported: `register(...all)`.
 register_all :: proc() {
