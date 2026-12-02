@@ -87,26 +87,30 @@ static int displayIndex(CGDirectDisplayID did) {
 // created (mode 0644 under the usual umask) still works for every account.
 static const int kSlotCount = 8;
 
-static int claimSlot(void) {
-    for (int slot = 1; slot <= kSlotCount; slot++) {
-        char path[64];
-        snprintf(path, sizeof path, "/tmp/vdisplay-slot-%d.lock", slot);
-        // O_NONBLOCK and O_NOFOLLOW: a pipe or a link at this path must not
-        // stop or redirect the open. Use only a regular file.
-        int fd = open(path, O_RDONLY | O_CREAT | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0644);
-        if (fd < 0) {
-            fprintf(stderr, "vdisplay: cannot open %s: %s\n", path, strerror(errno));
-            continue;
-        }
-        struct stat st;
-        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
-            fprintf(stderr, "vdisplay: cannot open %s: not a regular file\n", path);
-            close(fd);
-            continue;
-        }
-        if (flock(fd, LOCK_EX | LOCK_NB) == 0) return slot; // keep fd open: it holds the lock
-        close(fd);
+// Locks one slot and keeps the lock until the process exits.
+static bool lockSlot(int slot) {
+    char path[64];
+    snprintf(path, sizeof path, "/tmp/vdisplay-slot-%d.lock", slot);
+    // O_NONBLOCK and O_NOFOLLOW: a pipe or a link at this path must not
+    // stop or redirect the open. Use only a regular file.
+    int fd = open(path, O_RDONLY | O_CREAT | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0644);
+    if (fd < 0) {
+        fprintf(stderr, "vdisplay: cannot open %s: %s\n", path, strerror(errno));
+        return false;
     }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        fprintf(stderr, "vdisplay: cannot open %s: not a regular file\n", path);
+        close(fd);
+        return false;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) return true; // keep fd open: it holds the lock
+    close(fd);
+    return false;
+}
+
+static int claimSlot(void) {
+    for (int slot = 1; slot <= kSlotCount; slot++) if (lockSlot(slot)) return slot;
     return 0;
 }
 
@@ -144,6 +148,12 @@ static int cleanup(void) {
         fprintf(stderr, "vdisplay: --cleanup needs root: sudo vdisplay --cleanup\n");
         return 1;
     }
+    // Hold every free slot for the whole cleanup, so no display can start with
+    // an identity on the list below. A slot that another run holds belongs to
+    // a connected display, which the list skips; the short wait lets a run
+    // that took its slot just now connect its display first.
+    for (int slot = 1; slot <= kSlotCount; slot++) lockSlot(slot);
+    sleep(1);
     NSMutableSet *stale = staleTestEntries();
     for (id device in stale) ColorSyncUnregisterDevice(kColorSyncDisplayDeviceClass, (__bridge CFUUIDRef)device);
     NSUInteger left = staleTestEntries().count;
