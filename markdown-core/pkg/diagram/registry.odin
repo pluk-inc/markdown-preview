@@ -17,6 +17,7 @@ import mindmap "diagrams/mindmap"
 import pie "diagrams/pie"
 import quadrant "diagrams/quadrant"
 import radar "diagrams/radar"
+import railroad "diagrams/railroad"
 import requirement "diagrams/requirement"
 import sankey "diagrams/sankey"
 import sequence "diagrams/sequence"
@@ -29,7 +30,7 @@ import xychart "diagrams/xychart"
 
 // Every implemented diagram type. The upstream generates its list; the port adds each type
 // here once all of its oracle cases are equal.
-ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART, xychart.XYCHART, git.GIT_GRAPH, sankey.SANKEY, gantt.GANTT, wardley.WARDLEY, info.INFO}
+ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE, block.BLOCK, c4.C4, swimlane.SWIMLANE, usecase.USECASE, agentflow.AGENTFLOW, pie.PIE, radar.RADAR, journey.JOURNEY, timeline.TIMELINE, quadrant.QUADRANT_CHART, xychart.XYCHART, git.GIT_GRAPH, sankey.SANKEY, gantt.GANTT, wardley.WARDLEY, info.INFO, railroad.RAILROAD}
 
 // What the upstream's full entry point does when it is imported: `register(...all)`.
 register_all :: proc() {
