@@ -235,7 +235,7 @@ in the middle at its own size, smaller when it is wider than the frame),
 in the colors and the fonts of the theme, light and dark, and larger
 with the zoom. The core makes the drawing itself, with the Odin diagram
 library (`pkg/diagram`) and its own SVG package, off the main thread; the
-host reads no file for it. A diagram of another type (sequence, class,
+host reads no file for it. A diagram of another type (class, state,
 ...) and one with an error show as their code block, with no message of
 the error. In Edit Mode the block shows as its code while the caret is
 in it (a click on the drawing, or the keys), as a block of raw HTML
