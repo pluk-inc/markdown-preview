@@ -61,6 +61,7 @@ types that are done, with the cases that the tests compare:
 | treeView | `diagram_treeview` | 79 (15 errors) | 22 | 543 (86 errors) |
 | ishikawa | `diagram_ishikawa` | 38 (10 errors) | 20 | 508 (16 errors) |
 | venn | `diagram_venn` | 67 (11 errors) | 18 | 190 (38 errors) |
+| packet | `diagram_packet` | 98 (41 errors) | 19 | 151 (58 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
