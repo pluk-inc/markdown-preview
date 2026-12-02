@@ -18,7 +18,9 @@ import shared "../../pkg/diagram/shared"
 import "../../src/base"
 import "../../src/extension"
 import "core:fmt"
+import "core:hash"
 import "core:mem"
+import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:sync"
@@ -52,6 +54,13 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		// The web page keeps the direction of the author: a figure is
 		// made smaller to fit, not laid out again for a narrow window.
 		auto_direction = false,
+		// The ids of the drawing (gradients, clips, the seed of a
+		// cynefin diagram), as the web page gives them, but from the
+		// text of the block, so that a block keeps them at each draw.
+		id_prefix      = fmt.tprintf("mdp-diagram-%x-", hash.fnv32a(transmute([]u8)source)),
+		// Dates of a gantt chart in the zone of the system, as the web
+		// page reads them.
+		time_zone      = system_zone(),
 	}
 	svg, failed := diagram.render_into(source, options, context.temp_allocator)
 	// The library keeps an arena for each thread that renders, until the
@@ -257,4 +266,14 @@ family :: proc(b: ^strings.Builder, name, generic: string) {
 	}
 	strings.write_string(b, "', ")
 	strings.write_string(b, generic)
+}
+
+// The time zone of the system, as JavaScript finds it: `TZ`, else the
+// file /etc/localtime.
+@(private = "file")
+system_zone :: proc() -> string {
+	if name, ok := os.lookup_env("TZ", context.temp_allocator); ok {
+		return strings.trim_prefix(name, ":")
+	}
+	return "/etc/localtime"
 }

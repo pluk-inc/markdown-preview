@@ -76,6 +76,11 @@ Render_Options :: struct {
 	// The time gantt charts treat as now, in milliseconds since 1970. Defaults to the
 	// current time.
 	now:                  Maybe(f64),
+	// The time zone in which gantt charts read and write dates, as JavaScript's local time: a
+	// name of the time zone database (`Europe/Paris`), or the path of a TZif file
+	// (`/etc/localtime`). Defaults to UTC. (The upstream has no such option: it takes the
+	// zone of its host.)
+	time_zone:            Maybe(string),
 }
 
 Link_Info :: struct {
