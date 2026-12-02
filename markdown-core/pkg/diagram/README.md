@@ -56,6 +56,7 @@ types that are done, with the cases that the tests compare:
 | info | `diagram_info` | 47 (15 errors) | 16 | 2,656 (2,442 errors) |
 | railroad | `diagram_railroad` | 149 (36 errors) | 19 | 1,158 (499 errors) |
 | eventmodeling | `diagram_eventmodeling` | 55 (17 errors) | 19 | 530 (245 errors) |
+| treemap | `diagram_treemap` | 102 (28 errors) | 20 | 383 (172 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
