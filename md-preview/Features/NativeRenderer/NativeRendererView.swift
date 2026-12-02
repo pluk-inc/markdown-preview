@@ -77,7 +77,8 @@ final class NativeRendererView: NSView {
         imageAnimator.reset(store: imageStore)
         imageAnimator.canMove = { [weak self] in self?.imagesMove ?? false }
         imageAnimator.didShow = { [weak self] in self?.setNeedsDraw() }
-        applyStyle()
+        // The core needs a style before its first document.
+        giveStyleToCore()
 
         page.owner = self
         scrollView.frame = bounds
@@ -193,6 +194,10 @@ final class NativeRendererView: NSView {
         // The safe area of this view can have changed (the tab bar came
         // or went) with no new `topInset`.
         updateCoveredEdgeBacking()
+        // The frame of a new style (`applyStyle`), when no new size in this
+        // turn drew it already. Before the scroll view's layout, which then
+        // has the page's new height.
+        relayout()
         super.layout()
         // The address of a link stays in the corner of a view that has
         // another size now.
@@ -414,7 +419,23 @@ final class NativeRendererView: NSView {
 
     /// Reads the reader settings and the theme again and shows the document
     /// with them. For a change of a setting, the theme, or the appearance.
+    ///
+    /// The style and its frame come in the next layout, once for all the
+    /// changes of this turn: a theme changes the colors, the font, the
+    /// layout settings, and the appearance one at a time, and a second
+    /// frame in the same turn waits a second for a drawable.
     func applyStyle() {
+        styleIsStale = true
+        needsLayout = true
+    }
+
+    /// A style that `applyStyle` asked for and the core does not have yet.
+    /// The core gets it right before the frame of its layout (`relayout`):
+    /// a new style empties the core's page, and a callback before that
+    /// frame would read the empty page.
+    private var styleIsStale = false
+
+    private func giveStyleToCore() {
         NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom).apply(to: ctx)
         // The scroll view paints the page color. The system makes its edge
         // under the toolbar from that background: with none (the Metal
@@ -423,7 +444,6 @@ final class NativeRendererView: NSView {
         let scheme: ThemeColorScheme = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         scrollView.backgroundColor = ThemeColorsSetting.current.color(.windowBackground, scheme)
             ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
-        relayout(force: true)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1016,6 +1036,11 @@ final class NativeRendererView: NSView {
         // The core needs this layout also when the view has no size now
         // and gets its old size back later.
         if force { laidOutSize = .zero }
+        if styleIsStale {
+            styleIsStale = false
+            giveStyleToCore()
+            laidOutSize = .zero
+        }
         guard hasPageToDraw else { return }
         let scale = Double(window?.backingScaleFactor ?? 2)
         // The frame is as large as the view; the page is laid out in the

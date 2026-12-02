@@ -62,14 +62,14 @@ code_most_x :: proc(box: Box, card_width: f32) -> f32 {
 	return max(0, math.ceil(box.widest + 2 * CODE_PAD - card_width))
 }
 
-// The card of the box of a code block: the second record of the box,
-// after its border (`lay_out`).
+// The card of the box of a code block: the first record of the box
+// (`lay_out`).
 @(private)
 code_card :: proc(part: ^Part, box: Box) -> (card: Decor, ok: bool) {
-	if box.decor_end - box.decor_first < 2 {
+	if box.decor_end <= box.decor_first {
 		return
 	}
-	return part.decor[box.decor_first + 1], true
+	return part.decor[box.decor_first], true
 }
 
 // The place in its part of the code block of a key, if it has a box.
