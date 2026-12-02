@@ -3308,3 +3308,15 @@ export.
   leaves its window is ended by the next pinch that begins, or by the
   view (`endPinch`): its zoom is saved, and the next pinch over a
   diagram zooms the diagram.
+- **2026-12-02** — The owner of a pinch gesture (one diagram, or the
+  page) is decided once, at its begin, and kept to its end, a cancel,
+  or `endPinch` (`NativeRendererView.pinch`): a gesture that begins on
+  a diagram and moves off it zooms only the diagram (at the pointer,
+  kept in its frame), and one of the page never zooms a diagram. The
+  web view gives the rest of a gesture to what is under the pointer;
+  the native page does not. A lookup while the core is busy
+  (`mdcore_figure_at` −1) is not "no diagram": the diagram whose pills
+  show takes the gesture when it holds the point, else the next event
+  of the gesture decides. The pinch check has the two gestures that
+  cross the edge of a diagram (`runPinchCheckOwners`, with a document
+  that has one, such as `samples/mermaid-heavy.md`).

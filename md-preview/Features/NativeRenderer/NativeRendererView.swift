@@ -438,9 +438,71 @@ final class NativeRendererView: NSView {
     /// Gives `pinchTarget` to the owner at the next refresh of the screen.
     private var pinchLink: CADisplayLink?
 
-    /// A pinch on the page is under way. A diagram under the pointer
-    /// does not take the rest of it.
-    var isPinchingPage: Bool { pinchStartZoom != nil }
+    /// What a pinch gesture zooms: one diagram (its block, and its frame
+    /// at the begin) or the page.
+    enum PinchOwner: Equatable {
+        case page
+        case figure(block: Int, frame: NSRect)
+    }
+    /// The owner of the pinch gesture under way; nil with none, or while
+    /// it is not decided yet.
+    private(set) var pinchOwner: PinchOwner?
+    /// The sum of the magnifications of a gesture with no owner yet (the
+    /// core was busy at its begin): the owner gets them when it is known.
+    private var pinchUndecided: CGFloat = 0
+
+    /// A pinch on the page is under way.
+    var isPinchingPage: Bool { pinchOwner == .page }
+
+    /// A pinch gesture, from `PageArea.magnify` (also through the pills,
+    /// `BlockGlassHUD.magnifyTarget`). Its owner is decided once, at the
+    /// begin: a diagram under the pointer then, else the page. It keeps
+    /// the gesture until the end, a cancel, or `endPinch`: a gesture of a
+    /// diagram never changes the zoom of the page, also when the pointer
+    /// leaves the diagram, and one of the page never zooms a diagram.
+    /// The web view gives the rest of a gesture to what is under the
+    /// pointer (WebKit sends each event to the element under it); the
+    /// native page keeps the owner.
+    ///
+    /// When the core is busy at the begin (it works on a frame, and the
+    /// lookup does not wait) and the diagram whose pills show does not
+    /// hold the point, the next event of the gesture decides.
+    func pinch(phase: NSEvent.Phase, magnification: CGFloat, at point: NSPoint) {
+        // A new gesture: one before it whose end went to another view
+        // does not keep its owner.
+        if phase.contains(.began) { endPinch() }
+        // An event with no phase is a pinch of its own.
+        let ends = phase.isEmpty || phase.contains(.ended) || phase.contains(.cancelled)
+        var magnification = magnification.isFinite ? magnification : 0
+        if pinchOwner == nil {
+            pinchUndecided += magnification
+            switch figureTarget(at: point) {
+            case let .found(figure):
+                pinchOwner = .figure(block: figure.block,
+                                     frame: NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height))
+            case .none:
+                pinchOwner = .page
+            case .busy:
+                if ends { endPinch() }
+                return
+            }
+            magnification = pinchUndecided
+            pinchUndecided = 0
+        }
+        switch pinchOwner {
+        case let .figure(block, frame):
+            // At the pointer, kept in the frame: a pointer that left the
+            // diagram does not throw its drawing away from the frame.
+            let at = NSPoint(x: min(max(point.x, frame.minX), frame.maxX),
+                             y: min(max(point.y, frame.minY), frame.maxY))
+            if magnification != 0 { zoomFigure(block, by: exp(magnification), at: at) }
+            if ends { endPinch() }
+        case .page:
+            pinchPage(magnification: magnification, ends: ends)
+        case nil:
+            break
+        }
+    }
 
     /// A pinch zooms the page, with the rule of the web view
     /// (`MarkdownWebView.magnifyPreview`): the zoom is the one at the start
@@ -450,13 +512,12 @@ final class NativeRendererView: NSView {
     /// A new zoom costs a layout and a frame that waits (about 12 ms for
     /// `samples/full.md`), more than the time between two events. So the
     /// events of one refresh of the screen give one zoom: the last one.
-    func pinchPage(phase: NSEvent.Phase, magnification: CGFloat) {
-        if phase.contains(.began) { endPinch() }
+    private func pinchPage(magnification: CGFloat, ends: Bool) {
         if pinchStartZoom == nil {
             pinchStartZoom = textZoom
             pinchMagnification = 0
         }
-        if magnification.isFinite, magnification != 0, let start = pinchStartZoom {
+        if magnification != 0, let start = pinchStartZoom {
             pinchMagnification += magnification
             pinchTarget = start * max(0.1, 1 + pinchMagnification)
             if pinchLink == nil {
@@ -465,18 +526,17 @@ final class NativeRendererView: NSView {
             }
             pinchLink?.isPaused = false
         }
-        // An event with no phase is a pinch of its own.
-        if phase.isEmpty || phase.contains(.ended) || phase.contains(.cancelled) {
-            endPinch()
-        }
+        if ends { endPinch() }
     }
 
-    /// Ends the pinch under way, if any: its last zoom now, and the owner
-    /// saves it when it changed. Also for a pinch whose end went to
-    /// another view, or that is under way when the view leaves its
-    /// window: else the next pinch over a diagram zooms the page, and
-    /// the zoom is never saved.
+    /// Ends the pinch gesture under way, if any, and forgets its owner.
+    /// A pinch of the page gives its last zoom now, and the owner saves it
+    /// when it changed. Also for a gesture whose end went to another
+    /// view, or that is under way when the view leaves its window: else
+    /// the next gesture keeps the old owner, and the zoom is never saved.
     func endPinch() {
+        pinchOwner = nil
+        pinchUndecided = 0
         guard pinchStartZoom != nil else { return }
         pinchFrame()
         let changed = pinchMagnification != 0
@@ -2370,23 +2430,16 @@ private final class PageArea: NSView {
     // wheel that zooms a diagram is the window monitor's
     // (`NativeRendererView.zoomFigureByWheel`).
 
-    /// A pinch over a diagram zooms it at the pointer, as the web page
-    /// takes a pinch there (as a wheel with Control). Elsewhere a pinch
-    /// zooms the page (`NativeRendererView.pinchPage`), and one that
-    /// started there stays on the page over a diagram, as on the web
-    /// page. An override of `magnify` keeps responsive scrolling
-    /// (measured: the class stays `isCompatibleWithResponsiveScrolling`).
+    /// A pinch that begins over a diagram zooms it at the pointer, as the
+    /// web page takes a pinch there (as a wheel with Control); one that
+    /// begins elsewhere zooms the page. The gesture keeps that owner to
+    /// its end (`NativeRendererView.pinch`). An override of `magnify`
+    /// keeps responsive scrolling (measured: the class stays
+    /// `isCompatibleWithResponsiveScrolling`).
     override func magnify(with event: NSEvent) {
         guard let owner else { return super.magnify(with: event) }
-        let point = convert(event.locationInWindow, from: nil)
-        // A new pinch: one before it whose end went to another view does
-        // not keep it on the page.
-        if event.phase.contains(.began) { owner.endPinch() }
-        if !owner.isPinchingPage, let figure = owner.figure(at: point) {
-            owner.zoomFigure(figure.block, by: exp(event.magnification), at: point)
-            return
-        }
-        owner.pinchPage(phase: event.phase, magnification: event.magnification)
+        owner.pinch(phase: event.phase, magnification: event.magnification,
+                    at: convert(event.locationInWindow, from: nil))
     }
 
     /// The menu of the link under the pointer (the right button, or
@@ -3236,22 +3289,29 @@ extension NativeRendererView {
 
     /// The diagram whose drawing is at a point of the page. While the
     /// core works on a frame: the one whose pills show, when the point is
-    /// on it (the pointer was on it at the last look).
-    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
-        switch lookUpFigure(at: point) {
-        case let .found(figure): return figure
-        case .none: return nil
+    /// on it (the pointer was on it at the last look); else `busy`.
+    private func figureTarget(at point: NSPoint) -> FigureLookup {
+        let lookup = lookUpFigure(at: point)
+        switch lookup {
+        case .found, .none: return lookup
         case .busy:
             guard let target = pillTarget, target.isDiagram, target.revision == layoutRevision,
-                  target.frame.contains(point) else { return nil }
+                  target.frame.contains(point) else { return .busy }
             var figure = mdcore_figure()
             figure.block = target.id
             figure.x = target.frame.minX
             figure.y = target.frame.minY
             figure.width = target.frame.width
             figure.height = target.frame.height
-            return figure
+            return .found(figure)
         }
+    }
+
+    /// The diagram whose drawing is at a point of the page, or nil (also
+    /// while the core is busy with no pills on the point).
+    fileprivate func figure(at point: NSPoint) -> mdcore_figure? {
+        if case let .found(figure) = figureTarget(at: point) { return figure }
+        return nil
     }
 
     /// The pointer is on the drawing of a diagram at `point` of the page,
@@ -3547,5 +3607,17 @@ extension NativeRendererView {
     func pinchCheckScroll(toY y: CGFloat) { scroll(toY: y) }
     /// How many times the core emptied its glyph cache.
     var glyphCacheEmpties: Int { ctx.map { Int(mdcore_glyph_cache_empties($0)) } ?? 0 }
+    /// The first diagram of the document (its block, frame, and zoom), or nil.
+    func pinchCheckFirstFigure() -> mdcore_figure? {
+        var figure = mdcore_figure()
+        for block in 0..<20_000 where mdcore_figure_place(ctx, block, &figure) { return figure }
+        return nil
+    }
+    /// A diagram of a block again: its zoom now.
+    func pinchCheckFigure(_ block: Int) -> mdcore_figure? {
+        var figure = mdcore_figure()
+        return mdcore_figure_place(ctx, block, &figure) ? figure : nil
+    }
+    func pinchCheckIsOnFigure(_ point: NSPoint) -> Bool { figure(at: point) != nil }
 }
 #endif
