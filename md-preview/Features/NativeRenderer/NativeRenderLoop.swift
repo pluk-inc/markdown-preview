@@ -74,11 +74,17 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     nonisolated(unsafe) private var earlyQueued = false
     /// The time of one refresh of the display that the view is on.
     nonisolated(unsafe) private var refreshPeriod: CFTimeInterval = 1.0 / 60
-    /// Held for all of a frame of `tick`, from before it takes its offset:
-    /// a frame of the link and a frame that did not wait for it do not
-    /// draw at the same time, and the one that takes the newer offset
-    /// draws last.
+    /// Held for all of a frame, from before it takes its offset: a frame of
+    /// the link, a frame that did not wait for it, and a frame of the main
+    /// thread (`frameNow`) do not draw at the same time, and the one that
+    /// takes the newer offset draws last.
     private let frameLock = NSLock()
+    /// A frame of the main thread waits for the end of the main thread's
+    /// turn, where its transaction goes to the screen. A frame of this loop
+    /// is presented at once, so it would show before that older frame and
+    /// then be covered by it: none is drawn until the turn ended. Under the
+    /// lock.
+    nonisolated(unsafe) private var windowFramePending = false
     nonisolated(unsafe) private var lastRevision = -1
 
     /// `ctx` is the core's renderer; it must live until `stop()` returned.
@@ -143,10 +149,12 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     }
 
     /// A frame can be drawn with no wait for the refresh: no frame was
-    /// drawn in the last refresh, none is in progress, and no scroll has
-    /// its steps from the clock. Under the lock.
+    /// drawn in the last refresh, none is in progress or waits for the
+    /// main thread's transaction, and no scroll has its steps from the
+    /// clock. Under the lock.
     private var canDrawEarly: Bool {
-        animation == nil && !tickInFlight && CACurrentMediaTime() - lastFrameTime >= refreshPeriod
+        animation == nil && !tickInFlight && !windowFramePending
+            && CACurrentMediaTime() - lastFrameTime >= refreshPeriod
     }
 
     /// Runs `before`, then draws a frame at this offset, or at the one that
@@ -156,11 +164,12 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// one, and one for a new size. It goes to the screen with the main
     /// thread's transaction, so it shows with the window's new size and
     /// with the views that the caller moves after it, not one step before
-    /// them. The core lets one call at a time work, so this waits for a
-    /// frame of the link that is in progress.
+    /// them. This waits for a frame of the loop that is in progress, and
+    /// the loop draws no frame until the transaction ended.
     @discardableResult
     func frameNow(at offset: Double, before: (() -> Double?)? = nil) -> Double {
         dispatchPrecondition(condition: .onQueue(.main))
+        frameLock.lock()
         // No frame of the link between the new layout and the offset that
         // it gives: it would show that layout at the old offset. The frame
         // below replaces each request that waits.
@@ -170,19 +179,18 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         let y = before?() ?? offset
         lock.lock()
         scrollY = y
-        let olderFrameInFlight = tickInFlight
         lock.unlock()
         autoreleasepool { mdcore_draw_with_window(ctx, y) }
         lock.lock()
         lastFrameTime = CACurrentMediaTime()
+        let firstOfTurn = !windowFramePending
+        windowFramePending = true
         lock.unlock()
+        frameLock.unlock()
+        if firstOfTurn { resumeAfterTransaction() }
         if mdcore_wants_images(ctx) {
             MainActor.assumeIsolated { didWantImages?() }
         }
-        // A frame of the link that took an older offset can be drawn after
-        // this one. One more frame then makes the newest offset the last
-        // one on screen.
-        if olderFrameInFlight { requestFrame(at: y) }
         // This frame can be the first one of the bounce of a match of
         // Find: the next ones come from the clock.
         if mdcore_find_bounces(ctx) { requestFrame(at: y) }
@@ -224,6 +232,22 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         return lastStepY
     }
 
+    /// Lets the loop draw again at the end of the main thread's turn, after
+    /// Core Animation sent the transaction with the frame of `frameNow`
+    /// (its observer has the order 2,000,000; this one comes after it).
+    private func resumeAfterTransaction() {
+        let activities = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
+        let observer = CFRunLoopObserverCreateWithHandler(nil, activities, false, 2_000_001) { [weak self] _, _ in
+            guard let self else { return }
+            lock.lock()
+            windowFramePending = false
+            let wanted = wantsFrame || animation != nil
+            lock.unlock()
+            if wanted { start() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
     private func start() {
         lock.lock()
         let wasRunning = isRunning
@@ -258,6 +282,29 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
                 return
             }
         }
+        // Nothing is wanted, or a frame of the main thread waits for its
+        // transaction (which then starts the link again).
+        guard wantsFrame || animation != nil, isRunning || early, !windowFramePending else {
+            if early || windowFramePending {
+                lock.unlock()
+                return
+            }
+            idleTicks += 1
+            let stops = isRunning && idleTicks == Self.idleTicksBeforeStop
+            lock.unlock()
+            // A stop waits for this callback, so it cannot be made in it.
+            // It is made on the main thread, where the requests come from:
+            // none can come between its check and the stop.
+            if stops { DispatchQueue.main.async { [weak self] in self?.stopIfIdle() } }
+            return
+        }
+        lock.unlock()
+        // A free drawable first, then the offset: when the display has no
+        // room for a frame for a while (the system's compositor can hold
+        // all the drawables for several refreshes), the frame shows where
+        // the page is when it gets one, not where it was before the wait.
+        mdcore_wait_for_drawable(ctx)
+        lock.lock()
         var step: ScrollStep?
         var target: Double?
         if let animation {
@@ -273,20 +320,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             wantsFrame = true
             if progress >= 1 { self.animation = nil }
         }
-        // A frame that does not wait is wanted with no clock that runs;
-        // after `stop` no frame is wanted.
+        // A `stop` while this waited: no frame is wanted. The drawable
+        // stays with the core for the next frame.
         guard wantsFrame, isRunning || early else {
-            if early {
-                lock.unlock()
-                return
-            }
-            idleTicks += 1
-            let stops = isRunning && idleTicks == Self.idleTicksBeforeStop
             lock.unlock()
-            // A stop waits for this callback, so it cannot be made in it.
-            // It is made on the main thread, where the requests come from:
-            // none can come between its check and the stop.
-            if stops { DispatchQueue.main.async { [weak self] in self?.stopIfIdle() } }
             return
         }
         wantsFrame = false

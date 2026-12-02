@@ -1909,7 +1909,13 @@ private final class PageCanvas: NSView {
 
     override func makeBackingLayer() -> CALayer {
         let layer = CAMetalLayer()
-        layer.maximumDrawableCount = 2
+        // Three: one on the screen, one that the compositor has, and one to
+        // draw into. With two, each frame of a scroll waited for the
+        // compositor to give the one before back, up to a refresh. The
+        // frames come one for each refresh (`NativeRenderLoop`), so the
+        // third adds no frame of delay; it costs one more image of the
+        // view's size (about 15 MB for a window of 1,100 by 820 points).
+        layer.maximumDrawableCount = 3
         // Transparent: the scroll view's background behind it paints the
         // page color (`NativeRendererView.applyStyle`).
         layer.isOpaque = false
