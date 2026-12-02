@@ -66,6 +66,7 @@ struct Deadline { static func now() -> Self { Self() }; static func +(lhs: Self,
     func zoomOut() { pageZoom -= 0.25 }
     func resetZoom() { pageZoom = 1 }
     func applyPersistedZoom() { pageZoom = persistedZoom }
+    func applyPageZoom(_ zoom: Double) { pageZoom = zoom }
     func afterNextPagePaint(_ body: @escaping () -> Void) { body() }
 }
 enum MarkdownHTML { static let preferredPageWidth: Double = 820 }
@@ -100,6 +101,7 @@ swift += '\n'.join(method(name, content_source) for name in [
     'func zoomIn()', 'func zoomOut()', 'func resetZoom()', 'var pageZoom:',
     'func applyTextSizeSetting()', 'private func stepZoom(',
     'private func setZoomWithoutWebView(', 'private func zoomChanged(',
+    'private func pinchZoom(',
 ])
 swift += '\n    init() {\n' + method('    webView.zoomDidChange =', content_source) + '\n    }\n}\n'
 swift += '''
@@ -178,6 +180,28 @@ swift += '''
     precondition(MarkdownWebView.storedZooms.count == 4, "A size from Settings is saved by Settings")
     precondition(native.webView.pageZoom == 1, "No web view was used")
     print("PASS: zoom in, zoom out, reset, and Settings in a window with no web view")
+
+    // A pinch on the native page: each step reaches the page and the
+    // toolbar, and only the end of the gesture is saved.
+    MarkdownWebView.storedZooms.removeAll()
+    reported.removeAll()
+    native.pinchZoom(to: 1.1, ended: false)
+    native.pinchZoom(to: 1.3, ended: false)
+    precondition(page.textZoom == 1.3 && reported == [1.1, 1.3], "A pinch must reach the native page and the toolbar")
+    precondition(MarkdownWebView.storedZooms.isEmpty, "A pinch must not be saved during the gesture")
+    native.pinchZoom(to: 1.3, ended: true)
+    precondition(MarkdownWebView.storedZooms == [1.3], "The end of a pinch must save its zoom")
+    // A native window that has a web view behind the page: the web view
+    // has the zoom, and the page follows it.
+    let behind = Preview()
+    let behindPage = NativeRenderer()
+    behind.nativeRenderer = behindPage
+    MarkdownWebView.storedZooms.removeAll()
+    behind.pinchZoom(to: 1.4, ended: false)
+    precondition(behind.webView.pageZoom == 1.4 && behindPage.textZoom == 1.4, "A pinch must go through the web view when there is one")
+    behind.pinchZoom(to: 1.4, ended: true)
+    precondition(MarkdownWebView.storedZooms == [1.4], "The end of a pinch must save the zoom of the web view")
+    print("PASS: a pinch on the native page, with and without a web view")
 
     let a = Controller()
     a.isEditorPreparing = true

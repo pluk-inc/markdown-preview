@@ -1008,8 +1008,14 @@ Known limits, found in review and left on purpose:
   made it on the main thread) and reports the frame to the main thread,
   which then finds nothing to do. The hop stays: a layout that a frame
   makes is found the same way.
-- A glyph atlas that reaches 1024 × 16384 px drops new glyphs until the
-  cache is emptied. More atlas pages would fix it.
+- A glyph atlas that reaches 1024 × 16384 px and has no room for a
+  glyph says so (`Atlas.full`); `show` then empties the cache
+  (`text.cache_empty`, which also lets the fonts go) and makes the
+  quads of that display again. A pinch fills the atlas (each step is
+  a new text size, about 30 in one pinch): with no emptying, the page
+  lost most of its glyphs after one pinch. The frame that empties it
+  costs 30 to 65 ms. More atlas pages, or emptying only the sizes that
+  no display uses, would remove that frame.
 - The first growth of the glyph atlas costs one frame of 40 to 50 ms,
   because the whole texture is made again. A larger first size or atlas
   pages would remove it.
@@ -2774,3 +2780,14 @@ export.
   `main` too: the render thread waits in `CAMetalLayer.nextDrawable`,
   not for work of the core. Open; measured with the page's scroll bar
   moved through Accessibility on the hidden display.
+- **2026-12-02** — A trackpad pinch zooms the native page, with the
+  rule of the web view: the zoom at the start times 1 plus the sum of
+  the magnifications, the limits of ⌘+ and ⌘−, saved once at the end of
+  the gesture (`NativeRendererView.pinchPage`, then
+  `ContentViewController.pinchZoom`). The core keeps the reader's line
+  in its place (`restore_place`). A new zoom costs about 2 ms of layout
+  and 10 ms of frame on `samples/full.md`, more than the time between
+  two events at 120 Hz, so the events of one refresh give one zoom (a
+  display link). `PageArea.magnify` is the only override: no
+  `scrollWheel`, so responsive scrolling stays on. Check with no trackpad:
+  `-MarkdownPreview.pinchCheck YES` (Debug).

@@ -417,6 +417,72 @@ final class NativeRendererView: NSView {
         didSet { if textZoom != oldValue { applyStyle() } }
     }
 
+    /// A pinch on the page asks the owner for this zoom, as ⌘+ and ⌘−
+    /// do: the owner keeps the limits, sets `textZoom`, and tells the
+    /// toolbar. `ended` comes once, at the end of a pinch that changed
+    /// the zoom: the owner saves it then, not at each step.
+    var pinchZoomed: ((_ zoom: CGFloat, _ ended: Bool) -> Void)?
+    /// The zoom at the start of the pinch under way; nil with none.
+    private var pinchStartZoom: CGFloat?
+    /// The sum of the magnifications of the pinch under way.
+    private var pinchMagnification: CGFloat = 0
+    /// The zoom of the last events of the pinch, for the next frame.
+    private var pinchTarget: CGFloat?
+    /// Gives `pinchTarget` to the owner at the next refresh of the screen.
+    private var pinchLink: CADisplayLink?
+
+    /// A pinch on the page is under way. A diagram under the pointer
+    /// does not take the rest of it.
+    var isPinchingPage: Bool { pinchStartZoom != nil }
+
+    /// A pinch zooms the page, with the rule of the web view
+    /// (`MarkdownWebView.magnifyPreview`): the zoom is the one at the start
+    /// times 1 plus the sum of the magnifications. The core keeps the
+    /// reader's line in its place (`restore_place`).
+    ///
+    /// A new zoom costs a layout and a frame that waits (about 12 ms for
+    /// `samples/full.md`), more than the time between two events. So the
+    /// events of one refresh of the screen give one zoom: the last one.
+    func pinchPage(phase: NSEvent.Phase, magnification: CGFloat) {
+        if phase.contains(.began) || pinchStartZoom == nil {
+            pinchStartZoom = textZoom
+            pinchMagnification = 0
+        }
+        if magnification.isFinite, magnification != 0, let start = pinchStartZoom {
+            pinchMagnification += magnification
+            pinchTarget = start * max(0.1, 1 + pinchMagnification)
+            if pinchLink == nil {
+                pinchLink = displayLink(target: self, selector: #selector(pinchFrame))
+                pinchLink?.add(to: .main, forMode: .common)
+            }
+            pinchLink?.isPaused = false
+        }
+        // An event with no phase is a pinch of its own.
+        if phase.isEmpty || phase.contains(.ended) || phase.contains(.cancelled) {
+            pinchFrame()
+            let changed = pinchMagnification != 0
+            pinchStartZoom = nil
+            pinchMagnification = 0
+            if changed { pinchZoomed?(textZoom, true) }
+        }
+    }
+
+    /// The link holds this view, so it goes when the view leaves its
+    /// window; between two pinches it is paused.
+    private func endPinchLink() {
+        pinchLink?.invalidate()
+        pinchLink = nil
+    }
+
+    @objc private func pinchFrame() {
+        pinchLink?.isPaused = true
+        guard let zoom = pinchTarget else { return }
+        pinchTarget = nil
+        pinchZoomed?(zoom, false)
+        // The layout of the new style now, in this refresh.
+        layoutSubtreeIfNeeded()
+    }
+
     /// Reads the reader settings and the theme again and shows the document
     /// with them. For a change of a setting, the theme, or the appearance.
     ///
@@ -1117,7 +1183,10 @@ final class NativeRendererView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { endScrollAnimation() }
+        if window == nil {
+            endScrollAnimation()
+            endPinchLink()
+        }
         // Scrolls over a code block go one way or the other only while the
         // view is in a window.
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
@@ -2077,6 +2146,15 @@ private final class PageArea: NSView {
         }
     }
 
+    /// A pinch zooms the page (`NativeRendererView.pinchPage`). An
+    /// override of `magnify` keeps responsive scrolling, which one of
+    /// `scrollWheel` would turn off (`isCompatibleWithResponsiveScrolling`
+    /// stays true).
+    override func magnify(with event: NSEvent) {
+        guard let owner else { return super.magnify(with: event) }
+        owner.pinchPage(phase: event.phase, magnification: event.magnification)
+    }
+
     /// The menu of the link under the pointer (the right button, or
     /// Control and a click).
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -2934,3 +3012,66 @@ private final class CodeScrollView: NSScrollView {
         return takesScroll && NSApp.currentEvent?.type == .scrollWheel ? self : nil
     }
 }
+
+#if DEBUG
+// MARK: - Pinch check
+
+extension NativeRendererView {
+    /// A check of the pinch for a test build, with no trackpad: the launch
+    /// argument `-MarkdownPreview.pinchCheck YES` scrolls into the document,
+    /// sends two pinches (out, then in) through `pinchPage`, one event each
+    /// 1/120 s of the clock and a pause of 3 s after each pinch, and writes the zoom,
+    /// the saved zoom, and the time in the event handler to standard
+    /// error.
+    func runPinchCheckIfAsked() {
+        guard UserDefaults.standard.bool(forKey: "MarkdownPreview.pinchCheck") else { return }
+        func say(_ text: String) { FileHandle.standardError.write(Data("[pinch-check] \(text)\n".utf8)) }
+        say("responsive scrolling: \(PageArea.isCompatibleWithResponsiveScrolling)")
+        let steps: [(NSEvent.Phase, CGFloat)] =
+            [(.began, 0)] + Array(repeating: (.changed, 0.02), count: 30) + [(.ended, 0)]
+            + [(.began, 0)] + Array(repeating: (.changed, -0.03), count: 30) + [(.ended, 0)]
+        var index = 0
+        var times: [Double] = []
+        var zooms = 0
+        var began: UInt64 = 0
+        var clock = DispatchTime.now()
+        func step() {
+            guard index < steps.count else {
+                let sorted = times.sorted()
+                say("events \(sorted.count): handler median \(String(format: "%.2f", sorted[sorted.count / 2])) ms max \(String(format: "%.2f", sorted.last ?? 0)) ms")
+                return
+            }
+            let (phase, magnification) = steps[index]
+            index += 1
+            let before = textZoom
+            let start = DispatchTime.now().uptimeNanoseconds
+            pinchPage(phase: phase, magnification: magnification)
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+            if magnification != 0 { times.append(ms) }
+            if textZoom != before { zooms += 1 }
+            if phase == .began { began = DispatchTime.now().uptimeNanoseconds; zooms = 0 }
+            if phase == .ended {
+                say("pinch of 30 events in \(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6) ms, \(zooms) zooms in the event handler")
+            }
+            if phase != .changed || index % 10 == 0 {
+                let saved = UserDefaults.standard.object(forKey: TextSizeSetting.defaultsKey) as? NSNumber
+                say("step \(index) phase \(phase.rawValue) zoom \(String(format: "%.3f", textZoom)) saved \(saved.map { "\($0)" } ?? "none") handler \(String(format: "%.2f", ms)) ms offset \(scrollView.contentView.bounds.minY)")
+            }
+            // The events of a trackpad come at their times, also while a
+            // frame holds the main thread; a pause of 3 s after each pinch
+            // is for a picture of the page.
+            if phase == .ended { clock = .now() + 3 } else { clock = clock + 1.0 / 120 }
+            DispatchQueue.main.asyncAfter(deadline: clock) { step() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            // Not at the top: the reader's line must stay in its place.
+            self.scroll(toY: 1500)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            say("start zoom \(self.textZoom) offset \(self.scrollView.contentView.bounds.minY)")
+            clock = .now()
+            step()
+        }
+    }
+}
+#endif
