@@ -91,10 +91,31 @@ for (const dir of ['tests/compat/sequence']) {
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/'\.\/adapter\.js'/g, "'./adapter.ts'"));
   }
 }
-// Record what the tests give to the parser.
+// Record what the tests give to the parser: the source as a test wrote it, before the
+// preprocessing took its directives (`%%{wrap}%%`) and its front matter out, so the case runs
+// the whole path. The text that the parser got is a case too, as before: a source of its own
+// for the port, with its entities already encoded.
+const coreFile = path.join(work, 'src/core.ts');
+const coreText = fs.readFileSync(coreFile, 'utf8');
+if (!/^function parseSource\(/m.test(coreText)) throw new Error('parseSource was not found');
+fs.writeFileSync(
+  coreFile,
+  coreText.replace(/^function parseSource\(/m, 'function parseSourceRecorded(') +
+    `
+function parseSource(text: string, ...rest: any[]): Parsed {
+  const outer = globalThis.__seqSource;
+  globalThis.__seqSource = text;
+  try {
+    return parseSourceRecorded(text, ...rest);
+  } finally {
+    globalThis.__seqSource = outer;
+  }
+}
+`
+);
 const parserFile = path.join(work, 'src/diagrams/sequence/parser.ts');
 const parserText = fs.readFileSync(parserFile, 'utf8');
-const recorded = parserText.replace(/(export function parseSequence\(src: string, db: SeqBuilder\): void \{)/, '$1\n  globalThis.__seqInputs?.push(src);');
+const recorded = parserText.replace(/(export function parseSequence\(src: string, db: SeqBuilder\): void \{)/, '$1\n  globalThis.__seqInputs?.push(...new Set([globalThis.__seqSource ?? src, src]));');
 if (recorded === parserText) throw new Error('parseSequence was not found');
 fs.writeFileSync(parserFile, recorded);
 
