@@ -107,10 +107,16 @@ const corpus = path.join(repo, 'tests/corpus');
 const out = path.join(here, 'expected');
 fs.mkdirSync(out, { recursive: true });
 let total = 0;
+// The corpus name of a type, where the two differ.
+const CORPUS_NAMES = { gitGraph: 'git', quadrantChart: 'quadrant', treeView: 'treeview' };
 for (const file of fs.readdirSync(corpus).sort()) {
-  const type = file.replace(/-docs\.json$/, '');
-  if (!file.endsWith('-docs.json') || (only.size && !only.has(type))) continue;
+  if (!file.endsWith('-docs.json')) continue;
   const listed = JSON.parse(fs.readFileSync(path.join(corpus, file), 'utf8'));
+  // A corpus file is named after the folder of its type (`quadrant`, `git`), and the cases are
+  // written under the name of the type (`quadrantChart`, `gitGraph`), which the test reads.
+  const folder = file.replace(/-docs\.json$/, '');
+  const type = listed.map((source) => { try { return upstream.detectType(source); } catch { return null; } }).find((t) => t) ?? folder;
+  if (only.size && !only.has(type) && !only.has(folder)) continue;
   const sources = [...new Set([...listed, ...(harvested.get(type) ?? []).sort(), ...found(type)].map(neutralInput))];
   const cases = sources.map((source) => {
     try {
@@ -260,7 +266,7 @@ function sequenceCases() {
 }
 const OPTION_CASES = { flowchart: flowchartCases, sequence: sequenceCases };
 for (const [type, make] of Object.entries(OPTION_CASES)) {
-  if (only.size && !only.has(type)) continue;
+  if (only.size && !only.has(type) && !only.has(CORPUS_NAMES[type])) continue;
   const cases = make().map(([raw, options]) => {
     const source = neutralInput(raw);
     const given = { ...options, icons: options.icons ? resolvers.icons : undefined, math: options.math ? resolvers.math : undefined };
