@@ -47,6 +47,7 @@ types that are done, with the cases that the tests compare:
 | radar | `diagram_radar` | 39 (10 errors) | 17 | 366 (192 errors) |
 | journey | `diagram_journey` | 50 (18 errors) | 14 | 4,751 (1,297 errors) |
 | timeline | `diagram_timeline` | 83 (16 errors) | 18 | 576 (93 errors) |
+| quadrantChart | `diagram_quadrant` | 144 (42 errors) | 20 | 643 (315 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
