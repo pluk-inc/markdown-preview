@@ -472,28 +472,62 @@ test_strokes_and_shapes :: proc(t: ^testing.T) {
 }
 
 // Each drawing that the diagram library writes opens with nothing that
-// the code does not draw.
+// the code does not draw: the expected output of each type, with the
+// default options and with others. The drawings that it refuses (the
+// figure is then a code block) are counted for each file, so that a
+// change either way shows:
+// - math as HTML (`<foreignObject>`, and the `<svg>` of a formula that
+//   overflows), which the tests' math resolver gives and the app does not;
+// - `rx:min(var(--_r),0.5px)`, the corners of a small treemap cell;
+// - `fill="url(#…) var(…)"` and `stop-color="var(…)"` of a sankey with
+//   an `idPrefix`;
+// - a color of a venn style that is no color ("dashed red"), which a
+//   browser leaves out.
 @(test)
 test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
-	data := #load("../../pkg/diagram/oracle/expected/flowchart.json")
-	value, err := json.parse(data)
-	testing.expect(t, err == nil)
-	defer json.destroy_value(value)
-	cases := value.(json.Object)["cases"].(json.Array)
-	opened := 0
-	for c in cases {
-		text, has := c.(json.Object)["svg"].(json.String)
-		if !has {
-			continue
+	refused_of :: proc(name: string) -> int {
+		switch name {
+		case "block-options.json":       return 1
+		case "class-options.json":       return 1
+		case "er-options.json":          return 1
+		case "flowchart-options.json":   return 2
+		case "kanban-options.json":      return 1
+		case "mindmap-options.json":     return 1
+		case "requirement-options.json": return 1
+		case "sankey-options.json":      return 4
+		case "sequence-options.json":    return 2
+		case "state-options.json":       return 1
+		case "swimlane-options.json":    return 1
+		case "treemap-options.json":     return 16
+		case "usecase-options.json":     return 1
+		case "venn.json":                return 2
 		}
-		s, ok := open(transmute([]u8)text, empty_images = true)
-		testing.expectf(t, ok, "refused: %.200s", text)
-		if ok {
-			opened += 1
-			close(s)
-		}
+		return 0
 	}
-	testing.expect(t, opened > 300)
+	files := #load_directory("../../pkg/diagram/oracle/expected")
+	testing.expect(t, len(files) >= 66, "the expected output of each type, and with options")
+	for file in files {
+		value, err := json.parse(file.data)
+		testing.expectf(t, err == nil, "%s does not parse", file.name)
+		defer json.destroy_value(value)
+		cases := value.(json.Object)["cases"].(json.Array)
+		opened, refused := 0, 0
+		for c in cases {
+			text, has := c.(json.Object)["svg"].(json.String)
+			if !has {
+				continue
+			}
+			s, ok := open(transmute([]u8)text, empty_images = true)
+			if ok {
+				opened += 1
+				close(s)
+			} else {
+				refused += 1
+			}
+		}
+		testing.expectf(t, refused == refused_of(file.name), "%s: %d of %d drawings refused, not %d", file.name, refused, opened + refused, refused_of(file.name))
+		testing.expectf(t, opened + refused > 0, "%s: no drawing", file.name)
+	}
 }
 
 // A path with an error ("NaN", which JavaScript writes for a number it
