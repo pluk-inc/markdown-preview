@@ -178,6 +178,18 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
   the main display. It comes back the same way.
 - Both `screencapture` and the System Events steps need the Screen Recording and
   Accessibility permissions for the terminal app.
+- At most 8 displays can run at the same time. Each display takes one of 8
+  fixed serial numbers (lock files `/tmp/vdisplay-slot-<n>.lock`), so macOS
+  keeps reusing the same 8 color profiles. If `vdisplay` prints
+  `all 8 display slots are in use`, wait for another session's display to
+  end. Never give the display a serial number that changes per run (such as
+  the PID): macOS writes a new color profile to
+  `/Library/ColorSync/Profiles/Displays` for each new display and never
+  deletes it, and with hundreds of them the ColorSync processes stay at high
+  CPU. To remove profiles that older versions left, the user runs
+  `sudo rm "/Library/ColorSync/Profiles/Displays/"Headless\ Test\ Display-*.icc`
+  when no test display runs, then
+  `sudo killall colorsyncd colorsync.useragent colorsync.displayservices`.
 - A macOS update can break the private API. If `vdisplay` prints
   `could not create display`, fall back to a normal on-screen check and tell
   the user.

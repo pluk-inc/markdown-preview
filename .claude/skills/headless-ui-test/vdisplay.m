@@ -15,6 +15,8 @@
 // when the display is gone.
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include <fcntl.h>
+#include <sys/file.h>
 
 @class CGVirtualDisplay;
 
@@ -66,6 +68,30 @@ static int displayIndex(CGDirectDisplayID did) {
     return 0;
 }
 
+// The serial number is a slot from a small fixed pool, never a value that
+// changes per run. macOS keys a display's identity on vendor, product, and
+// serial, and writes a color profile to /Library/ColorSync/Profiles/Displays
+// for each new identity, which it never deletes. A serial per run (the PID)
+// left hundreds of profiles there, and ColorSync rereads all of them on every
+// display change, which kept its processes at high CPU for hours.
+//
+// Each slot is a lock file that this process holds until it exits (the kernel
+// drops the lock even after a crash or a kill), so parallel sessions get
+// different serials and therefore separate displays.
+static const int kSlotCount = 8;
+
+static int claimSlot(void) {
+    for (int slot = 1; slot <= kSlotCount; slot++) {
+        char path[64];
+        snprintf(path, sizeof path, "/tmp/vdisplay-slot-%d.lock", slot);
+        int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+        if (fd < 0) continue;
+        if (flock(fd, LOCK_EX | LOCK_NB) == 0) return slot; // keep fd open: it holds the lock
+        close(fd);
+    }
+    return 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         const char *lookup = argValue(argc, argv, "--index", NULL);
@@ -81,7 +107,12 @@ int main(int argc, const char *argv[]) {
         int timeout = atoi(argValue(argc, argv, "--timeout", "600"));
         if (timeout <= 0) { fprintf(stderr, "vdisplay: --timeout must be > 0\n"); return 1; }
 
-        // Distinct serial per run, so parallel sessions get separate displays.
+        int slot = claimSlot();
+        if (!slot) {
+            fprintf(stderr, "vdisplay: all %d display slots are in use\n", kSlotCount);
+            return 1;
+        }
+
         CGVirtualDisplayDescriptor *d = [CGVirtualDisplayDescriptor new];
         d.queue = dispatch_get_main_queue();
         d.name = @"Headless Test Display";
@@ -90,7 +121,7 @@ int main(int argc, const char *argv[]) {
         d.sizeInMillimeters = CGSizeMake(w * 25.4 / 110.0, h * 25.4 / 110.0);
         d.vendorID = 0xEEEE;
         d.productID = 0x1234;
-        d.serialNum = (unsigned int)getpid();
+        d.serialNum = (unsigned int)slot;
         d.terminationHandler = ^(id a, CGVirtualDisplay *b) { exit(0); };
 
         CGVirtualDisplay *display = [[CGVirtualDisplay alloc] initWithDescriptor:d];
