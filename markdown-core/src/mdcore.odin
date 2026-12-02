@@ -3639,7 +3639,7 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	clear(&ctx.clipboard)
-	document.selection_text(&ctx.doc, ctx.selection, &ctx.clipboard)
+	layout.selection_text(&ctx.page, ctx.selection, &ctx.clipboard)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }

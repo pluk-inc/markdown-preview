@@ -84,6 +84,18 @@ block_figure :: proc(l: ^Layout, b: ^document.Block) -> (figure: Block_Figure, o
 	return {record.id, record.width, record.height}, true
 }
 
+// Appends the selected text to `out` as UTF-8, as the page shows it: a
+// figure that shows as a drawing as the Markdown that makes it, and one
+// that failed as its code (`document.Figure_Shown`). A figure of a block
+// that was not laid out yet is made here, as its layout would make it.
+selection_text :: proc(l: ^Layout, s: document.Selection, out: ^[dynamic]u8) {
+	shown :: proc(data: rawptr, b: ^document.Block) -> bool {
+		_, ok := block_figure((^Layout)(data), b)
+		return ok
+	}
+	document.selection_text(l.doc, s, out, {shown, l})
+}
+
 // Makes the figure of a block, with the fonts and colors of the style.
 @(private)
 figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, record: ^Picture) {

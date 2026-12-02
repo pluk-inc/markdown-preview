@@ -240,7 +240,8 @@ host reads no file for it. A diagram of another type (sequence, class,
 the error. In Edit Mode the block shows as its code while the caret is
 in it (a click on the drawing, or the keys), as a block of raw HTML
 shows its source. A copy of a selection over all of a drawing gives the
-Markdown that makes it, the code between its two fences. The limits:
+Markdown that makes it, the code between its two fences; a diagram
+that shows as its code block copies as code. The limits:
 no zoom or pan in the frame, no button to copy or to open the diagram in
 a window, and Find does not find the text of a drawing.
 
