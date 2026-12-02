@@ -22,6 +22,9 @@ SEQUENCE_MODEL_JSON :: #load("diagrams/sequence/testdata/model.json", string)
 @(private = "file")
 Model_Case :: struct {
 	source: string,
+	// The config of the options that the upstream test gave with the source, as JSON text, or
+	// "" for none.
+	config: string,
 	model:  string,
 }
 
@@ -216,8 +219,8 @@ dump_error :: proc(err: ^Error) -> string {
 
 // The model of a flowchart, or the error, as the generator's `dump` writes it.
 @(private = "file")
-dump :: proc(source: string) -> string {
-	parsed, err := parse_source(source)
+dump :: proc(source: string, config: shared.Config) -> string {
+	parsed, err := parse_source(source, extra = config)
 	if err != nil {
 		return dump_error(err)
 	}
@@ -231,8 +234,8 @@ model_matches_upstream :: proc(t: ^testing.T) {
 
 // The model of a sequence diagram, or the error, as its generator's `dump` writes it.
 @(private = "file")
-dump_sequence :: proc(source: string) -> string {
-	parsed, err := parse_source(source)
+dump_sequence :: proc(source: string, config: shared.Config) -> string {
+	parsed, err := parse_source(source, extra = config)
 	if err != nil {
 		return dump_error(err)
 	}
@@ -417,7 +420,7 @@ dump_sequence_model :: proc(db: ^sequence.Seq_Db) -> string {
 
 // Each input of a model file, with the model of the port (or its error) beside the upstream's.
 @(private = "file")
-models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string) -> string) {
+models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, config: shared.Config) -> string) {
 	register_all()
 	cases: struct {
 		version: string,
@@ -438,7 +441,13 @@ models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string) -> 
 		_ = virtual.arena_init_growing(&arena)
 		defer virtual.arena_destroy(&arena)
 		context.allocator = virtual.arena_allocator(&arena)
-		got := dump(c.source)
+		config: shared.Config
+		if c.config != "" {
+			value, parse_err := json.parse_string(c.config)
+			testing.expectf(t, parse_err == nil, "the config %q does not parse", c.config)
+			config = yaml_of_json(value).(^shared.Yaml_Object)
+		}
+		got := dump(c.source, config)
 		if got != c.model {
 			failed += 1
 			if failed <= 10 {
