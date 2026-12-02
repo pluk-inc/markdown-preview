@@ -119,7 +119,8 @@ code_block_of :: proc(l: ^Layout, p, slot: int) -> Code_Block {
 }
 
 // The code block whose card a point of the page is on. False for each
-// other point and for what is not laid out. A code block that the layout
+// other point, for a block that shows as its figure, and for what is not
+// laid out. A code block that the layout
 // has not laid out to its end has the card of what is laid out.
 code_block_at :: proc(l: ^Layout, x: f32, y: f64) -> (found: Code_Block, ok: bool) {
 	p := first_part_below(l, y)
@@ -130,6 +131,11 @@ code_block_at :: proc(l: ^Layout, x: f32, y: f64) -> (found: Code_Block, ok: boo
 	from_top := f32(y - part.top)
 	slot := first_box_below(part, from_top)
 	if slot >= len(part.boxes) || from_top < part.boxes[slot].top || l.doc.parts[p].blocks[slot].kind != .Code {
+		return
+	}
+	// A code block that shows as its figure (a diagram) has no buttons of
+	// code: its records are the drawing and its frame, not a card.
+	if is_figure(part, part.boxes[slot]) {
 		return
 	}
 	card := code_card(part, part.boxes[slot]) or_return

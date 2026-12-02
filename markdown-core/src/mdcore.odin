@@ -75,6 +75,27 @@ Ctx :: struct {
 	// (`mdcore_set_image_sizes`). The layout reads it.
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
+	// The figures that wait for their pixels, which the core makes
+	// (`mdcore_draw_figures`), in the order that frames showed them.
+	figure_jobs:     [dynamic]Figure_Job,
+	// The time at which a figure whose draw gave no pixels is asked again
+	// (`layout.figures_retry_at`): the frame at that time shows the page
+	// again for it, and the host asks for that frame
+	// (`mdcore_figures_retry_in`).
+	figure_retry_at: time.Tick,
+	figure_retry:    bool,
+	// When the display list was made last: a figure whose retry time is
+	// before it had its frame (`layout.figures_retry_at`).
+	figure_shown_at: time.Tick,
+	// Held for all of a draw of figures: one at a time, with working
+	// memory of its own (`ctx.temp` is for the calls that hold the state).
+	figure_lock:     sync.Mutex,
+	figure_scratch:  runtime.Default_Temp_Allocator,
+	figure_scratch_made: bool,
+	// The view goes (`mdcore_stop_figures`): a draw of figures ends after
+	// the figure that it draws, so the host does not wait for all of them.
+	// Atomic: set with no lock.
+	figures_stop:    bool,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
 	selection:       document.Selection,
@@ -208,6 +229,17 @@ Ctx :: struct {
 	bounce_quads:    [dynamic]base.Quad,
 }
 
+// A figure (a diagram) whose pixels the core makes: the number of its
+// picture, how many times it was made when it was asked for
+// (`layout.Picture.made`: pixels of a figure before are not taken), and
+// the size of its pixels.
+@(private)
+Figure_Job :: struct {
+	id:     u32,
+	made:   u32,
+	pixels: [2]i32,
+}
+
 // The start of the runtime, one time for the process. Two threads can
 // make their first view at the same time (a host warms the system on one
 // thread while its main thread makes the view of a document): the second
@@ -267,7 +299,9 @@ show :: proc(ctx: ^Ctx) {
 	evicted := make([dynamic]u32, context.temp_allocator)
 	renderer.pictures_trim(&ctx.gpu, &evicted)
 	for id in evicted {
-		layout.picture_numbered(&ctx.pictures, id).asked = {}
+		if record := layout.picture_numbered(&ctx.pictures, id); record != nil {
+			record.asked = {}
+		}
 	}
 	show_selection(ctx)
 	ctx.display_valid = true
@@ -282,8 +316,13 @@ PIXELS_ENOUGH :: 0.9
 // renderer has no pixels for it, and a note for the host when it has too
 // few for the size that the place shows and the host was not asked for
 // that size before.
+// The pixels of a figure (a diagram) are not the host's: the core makes
+// them (`mdcore_draw_figures`), also when the ones that it has are of a
+// theme before (`Picture.stale`), and shows those until then; a draw that
+// gave none is asked again after a wait (`layout.figure_ask`).
 @(private)
 show_pictures :: proc(ctx: ^Ctx) {
+	now := time.tick_now()
 	for shown in ctx.page.shown {
 		wide, _, drawn := renderer.picture_size(&ctx.gpu, shown.id)
 		if !drawn {
@@ -292,7 +331,17 @@ show_pictures :: proc(ctx: ^Ctx) {
 			append(&ctx.rects, box)
 		}
 		record := layout.picture_numbered(&ctx.pictures, shown.id)
-		if f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH {
+		if record == nil {
+			continue
+		}
+		fewer := f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
+		if record.figure {
+			if layout.figure_ask(record, fewer, shown.pixels, now) {
+				append(&ctx.figure_jobs, Figure_Job{shown.id, record.made, shown.pixels})
+			}
+			continue
+		}
+		if fewer {
 			record.asked = shown.pixels
 			layout.picture_want(&ctx.pictures, record, shown.pixels)
 		}
@@ -499,13 +548,19 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	if ctx == nil {
 		return
 	}
-	// After the frame and the call in progress. The locks go with the state.
+	// After the frame, the draw of figures, and the call in progress. The
+	// locks go with the state.
 	sync.lock(&ctx.draw_lock)
+	sync.lock(&ctx.figure_lock)
 	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
 	delete(ctx.address_out)
+	delete(ctx.figure_jobs)
+	if ctx.figure_scratch_made {
+		runtime.default_temp_allocator_destroy(&ctx.figure_scratch)
+	}
 	document.destroy(&ctx.doc)
 	text.cache_destroy(&ctx.cache)
 	renderer.destroy(&ctx.gpu)
@@ -554,6 +609,13 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	// The layout holds fonts of the old style. It still knows the place.
 	take_place(ctx)
 	layout.begin(&ctx.page, nil, fresh, 0)
+	// A figure has the fonts and the colors of the style: each is made
+	// again for other ones, and its pixels too. For another zoom alone it
+	// is the same figure, and only gets more pixels or keeps the ones
+	// that it has.
+	if !layout.figure_look_same(ctx.style, fresh) {
+		layout.figures_forget(&ctx.pictures)
+	}
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
@@ -931,6 +993,13 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	change := document.commit(&ctx.doc, pending)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
+	}
+	// The figures of blocks that the change took out go, with their
+	// pixels.
+	gone := make([dynamic]u32, context.temp_allocator)
+	layout.figures_sweep(&ctx.pictures, &ctx.doc, &gone)
+	for id in gone {
+		renderer.picture_remove(&ctx.gpu, id)
 	}
 	// Each address that the view holds has the number that its block
 	// has now. One in the blocks that changed is at the start of
@@ -1371,15 +1440,93 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	} else if _, _, selected := document.selection_range(ctx.selection); !selected && ctx.caret >= 0 {
 		ctx.select_from = ctx.caret
 	}
-	moved := caret_move(ctx, move, extend, &went)
+	// Where the move started, for a move up or down: the caret, or the
+	// end of the selection that the move started from.
+	start: Move_Start
+	moved := caret_move(ctx, move, extend, &went, &start)
+	goal := ctx.caret_goal
+	changed := reveal_update(ctx)
 	// A move to an end of a line, a paragraph, or the document that made
 	// marks show there: the end is after those marks (before them, for
 	// a start), so the move goes on one time in the text with the marks.
-	if reveal_update(ctx) && moved && went in MOVES_TO_END {
+	if changed && moved && went in MOVES_TO_END {
 		caret_move(ctx, went, extend)
 		reveal_update(ctx)
 	}
+	if changed && moved && went in MOVES_VERTICAL {
+		line_again(ctx, went == .Down, start.offset, start.upstream, start.y, goal.? or_else 0)
+		// A block that is parsed again for its marks (raw HTML) puts
+		// the caret there again, with no goal.
+		ctx.caret_goal = goal
+	}
 	return moved
+}
+
+// A move up or down finds the next line in the lines that show, and the
+// move changes them: the marks of the place that the caret left go and
+// the ones of its new place show. So the next line is another one in
+// the lines that show after the move. The lines of a paragraph break at
+// other words (with the two marks of code at the start of a line gone,
+// the word that the caret went down to is at the end of the line that
+// it left), and a block that shows its source at the caret has other
+// lines (down into a block of HTML, the line that the caret went to is
+// the second line of its source). The caret goes to the line next to
+// the place that it left in the lines that show now, until that is the
+// place where it is: the lines do not change any more. In the same
+// block it is also past the line where it showed before the move, so it
+// does not stay in that line on the screen. The caller holds the two
+// locks.
+@(private)
+line_again :: proc(ctx: ^Ctx, down: bool, from: int, from_upstream: bool, from_y: Maybe(f64), goal: f32) {
+	// A change of the marks moves a line by a line or two; more steps
+	// than that are a fault, and the caret stays where it is then.
+	for _ in 0 ..< 4 {
+		if ctx.caret < 0 || !ctx.layout_valid || from > len(ctx.doc.source) {
+			return
+		}
+		left := document.address_of(&ctx.doc, from)
+		if _, _, _, placed := layout.caret_y(&ctx.page, left, from_upstream); !placed {
+			if layout.lay_out_block(&ctx.page, left.block) {
+				layout_changed(ctx)
+			}
+		}
+		// The place that the caret left is no line now (a drawing): the
+		// line that the caret is in is next to it.
+		if _, _, _, placed := layout.caret_y(&ctx.page, left, from_upstream); !placed {
+			return
+		}
+		next, next_upstream, found := line_step(ctx, left, from_upstream, goal, down)
+		if !found {
+			return
+		}
+		if before, known := from_y.?; known && next.block == left.block {
+			// Past the line where the caret showed, also when that was
+			// a line lower than its text is now.
+			for _ in 0 ..< 2 {
+				_, y, _, _ := layout.caret_y(&ctx.page, next, next_upstream)
+				if down ? y > before : y < before {
+					break
+				}
+				next, next_upstream = line_step(ctx, next, next_upstream, goal, down) or_break
+			}
+		}
+		stop, stopped := stop_from(ctx, next, down)
+		if !stopped {
+			return
+		}
+		if stop.offset == ctx.caret {
+			stop_delete(stop)
+			return
+		}
+		anchor := ctx.selection.active && ctx.selection.focus == ctx.caret_at ? ctx.selection.anchor : stop.at
+		if ctx.selection.anchor == ctx.selection.focus {
+			anchor = stop.at
+		}
+		set_caret(ctx, stop, next_upstream && stop.at == next, anchor)
+		if !reveal_update(ctx) {
+			return
+		}
+	}
 }
 
 // See the header.
@@ -1400,11 +1547,44 @@ mdcore_paragraph_below :: proc "c" (handle: rawptr) -> bool {
 	return true
 }
 
+// The place one line up or down from an address that has a place on
+// the page, at the x `goal` (`layout.caret_line_step`). The lines around
+// it get their records, farther each time, until one of them is the
+// next line or the page ends there: blocks with no text (many rules)
+// can be between the address and the next line. The caller holds the
+// two locks.
+@(private)
+line_step :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, goal: f32, down: bool) -> (next: document.Address, next_upstream, found: bool) {
+	// From a reach that is more than nothing: a view with no height yet
+	// would look at the same lines each time.
+	for reach := max(f64(ctx.height), 64);; reach *= 4 {
+		_, y, _, _ := layout.caret_y(&ctx.page, at, upstream)
+		if !layout.laid_out(&ctx.page, y - reach, y + reach) && layout.lay_out(&ctx.page, y - reach, y + reach, y) {
+			layout_changed(ctx)
+			_, y, _, _ = layout.caret_y(&ctx.page, at, upstream)
+		}
+		next, next_upstream, found = layout.caret_line_step(&ctx.page, at, upstream, goal, down)
+		if found || (down ? y + reach >= ctx.page.origin + ctx.page.content_height : y - reach <= ctx.page.origin) {
+			return
+		}
+	}
+}
+
+// The place that a move started from (`caret_move`): the caret, or with
+// text selected and no `extend`, the end of the selection in the
+// direction of the move. `y` is its line on the page, for a move up or
+// down.
+Move_Start :: struct {
+	offset:   int,
+	upstream: bool,
+	y:        Maybe(f64),
+}
+
 // `mdcore_caret_move`, for a caller that holds `source_lock` and the
 // lock of the state. The marks at the caret are the caller's to bring
 // up to date (`reveal_update`). `went`: the move that was made.
 @(private)
-caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bool {
+caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil, start: ^Move_Start = nil) -> bool {
 	if ctx.caret < 0 || ctx.doc.count == 0 || move < min(Move) || move > max(Move) {
 		return false
 	}
@@ -1413,6 +1593,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 	// selection that is in its direction, and a step of one character
 	// goes no farther than that.
 	at, upstream := ctx.caret_at, ctx.caret_upstream
+	if start != nil {
+		start^ = {offset = ctx.caret, upstream = upstream}
+	}
 	anchor := ctx.selection.active && ctx.selection.focus == at ? ctx.selection.anchor : at
 	collapse := !extend && anchor != at
 	if collapse {
@@ -1420,6 +1603,9 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 		side := move in MOVES_FORWARD || move == .Down ? last : first
 		if side != at {
 			at, upstream = side, false
+			if start != nil {
+				start.offset = document.source_of(&ctx.doc, side) or_else ctx.caret
+			}
 		}
 		if move == .Left || move == .Right {
 			if stop, ok := stop_from(ctx, at, move == .Right); ok {
@@ -1449,28 +1635,15 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil) -> bo
 			}
 		}
 		goal = ctx.caret_goal.? or_else x
+		if start != nil {
+			start.upstream, start.y = upstream, y
+		}
 	}
 	keep_goal := move in MOVES_VERTICAL
 	next: document.Address
 	next_upstream, found: bool
 	if move in MOVES_VERTICAL {
-		// The lines around the caret get their records, farther each
-		// time, until one of them is the next line or the page ends
-		// there: blocks with no text (many rules) can be between the
-		// caret and the next line.
-		// From a reach that is more than nothing: a view with no height
-		// yet would look at the same lines each time.
-		for reach := max(f64(ctx.height), 64);; reach *= 4 {
-			_, y, _, _ := layout.caret_y(&ctx.page, at, upstream)
-			if !layout.laid_out(&ctx.page, y - reach, y + reach) && layout.lay_out(&ctx.page, y - reach, y + reach, y) {
-				layout_changed(ctx)
-				_, y, _, _ = layout.caret_y(&ctx.page, at, upstream)
-			}
-			next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
-			if found || (move == .Up ? y - reach <= ctx.page.origin : y + reach >= ctx.page.origin + ctx.page.content_height) {
-				break
-			}
-		}
+		next, next_upstream, found = line_step(ctx, at, upstream, goal, move == .Down)
 	} else {
 		next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
 	}
@@ -2353,8 +2526,21 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			return
 		}
 		scroll_to(ctx, scroll_y, anchor_y)
+		// A figure whose draw gave no pixels is asked for again now: a
+		// display list that stays would not ask (`show_pictures`).
+		if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
+			ctx.display_valid = false
+		}
 		if !ctx.display_valid || left_shown_part(ctx) {
+			// The time before the display list: the list asks for each
+			// figure in the view whose retry time is before it (it reads
+			// the clock after this), so those wait no more. A figure whose
+			// time comes while the list is made can be asked or not: it
+			// still waits, and gets one more frame.
+			before := time.tick_now()
 			show(ctx)
+			ctx.figure_shown_at = before
+			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
 		}
 		if ctx.find_bounce || ctx.bounce_shown {
 			bounce_show(ctx)
@@ -2452,7 +2638,153 @@ mdcore_wants_images :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
-	return len(ctx.pictures.wanted) > 0
+	return len(ctx.pictures.wanted) > 0 || len(ctx.figure_jobs) > 0
+}
+
+// See the header.
+@(export)
+mdcore_wants_figures :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	return len(ctx.figure_jobs) > 0
+}
+
+// See the header. The markup of each figure is taken under the lock of
+// the state, and drawn with no lock but the one of this draw: a frame,
+// a key, and a scroll do not wait for it. The SVG package draws with the
+// platform (CoreGraphics on Apple systems), into pixels that go to the
+// GPU before the state is taken again, as the pixels of an image of the
+// host do.
+@(export)
+mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.figure_lock)
+	defer sync.unlock(&ctx.figure_lock)
+	// Made at the first draw: a document with no figure has none.
+	if !ctx.figure_scratch_made {
+		runtime.default_temp_allocator_init(&ctx.figure_scratch, 64 * 1024, context.allocator)
+		ctx.figure_scratch_made = true
+	}
+	context.temp_allocator = runtime.default_temp_allocator(&ctx.figure_scratch)
+	defer free_all(context.temp_allocator)
+	Taken :: struct {
+		using job: Figure_Job,
+		svg:       string,
+	}
+	for !sync.atomic_load(&ctx.figures_stop) {
+		// What waits now, with a copy of each markup: the record can be
+		// made again while this draws.
+		taken: [dynamic]Taken
+		defer {
+			for t in taken {
+				delete(t.svg)
+			}
+			delete(taken)
+		}
+		{
+			sync.lock(&ctx.lock)
+			defer sync.unlock(&ctx.lock)
+			for job in ctx.figure_jobs {
+				record := layout.picture_numbered(&ctx.pictures, job.id)
+				if record != nil && record.made == job.made && record.state == .Sized {
+					append(&taken, Taken{job, strings.clone(record.svg)})
+				}
+			}
+			clear(&ctx.figure_jobs)
+		}
+		if len(taken) == 0 {
+			return
+		}
+		// Not working memory: a draw frees all of that.
+		made := make([]renderer.Picture_Texture, len(taken))
+		defer delete(made)
+		for t, i in taken {
+			if sync.atomic_load(&ctx.figures_stop) {
+				break
+			}
+			made[i] = figure_pixels(t.svg, t.pixels)
+		}
+		if sync.atomic_load(&ctx.figures_stop) {
+			for picture in made {
+				renderer.picture_drop(picture)
+			}
+			return
+		}
+		sync.lock(&ctx.lock)
+		now := time.tick_now()
+		for t, i in taken {
+			record := layout.picture_numbered(&ctx.pictures, t.id)
+			if made[i].texture == nil {
+				// The next frame that shows it asks again, after a wait.
+				if record != nil {
+					layout.figure_draw_failed(record, t.made, t.pixels, now)
+				}
+				continue
+			}
+			if record == nil || record.made != t.made {
+				renderer.picture_drop(made[i])
+				continue
+			}
+			layout.figure_drawn(record, t.made)
+			// Pixels of another theme go also for fewer of them.
+			renderer.picture_put(&ctx.gpu, t.id, made[i], false)
+			ctx.display_valid = false
+			gave = true
+		}
+		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, now, ctx.figure_shown_at)
+		sync.unlock(&ctx.lock)
+		free_all(context.temp_allocator)
+	}
+	return
+}
+
+// See the header.
+@(export)
+mdcore_figures_retry_in :: proc "c" (handle: rawptr) -> f64 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	now := time.tick_now()
+	at, waits := layout.figures_retry_at(&ctx.pictures, now, ctx.figure_shown_at)
+	if !waits {
+		return -1
+	}
+	return time.duration_seconds(time.tick_diff(now, at))
+}
+
+// See the header. With no lock: a draw that runs holds the one of the
+// figures for all of its work.
+@(export)
+mdcore_stop_figures :: proc "c" (handle: rawptr) {
+	ctx := cast(^Ctx)handle
+	sync.atomic_store(&ctx.figures_stop, true)
+}
+
+// The pixels of the markup of a figure at a size, on the GPU. The layout
+// opened the markup when it made the figure (a figure that the SVG
+// package does not read is a code block), so none only when the system
+// has no memory for them.
+@(private)
+figure_pixels :: proc(markup: string, pixels: [2]i32) -> (picture: renderer.Picture_Texture) {
+	width, height := int(pixels[0]), int(pixels[1])
+	if width <= 0 || height <= 0 {
+		return
+	}
+	drawing, ok := svg.open(transmute([]u8)markup, empty_images = true)
+	if !ok {
+		return
+	}
+	defer svg.close(drawing)
+	row := width * 4
+	bytes := make([]u8, row * height)
+	defer delete(bytes)
+	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row) {
+		return
+	}
+	return renderer.picture_make(raw_data(bytes), width, height, row)
 }
 
 // The size of the picture of an address, from the host: the same as
@@ -2692,9 +3024,14 @@ mdcore_forget_images :: proc "c" (handle: rawptr) {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	renderer.pictures_clear(&ctx.gpu)
+	// The numbers of the pictures start again: a draw of a figure that
+	// waits is of a number that will be another picture's. One that runs
+	// now is of a make before (`Pictures.made` only grows), and its
+	// pixels go.
+	clear(&ctx.figure_jobs)
 	ctx.display_valid = false
 	if !ctx.layout_valid {
-		layout.pictures_destroy(&ctx.pictures)
+		layout.pictures_clear(&ctx.pictures)
 		return
 	}
 	take_place(ctx)
@@ -3138,7 +3475,12 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		if layout.lay_out_block(&ctx.page, int(m.block)) {
 			layout_changed(ctx)
 		}
-		_, y, line = layout.caret_y(&ctx.page, ctx.find_at, false) or_return
+		_, y, line, placed = layout.caret_y(&ctx.page, ctx.find_at, false)
+	}
+	// A match in the code of a figure (a diagram) that shows its drawing
+	// has no line: the view goes to the figure.
+	if !placed {
+		y, line = layout.figure_y(&ctx.page, int(m.block)) or_return
 	}
 	top^, height^ = y, f64(line)
 	// A match in a long line of code: its block moves sideways for it to
@@ -3344,7 +3686,7 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	clear(&ctx.clipboard)
-	document.selection_text(&ctx.doc, ctx.selection, &ctx.clipboard)
+	layout.selection_text(&ctx.page, &ctx.doc, ctx.style, ctx.selection, &ctx.clipboard)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }

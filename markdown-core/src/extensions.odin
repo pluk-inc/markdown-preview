@@ -1,0 +1,18 @@
+// The extensions that are built into the core: the one place that names
+// them. The core knows each only through the contract (`extension`).
+// An extension that is built in is one line here.
+package mdcore
+
+import mermaid "../extensions/mermaid"
+import "extension"
+
+// The block extensions: fenced code blocks that show as figures.
+@(private)
+block_extensions: [1]extension.Block
+
+// When the runtime starts (`mdcore_create`, one time for the process).
+@(init, private)
+use_extensions :: proc "contextless" () {
+	block_extensions = {mermaid.BLOCK}
+	extension.use(block_extensions[:])
+}

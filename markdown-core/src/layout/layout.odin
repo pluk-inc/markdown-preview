@@ -78,29 +78,53 @@ Line :: struct {
 // A line is no larger for its height.
 #assert(size_of(Line) == 64)
 
+// What a decoration is, and so which field of its two pairs it has.
+Decor_Kind :: enum u8 {
+	// A rectangle that is all `color`, with a line around it of the
+	// color `edge` when that has an alpha (a box with an edge). A clear
+	// `color` gives the line alone: the frame of a figure.
+	Fill,
+	Mark, // a mark that stands beside text: `to_baseline`
+	Picture, // the drawing of a figure: `picture`, and no color
+}
+
 // A background, a border, or a rule, in points. y counts from the top of
-// its part.
+// its part. Two fields that no kind has together share their place, so a
+// record is 32 bytes: there is one for each background, bar, and mark of
+// the document.
 Decor :: struct {
 	x, y, w, h: f32,
-	color:      base.Color,
+	using _:    struct #raw_union {
+		color:   base.Color,
+		// The drawing of a figure (`.Picture`): the number of its
+		// picture (figures.odin).
+		picture: u32,
+	},
 	radius:     f32,
-	// A box with an edge (a code block's card, inline code): the color
-	// of the line around it, out of the rectangle; alpha 0 for none. The
-	// display makes the line from the rectangle as it is on the pixels,
-	// of `EDGE` points in whole pixels (`edged_quads`), and not from a
-	// second, larger record: each record goes to its own pixels, so at
-	// 1x the two could meet at one pixel and the fill hide the line.
-	edge:       base.Color,
-	// For a mark that stands beside text (the bullet of a list item):
-	// how far below y the line is that the text stands on; 0 for each
-	// other record. The text is drawn from the whole pixel of that
-	// line, so the mark is too: at the same distance from it in each
-	// line, and of the same size, in whole pixels (`mark_quad`). From
-	// y, so a record that moves down the page needs no other change.
-	to_baseline: f32,
+	using _:    struct #raw_union {
+		// A box with an edge (`.Fill`: a code block's card, inline code,
+		// the frame of a figure): the color of the line around it, out
+		// of the rectangle; alpha 0 for none (`has_edge`). The display
+		// makes the line from the rectangle as it is on the pixels, of
+		// `EDGE` points of the page in whole pixels (`edged_quads`), and
+		// not from a second, larger record: each record goes to its own
+		// pixels, so at 1x the two could meet at one pixel and the fill
+		// hide the line.
+		edge:        base.Color,
+		// A mark that stands beside text (`.Mark`, the bullet of a list
+		// item): how far below y the line is that the text stands on.
+		// The text is drawn from the whole pixel of that line, so the
+		// mark is too: at the same distance from it in each line, and of
+		// the same size, in whole pixels (`mark_quad`). From y, so a
+		// record that moves down the page needs no other change.
+		to_baseline: f32,
+	},
+	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
 	soft_done:  bool, // of text that is softer in a checked task (`done_color`)
 }
+
+#assert(size_of(Decor) == 32)
 
 // The place of one block and the range of its records in its part. The
 // top and the bottom count from the top of the part.
@@ -841,6 +865,7 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 			color       = b.quote_depth > 0 ? l.style.secondary : l.style.text,
 			radius      = across / 2,
 			to_baseline = text_font != nil ? baseline - top : 0,
+			kind        = text_font != nil ? .Mark : .Fill,
 		})
 		return
 	}
@@ -858,8 +883,10 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 	place_para(l, len(paras) - 1, x - BULLET_GAP * l.m.body - room, y, room, .Right)
 }
 
+// `figure`: the block shows as a figure, which has the space of a table
+// above it, as in the web page.
 @(private)
-space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32) -> f32 {
+space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
 	switch b.spacing {
 	case .List_Start:
 		return l.m.paragraph
@@ -874,6 +901,10 @@ space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32) -> f32 {
 		return 0.6 * l.m.body + 0.5 * heading_size
 	case .Table:
 		return l.m.large_block
+	case .Code:
+		if figure {
+			return l.m.large_block
+		}
 	}
 	return l.m.paragraph
 }
@@ -1000,10 +1031,16 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		width := l.column - (x - l.column_x)
 		heading_size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 
+		// A code block that shows as its figure (figures.odin). Not one in
+		// progress: a figure is laid out in one step.
+		figure, is_figure := Block_Figure{}, false
+		if !l.in_block && b.kind == .Code {
+			figure, is_figure = block_figure(l, b)
+		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
 			if index > 0 || slot > 0 {
-				l.y += space_above(l, b, heading_size)
+				l.y += space_above(l, b, heading_size, is_figure)
 			}
 			// The block has a box from here on: its estimate goes out of
 			// the rest of the part. The estimate of a block is made one
@@ -1023,6 +1060,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			case .Heading:
 				place_marker(l, b, x, l.y, text_line_height(l, b), block_font(l, b))
 			case .Code:
+				if is_figure {
+					// Its two records first: the first one of the box says
+					// that it is a figure (`is_figure`).
+					top := l.y
+					l.y = place_figure(l, b, figure, x, top, width)
+					place_marker(l, b, x, top, body_line, block_font(l, b))
+					break
+				}
 				// The card and the quote bars are there from the first
 				// line and grow with the block: a long one can stay in
 				// progress while the reader is in it. They are the first
@@ -1070,6 +1115,9 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				settle_marker(l, slot, text_lines)
 			}
 		case .Code:
+			if is_figure {
+				break
+			}
 			// All of a block that the caller wants to its end.
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until)
 			// Down to the padding below the last line that is there.

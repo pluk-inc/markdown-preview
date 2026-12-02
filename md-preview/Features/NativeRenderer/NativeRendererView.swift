@@ -66,6 +66,7 @@ final class NativeRendererView: NSView {
         layerContentsRedrawPolicy = .never
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
+        figureDrawer = NativeFigureDrawer(ctx: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -464,6 +465,9 @@ final class NativeRendererView: NSView {
     deinit {
         // No frame may run when the core goes away.
         renderLoop.stop()
+        // And no draw of a figure: one that runs ends after the figure
+        // that it draws.
+        figureDrawer.close()
         // And no load of a picture for a page that is gone.
         Task { [imageStore] in await imageStore.close() }
         // And no parse of the rest of a large document: the core goes
@@ -766,6 +770,7 @@ final class NativeRendererView: NSView {
     /// their places in one new layout), the size of each picture of the
     /// web when it comes, and the pixels of each picture.
     private func loadWantedImages() {
+        drawWantedFigures()
         var length = 0, pixelWidth = 0, pixelHeight = 0
         var unsized: [String] = []
         let store = imageStore
@@ -801,6 +806,65 @@ final class NativeRendererView: NSView {
             }
         }
     }
+
+    /// The figures of the page (a diagram) whose pixels the core makes
+    /// itself (`mdcore_draw_figures`): a few milliseconds each, on a queue
+    /// of their own, so the main thread and the frames do not wait for
+    /// them; the frame after it shows them.
+    private func drawWantedFigures() {
+        // One draw on the queue at a time: each frame while figures wait
+        // asks, and one draw takes all that wait when it starts.
+        guard mdcore_wants_figures(ctx), figureDrawer.queueDraw() else { return }
+        let drawer = figureDrawer
+        NativeFigureDrawer.queue.async { [weak self] in
+            let gave = drawer.draw()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if gave { self.setNeedsDraw() }
+                self.scheduleFigureRetry()
+            }
+        }
+    }
+
+    private var figureDrawer = NativeFigureDrawer(ctx: nil)
+
+    /// The time of the frame that asks again for a figure whose draw gave
+    /// no pixels (`mdcore_figures_retry_in`), while one is scheduled.
+    private var figureRetryTime: DispatchTime?
+
+    /// A draw of a figure can give no pixels (the system had no memory
+    /// for them), and the core waits before it draws it again. Nothing
+    /// else asks for a frame on a page that stays, so one frame comes at
+    /// that time: it asks for the figure again, and a draw follows
+    /// (`drawWantedFigures`). One wait at a time, the earliest.
+    ///
+    /// `atLeast`: the shortest wait. A figure whose time has come counts
+    /// until a frame showed it (the core reads the time of the last
+    /// display list), so a look right after the request of that frame
+    /// would be a wait of zero again and again until it runs.
+    private func scheduleFigureRetry(atLeast minimum: Double = 0) {
+        let wait = mdcore_figures_retry_in(ctx)
+        guard wait >= 0 else { return }
+        let time = DispatchTime.now() + max(wait, minimum)
+        if let scheduled = figureRetryTime, scheduled <= time { return }
+        figureRetryTime = time
+        DispatchQueue.main.asyncAfter(deadline: time) { [weak self] in
+            guard let self, self.figureRetryTime == time else { return }
+            self.figureRetryTime = nil
+            // With no size the view requests no frame, and none asks for
+            // the figure: the first frame with a size does, and the draw
+            // after it schedules the next wait (`drawWantedFigures`).
+            guard self.hasPageToDraw else { return }
+            self.setNeedsDraw()
+            // A figure that waits longer: its frame comes later. The
+            // frame that was just requested runs before this look.
+            self.scheduleFigureRetry(atLeast: Self.figureRetryAfterFrame)
+        }
+    }
+
+    /// The wait for the frame of a retry before the next look at the
+    /// figures that wait: many frames of the display.
+    private static let figureRetryAfterFrame = 0.1
 
     /// The pictures of the document that move (`NativeImageAnimator`).
     private let imageAnimator = NativeImageAnimator()
@@ -2898,6 +2962,58 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             markedText = nil
         }
         if redo ? mdcore_redo(ctx) : mdcore_undo(ctx) { didEdit() }
+    }
+}
+
+/// Draws the pixels of the figures of a view of the core
+/// (`mdcore_draw_figures`) off the main thread. It holds the core and
+/// not the view: the view closes it (`close`) before the core goes. A
+/// draw that runs then stops after the figure that it draws, so the view
+/// waits for a few milliseconds and not for all the figures that wait.
+private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
+    /// One queue for the figures of all views: a draw is work of the
+    /// processor, and a few at a time are enough.
+    static let queue = DispatchQueue(label: "md-preview.native-figures", qos: .userInitiated)
+
+    private let ctx: UnsafeMutableRawPointer?
+    /// Held for all of a draw: `close` waits for the one that runs.
+    private let drawLock = NSLock()
+    private var closed = false
+    /// Held for a moment: a draw is on the queue and has not started.
+    private let queuedLock = NSLock()
+    private var queued = false
+
+    init(ctx: UnsafeMutableRawPointer?) {
+        self.ctx = ctx
+    }
+
+    /// True when no draw waits on the queue: the caller puts one there.
+    func queueDraw() -> Bool {
+        queuedLock.lock()
+        defer { queuedLock.unlock() }
+        if queued { return false }
+        queued = true
+        return true
+    }
+
+    /// True when the core got pixels: the next frame shows them.
+    func draw() -> Bool {
+        queuedLock.lock()
+        queued = false
+        queuedLock.unlock()
+        drawLock.lock()
+        defer { drawLock.unlock() }
+        guard !closed, let ctx else { return false }
+        return mdcore_draw_figures(ctx)
+    }
+
+    func close() {
+        guard let ctx else { return }
+        // With no lock: the draw that runs holds it.
+        mdcore_stop_figures(ctx)
+        drawLock.lock()
+        closed = true
+        drawLock.unlock()
     }
 }
 

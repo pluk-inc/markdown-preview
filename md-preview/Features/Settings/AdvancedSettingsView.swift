@@ -16,7 +16,7 @@ struct AdvancedSettingsView: View {
             LabeledContent(columnLabel("Renderer")) {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(L("Use the experimental native renderer"), isOn: $model.usesNativeRenderer)
-                    SettingsCaption(L("Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics."))
+                    SettingsCaption(L("Opens documents faster and uses less memory. It does not have most types of diagrams, code colors, or export yet, and its Edit Mode has only the basics."))
                 }
             }
             .settingsGroupGap()

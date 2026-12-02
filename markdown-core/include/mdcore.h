@@ -57,6 +57,10 @@ typedef struct {
     mdcore_color selection;
     mdcore_color find;         // the highlight of a match of Find
     mdcore_color find_active;  // and of the match that the reader is at
+    // The zoom of the page: 1 (or 0) for none. The sizes above have it
+    // already; a figure (a diagram) is made at the sizes of a page with no
+    // zoom and is drawn this much larger, as a web page does it.
+    double zoom;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
@@ -421,9 +425,42 @@ bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 // and after each frame that showed more of the page.
 const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long *pixel_height);
 
-// True when mdcore_image_wanted has an address to give: a host looks
-// after each frame, which can show an image for the first time.
+// True when mdcore_image_wanted has an address to give, or when a figure
+// waits for its pixels (mdcore_wants_figures): a host looks after each
+// frame, which can show an image or a figure for the first time.
 bool mdcore_wants_images(void *ctx);
+
+// Figures. A fenced code block of a language that an extension of the
+// core draws ("mermaid", a diagram) shows as a figure, which the core
+// makes itself: the host reads no file for it and gives no pixels. A
+// figure that fails (an error in the diagram, a type that is not drawn
+// yet) shows as the code block. In Edit Mode the block shows as its code
+// while the caret is in it.
+//
+// True when figures wait for their pixels.
+bool mdcore_wants_figures(void *ctx);
+
+// Draws the pixels of the figures that wait, on the thread of the call,
+// at the sizes that the page shows them: a few milliseconds each. The
+// view's state is not held while they are drawn, so a host calls this off
+// the main thread (a queue of its own) when mdcore_wants_figures says so,
+// and then asks for a frame, which shows them. True when it gave pixels.
+// One call at a time draws; a second one waits for it.
+bool mdcore_draw_figures(void *ctx);
+
+// The seconds until a figure whose draw gave no pixels (the system had
+// no memory for them) is drawn again, after a wait that grows with each
+// failure; -1 when no figure waits. Nothing else asks for a frame then,
+// so a host asks for one at that time, after a call of
+// mdcore_draw_figures; that frame asks for the figure again
+// (mdcore_wants_figures).
+double mdcore_figures_retry_in(void *ctx);
+
+// Ends the draws of figures for a view that goes: one that runs stops
+// after the figure that it draws (a few milliseconds), and each later one
+// draws nothing. Any thread, with no wait; a host calls it before it waits
+// for a draw that runs, and before mdcore_destroy.
+void mdcore_stop_figures(void *ctx);
 
 // The size of the picture of an address.
 typedef struct {

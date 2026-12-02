@@ -6,7 +6,7 @@ using namespace metal;
 struct Instance {
     packed_float2 pos;
     packed_float2 size;
-    packed_float2 uv;      // glyphs: atlas origin in px. rects and pictures: x = corner radius in px
+    packed_float2 uv;      // glyphs: atlas origin in px. rects and pictures: x = corner radius in px; rects: y = the width of a line around the rect in px, with nothing inside it (0: all of it)
     packed_float2 uvsize;
     uint color;            // r,g,b,a bytes
     uint kind;             // 0 solid rect, 1 gray glyph, 2 color glyph, 3 picture
@@ -24,6 +24,7 @@ struct VOut {
     float2 size [[flat]];
     float4 color [[flat]];
     float radius [[flat]];
+    float ring [[flat]];
     uint kind [[flat]];
 };
 
@@ -42,6 +43,7 @@ vertex VOut vs_main(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.color = float4(float(i.color & 0xff), float((i.color >> 8) & 0xff),
                      float((i.color >> 16) & 0xff), float(i.color >> 24)) / 255.0;
     o.radius = i.kind == 0 || i.kind == 3 ? i.uv.x : 0.0;
+    o.ring = i.kind == 0 ? i.uv.y : 0.0;
     o.kind = i.kind;
     return o;
 }
@@ -59,11 +61,15 @@ fragment float4 fs_main(VOut in [[stage_in]],
     }
     // How much of the pixel is inside the round corners.
     float inside = 1.0;
-    if (in.radius > 0.0) {
+    if (in.radius > 0.0 || in.ring > 0.0) {
         float2 half_size = in.size * 0.5;
         float2 q = abs(in.local - half_size) - (half_size - in.radius);
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - in.radius;
         inside = clamp(0.5 - d, 0.0, 1.0);
+        // A line around the rect: less what is inside it by its width.
+        if (in.ring > 0.0) {
+            inside -= clamp(0.5 - (d + in.ring), 0.0, 1.0);
+        }
     }
     if (in.kind == 3) {
         // All of the texture in the quad. The pixels are premultiplied.

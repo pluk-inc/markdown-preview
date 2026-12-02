@@ -20,7 +20,7 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parents[1]
 SHORT = CORE / "bench" / "short.md"
 FOLDER = CORE / "build" / "bench" / "corpus"
-VERSION = 1
+VERSION = 2
 # The long document: the short one this many times, about 1 MB.
 LONG_COPIES = 128
 # The commit that the real documents are read from, so they never change.
@@ -241,6 +241,37 @@ def pictures() -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def diagrams() -> str:
+    """Text with diagrams of the flowchart type, which the core draws as
+    figures: small ones, long chains across, trees down, and ones with
+    groups (subgraphs) and styles, a paragraph between each two."""
+    text = Text(11)
+    shapes = ("[{}]", "({})", "{{{{{}}}}}", "([{}])", "[({})]", "(({}))")
+    parts = ["# " + text.words(2, 4)]
+    for n in range(60):
+        parts.append(text.paragraph())
+        nodes = 4 + n % 13
+        direction = ("LR", "TD", "TB", "RL")[n % 4]
+        lines = [f"flowchart {direction}"]
+        for i in range(nodes):
+            label = shapes[(i + n) % len(shapes)].format(text.words(1, 3))
+            lines.append(f"  n{i}{label}")
+        for i in range(1, nodes):
+            parent = text.random.randrange(i)
+            edge = "-->" if i % 3 else f"-->|{text.words(1, 2)}|"
+            lines.append(f"  n{parent} {edge} n{i}")
+        if n % 5 == 0:
+            lines.append(f"  subgraph g{n} [{text.words(1, 2)}]")
+            lines += [f"    n{i}" for i in range(min(3, nodes))]
+            lines.append("  end")
+        if n % 7 == 0:
+            lines.append("  style n0 fill:#fd8,stroke:#333")
+        parts.append("```mermaid\n" + "\n".join(lines) + "\n```")
+        if n % 10 == 9:
+            parts.append("## " + text.words(2, 4))
+    return "\n\n".join(parts) + "\n"
+
+
 def real() -> str:
     """Documents of this repository as they were at one commit."""
     parts = []
@@ -266,6 +297,7 @@ MAKERS = {
     "front": front,
     "notes": lambda: notes(300_000),
     "pictures": pictures,
+    "diagrams": diagrams,
     "prose5": lambda: prose(5_000_000),
     "prose10": lambda: prose(10_000_000),
 }
