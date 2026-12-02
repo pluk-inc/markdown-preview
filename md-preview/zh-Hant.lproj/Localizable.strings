@@ -349,7 +349,7 @@
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
 "Use the experimental native renderer" = "使用實驗性原生算繪引擎";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "打開文件的速度更快，使用的記憶體也更少。目前尚未支援圖片、數學公式、圖表、程式碼上色或輸出，編輯模式只提供基本功能。";
+"Opens documents faster and uses less memory. It does not have most types of diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "開啟文件速度更快，且佔用較少記憶體。目前尚不支援大多數類型的圖表、程式碼顏色或匯出功能，其「編輯模式」也僅提供基本功能。";
 "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "打開自訂 App 連結前再詢問一次。授權會依 URL 配置方式儲存，並與「快速查看」共用。";
 "No application can open this link" = "沒有可打開此連結的 App";
 "OK" = "好";
