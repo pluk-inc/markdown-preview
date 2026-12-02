@@ -212,6 +212,9 @@ test_colors :: proc(t: ^testing.T) {
 		// Half of each, with their alpha.
 		{"color-mix(in srgb,#000 50%,#fff)", {0.5, 0.5, 0.5, 1}},
 		{"color-mix(in srgb, red 25%, blue)", {0.25, 0, 0.75, 1}},
+		// Parts that sum to less than 100%: the rest is transparent.
+		{"color-mix(in srgb, red 20%, blue 20%)", {0.5, 0, 0.5, 0.4}},
+		{"color-mix(in srgb, red 60%, blue 60%)", {0.5, 0, 0.5, 1}},
 	}
 	for c in cases {
 		rgba, ok := color_of(c.text)
@@ -604,6 +607,28 @@ test_a_drawing_with_an_image_is_refused :: proc(t: ^testing.T) {
 	s, opened = open(transmute([]u8)source, empty_images = true)
 	testing.expect(t, opened, "a figure with an image")
 	if opened {
+		close(s)
+	}
+}
+
+// A `display` of the style wins over the attribute, and an animation of
+// it over both.
+@(test)
+test_display_of_the_style_wins_over_the_attribute :: proc(t: ^testing.T) {
+	shown := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" display="none" style="display:inline"/></svg>`
+	testing.expect_value(t, pixel(t, shown, 0, 5, 5), RED)
+	hidden := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" display="inline" style="display:none"/></svg>`
+	testing.expect_value(t, pixel(t, hidden, 0, 5, 5), CLEAR)
+	animated := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" style="display:none"><animate attributeName="display" dur="1s" begin="0s" calcMode="discrete" values="inline;inline" keyTimes="0;1" repeatCount="indefinite"/></rect></svg>`
+	testing.expect_value(t, pixel(t, animated, 0.5, 5, 5), RED)
+	text := `<svg viewBox="0 0 100 20"><text x="0" y="15" font-size="16" fill="#ff0000" display="none" style="display:inline">HHHHHH</text></svg>`
+	s, ok := open(transmute([]u8)text)
+	testing.expect(t, ok)
+	if ok {
+		runs: [dynamic]Text_Run
+		defer delete(runs)
+		text_runs(s, xml.Element_ID(1), &runs)
+		testing.expect(t, len(runs) > 0, "the text of a style that shows it")
 		close(s)
 	}
 }

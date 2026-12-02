@@ -248,6 +248,30 @@ animated :: proc(s: ^Svg, id: xml.Element_ID) -> (value: string, ok: bool) {
 // An attribute of an element at the time of the draw: what an animation
 // in the element says of it, or what the element says.
 live :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
+	if text, ok := animated_attr(s, id, key); ok {
+		return text, true
+	}
+	return attr(s, id, key)
+}
+
+// The element is not drawn at the time of the draw (`display` is
+// "none"): what an animation of it says, else what the style says, else
+// the attribute, as CSS orders them (a declaration of the style wins
+// over a presentation attribute).
+hidden_now :: proc(s: ^Svg, id: xml.Element_ID) -> bool {
+	if display, ok := animated_attr(s, id, "display"); ok {
+		return display == "none"
+	}
+	if s.styles[id].display_in_style {
+		return s.styles[id].hidden
+	}
+	display, has := attr(s, id, "display")
+	return has && display == "none"
+}
+
+// What an animation in the element says of an attribute at the time of
+// the draw; false when none does.
+animated_attr :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
 	for value in s.doc.elements[id].value {
 		child, is_element := value.(xml.Element_ID)
 		if !is_element {
@@ -268,7 +292,7 @@ live :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
 			return text, true
 		}
 	}
-	return attr(s, id, key)
+	return "", false
 }
 
 // A transform: x' = a x + c y + tx, y' = b x + d y + ty.
@@ -753,7 +777,7 @@ text_runs :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Text_Run) {
 	}
 	collect :: proc(s: ^Svg, id: xml.Element_ID, pending: ^Pending, out: ^[dynamic]Text_Run, space_before: ^bool) {
 		el := &s.doc.elements[id]
-		if display, has := live(s, id, "display"); (has && display == "none") || s.styles[id].hidden {
+		if hidden_now(s, id) {
 			return
 		}
 		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, ok: bool) {
