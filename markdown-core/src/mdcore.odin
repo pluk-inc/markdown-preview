@@ -2252,6 +2252,19 @@ mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
 	return ctx.drawable != nil
 }
 
+// See the header.
+@(export)
+mdcore_release_drawables :: proc "c" (handle: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	// After the frame in progress, which can hold one.
+	sync.lock(&ctx.draw_lock)
+	defer sync.unlock(&ctx.draw_lock)
+	renderer.drawable_drop(ctx.drawable)
+	ctx.drawable = nil
+	renderer.release_drawables(&ctx.gpu)
+}
+
 @(export)
 mdcore_draw :: proc "c" (handle: rawptr, scroll_y: f64) {
 	context = runtime.default_context()

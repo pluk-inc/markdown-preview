@@ -443,6 +443,20 @@ drawable_wait :: proc(r: ^Renderer) -> Drawable {
 	return drawable
 }
 
+// Lets the layer give its drawables back to the system. It has no call
+// for that, but it makes new ones for a new size and lets the old ones
+// go (hidden display, 2026-12-02: 8 scrolled tabs kept 311 to 339 MB of
+// surfaces, and 141 to 170 MB with this when a tab went to the back).
+// The size goes back at once, so the next frame has the right one.
+release_drawables :: proc(r: ^Renderer) {
+	if !has_size(r) {
+		return
+	}
+	size := r.layer->drawableSize()
+	r.layer->setDrawableSize(CG.Size{size.width + 1, size.height})
+	r.layer->setDrawableSize(size)
+}
+
 // Gives back a drawable of `drawable_wait` that no frame used.
 drawable_drop :: proc(drawable: Drawable) {
 	if drawable != nil {

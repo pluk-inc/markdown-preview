@@ -810,6 +810,17 @@ final class NativeRendererView: NSView {
         imageAnimator.play()
     }
 
+    @objc private func windowOcclusionChanged() {
+        imagesCanMoveChanged()
+        // A tab that is not in front, or a window that is covered or
+        // minimized, keeps no images of the page (up to three of the
+        // view's size, 13 MB each for a window of 1,100 by 720 points at
+        // 2x). The next frame makes them again.
+        if window?.occlusionState.contains(.visible) != true {
+            mdcore_release_drawables(ctx)
+        }
+    }
+
     private var pendingImageSizes: [(address: String, size: NativeImageStore.Size?)] = []
     private var imageSizesScheduled = false
 
@@ -1143,9 +1154,10 @@ final class NativeRendererView: NSView {
                 self, selector: #selector(followDisplay),
                 name: NSWindow.didChangeScreenNotification, object: window
             )
-            // The pictures that move stop in a window that does not show.
+            // The pictures that move stop in a window that does not show,
+            // and its drawables go back to the system.
             NotificationCenter.default.addObserver(
-                self, selector: #selector(imagesCanMoveChanged),
+                self, selector: #selector(windowOcclusionChanged),
                 name: NSWindow.didChangeOcclusionStateNotification, object: window
             )
         }

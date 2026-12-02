@@ -367,6 +367,12 @@ void mdcore_draw_with_window(void *ctx, double scroll_y);
 // frame draws nothing and waits for nothing.
 bool mdcore_wait_for_drawable(void *ctx);
 
+// Gives the drawables of the layer back to the system, also the one that
+// mdcore_wait_for_drawable kept: for a view that does not show (a tab
+// that is not in front, a covered window). The next frame makes them
+// again.
+void mdcore_release_drawables(void *ctx);
+
 // A frame of a scroll that the host animates to a fixed place of the
 // document (its top, its end): target_y is where the scroll ends. A part
 // that this frame lays out on the way leaves the text at the target

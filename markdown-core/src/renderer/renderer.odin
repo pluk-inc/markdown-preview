@@ -32,6 +32,8 @@
 //                                          surface to draw a frame into
 //                                          (nil: none), and keeps it
 //   drawable_drop(drawable)                gives back one that no frame took
+//   release_drawables(r)                   lets the surface give all its
+//                                          images back to the system
 //   frame_draw(frame, with_window, d)      draws it into `d` (one of
 //                                          drawable_wait, which it takes)
 //                                          and sends it to the display
