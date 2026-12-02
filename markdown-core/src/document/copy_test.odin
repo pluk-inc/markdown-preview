@@ -255,14 +255,16 @@ test_a_read_copy_to_an_end_of_the_text_goes_to_that_end_of_the_source :: proc(t:
 
 @(test)
 test_a_copy_of_an_address_has_its_brackets_with_the_caret_in_it :: proc(t: ^testing.T) {
-	// The caret is in the address: its "<" and ">" do not show, and a
-	// copy of all of it has them.
-	doc := parse("Intro.\n\nSee <http://x.y> here.\n\nEnd.\n")
+	// The caret is in an address in bold text: the marks of the bold text
+	// show, the "<" and ">" of the address do not, and a copy of all of
+	// the address has them.
+	doc := parse("Intro.\n\nSee **<http://x.y>** here.\n\nEnd.\n")
 	defer destroy(&doc)
-	places, _ := reveal_block(&doc, 1, 16)
+	places, _ := reveal_block(&doc, 1, 18)
 	delete(places)
-	testing.expect_value(t, string(block_at(&doc, 1).text.bytes), "See http://x.y here.")
-	start, end, ok := copy_range(&doc, {block = 1, byte = 4}, {block = 1, byte = 14})
+	testing.expect(t, doc.reveal != nil)
+	testing.expect_value(t, string(block_at(&doc, 1).text.bytes), "See **http://x.y** here.")
+	start, end, ok := copy_range(&doc, {block = 1, byte = 6}, {block = 1, byte = 16})
 	testing.expect(t, ok)
 	testing.expect_value(t, string(doc.source[start:end]), "<http://x.y>")
 }
