@@ -515,9 +515,9 @@ test_a_figure_that_fails_shows_its_message :: proc(t: ^testing.T) {
 	testing.expect_value(t, box.line_end - box.line_first, 3)
 	message := part.lines[box.line_first]
 	para := part.paras[message.para]
-	testing.expect(t, para.src == nil && para.mono)
+	testing.expect(t, para.src == nil && para.mono && para.message)
 	testing.expect_value(t, para.size, MESSAGE_SIZE * 15)
-	testing.expect_value(t, figure_message(&f.page, document.block_at(&f.doc, 1)), "The diagram has a syntax error. Line 2, column 3")
+	testing.expect_value(t, figure_message(&f.page, picture_numbered(&f.pictures, 1).failure), "The diagram has a syntax error. Line 2, column 3")
 	testing.expect_value(t, message.top, box.top + MESSAGE_PAD_Y)
 	testing.expect_value(t, message.x, frame.x + MESSAGE_PAD_X)
 	lh := f32(MESSAGE_SIZE * 15 * 1.6)
@@ -530,7 +530,7 @@ test_a_figure_that_fails_shows_its_message :: proc(t: ^testing.T) {
 	words.kinds[.Syntax] = "Fehler."
 	words.position = "Zeile %d, Spalte %d"
 	f.page.words = &words
-	testing.expect_value(t, figure_message(&f.page, document.block_at(&f.doc, 1)), "Fehler. Zeile 2, Spalte 3")
+	testing.expect_value(t, figure_message(&f.page, picture_numbered(&f.pictures, 1).failure), "Fehler. Zeile 2, Spalte 3")
 	f.page.words = nil
 	// No text: the message alone, in the color of secondary text.
 	empty := part.boxes[2]
@@ -642,6 +642,9 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	middle_x, middle_y := f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2
 	testing.expect(t, figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y))
 	testing.expect_value(t, figure_percent(&f.page, 1), 125)
+	zoom_id :: proc(f: ^Fixture) -> u32 {
+		return f.pictures.by_address[zoom_key(f.zooms.by_block[1])].id
+	}
 	z := f.zooms.by_block[1]
 	// The point stays where it is: the middle of the frame.
 	testing.expect(t, abs(z.x - f32(frame[2] / 2) * (1 - 1.25)) < 0.01)
@@ -659,12 +662,13 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(f.page.shown), 1)
 	shown := f.page.shown[0]
 	z = f.zooms.by_block[1]
-	testing.expect_value(t, shown.id, z.id)
+	testing.expect_value(t, shown.id, zoom_id(&f))
+	testing.expect_value(t, shown.view, base.ALL_PIXELS)
 	testing.expect_value(t, shown.pixels, [2]i32{i32(frame[2] * 2), i32(frame[3] * 2)})
 	testing.expect_value(t, shown.quad.uv[0], FIGURE_RADIUS * 2)
-	record := picture_numbered(&f.pictures, z.id)
+	record := picture_numbered(&f.pictures, zoom_id(&f))
 	testing.expect(t, record.figure && record.stale && record.source != 0)
-	first_picture := z.id
+	first_picture := zoom_id(&f)
 	// The drawing is 1.25 of its size from the middle: the frame shows
 	// its middle 0.8 across (it is narrower than the frame).
 	zw := 1.25 * f32(drawing[2])
@@ -681,12 +685,10 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	begin(&f.page, &f.doc, f.style, 600)
 	lay_out(&f.page, -1e30, 1e30, 0)
 	// A sweep keeps the picture of a zoom that a figure has.
-	gone: [dynamic]u32
-	defer delete(gone)
 	f.pictures.figures_new = true
-	figures_sweep(&f.pictures, &f.doc, &gone, &f.zooms)
-	testing.expect_value(t, len(gone), 0)
-	testing.expect(t, picture_numbered(&f.pictures, z.id) == record)
+	figures_sweep(&f.pictures, &f.doc, &f.zooms)
+	testing.expect_value(t, len(f.pictures.gone), 0)
+	testing.expect(t, picture_numbered(&f.pictures, first_picture) == record)
 	// A move, and the limit of 800 %.
 	testing.expect(t, figure_pan(&f.page, 1, 10, -5))
 	testing.expect_value(t, f.zooms.by_block[1].x, z.x + 10)
@@ -696,10 +698,9 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, figure_percent(&f.page, 1), 800)
 	testing.expect(t, !figure_zoom(&f.page, 1, ZOOM_IN, middle_x, middle_y))
 	// 100 % or less: in the middle of the frame, wherever the point is.
-	// Its picture goes at the next sweep, also with no figure made.
-	f.pictures.figures_new = false
+	// A reset frees its picture at once (`test_a_reset_frees_the_picture_of_a_zoom`).
 	testing.expect(t, figure_unzoom(&f.page, 1))
-	testing.expect(t, f.pictures.figures_new)
+	clear(&f.pictures.gone)
 	testing.expect(t, figure_zoom(&f.page, 1, ZOOM_OUT, f32(frame[0]) + 5, frame[1] + 5))
 	z = f.zooms.by_block[1]
 	testing.expect_value(t, figure_percent(&f.page, 1), 80)
@@ -708,6 +709,8 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 		figure_zoom(&f.page, 1, ZOOM_OUT, middle_x, middle_y)
 	}
 	testing.expect_value(t, figure_percent(&f.page, 1), 25)
+	show_figures(&f, -1e30, 1e30)
+	second_picture := zoom_id(&f)
 	// A point on the drawing is on the figure; a point on text is not.
 	block, on := figure_at(&f.page, middle_x, middle_y)
 	testing.expect(t, on && block == 1)
@@ -725,10 +728,9 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, figure_markup(&f.page, 1), "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 	// With no zoom, a sweep frees the picture of the zoom that went.
 	f.pictures.figures_new = true
-	figures_sweep(&f.pictures, &f.doc, &gone, &f.zooms)
-	testing.expect_value(t, len(gone), 1)
-	testing.expect(t, len(gone) == 1 && gone[0] == first_picture)
-	testing.expect(t, picture_numbered(&f.pictures, first_picture) == nil)
+	figures_sweep(&f.pictures, &f.doc, &f.zooms)
+	testing.expect(t, len(f.pictures.gone) == 1 && f.pictures.gone[0] == second_picture)
+	testing.expect(t, picture_numbered(&f.pictures, second_picture) == nil)
 	testing.expect_value(t, figure_markup(&f.page, 0), "")
 }
 
@@ -934,8 +936,6 @@ test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
 		document.discard(&pending)
 		apply_change(&f.page, change)
 	}
-	gone: [dynamic]u32
-	defer delete(gone)
 	// The second one gets another text: its figure is new, and the one
 	// of before is no block's.
 	at := strings.index(source, "300")
@@ -945,15 +945,15 @@ test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(f.pictures.addresses), 3)
 	testing.expect_value(t, f.pictures.made, 3)
 	edit(&f, 0, 0, "x\n\n")
-	figures_sweep(&f.pictures, &f.doc, &gone)
-	testing.expect_value(t, len(gone), 1)
-	testing.expect_value(t, gone[0], 2)
+	figures_sweep(&f.pictures, &f.doc)
+	testing.expect_value(t, len(f.pictures.gone), 1)
+	testing.expect_value(t, f.pictures.gone[0], 2)
 	testing.expect(t, picture_numbered(&f.pictures, 2) == nil)
 	testing.expect_value(t, len(f.pictures.by_address), 2)
 	// No figure was made since: nothing to look at.
-	clear(&gone)
-	figures_sweep(&f.pictures, &f.doc, &gone)
-	testing.expect_value(t, len(gone), 0)
+	clear(&f.pictures.gone)
+	figures_sweep(&f.pictures, &f.doc)
+	testing.expect_value(t, len(f.pictures.gone), 0)
 	// A new figure takes the free number.
 	at = strings.index(string(f.doc.source[:]), "310")
 	edit(&f, at, at + 3, "320")
@@ -1090,7 +1090,7 @@ test_a_failed_figure_draw_is_asked_again :: proc(t: ^testing.T) {
 	now = at(now, FIGURE_RETRY_MOST)
 	testing.expect(t, figure_ask(&record, false, size, now))
 	// Pixels at last: the next failure waits the shortest time.
-	figure_drawn(&record, 3)
+	figure_drawn(&record, 3, base.ALL_PIXELS)
 	testing.expect_value(t, record.failures, 0)
 	figure_draw_failed(&record, 3, size, now)
 	testing.expect(t, figure_ask(&record, false, size, at(now, FIGURE_RETRY_FIRST)))
@@ -1196,4 +1196,133 @@ test_a_long_message_goes_on_with_no_copy_of_its_code :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	testing.expect(t, f.page.parts[0].complete)
 	testing.expect(t, is_message(&f.page.parts[0], f.page.parts[0].boxes[0]))
+}
+
+// The display list of a figure, at a scale of 2.
+@(private = "file")
+show_figures :: proc(f: ^Fixture, y0, y1: f64) {
+	rects, glyphs: [dynamic]base.Quad
+	defer delete(rects)
+	defer delete(glyphs)
+	buffer: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buffer)
+	cache: text.Glyph_Cache
+	text.cache_set_scale(&cache, 2)
+	defer text.cache_destroy(&cache)
+	display(&f.page, &cache, y0, y1, 0, &rects, &glyphs, &buffer)
+}
+
+// The record of the picture of the zoom of a block.
+@(private = "file")
+zoom_record :: proc(f: ^Fixture, block: int) -> ^Picture {
+	z, has := f.zooms.by_block[block]
+	if !has {
+		return nil
+	}
+	return &f.pictures.by_address[zoom_key(z)]
+}
+
+// A drag or a zoom whose draw is slower than its steps: the pixels of the
+// view before are kept (the same number of the make), the record stays
+// stale so that the newest view is drawn next, and the quad shows those
+// pixels moved and scaled to where that view is now. Before the first
+// pixels of the zoom, the quad shows the pixels of the figure, its whole
+// drawing, the same way.
+@(test)
+test_late_pixels_of_a_zoom_show_moved :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	frame, _, ok := figure_place(&f.page, 0)
+	testing.expect(t, ok)
+	middle_x, middle_y := f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2
+	changed := figure_zoom(&f.page, 0, 2, middle_x, middle_y)
+	testing.expect(t, changed)
+	show_figures(&f, -1e30, 1e30)
+	record := zoom_record(&f, 0)
+	testing.expect(t, record != nil && record.stale)
+	source := record.source
+	testing.expect(t, source != 0)
+	first := record.view
+	made := record.made
+	testing.expect(t, figure_ask(record, true, {100, 100}, time.tick_now()))
+	// No pixels of the zoom yet: the ones of the figure, at the view.
+	shown := f.page.shown[0]
+	testing.expect(t, zoom_pixels(record, &shown, false, true))
+	testing.expect_value(t, shown.id, source)
+	testing.expect_value(t, shown.view, first)
+	testing.expect(t, !zoom_pixels(record, &shown, false, false))
+	// A move while the first view draws: the same make, a new view.
+	testing.expect(t, figure_pan(&f.page, 0, 30, -20))
+	show_figures(&f, -1e30, 1e30)
+	testing.expect_value(t, record.made, made)
+	testing.expect(t, record.stale)
+	testing.expect(t, record.view != first)
+	// The draw of the first view ends: its pixels are taken, for that
+	// view, and the next draw is of the newest one.
+	testing.expect(t, figure_drawn(record, made, first))
+	testing.expect_value(t, record.drawn, first)
+	testing.expect(t, record.stale)
+	shown = f.page.shown[0]
+	testing.expect(t, zoom_pixels(record, &shown, true, true))
+	testing.expect_value(t, shown.id, f.page.shown[0].id)
+	// The frame shows the view of now: 30 points to the right is a part
+	// of the drawn view to the left of it.
+	v, d := record.view, record.drawn
+	testing.expect(t, abs(shown.view[0] - (v[0] - d[0]) / d[2]) < 1e-5)
+	testing.expect(t, shown.view[0] < 0 && shown.view[1] > 0)
+	testing.expect(t, abs(shown.view[2] - 1) < 1e-5 && abs(shown.view[3] - 1) < 1e-5)
+	// A draw of a make before (another look) is not taken.
+	testing.expect(t, !figure_drawn(record, made + 100, record.view))
+}
+
+// The picture of a zoom is all of the frame: it shows when the frame is
+// in the view, also with the drawing (its record) out of it.
+@(test)
+test_a_zoom_shows_with_its_drawing_out_of_view :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	frame, drawing, ok := figure_place(&f.page, 0)
+	testing.expect(t, ok)
+	changed := figure_zoom(&f.page, 0, 2, f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2)
+	testing.expect(t, changed)
+	// Only the padding below the drawing is in the view.
+	bottom := frame[1] + frame[3]
+	testing.expect(t, drawing[1] + drawing[3] < bottom - 4)
+	show_figures(&f, bottom - 4, bottom + 100)
+	testing.expect_value(t, len(f.page.shown), 1)
+}
+
+// A reset frees the picture of the zoom at once (Read mode has no change
+// of the document, so no sweep), and so does a zoom back to 100 %: a
+// wheel whose steps round to 100 % is no zoom.
+@(test)
+test_a_reset_frees_the_picture_of_a_zoom :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n", 600)
+	defer teardown(&f)
+	frame, _, _ := figure_place(&f.page, 0)
+	middle_x, middle_y := f32(frame[0] + frame[2] / 2), frame[1] + frame[3] / 2
+	figure_zoom(&f.page, 0, ZOOM_IN, middle_x, middle_y)
+	show_figures(&f, -1e30, 1e30)
+	id := zoom_record(&f, 0).id
+	testing.expect(t, figure_unzoom(&f.page, 0))
+	testing.expect(t, picture_numbered(&f.pictures, id) == nil)
+	testing.expect(t, len(f.pictures.gone) == 1 && f.pictures.gone[0] == id)
+	clear(&f.pictures.gone)
+	// A wheel: 125 % and a step that rounds to 100 %.
+	figure_zoom(&f.page, 0, ZOOM_IN, middle_x, middle_y)
+	show_figures(&f, -1e30, 1e30)
+	id = zoom_record(&f, 0).id
+	changed := figure_zoom(&f.page, 0, 1 / 1.249, middle_x + 7, middle_y)
+	testing.expect(t, changed)
+	_, zoomed := f.zooms.by_block[0]
+	testing.expect(t, !zoomed)
+	testing.expect_value(t, figure_percent(&f.page, 0), 100)
+	testing.expect(t, picture_numbered(&f.pictures, id) == nil)
+	testing.expect(t, len(f.pictures.gone) == 1 && f.pictures.gone[0] == id)
+	// From 100 %, a step that rounds to 100 % changes nothing.
+	changed = figure_zoom(&f.page, 0, 1.004, middle_x, middle_y)
+	testing.expect(t, !changed)
 }

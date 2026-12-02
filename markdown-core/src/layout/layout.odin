@@ -612,6 +612,9 @@ Text_Look :: struct {
 	heading:     bool, // the base weight is semibold
 	mono:        bool, // a line of a code block
 	quote:       bool,
+	// The message of a figure that failed, a text of no source
+	// (`shape_message`).
+	message:     bool,
 	// How wide a picture in the text can be at most, in points: the
 	// room of the text. 0: the column.
 	limit:       f32,
@@ -654,8 +657,8 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	}
 	if para.src == nil {
 		// A text of no source: the number of a list item, or the message
-		// of a figure that failed (in the font of code).
-		if para.mono {
+		// of a figure that failed.
+		if para.message {
 			shape_message(l, part, para)
 		} else {
 			shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))

@@ -23,7 +23,6 @@ Ref :: distinct rawptr
 
 @(default_calling_convention = "c")
 foreign cg {
-	CGColorSpaceCreateDeviceRGB :: proc() -> Ref ---
 	CGColorSpaceCreateDeviceGray :: proc() -> Ref ---
 	CGColorSpaceRelease :: proc(space: Ref) ---
 	CGBitmapContextCreate :: proc(data: rawptr, w, h, bits, row: c.size_t, space: Ref, info: u32) -> Ref ---
@@ -608,9 +607,13 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 	return true
 }
 
-// The colors of a drawing are of one color space, made one time.
+// The colors of a drawing are of one color space, made one time: sRGB,
+// the space of the colors of SVG and of the layer of the renderer that
+// shows the pixels. (Measured on macOS 27: the pixels of fills, of a fill
+// with an alpha, and of text are the same bytes as with the device's RGB
+// space before.)
 platform_open :: proc(s: ^Svg) {
-	s.platform = rawptr(CGColorSpaceCreateDeviceRGB())
+	s.platform = rawptr(CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB))
 }
 
 platform_close :: proc(s: ^Svg) {

@@ -1858,13 +1858,15 @@ Diagrams (2026-12-01), left in the first form:
 - Hover, click, drag, the wheel, and a pinch on a diagram were not tried
   on the hidden display (it sends no pointer to the app): the zoom and
   the pills were checked through a launch argument of Debug builds
-  (`-MarkdownPreview.debugFigureControls "x,y,act,..."`) and the tests
+  (`-MarkdownPreview.debugFigureControls "block,act,..."`) and the tests
   of the core. The maintainer tries them by hand.
 - A drag or a step of zoom draws the pixels of the frame again on the
-  queue of figures (2 to 5 ms); the frame shows the pixels of the step
-  before until then, so a fast drag can lag a frame behind the pointer.
-  A picture of the drawing that the shader moves and clips while the new
-  pixels are made would take that lag away.
+  queue of figures (2 to 5 ms, more for a large frame). Until then the
+  frame shows the pixels that there are, moved and scaled by the shader
+  to the view of now (`zoom_pixels`, `Shown_Picture.view`): the pixels
+  of a view before (a late draw is kept, with the view it was drawn
+  for, and the newest view is drawn next), or before the first ones the
+  pixels of the figure itself. The quad is the frame, which cuts them.
 - The zoom of a figure goes when its block changes, and with a caret in
   the block in Edit Mode (its code shows), as a figure of the web page
   that is drawn again.
@@ -3205,8 +3207,8 @@ export.
   (the check of the review, at the make), are code blocks
   (`Made.Code`): the text has no error there. The frame of a message is
   the frame of a figure, a box with an edge and a clear fill
-  (`Decor.edge`, `edged_quads`); `is_message` knows it by that clear
-  fill, where the card of code has the color of code. The pictures of
+  (`Decor.edge`, `edged_quads`); `is_message` knows it by its flag
+  (`Decor.message`), not by its colors. The pictures of
   zooms are figures for the draw and the retry of the review (a number
   of a make from `Pictures.made`, the pixel limit, `figure_ask`), found
   by their key (`zoom_key`) and freed by `figures_sweep` when no zoom
@@ -3243,3 +3245,22 @@ export.
   `Part.figure`, beside `code_offset`): a step no longer makes the key
   of the figure, a copy of all of the code
   (`test_a_long_message_goes_on_with_no_copy_of_its_code`).
+- **2026-12-02** — The review of #757 (`/simplify`). The page had a
+  `scrollWheel` of its own for Command and the wheel on a diagram: that
+  turned off responsive scrolling for all of the page (measured with a
+  probe: a class with that override is not
+  `isCompatibleWithResponsiveScrolling`; one with `magnify` is). The
+  window's scroll monitor zooms now and takes that event. The picture of
+  a zoom is one record for the zoom of a block, with one number of a
+  make: a view change marks it stale and does not throw away the pixels
+  that a draw gives late (`figure_drawn` keeps them with their view,
+  `Picture.drawn`). The draw keeps the parsed markup of the last zoomed
+  figures (`figure_parsed`, by the number of the make of the markup), so
+  a step does not copy and parse the SVG. A reset, and a wheel that
+  rounds to 100 %, frees the picture of the zoom at once
+  (`picture_free`, `Pictures.gone`, which the owner empties with the
+  pixels: `free_gone`). The display culls the picture of a figure by its
+  frame. `mdcore_figure_at` never waits (-1 busy). One view of pills
+  for code blocks and diagrams; it keeps its block's frame in the page
+  and only converts it at a scroll (`PillTarget`). The bitmap of an SVG
+  is sRGB (same bytes as the device RGB before, measured).

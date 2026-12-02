@@ -239,12 +239,19 @@ figures_retry_at :: proc(p: ^Pictures, now, shown_at: time.Tick) -> (at: time.Ti
 	return
 }
 
-// A draw of a figure gave its pixels: the next failure waits the
-// shortest time again.
-figure_drawn :: proc(record: ^Picture, made: u32) {
-	if record.made == made {
-		record.failures, record.retry_at = 0, {}
+// A draw of a figure gave its pixels, for a view of its drawing (all of
+// it, or the one of a zoom, `Picture.view`): true when the owner takes
+// them, which a draw of a make before is not. The next failure waits the
+// shortest time again. The pixels of a zoom that are of a view before
+// are taken too: the record stays stale, and the newest view is drawn
+// next (`zoom_show`).
+figure_drawn :: proc(record: ^Picture, made: u32, view: [4]f32) -> bool {
+	if record.made != made {
+		return false
 	}
+	record.failures, record.retry_at = 0, {}
+	record.drawn = view
+	return true
 }
 
 // The data of the measurer of a figure: the layout, and the allocator of
@@ -300,13 +307,14 @@ figure_look_same :: proc(a, b: base.Style) -> bool {
 // the new ones are there (`Picture.stale`). The owner calls it only for a
 // style whose look is another one (`figure_look_same`).
 figures_forget :: proc(p: ^Pictures) {
-	for key, &record in p.by_address {
+	for _, &record in p.by_address {
 		if record.figure {
 			// The picture of a zoom has no markup of its own: it is
 			// drawn again from the new markup of its figure. A draw of
 			// it that started before took the markup of the look before:
-			// a new number of its make, so that draw is not taken.
-			if is_zoom_key(key) {
+			// a new number of its make, so that draw is not taken. Its
+			// pixels show until then, as a figure's do.
+			if record.source != 0 {
 				p.made += 1
 				record.made = p.made
 			} else {
@@ -333,13 +341,13 @@ figure_most :: proc(l: ^Layout) -> f32 {
 // now: an edit, a reload, or a new document made other ones, and each
 // record holds the text of its block (its key) and its markup. Their
 // numbers stay places in `addresses` that a new picture takes
-// (`FREE_SLOT`), and go to `gone`: the owner frees their pixels. A
+// (`FREE_SLOT`), and go to `Pictures.gone`: the owner frees their pixels. A
 // figure that a block gets again is made again. Nothing to do when no
 // figure was made since the last sweep: then none can be left over but
 // the ones of blocks that an edit took out, which wait for the next one.
 // The owner calls this after a change of the document. The picture of a
 // zoom (`Zoom`) goes too when no figure has that zoom now.
-figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, gone: ^[dynamic]u32, zooms: ^Zooms = nil) {
+figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = nil) {
 	if !p.figures_new {
 		return
 	}
@@ -361,7 +369,7 @@ figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, gone: ^[dynamic]u32
 			}
 		}
 	}
-	for &address, i in p.addresses {
+	for address in p.addresses {
 		record, has := &p.by_address[address]
 		if !has || !record.figure {
 			continue
@@ -370,13 +378,26 @@ figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, gone: ^[dynamic]u32
 			record.kept = false
 			continue
 		}
-		delete(record.svg)
-		delete_key(&p.by_address, address)
-		delete(address)
-		address = FREE_SLOT
-		append(&p.free_ids, u32(i + 1))
-		append(gone, u32(i + 1))
+		picture_free(p, address)
 	}
+}
+
+// Frees the record of a figure, or of the picture of a zoom, at once: its
+// number is a place that a new picture takes (`FREE_SLOT`), and goes to
+// `Pictures.gone`, for the owner to free its pixels.
+@(private)
+picture_free :: proc(p: ^Pictures, address: string) {
+	record, has := p.by_address[address]
+	if !has {
+		return
+	}
+	delete(record.svg)
+	key := p.addresses[record.id - 1]
+	delete_key(&p.by_address, address)
+	delete(key)
+	p.addresses[record.id - 1] = FREE_SLOT
+	append(&p.free_ids, record.id)
+	append(&p.gone, record.id)
 }
 
 // Where the frame of a figure and its drawing are, in a width at x and
@@ -419,12 +440,19 @@ figure_frame :: proc(l: ^Layout, figure: Block_Figure, x, y, width: f32) -> (fra
 place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y, width: f32) -> f32 {
 	frame, drawing := figure_frame(l, figure, x, y, width)
 	append(&l.work.decor, Decor{x = drawing[0], y = drawing[1], w = drawing[2], h = drawing[3], picture = figure.id, kind = .Picture})
-	line := l.style.text
-	line.a = FIGURE_LINE_ALPHA
-	zoom := zoom_of(l)
-	append(&l.work.decor, Decor{x = frame[0], y = frame[1], w = frame[2], h = frame[3], radius = FIGURE_RADIUS * zoom, edge = line})
+	append(&l.work.decor, frame_decor(l, frame[0], frame[1], frame[2], frame[3]))
 	push_quote_bars(l, b, y, frame[3])
 	return y + frame[3]
+}
+
+// The frame of a figure, or of the message of one that failed: a box
+// with an edge in the color of the text (`FIGURE_LINE_ALPHA` of it) and
+// a clear fill.
+@(private)
+frame_decor :: proc(l: ^Layout, x, y, w, h: f32, message := false) -> Decor {
+	line := l.style.text
+	line.a = FIGURE_LINE_ALPHA
+	return {x = x, y = y, w = w, h = h, radius = FIGURE_RADIUS * zoom_of(l), edge = line, message = message}
 }
 
 // The look of the text of the message of a figure and of its code. The
@@ -436,14 +464,20 @@ message_look :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure) -> Te
 	return {size = size, line_height = size * l.m.line_height, mono = true, quote = b.quote_depth > 0 || figure.failure.kind == .Empty}
 }
 
+// The look of the line of the message itself: a text of no source
+// (`Text_Look.message`).
+@(private)
+message_text_look :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure) -> Text_Look {
+	look := message_look(l, b, figure)
+	look.message = true
+	return look
+}
+
 // The start of the box of a message: the line of the frame, which grows
 // with the lines (`message_grow`), and the bars of its quotes.
 @(private)
 message_begin :: proc(l: ^Layout, b: ^document.Block, x, width: f32) {
-	line := l.style.text
-	line.a = FIGURE_LINE_ALPHA
-	zoom := zoom_of(l)
-	append(&l.work.decor, Decor{x = x, y = l.y, w = width, radius = FIGURE_RADIUS * zoom, edge = line, message = true})
+	append(&l.work.decor, frame_decor(l, x, l.y, width, 0, message = true))
 	push_quote_bars(l, b, l.y, 0)
 }
 
@@ -463,8 +497,8 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 		l.y += pad_y
 		// The message is a text of no source, as the number of a list
 		// item is (`Para.src` nil): no caret and no selection is in it.
-		message := len(figure_message(l, b))
-		append(&l.work.paras, Para{block = slot, len = message, look = look})
+		message := len(figure_message(l, figure.failure))
+		append(&l.work.paras, Para{block = slot, len = message, look = message_text_look(l, b, figure)})
 		para := len(l.work.paras) - 1
 		shape_para(l, l.open, &l.work.paras[para])
 		l.y = place_para(l, para, x + pad_x, l.y, width - 2 * pad_x)
@@ -486,11 +520,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 // The text of the message of a figure that failed, in the words of the
 // host (`Layout.words`). Working memory.
 @(private)
-figure_message :: proc(l: ^Layout, b: ^document.Block) -> string {
-	failure: extension.Failure
-	if record, has := l.pictures.by_address[figure_key(b)]; has {
-		failure = record.failure
-	}
+figure_message :: proc(l: ^Layout, failure: extension.Failure) -> string {
 	words := l.words != nil ? l.words : &DEFAULT_WORDS
 	return extension.message(words, failure)
 }
@@ -501,7 +531,8 @@ DEFAULT_WORDS := extension.MESSAGES
 // The shaped text of the message of a figure (`place_message`).
 @(private)
 shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
-	label := figure_message(l, &l.doc.parts[part].blocks[para.block])
+	figure, _ := block_figure(l, &l.doc.parts[part].blocks[para.block])
+	label := figure_message(l, figure.failure)
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, para.size)}}
 	para.handle = text.paragraph_create(label, runs[:])
 }
@@ -538,7 +569,7 @@ figure_show :: proc(l: ^Layout, d, frame: Decor, block: int, scale: f32, top, or
 	}
 	quad := rect_quad(d.x, d.y, d.w, d.h, {}, 0, scale, top, origin_y)
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{d.picture, quad, figure_pixel_size(quad.size)})
+	append(&l.shown, base.Shown_Picture{d.picture, quad, figure_pixel_size(quad.size), base.ALL_PIXELS})
 }
 
 // The most pixels of the drawing of a figure: 32 MB of them. A figure is
@@ -584,14 +615,13 @@ Zoom :: struct {
 	// that gets another size, as the web page keeps it (`cacheRect`).
 	frame: [2]f32,
 	// The picture of all of the frame with the drawing at this zoom, a
-	// picture of its own: the pixels of the frame are drawn again for
-	// each zoom and move, at the size that the frame shows (`zoom_show`).
-	// It is found by its key (`zoom_key`), as the numbers of pictures
-	// start again when the owner forgets them (`pictures_clear`), and a
-	// sweep frees one that no zoom has (`figures_sweep`); `id` is the
-	// number that it had at the last display list.
+	// picture of its own, one for the zoom of the block: the pixels of
+	// the frame are drawn again for each zoom and move, at the size that
+	// the frame shows (`zoom_show`). It is found by its key (`zoom_key`),
+	// as the numbers of pictures start again when the owner forgets them
+	// (`pictures_clear`). A reset frees it at once (`zoom_free`), and a
+	// sweep one whose zoom went with its block (`figures_sweep`).
 	key:   u32,
-	id:    u32,
 }
 
 Zooms :: struct {
@@ -614,6 +644,21 @@ ZOOM_OUT :: 0.8
 @(private)
 zoom_none :: proc(z: Zoom) -> bool {
 	return z.scale == 1 && z.x == 0 && z.y == 0
+}
+
+// The zoom with the size of the frame now: a drawing at a scale of 1 or
+// less stays in the middle of a frame of another size, and one that the
+// reader moved keeps that move. `size` in points of a page with no zoom.
+@(private)
+zoom_fit :: proc(z: ^Zoom, size: [2]f32) {
+	if z.frame == size {
+		return
+	}
+	if z.frame != {} && z.scale < 1 {
+		z.x += (size[0] - z.frame[0]) * (1 - z.scale) / 2
+		z.y += (size[1] - z.frame[1]) * (1 - z.scale) / 2
+	}
+	z.frame = size
 }
 
 // After a change of the document: each zoom of a block that the change
@@ -688,33 +733,24 @@ zoom_of_block :: proc(l: ^Layout, block: int, frame: [4]f64) -> Zoom {
 		z = l.zooms.by_block[block] or_else z
 	}
 	page := f64(zoom_of(l))
-	size := [2]f32{f32(frame[2] / page), f32(frame[3] / page)}
-	if z.frame != size {
-		if z.frame != {} && z.scale < 1 {
-			z.x += (size[0] - z.frame[0]) * (1 - z.scale) / 2
-			z.y += (size[1] - z.frame[1]) * (1 - z.scale) / 2
-		}
-		z.frame = size
-	}
+	zoom_fit(&z, {f32(frame[2] / page), f32(frame[3] / page)})
 	return z
 }
 
+// Keeps the zoom of a block. One that shows the drawing as the frame does
+// with none is no zoom: its picture goes at once (`zoom_free`).
 @(private)
 zoom_keep :: proc(l: ^Layout, block: int, z: Zoom) {
 	if zoom_none(z) {
-		// Its picture goes at the next sweep (`figure_unzoom`).
-		if _, had := l.zooms.by_block[block]; had {
-			l.pictures.figures_new = true
-		}
-		delete_key(&l.zooms.by_block, block)
+		figure_unzoom(l, block)
 		return
 	}
 	z := z
 	if z.key == 0 {
 		l.zooms.made += 1
 		z.key = u32(l.zooms.made)
-		// A sweep after the next change frees the picture of a zoom that
-		// went.
+		// A sweep after the next change frees the picture of a zoom
+		// whose block went.
 		l.pictures.figures_new = true
 	}
 	l.zooms.by_block[block] = z
@@ -728,19 +764,23 @@ zoom_key :: proc(z: Zoom) -> string {
 	return fmt.tprintf("\x00\x00zoom%d", z.key)
 }
 
+// The record of the picture of a zoom of the figure whose picture is
+// `source`, made when it is not there.
 @(private)
-is_zoom_key :: proc(address: string) -> bool {
-	return strings.has_prefix(address, "\x00\x00zoom")
-}
-
-// The record of the picture of a zoom, made when it is not there.
-@(private)
-zoom_picture :: proc(l: ^Layout, z: ^Zoom) -> ^Picture {
-	record, fresh := picture_record(l.pictures, zoom_key(z^))
+zoom_picture :: proc(l: ^Layout, z: Zoom, source: u32) -> ^Picture {
+	record, fresh := picture_record(l.pictures, zoom_key(z))
 	if fresh {
-		record.figure, record.state = true, .Sized
+		record.figure, record.state, record.source = true, .Sized, source
 	}
-	z.id = record.id
+	if record.source != source {
+		// Pixels of another figure (the numbers of the pictures started
+		// again): not taken.
+		record.source = source
+		l.pictures.made += 1
+		record.made = l.pictures.made
+		record.drawn = {}
+		record.stale = true
+	}
 	return record
 }
 
@@ -755,11 +795,16 @@ figure_zoom :: proc(l: ^Layout, block: int, factor: f32, x: f32, y: f64) -> bool
 	frame, _ := figure_place(l, block) or_return
 	z := zoom_of_block(l, block, frame)
 	next := clamp(z.scale * factor, ZOOM_LEAST, ZOOM_MOST)
+	page := f64(zoom_of(l))
+	px, py := f32((f64(x) - frame[0]) / page), f32((y - frame[1]) / page)
+	// A wheel goes in small steps: one that shows 100 % is no zoom, so
+	// the picture of the zoom goes and a double click zooms in again.
+	if int(next * 100 + 0.5) == 100 {
+		next = 1
+	}
 	if next == z.scale {
 		return false
 	}
-	page := f64(zoom_of(l))
-	px, py := f32((f64(x) - frame[0]) / page), f32((y - frame[1]) / page)
 	ratio := next / z.scale
 	z.x = px - (px - z.x) * ratio
 	z.y = py - (py - z.y) * ratio
@@ -789,17 +834,17 @@ figure_pan :: proc(l: ^Layout, block: int, dx, dy: f32) -> bool {
 }
 
 // The drawing of the figure of a block as the frame shows it with no
-// zoom. True when it had a zoom or a move.
+// zoom. True when it had a zoom or a move. The picture of the zoom goes
+// at once (`Pictures.gone`): in Read mode no change of the document
+// comes for a sweep.
 figure_unzoom :: proc(l: ^Layout, block: int) -> bool {
 	if l.zooms == nil {
 		return false
 	}
-	_, had := l.zooms.by_block[block]
+	z, had := l.zooms.by_block[block]
 	delete_key(&l.zooms.by_block, block)
-	// Its picture goes at the next sweep, which otherwise waits for a
-	// figure that is made.
 	if had && l.pictures != nil {
-		l.pictures.figures_new = true
+		picture_free(l.pictures, zoom_key(z))
 	}
 	return had
 }
@@ -822,31 +867,45 @@ figure_percent :: proc(l: ^Layout, block: int) -> int {
 @(private)
 zoom_show :: proc(l: ^Layout, z: ^Zoom, d, frame: Decor, scale: f32, top, origin_y: f64) {
 	page := zoom_of(l)
-	size := [2]f32{frame.w / page, frame.h / page}
-	if z.frame != size {
-		if z.frame != {} && z.scale < 1 {
-			z.x += (size[0] - z.frame[0]) * (1 - z.scale) / 2
-			z.y += (size[1] - z.frame[1]) * (1 - z.scale) / 2
-		}
-		z.frame = size
-	}
+	zoom_fit(z, {frame.w / page, frame.h / page})
 	// The drawing with the zoom, from the top left of the frame.
 	zx := z.x * page + z.scale * (d.x - frame.x)
 	zy := z.y * page + z.scale * (d.y - frame.y)
 	zw, zh := z.scale * d.w, z.scale * d.h
 	view := [4]f32{-zx / zw, -zy / zh, frame.w / zw, frame.h / zh}
-	record := zoom_picture(l, z)
-	if record.view != view || record.source != d.picture {
-		record.view, record.source = view, d.picture
-		// A number of the make as a figure has (`Pictures.made`): the
-		// pixels of a view before are not taken.
-		l.pictures.made += 1
-		record.made = l.pictures.made
+	record := zoom_picture(l, z^, d.picture)
+	// Another view is drawn next, with the same number of the make: the
+	// pixels of a view before that a draw gives late are kept, and show
+	// moved to this view until the new ones are there (`zoom_pixels`).
+	if record.view != view {
+		record.view = view
 		record.stale = true
 	}
 	quad := rect_quad(frame.x, frame.y, frame.w, frame.h, {}, FIGURE_RADIUS * page, scale, top, origin_y)
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{z.id, quad, figure_pixel_size(quad.size)})
+	append(&l.shown, base.Shown_Picture{record.id, quad, figure_pixel_size(quad.size), base.ALL_PIXELS})
+}
+
+// What the quad of the picture of a zoom shows, the owner says: with
+// `own`, the renderer has pixels of the zoom, drawn for a view before
+// when the reader zoomed or moved since (a draw can be slower than the
+// steps of a drag), and they show moved and scaled to where that view is
+// now; with none but `source` (the first step of a zoom, pixels freed for
+// memory), the pixels of the figure, its whole drawing, the same way. The
+// quad is the frame, which cuts both. False when neither has pixels.
+zoom_pixels :: proc(record: ^Picture, shown: ^base.Shown_Picture, own, source: bool) -> bool {
+	v := record.view
+	switch {
+	case own && record.drawn[2] > 0 && record.drawn[3] > 0:
+		d := record.drawn
+		shown.view = {(v[0] - d[0]) / d[2], (v[1] - d[1]) / d[3], v[2] / d[2], v[3] / d[3]}
+	case source:
+		shown.id = record.source
+		shown.view = v
+	case:
+		return false
+	}
+	return true
 }
 
 // The address of a figure at a point of the page: a figure is one thing
@@ -949,13 +1008,9 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 			if !ok || figure.failed {
 				continue
 			}
-			x := l.column_x + list_x(l, &b) + f32(b.quote_depth) * l.m.quote_indent
-			width := l.column - (x - l.column_x)
-			l.view_height = before
-			old, _ := figure_frame(l, figure, x, 0, width)
-			l.view_height = height
-			new, _ := figure_frame(l, figure, x, 0, width)
-			if old[3] != new[3] {
+			old := records.decor[records.boxes[slot].decor_first + 1]
+			new, _ := figure_frame(l, figure, old.x, 0, old.w)
+			if old.h != new[3] {
 				remake_blocks(l, p, slot, 1)
 				changed = true
 			}

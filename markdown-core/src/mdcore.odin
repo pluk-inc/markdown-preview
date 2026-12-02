@@ -90,6 +90,11 @@ Ctx :: struct {
 	figure_lock:     sync.Mutex,
 	figure_scratch:  runtime.Default_Temp_Allocator,
 	figure_scratch_made: bool,
+	// The parsed markup of the figures whose zooms were drawn last: a
+	// step of a zoom or of a drag draws another view of the same markup,
+	// with no copy and no parse of it. The draw's (`figure_lock`).
+	figure_parsed:   [FIGURE_PARSED_KEPT]Parsed_Figure,
+	figure_parses:   u64,
 	// The words of the messages of figures that failed, from the host
 	// (`mdcore_set_figure_messages`), with their bytes; the layout reads
 	// them. English until the host gives others.
@@ -237,13 +242,28 @@ Ctx :: struct {
 // A figure (a diagram) whose pixels the core makes: the number of its
 // picture, how many times it was made when it was asked for
 // (`layout.Picture.made`: pixels of a figure before are not taken), and
-// the size of its pixels.
+// the size of its pixels. One for each picture: a newer ask takes the
+// place of one that waits (`figure_job`). The view of a zoom is the one
+// of the record when the draw takes the job: the newest.
 @(private)
 Figure_Job :: struct {
 	id:     u32,
 	made:   u32,
 	pixels: [2]i32,
 }
+
+// The markup of a figure, parsed, by the number of the make of that
+// markup (`layout.Picture.made`, which no other markup has); `used`: the
+// count of parses and finds when it was last used.
+@(private)
+Parsed_Figure :: struct {
+	made:    u32,
+	drawing: ^svg.Svg,
+	used:    u64,
+}
+
+// How many parsed markups the draw keeps: the zooms of a few figures.
+FIGURE_PARSED_KEPT :: 4
 
 // The start of the runtime, one time for the process. Two threads can
 // make their first view at the same time (a host warms the system on one
@@ -325,32 +345,68 @@ PIXELS_ENOUGH :: 0.9
 // them (`mdcore_draw_figures`), also when the ones that it has are of a
 // theme before (`Picture.stale`), and shows those until then; a draw that
 // gave none is asked again after a wait (`layout.figure_ask`).
+// The picture of a zoom shows the pixels that there are (of a view
+// before, or of its figure) until its own are drawn (`layout.zoom_pixels`).
 @(private)
 show_pictures :: proc(ctx: ^Ctx) {
 	now := time.tick_now()
-	for shown in ctx.page.shown {
+	for &shown in ctx.page.shown {
 		wide, _, drawn := renderer.picture_size(&ctx.gpu, shown.id)
+		record := layout.picture_numbered(&ctx.pictures, shown.id)
+		fewer := record != nil && f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
+		if record != nil && record.figure {
+			if layout.figure_ask(record, fewer, shown.pixels, now) {
+				figure_job(ctx, {shown.id, record.made, shown.pixels})
+			}
+			if record.source != 0 {
+				_, _, source := renderer.picture_size(&ctx.gpu, record.source)
+				drawn = layout.zoom_pixels(record, &shown, drawn, source)
+			}
+		}
 		if !drawn {
 			box := shown.quad
 			box.kind = .Rect
 			append(&ctx.rects, box)
 		}
-		record := layout.picture_numbered(&ctx.pictures, shown.id)
-		if record == nil {
-			continue
-		}
-		fewer := f32(max(i32(wide), record.asked[0])) < f32(shown.pixels[0]) * PIXELS_ENOUGH
-		if record.figure {
-			if layout.figure_ask(record, fewer, shown.pixels, now) {
-				append(&ctx.figure_jobs, Figure_Job{shown.id, record.made, shown.pixels})
-			}
-			continue
-		}
-		if fewer {
+		if record != nil && !record.figure && fewer {
 			record.asked = shown.pixels
 			layout.picture_want(&ctx.pictures, record, shown.pixels)
 		}
 	}
+}
+
+// Asks for the pixels of a figure: in the place of an ask of the same
+// picture that waits, so a drag that is faster than the draws asks for
+// the newest view once.
+@(private)
+figure_job :: proc(ctx: ^Ctx, job: Figure_Job) {
+	for &waiting in ctx.figure_jobs {
+		if waiting.id == job.id {
+			waiting = job
+			return
+		}
+	}
+	append(&ctx.figure_jobs, job)
+}
+
+// Frees the pixels of the figures and of the pictures of zooms whose
+// records went (`layout.Pictures.gone`), and their asks that wait: their
+// numbers can be another picture's now.
+@(private)
+free_gone :: proc(ctx: ^Ctx) {
+	if len(ctx.pictures.gone) == 0 {
+		return
+	}
+	for id in ctx.pictures.gone {
+		renderer.picture_remove(&ctx.gpu, id)
+		#reverse for job, i in ctx.figure_jobs {
+			if job.id == id {
+				ordered_remove(&ctx.figure_jobs, i)
+			}
+		}
+	}
+	clear(&ctx.pictures.gone)
+	ctx.display_valid = false
 }
 
 // The lines around the scroll position keep their shaped text. The window
@@ -567,6 +623,9 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.figure_jobs)
+	for parsed in ctx.figure_parsed {
+		svg.close(parsed.drawing)
+	}
 	if ctx.figure_scratch_made {
 		runtime.default_temp_allocator_destroy(&ctx.figure_scratch)
 	}
@@ -1012,11 +1071,8 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	layout.zooms_moved(&ctx.zooms, change)
 	// The figures of blocks that the change took out go, with their
 	// pixels, and the pictures of their zooms.
-	gone := make([dynamic]u32, context.temp_allocator)
-	layout.figures_sweep(&ctx.pictures, &ctx.doc, &gone, &ctx.zooms)
-	for id in gone {
-		renderer.picture_remove(&ctx.gpu, id)
-	}
+	layout.figures_sweep(&ctx.pictures, &ctx.doc, &ctx.zooms)
+	free_gone(ctx)
 	if ctx.place.known {
 		same: bool
 		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
@@ -2642,8 +2698,12 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	defer free_all(context.temp_allocator)
 	Taken :: struct {
 		using job: Figure_Job,
+		// A copy of the markup, or none for a markup that is kept parsed
+		// (`figure_parsed`), and the number of its make.
 		svg:       string,
-		view:      [4]f64,
+		markup:    u32,
+		view:      [4]f32,
+		zoom:      bool,
 	}
 	for !sync.atomic_load(&ctx.figures_stop) {
 		// What waits now, with a copy of each markup: the record can be
@@ -2658,25 +2718,39 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 		{
 			sync.lock(&ctx.lock)
 			defer sync.unlock(&ctx.lock)
+			zooms := 0
 			for job in ctx.figure_jobs {
 				record := layout.picture_numbered(&ctx.pictures, job.id)
 				if record == nil || record.made != job.made || record.state != .Sized {
 					continue
 				}
 				// The picture of a figure with a zoom draws the markup of
-				// its figure, a part of it. A figure that is made again
-				// now: the next frame asks for the zoom again.
-				markup, view := record.svg, [4]f64{0, 0, 1, 1}
-				if record.source != 0 {
+				// its figure, the part that the frame shows now. A figure
+				// that is made again now: the next frame asks for the zoom
+				// again.
+				markup, made, view := record.svg, record.made, base.ALL_PIXELS
+				zoom := record.source != 0
+				if zoom {
 					source := layout.picture_numbered(&ctx.pictures, record.source)
 					if source == nil || source.state != .Sized {
 						record.stale = true
 						continue
 					}
-					markup = source.svg
-					view = {f64(record.view[0]), f64(record.view[1]), f64(record.view[2]), f64(record.view[3])}
+					markup, made, view = source.svg, source.made, record.view
 				}
-				append(&taken, Taken{job, strings.clone(markup), view})
+				// A markup that the draw keeps parsed is not copied. It is
+				// used now, so the parse of another one in this draw does
+				// not put it out; more zooms than the draw keeps copy.
+				kept := false
+				if zoom && zooms < FIGURE_PARSED_KEPT {
+					if parsed := parsed_find(ctx, made); parsed != nil {
+						ctx.figure_parses += 1
+						parsed.used = ctx.figure_parses
+						kept = true
+					}
+				}
+				zooms += int(zoom)
+				append(&taken, Taken{job, kept ? "" : strings.clone(markup), made, view, zoom})
 			}
 			clear(&ctx.figure_jobs)
 		}
@@ -2690,7 +2764,21 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 			if sync.atomic_load(&ctx.figures_stop) {
 				break
 			}
-			made[i] = figure_pixels(t.svg, t.pixels, t.view)
+			drawing: ^svg.Svg
+			if t.zoom {
+				// Kept for the next step of the zoom.
+				drawing = parsed_take(ctx, t.markup, t.svg)
+			} else {
+				opened: bool
+				drawing, opened = svg.open(transmute([]u8)t.svg)
+				if !opened {
+					drawing = nil
+				}
+			}
+			made[i] = figure_pixels(drawing, t.pixels, t.view)
+			if !t.zoom {
+				svg.close(drawing)
+			}
 		}
 		if sync.atomic_load(&ctx.figures_stop) {
 			for picture in made {
@@ -2709,11 +2797,12 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 				}
 				continue
 			}
-			if record == nil || record.made != t.made {
+			// Pixels of a view of a zoom before are taken: they show moved
+			// to the view of now (`layout.zoom_pixels`).
+			if record == nil || !layout.figure_drawn(record, t.made, t.view) {
 				renderer.picture_drop(made[i])
 				continue
 			}
-			layout.figure_drawn(record, t.made)
 			// Pixels of another theme go also for fewer of them.
 			renderer.picture_put(&ctx.gpu, t.id, made[i], false)
 			ctx.display_valid = false
@@ -2754,23 +2843,55 @@ mdcore_stop_figures :: proc "c" (handle: rawptr) {
 // package does not read is a code block), so none only when the system
 // has no memory for them.
 @(private)
-figure_pixels :: proc(markup: string, pixels: [2]i32, view: [4]f64) -> (picture: renderer.Picture_Texture) {
+figure_pixels :: proc(drawing: ^svg.Svg, pixels: [2]i32, view: [4]f32) -> (picture: renderer.Picture_Texture) {
 	width, height := int(pixels[0]), int(pixels[1])
-	if width <= 0 || height <= 0 {
+	if drawing == nil || width <= 0 || height <= 0 {
 		return
 	}
-	drawing, ok := svg.open(transmute([]u8)markup)
-	if !ok {
-		return
-	}
-	defer svg.close(drawing)
 	row := width * 4
 	bytes := make([]u8, row * height)
 	defer delete(bytes)
-	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row, view) {
+	if !svg.draw(drawing, 0, width, height, raw_data(bytes), row, {f64(view[0]), f64(view[1]), f64(view[2]), f64(view[3])}) {
 		return
 	}
 	return renderer.picture_make(raw_data(bytes), width, height, row)
+}
+
+// The parsed markup of a make, when the draw keeps it. With the draw's
+// lock.
+@(private)
+parsed_find :: proc(ctx: ^Ctx, made: u32) -> ^Parsed_Figure {
+	for &parsed in ctx.figure_parsed {
+		if parsed.drawing != nil && parsed.made == made {
+			return &parsed
+		}
+	}
+	return nil
+}
+
+// The parsed markup of a make: the one that the draw keeps, or `markup`
+// parsed now, kept in the place of the one used longest ago. Nil for
+// markup that does not parse. With the draw's lock.
+@(private)
+parsed_take :: proc(ctx: ^Ctx, made: u32, markup: string) -> ^svg.Svg {
+	ctx.figure_parses += 1
+	if parsed := parsed_find(ctx, made); parsed != nil {
+		parsed.used = ctx.figure_parses
+		return parsed.drawing
+	}
+	drawing, ok := svg.open(transmute([]u8)markup)
+	if !ok {
+		return nil
+	}
+	oldest := &ctx.figure_parsed[0]
+	for &parsed in ctx.figure_parsed[1:] {
+		if parsed.used < oldest.used {
+			oldest = &parsed
+		}
+	}
+	svg.close(oldest.drawing)
+	oldest^ = {made, drawing, ctx.figure_parses}
+	return drawing
 }
 
 // The size of the picture of an address, from the host: the same as
@@ -3820,18 +3941,21 @@ figure_lay_out :: proc(ctx: ^Ctx, block: int) {
 	}
 }
 
-// See the header.
+// See the header. It never waits, as `mdcore_code_block_at` does not.
 @(export)
-mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> bool {
+mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c.long {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
-	context.temp_allocator = ctx.temp
-	hold(ctx)
-	if !ctx.layout_valid {
-		return false
+	if !sync.try_lock(&ctx.lock) {
+		return -1
 	}
-	block := layout.figure_at(&ctx.page, f32(x), y) or_return
-	return host_figure(ctx, block, false, out)
+	defer release(ctx)
+	context.temp_allocator = ctx.temp
+	if !ctx.layout_valid {
+		return -1
+	}
+	block, on := layout.figure_at(&ctx.page, f32(x), y)
+	return on && host_figure(ctx, block, false, out) ? 1 : 0
 }
 
 // See the header.
@@ -3859,11 +3983,13 @@ mdcore_figure_zoom :: proc "c" (handle: rawptr, block: c.long, factor, x, y: f64
 		return false
 	}
 	figure_lay_out(ctx, int(block))
-	if !layout.figure_zoom(&ctx.page, int(block), f32(factor), f32(x), y) {
-		return false
+	changed := layout.figure_zoom(&ctx.page, int(block), f32(factor), f32(x), y)
+	// A zoom back to 100 % frees its picture.
+	free_gone(ctx)
+	if changed {
+		ctx.display_valid = false
 	}
-	ctx.display_valid = false
-	return true
+	return changed
 }
 
 // See the header.
@@ -3877,11 +4003,12 @@ mdcore_figure_pan :: proc "c" (handle: rawptr, block: c.long, dx, dy: f64) -> bo
 		return false
 	}
 	figure_lay_out(ctx, int(block))
-	if !layout.figure_pan(&ctx.page, int(block), f32(dx), f32(dy)) {
-		return false
+	moved := layout.figure_pan(&ctx.page, int(block), f32(dx), f32(dy))
+	free_gone(ctx)
+	if moved {
+		ctx.display_valid = false
 	}
-	ctx.display_valid = false
-	return true
+	return moved
 }
 
 // See the header.
@@ -3894,6 +4021,7 @@ mdcore_figure_reset :: proc "c" (handle: rawptr, block: c.long) -> bool {
 	if !layout.figure_unzoom(&ctx.page, int(block)) {
 		return false
 	}
+	free_gone(ctx)
 	ctx.display_valid = false
 	return true
 }
@@ -3908,7 +4036,7 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	clear(&ctx.source_out)
 	if int(block) >= 0 && int(block) < ctx.doc.count {
 		b := document.block_at(&ctx.doc, int(block))
-		if b.kind == .Code {
+		if b.kind == .Code && b.figure != 0 {
 			// As the web page copies it: no white space at its end.
 			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
 		}

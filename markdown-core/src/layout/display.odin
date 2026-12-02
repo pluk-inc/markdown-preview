@@ -189,7 +189,11 @@ display_part :: proc(
 		for d in part.decor[box.decor_first:box.decor_end] {
 			edged := has_edge(d)
 			out := edged ? edge_out(scale, zoom) : 0
-			if d.y + d.h + out < from || d.y - out > to {
+			// The drawing of a figure with a zoom shows in all of its
+			// frame (`zoom_show`): the frame, the record after it, is in
+			// the view or not.
+			c := d.kind == .Picture ? part.decor[box.decor_first + 1] : d
+			if c.y + c.h + out < from || c.y - out > to {
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color

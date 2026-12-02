@@ -203,7 +203,16 @@ set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.S
 	clear(&r.draws)
 	quads := make([]base.Quad, len(pictures), context.temp_allocator)
 	for picture, i in pictures {
-		quads[i] = picture.quad
+		// The instance of a picture for the shader: the part of its
+		// pixels that it shows in `uv` and `uvsize`, and the radius of
+		// its corners (`uv.x` of the display list) as the bits of its
+		// color, which a picture does not use.
+		quad := picture.quad
+		radius := quad.uv[0]
+		quad.uv = {picture.view[0], picture.view[1]}
+		quad.uvsize = {picture.view[2], picture.view[3]}
+		quad.color = transmute(base.Color)radius
+		quads[i] = quad
 		if entry, has := &r.textures[picture.id]; has {
 			entry.used = r.shown
 			append(&r.draws, Picture_Draw{id = picture.id, quad = i})

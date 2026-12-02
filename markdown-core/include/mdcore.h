@@ -485,9 +485,12 @@ typedef struct {
 } mdcore_figure;
 
 // The figure whose drawing is at a point of the page (a figure with a
-// message is text, and none). It lays out nothing: false also for a
-// point whose part has no layout yet.
-bool mdcore_figure_at(void *ctx, double x, double y, mdcore_figure *out);
+// message is text, and none): 1, and the figure in `out`; 0 for a point
+// on none, also one whose part has no layout yet (it lays out nothing).
+// The host asks at each move of the pointer, so the call never waits:
+// -1 while a layout call or a frame works on the view, as
+// mdcore_code_block_at.
+long mdcore_figure_at(void *ctx, double x, double y, mdcore_figure *out);
 
 // The figure of a block again (its place after a scroll, its zoom after
 // a step), laid out when it has no layout. False for a block that shows
@@ -508,8 +511,8 @@ bool mdcore_figure_pan(void *ctx, long block, double dx, double dy);
 // The drawing as the frame shows it with no zoom and no move.
 bool mdcore_figure_reset(void *ctx, long block);
 
-// The text of the block of a figure, with no white space at its end (for
-// Copy), and the SVG markup of its drawing, with the colors of the page
+// The text of the block of a figure (null for a block that is not one),
+// with no white space at its end (for Copy), and the SVG markup of its drawing, with the colors of the page
 // (for a window of its own). Not ended by a zero byte; valid until the
 // next call for the same renderer. Null for none.
 const char *mdcore_figure_source(void *ctx, long block, long *length);
