@@ -2975,3 +2975,43 @@ step of Find lay out. Why a copy of all of the text does 8.9 % more
 work (it asks the layout for each figure) was not measured further. The heap is 0.7 to 0.9 MB
 higher, as in the run of `short,long,diagrams`. The caret walk passes
 on `diagrams`, `short.md`, and `samples/full.md`.
+
+## A scroll of a document with diagrams (2026-12-02)
+
+The maintainer saw the page stop for a frame and then jump in flings
+through the document of diagrams of the demo (on the built-in display,
+the window in front, the pointer on a diagram with its pills). Measured
+on a Release build of this branch on a hidden display, at 60 and at
+120 Hz, with a temporary log of each frame (the times of `draw` in the
+core: the layout, the display list, the wait for a drawable, and the
+draw of each figure on its queue; the time of each turn of the main
+thread and of each scroll step), and 16 flings driven in the app at
+each refresh (events of the wheel sent to the process do not reach a
+window that is not in front). The same documents with `text` in place
+of `mermaid` are the base. The log is not in the code.
+
+| 120 Hz, 16 flings, `diagrams` of the corpus | Diagrams | As code |
+| --- | --- | --- |
+| Frames | 1412 | 1399 |
+| CPU of a frame in the core (under its lock): 99 of 100 below / longest (ms) | 0.64 / 13.8 | 1.16 / 9.4 |
+| Frames that waited more than 12 ms for a drawable | 19 | 23 |
+| Time of those waits (ms) | 794 | 720 |
+| Main thread turns above 8 ms | 2 | 1 |
+
+At 60 Hz, two runs of each (with the pills shown at the place of the
+pointer, and with none): waits above 12 ms 7 to 13 with diagrams, 7 to
+14 as code. The draws of the figures were 14 to 18 for a run (2 to 6
+ms each, on their own queue), and no picture was freed by the limit of
+memory. `core.py --case scroll --documents diagrams,real`: the frames of
+`diagrams` cost less than the ones of `real` (99 of 100 below 9.1 and
+14.2 ms with new glyphs).
+
+So the diagrams add no work to a frame that the reader sees: each long
+frame waited for a drawable (30 to 170 ms), as often in the document as
+code. The frames that lay out a part with figures for the first time
+are the longest of the core (5 to 14 ms, 8 above 8.3 ms in a pass of
+`core.py`; text: 2 to 9 ms), one time for each part. A layer with three
+drawables in place of two had fewer waits (11 to 14 against 19 to 23 in
+two runs each), but not none; the frame for the window
+(`mdcore_draw_with_window`) depends on two, so that is not changed. Not
+measured: the same on the built-in display with the window in front.
