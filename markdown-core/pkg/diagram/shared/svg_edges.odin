@@ -652,15 +652,15 @@ arc :: proc(out: ^[dynamic]f64, x1, y1: f64, rx, ry: f64, large, sweep: f64, x2,
 		math.sqrt(layout.js_max(0, (rx * rx * ry * ry - rx * rx * hy * hy - ry * ry * hx * hx) / (rx * rx * hy * hy + ry * ry * hx * hx)))
 	cx := (k * rx * hy) / ry + (x1 + x2) / 2
 	cy := (-k * ry * hx) / rx + (y1 + y2) / 2
-	from := math.atan2((y1 - cy) / ry, (x1 - cx) / rx)
-	turn := math.atan2((y2 - cy) / ry, (x2 - cx) / rx) - from
+	from := js_atan2((y1 - cy) / ry, (x1 - cx) / rx)
+	turn := js_atan2((y2 - cy) / ry, (x2 - cx) / rx) - from
 	if truthy(sweep) && turn < 0 {
 		turn += 2 * math.PI
 	} else if !truthy(sweep) && turn > 0 {
 		turn -= 2 * math.PI
 	}
 	for i in 1 ..= 8 {
-		append(out, cx + rx * math.cos(from + (turn * f64(i)) / 8), cy + ry * math.sin(from + (turn * f64(i)) / 8))
+		append(out, cx + rx * js_cos(from + (turn * f64(i)) / 8), cy + ry * js_sin(from + (turn * f64(i)) / 8))
 	}
 }
 

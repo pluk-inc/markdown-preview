@@ -1,4 +1,5 @@
 oracle/expected/*.json linguist-generated=true -diff
 diagrams/*/testdata/model.json linguist-generated=true -diff
 diagrams/**/*_cases_test.odin linguist-generated=true -diff
+shared/*_cases_test.odin linguist-generated=true -diff
 layout/*_cases_test.odin linguist-generated=true -diff

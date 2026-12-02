@@ -1002,7 +1002,7 @@ SHAPES := [Shape_Kind]Shape_Def {
 			for i in 0 ..< spikes * 2 {
 				angle := (math.PI * f64(i)) / f64(spikes) - math.PI / 2
 				k := i % 2 == 0 ? 1 : 0.82
-				append(&pts, math.cos(angle) * (w / 2) * k, math.sin(angle) * (h / 2) * k)
+				append(&pts, js_cos(angle) * (w / 2) * k, js_sin(angle) * (h / 2) * k)
 			}
 			return poly(pts[:], a)
 		},

@@ -50,7 +50,10 @@ must map to the Odin file of the same name, line for line where it can.
   where the upstream value is an index or a count. `Math.round` is
   `js_round` (it rounds .5 up, also for a negative number), and a number
   that becomes text goes through `js_number` (the same digits as
-  `String(n)`), never through `fmt`.
+  `String(n)`), never through `fmt`. `Math.cos`, `Math.sin`, `Math.acos`
+  and `Math.atan2` are `js_cos`, `js_sin`, `js_acos` and `js_atan2`
+  (`shared/js_math.odin`, a port of the engine's fdlibm), never
+  `core:math`, which gives other bits for some arguments.
 - **Text is UTF-8**, and JavaScript text is UTF-16. The upstream never sees
   invalid UTF-8, as its host decodes the text first: the entry (`render`,
   `parse`, `detect_type`, `supports`) does the same with `well_formed`,
@@ -227,6 +230,7 @@ them out of diffs).
     node markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
     node markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
     node --experimental-transform-types markdown-core/pkg/diagram/diagrams/common/testdata/make_cases.mts <upstream repository>
+    node markdown-core/pkg/diagram/shared/testdata/make_math.mjs
     odin test markdown-core/pkg/diagram -all-packages
 
 Make the oracle first: the model script reads its inputs. `-all-packages`
