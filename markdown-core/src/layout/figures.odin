@@ -84,16 +84,23 @@ block_figure :: proc(l: ^Layout, b: ^document.Block) -> (figure: Block_Figure, o
 	return {record.id, record.width, record.height}, true
 }
 
-// Appends the selected text to `out` as UTF-8, as the page shows it: a
-// figure that shows as a drawing as the Markdown that makes it, and one
-// that failed as its code (`document.Figure_Shown`). A figure of a block
-// that was not laid out yet is made here, as its layout would make it.
-selection_text :: proc(l: ^Layout, s: document.Selection, out: ^[dynamic]u8) {
+// Appends the selected text of `doc` to `out` as UTF-8, as the page shows
+// it: a figure that shows as a drawing as the Markdown that makes it, and
+// one that failed as its code (`document.Figure_Shown`). A figure of a
+// block that was not laid out yet is made here, as its layout would make
+// it. The page can have no layout (before the first one, and after a new
+// style): a figure is then made with `style`, the one that the next
+// layout takes, so a copy shows what that layout will show.
+selection_text :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, s: document.Selection, out: ^[dynamic]u8) {
 	shown :: proc(data: rawptr, b: ^document.Block) -> bool {
 		_, ok := block_figure((^Layout)(data), b)
 		return ok
 	}
-	document.selection_text(l.doc, s, out, {shown, l})
+	if l.doc != doc {
+		// No layout of `doc`: no records to keep, and fonts of the style.
+		begin(l, nil, style, 0)
+	}
+	document.selection_text(doc, s, out, {shown, l})
 }
 
 // Makes the figure of a block, with the fonts and colors of the style.
