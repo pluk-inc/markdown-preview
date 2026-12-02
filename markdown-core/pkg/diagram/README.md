@@ -37,6 +37,7 @@ types that are done, with the cases that the tests compare:
 | requirement | `diagram_requirement` | 46 (24 errors) | 14 | 222 (70 errors) |
 | mindmap | `diagram_mindmap` | 80 (11 errors) | 16 | 209 (23 errors) |
 | kanban | `diagram_kanban` | 79 (17 errors) | 17 | 156 (34 errors) |
+| architecture | `diagram_architecture` | 74 (25 errors) | 15 | 843 (354 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.

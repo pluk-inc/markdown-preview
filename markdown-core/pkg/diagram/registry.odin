@@ -1,6 +1,7 @@
 // Port of src/diagrams/registry.ts and src/index.ts.
 package diagram
 
+import architecture "diagrams/architecture"
 import class "diagrams/class"
 import er "diagrams/er"
 import flowchart "diagrams/flowchart"
@@ -12,7 +13,7 @@ import state "diagrams/state"
 
 // Every implemented diagram type. The upstream generates its list; the port adds each type
 // here once all of its oracle cases are equal.
-ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN}
+ALL := [?]Diagram{flowchart.FLOWCHART, sequence.SEQUENCE, class.CLASS, state.STATE, er.ER, requirement.REQUIREMENT, mindmap.MINDMAP, kanban.KANBAN, architecture.ARCHITECTURE}
 
 // What the upstream's full entry point does when it is imported: `register(...all)`.
 register_all :: proc() {
