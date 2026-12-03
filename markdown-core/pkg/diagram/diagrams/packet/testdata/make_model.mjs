@@ -11,7 +11,7 @@
 // upstream's packet tests (tests/compat/packet, tests/render/packet.test.ts) give to the parser and that the cases
 // do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'packet', ['tests/compat/packet', 'tests/render']);
 // The packet tests import the helpers that compare with Mermaid's own parser, a package that the

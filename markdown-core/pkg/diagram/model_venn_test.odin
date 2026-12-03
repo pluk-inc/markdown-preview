@@ -4,6 +4,7 @@
 // file.
 package diagram
 
+import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
 import venn "diagrams/venn"
@@ -99,4 +100,47 @@ dump_venn :: proc(source: string, config: shared.Config) -> string {
 @(test)
 venn_model_matches_upstream :: proc(t: ^testing.T) {
 	models_match(t, VENN_MODEL_JSON, dump_venn)
+}
+
+// The pairs that an overlap of three or more sets implies are the ones of the upstream's loops
+// over all its members, in their order, also when the overlap names an id many times. More
+// pairs than the limit are an error, before the memory for them is taken.
+@(test)
+venn_implied_pairs_are_bounded :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+
+	subsets := []venn.Venn_Subset {
+		{sets = {"B"}, size = 8},
+		{sets = {"C"}, size = 4},
+		{sets = {"B", "C"}, size = 1},
+		{sets = {"A", "A", "B", "B", "B", "C", "D"}, size = 1},
+	}
+	all, err := venn.ensure_pairwise_subsets(subsets)
+	testing.expect(t, err == nil, "an error for a small diagram")
+	b := strings.builder_make()
+	for subset in all[len(subsets):] {
+		strings.write_string(&b, strings.join(subset.sets, "+"))
+		strings.write_byte(&b, '=')
+		strings.write_string(&b, shared.js_number(subset.size))
+		strings.write_byte(&b, ' ')
+	}
+	testing.expect_value(t, strings.to_string(b), "A+A=2.5 A+B=2.5 A+C=2.5 A+D=2.5 B+B=2 B+D=2.5 C+D=2.5 ")
+
+	// One id 20,000 times is one pair.
+	same := make([]string, 20000)
+	for &id in same {
+		id = "A"
+	}
+	all, err = venn.ensure_pairwise_subsets({{sets = same, size = 1}})
+	testing.expect(t, err == nil && len(all) == 2, "an overlap that names one id many times")
+
+	many := make([]string, 1000)
+	for &id, i in many {
+		id = shared.js_number(f64(i))
+	}
+	_, err = venn.ensure_pairwise_subsets({{sets = many, size = 1}})
+	testing.expect(t, err != nil && err.code == .Limit, "no limit error for 1,000 sets in one overlap")
 }

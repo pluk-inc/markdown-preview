@@ -11,7 +11,7 @@
 // cynefin tests (tests/compat/cynefin, tests/cynefin, tests/render/cynefin*.test.ts) give to the
 // parser and that the cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'cynefin', ['tests/compat/cynefin', 'tests/cynefin', 'tests/render']);
 h.record('src/diagrams/cynefin/parser.ts', 'export function parseCynefin(src: string): CynefinAst {', 'src');

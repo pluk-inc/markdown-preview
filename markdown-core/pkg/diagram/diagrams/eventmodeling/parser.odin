@@ -360,11 +360,19 @@ one :: proc(r: ^common.Reader, set: Kind_Set, expected: string) -> (string, ^sha
 @(private = "file")
 qualified_name :: proc(r: ^common.Reader) -> (name: string, err: ^shared.Error) {
 	name = common.reader_expect(r, T.id) or_return
+	if r.kinds[r.i] != T.dot {
+		return name, nil
+	}
+	// One builder for all the parts: a copy of the name for each part grows with the square of
+	// their number.
+	b := strings.builder_make()
+	strings.write_string(&b, name)
 	for common.reader_accept(r, T.dot) {
 		next := common.reader_expect(r, T.id) or_return
-		name = strings.concatenate({name, ".", next})
+		strings.write_byte(&b, '.')
+		strings.write_string(&b, next)
 	}
-	return name, nil
+	return strings.to_string(b), nil
 }
 
 @(private = "file")

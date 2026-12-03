@@ -11,7 +11,7 @@
 // ishikawa tests (tests/compat/ishikawa, tests/ishikawa, tests/render/ishikawa*.test.ts) give to the
 // parser and that the cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, val, rec, list, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'ishikawa', ['tests/compat/ishikawa', 'tests/ishikawa', 'tests/render']);
 h.record('src/diagrams/ishikawa/parser.ts', 'export function parseIshikawa(src: string, db: IshikawaDb): void {', 'src');

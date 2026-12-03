@@ -11,7 +11,7 @@
 // upstream's wardley tests (tests/compat/wardley, tests/render/wardley*.test.ts, tests/wardley/stress.test.ts)
 // give to the parser and that the cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'wardley', ['tests/compat/wardley', 'tests/wardley', 'tests/render']);
 h.record('src/diagrams/wardley/parser.ts', 'export function parseWardley(src: string): WardleyAst {', 'src');

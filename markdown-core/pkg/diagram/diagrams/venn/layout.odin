@@ -51,7 +51,17 @@ sorted_copy :: proc(ids: []string) -> []string {
 // For every overlap of three or more sets, adds the pairwise overlaps it implies and the diagram
 // does not state, a quarter of the smaller set each, so that the circles are drawn overlapping.
 // Returns the list it was given when there is nothing to add.
-ensure_pairwise_subsets :: proc(subsets: []Venn_Subset) -> []Venn_Subset {
+//
+// The upstream's loops go over all the pairs of the members, also the ones of an id that an
+// overlap names many times. Here they go over each pair of different members one time, and
+// over the pair of an id with itself when the overlap names it more than once: the same pairs
+// in the same order, because equal ids are next to each other after the sort and a pair that
+// comes again is in `present` already. The pairs grow with the square of the members, so a
+// short source can ask for millions of them: more than `PAIR_LIMIT` is a limit error, which
+// the upstream does not have.
+PAIR_LIMIT :: 100_000
+
+ensure_pairwise_subsets :: proc(subsets: []Venn_Subset) -> (all: []Venn_Subset, err: ^shared.Error) {
 	present := make(map[string]bool)
 	sizes := make(map[string]f64)
 	for subset in subsets {
@@ -61,20 +71,34 @@ ensure_pairwise_subsets :: proc(subsets: []Venn_Subset) -> []Venn_Subset {
 		}
 	}
 	added := make([dynamic]Venn_Subset)
+	work := 0
 	for subset in subsets {
 		if len(subset.sets) < 3 {
 			continue
 		}
-		members := sorted_copy(subset.sets)
-		for i in 0 ..< len(members) - 1 {
-			for j in i + 1 ..< len(members) {
-				pair := []string{members[i], members[j]}
-				pair = slice.clone(pair)
-				key := json_key(pair)
+		sorted := sorted_copy(subset.sets)
+		members := make([dynamic]string, 0, len(sorted))
+		repeated := make([dynamic]bool, 0, len(sorted))
+		for id, i in sorted {
+			if i > 0 && sorted[i - 1] == id {
+				repeated[len(repeated) - 1] = true
+				continue
+			}
+			append(&members, id)
+			append(&repeated, false)
+		}
+		work += len(members) * (len(members) + 1) / 2
+		if work > PAIR_LIMIT {
+			return nil, shared.new_error("The venn diagram has too many overlapping sets to lay out.", .Limit, {type = "venn"})
+		}
+		for i in 0 ..< len(members) {
+			for j in (repeated[i] ? i : i + 1) ..< len(members) {
+				key := json_key({members[i], members[j]})
 				if key in present {
 					continue
 				}
 				present[key] = true
+				pair := slice.clone([]string{members[i], members[j]})
 				a, has_a := sizes[pair[0]]
 				b, has_b := sizes[pair[1]]
 				append(&added, Venn_Subset{sets = pair, size = has_a && has_b ? layout.js_min(a, b) / 4 : 2.5, label = ""})
@@ -82,12 +106,12 @@ ensure_pairwise_subsets :: proc(subsets: []Venn_Subset) -> []Venn_Subset {
 		}
 	}
 	if len(added) == 0 {
-		return subsets
+		return subsets, nil
 	}
-	all := make([]Venn_Subset, len(subsets) + len(added))
+	all = make([]Venn_Subset, len(subsets) + len(added))
 	copy(all, subsets)
 	copy(all[len(subsets):], added[:])
-	return all
+	return all, nil
 }
 
 // The area two circles share when their centers are d apart.
@@ -241,7 +265,7 @@ find_spot :: proc(circles: []Circle, inside: []int, outside: []int) -> Spot {
 // Places one circle per set, with areas in proportion to the sizes of the sets and each pair as
 // far apart as its overlap asks: one, two and three sets exactly, more by relaxing a ring of
 // circles toward those distances. Lengths are in units of the square root of a size.
-layout_circles :: proc(subsets: []Venn_Subset) -> []Circle {
+layout_circles :: proc(subsets: []Venn_Subset) -> (placed: []Circle, err: ^shared.Error) {
 	// A `Map` of sizes: its keys in order beside it.
 	order := make([dynamic]string)
 	sizes := make(map[string]f64)
@@ -281,13 +305,13 @@ layout_circles :: proc(subsets: []Venn_Subset) -> []Circle {
 	}
 	n := len(circles)
 	if n < 2 {
-		return circles[:]
+		return circles[:], nil
 	}
 
 	// The overlap each pair was given, by the indexes of its circles. The upstream's `overlaps`
 	// is only read through `wanted`, so `wanted` is made from it as it is filled.
 	overlaps := make(map[int]f64)
-	for subset in ensure_pairwise_subsets(subsets) {
+	for subset in ensure_pairwise_subsets(subsets) or_return {
 		if len(subset.sets) != 2 {
 			continue
 		}
@@ -312,7 +336,7 @@ layout_circles :: proc(subsets: []Venn_Subset) -> []Circle {
 
 	if n == 2 {
 		circles[1].x = distance(circles[:], wanted, n, gap, 0, 1)
-		return circles[:]
+		return circles[:], nil
 	}
 
 	if n == 3 {
@@ -340,7 +364,7 @@ layout_circles :: proc(subsets: []Venn_Subset) -> []Circle {
 			ac *= 0.94
 			bc *= 0.94
 		}
-		return circles[:]
+		return circles[:], nil
 	}
 
 	total: f64 = 0
@@ -402,7 +426,7 @@ layout_circles :: proc(subsets: []Venn_Subset) -> []Circle {
 			circles[i].y += dy[i] / f64(pulls[i])
 		}
 	}
-	return circles[:]
+	return circles[:], nil
 }
 
 // `new Set(sets).size`.

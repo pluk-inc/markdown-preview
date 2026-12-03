@@ -1,6 +1,7 @@
 // The model of each input of diagrams/treemap/testdata/model.json, compared with the one
-// the upstream parses, or the error: the lanes, boxes, relations, notes, specifications and the
-// rest. diagrams/eventmodeling/testdata/make_model.mjs writes the file, and says how to run it.
+// the upstream parses, or the error: the title, the tree of nodes with their values and classes,
+// and the class definitions. diagrams/treemap/testdata/make_model.mjs writes the file, and says
+// how to run it.
 // No upstream file.
 package diagram
 

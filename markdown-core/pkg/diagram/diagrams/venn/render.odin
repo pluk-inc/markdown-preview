@@ -78,7 +78,10 @@ render_venn :: proc(model: ^Venn_Db, _config: shared.Config, options: shared.Ren
 	measurer := options.measurer.? or_else shared.default_measurer(options.font_family.? or_else "sans-serif", options.font_family_mono.? or_else "monospace")
 	pad := options.padding.? or_else 8
 
-	circles := layout_circles(model.subsets[:])
+	circles, layout_err := layout_circles(model.subsets[:])
+	if layout_err != nil {
+		return {}, layout_err
+	}
 	index := make(map[string]int)
 	for c, i in circles {
 		index[c.id] = i

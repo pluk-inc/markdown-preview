@@ -9,7 +9,8 @@
 //
 // The inputs are the railroad cases of oracle/expected/railroad.json, the inputs that the
 // upstream's railroad tests (tests/compat/railroad, tests/railroad, tests/render/railroad*.test.ts)
-// give to the parser and that the cases do not have, and the inputs of `EXTRA` below.
+// give to the parser and that the cases do not have, and the inputs of `EXTRA` below. Not the
+// inputs of tests/railroad/stress.test.ts: the model test is no stress test of the port.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
 import { prepare, q, val, rec, list, errorRecord } from '../../../oracle/model_harness.mjs';
 

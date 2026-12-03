@@ -11,7 +11,7 @@
 // info tests (tests/compat/info, tests/render/info*.test.ts, tests/info/stress.test.ts)
 // give to the parser and that the cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the runner of its tests and the writer: oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'info', ['tests/compat/info', 'tests/info', 'tests/render']);
 // The specs read their results through tests/support/langium.ts, which imports Mermaid's own
