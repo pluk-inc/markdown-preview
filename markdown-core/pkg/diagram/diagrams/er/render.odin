@@ -203,6 +203,9 @@ Draw_Args :: struct {
 }
 
 render_er :: proc(db: ^Er_Db, config: shared.Config, options: shared.Render_Options) -> (shared.Rendered, ^shared.Error) {
+	if err := check_style_copies(db); err != nil {
+		return {}, err
+	}
 	if !common.runs_across(db.direction) {
 		return draw(db, config, options, false), nil
 	}

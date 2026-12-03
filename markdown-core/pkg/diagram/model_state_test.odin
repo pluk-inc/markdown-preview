@@ -285,3 +285,19 @@ state_style_copies_are_bounded :: proc(t: ^testing.T) {
 	_, fine := render_into("stateDiagram-v2\nclassDef c fill:red,stroke:blue\nclass A,A c\nA\nA --> B\n", {}, context.allocator)
 	testing.expect(t, fine == nil)
 }
+
+// A `style` statement copies its declarations onto each id of its list: the same limit.
+@(test)
+state_style_statement_copies_are_bounded :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	register_all()
+	source := strings.concatenate({"stateDiagram-v2\nA\nstyle ", strings.repeat("A,", 7999), "A ", strings.repeat("fill:red,", 3499), "fill:red\n"})
+	_, err := render_into(source, {}, context.allocator)
+	testing.expect(t, err != nil && err.code == .Limit)
+	testing.expect(t, arena.total_used < 128 * 1024 * 1024)
+	_, fine := render_into("stateDiagram-v2\nA\nstyle A,A fill:red,stroke:blue\n", {}, context.allocator)
+	testing.expect(t, fine == nil)
+}

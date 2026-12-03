@@ -36,6 +36,47 @@ Er_Graph :: struct {
 
 // Resolves a parsed ER diagram into what is drawn: subgraphs as groups, entities as nodes with
 // their class styles, and relationships as edges with a marker type at each end.
+// The declarations that `build_er_graph` copies onto the nodes, counted before it copies one:
+// past `MAX_STYLE_COPIES` the diagram is refused.
+check_style_copies :: proc(model: ^Er_Db) -> ^shared.Error {
+	count_of :: proc(model: ^Er_Db, class_names: []string) -> int {
+		n := 0
+		for name in class_names {
+			if def, found := model.classes[name]; found {
+				n += len(def.styles) + len(def.text_styles)
+			}
+		}
+		return n
+	}
+	total := 0
+	for subgraph in model.subgraphs {
+		total += count_of(model, subgraph.classes[:])
+		if total > MAX_STYLE_COPIES {
+			return too_many_styles()
+		}
+	}
+	for key in model.entity_keys {
+		entity := model.entities[key] or_continue
+		// The names between single spaces, as `build_er_graph` splits them, with no array.
+		rest := entity.css_classes
+		for {
+			at := strings.index_byte(rest, ' ')
+			name := at < 0 ? rest : rest[:at]
+			if def, found := model.classes[name]; found {
+				total += len(def.styles) + len(def.text_styles)
+				if total > MAX_STYLE_COPIES {
+					return too_many_styles()
+				}
+			}
+			if at < 0 {
+				break
+			}
+			rest = rest[at + 1:]
+		}
+	}
+	return nil
+}
+
 build_er_graph :: proc(model: ^Er_Db) -> Er_Graph {
 	nodes := make([dynamic]Er_Graph_Node, 0, len(model.subgraphs) + len(model.entity_keys))
 	edges := make([dynamic]Er_Graph_Edge, 0, len(model.relationships))

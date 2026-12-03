@@ -25,6 +25,18 @@ Er_Db :: struct {
 	acc_descr:       Maybe(string),
 	subgraph_lookup: map[string]^Er_Subgraph,
 	claimed:         map[string]bool,
+	// The style declarations that class definitions store, for `MAX_STYLE_COPIES`.
+	style_copies:    int,
+}
+
+// A class definition stores its declarations for each name of its list, and each entity and
+// subgraph that carries a class gets a copy of them, so a short text can ask for a billion
+// copies. Past this many the diagram is refused; the upstream has no such limit, and no diagram
+// that a person writes comes near it.
+MAX_STYLE_COPIES :: 1_000_000
+
+too_many_styles :: proc() -> ^shared.Error {
+	return shared.new_error("ER diagram applies too many style declarations.", .Limit, {type = "er"})
 }
 
 er_db_make :: proc() -> ^Er_Db {
@@ -102,7 +114,13 @@ add_css_styles :: proc(db: ^Er_Db, ids: []string, styles: Maybe([]string)) {
 	}
 }
 
-add_class :: proc(db: ^Er_Db, ids: []string, styles: Maybe([]string)) {
+add_class :: proc(db: ^Er_Db, ids: []string, styles: Maybe([]string)) -> ^shared.Error {
+	if list, ok := styles.?; ok {
+		db.style_copies += len(ids) * len(list)
+		if db.style_copies > MAX_STYLE_COPIES {
+			return too_many_styles()
+		}
+	}
 	for id in ids {
 		def, found := db.classes[id]
 		if !found {
@@ -123,6 +141,7 @@ add_class :: proc(db: ^Er_Db, ids: []string, styles: Maybe([]string)) {
 			append(&def.styles, style)
 		}
 	}
+	return nil
 }
 
 @(private = "file")

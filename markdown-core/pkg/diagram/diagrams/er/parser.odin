@@ -150,7 +150,7 @@ parse_er :: proc(src: string, db: ^Er_Db) -> ^shared.Error {
 			ids := id_list(&p) or_return
 			styles := styles_opt(&p) or_return
 			separator(&p) or_return
-			add_class(db, ids, styles)
+			add_class(db, ids, styles) or_return
 			if nested {
 				append(&frame.list, keyword)
 			}

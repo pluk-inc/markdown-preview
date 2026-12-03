@@ -126,7 +126,6 @@ Builder :: struct {
 // A state that carries a class gets a copy of the declarations of the class at each of its
 // occurrences, so a short text can ask for a billion copies. Past this many the diagram is
 // refused; the upstream has no such limit, and no diagram that a person writes comes near it.
-@(private = "file")
 MAX_STYLE_COPIES :: 1_000_000
 
 @(private = "file")

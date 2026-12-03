@@ -22,6 +22,8 @@ State_Db :: struct {
 	relations:     [dynamic]State_Relation,
 	classes:       map[string]^State_Class_Def,
 	class_keys:    [dynamic]string,
+	// The declarations that `style` statements copied onto states.
+	style_copies:  int,
 	links:         map[string]State_Link,
 	link_keys:     [dynamic]string,
 	graph:         State_Graph,
@@ -82,7 +84,14 @@ extract :: proc(db: ^State_Db, doc: ^[dynamic]Stmt) -> ^shared.Error {
 				removed, _ := strings.remove_all(s, ";")
 				styles[i] = shared.js_trim(removed)
 			}
-			for state in named(db, shared.js_trim(v.id)) {
+			targets := named(db, shared.js_trim(v.id))
+			// Each named state gets its own copy, so a long list of ids with a long list of
+			// declarations has the limit of the copies of a class (`MAX_STYLE_COPIES`).
+			db.style_copies += len(targets) * len(styles)
+			if db.style_copies > MAX_STYLE_COPIES {
+				return shared.new_error("State diagram applies too many style declarations.", .Limit, {type = "state"})
+			}
+			for state in targets {
 				copy := new([dynamic]string)
 				append(copy, ..styles)
 				state.styles = copy

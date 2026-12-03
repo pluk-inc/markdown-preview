@@ -3,6 +3,7 @@
 // diagrams/er/testdata/make_model.mjs writes the file, and says how to run it. No upstream file.
 package diagram
 
+import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
 import er "diagrams/er"
@@ -117,4 +118,32 @@ dump_er :: proc(source: string, _: shared.Config) -> string {
 @(test)
 er_model_matches_upstream :: proc(t: ^testing.T) {
 	models_match(t, ER_MODEL_JSON, dump_er)
+}
+
+// A class definition with a long list of names and of declarations, on many entities: the
+// stored and the copied declarations have a limit, so a short text cannot fill the memory.
+@(test)
+er_style_copies_are_bounded :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	register_all()
+	b := strings.builder_make()
+	strings.write_string(&b, "erDiagram\n")
+	for i in 0 ..< 1000 {
+		strings.write_string(&b, "E")
+		strings.write_int(&b, i)
+		strings.write_string(&b, "\n")
+	}
+	strings.write_string(&b, "classDef ")
+	strings.write_string(&b, strings.repeat("default,", 999))
+	strings.write_string(&b, "default ")
+	strings.write_string(&b, strings.repeat("fill:red,", 999))
+	strings.write_string(&b, "fill:red\n")
+	_, err := render_into(strings.to_string(b), {}, context.allocator)
+	testing.expect(t, err != nil && err.code == .Limit)
+	testing.expect(t, arena.total_used < 256 * 1024 * 1024)
+	_, fine := render_into("erDiagram\nA\nB\nclassDef default fill:red,stroke:blue\n", {}, context.allocator)
+	testing.expect(t, fine == nil)
 }
