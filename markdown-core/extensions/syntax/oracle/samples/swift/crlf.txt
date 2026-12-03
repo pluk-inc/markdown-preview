@@ -1,0 +1,9 @@
+import X
+func f(a: Int) { // c
+  let s = """
+  a \
+  b
+  """
+}/* x
+*/ #/ a # c
+/#

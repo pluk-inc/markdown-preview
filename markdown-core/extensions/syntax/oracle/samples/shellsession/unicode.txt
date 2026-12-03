@@ -1,0 +1,21 @@
+$ echo "значение 🎉"
+вывод 🎉
+имя$ ls
+$ ls 🎉
+$ 🎉
+$ é
+ $ nbsp before
+   $ three nbsp
+　　　　$ four wide spaces
+$ nbsp after
+$ x
+$ x
+out
+$ a $ b $ c
+$ x \ y
+﻿$ bom
+$ ſ K
+$ 日本 \
+語
+$ x🎉\
+🎉

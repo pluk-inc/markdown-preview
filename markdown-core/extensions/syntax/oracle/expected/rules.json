@@ -1,0 +1,268 @@
+{
+ "rules": [
+  {
+   "above": [],
+   "own": ["keyword"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["literal"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["variable", "language_"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["template-tag"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["name"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["selector-tag"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["section"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["bullet"],
+   "role": 1,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["string"],
+   "role": 2,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["regexp"],
+   "role": 2,
+   "flags": 0
+  },
+  {
+   "above": ["meta"],
+   "own": ["string"],
+   "role": 2,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["number"],
+   "role": 5,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["char"],
+   "role": 5,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["symbol"],
+   "role": 5,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["comment"],
+   "role": 3,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["quote"],
+   "role": 3,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["formula"],
+   "role": 3,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["doctag"],
+   "role": 4,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["type"],
+   "role": 6,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["built_in"],
+   "role": 7,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["title", "class_"],
+   "role": 8,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["title", "class_", "inherited__"],
+   "role": 8,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["title"],
+   "role": 9,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["title", "function_"],
+   "role": 9,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["variable"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["template-variable"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["property"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["selector-class"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["selector-id"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["selector-attr"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["selector-pseudo"],
+   "role": 10,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["meta"],
+   "role": 11,
+   "flags": 0
+  },
+  {
+   "above": ["meta"],
+   "own": ["keyword"],
+   "role": 11,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["attr"],
+   "role": 12,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["attribute"],
+   "role": 12,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["link"],
+   "role": 13,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["subst"],
+   "role": 0,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["operator"],
+   "role": 0,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["punctuation"],
+   "role": 0,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["params"],
+   "role": 0,
+   "flags": 0
+  },
+  {
+   "above": [],
+   "own": ["emphasis"],
+   "role": -1,
+   "flags": 1
+  },
+  {
+   "above": [],
+   "own": ["strong"],
+   "role": -1,
+   "flags": 2
+  },
+  {
+   "above": [],
+   "own": ["addition"],
+   "role": 10,
+   "flags": 4
+  },
+  {
+   "above": [],
+   "own": ["deletion"],
+   "role": 2,
+   "flags": 8
+  }
+ ]
+}

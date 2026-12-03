@@ -1,0 +1,9 @@
+select Select SELECT sElEcT selects xselect select_ _select
+t.select select.t a.b.c .select select. x.count
+true FALSE Unknown null
+int INT bigint varchar nvarchar boolean date
+current_date CURRENT_USER localtime session_user
+as at by in is no of on or to
+add asc desc final first last view collation
+end-exec end exec
+ſelect select Kelvin ſum(1) aſ

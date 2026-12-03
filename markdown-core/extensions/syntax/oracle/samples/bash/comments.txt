@@ -1,0 +1,19 @@
+# plain comment
+echo a # trailing comment
+echo a#not b #yes
+#no space
+	# after tab
+echo "# in string" '# in apos' \# escaped # real
+# TODO: fix  FIXME: later, NOTE:no XXX: x
+#TODO: tight
+# this is a plain sentence of words. it's well-known, isn't it?
+echo $# ${#} ${a#b} $((1#2)) # c
+x=1;# after semicolon
+x=1; # after space
+(#paren
+`#tick`
+a # after nbsp
+a　#after wide space
+#
+##
+# -x --not-option "str" $var if then

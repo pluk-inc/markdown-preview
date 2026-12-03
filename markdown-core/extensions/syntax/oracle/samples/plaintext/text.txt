@@ -1,0 +1,3 @@
+Just some text.
+"quoted" 123 // not a comment
+<b>é</b> # x

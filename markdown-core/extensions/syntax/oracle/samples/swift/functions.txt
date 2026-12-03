@@ -1,0 +1,25 @@
+func f() {}
+func f(a: Int) -> Int { a }
+func f(_ a: Int, b c: String = "x", d: [Int] = [1, 2], e: (Int, Int) -> Void, f: inout T, g: @escaping () -> Void, h: Int...) {}
+func f<T: Equatable, U>(x: T, y: U) where T: Hashable {}
+func `func`() {} ; func +(a: A, b: A) -> A {} ; func == (l: T, r: T) -> Bool {} ; func ...(x: Int) {}
+func é(ü: Int) {} ; func 日本(語: String) {} ; func f(a:Int,b:Int) {}
+func f(a: Int = 5 % 2) {} ; func g(b: [Int] = []) {} ; func h(c: String = "s") {}
+func
+  multi(
+    line: Int, // comment
+    /* block */ args: String
+  ) {}
+static func f() ; class func g() ; class var h: Int ; class  func   i() ; classfunc j() ; class funcs
+mutating func f() ; override func g() ; private func h() ; @objc func i() ; @MainActor func j() async {}
+init(a: Int) {} ; init?(b: Int) {} ; init!(c: Int) {} ; init<T>(d: T) {} ; subscript(i: Int) -> Int { 0 } ; subscript<T>(t: T) -> T
+convenience init() ; required init?(coder: NSCoder) ; deinit {} ; initx() ; x.init(y) ; subscripts ; init ; init ?()
+macro m(a: Int) = #externalMacro(module: "M", type: "T") ; @freestanding(expression) macro n<T>(_ t: T) -> T
+func f(a: Int
+func g(
+funcx y ; myfunc z ; xfunc w() ; func 1x() ; func
+func f(a b: Int, _ c: Int, d _: Int, e: Int, `f`: Int, g h i: Int, j: k l: Int)
+let closure = { (a: Int, b: String) -> Void in print(a) } ; f(x: 1, y: 2) ; g(a: b, c: d)
+prefix operator +++ ; infix operator ** : MultiplicationPrecedence ; postfix operator --- ; operator x ; operator+
+precedencegroup MyPrecedence { associativity: left higherThan: AdditionPrecedence lowerThan: X assignment: true none right }
+precedencegroup lower { } ; precedencegroup X ; precedencegroup

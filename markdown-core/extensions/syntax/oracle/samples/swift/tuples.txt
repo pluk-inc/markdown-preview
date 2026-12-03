@@ -1,0 +1,8 @@
+let t = (1, "a", x: 2, y: (z: 3, w: (4, 5)), _: 6, in: 7, for: 8, default: 9, `class`: 10)
+f(a: 1, b: x ? y : z, c: d, self: e, init: g, _: h, é: i, a : j, b  :k, c:l)
+switch v { case (let a, var b): break; case (0, _): fallthrough; case .some(let x) where x > 0: (); default: () }
+let c = (x) ; let d = () ; let e = ( ) ; let f = ((())) ; g(()) ; h(i(j(k(l: m))))
+(a: Int, b: String) -> Void ; ( @escaping () -> Void ) ; (/re/, #/x/#) ; (-1, +2, !a, ~b, .c, ...) ; (max(1, 2), min, print("x"))
+x.map { ($0, $1) } ; y.reduce(0, +) ; z.sorted(by: >) ; w.filter { $0 > 0 }.map(String.init) ; print(a, b, separator: "")
+dict[key, default: 0] ; arr[0...] ; a[b: c] ; if x { (y) } ; guard let z = (w as? T) else { return }
+( unclosed (inner) "str" 1 a: b

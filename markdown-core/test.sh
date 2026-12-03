@@ -19,7 +19,7 @@ for file in md4c entity; do
 done
 libtool -static -o "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-for package in src/extension src/document src/text src/layout src/history src/svg src/formula extensions/mermaid; do
+for package in src/extension src/document src/text src/layout src/history src/svg src/formula extensions/mermaid extensions/syntax; do
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     odin test "$SRC/$package" -out:"$WORK/$(echo "$package" | tr / -)-tests" -debug \

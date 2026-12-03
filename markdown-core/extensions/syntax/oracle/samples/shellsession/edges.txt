@@ -1,0 +1,72 @@
+$
+$
+#
+#
+>
+>x
+$x
+$$
+$ $ nested
+% zsh
+  $ two spaces
+   $ three spaces
+    $ four spaces
+	$ tab
+			$ three tabs
+ 	 $ mixed
+text $ not a prompt
+echo /path/to/home > t.exe
+a.b/c~d_e9[f](g)@h-i$ cmd
+a b$ cmd
+a:b$ cmd
+user@host:~$ cmd
+foo>bar>baz
+$  two spaces after
+$	tab after
+$ echo "open string
+output inside the string? " no
+$ echo 'open
+more
+> done' x
+$ cmd \
+continued
+$ cmd \\
+not continued
+$ cmd \
+space after the backslash
+$ cmd \
+
+empty line after the backslash
+$ trailing spaces
+out
+$ trailing backslash at the end \
+$ x
+
+$
+
+output after an empty command
+$
+output after a bare prompt
+#!/bin/bash
+# comment or prompt
+#comment or prompt
+$ if true; then
+> echo yes
+> fi
+yes
+$ cat <<EOF
+heredoc
+EOF
+out
+>
+>
+ > x
+$ a # b
+$ a\
+\
+\
+b
+$ \
+x
+$ \x
+$ x\

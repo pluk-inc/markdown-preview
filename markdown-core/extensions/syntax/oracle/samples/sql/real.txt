@@ -1,0 +1,31 @@
+-- Monthly revenue per customer. TODO: add currency
+CREATE TABLE IF NOT EXISTS orders (
+    id          BIGINT PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers (id),
+    total       DECIMAL(10, 2) DEFAULT 0.00,
+    note        CHARACTER VARYING(255),
+    weight      DOUBLE PRECISION,
+    created_at  TIMESTAMP WITH TIMEZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk FOREIGN KEY (customer_id) REFERENCES customers (id)
+);
+
+INSERT INTO orders (id, customer_id, total, note)
+VALUES (1, 42, 19.99, 'first ''quoted'' order'),
+       (2, 43, -5e2, NULL);
+
+SELECT c.name AS "Customer Name",
+       COUNT(*) AS n,
+       SUM(o.total) / 100.0 AS revenue,
+       COALESCE(MAX (o.created_at), current_date) AS last_seen
+FROM customers c
+LEFT OUTER JOIN orders o ON o.customer_id = c.id AND o.total >= 10
+WHERE c.active = TRUE AND c.name LIKE 'A%' OR c.id IN (1, 2, 3)
+GROUP BY c.name
+HAVING count(*) > 1
+ORDER BY revenue DESC NULLS LAST
+LIMIT 10 OFFSET 20;
+
+/* multi
+   line comment, it's a nice one so is this */
+update orders set total = total * 1.1 where id <> 7 and note is not null;
+delete from orders where created_at < '2020-01-01';

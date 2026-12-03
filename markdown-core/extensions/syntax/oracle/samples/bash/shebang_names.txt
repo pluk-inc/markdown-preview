@@ -1,0 +1,2 @@
+#! /opt/bashful/bin/run --shell=sh.exe -x
+#!/bin/zsh

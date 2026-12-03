@@ -1,0 +1,4 @@
+@x @1 @_x @x_1 @@global @ x @
+@é @x.y @x-y x@y user@host.com
+set @total = @total + 1;
+:name :1 $1 ?

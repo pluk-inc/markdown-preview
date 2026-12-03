@@ -1,0 +1,5 @@
+{ key: value, 'single': 'quoted', unquoted: tru, True, FALSE, Null, nulls, null., true.x, x.true,
+  "a" 1, "b":: 2, ,, [}, {] ) ( = ; <tag attr="v"> & && | $var @at #hash `tick`
+  "trailing": [1, 2, 3,], undefined, nil, None, yes, no, on, off, truefalse, true false null
+  true-false, true_false, null1, 1null, "true": true, "null": null, false:true
+}

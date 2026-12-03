@@ -1,0 +1,83 @@
+import SwiftUI
+import Combine
+
+/// A view model that loads items.
+@MainActor
+final class ItemsViewModel: ObservableObject {
+    @Published private(set) var items: [Item] = []
+    @Published var query = "" { didSet { search() } }
+    private var cancellables = Set<AnyCancellable>()
+    private let service: ItemService
+    static let shared = ItemsViewModel(service: .live)
+
+    init(service: ItemService) {
+        self.service = service
+        $query
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] value in self?.search(value) }
+            .store(in: &cancellables)
+    }
+
+    func load() async throws {
+        guard !Task.isCancelled else { return }
+        do {
+            let fetched = try await service.fetch(limit: 20, offset: items.count)
+            items += fetched.filter { $0.isVisible && !$0.name.isEmpty }
+        } catch let error as URLError where error.code == .timedOut {
+            print("timed out: \(error.localizedDescription)")
+        } catch {
+            assertionFailure("unexpected \(error)")
+        }
+    }
+
+    private func search(_ text: String? = nil) {
+        let needle = (text ?? query).lowercased()
+        items = items.sorted { lhs, rhs in lhs.score(for: needle) > rhs.score(for: needle) }
+    }
+}
+
+struct ItemRow: View, Equatable {
+    let item: Item
+    @Environment(\.colorScheme) private var scheme
+    @State private var isExpanded: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4.5) {
+            Text(item.name).font(.headline)
+            if isExpanded, let detail = item.detail {
+                Text(detail).foregroundColor(scheme == .dark ? .white : .black.opacity(0.8))
+            }
+        }
+        .onTapGesture { withAnimation(.spring()) { isExpanded.toggle() } }
+        .padding(.vertical, 8)
+    }
+
+    static func == (lhs: ItemRow, rhs: ItemRow) -> Bool { lhs.item.id == rhs.item.id }
+}
+
+extension Array where Element: Hashable {
+    func uniqued() -> [Element] {
+        var seen: Set<Element> = []
+        return filter { seen.insert($0).inserted }
+    }
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+enum LoadState<Value, Failure: Error>: Sendable where Value: Sendable {
+    case idle, loading(progress: Double)
+    case loaded(Value)
+    indirect case failed(Failure, previous: LoadState)
+    var isLoading: Bool { if case .loading = self { return true } else { return false } }
+}
+
+protocol ItemService: AnyObject, Sendable {
+    associatedtype Output: Decodable = [Item]
+    func fetch(limit: Int, offset: Int) async throws -> [Item]
+}
+
+let numbers = [1, 2, 3].map { $0 * 2 }.reduce(0, +) + max(1, 2) - abs(-3) + min(4, 5)
+let formatted = String(format: "%.2f", 3.14159), url = URL(string: "https://example.com/a?b=c")!
+#if DEBUG
+print(type(of: numbers), #file, #line)
+#endif

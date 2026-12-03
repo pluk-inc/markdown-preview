@@ -1,0 +1,14 @@
+a = $x
+b = $1
+c = $"quoted
+d = ${HOME}
+e = ${a.b} and ${c}
+f = ${unterminated
+g = ${}
+h = $ x
+i = $$
+j = $x_y$z
+k = ${a}${b}}
+l = $é
+m = "in string $x ${y}"
+n = [$a, ${b}]

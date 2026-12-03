@@ -1,0 +1,26 @@
+$ git clone https://example.com/tools/site.git
+Cloning into 'site'...
+remote: Enumerating objects: 128, done.
+$ cd site && ls -la
+total 24
+drwxr-xr-x  5 dev  staff   160 Dec  3 10:12 .
+-rw-r--r--  1 dev  staff  1024 Dec  3 10:12 README.md
+$ export NAME="world"; echo "Hello, ${NAME}!" # a comment
+Hello, world!
+user@host:~/site$ for f in *.md; do
+> wc -l "$f"
+> done
+      42 README.md
+root@host:/etc# systemctl restart nginx
+[dev@box site]$ make test 2>&1 | tee build.log
+ok  	site/pkg	0.412s
+~/site (main)> npm install --save-dev \
+    typescript@5 \
+    eslint
+added 212 packages in 4s
+host% if [ -f a.txt ]; then cat a.txt; fi
+bash-5.2$ cat <<EOF
+> one $HOME
+> EOF
+one /home/dev
+$ exit

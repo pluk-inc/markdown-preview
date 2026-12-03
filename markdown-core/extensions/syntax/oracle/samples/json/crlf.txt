@@ -1,0 +1,7 @@
+{
+  "a": 1, // note
+  "b": "x
+y",
+  /* c
+  d */ "e": [true,false]
+}

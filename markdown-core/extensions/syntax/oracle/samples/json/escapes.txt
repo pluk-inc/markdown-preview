@@ -1,0 +1,14 @@
+{
+  "quote \" inside": "a \"quoted\" word",
+  "backslash \\": "C:\\path\\file",
+  "unicode \u00e9 escape": "\u0041\u00df\ud83d\ude00",
+  "controls": "\b\f\n\r\t\/",
+  "ends with backslash \\\\": "x\\",
+  "colon : inside": "a: b",
+  "not a key": ["\"k\": 1", "k\\"],
+  'single \' quoted': 'it\'s "fine"',
+  "broken escape \
+": 1,
+  "unclosed": "the string goes on
+  "next": 2
+}

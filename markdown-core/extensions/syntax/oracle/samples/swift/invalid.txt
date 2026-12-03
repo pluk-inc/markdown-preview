@@ -1,0 +1,5 @@
+))) ((( ]]] [[[ }}} {{{ <<< >>> ;;; ,,, ::: ... ??? !!! ### @@@ $$$ ``` \\\ ' ' ' """
+func ( ; func < ; func { ; func " ; func 1 ; class ( ; struct < ; enum { ; extension 1 ; protocol "
+let 'single' = 'quotes' ; "mismatch' ; 'a' ; x' ; ' 
+#"unclosed raw ; ##"another"# ; """unclosed multi
+still inside \(interp

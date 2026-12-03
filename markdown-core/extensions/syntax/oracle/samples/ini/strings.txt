@@ -1,0 +1,20 @@
+a = "plain"
+b = 'single'
+c = "esc \" quote \\ back \n newline"
+d = 'esc \' quote'
+e = """triple "inner" quotes"""
+f = '''triple 'inner' quotes'''
+g = "unterminated
+h = 'next line'
+i = """multi
+line ; not a comment
+# not a comment
+"""
+j = "a" "b" 'c'
+k = ""
+l = ''
+m = """"""
+n = "é ü 日本語 🎉"
+o = "tab	here"
+p = "back\
+slash"

@@ -1,0 +1,7 @@
+#!/bin/bash
+echo "a" -x # c
+if true; then
+  cat <<EOF
+x
+EOF
+fils -l

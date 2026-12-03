@@ -1,0 +1,14 @@
+struct S {} ; class C: B, P1, P2 {} ; enum E: Int, CaseIterable { case a = 1, b } ; protocol P: AnyObject { associatedtype T }
+extension S: Codable where T: Equatable {} ; actor A: Actor {} ; struct G<T: P, U>: Q where U == T.X {}
+class   Spaced   :   Base   { } ; class C:B{} ; struct é {} ; class `class` {} ; enum 日本 {}
+final class F: NSObject, UITableViewDelegate, @unchecked Sendable {
+classx y ; structs z ; myclass w ; subclass C ; x.class ; enum ; struct ; class
+let a: Int = 1, b: String? = nil, c: [Int] = [], d: [String: Any] = [:], e: Set<Int>, f: Int!, g: (Int, String), h: A.B.C
+let i: Array<Dictionary<String, [Int?]>>? ; let j: any P & Q ; let k: some View ; let l: P & Q & R ; let m: A&B
+let n: UIView, o: NSString, p: CGFloat, q: MTKView, r: XCTestCase, s: UI, t: NS, u: CG_x, v: SCNNode, w: SKü
+let x: Int... ; let y: (Int) -> (String) throws -> Void ; let z: @escaping (T) async -> U ; let w: inout T
+var A, Ab, AB, aB, a_B, _A, A1, A_, Ä, É, Éa, aÉ, 日A
+x<Y>z ; a < B ; a<B ; A<B<C<D>>> ; A<b, C, 1, "s", .d> ; A<@escaping B> ; A< // c
+> ; A<B /* c */ , C: D, some E, any F, Self, Any, self, init, x as? Y> ; Optional<Int>.none ; A?.b ; A!.c ; A?? ; A!?!
+typealias T = (Int, Int) ; typealias U<V> = [V] ; associatedtype W: X = Y
+func f() -> Result<Int, Error> ; var v: Int { get set } ; let t = (a: 1, b: "x", c: T.self, _: 5)

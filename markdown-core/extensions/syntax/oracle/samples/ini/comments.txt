@@ -1,0 +1,15 @@
+; a comment
+# another comment
+key = value ; trailing
+key = value # trailing
+key = "a ; b" ; c
+; TODO: fix this
+# FIXME: and this, todo: lower
+; This is a real comment it's nice.
+;no space
+[section] ; after section
+[section # inside
+key = [1, ; in array
+  2]
+   # indented
+// not a comment

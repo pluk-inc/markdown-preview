@@ -1,0 +1,15 @@
+ls -la --color=auto -h --sort=time ./dir
+git commit -m "msg" --amend --no-edit;git push -f&&echo ok
+tar -xzf a.tgz -C /tmp|cat -n>out.txt
+cmd --flag) --other;-x&-y|-z
+cmd --a=--b -c=-d =-e x=-f --g-h-1 -1 --2x -- - --- ---x -x- --x--
+cmd -a<in -b>out -c"str" -d'str' -e$VAR -f${V} -g\n --h&
+echo -n "-not --an-option" '-nor --this' # -n --neither
+x=-v y="-v" $(cmd -q) `cmd -r` $((1 -2)) ((a --b))
+-start of line
+	-tab --tab -nbsp　--wide
+if [ -f file -a -d dir ]; then test -z "$x" -o -n "$y"; fi
+foo() { bar -x; }
+a-b --c_d -e.f --g:h -i,j --k/l -m\ --n! -o# --p@q
+curl -sSL https://example.com/a-b?c=-d --data-urlencode "a=b" -H 'X-A: -b'
+echo --"quoted" --'apos' --$var -"q" x"y"-z "a"-b 'c'--d $e-f ${g}--h

@@ -1,0 +1,10 @@
+ключ = значение
+名前 = "値"
+café = on
+naïve-key = 1
+key = ſ K é
+On = yeſ
+x = ſtrue
+key = ŧrue
+emoji = 👍 on
+nbsp = on
