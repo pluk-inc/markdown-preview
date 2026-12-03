@@ -718,7 +718,11 @@ test_a_paint_with_a_fallback_and_a_stop_with_a_var :: proc(t: ^testing.T) {
 	missing_var := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) var(--c,#ff0000)"/></svg>`
 	testing.expect_value(t, pixel(t, missing_var, 0, 5, 5), RED)
 	found := `<svg viewBox="0 0 10 10" style="--b:#0000ff"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--b,#ff0000)"/><stop offset="1" stop-color="var(--none,#0000ff)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g) #ff0000"/></svg>`
-	testing.expect_value(t, pixel(t, found, 0, 5, 5), BLUE)
+	// The address of the gradient can have quotes.
+	for address in ([?]string{`url('#g')`, `url( '#g' )`}) {
+		quoted := strings.concatenate({`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="`, address, ` #ff0000"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, quoted, 0, 5, 5), BLUE)
+	}
 	for source in ([?]string{
 		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) url(#b)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) nocolor"/></svg>`,
@@ -763,6 +767,25 @@ test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
 		{"stroke-linecap", "wavy", false},
 		{"stroke-linejoin", "arcs", true},
 		{"letter-spacing", "2px", true},
+		// Valid CSS that the code does not draw stays, and refuses.
+		{"stroke-width", "2%", true},
+		{"stroke-width", "1cm", true},
+		{"stroke-width", "2PX", true},
+		{"stroke-width", "1.5e1px", true},
+		{"stroke-width", "2furlongs", false},
+		{"stroke-width", "5.", false},
+		{"stroke-width", "px", false},
+		{"stroke-dasharray", "1cm 2cm", true},
+		{"stroke-dasharray", "10%, 5%", true},
+		{"stroke-dashoffset", "1in", true},
+		{"opacity", "inf", false},
+		{"fill", "Canvas", true},
+		{"fill", "NONE", true},
+		{"fill", "CurrentColor", true},
+		{"fill", "url(#a) Canvas", true},
+		{"color", "CanvasText", true},
+		{"stroke-linecap", "ROUND", true},
+		{"fill", "INHERIT", true},
 	}
 	for c in cases {
 		testing.expectf(t, valid_declaration(c.name, c.value) == c.valid, "%s: %s", c.name, c.value)
@@ -771,6 +794,10 @@ test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:hsl(0 100% 50%)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="stroke-linejoin:arcs"/></svg>`,
 		`<svg viewBox="0 0 10 10"><text style="letter-spacing:2px">a</text></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" stroke-width="1" style="stroke-width:2%"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" style="stroke-width:1cm"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" stroke-dasharray="4 2" style="stroke-dasharray:1cm 2cm"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" style="fill:Canvas"/></svg>`,
 	}) {
 		s, ok := open(transmute([]u8)source)
 		testing.expectf(t, !ok, "opened: %s", source)
@@ -778,5 +805,10 @@ test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
 			close(s)
 		}
 	}
+	// A keyword of a paint in other letters is the same keyword.
+	no_paint := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" style="fill:NONE"/></svg>`
+	testing.expect_value(t, pixel(t, no_paint, 0, 5, 5), CLEAR)
+	current := `<svg viewBox="0 0 10 10" color="#0000ff"><rect width="10" height="10" fill="#ff0000" style="fill:CurrentColor"/></svg>`
+	testing.expect_value(t, pixel(t, current, 0, 5, 5), BLUE)
 	free_all(context.temp_allocator)
 }

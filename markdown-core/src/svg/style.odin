@@ -461,18 +461,27 @@ color_mix :: proc(inner: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: b
 	return rgba, true
 }
 
-// The id in "url(#id)".
+// The id in "url(#id)", also with quotes and spaces around the address
+// (`url('#id')`, `url( "#id" )`).
 url_of :: proc(text: string) -> (string, bool) {
 	t := strings.trim_space(text)
-	if strings.has_prefix(t, "url(#") && strings.has_suffix(t, ")") {
-		return t[5:len(t) - 1], true
+	if !strings.has_prefix(t, "url(") || !strings.has_suffix(t, ")") {
+		return "", false
 	}
-	return "", false
+	inner := strings.trim_space(t[4:len(t) - 1])
+	if len(inner) >= 2 && (inner[0] == '"' || inner[0] == '\'') && inner[len(inner) - 1] == inner[0] {
+		inner = strings.trim_space(inner[1:len(inner) - 1])
+	}
+	if !strings.has_prefix(inner, "#") {
+		return "", false
+	}
+	return inner[1:], true
 }
 
 // A paint: "none", a color, `currentColor`, or a gradient of the file,
 // with a fallback after it (`url(#id) #f58518`) that is the paint when
-// the file has no gradient of that id.
+// the file has no gradient of that id. The keywords are in any case, as
+// in CSS.
 paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: bool) {
 	t := strings.trim_space(text)
 	if strings.has_prefix(t, "url(") {
@@ -492,10 +501,10 @@ paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: b
 			return paint_of(s, fallback, current)
 		}
 	}
-	if t == "none" {
+	if strings.equal_fold(t, "none") {
 		return {}, true
 	}
-	if t == "currentColor" || t == "currentcolor" {
+	if strings.equal_fold(t, "currentcolor") {
 		return {kind = .Color, rgba = current, current = true}, true
 	}
 	if name, is_url := url_of(t); is_url {
@@ -798,7 +807,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 
 	if value, ok := get(s, id, decls[:], vars, "color"); ok {
-		if value == "currentColor" || value == "currentcolor" {
+		if strings.equal_fold(value, "currentcolor") {
 		} else if rgba, is_color := color_of(value); is_color {
 			style.color = rgba
 		} else {
@@ -1079,33 +1088,50 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 }
 
 // The value is valid CSS for the property, as far as the code can say:
-// a value that is valid but not drawn here (a color function or a
-// keyword that the code does not read) is valid, so the drawing is
-// refused, not drawn wrong. A property that is not checked here is
-// valid.
+// a value that is valid but not drawn here (a color function, a unit,
+// or a keyword that the code does not read) is valid, so the drawing is
+// refused, not drawn wrong. Only a value that a browser drops also is
+// not valid. A property that is not checked here is valid. Keywords and
+// units are in any case, as in CSS.
 @(private)
-valid_declaration :: proc(name, value: string) -> bool {
+valid_declaration :: proc(name, text: string) -> bool {
+	value := strings.to_lower(text, context.temp_allocator)
 	switch value {
 	case "inherit", "initial", "unset", "revert", "revert-layer":
 		return true
 	}
-	// A length of CSS has no space in it: "2 px" is not one.
+	// A length of CSS has no space in it: "2 px" is not one. One with a
+	// unit that `length_of` does not read ("1cm", "2%") is a length.
 	length :: proc(text: string) -> bool {
-		if strings.has_prefix(text, "min(") || strings.has_prefix(text, "max(") || strings.has_prefix(text, "calc(") {
+		for function in ([?]string{"min(", "max(", "calc(", "clamp("}) {
+			if strings.has_prefix(text, function) {
+				return true
+			}
+		}
+		end := css_number_end(text)
+		if end == 0 {
+			return false
+		}
+		unit := text[end:]
+		if unit == "" || unit == "%" {
 			return true
 		}
-		_, ok := length_of(text, 16)
-		return ok && strings.index_any(text, " \t\n\r\f") < 0
+		for known in css_length_units {
+			if known == unit {
+				return true
+			}
+		}
+		return false
 	}
 	number :: proc(text: string) -> bool {
-		_, ok := strconv.parse_f64(strings.trim_suffix(text, "%"))
-		return ok && strings.index_any(text, " \t\n\r\f") < 0
+		end := css_number_end(text)
+		return end > 0 && (text[end:] == "" || text[end:] == "%")
 	}
 	switch name {
 	case "fill", "stroke":
 		return valid_paint(value)
 	case "color":
-		return value == "currentColor" || value == "currentcolor" || valid_color(value)
+		return value == "currentcolor" || valid_color(value)
 	case "stroke-width", "stroke-dashoffset":
 		return length(value)
 	case "stroke-dasharray":
@@ -1138,19 +1164,84 @@ valid_declaration :: proc(name, value: string) -> bool {
 	return true
 }
 
-// The value is a color of CSS: one that `color_of` reads, or a function
-// (`hsl(…)`, `oklch(…)`) that it does not, which is a color too.
+// Where a number of CSS ends at the start of the text: a sign, digits
+// with a point in or before them, and an exponent. 0 for no number.
+@(private)
+css_number_end :: proc(text: string) -> int {
+	digits :: proc(text: string, at: int) -> int {
+		i := at
+		for i < len(text) && text[i] >= '0' && text[i] <= '9' {
+			i += 1
+		}
+		return i
+	}
+	i := 0
+	if i < len(text) && (text[i] == '+' || text[i] == '-') {
+		i += 1
+	}
+	whole := digits(text, i)
+	end := whole
+	if whole < len(text) && text[whole] == '.' {
+		end = digits(text, whole + 1)
+		if end == whole + 1 {
+			// "5." has no digit after the point: the number ends before it.
+			end = whole
+		}
+	}
+	if end == i {
+		return 0
+	}
+	if end < len(text) && text[end] == 'e' {
+		sign := end + 1
+		if sign < len(text) && (text[sign] == '+' || text[sign] == '-') {
+			sign += 1
+		}
+		if exponent := digits(text, sign); exponent > sign {
+			end = exponent
+		}
+	}
+	return end
+}
+
+// The units of a length of CSS, in small letters.
+@(private, rodata)
+css_length_units := [?]string {
+	"px", "pt", "pc", "in", "cm", "mm", "q", "em", "rem", "ex", "rex", "ch", "rch", "cap", "rcap", "ic", "ric", "lh", "rlh",
+	"vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "svh", "svi", "svb", "svmin", "svmax", "lvw", "lvh", "lvi", "lvb", "lvmin",
+	"lvmax", "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax", "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax",
+}
+
+// The colors of the system that CSS names, in small letters. The code
+// draws none of them.
+@(private, rodata)
+css_system_colors := [?]string {
+	"accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext", "canvas", "canvastext",
+	"field", "fieldtext", "graytext", "highlight", "highlighttext", "linktext", "mark", "marktext", "selecteditem",
+	"selecteditemtext", "visitedtext", "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight",
+	"buttonshadow", "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext", "infobackground", "infotext",
+	"menu", "menutext", "scrollbar", "threeddarkshadow", "threedface", "threedhighlight", "threedlightshadow", "threedshadow",
+	"window", "windowframe", "windowtext",
+}
+
+// The value (in small letters) is a color of CSS: one that `color_of`
+// reads, or a color of the system or a function (`hsl(…)`, `oklch(…)`)
+// that it does not, which is a color too.
 @(private)
 valid_color :: proc(value: string) -> bool {
 	if _, ok := color_of(value); ok {
 		return true
+	}
+	for name in css_system_colors {
+		if name == value {
+			return true
+		}
 	}
 	open := strings.index_byte(value, '(')
 	if open <= 0 || !strings.has_suffix(value, ")") {
 		return false
 	}
 	for c in value[:open] {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-') {
+		if !(c >= 'a' && c <= 'z' || c == '-') {
 			return false
 		}
 	}
@@ -1169,11 +1260,12 @@ valid_color :: proc(value: string) -> bool {
 	return level == 0
 }
 
-// The value is a paint of CSS: "none", `currentColor`, a color, or
-// `url(…)` with "none" or a color after it, or nothing.
+// The value (in small letters) is a paint of CSS: "none",
+// `currentColor`, a color, or `url(…)` with "none" or a color after it,
+// or nothing.
 @(private)
 valid_paint :: proc(value: string) -> bool {
-	if value == "none" || value == "currentColor" || value == "currentcolor" {
+	if value == "none" || value == "currentcolor" {
 		return true
 	}
 	if strings.has_prefix(value, "url(") {
@@ -1182,7 +1274,7 @@ valid_paint :: proc(value: string) -> bool {
 			return false
 		}
 		fallback := strings.trim_space(value[close + 1:])
-		return fallback == "" || fallback == "none" || fallback == "currentColor" || fallback == "currentcolor" || valid_color(fallback)
+		return fallback == "" || fallback == "none" || fallback == "currentcolor" || valid_color(fallback)
 	}
 	return valid_color(value)
 }
