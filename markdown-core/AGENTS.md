@@ -1569,7 +1569,13 @@ Design, before the features that need it:
   (one tint of the color of the role); they stay two because the
   expected runs of the package have them as two bits
   (`oracle/lib.mjs`). The frame loop has one branch more for each
-  glyph; its time was not measured again (`bench.m`, the fps harness).
+  glyph: a frame of a page of code with its glyphs ready has the same
+  instructions in `bench.m` (+0.8 %; `BENCHMARKS.md`, "The colors of
+  code, and the header of a code card"). Not measured: a scroll on the
+  real screen (the fps harness). The caret walk of `bench.m` stops on
+  one case since the header of a code card (`typed_code_check`: the
+  click at 96 points is in the first block now), so `core.py` runs
+  only with each case named until that click is moved.
   `bench.m` gives no style, so its code has the color of the text: the
   style of the core with no host has no palette of code.
 - **The host must call `mdcore_resize` after a new style or document**, or
