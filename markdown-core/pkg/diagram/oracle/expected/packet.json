@@ -1,0 +1,535 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "---\ntitle: \"TCP Packet\"\n---\npacket\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n32-63: \"Sequence Number\"\n64-95: \"Acknowledgment Number\"\n96-99: \"Data Offset\"\n100-105: \"Reserved\"\n106: \"URG\"\n107: \"ACK\"\n108: \"PSH\"\n109: \"RST\"\n110: \"SYN\"\n111: \"FIN\"\n112-127: \"Window\"\n128-143: \"Checksum\"\n144-159: \"Urgent Pointer\"\n160-191: \"(Options and Padding)\"\n192-255: \"Data (variable length)\"\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 455\" width=\"1035\" height=\"455\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">Source Port</text></g><g class=\"diagram-node\" data-id=\"16-31\"><rect x=\"520\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"42.9\">Destination Port</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">Sequence Number</text></g><g class=\"diagram-node\" data-id=\"64-95\"><rect x=\"8\" y=\"124\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"144.9\">Acknowledgment Number</text></g><g class=\"diagram-node\" data-id=\"96-99\"><rect x=\"8\" y=\"175\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"69.5\" y=\"195.9\">Data Offset</text></g><g class=\"diagram-node\" data-id=\"100-105\"><rect x=\"136\" y=\"175\" width=\"187\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"229.5\" y=\"195.9\">Reserved</text></g><g class=\"diagram-node\" data-id=\"106-106\"><rect x=\"328\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"341.5\" y=\"194.15\" font-size=\"9\">URG</text></g><g class=\"diagram-node\" data-id=\"107-107\"><rect x=\"360\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"373.5\" y=\"194.5\" font-size=\"10\">ACK</text></g><g class=\"diagram-node\" data-id=\"108-108\"><rect x=\"392\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"405.5\" y=\"194.5\" font-size=\"10\">PSH</text></g><g class=\"diagram-node\" data-id=\"109-109\"><rect x=\"424\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"437.5\" y=\"194.5\" font-size=\"10\">RST</text></g><g class=\"diagram-node\" data-id=\"110-110\"><rect x=\"456\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"469.5\" y=\"194.5\" font-size=\"10\">SYN</text></g><g class=\"diagram-node\" data-id=\"111-111\"><rect x=\"488\" y=\"175\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"501.5\" y=\"195.55\" font-size=\"13\">FIN</text></g><g class=\"diagram-node\" data-id=\"112-127\"><rect x=\"520\" y=\"175\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"195.9\">Window</text></g><g class=\"diagram-node\" data-id=\"128-143\"><rect x=\"8\" y=\"226\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"246.9\">Checksum</text></g><g class=\"diagram-node\" data-id=\"144-159\"><rect x=\"520\" y=\"226\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"246.9\">Urgent Pointer</text></g><g class=\"diagram-node\" data-id=\"160-191\"><rect x=\"8\" y=\"277\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"297.9\">(Options and Padding)</text></g><g class=\"diagram-node\" data-id=\"192-223\"><rect x=\"8\" y=\"328\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"348.9\">Data (variable length)</text></g><g class=\"diagram-node\" data-id=\"224-255\"><rect x=\"8\" y=\"379\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"399.9\">Data (variable length)</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text><text x=\"8\" y=\"120\">64</text><text x=\"1027\" y=\"120\" text-anchor=\"end\">95</text><text x=\"8\" y=\"171\">96</text><text x=\"131\" y=\"171\" text-anchor=\"end\">99</text><text x=\"136\" y=\"171\">100</text><text x=\"323\" y=\"171\" text-anchor=\"end\">105</text><text x=\"341.5\" y=\"171\" text-anchor=\"middle\">106</text><text x=\"373.5\" y=\"171\" text-anchor=\"middle\">107</text><text x=\"405.5\" y=\"171\" text-anchor=\"middle\">108</text><text x=\"437.5\" y=\"171\" text-anchor=\"middle\">109</text><text x=\"469.5\" y=\"171\" text-anchor=\"middle\">110</text><text x=\"501.5\" y=\"171\" text-anchor=\"middle\">111</text><text x=\"520\" y=\"171\">112</text><text x=\"1027\" y=\"171\" text-anchor=\"end\">127</text><text x=\"8\" y=\"222\">128</text><text x=\"515\" y=\"222\" text-anchor=\"end\">143</text><text x=\"520\" y=\"222\">144</text><text x=\"1027\" y=\"222\" text-anchor=\"end\">159</text><text x=\"8\" y=\"273\">160</text><text x=\"1027\" y=\"273\" text-anchor=\"end\">191</text><text x=\"8\" y=\"324\">192</text><text x=\"1027\" y=\"324\" text-anchor=\"end\">223</text><text x=\"8\" y=\"375\">224</text><text x=\"1027\" y=\"375\" text-anchor=\"end\">255</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"440.6\">TCP Packet</tspan></text></svg>"
+  },
+  {
+   "source": "packet\ntitle UDP Packet\n+16: \"Source Port\"\n+16: \"Destination Port\"\n32-47: \"Length\"\n48-63: \"Checksum\"\n64-95: \"Data (variable length)\"\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 200\" width=\"1035\" height=\"200\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">Source Port</text></g><g class=\"diagram-node\" data-id=\"16-31\"><rect x=\"520\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"42.9\">Destination Port</text></g><g class=\"diagram-node\" data-id=\"32-47\"><rect x=\"8\" y=\"73\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"93.9\">Length</text></g><g class=\"diagram-node\" data-id=\"48-63\"><rect x=\"520\" y=\"73\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"93.9\">Checksum</text></g><g class=\"diagram-node\" data-id=\"64-95\"><rect x=\"8\" y=\"124\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"144.9\">Data (variable length)</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"515\" y=\"69\" text-anchor=\"end\">47</text><text x=\"520\" y=\"69\">48</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text><text x=\"8\" y=\"120\">64</text><text x=\"1027\" y=\"120\" text-anchor=\"end\">95</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"185.6\">UDP Packet</tspan></text></svg>"
+  },
+  {
+   "source": "---\nconfig:\n  packet:\n    showBits: true\n    bitOrder: descending\n    bitsPerRow: 16\n---\npacket\n0-7: \"DATA\"\n8-11: \"TYPE\"\n12: \"EN\"\n13-15: \"RESERVED\"\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 523 62\" width=\"523\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-7\"><rect x=\"264\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"389.5\" y=\"42.9\">DATA</text></g><g class=\"diagram-node\" data-id=\"8-11\"><rect x=\"136\" y=\"22\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"197.5\" y=\"42.9\">TYPE</text></g><g class=\"diagram-node\" data-id=\"12-12\"><rect x=\"104\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"117.5\" y=\"42.9\">EN</text></g><g class=\"diagram-node\" data-id=\"13-15\"><rect x=\"8\" y=\"22\" width=\"91\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"53.5\" y=\"42.9\">RESERVED</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"264\" y=\"18\">7</text><text x=\"515\" y=\"18\" text-anchor=\"end\">0</text><text x=\"136\" y=\"18\">11</text><text x=\"259\" y=\"18\" text-anchor=\"end\">8</text><text x=\"117.5\" y=\"18\" text-anchor=\"middle\">12</text><text x=\"8\" y=\"18\">15</text><text x=\"99\" y=\"18\" text-anchor=\"end\">13</text></g></svg>"
+  },
+  {
+   "source": "---\nconfig:\n  packet:\n    showBits: true\n  themeVariables:\n    packet:\n      startByteColor: red\n---\npacket\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n32-63: \"Sequence Number\"\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 113\" width=\"1035\" height=\"113\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">Source Port</text></g><g class=\"diagram-node\" data-id=\"16-31\"><rect x=\"520\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"42.9\">Destination Port</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">Sequence Number</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text></g></svg>"
+  },
+  {
+   "source": "\tpacket\t",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "\tpacket-beta\t",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "\n\n packet \n\n 0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "\n    \tpacket\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "\n    \tpacket-beta\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "  packet  ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "  packet-beta  ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "%%{init: {\"theme\":\"dark\"}}%%\npacket title A %% c\n0-3: \"a\" %% d\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-3\"><rect x=\"8\" y=\"22\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"69.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"131\" y=\"18\" text-anchor=\"end\">3</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">A</tspan></text></svg>"
+  },
+  {
+   "source": "---\ntitle: From front matter\n---\npacket\n0-31: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">From front matter</tspan></text></svg>"
+  },
+  {
+   "source": "---\ntitle: From front matter\n---\npacket\ntitle Own\n0-31: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">Own</tspan></text></svg>"
+  },
+  {
+   "source": "---\ntitle: x\n---\npacket\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">x</tspan></text></svg>"
+  },
+  {
+   "source": "packet",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "packet\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "packet\n    +0: \"test\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 0 is invalid. Cannot have a zero bit field."
+   }
+  },
+  {
+   "source": "packet\n    +16: \"test\"\n    18-20: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 18 - 20 is not contiguous. It should start from 16."
+   }
+  },
+  {
+   "source": "packet\n    +16: \"test\"\n    18: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 18 - 18 is not contiguous. It should start from 16."
+   }
+  },
+  {
+   "source": "packet\n    +8: \"byte\"\n    +16: \"word\"\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-7\"><rect x=\"8\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"133.5\" y=\"42.9\">byte</text></g><g class=\"diagram-node\" data-id=\"8-23\"><rect x=\"264\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">word</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"259\" y=\"18\" text-anchor=\"end\">7</text><text x=\"264\" y=\"18\">8</text><text x=\"771\" y=\"18\" text-anchor=\"end\">23</text></g></svg>"
+  },
+  {
+   "source": "packet\n    0-10: \"test\"\n    11-90: \"multiple\"\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 164\" width=\"1035\" height=\"164\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-10\"><rect x=\"8\" y=\"22\" width=\"347\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"181.5\" y=\"42.9\">test</text></g><g class=\"diagram-node\" data-id=\"11-31\"><rect x=\"360\" y=\"22\" width=\"667\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"693.5\" y=\"42.9\">multiple</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">multiple</text></g><g class=\"diagram-node\" data-id=\"64-90\"><rect x=\"8\" y=\"124\" width=\"859\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"437.5\" y=\"144.9\">multiple</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"355\" y=\"18\" text-anchor=\"end\">10</text><text x=\"360\" y=\"18\">11</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text><text x=\"8\" y=\"120\">64</text><text x=\"867\" y=\"120\" text-anchor=\"end\">90</text></g></svg>"
+  },
+  {
+   "source": "packet\n    0-10: \"test\"\n    11: \"single\"\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-10\"><rect x=\"8\" y=\"22\" width=\"347\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"181.5\" y=\"42.9\">test</text></g><g class=\"diagram-node\" data-id=\"11-11\"><rect x=\"360\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"373.5\" y=\"40.8\" font-size=\"8\">single</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"355\" y=\"18\" text-anchor=\"end\">10</text><text x=\"373.5\" y=\"18\" text-anchor=\"middle\">11</text></g></svg>"
+  },
+  {
+   "source": "packet\n    0-16: \"test\"\n    17-63: \"multiple\"\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 113\" width=\"1035\" height=\"113\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-16\"><rect x=\"8\" y=\"22\" width=\"539\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"277.5\" y=\"42.9\">test</text></g><g class=\"diagram-node\" data-id=\"17-31\"><rect x=\"552\" y=\"22\" width=\"475\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"789.5\" y=\"42.9\">multiple</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">multiple</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"547\" y=\"18\" text-anchor=\"end\">16</text><text x=\"552\" y=\"18\">17</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text></g></svg>"
+  },
+  {
+   "source": "packet\n    0-16: \"test\"\n    17: \"good\"\n    19: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 19 - 19 is not contiguous. It should start from 18."
+   }
+  },
+  {
+   "source": "packet\n    0-16: \"test\"\n    18-20: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 18 - 20 is not contiguous. It should start from 17."
+   }
+  },
+  {
+   "source": "packet\n    0-16: \"test\"\n    18: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 18 - 18 is not contiguous. It should start from 17."
+   }
+  },
+  {
+   "source": "packet\n    0-16: \"test\"\n    25-20: \"error\"\n    ",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 25 - 20 is invalid. End must be greater than start."
+   }
+  },
+  {
+   "source": "packet\n    title Packet diagram\n    accTitle: Packet accTitle\n    accDescr: Packet accDescription\n    0-10: \"test\"\n    ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">Packet accTitle</title><desc id=\"diagram-desc\">Packet accDescription</desc><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-10\"><rect x=\"8\" y=\"22\" width=\"347\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"181.5\" y=\"42.9\">test</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"355\" y=\"18\" text-anchor=\"end\">10</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">Packet diagram</tspan></text></svg>"
+  },
+  {
+   "source": "packet\n+",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n+\n-^\nExpecting token of type 'INT' but found `\n`."
+   }
+  },
+  {
+   "source": "packet\n+ 8: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-7\"><rect x=\"8\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"133.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"259\" y=\"18\" text-anchor=\"end\">7</text></g></svg>"
+  },
+  {
+   "source": "packet\n+0: \"a\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 0 is invalid. Cannot have a zero bit field."
+   }
+  },
+  {
+   "source": "packet\n+1000000000: \"wide\"\n+1: \"after\"",
+   "big": {
+    "length": 2888286,
+    "hash": "i2rwbl.1pd90ur",
+    "head": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 510011\" width=\"1035\" height=\"510011\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">wide</text></g><g class=\"diagram-node\" data",
+    "tail": "8\" y=\"509457\">319648</text><text x=\"1027\" y=\"509457\" text-anchor=\"end\">319679</text><text x=\"8\" y=\"509508\">319680</text><text x=\"1027\" y=\"509508\" text-anchor=\"end\">319711</text><text x=\"8\" y=\"509559\">319712</text><text x=\"1027\" y=\"509559\" text-anchor=\"end\">319743</text><text x=\"8\" y=\"509610\">319744</text><text x=\"1027\" y=\"509610\" text-anchor=\"end\">319775</text><text x=\"8\" y=\"509661\">319776</text><text x=\"1027\" y=\"509661\" text-anchor=\"end\">319807</text><text x=\"8\" y=\"509712\">319808</text><text x=\"1027\" y=\"509712\" text-anchor=\"end\">319839</text><text x=\"8\" y=\"509763\">319840</text><text x=\"1027\" y=\"509763\" text-anchor=\"end\">319871</text><text x=\"8\" y=\"509814\">319872</text><text x=\"1027\" y=\"509814\" text-anchor=\"end\">319903</text><text x=\"8\" y=\"509865\">319904</text><text x=\"1027\" y=\"509865\" text-anchor=\"end\">319935</text><text x=\"8\" y=\"509916\">319936</text><text x=\"1027\" y=\"509916\" text-anchor=\"end\">319967</text><text x=\"8\" y=\"509967\">319968</text><text x=\"1027\" y=\"509967\" text-anchor=\"end\">319999</text></g></svg>"
+   }
+  },
+  {
+   "source": "packet\n+20000: \"",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\n+20000: \"\n--------^"
+   }
+  },
+  {
+   "source": "packet\n+20000: \"a\"",
+   "big": {
+    "length": 173627,
+    "hash": "h1r348.1obr058",
+    "head": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 31886\" width=\"1035\" height=\"31886\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"",
+    "tail": "281\" text-anchor=\"end\">19647</text><text x=\"8\" y=\"31332\">19648</text><text x=\"1027\" y=\"31332\" text-anchor=\"end\">19679</text><text x=\"8\" y=\"31383\">19680</text><text x=\"1027\" y=\"31383\" text-anchor=\"end\">19711</text><text x=\"8\" y=\"31434\">19712</text><text x=\"1027\" y=\"31434\" text-anchor=\"end\">19743</text><text x=\"8\" y=\"31485\">19744</text><text x=\"1027\" y=\"31485\" text-anchor=\"end\">19775</text><text x=\"8\" y=\"31536\">19776</text><text x=\"1027\" y=\"31536\" text-anchor=\"end\">19807</text><text x=\"8\" y=\"31587\">19808</text><text x=\"1027\" y=\"31587\" text-anchor=\"end\">19839</text><text x=\"8\" y=\"31638\">19840</text><text x=\"1027\" y=\"31638\" text-anchor=\"end\">19871</text><text x=\"8\" y=\"31689\">19872</text><text x=\"1027\" y=\"31689\" text-anchor=\"end\">19903</text><text x=\"8\" y=\"31740\">19904</text><text x=\"1027\" y=\"31740\" text-anchor=\"end\">19935</text><text x=\"8\" y=\"31791\">19936</text><text x=\"1027\" y=\"31791\" text-anchor=\"end\">19967</text><text x=\"8\" y=\"31842\">19968</text><text x=\"1027\" y=\"31842\" text-anchor=\"end\">19999</text></g></svg>"
+   }
+  },
+  {
+   "source": "packet\n+20000: \"a\"\n+1: \"b\"",
+   "big": {
+    "length": 173873,
+    "hash": "1wnqchd.1wxzs7f",
+    "head": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 31937\" width=\"1035\" height=\"31937\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"",
+    "tail": "9648</text><text x=\"1027\" y=\"31332\" text-anchor=\"end\">19679</text><text x=\"8\" y=\"31383\">19680</text><text x=\"1027\" y=\"31383\" text-anchor=\"end\">19711</text><text x=\"8\" y=\"31434\">19712</text><text x=\"1027\" y=\"31434\" text-anchor=\"end\">19743</text><text x=\"8\" y=\"31485\">19744</text><text x=\"1027\" y=\"31485\" text-anchor=\"end\">19775</text><text x=\"8\" y=\"31536\">19776</text><text x=\"1027\" y=\"31536\" text-anchor=\"end\">19807</text><text x=\"8\" y=\"31587\">19808</text><text x=\"1027\" y=\"31587\" text-anchor=\"end\">19839</text><text x=\"8\" y=\"31638\">19840</text><text x=\"1027\" y=\"31638\" text-anchor=\"end\">19871</text><text x=\"8\" y=\"31689\">19872</text><text x=\"1027\" y=\"31689\" text-anchor=\"end\">19903</text><text x=\"8\" y=\"31740\">19904</text><text x=\"1027\" y=\"31740\" text-anchor=\"end\">19935</text><text x=\"8\" y=\"31791\">19936</text><text x=\"1027\" y=\"31791\" text-anchor=\"end\">19967</text><text x=\"8\" y=\"31842\">19968</text><text x=\"1027\" y=\"31842\" text-anchor=\"end\">19999</text><text x=\"21.5\" y=\"31893\" text-anchor=\"middle\">20000</text></g></svg>"
+   }
+  },
+  {
+   "source": "packet\n+8-9: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n+8-9: \"a\"\n--^\nExpecting token of type ':' but found `-`."
+   }
+  },
+  {
+   "source": "packet\n-15: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n-15: \"a\"\n^\nExpecting a field, a title, or a line break but found `-`."
+   }
+  },
+  {
+   "source": "packet\n0",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0\n-^\nExpecting token of type ':' but found `\n`."
+   }
+  },
+  {
+   "source": "packet\n0 - 15 : \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-\n1: \"b\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0-\n--^\nExpecting token of type 'INT' but found `\n`."
+   }
+  },
+  {
+   "source": "packet\n0---\n---\n1: \"b\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 4:\n1: \"b\"\n^\nExpecting token of type ':' but found `1`."
+   }
+  },
+  {
+   "source": "packet\n0---\n---: \"b\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0---\n--^\nExpecting token of type 'INT' but found `-`."
+   }
+  },
+  {
+   "source": "packet\n0---: \"b\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0---: \"b\"\n--^\nExpecting token of type 'INT' but found `-`."
+   }
+  },
+  {
+   "source": "packet\n0-10: \"test\"\n11-90: \"multiple\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 164\" width=\"1035\" height=\"164\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-10\"><rect x=\"8\" y=\"22\" width=\"347\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"181.5\" y=\"42.9\">test</text></g><g class=\"diagram-node\" data-id=\"11-31\"><rect x=\"360\" y=\"22\" width=\"667\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"693.5\" y=\"42.9\">multiple</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">multiple</text></g><g class=\"diagram-node\" data-id=\"64-90\"><rect x=\"8\" y=\"124\" width=\"859\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"437.5\" y=\"144.9\">multiple</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"355\" y=\"18\" text-anchor=\"end\">10</text><text x=\"360\" y=\"18\">11</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text><text x=\"8\" y=\"120\">64</text><text x=\"867\" y=\"120\" text-anchor=\"end\">90</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15 \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0-15 \"a\"\n-----^\nExpecting token of type ':' but found `\"a\"`."
+   }
+  },
+  {
+   "source": "packet\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n32-63: \"Sequence Number\"\n64: \"URG\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 164\" width=\"1035\" height=\"164\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">Source Port</text></g><g class=\"diagram-node\" data-id=\"16-31\"><rect x=\"520\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"42.9\">Destination Port</text></g><g class=\"diagram-node\" data-id=\"32-63\"><rect x=\"8\" y=\"73\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"93.9\">Sequence Number</text></g><g class=\"diagram-node\" data-id=\"64-64\"><rect x=\"8\" y=\"124\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"143.15\" font-size=\"9\">URG</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"1027\" y=\"69\" text-anchor=\"end\">63</text><text x=\"21.5\" y=\"120\" text-anchor=\"middle\">64</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15: \"Source\"\n16: 'x'\n+8: \"y\\\"z\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">Source</text></g><g class=\"diagram-node\" data-id=\"16-16\"><rect x=\"520\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"533.5\" y=\"42.9\">x</text></g><g class=\"diagram-node\" data-id=\"17-24\"><rect x=\"552\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"677.5\" y=\"42.9\">y&quot;z</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"533.5\" y=\"18\" text-anchor=\"middle\">16</text><text x=\"552\" y=\"18\">17</text><text x=\"803\" y=\"18\" text-anchor=\"end\">24</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15: \"a\"\n\n\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15: \"a\"\n16-47: \"b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 113\" width=\"1035\" height=\"113\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"16-31\"><rect x=\"520\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"773.5\" y=\"42.9\">b</text></g><g class=\"diagram-node\" data-id=\"32-47\"><rect x=\"8\" y=\"73\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"93.9\">b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text><text x=\"8\" y=\"69\">32</text><text x=\"515\" y=\"69\" text-anchor=\"end\">47</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15: \"a\"\n16: \"b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"16-16\"><rect x=\"520\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"533.5\" y=\"42.9\">b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"533.5\" y=\"18\" text-anchor=\"middle\">16</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-15: \"a\"\n32-47: \"b\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 32 - 47 is not contiguous. It should start from 16."
+   }
+  },
+  {
+   "source": "packet\n0-16: \"a\"\n18-20: \"b\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 18 - 20 is not contiguous. It should start from 17."
+   }
+  },
+  {
+   "source": "packet\n0-16: \"a\"\n25-20: \"b\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 25 - 20 is invalid. End must be greater than start."
+   }
+  },
+  {
+   "source": "packet\n0-1: \"a\"\n---\nfoo\n---\n2: \"b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-1\"><rect x=\"8\" y=\"22\" width=\"59\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"37.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"2-2\"><rect x=\"72\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"85.5\" y=\"42.9\">b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"67\" y=\"18\" text-anchor=\"end\">1</text><text x=\"85.5\" y=\"18\" text-anchor=\"middle\">2</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-31: \"",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\n0-31: \"\n------^"
+   }
+  },
+  {
+   "source": "packet\n0-31: \"<b>&amp;</b> <script>x</script>\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">&lt;b&gt;&amp;&lt;/b&gt; &lt;script&gt;x&lt;/script&gt;</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-7: \"DATA\"\n8-11: \"TYPE\"\n12: \"EN\"\n13-15: \"RESERVED\"\n16-19: \"NEXT\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-7\"><rect x=\"8\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"133.5\" y=\"42.9\">DATA</text></g><g class=\"diagram-node\" data-id=\"8-11\"><rect x=\"264\" y=\"22\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"325.5\" y=\"42.9\">TYPE</text></g><g class=\"diagram-node\" data-id=\"12-12\"><rect x=\"392\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"405.5\" y=\"42.9\">EN</text></g><g class=\"diagram-node\" data-id=\"13-15\"><rect x=\"424\" y=\"22\" width=\"91\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"469.5\" y=\"42.9\">RESERVED</text></g><g class=\"diagram-node\" data-id=\"16-19\"><rect x=\"520\" y=\"22\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"581.5\" y=\"42.9\">NEXT</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"259\" y=\"18\" text-anchor=\"end\">7</text><text x=\"264\" y=\"18\">8</text><text x=\"387\" y=\"18\" text-anchor=\"end\">11</text><text x=\"405.5\" y=\"18\" text-anchor=\"middle\">12</text><text x=\"424\" y=\"18\">13</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"643\" y=\"18\" text-anchor=\"end\">19</text></g></svg>"
+  },
+  {
+   "source": "packet\n0-7: \"a\"\n8-15: \"b\"\n16-23: \"c\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-7\"><rect x=\"8\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"133.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"8-15\"><rect x=\"264\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"389.5\" y=\"42.9\">b</text></g><g class=\"diagram-node\" data-id=\"16-23\"><rect x=\"520\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"645.5\" y=\"42.9\">c</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"259\" y=\"18\" text-anchor=\"end\">7</text><text x=\"264\" y=\"18\">8</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text><text x=\"520\" y=\"18\">16</text><text x=\"771\" y=\"18\" text-anchor=\"end\">23</text></g></svg>"
+  },
+  {
+   "source": "packet\n08: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n08: \"a\"\n-^\nExpecting token of type ':' but found `8`."
+   }
+  },
+  {
+   "source": "packet\n0:",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n0:\n--^\nExpecting token of type 'STRING' but found `\n`."
+   }
+  },
+  {
+   "source": "packet\n0: \"",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\n0: \"\n---^"
+   }
+  },
+  {
+   "source": "packet\n0: \"\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet\n0: \"Wide\"\n1: \"Extraordinarily long\"\n2-31: \"x\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"41.15\" font-size=\"9\">Wide</text></g><g class=\"diagram-node\" data-id=\"1-1\"><rect x=\"40\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"53.5\" y=\"40.8\" font-size=\"8\">Extr…</text></g><g class=\"diagram-node\" data-id=\"2-31\"><rect x=\"72\" y=\"22\" width=\"955\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"549.5\" y=\"42.9\">x</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text><text x=\"53.5\" y=\"18\" text-anchor=\"middle\">1</text><text x=\"72\" y=\"18\">2</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g></svg>"
+  },
+  {
+   "source": "packet\n0: \"a\n b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a\n b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet\n0: \"a\" %% c\n1: \"b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"1-1\"><rect x=\"40\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"53.5\" y=\"42.9\">b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text><text x=\"53.5\" y=\"18\" text-anchor=\"middle\">1</text></g></svg>"
+  },
+  {
+   "source": "packet\n1-2-3: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n1-2-3: \"a\"\n---^\nExpecting token of type ':' but found `-`."
+   }
+  },
+  {
+   "source": "packet\n10-5: \"a\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 10 - 5 is invalid. End must be greater than start."
+   }
+  },
+  {
+   "source": "packet\n8.: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\n8.: \"a\"\n^"
+   }
+  },
+  {
+   "source": "packet\n99999999999999999999-5: \"a\"",
+   "error": {
+    "code": "semantic",
+    "message": "Packet block 100000000000000000000 - 5 is invalid. End must be greater than start."
+   }
+  },
+  {
+   "source": "packet\n: \"a\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\n: \"a\"\n^\nExpecting a field, a title, or a line break but found `:`."
+   }
+  },
+  {
+   "source": "packet\naccDescr {",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 2. Unrecognized text.\naccDescr {\n^"
+   }
+  },
+  {
+   "source": "packet\naccDescr {\n a\n b\n}\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-describedby=\"diagram-desc\"><desc id=\"diagram-desc\">a\nb</desc><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet\naccDescr {}\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet\naccTitle: Name\naccDescr: Text\n0-31: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">Name</title><desc id=\"diagram-desc\">Text</desc><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g></svg>"
+  },
+  {
+   "source": "packet\naccTitle: t\n0-31: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-labelledby=\"diagram-title\"><title id=\"diagram-title\">t</title><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-31\"><rect x=\"8\" y=\"22\" width=\"1019\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"517.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"1027\" y=\"18\" text-anchor=\"end\">31</text></g></svg>"
+  },
+  {
+   "source": "packet\ntitle Nothing yet",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 104 40\" width=\"104\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"52\" y=\"25.6\">Nothing yet</tspan></text></svg>"
+  },
+  {
+   "source": "packet\ntitle T\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">T</tspan></text></svg>"
+  },
+  {
+   "source": "packet\ntitle T\naccTitle: A\naccDescr: D\n",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 26 40\" width=\"26\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">A</title><desc id=\"diagram-desc\">D</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"13\" y=\"25.6\">T</tspan></text></svg>"
+  },
+  {
+   "source": "packet\ntitle T\naccTitle: A\naccDescr: D\n+4: \"a\"\n+8: \"b\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">A</title><desc id=\"diagram-desc\">D</desc><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-3\"><rect x=\"8\" y=\"22\" width=\"123\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"69.5\" y=\"42.9\">a</text></g><g class=\"diagram-node\" data-id=\"4-11\"><rect x=\"136\" y=\"22\" width=\"251\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">b</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"131\" y=\"18\" text-anchor=\"end\">3</text><text x=\"136\" y=\"18\">4</text><text x=\"387\" y=\"18\" text-anchor=\"end\">11</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">T</tspan></text></svg>"
+  },
+  {
+   "source": "packet\ntitle T 0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 73 40\" width=\"73\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"36.5\" y=\"25.6\">T 0: &quot;a&quot;</tspan></text></svg>"
+  },
+  {
+   "source": "packet 0-15: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-15\"><rect x=\"8\" y=\"22\" width=\"507\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"261.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"8\" y=\"18\">0</text><text x=\"515\" y=\"18\" text-anchor=\"end\">15</text></g></svg>"
+  },
+  {
+   "source": "packet 0-15: \"a\" 16: \"b\"",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 1:\npacket 0-15: \"a\" 16: \"b\"\n-----------------^\nExpecting a line break or the end of input but found `16`."
+   }
+  },
+  {
+   "source": "packet diagrams",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket diagrams\n-------^"
+   }
+  },
+  {
+   "source": "packet parser against the Mermaid grammar",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket parser against the Mermaid grammar\n-------^"
+   }
+  },
+  {
+   "source": "packet rendering",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket rendering\n-------^"
+   }
+  },
+  {
+   "source": "packet title ",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "packet title T\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 98\" width=\"1035\" height=\"98\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"517.5\" y=\"83.6\">T</tspan></text></svg>"
+  },
+  {
+   "source": "packet worst cases",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket worst cases\n-------^"
+   }
+  },
+  {
+   "source": "packet%% c",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "packet-beta",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"></svg>"
+  },
+  {
+   "source": "packet-beta\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet-beta\npacket",
+   "error": {
+    "code": "syntax",
+    "message": "Parse error on line 2:\npacket\n^\nExpecting a field, a title, or a line break but found `packet`."
+   }
+  },
+  {
+   "source": "packet-beta x",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket-beta x\n------------^"
+   }
+  },
+  {
+   "source": "packet-beta%% c\n0: \"a\"",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-packet\" viewBox=\"0 0 1035 62\" width=\"1035\" height=\"62\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"packet\"><g class=\"diagram-packet-fields\" font-size=\"14\" text-anchor=\"middle\"><g class=\"diagram-node\" data-id=\"0-0\"><rect x=\"8\" y=\"22\" width=\"27\" height=\"32\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text x=\"21.5\" y=\"42.9\">a</text></g></g><g class=\"diagram-packet-bits\" font-size=\"10\" fill=\"var(--_m)\"><text x=\"21.5\" y=\"18\" text-anchor=\"middle\">0</text></g></svg>"
+  },
+  {
+   "source": "packet-betax",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket-betax\n-----------^"
+   }
+  },
+  {
+   "source": "packet.md",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacket.md\n^"
+   }
+  },
+  {
+   "source": "packetx",
+   "error": {
+    "code": "syntax",
+    "message": "Lexical error on line 1. Unrecognized text.\npacketx\n^"
+   }
+  }
+ ]
+}

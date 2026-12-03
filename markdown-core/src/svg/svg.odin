@@ -1013,6 +1013,10 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 		}
 		switch a.key {
 		case "stop-color", "flood-color":
+			// The one of a stop can have a var(): `cascade` reads it.
+			if el.ident == "stop" {
+				break
+			}
 			if _, is_color := color_of(a.val); !is_color {
 				unknown(s, fmt.tprintf("the color %s", a.val))
 			}

@@ -52,9 +52,20 @@ types that are done, with the cases that the tests compare:
 | gitGraph | `diagram_git` | 183 (59 errors) | 23 | 225 (76 errors) |
 | sankey | `diagram_sankey` | 41 (20 errors) | 28 | 69 (30 errors) |
 | gantt | `diagram_gantt` | 66 (15 errors) | 32 | 730 (19 errors) |
+| wardley | `diagram_wardley` | 87 (13 errors) | 21 | 563 (212 errors) |
+| info | `diagram_info` | 47 (15 errors) | 16 | 2,656 (2,442 errors) |
+| railroad | `diagram_railroad` | 149 (36 errors) | 19 | 1,158 (499 errors) |
+| eventmodeling | `diagram_eventmodeling` | 55 (17 errors) | 19 | 530 (245 errors) |
+| treemap | `diagram_treemap` | 102 (28 errors) | 20 | 383 (172 errors) |
+| cynefin | `diagram_cynefin` | 39 (4 errors) | 20 | 4,293 (2,485 errors) |
+| treeView | `diagram_treeview` | 79 (15 errors) | 22 | 543 (86 errors) |
+| ishikawa | `diagram_ishikawa` | 38 (10 errors) | 20 | 508 (16 errors) |
+| venn | `diagram_venn` | 67 (11 errors) | 18 | 190 (38 errors) |
+| packet | `diagram_packet` | 98 (41 errors) | 19 | 151 (58 errors) |
 
-The other types of the upstream are not ported yet: `render` gives the
-error "Diagram type … is not supported yet." for them.
+Every type of the upstream is ported. A type that a later version of the
+upstream adds is not, until its port is done: `render` gives the error
+"Diagram type … is not supported yet." for it.
 
 ## How the port is written
 
@@ -113,8 +124,12 @@ must map to the Odin file of the same name, line for line where it can.
 - **Names in the output.** Where the upstream writes its own name into
   the SVG (class names, ids, CSS variables such as `--…-fg`), the port
   writes `diagram` (`diagram-flowchart`, `--diagram-fg`). The oracle
-  makes the same change in the expected output. The upstream name is in
-  no file of this folder but `LICENSE` and `UPSTREAM`.
+  makes the same change in the expected output. One exception: an
+  `info` diagram draws the upstream's name and its version as its text,
+  the same as the web view (the user's choice, 2026-12-02), so
+  `diagrams/info/render.odin` spells the name in bytes and the expected
+  output of `info` has it. The upstream name is in no other file of this
+  folder but `LICENSE` and `UPSTREAM`.
 - **Text widths** come from a `Text_Measurer` (a procedure and its
   data). The tests use the upstream table of widths (`metricsMeasurer`),
   and the app gives one that measures with the font of the page.
@@ -225,6 +240,14 @@ A text of more than 64 KB, an SVG or a model, is not in the file: its
 length in UTF-16 units, a hash and its first and last kilobyte are
 (`digest` of the harness), and the tests compare those.
 
+A test of the upstream that makes its inputs at random (a fuzz, a property
+or a stress test) gives hundreds or thousands of them. Where that made
+`model.json` large, the script keeps up to 200 inputs of each test
+(`perTest`), spread evenly over the ones that it gave, so that a test
+written by hand keeps all of its inputs; wardley and treeView also leave
+out the inputs of the tests over 20,000 characters (`harvestLimit`).
+The cases of the oracle are all kept.
+
 Both scripts write "diagram" in an input where it names the upstream,
 before they render it, so the input and its output agree. The JSON files
 and the `*_cases_test.odin` tables are generated (`.gitattributes` keeps
@@ -235,9 +258,8 @@ The scripts need Node 24 (the files here were made with v24.10.0, V8
 option, and the engine of another version can give another last bit for
 the math cases of `make_math.mjs`.
 
-    node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart sequence
-    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
-    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
+    node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> [type ...]
+    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/<type>/testdata/make_model.mjs <upstream repository>
     node --experimental-transform-types markdown-core/pkg/diagram/diagrams/common/testdata/make_cases.mts <upstream repository>
     node markdown-core/pkg/diagram/shared/testdata/make_math.mjs
     odin test markdown-core/pkg/diagram -all-packages
@@ -263,6 +285,8 @@ same inputs rendered by the JavaScript build in Node 24, on an M-series Mac
 | --- | --- | --- | --- | --- |
 | flowchart | 0.025 ms | 0.014 ms | 0.135 ms | 0.053 ms |
 | sequence | 0.011 ms | 0.010 ms | 0.077 ms | 0.033 ms |
+
+The other types are not timed yet.
 
 ## Use
 

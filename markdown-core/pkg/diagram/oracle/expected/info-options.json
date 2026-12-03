@@ -1,0 +1,141 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "maxWidth": 1
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "maxWidth": 200
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "limit": 104
+   },
+   "error": {
+    "code": "limit",
+    "message": "Diagram source is longer than the limit of 104 characters."
+   }
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "outputLimit": 1179
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "outputLimit": 1000
+   },
+   "error": {
+    "code": "limit",
+    "message": "Diagram output is longer than the limit of 1000 characters."
+   }
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "responsive": false
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "fontSize": 20,
+    "padding": 30,
+    "idPrefix": "x-"
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 616 128\" width=\"616\" height=\"128\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:20px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"x--title\" aria-describedby=\"x--desc\"><title id=\"x--title\">t</title><desc id=\"x--desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"308\" y=\"52\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"308\" y=\"90\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "fontFamily": "Georgia, serif",
+    "fontFamilyMono": "Menlo"
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,Menlo);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,Georgia, serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info\n",
+   "options": {},
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 105 40\" width=\"105\" height=\"40\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"52.5\" y=\"25.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "outputLimit": 100
+   },
+   "error": {
+    "code": "limit",
+    "message": "Diagram output is longer than the limit of 100 characters."
+   }
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "fontSize": 7.5,
+    "padding": 0
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 209 30\" width=\"209\" height=\"30\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:7.5px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"104.5\" y=\"8.13\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"104.5\" y=\"27.13\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info showInfo\ntitle A title that is longer than the version under it by some way\naccTitle: t\naccDescr: d\n",
+   "options": {
+    "config": {
+     "info": {
+      "showInfo": true
+     }
+    }
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 461 72\" width=\"461\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\" aria-labelledby=\"diagram-title\" aria-describedby=\"diagram-desc\"><title id=\"diagram-title\">t</title><desc id=\"diagram-desc\">d</desc><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"230.5\" y=\"25.6\">A title that is longer than the version under it by some way</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"230.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info\ntitle fa:fa-car Car and mdi:home home and len:例え😀 icon\n",
+   "options": {},
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 355 72\" width=\"355\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"177.5\" y=\"25.6\">Car and mdi:home home and len:例え😀 icon</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"177.5\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info\ntitle fa:fa-car Car and mdi:home home and len:例え😀 icon\n",
+   "options": {
+    "icons": true
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 380 72\" width=\"380\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"28.42\" y=\"25.6\" text-anchor=\"start\"> Car and mdi:home home and len:例え😀 icon</tspan></text><svg class=\"diagram-icon\" data-icon=\"fa:fa-car\" x=\"8.42\" y=\"11.2\" width=\"17.6\" height=\"17.6\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></svg><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"190\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info\ntitle $$x^2$$ and $$html:y$$ and $$fail$$\n",
+   "options": {},
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 296 72\" width=\"296\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"148\" y=\"25.6\">$$x^2$$ and $$html:y$$ and $$fail$$</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"148\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  },
+  {
+   "source": "info\ntitle $$x^2$$ and $$html:y$$ and $$fail$$\n",
+   "options": {
+    "math": true
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-info\" viewBox=\"0 0 296 72\" width=\"296\" height=\"72\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_tw:var(--diagram-title-weight,bold);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"info\"><text class=\"diagram-title\" font-weight=\"var(--_tw)\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"148\" y=\"25.6\">$$x^2$$ and $$html:y$$ and $$fail$$</tspan></text><text class=\"diagram-version\" fill=\"var(--_m)\" x=\"148\" y=\"57.6\" text-anchor=\"middle\">Pele v1.13.0</text></svg>",
+   "links": []
+  }
+ ]
+}

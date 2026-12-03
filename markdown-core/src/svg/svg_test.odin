@@ -472,28 +472,54 @@ test_strokes_and_shapes :: proc(t: ^testing.T) {
 }
 
 // Each drawing that the diagram library writes opens with nothing that
-// the code does not draw.
+// the code does not draw: the expected output of each type, with the
+// default options and with others. The drawings that it refuses (the
+// figure is then a code block) are counted for each file, so that a
+// change either way shows. All of them are math as HTML
+// (`<foreignObject>`, and the `<svg>` of a formula that overflows), which
+// the tests' math resolver gives and the app does not.
 @(test)
 test_the_drawings_of_diagrams_open :: proc(t: ^testing.T) {
-	data := #load("../../pkg/diagram/oracle/expected/flowchart.json")
-	value, err := json.parse(data)
-	testing.expect(t, err == nil)
-	defer json.destroy_value(value)
-	cases := value.(json.Object)["cases"].(json.Array)
-	opened := 0
-	for c in cases {
-		text, has := c.(json.Object)["svg"].(json.String)
-		if !has {
-			continue
+	refused_of :: proc(name: string) -> int {
+		switch name {
+		case "block-options.json":       return 1
+		case "class-options.json":       return 1
+		case "er-options.json":          return 1
+		case "flowchart-options.json":   return 2
+		case "kanban-options.json":      return 1
+		case "mindmap-options.json":     return 1
+		case "requirement-options.json": return 1
+		case "sequence-options.json":    return 2
+		case "state-options.json":       return 1
+		case "swimlane-options.json":    return 1
+		case "usecase-options.json":     return 1
 		}
-		s, ok := open(transmute([]u8)text, empty_images = true)
-		testing.expectf(t, ok, "refused: %.200s", text)
-		if ok {
-			opened += 1
-			close(s)
-		}
+		return 0
 	}
-	testing.expect(t, opened > 300)
+	files := #load_directory("../../pkg/diagram/oracle/expected")
+	testing.expect(t, len(files) >= 66, "the expected output of each type, and with options")
+	for file in files {
+		value, err := json.parse(file.data)
+		testing.expectf(t, err == nil, "%s does not parse", file.name)
+		defer json.destroy_value(value)
+		cases := value.(json.Object)["cases"].(json.Array)
+		opened, refused := 0, 0
+		for c in cases {
+			text, has := c.(json.Object)["svg"].(json.String)
+			if !has {
+				continue
+			}
+			s, ok := open(transmute([]u8)text, empty_images = true)
+			if ok {
+				opened += 1
+				close(s)
+			} else {
+				refused += 1
+			}
+		}
+		testing.expectf(t, refused == refused_of(file.name), "%s: %d of %d drawings refused, not %d", file.name, refused, opened + refused, refused_of(file.name))
+		testing.expectf(t, opened + refused > 0, "%s: no drawing", file.name)
+	}
 }
 
 // A path with an error ("NaN", which JavaScript writes for a number it
@@ -654,4 +680,136 @@ test_a_text_place_with_a_unit_is_refused :: proc(t: ^testing.T) {
 			close(s)
 		}
 	}
+}
+
+// `min()` and `max()` of lengths, also with a var() in them and one in
+// another, as the corners of a treemap say them.
+@(test)
+test_min_and_max_of_lengths :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		text:  string,
+		value: f64,
+	}{{"min(4px,0.5px)", 0.5}, {"max(4px, 0.5px)", 4}, {"min(2em,30px)", 20}, {"max(1px,min(3px,2px),0.5px)", 2}, {"min(7)", 7}}
+	for c in cases {
+		value, ok := length_of(c.text, 10)
+		testing.expectf(t, ok && value == c.value, "%s: %v %v", c.text, value, ok)
+	}
+	for text in ([?]string{"min()", "min(4px,)", "min(4px,red)", "min(4px", "min(1px))"}) {
+		_, ok := length_of(text, 10)
+		testing.expectf(t, !ok, "a length: %s", text)
+	}
+	deep := strings.concatenate({strings.repeat("min(", LENGTH_DEPTH + 1, context.temp_allocator), "1px", strings.repeat(")", LENGTH_DEPTH + 1, context.temp_allocator)}, context.temp_allocator)
+	_, ok := length_of(deep, 10)
+	testing.expect(t, !ok, "a min() deeper than the limit")
+	// A rectangle of a style with round corners of `min(var(), …)`.
+	source := `<svg viewBox="0 0 100 100" style="--r:40px"><rect width="100" height="100" fill="#ff0000" style="rx:min(var(--r),50px)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 2, 2), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 50, 50), RED)
+}
+
+// A paint of a gradient with a fallback after it, as a sankey with an
+// `idPrefix` writes it: the gradient when the file has it, else the
+// fallback. A stop's color can have a var(), read in the custom
+// properties of the elements that the stop is in.
+@(test)
+test_a_paint_with_a_fallback_and_a_stop_with_a_var :: proc(t: ^testing.T) {
+	missing := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) #0000ff"/></svg>`
+	testing.expect_value(t, pixel(t, missing, 0, 5, 5), BLUE)
+	missing_var := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) var(--c,#ff0000)"/></svg>`
+	testing.expect_value(t, pixel(t, missing_var, 0, 5, 5), RED)
+	found := `<svg viewBox="0 0 10 10" style="--b:#0000ff"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--b,#ff0000)"/><stop offset="1" stop-color="var(--none,#0000ff)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g) #ff0000"/></svg>`
+	testing.expect_value(t, pixel(t, found, 0, 5, 5), BLUE)
+	// The address of the gradient can have quotes.
+	for address in ([?]string{`url('#g')`, `url( '#g' )`}) {
+		quoted := strings.concatenate({`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="`, address, ` #ff0000"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, quoted, 0, 5, 5), BLUE)
+	}
+	for source in ([?]string{
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) url(#b)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#a) nocolor"/></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--none)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`,
+	}) {
+		s, ok := open(transmute([]u8)source)
+		testing.expectf(t, !ok, "opened: %s", source)
+		if ok {
+			close(s)
+		}
+	}
+}
+
+// A declaration of a style that is no valid CSS is left out, as a
+// browser does: an earlier declaration or the attribute says the
+// property then. One that is valid but not drawn here still refuses the
+// drawing.
+@(test)
+test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
+	attribute := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#0000ff" style="fill:dashed red"/></svg>`
+	testing.expect_value(t, pixel(t, attribute, 0, 5, 5), BLUE)
+	earlier := `<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:#0000ff;fill:lightbl$$x$$ue;stroke-width:2 px"/></svg>`
+	testing.expect_value(t, pixel(t, earlier, 0, 5, 5), BLUE)
+	cases := [?]struct {
+		name, value: string,
+		valid:       bool,
+	} {
+		{"fill", "dashed red", false},
+		{"fill", "lightbl$$x$$ue", false},
+		{"fill", "url(#a) red", true},
+		{"fill", "url(#a) nocolor", false},
+		{"fill", "hsl(0 100% 50%)", true},
+		{"fill", "hsl(0 100% 50%) x", false},
+		{"color", "currentColor", true},
+		{"stroke-width", "2 px", false},
+		{"stroke-width", "2px", true},
+		{"stroke-width", "min(1px, 2px)", true},
+		{"stroke-dasharray", "4 2", true},
+		{"stroke-dasharray", "4 red", false},
+		{"opacity", "50%", true},
+		{"opacity", "half", false},
+		{"stroke-linecap", "wavy", false},
+		{"stroke-linejoin", "arcs", true},
+		{"letter-spacing", "2px", true},
+		// Valid CSS that the code does not draw stays, and refuses.
+		{"stroke-width", "2%", true},
+		{"stroke-width", "1cm", true},
+		{"stroke-width", "2PX", true},
+		{"stroke-width", "1.5e1px", true},
+		{"stroke-width", "2furlongs", false},
+		{"stroke-width", "5.", false},
+		{"stroke-width", "px", false},
+		{"stroke-dasharray", "1cm 2cm", true},
+		{"stroke-dasharray", "10%, 5%", true},
+		{"stroke-dashoffset", "1in", true},
+		{"opacity", "inf", false},
+		{"fill", "Canvas", true},
+		{"fill", "NONE", true},
+		{"fill", "CurrentColor", true},
+		{"fill", "url(#a) Canvas", true},
+		{"color", "CanvasText", true},
+		{"stroke-linecap", "ROUND", true},
+		{"fill", "INHERIT", true},
+	}
+	for c in cases {
+		testing.expectf(t, valid_declaration(c.name, c.value) == c.valid, "%s: %s", c.name, c.value)
+	}
+	for source in ([?]string{
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:hsl(0 100% 50%)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" style="stroke-linejoin:arcs"/></svg>`,
+		`<svg viewBox="0 0 10 10"><text style="letter-spacing:2px">a</text></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" stroke-width="1" style="stroke-width:2%"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" style="stroke-width:1cm"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="#ff0000" stroke-dasharray="4 2" style="stroke-dasharray:1cm 2cm"/></svg>`,
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" style="fill:Canvas"/></svg>`,
+	}) {
+		s, ok := open(transmute([]u8)source)
+		testing.expectf(t, !ok, "opened: %s", source)
+		if ok {
+			close(s)
+		}
+	}
+	// A keyword of a paint in other letters is the same keyword.
+	no_paint := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000" style="fill:NONE"/></svg>`
+	testing.expect_value(t, pixel(t, no_paint, 0, 5, 5), CLEAR)
+	current := `<svg viewBox="0 0 10 10" color="#0000ff"><rect width="10" height="10" fill="#ff0000" style="fill:CurrentColor"/></svg>`
+	testing.expect_value(t, pixel(t, current, 0, 5, 5), BLUE)
+	free_all(context.temp_allocator)
 }

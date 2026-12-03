@@ -87,6 +87,9 @@ Style :: struct {
 	// The style says `display` (then `hidden` is what it says): a
 	// declaration of the style wins over the attribute (`hidden_now`).
 	display_in_style:                 bool,
+	// The color of a `<stop>` of a gradient, its var() read in the
+	// custom properties of the elements that it is in.
+	stop_color:                       [4]f64,
 }
 
 // The look of the root before the file says anything. The font of a
@@ -458,22 +461,50 @@ color_mix :: proc(inner: string, left: ^int, depth: int) -> (rgba: [4]f64, ok: b
 	return rgba, true
 }
 
-// The id in "url(#id)".
+// The id in "url(#id)", also with quotes and spaces around the address
+// (`url('#id')`, `url( "#id" )`).
 url_of :: proc(text: string) -> (string, bool) {
 	t := strings.trim_space(text)
-	if strings.has_prefix(t, "url(#") && strings.has_suffix(t, ")") {
-		return t[5:len(t) - 1], true
+	if !strings.has_prefix(t, "url(") || !strings.has_suffix(t, ")") {
+		return "", false
 	}
-	return "", false
+	inner := strings.trim_space(t[4:len(t) - 1])
+	if len(inner) >= 2 && (inner[0] == '"' || inner[0] == '\'') && inner[len(inner) - 1] == inner[0] {
+		inner = strings.trim_space(inner[1:len(inner) - 1])
+	}
+	if !strings.has_prefix(inner, "#") {
+		return "", false
+	}
+	return inner[1:], true
 }
 
-// A paint: "none", a color, `currentColor`, or a gradient of the file.
+// A paint: "none", a color, `currentColor`, or a gradient of the file,
+// with a fallback after it (`url(#id) #f58518`) that is the paint when
+// the file has no gradient of that id. The keywords are in any case, as
+// in CSS.
 paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: bool) {
 	t := strings.trim_space(text)
-	if t == "none" {
+	if strings.has_prefix(t, "url(") {
+		if close := strings.index_byte(t, ')'); close >= 0 && close < len(t) - 1 {
+			fallback := strings.trim_space(t[close + 1:])
+			if strings.has_prefix(fallback, "url(") {
+				return
+			}
+			if name, is_url := url_of(t[:close + 1]); is_url {
+				if id, has := s.ids[name]; has {
+					ident := s.doc.elements[id].ident
+					if ident == "linearGradient" || ident == "radialGradient" {
+						return {kind = .Server, server = id}, true
+					}
+				}
+			}
+			return paint_of(s, fallback, current)
+		}
+	}
+	if strings.equal_fold(t, "none") {
 		return {}, true
 	}
-	if t == "currentColor" || t == "currentcolor" {
+	if strings.equal_fold(t, "currentcolor") {
 		return {kind = .Color, rgba = current, current = true}, true
 	}
 	if name, is_url := url_of(t); is_url {
@@ -489,9 +520,56 @@ paint_of :: proc(s: ^Svg, text: string, current: [4]f64) -> (paint: Paint, ok: b
 }
 
 // A length in the units of the drawing: a number, or one with "px",
-// "pt", or "em" (of the size of the font).
+// "pt", or "em" (of the size of the font), or `min()` or `max()` of
+// lengths (`rx:min(var(--_r),0.5px)`).
 length_of :: proc(text: string, font_size: f64) -> (f64, bool) {
+	return length_in(text, font_size, 0)
+}
+
+// How deep a `min()` or `max()` can be in another.
+LENGTH_DEPTH :: 16
+
+@(private)
+length_in :: proc(text: string, font_size: f64, depth: int) -> (f64, bool) {
 	t := strings.trim_space(text)
+	if (strings.has_prefix(t, "min(") || strings.has_prefix(t, "max(")) && strings.has_suffix(t, ")") {
+		if depth >= LENGTH_DEPTH {
+			return 0, false
+		}
+		is_min := t[1] == 'i'
+		inner := t[4:len(t) - 1]
+		result: f64
+		count, level, start := 0, 0, 0
+		for i in 0 ..= len(inner) {
+			if i < len(inner) {
+				switch inner[i] {
+				case '(':
+					level += 1
+					continue
+				case ')':
+					level -= 1
+					if level < 0 {
+						return 0, false
+					}
+					continue
+				case ',':
+					if level != 0 {
+						continue
+					}
+				case:
+					continue
+				}
+			}
+			value, ok := length_in(inner[start:i], font_size, depth + 1)
+			if !ok {
+				return 0, false
+			}
+			result = count == 0 ? value : is_min ? min(result, value) : max(result, value)
+			count += 1
+			start = i + 1
+		}
+		return result, count > 0 && level == 0
+	}
 	scale := 1.0
 	switch {
 	case strings.has_suffix(t, "px"):
@@ -609,6 +687,16 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 	switch el.ident {
 	case "svg", "g", "a", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "image", "defs", "mask", "clipPath":
+	case "stop":
+		if text, has := attr(s, id, "stop-color"); has {
+			value, resolved := resolve(text, vars, &s.expansion)
+			rgba, is_color := color_of(value)
+			if !resolved || !is_color {
+				unknown(s, fmt.tprintf("the color %s", text))
+			}
+			style.stop_color = rgba
+		}
+		return
 	case:
 		// The elements that are no shape (a gradient, an animation) use
 		// their attributes in their own way.
@@ -634,6 +722,19 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 	for node in own {
 		node.scope = vars
+	}
+	// A declaration that is no valid CSS for its property is left out, as
+	// CSS does when it reads the style: an earlier one or the attribute
+	// says the property then. Not one with a var(): its value is known
+	// only now, and the code below reads it.
+	{
+		kept := make([dynamic]Declaration, 0, len(decls), context.temp_allocator)
+		for d in decls {
+			if strings.has_prefix(d.name, "--") || strings.contains(d.value, "var(") || valid_declaration(d.name, strings.trim_space(d.value)) {
+				append(&kept, d)
+			}
+		}
+		decls = kept
 	}
 	// Where the element says a property: in its style (the last one wins)
 	// or in an attribute. `at` is 0 for an attribute and more for a place
@@ -706,7 +807,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 
 	if value, ok := get(s, id, decls[:], vars, "color"); ok {
-		if value == "currentColor" || value == "currentcolor" {
+		if strings.equal_fold(value, "currentcolor") {
 		} else if rgba, is_color := color_of(value); is_color {
 			style.color = rgba
 		} else {
@@ -984,6 +1085,198 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	}
 	style.rx, style.has_rx = corner(s, id, decls[:], vars, "rx", style.font_size)
 	style.ry, style.has_ry = corner(s, id, decls[:], vars, "ry", style.font_size)
+}
+
+// The value is valid CSS for the property, as far as the code can say:
+// a value that is valid but not drawn here (a color function, a unit,
+// or a keyword that the code does not read) is valid, so the drawing is
+// refused, not drawn wrong. Only a value that a browser drops also is
+// not valid. A property that is not checked here is valid. Keywords and
+// units are in any case, as in CSS.
+@(private)
+valid_declaration :: proc(name, text: string) -> bool {
+	value := strings.to_lower(text, context.temp_allocator)
+	switch value {
+	case "inherit", "initial", "unset", "revert", "revert-layer":
+		return true
+	}
+	// A length of CSS has no space in it: "2 px" is not one. One with a
+	// unit that `length_of` does not read ("1cm", "2%") is a length.
+	length :: proc(text: string) -> bool {
+		for function in ([?]string{"min(", "max(", "calc(", "clamp("}) {
+			if strings.has_prefix(text, function) {
+				return true
+			}
+		}
+		end := css_number_end(text)
+		if end == 0 {
+			return false
+		}
+		unit := text[end:]
+		if unit == "" || unit == "%" {
+			return true
+		}
+		for known in css_length_units {
+			if known == unit {
+				return true
+			}
+		}
+		return false
+	}
+	number :: proc(text: string) -> bool {
+		end := css_number_end(text)
+		return end > 0 && (text[end:] == "" || text[end:] == "%")
+	}
+	switch name {
+	case "fill", "stroke":
+		return valid_paint(value)
+	case "color":
+		return value == "currentcolor" || valid_color(value)
+	case "stroke-width", "stroke-dashoffset":
+		return length(value)
+	case "stroke-dasharray":
+		if value == "none" {
+			return true
+		}
+		count := 0
+		words := value
+		for word in strings.fields_iterator(&words) {
+			for piece in strings.split(word, ",", context.temp_allocator) {
+				if piece == "" {
+					continue
+				}
+				if !length(piece) {
+					return false
+				}
+				count += 1
+			}
+		}
+		return count > 0
+	case "stroke-miterlimit", "fill-opacity", "stroke-opacity", "opacity":
+		return number(value)
+	case "stroke-linecap":
+		return value == "butt" || value == "round" || value == "square"
+	case "stroke-linejoin":
+		return value == "miter" || value == "round" || value == "bevel" || value == "miter-clip" || value == "arcs"
+	case "text-anchor":
+		return value == "start" || value == "middle" || value == "end"
+	}
+	return true
+}
+
+// Where a number of CSS ends at the start of the text: a sign, digits
+// with a point in or before them, and an exponent. 0 for no number.
+@(private)
+css_number_end :: proc(text: string) -> int {
+	digits :: proc(text: string, at: int) -> int {
+		i := at
+		for i < len(text) && text[i] >= '0' && text[i] <= '9' {
+			i += 1
+		}
+		return i
+	}
+	i := 0
+	if i < len(text) && (text[i] == '+' || text[i] == '-') {
+		i += 1
+	}
+	whole := digits(text, i)
+	end := whole
+	if whole < len(text) && text[whole] == '.' {
+		end = digits(text, whole + 1)
+		if end == whole + 1 {
+			// "5." has no digit after the point: the number ends before it.
+			end = whole
+		}
+	}
+	if end == i {
+		return 0
+	}
+	if end < len(text) && text[end] == 'e' {
+		sign := end + 1
+		if sign < len(text) && (text[sign] == '+' || text[sign] == '-') {
+			sign += 1
+		}
+		if exponent := digits(text, sign); exponent > sign {
+			end = exponent
+		}
+	}
+	return end
+}
+
+// The units of a length of CSS, in small letters.
+@(private, rodata)
+css_length_units := [?]string {
+	"px", "pt", "pc", "in", "cm", "mm", "q", "em", "rem", "ex", "rex", "ch", "rch", "cap", "rcap", "ic", "ric", "lh", "rlh",
+	"vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "svh", "svi", "svb", "svmin", "svmax", "lvw", "lvh", "lvi", "lvb", "lvmin",
+	"lvmax", "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax", "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax",
+}
+
+// The colors of the system that CSS names, in small letters. The code
+// draws none of them.
+@(private, rodata)
+css_system_colors := [?]string {
+	"accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext", "canvas", "canvastext",
+	"field", "fieldtext", "graytext", "highlight", "highlighttext", "linktext", "mark", "marktext", "selecteditem",
+	"selecteditemtext", "visitedtext", "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight",
+	"buttonshadow", "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext", "infobackground", "infotext",
+	"menu", "menutext", "scrollbar", "threeddarkshadow", "threedface", "threedhighlight", "threedlightshadow", "threedshadow",
+	"window", "windowframe", "windowtext",
+}
+
+// The value (in small letters) is a color of CSS: one that `color_of`
+// reads, or a color of the system or a function (`hsl(…)`, `oklch(…)`)
+// that it does not, which is a color too.
+@(private)
+valid_color :: proc(value: string) -> bool {
+	if _, ok := color_of(value); ok {
+		return true
+	}
+	for name in css_system_colors {
+		if name == value {
+			return true
+		}
+	}
+	open := strings.index_byte(value, '(')
+	if open <= 0 || !strings.has_suffix(value, ")") {
+		return false
+	}
+	for c in value[:open] {
+		if !(c >= 'a' && c <= 'z' || c == '-') {
+			return false
+		}
+	}
+	level := 0
+	for c, i in value[open:] {
+		switch c {
+		case '(':
+			level += 1
+		case ')':
+			level -= 1
+			if level == 0 && open + i != len(value) - 1 {
+				return false
+			}
+		}
+	}
+	return level == 0
+}
+
+// The value (in small letters) is a paint of CSS: "none",
+// `currentColor`, a color, or `url(…)` with "none" or a color after it,
+// or nothing.
+@(private)
+valid_paint :: proc(value: string) -> bool {
+	if value == "none" || value == "currentcolor" {
+		return true
+	}
+	if strings.has_prefix(value, "url(") {
+		close := strings.index_byte(value, ')')
+		if close < 0 {
+			return false
+		}
+		fallback := strings.trim_space(value[close + 1:])
+		return fallback == "" || fallback == "none" || fallback == "currentcolor" || valid_color(fallback)
+	}
+	return valid_color(value)
 }
 
 // The colors that CSS names.
