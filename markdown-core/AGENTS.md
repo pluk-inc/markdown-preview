@@ -1393,9 +1393,14 @@ The label of a code card (2026-12-03):
   a press on the first label of the view after 6 s, Undo after 10 s,
   Redo after 13 s) and driven with keys. A check with a real click and
   a look at the cursor over the label is open.
-- The field has no accessibility label of its own: a new string goes
-  through the translation service. Its placeholder is the "code" of
-  the page, which no language file has.
+- The placeholder of the field is the "code" of the page, which no
+  language file has (the field has an accessibility label, "Code block
+  language", in each language).
+- A name that the line of a fence cannot have (white space in it) is
+  not applied: the field closes with a beep and the old language stays,
+  also when a save or the end of Edit Mode applied the field. To keep
+  the field open for a correction, and to hold the save or the close
+  for it, is not done.
 - The empty name on a line with more words ("```swift title=a") makes
   the next word the language. A rule for such lines (keep them, or take
   all of the info string out) is the maintainer's to choose.
