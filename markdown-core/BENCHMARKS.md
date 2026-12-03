@@ -3168,3 +3168,44 @@ to 4.38 CPU ms), with the same instructions for that case (the mean
 0.729 million): the load of the Mac. No document of these two has a
 diagram. Not measured: `app.py`, and the time to make a diagram with the
 nine variables in its root style.
+
+## All types of diagram (2026-12-03)
+
+A document with one diagram of each of the 33 types, each the first
+case of its type in the oracle that is no error (27 KB of Markdown; not
+in `corpus.py`). A Release build of this branch, the Mac with load 5 to
+7.
+
+`app.py --runs 10`, the same build with each renderer:
+
+|  | native | web |
+| --- | --- | --- |
+| Launch to the first document frame, drawn (ms) | 654 ±9% | 964 ±12% |
+| The start of the process to the drawn frame (ms) | 557 ±10% | 861 ±13% |
+
+The memory of the app process 6 s after the launch, three launches in
+turns with a Release build of `main` (which shows 31 of the types as
+code): 51 to 64 MB for `main`, 58 to 89 MB for this branch; the highest
+until then 144 to 155 MB and 150 to 182 MB. The same builds with `short`
+(no diagram): 55 to 75 MB and 55 to 72 MB, the highest 147 to 166 MB for
+both. So the figures of the first view cost about 17 MB (10 MB of it in
+the pictures on the GPU), and the launch has two settled values about
+20 MB apart with any document, on `main` too (not found why).
+
+The library by itself, the 33 diagrams, 30 passes (a program on
+`render_into` and on `svg.open` and `svg.draw`, `-o:speed`), against the
+build of the JavaScript library that the web page has, in the
+JavaScriptCore command-line tool (no page, so no text measured in a
+canvas):
+
+|  | this library | the JavaScript build |
+| --- | --- | --- |
+| Loading the library (ms) | – | 17.9 |
+| The first render of each of the 33 (ms, sum) | 4.76 | 62.4 |
+| A later render of each (ms, sum of medians) | 1.40 | 3.29 |
+
+The pixels of the 33 at two times their size (a Retina display): 96.5 ms
+for the first draw of each, 49.4 ms for a later one (sum of medians).
+The most: c4 8.4 ms, cynefin 4.9, sankey 4.8, treemap 2.9, packet 2.8.
+Not measured: `core.py` with this document, a scroll through it, and
+the web page's time for the pixels.
