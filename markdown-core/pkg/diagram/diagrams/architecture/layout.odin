@@ -262,6 +262,10 @@ follow :: proc(p: ^Placer, from: int, k: int) {
 	put(p, to, bx, by)
 }
 
+// The largest capacity of a map of the placer that the next component uses again.
+@(private = "file")
+KEPT :: 64
+
 @(private = "file")
 layout_container :: proc(p: ^Placer, kids: [][dynamic]int, c: int) {
 	items := kids[c]
@@ -276,9 +280,19 @@ layout_container :: proc(p: ^Placer, kids: [][dynamic]int, c: int) {
 		}
 		p.first = len(p.order)
 		append(&starts, p.first)
-		clear(&p.cells)
+		// `clear` zeroes all the capacity of a map: after a large component, each small one
+		// that follows would pay for it again. A map that grew starts new.
+		if cap(p.cells) > KEPT {
+			p.cells = make(map[int]int)
+		} else {
+			clear(&p.cells)
+		}
 		clear(&p.large)
-		clear(&p.reach)
+		if cap(p.reach) > KEPT {
+			p.reach = make(map[Reach_Key]int)
+		} else {
+			clear(&p.reach)
+		}
 		put(p, start, 0, 0)
 		// Declared alignments are followed as soon as a node is placed, ahead of any edge.
 		hint_at := p.first

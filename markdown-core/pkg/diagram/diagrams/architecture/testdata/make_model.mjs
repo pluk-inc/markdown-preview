@@ -11,7 +11,7 @@
 // The inputs are the architecture cases of oracle/expected/architecture.json, the inputs that the
 // upstream's architecture tests (tests/compat/architecture, tests/render/architecture*.test.ts)
 // give to the parser and that the cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'architecture', ['tests/compat/architecture', 'tests/render']);
 // The adapter of the specs imports the helpers of tests/support/langium.ts, which import the

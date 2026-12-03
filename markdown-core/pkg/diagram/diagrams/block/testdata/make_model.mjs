@@ -11,7 +11,7 @@
 // block tests (tests/compat/block, tests/block, tests/render/block.test.ts) give to the parser
 // and that the cases do not have (the security test gives thousands of mutated inputs, which
 // the fuzzer of the port covers: it is left out), and the inputs of `EXTRA` below (oracle/model_harness.mjs).
-import { prepare, q, val, rec, list, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'block', ['tests/compat/block', 'tests/block', 'tests/render']);
 h.record('src/diagrams/block/parser.ts', 'export function parseBlock(src: string, db: BlockBuilder): void {', 'src');
