@@ -43,6 +43,15 @@ types that are done, with the cases that the tests compare:
 | swimlane | `diagram_swimlane` | 21 (2 errors) | 16 | 25 (2 errors) |
 | usecase | `diagram_usecase` | 116 (39 errors) | 16 | 1,141 (906 errors) |
 | agentflow | `diagram_agentflow` | 193 (32 errors) | 17 | 529 (149 errors) |
+| pie | `diagram_pie` | 80 (15 errors) | 25 | 2,393 (1,388 errors) |
+| radar | `diagram_radar` | 39 (10 errors) | 17 | 366 (192 errors) |
+| journey | `diagram_journey` | 50 (18 errors) | 14 | 4,751 (1,297 errors) |
+| timeline | `diagram_timeline` | 83 (16 errors) | 18 | 576 (93 errors) |
+| quadrantChart | `diagram_quadrant` | 144 (42 errors) | 20 | 643 (315 errors) |
+| xychart | `diagram_xychart` | 210 (84 errors) | 21 | 775 (326 errors) |
+| gitGraph | `diagram_git` | 183 (59 errors) | 23 | 225 (76 errors) |
+| sankey | `diagram_sankey` | 41 (20 errors) | 28 | 69 (30 errors) |
+| gantt | `diagram_gantt` | 66 (15 errors) | 32 | 730 (19 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.

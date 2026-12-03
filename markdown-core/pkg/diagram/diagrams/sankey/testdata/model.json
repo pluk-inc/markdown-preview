@@ -1,0 +1,281 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "---\nconfig:\n  sankey:\n    showValues: false\n---\nsankey\n\nAgricultural 'waste',Bio-conversion,124.729\nBio-conversion,Liquid,0.597\nBio-conversion,Losses,26.862\nBio-conversion,Solid,280.322\nBio-conversion,Gas,81.144\nBiofuel imports,Liquid,35\nBiomass imports,Solid,35\nCoal imports,Coal,11.606\nCoal reserves,Coal,63.965\nCoal,Solid,75.571\nDistrict heating,Industry,10.639\nDistrict heating,Heating and cooling - commercial,22.505\nDistrict heating,Heating and cooling - homes,46.184\nElectricity grid,Over generation / exports,104.453\nElectricity grid,Heating and cooling - homes,113.726\nElectricity grid,H2 conversion,27.14\nElectricity grid,Industry,342.165\nElectricity grid,Road transport,37.797\nElectricity grid,Agriculture,4.412\nElectricity grid,Heating and cooling - commercial,40.858\nElectricity grid,Losses,56.691\nElectricity grid,Rail transport,7.863\nElectricity grid,Lighting & appliances - commercial,90.008\nElectricity grid,Lighting & appliances - homes,93.494\nGas imports,Ngas,40.719\nGas reserves,Ngas,82.233\nGas,Heating and cooling - commercial,0.129\nGas,Losses,1.401\nGas,Thermal generation,151.891\nGas,Agriculture,2.096\nGas,Industry,48.58\nGeothermal,Electricity grid,7.013\nH2 conversion,H2,20.897\nH2 conversion,Losses,6.242\nH2,Road transport,20.897\nHydro,Electricity grid,6.995\nLiquid,Industry,121.066\nLiquid,International shipping,128.69\nLiquid,Road transport,135.835\nLiquid,Domestic aviation,14.458\nLiquid,International aviation,206.267\nLiquid,Agriculture,3.64\nLiquid,National navigation,33.218\nLiquid,Rail transport,4.413\nMarine algae,Bio-conversion,4.375\nNgas,Gas,122.952\nNuclear,Thermal generation,839.978\nOil imports,Oil,504.287\nOil reserves,Oil,107.703\nOil,Liquid,611.99\nOther waste,Solid,56.587\nOther waste,Bio-conversion,77.81\nPumped heat,Heating and cooling - homes,193.026\nPumped heat,Heating and cooling - commercial,70.672\nSolar PV,Electricity grid,59.901\nSolar Thermal,Heating and cooling - homes,19.263\nSolar,Solar Thermal,19.263\nSolar,Solar PV,59.901\nSolid,Agriculture,0.882\nSolid,Thermal generation,400.12\nSolid,Industry,46.477\nThermal generation,Electricity grid,525.531\nThermal generation,Losses,787.129\nThermal generation,District heating,79.329\nTidal,Electricity grid,9.452\nUK land based bioenergy,Bio-conversion,182.01\nWave,Electricity grid,19.013\nWind,Electricity grid,289.366\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Agricultural 'waste'\",\"index\":n:0},{\"id\":\"Bio-conversion\",\"index\":n:1},{\"id\":\"Liquid\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3},{\"id\":\"Solid\",\"index\":n:4},{\"id\":\"Gas\",\"index\":n:5},{\"id\":\"Biofuel imports\",\"index\":n:6},{\"id\":\"Biomass imports\",\"index\":n:7},{\"id\":\"Coal imports\",\"index\":n:8},{\"id\":\"Coal\",\"index\":n:9},{\"id\":\"Coal reserves\",\"index\":n:10},{\"id\":\"District heating\",\"index\":n:11},{\"id\":\"Industry\",\"index\":n:12},{\"id\":\"Heating and cooling - commercial\",\"index\":n:13},{\"id\":\"Heating and cooling - homes\",\"index\":n:14},{\"id\":\"Electricity grid\",\"index\":n:15},{\"id\":\"Over generation / exports\",\"index\":n:16},{\"id\":\"H2 conversion\",\"index\":n:17},{\"id\":\"Road transport\",\"index\":n:18},{\"id\":\"Agriculture\",\"index\":n:19},{\"id\":\"Rail transport\",\"index\":n:20},{\"id\":\"Lighting & appliances - commercial\",\"index\":n:21},{\"id\":\"Lighting & appliances - homes\",\"index\":n:22},{\"id\":\"Gas imports\",\"index\":n:23},{\"id\":\"Ngas\",\"index\":n:24},{\"id\":\"Gas reserves\",\"index\":n:25},{\"id\":\"Thermal generation\",\"index\":n:26},{\"id\":\"Geothermal\",\"index\":n:27},{\"id\":\"H2\",\"index\":n:28},{\"id\":\"Hydro\",\"index\":n:29},{\"id\":\"International shipping\",\"index\":n:30},{\"id\":\"Domestic aviation\",\"index\":n:31},{\"id\":\"International aviation\",\"index\":n:32},{\"id\":\"National navigation\",\"index\":n:33},{\"id\":\"Marine algae\",\"index\":n:34},{\"id\":\"Nuclear\",\"index\":n:35},{\"id\":\"Oil imports\",\"index\":n:36},{\"id\":\"Oil\",\"index\":n:37},{\"id\":\"Oil reserves\",\"index\":n:38},{\"id\":\"Other waste\",\"index\":n:39},{\"id\":\"Pumped heat\",\"index\":n:40},{\"id\":\"Solar PV\",\"index\":n:41},{\"id\":\"Solar Thermal\",\"index\":n:42},{\"id\":\"Solar\",\"index\":n:43},{\"id\":\"Tidal\",\"index\":n:44},{\"id\":\"UK land based bioenergy\",\"index\":n:45},{\"id\":\"Wave\",\"index\":n:46},{\"id\":\"Wind\",\"index\":n:47}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:124.729},{\"source\":n:1,\"target\":n:2,\"value\":n:0.597},{\"source\":n:1,\"target\":n:3,\"value\":n:26.862},{\"source\":n:1,\"target\":n:4,\"value\":n:280.322},{\"source\":n:1,\"target\":n:5,\"value\":n:81.144},{\"source\":n:6,\"target\":n:2,\"value\":n:35},{\"source\":n:7,\"target\":n:4,\"value\":n:35},{\"source\":n:8,\"target\":n:9,\"value\":n:11.606},{\"source\":n:10,\"target\":n:9,\"value\":n:63.965},{\"source\":n:9,\"target\":n:4,\"value\":n:75.571},{\"source\":n:11,\"target\":n:12,\"value\":n:10.639},{\"source\":n:11,\"target\":n:13,\"value\":n:22.505},{\"source\":n:11,\"target\":n:14,\"value\":n:46.184},{\"source\":n:15,\"target\":n:16,\"value\":n:104.453},{\"source\":n:15,\"target\":n:14,\"value\":n:113.726},{\"source\":n:15,\"target\":n:17,\"value\":n:27.14},{\"source\":n:15,\"target\":n:12,\"value\":n:342.165},{\"source\":n:15,\"target\":n:18,\"value\":n:37.797},{\"source\":n:15,\"target\":n:19,\"value\":n:4.412},{\"source\":n:15,\"target\":n:13,\"value\":n:40.858},{\"source\":n:15,\"target\":n:3,\"value\":n:56.691},{\"source\":n:15,\"target\":n:20,\"value\":n:7.863},{\"source\":n:15,\"target\":n:21,\"value\":n:90.008},{\"source\":n:15,\"target\":n:22,\"value\":n:93.494},{\"source\":n:23,\"target\":n:24,\"value\":n:40.719},{\"source\":n:25,\"target\":n:24,\"value\":n:82.233},{\"source\":n:5,\"target\":n:13,\"value\":n:0.129},{\"source\":n:5,\"target\":n:3,\"value\":n:1.401},{\"source\":n:5,\"target\":n:26,\"value\":n:151.891},{\"source\":n:5,\"target\":n:19,\"value\":n:2.096},{\"source\":n:5,\"target\":n:12,\"value\":n:48.58},{\"source\":n:27,\"target\":n:15,\"value\":n:7.013},{\"source\":n:17,\"target\":n:28,\"value\":n:20.897},{\"source\":n:17,\"target\":n:3,\"value\":n:6.242},{\"source\":n:28,\"target\":n:18,\"value\":n:20.897},{\"source\":n:29,\"target\":n:15,\"value\":n:6.995},{\"source\":n:2,\"target\":n:12,\"value\":n:121.066},{\"source\":n:2,\"target\":n:30,\"value\":n:128.69},{\"source\":n:2,\"target\":n:18,\"value\":n:135.835},{\"source\":n:2,\"target\":n:31,\"value\":n:14.458},{\"source\":n:2,\"target\":n:32,\"value\":n:206.267},{\"source\":n:2,\"target\":n:19,\"value\":n:3.64},{\"source\":n:2,\"target\":n:33,\"value\":n:33.218},{\"source\":n:2,\"target\":n:20,\"value\":n:4.413},{\"source\":n:34,\"target\":n:1,\"value\":n:4.375},{\"source\":n:24,\"target\":n:5,\"value\":n:122.952},{\"source\":n:35,\"target\":n:26,\"value\":n:839.978},{\"source\":n:36,\"target\":n:37,\"value\":n:504.287},{\"source\":n:38,\"target\":n:37,\"value\":n:107.703},{\"source\":n:37,\"target\":n:2,\"value\":n:611.99},{\"source\":n:39,\"target\":n:4,\"value\":n:56.587},{\"source\":n:39,\"target\":n:1,\"value\":n:77.81},{\"source\":n:40,\"target\":n:14,\"value\":n:193.026},{\"source\":n:40,\"target\":n:13,\"value\":n:70.672},{\"source\":n:41,\"target\":n:15,\"value\":n:59.901},{\"source\":n:42,\"target\":n:14,\"value\":n:19.263},{\"source\":n:43,\"target\":n:42,\"value\":n:19.263},{\"source\":n:43,\"target\":n:41,\"value\":n:59.901},{\"source\":n:4,\"target\":n:19,\"value\":n:0.882},{\"source\":n:4,\"target\":n:26,\"value\":n:400.12},{\"source\":n:4,\"target\":n:12,\"value\":n:46.477},{\"source\":n:26,\"target\":n:15,\"value\":n:525.531},{\"source\":n:26,\"target\":n:3,\"value\":n:787.129},{\"source\":n:26,\"target\":n:11,\"value\":n:79.329},{\"source\":n:44,\"target\":n:15,\"value\":n:9.452},{\"source\":n:45,\"target\":n:1,\"value\":n:182.01},{\"source\":n:46,\"target\":n:15,\"value\":n:19.013},{\"source\":n:47,\"target\":n:15,\"value\":n:289.366}]}"
+  },
+  {
+   "source": "sankey\n\n%% source,target,value\nElectricity grid,Over generation / exports,104.453\nElectricity grid,Heating and cooling - homes,113.726\nElectricity grid,H2 conversion,27.14\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Electricity grid\",\"index\":n:0},{\"id\":\"Over generation / exports\",\"index\":n:1},{\"id\":\"Heating and cooling - homes\",\"index\":n:2},{\"id\":\"H2 conversion\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:104.453},{\"source\":n:0,\"target\":n:2,\"value\":n:113.726},{\"source\":n:0,\"target\":n:3,\"value\":n:27.14}]}"
+  },
+  {
+   "source": "sankey\n\nBio-conversion,Losses,26.862\n\nBio-conversion,Solid,280.322\n\nBio-conversion,Gas,81.144\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Bio-conversion\",\"index\":n:0},{\"id\":\"Losses\",\"index\":n:1},{\"id\":\"Solid\",\"index\":n:2},{\"id\":\"Gas\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:26.862},{\"source\":n:0,\"target\":n:2,\"value\":n:280.322},{\"source\":n:0,\"target\":n:3,\"value\":n:81.144}]}"
+  },
+  {
+   "source": "sankey\n\nPumped heat,\"Heating and cooling, homes\",193.026\nPumped heat,\"Heating and cooling, commercial\",70.672\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Pumped heat\",\"index\":n:0},{\"id\":\"Heating and cooling, homes\",\"index\":n:1},{\"id\":\"Heating and cooling, commercial\",\"index\":n:2}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:193.026},{\"source\":n:0,\"target\":n:2,\"value\":n:70.672}]}"
+  },
+  {
+   "source": "sankey\n\nPumped heat,\"Heating and cooling, \"\"homes\"\"\",193.026\nPumped heat,\"Heating and cooling, \"\"commercial\"\"\",70.672\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Pumped heat\",\"index\":n:0},{\"id\":\"Heating and cooling, \\\"homes\\\"\",\"index\":n:1},{\"id\":\"Heating and cooling, \\\"commercial\\\"\",\"index\":n:2}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:193.026},{\"source\":n:0,\"target\":n:2,\"value\":n:70.672}]}"
+  },
+  {
+   "source": "---\nconfig:\n  sankey:\n    showValues: false\n    labelStyle: outlined\n---\nsankey\n\nElectricity grid,Heating and cooling - homes,113.726\nElectricity grid,Industry,342.165\nElectricity grid,Losses,56.691\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Electricity grid\",\"index\":n:0},{\"id\":\"Heating and cooling - homes\",\"index\":n:1},{\"id\":\"Industry\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:113.726},{\"source\":n:0,\"target\":n:2,\"value\":n:342.165},{\"source\":n:0,\"target\":n:3,\"value\":n:56.691}]}"
+  },
+  {
+   "source": "---\nconfig:\n  sankey:\n    showValues: false\n    nodeWidth: 15\n    nodePadding: 20\n---\nsankey\n\nElectricity grid,Heating and cooling - homes,113.726\nElectricity grid,Industry,342.165\nElectricity grid,Losses,56.691\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Electricity grid\",\"index\":n:0},{\"id\":\"Heating and cooling - homes\",\"index\":n:1},{\"id\":\"Industry\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:113.726},{\"source\":n:0,\"target\":n:2,\"value\":n:342.165},{\"source\":n:0,\"target\":n:3,\"value\":n:56.691}]}"
+  },
+  {
+   "source": "---\nconfig:\n  sankey:\n    showValues: false\n    nodeColors:\n      Electricity grid: \"#4e79a7\"\n      Industry: \"#e15759\"\n      Losses: \"#bab0ab\"\n---\nsankey\n\nElectricity grid,Heating and cooling - homes,113.726\nElectricity grid,Industry,342.165\nElectricity grid,Losses,56.691\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Electricity grid\",\"index\":n:0},{\"id\":\"Heating and cooling - homes\",\"index\":n:1},{\"id\":\"Industry\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:113.726},{\"source\":n:0,\"target\":n:2,\"value\":n:342.165},{\"source\":n:0,\"target\":n:3,\"value\":n:56.691}]}"
+  },
+  {
+   "source": "---\nconfig:\n  sankey:\n    nodeColors:\n      __proto__: red\n      constructor: blue\n---\nsankey\n__proto__,constructor,1\nconstructor,toString,2\nhasOwnProperty,__proto__,3\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"__proto__\",\"index\":n:0},{\"id\":\"constructor\",\"index\":n:1},{\"id\":\"toString\",\"index\":n:2},{\"id\":\"hasOwnProperty\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:1,\"target\":n:2,\"value\":n:2},{\"source\":n:3,\"target\":n:0,\"value\":n:3}]}"
+  },
+  {
+   "source": "sankey",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey\\n------^\\nExpecting 'NEWLINE', got 'EOF'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey\\n------^\\nExpecting 'NEWLINE', got 'EOF'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey\n\n ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey\\n------^\\nExpecting 'NEWLINE', got 'EOF'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey\n\nA,B,10\nB,A,10\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"A\",\"index\":n:0},{\"id\":\"B\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:10},{\"source\":n:1,\"target\":n:0,\"value\":n:10}]}"
+  },
+  {
+   "source": "sankey\n\nGrid,Homes,113\nGrid,Industry,342\nGrid,Losses,56\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Grid\",\"index\":n:0},{\"id\":\"Homes\",\"index\":n:1},{\"id\":\"Industry\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:113},{\"source\":n:0,\"target\":n:2,\"value\":n:342},{\"source\":n:0,\"target\":n:3,\"value\":n:56}]}"
+  },
+  {
+   "source": "sankey\n      __proto__,A,0.597\n      A,__proto__,0.403\n      ",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"__proto__\",\"index\":n:0},{\"id\":\"A\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:0.597},{\"source\":n:1,\"target\":n:0,\"value\":n:0.403}]}"
+  },
+  {
+   "source": "sankey\n \"a \n b\", c ,x",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n b\\\", c ,x\\n--------^\\nExpecting a number\",\"line\":n:3,\"column\":n:9}"
+  },
+  {
+   "source": "sankey\n a,b,1 \n c,d",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n c,d\\n----^\\nExpecting 'COMMA', 'NEWLINE', 'EOF', got 'EOF'\",\"line\":n:3,\"column\":n:5}"
+  },
+  {
+   "source": "sankey\n\"a  \n  b\",c,1",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a  \\n  b\",\"index\":n:0},{\"id\":\"c\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\na,b,0\na,c,-3\nb,d,0\nc,d,2\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"d\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:0},{\"source\":n:0,\"target\":n:2,\"value\":n:-3},{\"source\":n:1,\"target\":n:3,\"value\":n:0},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey\na,b,1\n ,c,2",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"\",\"index\":n:2},{\"id\":\"c\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey\na,b,1\nb,c,2\n\"c \"\"d\"\"\",\"e,f\",3.5\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"c \\\"d\\\"\",\"index\":n:3},{\"id\":\"e,f\",\"index\":n:4}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:1,\"target\":n:2,\"value\":n:2},{\"source\":n:3,\"target\":n:4,\"value\":n:3.5}]}"
+  },
+  {
+   "source": "sankey\na,b,5\na,c,3\nb,d,4\nc,d,1.239\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"d\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:5},{\"source\":n:0,\"target\":n:2,\"value\":n:3},{\"source\":n:1,\"target\":n:3,\"value\":n:4},{\"source\":n:2,\"target\":n:3,\"value\":n:1.239}]}"
+  },
+  {
+   "source": "sankey \n\t a,b,1 \n  \n \tb,c,abc ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 4:\\n \\tb,c,abc \\n------^\\nExpecting a number\",\"line\":n:4,\"column\":n:7}"
+  },
+  {
+   "source": "sankey layout",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey layout\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey worst cases",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey worst cases\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey-",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey-\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey-beta",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey-beta\\n-----------^\\nExpecting 'NEWLINE', got 'EOF'\",\"line\":n:1,\"column\":n:12}"
+  },
+  {
+   "source": "sankey-beta\n\ta,b,1\nc,d,2",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"d\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey-beta\n\n ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey-beta\\n-----------^\\nExpecting 'NEWLINE', got 'EOF'\",\"line\":n:1,\"column\":n:12}"
+  },
+  {
+   "source": "sankey-beta\n\n  a , b , 10  \n\n\"x\",y,\"7\"\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"x\",\"index\":n:2},{\"id\":\"y\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:10},{\"source\":n:2,\"target\":n:3,\"value\":n:7}]}"
+  },
+  {
+   "source": "sankey-beta\n      __proto__,A,0.597\n      A,__proto__,0.403\n      ",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"__proto__\",\"index\":n:0},{\"id\":\"A\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:0.597},{\"source\":n:1,\"target\":n:0,\"value\":n:0.403}]}"
+  },
+  {
+   "source": "sankey-beta\na,b,1\n   \nc,d,2",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"d\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey-beta\na,b,1\n \"c d\",e,2",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c d\",\"index\":n:2},{\"id\":\"e\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey-beta\nd,e,\"2\" \ng,h,3",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"d\",\"index\":n:0},{\"id\":\"e\",\"index\":n:1},{\"id\":\"g\",\"index\":n:2},{\"id\":\"h\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:2},{\"source\":n:2,\"target\":n:3,\"value\":n:3}]}"
+  },
+  {
+   "source": "sankey-beta \na,b,1",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey-betax",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey-betax\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey.md",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey.md\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey/parser",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey/parser\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey/parser/energy.csv",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey/parser/energy.csv\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey/parser/sankey.jison",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey/parser/sankey.jison\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankeyx",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankeyx\\n^\\nExpecting 'SANKEY', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "---\ntitle: T\n---\nsankey\na,b,1\n",
+   "model": "{\"title\":\"T\",\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "SANKEY\na,b,1\n",
+   "model": "{\"code\":\"unsupported-diagram\",\"message\":\"No diagram type detected for the given text.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "sankey\n\ta\t,b,1\t\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\n\\ta\\t,b,1\\t\\n--^\\nExpecting 'COMMA', 'NEWLINE', 'EOF', got 'NON_ESCAPED_TEXT'\",\"line\":n:2,\"column\":n:3}"
+  },
+  {
+   "source": "sankey\n  a , b , 1 \n\n\n\r\nc,d,2\r\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2},{\"id\":\"d\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:2,\"target\":n:3,\"value\":n:2}]}"
+  },
+  {
+   "source": "sankey\n\"a \"\"q\"\" b\",\"c,d\",3\n\"multi\nline\",x,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a \\\"q\\\" b\",\"index\":n:0},{\"id\":\"c,d\",\"index\":n:1},{\"id\":\"multi\\nline\",\"index\":n:2},{\"id\":\"x\",\"index\":n:3}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:3},{\"source\":n:2,\"target\":n:3,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\n\"open,b,1\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\n\\\"open,b,1\\n---------^\\nExpecting 'DQUOTE', got 'ESCAPED_TEXT'\",\"line\":n:2,\"column\":n:10}"
+  },
+  {
+   "source": "sankey\n%% comment\na,b,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\n,b,1\n ,c,2\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\n,b,1\\n^\\nExpecting 'DQUOTE', 'NON_ESCAPED_TEXT', got 'COMMA'\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "sankey\nAgricultural 'waste',Bio-conversion,124.729\nBio-conversion,Liquid,0.597\nBio-conversion,Losses,26.862\nBio-conversion,Solid,280.322\nBio-conversion,Gas,81.144\nBiofuel imports,Liquid,35\nBiomass imports,Solid,35\nCoal imports,Coal,11.606\nCoal reserves,Coal,63.965\nCoal,Solid,75.571\nDistrict heating,Industry,10.639\nDistrict heating,Heating and cooling - homes,22.505\nDistrict heating,Heating and cooling - commercial,46.184\nElectricity grid,Over generation / exports,104.453\nElectricity grid,Lighting & appliances - commercial,113.726\nElectricity grid,Lighting & appliances - homes,27.14",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Agricultural 'waste'\",\"index\":n:0},{\"id\":\"Bio-conversion\",\"index\":n:1},{\"id\":\"Liquid\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3},{\"id\":\"Solid\",\"index\":n:4},{\"id\":\"Gas\",\"index\":n:5},{\"id\":\"Biofuel imports\",\"index\":n:6},{\"id\":\"Biomass imports\",\"index\":n:7},{\"id\":\"Coal imports\",\"index\":n:8},{\"id\":\"Coal\",\"index\":n:9},{\"id\":\"Coal reserves\",\"index\":n:10},{\"id\":\"District heating\",\"index\":n:11},{\"id\":\"Industry\",\"index\":n:12},{\"id\":\"Heating and cooling - homes\",\"index\":n:13},{\"id\":\"Heating and cooling - commercial\",\"index\":n:14},{\"id\":\"Electricity grid\",\"index\":n:15},{\"id\":\"Over generation / exports\",\"index\":n:16},{\"id\":\"Lighting & appliances - commercial\",\"index\":n:17},{\"id\":\"Lighting & appliances - homes\",\"index\":n:18}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:124.729},{\"source\":n:1,\"target\":n:2,\"value\":n:0.597},{\"source\":n:1,\"target\":n:3,\"value\":n:26.862},{\"source\":n:1,\"target\":n:4,\"value\":n:280.322},{\"source\":n:1,\"target\":n:5,\"value\":n:81.144},{\"source\":n:6,\"target\":n:2,\"value\":n:35},{\"source\":n:7,\"target\":n:4,\"value\":n:35},{\"source\":n:8,\"target\":n:9,\"value\":n:11.606},{\"source\":n:10,\"target\":n:9,\"value\":n:63.965},{\"source\":n:9,\"target\":n:4,\"value\":n:75.571},{\"source\":n:11,\"target\":n:12,\"value\":n:10.639},{\"source\":n:11,\"target\":n:13,\"value\":n:22.505},{\"source\":n:11,\"target\":n:14,\"value\":n:46.184},{\"source\":n:15,\"target\":n:16,\"value\":n:104.453},{\"source\":n:15,\"target\":n:17,\"value\":n:113.726},{\"source\":n:15,\"target\":n:18,\"value\":n:27.14}]}"
+  },
+  {
+   "source": "sankey\n__proto__,A,0.597\nA,__proto__,0.403",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"__proto__\",\"index\":n:0},{\"id\":\"A\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:0.597},{\"source\":n:1,\"target\":n:0,\"value\":n:0.403}]}"
+  },
+  {
+   "source": "sankey\na&#1;,b,1\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na&#1;,b,1\\n^\\nInvalid XML character in node name\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "sankey\na&#xD800;,b,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a&ﬂ°xD800¶ß\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\na,a,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0}],\"links\":[{\"source\":n:0,\"target\":n:0,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\na,b\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na,b\\n---^\\nExpecting 'COMMA', 'NEWLINE', 'EOF', got 'EOF'\",\"line\":n:2,\"column\":n:4}"
+  },
+  {
+   "source": "sankey\na,b,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\na,b,1\nb,a,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:1,\"target\":n:0,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\na,b,1,2\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na,b,1,2\\n-----^\\nExpecting 'NEWLINE', 'EOF', got 'COMMA'\",\"line\":n:2,\"column\":n:6}"
+  },
+  {
+   "source": "sankey\na,b,12abc\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:12}]}"
+  },
+  {
+   "source": "sankey\na,b,1e400\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na,b,1e400\\n----^\\nExpecting a number\",\"line\":n:2,\"column\":n:5}"
+  },
+  {
+   "source": "sankey\na,b,Infinity\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na,b,Infinity\\n----^\\nExpecting a number\",\"line\":n:2,\"column\":n:5}"
+  },
+  {
+   "source": "sankey\na,b,x\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na,b,x\\n----^\\nExpecting a number\",\"line\":n:2,\"column\":n:5}"
+  },
+  {
+   "source": "sankey\n　a , b,1\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1}]}"
+  },
+  {
+   "source": "sankey\n😀,é,1\nb,😀\u0001,2\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nb,😀\\u0001,2\\n----^\\nExpecting 'COMMA', 'NEWLINE', 'EOF', got 'NON_ESCAPED_TEXT'\",\"line\":n:3,\"column\":n:5}"
+  },
+  {
+   "source": "sankey\n😀é,b,1\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\n😀é,b,1\\n-----^\\nExpecting 'COMMA', 'NEWLINE', 'EOF', got 'NON_ESCAPED_TEXT'\",\"line\":n:2,\"column\":n:6}"
+  },
+  {
+   "source": "sankey a,b,1\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nsankey a,b,1\\n------^\\nExpecting 'NEWLINE', got 'NON_ESCAPED_TEXT'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "sankey-beta\nAgricultural 'waste',Bio-conversion,124.729\nBio-conversion,Liquid,0.597\nBio-conversion,Losses,26.862\nBio-conversion,Solid,280.322\nBio-conversion,Gas,81.144\nBiofuel imports,Liquid,35\nBiomass imports,Solid,35\nCoal imports,Coal,11.606\nCoal reserves,Coal,63.965\nCoal,Solid,75.571\nDistrict heating,Industry,10.639\nDistrict heating,Heating and cooling - homes,22.505\nDistrict heating,Heating and cooling - commercial,46.184\nElectricity grid,Over generation / exports,104.453\nElectricity grid,Lighting & appliances - commercial,113.726\nElectricity grid,Lighting & appliances - homes,27.14",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"Agricultural 'waste'\",\"index\":n:0},{\"id\":\"Bio-conversion\",\"index\":n:1},{\"id\":\"Liquid\",\"index\":n:2},{\"id\":\"Losses\",\"index\":n:3},{\"id\":\"Solid\",\"index\":n:4},{\"id\":\"Gas\",\"index\":n:5},{\"id\":\"Biofuel imports\",\"index\":n:6},{\"id\":\"Biomass imports\",\"index\":n:7},{\"id\":\"Coal imports\",\"index\":n:8},{\"id\":\"Coal\",\"index\":n:9},{\"id\":\"Coal reserves\",\"index\":n:10},{\"id\":\"District heating\",\"index\":n:11},{\"id\":\"Industry\",\"index\":n:12},{\"id\":\"Heating and cooling - homes\",\"index\":n:13},{\"id\":\"Heating and cooling - commercial\",\"index\":n:14},{\"id\":\"Electricity grid\",\"index\":n:15},{\"id\":\"Over generation / exports\",\"index\":n:16},{\"id\":\"Lighting & appliances - commercial\",\"index\":n:17},{\"id\":\"Lighting & appliances - homes\",\"index\":n:18}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:124.729},{\"source\":n:1,\"target\":n:2,\"value\":n:0.597},{\"source\":n:1,\"target\":n:3,\"value\":n:26.862},{\"source\":n:1,\"target\":n:4,\"value\":n:280.322},{\"source\":n:1,\"target\":n:5,\"value\":n:81.144},{\"source\":n:6,\"target\":n:2,\"value\":n:35},{\"source\":n:7,\"target\":n:4,\"value\":n:35},{\"source\":n:8,\"target\":n:9,\"value\":n:11.606},{\"source\":n:10,\"target\":n:9,\"value\":n:63.965},{\"source\":n:9,\"target\":n:4,\"value\":n:75.571},{\"source\":n:11,\"target\":n:12,\"value\":n:10.639},{\"source\":n:11,\"target\":n:13,\"value\":n:22.505},{\"source\":n:11,\"target\":n:14,\"value\":n:46.184},{\"source\":n:15,\"target\":n:16,\"value\":n:104.453},{\"source\":n:15,\"target\":n:17,\"value\":n:113.726},{\"source\":n:15,\"target\":n:18,\"value\":n:27.14}]}"
+  },
+  {
+   "source": "sankey-beta\n__proto__,A,0.597\nA,__proto__,0.403",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"__proto__\",\"index\":n:0},{\"id\":\"A\",\"index\":n:1}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:0.597},{\"source\":n:1,\"target\":n:0,\"value\":n:0.403}]}"
+  },
+  {
+   "source": "sankey-beta\na,b,1\nb,c,2.5e3\n",
+   "model": "{\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"nodes\":[{\"id\":\"a\",\"index\":n:0},{\"id\":\"b\",\"index\":n:1},{\"id\":\"c\",\"index\":n:2}],\"links\":[{\"source\":n:0,\"target\":n:1,\"value\":n:1},{\"source\":n:1,\"target\":n:2,\"value\":n:2500}]}"
+  }
+ ]
+}
