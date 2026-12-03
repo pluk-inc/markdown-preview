@@ -48,6 +48,14 @@ build_radar :: proc(ast: Radar_Ast, title: Maybe(string)) -> (^Radar_Model, ^sha
 		axes[i] = {name = axis.name, label = axis.label.? or_else axis.name}
 	}
 
+	// A curve with names has one point for each axis, so many axes and many curves in a short
+	// text ask for millions of points. Past this many the diagram is refused; the upstream has
+	// no such limit, and no diagram that a person writes comes near it.
+	MAX_POINTS :: 1_000_000
+	if len(ast.curves) * len(axes) > MAX_POINTS {
+		return nil, shared.new_error("Radar diagram has too many points.", .Limit, {type = "radar"})
+	}
+
 	curves := make([]Radar_Curve, len(ast.curves))
 	for curve, c in ast.curves {
 		entries: []f64

@@ -4,6 +4,7 @@
 // No upstream file.
 package diagram
 
+import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
 import radar "diagrams/radar"
@@ -83,4 +84,21 @@ dump :: proc(source: string, _: shared.Config) -> string {
 @(test)
 radar_model_matches_upstream :: proc(t: ^testing.T) {
 	models_match(t, RADAR_MODEL_JSON, dump)
+}
+
+// Many axes and many curves with names: the points have a limit, so a short text cannot fill
+// the memory.
+@(test)
+radar_points_are_bounded :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	register_all()
+	source := strings.concatenate({"radar-beta\naxis ", strings.repeat("A,", 7999), "A\n", strings.repeat("curve c{A:1}\n", 2000)})
+	_, err := render_into(source, {}, context.allocator)
+	testing.expect(t, err != nil && err.code == .Limit)
+	testing.expect(t, arena.total_used < 128 * 1024 * 1024)
+	_, fine := render_into("radar-beta\naxis A,B,C\ncurve c{A:1,B:2,C:3}\n", {}, context.allocator)
+	testing.expect(t, fine == nil)
 }
