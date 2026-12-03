@@ -181,6 +181,7 @@ extension DocumentWindowController {
     /// later Save or close decision.
     func previewPendingEdits() {
         guard let split = mainSplit, let editor = split.documentEditor else { return }
+        editor.commitPendingEdits()
         editor.fetchMarkdown { [weak self] markdown in
             guard let self, let markdown else {
                 NSSound.beep()
@@ -383,6 +384,7 @@ extension DocumentWindowController {
             finishEditorCommit(success: !hasUnsavedEditorChanges)
             return
         }
+        editor.commitPendingEdits()
         let revision = editorChangeRevision
         isEditorCommitInFlight = true
         editor.fetchMarkdown { [weak self] body in

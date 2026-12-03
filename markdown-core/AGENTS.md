@@ -773,8 +773,10 @@ These came from the maintainer. Do not undo one without asking.
   there). When more words come after it, the first of them is the
   language then, because that is how the parser reads the line: the
   label shows it. A name with white space or a control character is
-  refused, and one with "`" after a fence of "`" (the parser reads
-  such a line as no fence); the host beeps. The call is not a command
+  refused, one with "`" after a fence of "`" (the parser reads
+  such a line as no fence), and one that starts with the character of
+  its fence ("~json" right after "~~~" is a fence of four, which the
+  three that close the code do not close); the host beeps. The call is not a command
   of the keys (`command`): the caret is not where the text goes, and
   the rules of a fence that was typed (`typed_fence`) are not for a
   fence that was there. It is the change of a control of the host
@@ -2329,9 +2331,9 @@ Diagrams (2026-12-01), left in the first form:
   page's, from a line that is placed another way. Not of diagrams.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): code colors (the core side is in; a color extension
-and the colors of the host are open), alerts, VoiceOver, print and
-export.
+the maintainer): alerts, VoiceOver, print and export. Code colors are
+in (Decisions, "Syntax colors"); what is open of them is above
+("Syntax colors, what is not done").
 
 ## Timeline
 
@@ -3859,3 +3861,20 @@ export.
   text of no source are one enum (`Unsourced`) with `Text_Look.soft`
   for the color. The tests of the two files of code blocks share a
   fixture (`Code_Fixture`).
+- **2026-12-03** — Faults that a review of the colors of code and the
+  header found. The cut of a label that is too wide is found in halves
+  (`code_label_cut`): a step for each character made a copy of the
+  label for each one, about 5 GB for a name of 100 KB in the line of a
+  fence. A name that starts with the character of its fence is refused
+  (`language_fits`): "~json" after "~~~" made a fence of four, and the
+  rest of the document was code. A change away from the caret keeps the
+  selection (`edit_away`), as the text here said and the code did not:
+  the other end moves with the text as the caret does. Host: the block
+  of the field of a label keeps showing as code while the field has
+  the keys (the core is told that the page has the keys while the
+  field shows), so the label of a formula or a diagram can be changed;
+  the text of the field is the language before a save and before Read
+  mode (`commitPendingEdits` of `DocumentEditor`). `font_test.odin`
+  names no CoreText type (`text.font_named`). Not checked on the
+  screen: the selection after a change of a label (the hidden display
+  sends no pointer for a selection).

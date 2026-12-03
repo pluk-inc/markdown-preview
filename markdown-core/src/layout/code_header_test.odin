@@ -8,6 +8,7 @@ import "core:math"
 import "core:slice"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 // The header of the card of a code block in a fence: its label, and the
 // place of the code below it.
@@ -198,6 +199,26 @@ test_a_long_label_is_cut_at_the_room_of_the_buttons :: proc(t: ^testing.T) {
 	shown := code_label_cut(code_label(b), font(&f.page, .Regular, 11), room)
 	testing.expect(t, strings.has_suffix(shown, "…"))
 	testing.expect(t, strings.has_prefix(name, shown[:len(shown) - len("…")]))
+	// The longest start that fits: one more letter does not.
+	face := font(&f.page, .Regular, 11)
+	testing.expect(t, text.text_width(shown, face) <= room)
+	more := strings.concatenate({name[:len(shown) - len("…") + 1], "…"}, context.temp_allocator)
+	testing.expect(t, text.text_width(more, face) > room)
+	// A name of 100 KB, also of characters of more than one byte, is
+	// cut in a few steps and not in one for each of its characters.
+	for unit in ([]string{"language", "языки", "言語"}) {
+		long := strings.repeat(unit, 100_000 / len(unit), context.temp_allocator)
+		cut := code_label_cut(long, face, room)
+		start := cut[:len(cut) - len("…")]
+		testing.expect(t, strings.has_suffix(cut, "…") && strings.has_prefix(long, start))
+		testing.expect(t, len(start) > 0 && utf8.valid_string(start))
+		testing.expect(t, text.text_width(cut, face) <= room)
+		next := len(start) + 1
+		for next < len(long) && long[next] & 0xC0 == 0x80 {
+			next += 1
+		}
+		testing.expect(t, text.text_width(strings.concatenate({long[:next], "…"}, context.temp_allocator), face) > room)
+	}
 	// One line, whatever its length.
 	box := part.boxes[0]
 	labels := 0

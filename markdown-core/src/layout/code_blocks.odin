@@ -110,21 +110,37 @@ code_label :: proc(b: ^document.Block) -> string {
 
 // A label that is wider than `room` points, as it shows: the longest
 // start of it, to the end of a character, that fits with "…" at its
-// end. In temporary memory.
+// end. In temporary memory. The start is found in halves: the line of a
+// fence has no limit, and a step for each character of a name of 100 KB
+// is as many copies of it, each one measured.
 @(private)
 code_label_cut :: proc(label: string, face: base.Font, room: f32) -> string {
-	end := len(label)
-	for end > 0 {
-		end -= 1
-		for end > 0 && label[end] & 0xC0 == 0x80 {
+	// The start to `fits` fits (or is empty), and the one to `over` does
+	// not (or is all of the label, which is known to be too wide).
+	fits, over := 0, len(label)
+	for {
+		// The end of a character in the middle of the two: the one
+		// before the middle, or the one after it.
+		end := (fits + over) / 2
+		for end > fits && label[end] & 0xC0 == 0x80 {
 			end -= 1
 		}
-		cut := strings.concatenate({label[:end], "…"}, context.temp_allocator)
-		if end == 0 || text.text_width(cut, face) <= room {
-			return cut
+		if end == fits {
+			end = (fits + over) / 2 + 1
+			for end < over && label[end] & 0xC0 == 0x80 {
+				end += 1
+			}
+			if end >= over {
+				break
+			}
+		}
+		if text.text_width(strings.concatenate({label[:end], "…"}, context.temp_allocator), face) <= room {
+			fits = end
+		} else {
+			over = end
 		}
 	}
-	return "…"
+	return strings.concatenate({label[:fits], "…"}, context.temp_allocator)
 }
 
 // The label is typeset one time when it fits in its room

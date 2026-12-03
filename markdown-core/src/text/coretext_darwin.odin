@@ -65,13 +65,17 @@ font_has_color :: proc(font: base.Font) -> bool {
 	return .ColorGlyphs in CT.FontGetSymbolicTraits(ct_font(font))
 }
 
+// The font of a name of the system (a PostScript name). The caller owns
+// the result.
+font_named :: proc(name: cstring, size: f32) -> base.Font {
+	cf_name := CF.StringCreateWithCString(nil, name, UTF8)
+	defer CF.Release(CF.TypeRef(cf_name))
+	return base.Font(rawptr(CT.FontCreateWithName(cf_name, f64(size), nil)))
+}
+
 // A system font. The caller owns the result.
 font_system :: proc(kind: Font_Kind, size: f32) -> base.Font {
-	named :: proc(name: cstring, size: f32) -> base.Font {
-		cf_name := CF.StringCreateWithCString(nil, name, UTF8)
-		defer CF.Release(CF.TypeRef(cf_name))
-		return base.Font(rawptr(CT.FontCreateWithName(cf_name, f64(size), nil)))
-	}
+	named :: font_named
 	switch kind {
 	case .Regular:
 		return base.Font(rawptr(CT.FontCreateUIFontForLanguage(.System, f64(size), nil)))

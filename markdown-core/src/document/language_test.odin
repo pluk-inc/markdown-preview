@@ -48,6 +48,13 @@ test_the_language_of_code_in_a_fence_is_the_first_word_of_its_line :: proc(t: ^t
 		{"```json\n{}\n```\n", 0, "a\nb", ""},
 		{"```json\n{}\n```\n", 0, "a b", ""},
 		{"```json\n{}\n```\n", 0, "a`b", ""},
+		// A "~" at the start of a name would make a fence of "~" longer
+		// than the one that closes its code; a "~" after that is a
+		// letter of the name.
+		{"~~~json\n{}\n~~~\nafter\n", 0, "~json", ""},
+		{"~~~ json\n{}\n~~~\nafter\n", 0, "~json", ""},
+		{"~~~json\n{}\n~~~\nafter\n", 0, "a~b", "~~~a~b\n{}\n~~~\nafter\n"},
+		{"```json\n{}\n```\nafter\n", 0, "~json", "```~json\n{}\n```\nafter\n"},
 		{"text\n\n    code\n", 1, "sh", ""},
 		{"text\n", 0, "sh", ""},
 		{"text\n", 3, "sh", ""},

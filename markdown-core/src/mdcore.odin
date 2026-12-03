@@ -983,6 +983,29 @@ edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
 	change_source_held(ctx, text, [2]int{start, end})
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+	if anchor < 0 {
+		return
+	}
+	// The change ended the selection, as each change does. The text
+	// that was selected is selected again: its other end moved with the
+	// text around it, as the caret did.
+	if anchor >= end {
+		anchor += len(text) - (end - start)
+	} else if anchor > start {
+		anchor = start + len(text)
+	}
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	caret := ctx.caret
+	ctx.caret = clamp(anchor, 0, len(ctx.doc.source))
+	caret_changed(ctx)
+	from := ctx.caret_at
+	ctx.caret = caret
+	caret_changed(ctx)
+	ctx.select_from = anchor
+	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true}
+	ctx.display_valid = false
+	reveal_update(ctx)
 }
 
 // Ends a command (`command`), with the caret after all that it did, and

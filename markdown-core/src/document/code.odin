@@ -394,9 +394,14 @@ language_range :: proc(doc: ^Document, block: int) -> (start, end: int, fence: u
 
 // True for a name that the line of a fence of `fence` characters can
 // have as its language: one word, with no white space and no control
-// character, and with no "`" after a fence of "`" (such a line is no
-// fence for the parser). The empty name is for no language.
+// character, with no "`" after a fence of "`" (such a line is no fence
+// for the parser), and with no character of the fence as its first one
+// (right after a fence of "~", a "~" makes the fence longer than the
+// one that closes the code). The empty name is for no language.
 language_fits :: proc(name: string, fence: u8) -> bool {
+	if len(name) > 0 && name[0] == fence {
+		return false
+	}
 	for ch in name {
 		if ch <= ' ' || ch == 0x7f || strings.is_space(ch) || (ch == '`' && fence == '`') {
 			return false

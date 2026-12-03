@@ -754,8 +754,9 @@ const char *mdcore_code_language(void *ctx, long id, long *length);
 // colors of the code are made again for the new language.
 // False, with no change, for no such block, for code by its indent, for
 // the name that is there, and for a name that the line of a fence cannot
-// have: one with white space or a control character, and one with "`"
-// after a fence of "`". The block keeps its number.
+// have: one with white space or a control character, one with "`"
+// after a fence of "`", and one that starts with the character of its
+// fence. The block keeps its number.
 bool mdcore_code_set_language(void *ctx, long id, const char *utf8, long length);
 // The code blocks between two heights of the page whose lines are wider
 // than their cards (and are not wrapped), down the page: for a host that

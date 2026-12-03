@@ -1646,12 +1646,15 @@ final class NativeRendererView: NSView {
                 field.removeFromSuperview()
                 // After Return the page takes the keys again.
                 if hadKeys { self.window?.makeFirstResponder(self) }
+                // With no field, the core knows who has the keys.
+                self.updateCaretIndicator()
             }
         } else {
             // The keys go back to the page when the field had them. Its
             // message of the end of its editing finds no block then.
             if field.currentEditor() != nil { window?.makeFirstResponder(self) }
             field.removeFromSuperview()
+            updateCaretIndicator()
         }
         guard commits, isEditable, name != codeLanguage(id) else { return }
         // One step of Undo, of its own.
@@ -3018,6 +3021,11 @@ extension NativeRendererView: NSPopoverDelegate {
 }
 
 extension NativeRendererView: DocumentEditor {
+    /// The text of the field of a label is the language of its block.
+    func commitPendingEdits() {
+        endCodeLabelEdit(commits: true)
+    }
+
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         // Never the first part of a document as its text: that would be
         // saved as the document.
@@ -3120,9 +3128,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let takesKeys = isEditable && hasCaret && hasKeys
         // The marks of the source at the caret show only while the view
         // takes the keys; the text of a block changes with that.
-        if hasKeys != coreHasKeys {
-            coreHasKeys = hasKeys
-            mdcore_set_focused(ctx, hasKeys)
+        // The field of a label has the keys for the page: the code of a
+        // formula or a diagram shows only at the caret of a page with
+        // the keys, and with no code the block has no label for its
+        // field.
+        let coreKeys = hasKeys || codeLabelField?.superview != nil
+        if coreKeys != coreHasKeys {
+            coreHasKeys = coreKeys
+            mdcore_set_focused(ctx, coreKeys)
             setNeedsDraw()
         }
         // With text selected, the selection shows where the keys go.
