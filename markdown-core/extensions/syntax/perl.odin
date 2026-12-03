@@ -670,7 +670,7 @@ perl :: proc(shared: ^Common) -> ^Mode {
 			scope = {.Number},
 			variants = variants(
 				{begin = {match = number_fraction, first = set("0.")}},
-				{begin = {match = number_decimal, first = set("v\\d"), groups = 2}},
+				{begin = {match = number_decimal, before = .Word, first = set("v\\d"), groups = 2}},
 				{begin = {match = number_based, first = set("0"), words = one("o")}},
 				{begin = {match = number_based, first = set("0"), words = one("x")}},
 				{begin = {match = number_based, first = set("0"), words = one("b")}},
@@ -686,7 +686,7 @@ perl :: proc(shared: ^Common) -> ^Mode {
 	PERL_DEFAULT_CONTAINS := list(
 		VAR,
 		shared.HASH_COMMENT_MODE,
-		COMMENT({match = pod_begin, first = set("=")}, lit("=cut")),
+		COMMENT({match = pod_begin, before = .Line, first = set("=")}, lit("=cut")),
 		METHOD,
 		mode(
 			{
@@ -770,7 +770,7 @@ perl :: proc(shared: ^Common) -> ^Mode {
 				// The upstream names a language that its build does not have,
 				// so the text is plain.
 				sub_language = "mojolicious",
-				contains = list(mode({scope = {.Comment}, begin = {match = section_line, first = set("@")}, end = LINE_END})),
+				contains = list(mode({scope = {.Comment}, begin = {match = section_line, before = .Line, first = set("@")}, end = LINE_END})),
 			},
 		),
 	)

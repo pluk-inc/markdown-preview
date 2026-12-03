@@ -280,7 +280,7 @@ ini :: proc(shared: ^Common) -> ^Mode {
 			scope = {.Number},
 			variants = variants(
 				{begin = {match = underscore_number, first = set("+\\-\\d")}},
-				{begin = {match = number_re, first = set("\\d")}},
+				{begin = {match = number_re, before = .Word, first = set("\\d")}},
 			),
 		},
 	)

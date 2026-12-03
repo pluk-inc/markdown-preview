@@ -568,7 +568,7 @@ yaml :: proc(shared: ^Common) -> ^Mode {
 		),
 	)
 
-	TIMESTAMP := mode({scope = {.Number}, begin = {match = timestamp, first = set("\\d"), groups = 9}})
+	TIMESTAMP := mode({scope = {.Number}, begin = {match = timestamp, before = .Word, first = set("\\d"), groups = 9}})
 
 	literals := keywords({scope = {.Literal}, words = LITERALS[:]})
 	VALUE_CONTAINER := mode(
@@ -579,7 +579,7 @@ yaml :: proc(shared: ^Common) -> ^Mode {
 
 	MODES := list(
 		KEY,
-		mode({scope = {.Meta}, begin = {match = document_start, first = set("\\-")}}),
+		mode({scope = {.Meta}, begin = {match = document_start, before = .Line, first = set("\\-")}}),
 		mode({scope = {.String}, begin = {match = block_string, first = set("|>"), groups = 3}}),
 		mode(
 			{

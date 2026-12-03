@@ -914,12 +914,12 @@ ruby :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Number},
 			variants = variants(
-				{begin = {match = number_decimal, first = digit, groups = 8}},
+				{begin = {match = number_decimal, before = .Word, first = digit, groups = 8}},
 				{begin = {match = number_based, first = set("0"), words = one("d"), groups = 1}},
 				{begin = {match = number_based, first = set("0"), words = one("b"), groups = 1}},
 				{begin = {match = number_based, first = set("0"), words = one("o"), groups = 1}},
 				{begin = {match = number_based, first = set("0"), words = one("x"), groups = 1}},
-				{begin = {match = number_octal, first = set("0"), groups = 1}},
+				{begin = {match = number_octal, before = .Word, first = set("0"), groups = 1}},
 			),
 		},
 	)
@@ -950,12 +950,12 @@ ruby :: proc(shared: ^Common) -> ^Mode {
 					begin = {match = class_inherits, first = set("c"), groups = 4},
 					begin_scopes = scopes({}, {.Title, .Class_}, {}, {.Title, .Class_, .Inherited__}),
 				},
-				{begin = {match = class_or_module, first = set("cm"), groups = 2}, begin_scopes = scopes({}, {.Title, .Class_})},
+				{begin = {match = class_or_module, before = .Word, first = set("cm"), groups = 2}, begin_scopes = scopes({}, {.Title, .Class_})},
 			),
 			keywords = RUBY_KEYWORDS,
 		},
 	)
-	UPPER_CASE_CONSTANT := mode({scope = {.Variable, .Constant_}, begin = {match = upper_case_constant, first = capital}})
+	UPPER_CASE_CONSTANT := mode({scope = {.Variable, .Constant_}, begin = {match = upper_case_constant, before = .Word, first = capital}})
 	METHOD_DEFINITION := mode(
 		{
 			begin = {match = method_definition, first = set("d"), groups = 3},
@@ -1034,11 +1034,11 @@ ruby :: proc(shared: ^Common) -> ^Mode {
 	PARAMS.contains = RUBY_DEFAULT_CONTAINS
 
 	IRB_DEFAULT := list(
-		mode({begin = {match = irb_result, first = set("\\s=")}, starts = mode({end = LINE_END, contains = RUBY_DEFAULT_CONTAINS})}),
+		mode({begin = {match = irb_result, before = .Line, first = set("\\s=")}, starts = mode({end = LINE_END, contains = RUBY_DEFAULT_CONTAINS})}),
 		mode(
 			{
 				scope = {.Meta, .Prompt_},
-				begin = {match = irb_prompt, first = set("\\w#>?"), groups = 3},
+				begin = {match = irb_prompt, before = .Line, first = set("\\w#>?"), groups = 3},
 				starts = mode({end = LINE_END, keywords = RUBY_KEYWORDS, contains = RUBY_DEFAULT_CONTAINS}),
 			},
 		),

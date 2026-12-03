@@ -3343,3 +3343,59 @@ this is the cause.
 Not measured: a scroll on the real screen (the fps harness), a
 document with all 37 languages (each grammar is built one time), a code
 block near the limit of 256 KB, and the label field of Edit Mode.
+
+## Less work for the colors of code, and one shaping of a measured paragraph (2026-12-03)
+
+Where the work of the section above is, found with builds that leave a
+part out (the document of 200 code blocks, instructions): of the 141
+million more of a full layout, 107 are the colors (the engine about 60,
+the fonts of bold and italic runs 26, the first use of the six
+grammars the rest) and 34 are the header rows. The runs of a block
+were already kept: only the block of a key is colored again. Four
+changes, base 94daaa59, the same Mac, seven processes for each build
+in turns, the median of the instructions (`bench.m`, the cases of the
+row):
+
+| | `origin/main` | Before | After |
+| --- | --- | --- | --- |
+| `code`: all of the document laid out (million instructions) | 506 | 646 (+27.8 %) | 628 (+24.1 %) |
+| `code`: layout of the first view and its frame | 96.0 | 105.5 (+9.8 %) | 101.9 (+6.1 %) |
+| `code`: the same in a later view of the process | 15.6 | 18.0 (+15.4 %) | 17.5 (+12.4 %) |
+| `code`: a typed character at the end of the text | 3.17 | 4.09 (+28.9 %) | 3.73 (+17.8 %) |
+| `code`: a typed character at a caret in the view | 3.68 | 4.60 (+25.0 %) | 4.24 (+15.0 %) |
+| `code`: Find, a step to the next match | 1.08 | 1.42 (+31.0 %) | 1.36 (+25.4 %) |
+| `prose`: a typed character at the end of the text | 2.76 | 3.06 (+10.8 %) | 2.99 (+8.2 %) |
+| `table`: layout of the first view and its frame | 2172 | 2175 | 1348 (-37.9 %) |
+| `table`: a typed character at a caret in the view | 2091 | 2091 | 1268 (-39.3 %) |
+
+- **A paragraph that is measured is shaped one time.**
+  `text.paragraph_natural_width` made a line of its own from the text,
+  and the line break after it shaped the text again. It now takes the
+  line from the typesetter of the paragraph, which the lines come from.
+  Each cell of a table is measured so (the two `table` rows: not a
+  change of the colors, and the base has the same cost), and the label
+  of a code card.
+- **A pattern is not tried where the byte before says no.** A pattern
+  says that its expression starts with `^` or `\b` (`Pattern.before`),
+  or what its second byte can be (`Pattern.second`, for the templates
+  of JavaScript, which start with `.?` and were tried at each byte,
+  1.2 tries for a byte with no match). 79 patterns have a mark: those
+  whose procedure gives "no" in its first statement for such a place.
+  The engine alone, the texts of `code`: JavaScript 27.2 to 15.6 ns for
+  a byte, all six languages 14.3 to 12.7.
+- **A grammar is built in less time.** The table of first bytes of a
+  mode is filled from the bytes of each set and not from 256 questions
+  to each set, it is memory of its own (a mode was 2 KB that the build
+  copied), and the index of a list of words is made in one pass.
+  Swift 0.154 to 0.102 ms, Python 0.064 to 0.045, CSS 0.149 to 0.046,
+  PHP 0.125 to 0.064, Ruby 0.096 to 0.059 (a later build of the
+  process; the first one also pays for memory that is new).
+
+`prose` ends with a code block of Swift, so its typed character at the
+end of the text is a key in that block: the +11.3 % of the section
+above, which had no cause there. The 0.2 to 0.3 MB more heap of
+`table` is there with the colors left out too; its cause is not found.
+What is left of the cost is the engine (about 240 instructions for a
+byte of these texts, most of it the steps of a token and not the tries
+of patterns), the bold and italic fonts, and the header rows. Not
+done: colors of only the lines of a block that changed.

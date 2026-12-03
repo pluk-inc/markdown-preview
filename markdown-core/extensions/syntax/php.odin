@@ -753,7 +753,7 @@ php :: proc(shared: ^Common) -> ^Mode {
 	FUNCTION_INVOKE := mode(
 		{
 			begin = {
-				match = function_invoke,
+				match = function_invoke, before = .Word,
 				first = NAME,
 				index = word_index(normalize_keywords(words("fn", "function"), KWS[:], BUILT_INS[:])),
 				groups = 5,

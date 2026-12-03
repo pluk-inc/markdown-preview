@@ -957,11 +957,11 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 			variants = variants(
 				{begin = {match = number_exponent, first = set("\\d.")}},
 				{begin = {match = number_decimal, first = set("\\d.")}},
-				{begin = {match = number_big, first = set("\\d")}},
+				{begin = {match = number_big, before = .Word, first = set("\\d")}},
 				{begin = {match = number_based, first = set("0"), words = one("x")}},
 				{begin = {match = number_based, first = set("0"), words = one("b")}},
 				{begin = {match = number_based, first = set("0"), words = one("o")}},
-				{begin = {match = number_legacy_octal, first = set("0")}},
+				{begin = {match = number_legacy_octal, before = .Word, first = set("0")}},
 			),
 		},
 	)
@@ -972,7 +972,15 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 	template :: proc(shared: ^Common, word: string, language: string, SUBST: ^Mode) -> ^Mode {
 		return mode(
 			{
-				begin = {match = template_begin, first = ANY, words = one(word)},
+				// `.?` and the word: the word is at the place, or after
+				// the one byte of a character of ASCII, or after a
+				// character of more bytes.
+				begin = {
+					match = template_begin,
+					first = ANY,
+					second = {sure = either_first(set(word[:1]), set("\\u")), bytes = set(word[:1]), set = true},
+					words = one(word),
+				},
 				starts = mode({end = lit("`"), contains = list(shared.BACKSLASH_ESCAPE, SUBST), sub_language = language}),
 			},
 		)
@@ -1060,7 +1068,7 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 	// as keywords with no scope, for relevance only: they have no span.
 	CLASS_REFERENCE := mode({begin = {match = class_reference, first = set("A-Z")}, scope = {.Title, .Class_}})
 
-	USE_STRICT := mode({scope = {.Meta}, begin = {match = use_strict, first = set("\\s'\""), words = words("strict", "asm")}})
+	USE_STRICT := mode({scope = {.Meta}, begin = {match = use_strict, before = .Line, first = set("\\s'\""), words = words("strict", "asm")}})
 
 	FUNCTION_DEFINITION := mode(
 		{
@@ -1074,12 +1082,12 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 		},
 	)
 
-	UPPER_CASE_CONSTANT := mode({begin = {match = upper_case_constant, first = set("A-Z")}, scope = {.Variable, .Constant_}})
+	UPPER_CASE_CONSTANT := mode({begin = {match = upper_case_constant, before = .Word, first = set("A-Z")}, scope = {.Variable, .Constant_}})
 
 	not_called := make([dynamic]string)
 	append(&not_called, ..ECMASCRIPT_BUILT_IN_GLOBALS[:])
 	append(&not_called, "super", "import", "await")
-	FUNCTION_CALL := mode({begin = {match = function_call, first = set(JS_IDENT_FIRST), words = not_called[:]}, scope = {.Title, .Function_}})
+	FUNCTION_CALL := mode({begin = {match = function_call, before = .Word, first = set(JS_IDENT_FIRST), words = not_called[:]}, scope = {.Title, .Function_}})
 
 	PROPERTY_ACCESS := mode(
 		{
@@ -1208,7 +1216,7 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 						// we have to count the parens to make sure we actually have the correct
 						// bounding ( ).  There could be any number of sub-expressions inside
 						// also surrounded by parens.
-						begin = {match = function_shorthand, first = set("a-zA-Z_"), groups = 2},
+						begin = {match = function_shorthand, before = .Word, first = set("a-zA-Z_"), groups = 2},
 						flags = {.Return_Begin},
 						contains = list(PARAMS, mode(inherit(shared.TITLE_MODE^, {begin = IDENT_RE, scope = {.Title, .Function_}}))),
 					},
@@ -1220,7 +1228,7 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 				// .keyword()
 				// $keyword = x
 				mode({begin = {match = dollar_ident, first = set("$")}}),
-				mode({begin = {match = constructor_match, first = set("c"), groups = 1}, begin_scopes = scopes({.Title, .Function_}), contains = list(PARAMS)}),
+				mode({begin = {match = constructor_match, before = .Word, first = set("c"), groups = 1}, begin_scopes = scopes({.Title, .Function_}), contains = list(PARAMS)}),
 				FUNCTION_CALL,
 				UPPER_CASE_CONSTANT,
 				CLASS_OR_EXTENDS,

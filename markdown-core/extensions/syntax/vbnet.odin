@@ -440,8 +440,8 @@ vbnet :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Number},
 			variants = variants(
-				{begin = {match = number_float, first = set("\\d"), groups = 4}},
-				{begin = {match = number_integer, first = set("\\d"), groups = 2}},
+				{begin = {match = number_float, before = .Word, first = set("\\d"), groups = 4}},
+				{begin = {match = number_integer, before = .Word, first = set("\\d"), groups = 2}},
 				{begin = {match = number_based, first = set("&"), words = one("h"), groups = 2}},
 				{begin = {match = number_based, first = set("&"), words = one("o"), groups = 2}},
 				{begin = {match = number_based, first = set("&"), words = one("b"), groups = 2}},
@@ -451,7 +451,7 @@ vbnet :: proc(shared: ^Common) -> ^Mode {
 
 	// The upstream names the scope `label`, which stands for `symbol`
 	// (`classNameAliases`).
-	LABEL := mode({scope = {.Symbol}, begin = {match = label, first = set("\\w")}})
+	LABEL := mode({scope = {.Symbol}, begin = {match = label, before = .Line, first = set("\\w")}})
 
 	DOC_COMMENT := COMMENT(lit("'''"), LINE_END, mode({scope = {.Doctag}, begin = {match = tag_begin, first = set("<")}, end = lit(">")}))
 

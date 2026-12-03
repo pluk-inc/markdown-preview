@@ -580,7 +580,7 @@ entity :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 
 markdown :: proc(shared: ^Common) -> ^Mode {
 	INLINE_HTML := mode({begin = {match = inline_html_begin, first = set("<")}, end = lit(">"), sub_language = "xml"})
-	HORIZONTAL_RULE := mode({begin = {match = horizontal_rule, first = set(" \\-*_"), groups = 1}})
+	HORIZONTAL_RULE := mode({begin = {match = horizontal_rule, before = .Line, first = set(" \\-*_"), groups = 1}})
 	CODE := mode(
 		{
 			scope = {.Code},
@@ -606,14 +606,14 @@ markdown :: proc(shared: ^Common) -> ^Mode {
 	LIST := mode(
 		{
 			scope = {.Bullet},
-			begin = {match = list_begin, first = set(" \t*+\\-\\d"), groups = 2},
+			begin = {match = list_begin, before = .Line, first = set(" \t*+\\-\\d"), groups = 2},
 			end = {match = spaces, first = set("\\s")},
 			flags = {.Exclude_End},
 		},
 	)
 	LINK_REFERENCE := mode(
 		{
-			begin = {match = link_reference_begin, first = set("[")},
+			begin = {match = link_reference_begin, before = .Line, first = set("[")},
 			flags = {.Return_Begin},
 			contains = list(
 				mode({scope = {.Symbol}, begin = lit("["), end = lit("]"), flags = {.Exclude_Begin, .Exclude_End}}),
@@ -674,11 +674,11 @@ markdown :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Section},
 			variants = variants(
-				{begin = {match = header_begin, first = set("#")}, end = LINE_END, contains = CONTAINABLE},
+				{begin = {match = header_begin, before = .Line, first = set("#")}, end = LINE_END, contains = CONTAINABLE},
 				{
-					begin = {match = before_underlined, first = ANY},
+					begin = {match = before_underlined, before = .Line, first = ANY},
 					contains = list(
-						mode({begin = {match = underline, first = set("=\\-\\n\\z")}}),
+						mode({begin = {match = underline, before = .Line, first = set("=\\-\\n\\z")}}),
 						mode({begin = {match = line_start, first = ANY}, end = lit("\n"), contains = CONTAINABLE}),
 					),
 				},
@@ -686,7 +686,7 @@ markdown :: proc(shared: ^Common) -> ^Mode {
 		},
 	)
 
-	BLOCKQUOTE := mode({scope = {.Quote}, begin = {match = blockquote_begin, first = set(">")}, contains = CONTAINABLE, end = LINE_END})
+	BLOCKQUOTE := mode({scope = {.Quote}, begin = {match = blockquote_begin, before = .Line, first = set(">")}, contains = CONTAINABLE, end = LINE_END})
 
 	ENTITY := mode({scope = {.Literal}, begin = {match = entity, first = set("&"), groups = 1}})
 

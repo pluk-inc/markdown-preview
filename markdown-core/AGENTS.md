@@ -3809,6 +3809,20 @@ in (Decisions, "Syntax colors"); what is open of them is above
   header from the same procedure (`code_head_of`). Tests:
   `code_header_test.odin`, one in `figures_test.odin`; the tests of the
   colors leave the glyphs of the labels out (`shown_colors`).
+- **2026-12-03** — Less work for the colors. A pattern of a grammar
+  can say what its expression asks of the place before a match
+  (`Pattern.before`: `.Line` for `^`, `.Word` for `\b`) and of its
+  second byte (`Pattern.second`); the engine then does not call it
+  where the answer is no (`multi_exec`, `Mode.line_rules`,
+  `word_rules`, `second`). A mark is right only when the procedure of
+  the pattern gives "no" for each such place: give one to a pattern
+  whose first statement is that test, and to no other. The test that
+  tries each rule at each place (`all_rules`) goes around the marks, so
+  the oracle finds a wrong one. The table of first bytes of a mode is
+  memory of its own (`Mode.table`), and `text.paragraph_natural_width`
+  takes its line from the typesetter of the paragraph (one shaping for
+  the measure and the lines: the cells of a table, the label of a code
+  card). Numbers: BENCHMARKS.md, the section of that name.
 - **2026-12-03** — The language of a code block is changed in the
   label of its card (Decisions, the entry of that name; the maintainer
   asked for it the same day, in place of "later"). Core:

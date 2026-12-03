@@ -34,6 +34,7 @@
 // in both.
 package syntax
 
+import "base:intrinsics"
 import "core:slice"
 import "core:strings"
 
@@ -153,7 +154,23 @@ Mode :: struct {
 	count:           int,
 	// For each byte, the rules that can match at a place with that byte,
 	// as bits (bit `i` is rule `i`); entry 256 is the end of the text.
-	table:           [257]u64,
+	// Memory of its own, which the compile step makes: a mode is copied
+	// some times while its grammar is built, and it is small without it.
+	table:           ^[257]u64,
+	// The rules that match only at the start of a line, and those that
+	// do not match between two word characters (`Before`).
+	line_rules:      u64,
+	word_rules:      u64,
+	// For a mode with a rule that knows its second byte (`Second`): the
+	// rules that can match at a place by its first byte alone, and those
+	// that can by its second byte. A rule that knows nothing is in all
+	// of `sure`.
+	second:          ^Second_Table,
+}
+
+Second_Table :: struct {
+	sure:  [256]u64,
+	bytes: [256]u64,
 }
 
 // A grammar that is compiled.
@@ -360,6 +377,7 @@ compile_mode :: proc(language: ^Language, m: ^Mode, parent: ^Mode) {
 		words := strings.split(m.begin_keywords, " ")
 		m.begin = Pattern {
 			match  = begin_keywords_match,
+			before = .Word,
 			first  = first_of_words(words),
 			words  = words,
 			groups = 1,
@@ -433,35 +451,86 @@ compile_mode :: proc(language: ^Language, m: ^Mode, parent: ^Mode) {
 @(private = "file")
 build_mode_rules :: proc(m: ^Mode) {
 	rules := make([dynamic]Mode_Rule)
-	firsts := make([dynamic]First, context.temp_allocator)
+	// The pattern of each rule, for where the engine tries it; the ends
+	// of a mode are more than one pattern, and then only their first
+	// bytes are known.
+	Tried :: struct {
+		first:  First,
+		before: Before,
+		second: Second,
+	}
+	tried := make([dynamic]Tried, context.temp_allocator)
 	for c in m.contains {
 		append(&rules, Mode_Rule{kind = .Begin, mode = c})
-		append(&firsts, c.begin.first)
+		append(&tried, Tried{c.begin.first, c.begin.before, c.begin.second})
 	}
 	m.count = len(rules)
-	if len(m.terminator_end) > 0 {
+	if len(m.terminator_end) == 1 {
+		pattern := m.terminator_end[0]
+		append(&rules, Mode_Rule{kind = .End})
+		append(&tried, Tried{pattern.first, pattern.before, pattern.second})
+	} else if len(m.terminator_end) > 1 {
 		first: First
 		for pattern in m.terminator_end {
 			first = either_first(first, pattern.first)
 		}
 		append(&rules, Mode_Rule{kind = .End})
-		append(&firsts, first)
+		append(&tried, Tried{first = first})
 	}
 	if m.illegal.match != nil {
 		append(&rules, Mode_Rule{kind = .Illegal})
-		append(&firsts, m.illegal.first)
+		append(&tried, Tried{m.illegal.first, m.illegal.before, m.illegal.second})
 	}
 	assert(len(rules) <= 64, "a mode has at most 64 rules: the table has one bit for each")
 	m.rules = rules[:]
-	for &first, i in firsts {
+	m.table = new([257]u64)
+	for &rule, i in tried {
 		bit := u64(1) << uint(i)
-		for b in 0 ..< 256 {
-			if first_has(&first, u8(b)) {
-				m.table[b] |= bit
+		add_rule(m.table[:256], rule.first, bit)
+		if rule.first.end {
+			m.table[256] |= bit
+		}
+		switch rule.before {
+		case .Anywhere:
+		case .Line:
+			m.line_rules |= bit
+		case .Word:
+			m.word_rules |= bit
+		}
+		if rule.second.set && m.second == nil {
+			m.second = new(Second_Table)
+		}
+	}
+	if m.second != nil {
+		// The rules that know nothing of their second byte.
+		free: u64
+		for rule, i in tried {
+			if !rule.second.set {
+				free |= 1 << uint(i)
 			}
 		}
-		if first.end {
-			m.table[256] |= bit
+		for &sure in m.second.sure {
+			sure = free
+		}
+		for &rule, i in tried {
+			if !rule.second.set {
+				continue
+			}
+			bit := u64(1) << uint(i)
+			add_rule(m.second.sure[:], rule.second.sure, bit)
+			add_rule(m.second.bytes[:], rule.second.bytes, bit)
+		}
+	}
+}
+
+// Adds the bit of a rule to the entry of each byte of a set. Each byte
+// of the set, and not each byte that there is: a set has a few bytes,
+// and a grammar has some thousand sets.
+@(private = "file")
+add_rule :: proc(table: []u64, bytes: First, bit: u64) {
+	for word, part in bytes.bytes {
+		for rest := word; rest != 0; rest &= rest - 1 {
+			table[part * 64 + int(intrinsics.count_trailing_zeros(rest))] |= bit
 		}
 	}
 }

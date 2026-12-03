@@ -284,7 +284,7 @@ wasm :: proc(shared: ^Common) -> ^Mode {
 	TYPE := mode({begin = {match = type_match, first = set("if"), groups = 1}, scope = {.Type}})
 
 	// TODO: split out into variants
-	MATH_OPERATIONS := mode({scope = {.Keyword}, begin = {match = math_operation, first = set("if"), index = word_index(OPERATIONS[:]), groups = 1}})
+	MATH_OPERATIONS := mode({scope = {.Keyword}, begin = {match = math_operation, before = .Word, first = set("if"), index = word_index(OPERATIONS[:]), groups = 1}})
 
 	OFFSET_ALIGN := mode({begin = {match = offset_align, first = set("oa"), groups = 3}, begin_scopes = scopes({.Keyword}, {}, {.Operator})})
 

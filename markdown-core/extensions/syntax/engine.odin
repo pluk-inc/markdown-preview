@@ -314,6 +314,9 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 		every = tried & (len(mode.rules) == 64 ? max(u64) : (1 << uint(len(mode.rules))) - 1)
 	}
 	m := &st.m
+	// The rules that ask something of the byte before a place (`Before`).
+	asks := mode.line_rules | mode.word_rules
+	table := mode.table
 	for at := from; at <= len(text); at += 1 {
 		mask: u64
 		if at < len(text) {
@@ -322,9 +325,24 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 				// Inside a character: no match starts here.
 				continue
 			}
-			mask = mode.table[b] & tried
+			mask = table[b] & tried
+			if mask & asks != 0 && at > 0 {
+				before := text[at - 1]
+				if !ends_a_line(before) {
+					mask &~= mode.line_rules
+				}
+				if is_word(before) && is_word(b) {
+					mask &~= mode.word_rules
+				}
+			}
+			if mode.second != nil && at + 1 < len(text) {
+				mask &= mode.second.sure[b] | mode.second.bytes[text[at + 1]]
+			}
 		} else {
-			mask = mode.table[256] & tried
+			mask = table[256] & tried
+			if mask & mode.line_rules != 0 && at > 0 && !ends_a_line(text[at - 1]) {
+				mask &~= mode.line_rules
+			}
 		}
 		mask |= every
 		for mask != 0 {
@@ -357,6 +375,14 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 		}
 	}
 	return
+}
+
+// The byte before a place can be the end of a line: a line feed, a
+// carriage return, or the last byte of a character that is not ASCII
+// (U+2028 and U+2029 end a line too).
+@(private = "file")
+ends_a_line :: #force_inline proc "contextless" (b: u8) -> bool {
+	return b == '\n' || b == '\r' || b >= 0x80
 }
 
 // The next match of the top mode (`ResumableMultiRegex.exec`). After a

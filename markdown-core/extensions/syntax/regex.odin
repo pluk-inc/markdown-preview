@@ -124,11 +124,39 @@ First :: struct {
 	end:   bool,
 }
 
+// What an expression asks of the place before its match, when it starts
+// with that: the engine reads the byte before a place and does not try
+// the pattern where the answer is no. As with `First`, a pattern that
+// says less than it could costs only time, and one that says more loses
+// matches.
+Before :: enum u8 {
+	Anywhere,
+	// `^`: at the start of the text, or after the end of a line.
+	Line,
+	// `\b`: not between two word characters of ASCII, which are word
+	// characters for each kind of expression.
+	Word,
+}
+
+// The bytes that a match of a pattern can have as its second byte, for a
+// pattern whose first byte says little (an expression that starts with
+// `.?`): a match starts with a byte of `sure`, or its second byte is in
+// `bytes`. Not `set`: nothing is known.
+Second :: struct {
+	sure:  First,
+	bytes: First,
+	set:   bool,
+}
+
 // A pattern of a grammar: `begin`, `end`, `match`, `illegal`, or the
 // pattern of keywords. With no matcher it is "not given".
 Pattern :: struct {
 	match:  Matcher,
 	first:  First,
+	// Where the engine does not try the pattern, with a byte of `first`
+	// there too.
+	before: Before,
+	second: Second,
 	// The words of a matcher that reads them (`begin_keywords_match`,
 	// `either_words`).
 	words:  []string,
@@ -811,19 +839,29 @@ Word_Index :: struct {
 word_index :: proc(words: []string, fold := false) -> ^Word_Index {
 	index := new(Word_Index)
 	index.words = make([]string, len(words))
+	assert(len(words) <= int(max(u16)))
+	first_of :: #force_inline proc(word: string, fold: bool) -> u8 {
+		return len(word) > 0 ? (fold ? lower(word[0]) : word[0]) : 0
+	}
+	// The number of words of each first byte, then where the words of
+	// each byte start, then each word at the next place of its byte: the
+	// words of a byte keep their order.
+	count: [256]int
+	for word in words {
+		count[first_of(word, fold)] += 1
+	}
+	next: [256]int
 	n := 0
 	for b in 0 ..< 256 {
-		index.range[b][0] = u16(n)
-		for word in words {
-			first := len(word) > 0 ? (fold ? lower(word[0]) : word[0]) : 0
-			if int(first) == b {
-				index.words[n] = word
-				n += 1
-			}
-		}
-		index.range[b][1] = u16(n)
+		next[b] = n
+		index.range[b] = {u16(n), u16(n + count[b])}
+		n += count[b]
 	}
-	assert(n == len(words))
+	for word in words {
+		b := first_of(word, fold)
+		index.words[next[b]] = word
+		next[b] += 1
+	}
 	return index
 }
 
@@ -854,7 +892,7 @@ bounded_words :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) 
 
 // The pattern `\b(` words `)\b`, in the memory of the grammar.
 bounded :: proc(words: []string, fold := false) -> Pattern {
-	return {match = bounded_words, first = first_of_words(words), index = word_index(words, fold)}
+	return {match = bounded_words, before = .Word, first = first_of_words(words), index = word_index(words, fold)}
 }
 
 // Whether a character is in a table of ranges that are in order

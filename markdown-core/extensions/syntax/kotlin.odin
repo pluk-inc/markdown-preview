@@ -340,7 +340,7 @@ kotlin :: proc(shared: ^Common) -> ^Mode {
 					},
 				),
 				STRING,
-				mode({scope = {.Meta}, begin = {match = shebang, first = set("#")}, end = LINE_END, illegal = lit("\n")}),
+				mode({scope = {.Meta}, begin = {match = shebang, before = .Line, first = set("#")}, end = LINE_END, illegal = lit("\n")}),
 				KOTLIN_NUMBER_MODE,
 			),
 		},
