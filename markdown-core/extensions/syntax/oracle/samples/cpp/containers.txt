@@ -1,0 +1,8 @@
+vector<int> a; vector <int> b; vector
+<int> c; map<string, vector<int>> d; pair<size_t, uint8_t> e;
+deque<x> list<x> queue<x> priority_queue<x> pair<x> stack<x> vector<x> map<x> set<x> bitset<8> multiset<x> multimap<x> unordered_map<x> unordered_set<x> unordered_multiset<x> unordered_multimap<x> array<x> tuple<x> optional<x> variant<x> function<x> flat_map<x> flat_set<x>
+vector<<x; xvector<int> y; vectors<int> z; my_vector<int> w; std::vector<std::string> names;
+vector<int unterminated
+int x = 1; > done
+set<my_t> s; map<int_t, map<a_t, b_t>> m; function<void(int)> f; array<int, 3> arr = {1, 2, 3};
+tuple<if, class, "str", 1.5, 'c'> t; optional < int > o; variant<int>v(1);

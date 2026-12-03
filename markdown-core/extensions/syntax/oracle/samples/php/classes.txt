@@ -1,0 +1,22 @@
+class Foo {}
+class Foo extends Bar implements Baz, \Qux\Quux {}
+abstract class A_b1 extends c {}
+final class X { }
+interface I extends J, K {}
+trait T { use U, V { U::x insteadof V; V::x as y; } }
+enum E: int implements I { case A = 1; }
+enum E2 { case A; }
+class Foo: bar {
+class Foo( bar {
+class Foo $x "s" {
+enum Foo ( x {
+enum Foo $ " : {
+new class extends Foo {};
+new class($a) {};
+$x->class; x.class y.enum Foo::class
+class
+  Multi
+  extends Line
+{
+classx class_ interfaces traits enums
+class extends implements extendsx

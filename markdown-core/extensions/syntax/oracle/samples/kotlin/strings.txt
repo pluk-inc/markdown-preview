@@ -1,0 +1,14 @@
+"a" "a\"b" "a\\" "unterminated
+"next" 'c' '\'' '\\' 'unterminated
+"$x $x1 $_y ${z} ${1 + 2.5} ${"in ${"deep"} ner"} $ $1 ${ } \$x \${y} $$x"
+'$x ${y}'
+"""raw $x ${y + "s"} "quote" ""two"" \n \"""
+"""a"""" b
+""" c """"" d
+"""e
+f"""g
+"${'c'} ${"""raw"""} ${-1} ${0x1F} ${1e5} ${.5}"
+"${ never ends
+val x = 1
+"""never ends "
+val y = 2

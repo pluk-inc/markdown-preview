@@ -1,0 +1,6 @@
+<html>
+<?php
+$x = <<<EOT
+heredoc ?> here
+EOT;
+echo "never closed $x"

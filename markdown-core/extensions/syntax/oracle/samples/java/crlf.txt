@@ -1,0 +1,16 @@
+int x = 1;
+/* a
+b */
+"c
+d"
+// e
+String s = """
+t
+""";
+void f()
+{
+}
+int y
+= 2;
+@A
+(1)

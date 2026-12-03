@@ -1,0 +1,11 @@
+#include <stdio.h>
+#define X \
+  1
+int main(void)
+{
+    // comment \
+    printf("a\n");
+    return 0;
+}
+"a
+b"

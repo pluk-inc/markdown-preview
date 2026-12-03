@@ -1,0 +1,8 @@
+"plain" "esc \" x" "a\\" "unterminated
+"next" "" "a" "b"
+"${a}" "x ${a} y" "${1} ${true} ${1.5} ${false}" "${ " }" "${"s"}" "${f(1)}" "${f("a", g(2))}"
+"${a ${b} c}" "${ {x} }" "${a} ${b}" "$a" "$ {a}" "$${a}" "%{if x}y%{endif}"
+"a ${ "b ${ "c ${ "d" } e" } f" } g" after
+"1 ${ "2 ${ "3 ${ "4 ${ "5" } 4" } 3" } 2" } 1" after "x" 1 true
+"deep ${ "a ${ "b ${ "never ends" } } } " " "
+resource "x" { a = 1 }

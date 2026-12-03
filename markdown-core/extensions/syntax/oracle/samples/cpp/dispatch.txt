@@ -1,0 +1,13 @@
+foo(1); bar (2); baz
+(3); qux<int>(4); quux<a, b> (5); make<>(6); f<a<b>>(7); g<x(8);
+std::move(x); std::make_unique<Foo>(1); obj.method(); ptr->call(1); ns::fn();
+if(x) for(;;) while(1) switch(v) sizeof(int) return(1) catch(...) decltype(x) alignof(T)
+iffy(1) format(2) doit(3) android(4) newer(5) thisone(6) ortho(7) usingx(8) intx(9) trying(1) nothing(2)
+static_cast<int>(x) dynamic_cast<T*>(p) const_cast<A>(b) reinterpret_cast<long>(q)
+printf("x"); _under(1); x1(2); 1x(3); a_b_c(4); é(5); fé(6); 10(7); A(8); operator()(9);
+f (  
+ ) g<
+int>(1) h<a>
+(2) k<a> b(3)
+x = f(1) + g<T>(2); return h(3); (m(4)); n(o(p(5)));
+int v(q(1)); auto w = r(2);

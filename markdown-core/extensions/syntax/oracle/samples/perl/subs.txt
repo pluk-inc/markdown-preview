@@ -1,0 +1,21 @@
+sub foo { 1 } sub foo; sub foo($a, $b) { } sub foo ($a, $b) { } sub foo($$){ } sub foo(){ } sub foo() { } sub foo( ) ;
+sub { anon } sub ($x) { } sub($x){ } sub foo :lvalue { } sub foo :attr(arg) :other { } sub foo : prototype($) ($x) { }
+sub Foo::bar { } sub foo_bar1 { } sub 1foo { } sub é { } sub foo
+{
+}
+sub foo
+  ($x)
+{ }
+sub foo # comment {
+{ }
+sub foo ($x = ")") { } sub foo ($x, @rest) : method { } subx foo { } sub.x foo.sub x.sub { }
+method bar { } method bar($x) { } method new :common ($class) { } $obj->method ; $obj->method(1) ; my $sub = sub { } ;
+class Foo { } class Foo::Bar { } class Foo 1.23 { } class Foo :isa(Bar) { } class Foo :isa(Bar) 0.01; class Foo;
+class
+Foo { } xclass Foo { } $class ; __PACKAGE__->class ; class.x class Foo v1.2.3 { field $x :param = 1; field @y; }
+sub a(((  sub b (x) y) { sub c ( ; sub d (x); sub e (x) {
+-e $f -d $d -r _ -x-e -ab
+package Foo::Bar; use parent -norequire, 'Base'; our @ISA = ('Base'); __PACKAGE__ __FILE__ __LINE__
+my our local state if elsif else unless while until for foreach do last next redo return print say die warn eval
+x y q qq qw qx tr s m lt gt le ge eq ne cmp and or not xor foo.bar print.x x.y.z $x x $n print . "a" . x
+$h->{key} $h->{key}{sub} $h->{ 'k' } $h->{$k} $o->{a}->{b} $o->method->{x} ->{ unclosed

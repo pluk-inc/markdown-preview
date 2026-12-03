@@ -1,0 +1,18 @@
+template <typename T> class A;
+template <class T, class U> struct B { T t; U u; };
+template <> struct C<int> { };
+template <typename... Args> void f(Args&&... args);
+template <template <typename> class TT> struct D;
+std::map<std::string, std::vector<std::pair<int, double>>> nested;
+a < b > c; x<y>z; x << y >> z; a<b>(c); a < b > (c);
+auto p = std::make_shared<Foo<Bar>>(1);
+typename T::value_type v; T::template rebind<U> r;
+requires std::integral<T> auto g(T x) { return x; }
+concept Hashable = requires(T a) { { std::hash<T>{}(a) } -> std::convertible_to<std::size_t>; };
+[[nodiscard]] [[deprecated("old")]] int h();
+auto l = [=, &x](auto&& a) mutable noexcept -> decltype(auto) { return a; };
+co_await task(); co_yield 1; co_return;
+using namespace std; using Vec = std::vector<int>; namespace a::b { } namespace { }
+try { throw std::runtime_error("x"); } catch (const std::exception& e) { }
+new int[5]; delete[] p; new (buf) T(1); throw; else x; return {1, 2};
+x = static_cast<int>(y); z = a ? b : c;

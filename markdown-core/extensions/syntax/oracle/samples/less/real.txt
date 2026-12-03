@@ -1,0 +1,83 @@
+// Variables and the mixins of the theme
+@import (reference) "mixins/buttons.less";
+@import url("fonts.css");
+
+@base-color: #336699;
+@accent: lighten(@base-color, 20%);
+@gutter: 16px;
+@font-stack: "Helvetica Neue", Helvetica, Arial, sans-serif;
+@min768: ~"(min-width: 768px)";
+@selector: ~".panel";
+@property: color;
+
+.rounded(@radius: 4px) {
+  -webkit-border-radius: @radius;
+  -moz-border-radius: @radius;
+  border-radius: @radius;
+}
+
+.button-variant(@color; @background; @border) when (lightness(@background) >= 50%) {
+  color: @color;
+  background-color: @background;
+  border: 1px solid @border;
+  &:hover,
+  &:focus {
+    background-color: darken(@background, 10%);
+  }
+}
+
+#header {
+  .navigation {
+    font-size: 12px;
+    font-family: @font-stack;
+    > li {
+      display: inline-block;
+      margin: 0 (@gutter / 2);
+      &:first-child { margin-left: 0; }
+      a:hover { text-decoration: underline; }
+    }
+  }
+  .logo:extend(.banner all) {
+    width: 300px;
+    height: (@gutter * 4) + 2px;
+    background+: url("logo.png") no-repeat;
+  }
+}
+
+@{selector}-title {
+  .rounded(6px);
+  @{property}: @accent;
+  background-@{property}: fade(@base-color, 50%) !important;
+  width: ~"calc(100% - @{gutter})";
+  filter: ~`"alpha(opacity=@{opacity})".toUpperCase()`;
+}
+
+@media @min768 and (max-width: 1024px) {
+  .container { max-width: 720px; padding: 0 @gutter; }
+}
+
+@media screen and (min-resolution: 2dppx), print {
+  body { font-size: 125%; color: rgba(0, 0, 0, .87); }
+}
+
+@font-face {
+  font-family: 'Omega';
+  src: url(../fonts/omega.woff2) format("woff2");
+  unicode-range: U+0025-00FF, u+4??;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@detached: {
+  background: red; /* TODO: a better color */
+};
+
+.call { @detached(); }
+
+.guard when (@mode = huge) and not (iscolor(@c)) { width: 100% }
+.mixin(@a) when (default()) { x: @a }
+@plugin "my-plugin";
+@var: @@name;

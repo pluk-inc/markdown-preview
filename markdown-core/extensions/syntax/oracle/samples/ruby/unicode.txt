@@ -1,0 +1,7 @@
+# héllo wörld comment ünï
+x = "日本語 #{名前} é"
+class Été < Base; end
+:é ?é $é @é é: Éa
+def é(a) end
+puts 😀 ; x = "😀" # 😀 emoji
+%q(é) /é/ 1é FOOé <<É

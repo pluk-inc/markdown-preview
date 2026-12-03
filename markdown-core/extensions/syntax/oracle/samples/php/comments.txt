@@ -1,0 +1,12 @@
+# hash comment TODO: x
+// line comment FIXME: y ?> still comment
+/* block @param $x @return, @ @1 @a1 @A-b email@host.com
+   NOTE: more */
+/** doc @var string $name it is so on */
+#[Attr] not a comment
+#[attr] a comment
+# [Attr]
+#![x]
+x = 1; // trailing
+y = 2; # trailing
+/* unterminated @tag

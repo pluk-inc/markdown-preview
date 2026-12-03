@@ -1,0 +1,49 @@
+#' Summarise the sales of a region
+#'
+#' Reads the monthly figures and returns one row for each product.
+#' \code{summarise_sales} drops rows with missing values first.
+#'
+#' @param data a data frame with the columns \code{product} and \code{amount}
+#' @param region the name of the region, or \code{NULL} for all
+#' @param `min amount` rows below this are dropped
+#' @return A data frame, sorted by total. TODO: add a weighted mean
+#' @examples
+#' summarise_sales(sales, region = "north") # 12 rows @not a tag
+#' summarise_sales(sales, NULL, 0.5)
+#' @export
+summarise_sales <- function(data, region = NULL, `min amount` = 0, ...) {
+  stopifnot(is.data.frame(data), nrow(data) > 0L)
+  if (!is.null(region)) {
+    data <- data[data$region == region & !is.na(data$amount), ]
+  }
+  totals <- tapply(data$amount, data$product, sum, na.rm = TRUE)
+  result <- data.frame(
+    product = names(totals),
+    total = as.numeric(totals),
+    share = round(100 * totals / sum(totals), 1),
+    stringsAsFactors = FALSE
+  )
+  result <- result[result$total >= `min amount`, ]
+  result[order(-result$total), ]
+}
+
+# Constants and vectors
+rates <- c(low = 0.05, mid = 1.5e-1, high = .25, max = 1e3, hex = 0xFFL, big = 123456L)
+flags = c(TRUE, FALSE, NA, T, F)
+x <- seq(1, 10, by = 2); y <- x^2 %% 7; z <- x %in% c(1, 3) || all(y >= 0) && any(y != 4i)
+m <- matrix(1:6, nrow = 2) %*% t(matrix(1:6, nrow = 2))
+lst <- list(a = 1, b = "two", c = c(3.0, 4.5)); lst[["b"]]; lst$a
+
+for (i in seq_along(x)) {
+  if (x[i] %% 2 == 0) next else if (x[i] > 8) break
+  cat(sprintf("%d squared is %d\n", x[i], y[i]), sep = "")
+}
+
+while (TRUE) { repeat { break }; break }
+
+sales |> subset(amount > 100) |> head(n = 5) -> top
+values <<- sapply(lst, function(v) length(v)); f <- \(v) v + 1
+path <- r"(C:\Users\data\file.csv)"; msg <- 'single \'quoted\' text'
+model <- lm(amount ~ region + month, data = sales); stats::median(sales$amount)
+is_zero = function (x) x == 0
+Inf; -Inf; NaN; NA_integer_; pi; letters[1:3]; base:::print.default(1)

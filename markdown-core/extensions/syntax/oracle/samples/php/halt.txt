@@ -1,0 +1,9 @@
+<?php
+echo 1;
+__halt_compiler();
+this is all "comment" $x TODO: x // y /* z
+function foo() {} it is so on
+?> 
+after $x = 1; 'string'
+__halt_compiler(); again
+?>

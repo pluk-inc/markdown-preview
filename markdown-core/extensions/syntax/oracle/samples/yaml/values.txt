@@ -1,0 +1,65 @@
+t: true
+f: False
+y: YES
+n: no
+z: Null
+u: truex
+v: xtrue
+w: true.
+d: a.true
+e: no-way
+g: yes no
+h: nope
+i: ~
+num: 1 12 1.5 1. .5 -1 -.5 +1 1e5 1.5e-3 1E+5 0x1F 0X1f 0xg 1.5x 12abc 1_000 1,5 0o17 -0x1F - 1 1.2.3 1e 1.e5
+date: 2001 2001-12 2001-12-14 2001-12-14-15 20011 2001-1 2001-12-1 x2001
+ts: 2001-12-14t21:59:43.10-05:00
+ts2: 2001-12-14 21:59:43.10 -5
+ts3: 2001-12-14T21:59:43Z
+ts4: 2001-12-14 21:59:43.
+ts5: 2001-12-14 foo
+ts6: 2001-12-14 
+ts7: 2001-12-14 21:59 x
+ts8: 2001-12-14 1:59:43 +05 x
+ts9: 2001-12-14T21:59:43.5 Z
+ts10: 2001-12-14 +5:30 2001-12-14Z 2001-12-14z 2001.5 2001. 2001.x 2001 Z 2001 -1x 2001 x 2001	y
+ts11: 2001-12-14T1:2:3 2001-12-14 21:59:43.123456   -12:34x
+str: "double \" esc {{ jinja }} and %{ruby}" tail
+str2: 'single '' esc {{ not }}' tail
+str3: plain {{ var }} text %{x}
+str4: "unterminated
+next: line"
+str5: 'un
+terminated'
+str6: ''
+str7: ''' x '''
+str8: """
+anchor: &anc
+ref: *anc
+anc2: &a1 value
+ref2: *a1 value
+&x
+*y
+&1 *2 & *
+tag: !local foo
+tag2: !!str 123
+tag3: !<tag:yaml.org,2002:str> bar
+tag4: !e!tag%21 baz
+tag5: ! x !! y !< z !a!
+tag6: !!python/object:mod.Class
+- bullet
+-nobullet
+-
+- - nested
+--- not meta
+---
+--- 
+---
+
+x
+  ---
+...
+# comment TODO: x
+k: v # trailing
+k: v#not
+#!shebang

@@ -1,0 +1,29 @@
+fun f() {}
+fun g(a: Int, b: String = "x", c: (Int) -> Unit, d: ((A, B) -> C)?) : Unit {}
+fun <T> h(x: T): T = x
+fun <reified T : Any> i(x: List<T>) where T : Comparable<T> {}
+fun String.ext(n: Int = 1, vararg xs: Double) = this
+fun `back tick`(x: Int) {}
+fun (x)
+fun
+fun x
+fun x y(z)
+fun  spaced  (a : Int , b : Int /* c */ , // d
+  e: Int = 1.5e3, f: Char = 'c', g: String = "a${b}c $d", @Ann h: Int, @field:Foo i: Int) {}
+fun j(a: Int = 1, b: Int / 2, c: A.B<C>, d: Int) {}
+fun k(a: /* c */ Int, b: // c
+ Int) {}
+fun l(a: (((Int))), b: () -> Unit) {}
+fun m(a: Int
+fun n(): Int = 1
+fun o /* c */ (a: Int) {}
+fun p<T>(a: T) {}
+val q = fun(x: Int): Int { return x }
+val r = fun (x: Int) = x
+a.fun b
+funx y(z) xfun y(z) fun1
+fun fun fun(a)
+fun s(a: Int): List<Map<String, Int>> = TODO()
+fun t(x: Int = y(1), z: Int) {}
+fun u(x: String = ")", y: Int) {}
+fun v(@Ann("a)") x: Int) {}

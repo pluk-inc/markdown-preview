@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title><?= htmlspecialchars($page->title) ?> &mdash; Shop</title>
+  <style>
+    .price { color: #0a0; font-weight: 600; }
+  </style>
+</head>
+<body class="<?php echo $dark ? 'dark' : 'light'; ?>">
+<?php
+// The items of the cart, with their totals.
+require_once __DIR__ . '/cart.php';
+$cart = new Cart($_SESSION['cart'] ?? []);
+$total = 0.0;
+?>
+  <h1>Your cart (<?= count($cart->items) ?>)</h1>
+  <?php if ($cart->isEmpty()): ?>
+    <p class="empty">Nothing here yet.</p>
+  <?php else: ?>
+    <ul>
+    <?php foreach ($cart->items as $i => $item): ?>
+      <li data-id="<?= (int) $item['id'] ?>">
+        <?= htmlspecialchars($item['name']) ?>
+        <span class="price"><?php printf('%.2f', $item['price'] * $item['qty']); $total += $item['price']; ?></span>
+      </li>
+    <?php endforeach; ?>
+    </ul>
+    <p>Total: <strong><?= number_format($total, 2) ?></strong></p>
+  <?php endif; /* the end ?> of the list */ ?>
+  <script>
+    const total = <?= json_encode($total) ?>;
+    console.log("total", total);
+  </script>
+</body>
+</html>

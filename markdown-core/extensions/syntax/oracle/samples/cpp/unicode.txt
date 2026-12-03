@@ -1,0 +1,9 @@
+int имя = 1; // комментарий 🎉
+char *s = "значение 🎉"; char c = 'é'; wchar_t w = L'日';
+/* 日本語 TODO: 語 */
+#define ÜBER "ü" <é>
+#include <日本.h>
+void функция(int x); int f(int é); é_t x; size_t é;
+R"é(raw)é" R"🎉(x)🎉" '🎉' '\🎉' u8"🎉"
+x = 1; y = 2 ; z = 3;
+struct Ünï { }; a::é; é::a;

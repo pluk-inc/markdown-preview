@@ -1,0 +1,4 @@
+$a $a-b $a_b $a1 $A $- $-- $--a $a- $a-- $a--b-- $1 $ $$ $é $aé $a.b $a:b a$b $a$b $-a- $_ $a_ $_a
+--x --a-b_c --1 -- --_ a--b ---x
+$a: 1; $b : 2; $c:$a; $map: (k: v, k2: $a);
+color: $a; width: $a- 1; x: #{$a} #{$a-}

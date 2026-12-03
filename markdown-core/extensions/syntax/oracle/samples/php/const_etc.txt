@@ -1,0 +1,11 @@
+const FOO = 1;
+const foo=2; const	X; const
+Y; const  Z; const é; const 1; const $x; const X$; const X_$; myconst X; constX; const_ X
+public const string NAME = 'a';
+__halt_compiler
+__halt_compiler ()
+$a = __LINE__ . __FILE__ . __CLASS__;
+<?php <?= <? ?> <?phpx <?xml < ? ? >
+true TRUE True false FALSE False null NULL Null
+and or xor instanceof insteadof AND OR
+int float bool string iterable mixed never object void callable

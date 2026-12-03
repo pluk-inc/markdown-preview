@@ -1,0 +1,6 @@
+:sym :sym? :sym! :sym= :"quoted sym" :'q' :"a#{b}c" :+ :- :* :** :/ :% :<=> :== :=== :=~ :[] :[]= :<< :>> :< :<= :> :>= :! :!= :-@ :+@ :~@ :& :| :^ :` :~
+key: value, key?: 1, key!: 2, "str": 3, a::b A::B ::Top x ? a : b x ?a:b { a: 1, :b => 2 }
+: space :1 :: ::: :a:b a:b :é é: :_x _y: :a1 a1: 1a: :Foo Foo: :FOO FOO:
+puts(:a, :b) x = cond ? :yes : :no h[:k] obj&.m :"un
+closed" :"a""b"'c' :x"y"
+abc::d aaa:bbb ccc::Ddd

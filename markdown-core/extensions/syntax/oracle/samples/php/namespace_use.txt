@@ -1,0 +1,16 @@
+namespace Foo;
+namespace Foo\Bar\baz_1;
+namespace Foo { }
+namespace 'x'; namespace a.b;
+namespace foo bar
+;
+use Foo;
+use Foo\Bar as Baz;
+use function Foo\bar as baz, Foo\qux;
+use const Foo\BAR;
+use Foo\{Bar, Baz as Qux, function f, const C};
+use asx constx functions as_ xas
+;
+$x->use; x.use x.namespace
+use ($a)
+;

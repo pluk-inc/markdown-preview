@@ -1,0 +1,7 @@
+Foo::BAR Foo::bar Foo::bar() Foo::class Foo::classy Foo::classy() Foo::class_x Foo::class_x() Foo::class() Foo::CLASS
+::BAR ::bar ::bar() ::class ::classy ::classy() ::class9 ::class_ ::class$ ::$x :: ::: :::: ::1 ::_ ::é ::aé( ::a_é( ::é_a(
+foo::BAR fooBar::Baz FOO::BAR FOOBar::x FooBAR::x FooB::x F::x Fo::x FO::x FOo::x Foo_::x Foo9::x Foo_bar::x \Foo::x \Foo\Bar::x Foo\Bar\::x
+\\Foo::x Foo\\Bar::x \foo\Bar::x Foo$::x Foo::x$ Foo::x$y Foo::x_$ Foo::xé( Foo::éx( Foo::x_y( Foo::x_é( Foo:: x Foo ::x Foo:x Foo:::x
+FooBar::class FooBar::classes FOOBar::class Foo::class::x A::B::C::class a::b::c Aa::Bb::Cc Aa::Bb::Cc() Aa::class() Aa::classX
+Fooñ::x Ñoo::x FooÑ::x Foo9_ñ::BAR FooBarBAZQux::A XMLHttpRequest::open HTMLElement::x HTMLe::x HTMLel::x
+self::X static::X parent::X self::class static::class self::foo() $x::Y $x::class $x::y()

@@ -1,0 +1,100 @@
+#!/usr/bin/env kotlin
+/**
+ * A cache of users, with a limit.
+ *
+ * @param K the key
+ * @author Jane
+ * TODO: evict by time
+ */
+@file:JvmName("Caches")
+package com.example.cache
+
+import kotlin.collections.HashMap
+import kotlinx.coroutines.*
+
+typealias Loader<K, V> = suspend (K) -> V?
+
+interface Cache<in K, out V> {
+    operator fun get(key: K): V?
+    fun size(): Int
+}
+
+data class Entry<V>(val value: V, var hits: Long = 0L, @field:Volatile var stale: Boolean = false)
+
+sealed class Result<out T> : Comparable<Result<*>>, java.io.Serializable {
+    data class Ok<T>(val value: T) : Result<T>()
+    object Missing : Result<Nothing>()
+}
+
+open class UserCache<K : Any, V>(
+    private val limit: Int = DEFAULT_LIMIT,
+    private val loader: Loader<K, V>,
+) : Cache<K, V>, AutoCloseable {
+    private val entries = HashMap<K, Entry<V>>()
+    private var misses = 0
+    val ratio: Double
+        get() = if (misses == 0) 1.0 else entries.size.toDouble() / misses
+
+    companion object {
+        const val DEFAULT_LIMIT = 1_000
+        private const val LOAD = 0.75f
+        @JvmStatic fun <T> empty(): UserCache<String, T> = UserCache(loader = { null })
+    }
+
+    init {
+        require(limit > 0) { "limit must be positive: $limit" }
+    }
+
+    override operator fun get(key: K): V? {
+        val entry = entries[key] ?: run {
+            misses++
+            return null
+        }
+        entry.hits += 1
+        return entry.value
+    }
+
+    override fun size() = entries.size
+
+    suspend fun load(key: K, force: Boolean = false, vararg tags: String): Result<V> {
+        if (!force && key in entries) return Result.Ok(entries.getValue(key).value)
+        val value = loader(key) ?: return Result.Missing
+        entries[key] = Entry(value)
+        println("loaded ${key.toString().take(10)} with ${tags.size} tags, total=${entries.size}")
+        return Result.Ok(value)
+    }
+
+    inline fun <reified T : V> only(crossinline keep: (T) -> Boolean = { true }): List<T> =
+        entries.values.map { it.value }.filterIsInstance<T>().filter { keep(it) }
+
+    fun evict() {
+        loop@ for ((key, entry) in entries) {
+            when {
+                entry.stale -> continue@loop
+                entry.hits == 0L -> { entries.remove(key); break@loop }
+                else -> entry.hits = entry.hits shr 1
+            }
+        }
+        val text = """
+            |evicted, ${entries.size} left
+            |cost: $limit "units"
+        """.trimMargin()
+        val c = 'x'; val mask = 0xFF and 0b1010; val big = 1.5e10
+        listOf(1, 2, 3).forEach { if (it > 2) return@forEach }
+    }
+
+    override fun close() {
+        try {
+            entries.clear()
+        } catch (e: IllegalStateException) {
+            throw RuntimeException("close failed", e)
+        } finally {
+            misses = 0
+        }
+    }
+}
+
+fun main(args: Array<String>) {
+    val cache = UserCache<String, Int>(limit = 10) { it.length }
+    runBlocking { cache.load("a") }
+}

@@ -1,0 +1,6 @@
+asm auto break case continue default do else enum extern for fortran goto if inline register restrict return sizeof typeof typeof_unqual struct switch typedef union volatile while
+_Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local alignas alignof noreturn static_assert thread_local _Pragma
+true false NULL null True nullptr
+std string wstring cin cout cerr clog stdin stdout stderr printf malloc free memcpy strlen sqrt abs exit vector map set
+Return IF iffy xif if_ _if x.if x->if a.return b . return
+new throw class final

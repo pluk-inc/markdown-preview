@@ -1,0 +1,10 @@
+@"an NSString" @"with \"escape\" \n" "c string" 'c' '\n' 'ab'
+@"unterminated
+@"next" @ "not" @'c' @"a" @"b"@"c"
+"unterminated
+'unterminated
+@"multi\
+line" "a\
+b"
+@"é 日本 🎉" "é" 'é'
+@[@"a", @1, @YES] @{@"k": @"v"} @(1 + 2) @selector(foo:bar:)

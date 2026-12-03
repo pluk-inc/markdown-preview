@@ -1,0 +1,9 @@
+# héllo wörld comment
+my $é = "日本語 $名前 é";
+sub été { }
+$x =~ /é+/; $x =~ s/é/e/g; q(é) qw(à b)
+print "😀 $x"; # 😀
+$é $日 é => 1, {é}
+=pod
+ünï
+=cut

@@ -1,0 +1,6 @@
+.имя { цвет: "строка"; color: réd; } // комментарий é
+$переменная: 1; $x: '日本'; $aé: 2;
+.a { b : c; d　: e }
+ſelector { Kolor: ſ; K: 1; ſ: 2; diſplay: block }
+@media ſcreen and (ſ: 1) { }
+a:ſ b:Kk @Kpage { }

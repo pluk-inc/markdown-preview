@@ -1,0 +1,13 @@
+foo() foo () foo
+() foo	() _foo() __construct() é() aé() 1é() a1() 1a() foo$() foo_$() foo_$ ()
+fn() function() echo() yield() yieldFoo() yieldx () yield_() matchx() match() Error() Errors() parent() self() static() stdClass()
+array() list() isset() isset_x() ifx() if() while () fnx() functions() __halt_compiler() print() printf() die() exit()
+foo->bar() Foo::bar() Foo::BAR Foo::$bar foo.bar() a.b()
+x(1)(2) x((1)) x(y(z(1))) x(a: 1, b: $c, c::D, d : 2, e:: f, g:h)
+x(new Foo, new Error, new \Foo\Bar(), new Foo_Bar, new ErrorX, new Errors, new foo, new FOO, new FooBAR, new FOOBar)
+x(# c
+) x(// c
+) x(/* c */ 1, 'a', "b $c {$d} \n", 0x1f, .5, 1_0.5e-3, true, FALSE, Null, null, NULL, Exception)
+renew Foo; new  Foo; new
+Bar; new	Baz(); newFoo; new Foo$; new Foo_$; new Foo9a; new FooBar_Baz; new F; new Fo; new FO; new FOo
+new ArrayAccess; new ArrayAccessX; new Closure(); new static; new self; new parent; new stdClass; new WeakMap

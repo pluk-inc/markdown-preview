@@ -1,0 +1,1 @@
+$ab () a::X Foo::X new FooBar x(: 1) const ; $$ a$() #[Foo]

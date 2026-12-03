@@ -1,0 +1,30 @@
+func main() {
+}
+func add(a, b int) int { return a + b }
+func (r *Recv) Name() string {
+func f(a string, b ...int) (int, error)
+func g[T any](x T) T {
+func
+func   h  (  )  {
+func x
+y
+func q(a "s") {
+func w(a 's', b func(int) bool) {
+var f = func(x int) int { return x }
+go func() { }()
+type F func(int) error
+x.func y
+func.x
+functional func_ funcs
+func	tab()	{
+func a() // comment {
+func b() /* c */ {
+func c(
+	a int,
+	b string,
+) error {
+func d(a map[string]interface{}, b chan<- struct{}) {
+func e  
+  
+x
+func

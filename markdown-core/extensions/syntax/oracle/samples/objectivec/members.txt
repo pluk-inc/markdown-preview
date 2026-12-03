@@ -1,0 +1,6 @@
+self.name = other.name; obj.if = 1; a.b.c.d; x.self; y.YES; z.NSString; w.int;
+[obj method]; [obj.prop method:arg with:other]; obj->field; ptr->if;
+1.5.x .x ..x a . b a.1 a._b a.b_c.d1 x.é
+</div> x </ y
+- (void)method:(int)arg; + (id)alloc; ^(int x) { return x; }; ^{ };
+if (x) { } else { } for (id obj in array) { } while (YES) { } do { } while (NO);

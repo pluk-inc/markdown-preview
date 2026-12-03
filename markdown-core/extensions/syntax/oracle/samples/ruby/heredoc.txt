@@ -1,0 +1,45 @@
+a = <<EOS
+plain #{interp} text
+EOS
+b = <<-EOS
+  dashed \n esc
+  EOS
+c = <<~EOS
+  squiggly
+  EOSX not the end
+  EOS
+d = <<'EOS'
+raw #{not} really
+EOS
+e = <<~'EOS'.strip
+  x
+EOS
+f = <<"EOS"
+quoted
+EOS
+g = <<-`EOS`
+ls
+EOS
+h(<<A, <<B)
+first A_ not
+A
+second
+B
+i = <<NOEND
+this has no end word at a line start NOEND
+x = 1
+j = << EOS
+k = 1 << 2
+l = x <<y
+m = <<EOS
+EOS
+n = <<EOS
+
+   EOS trailing
+o = <<a
+b a
+  a
+p = <<~é
+é
+q = <<Z
+Z

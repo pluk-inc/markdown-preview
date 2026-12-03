@@ -1,0 +1,29 @@
+class A
+class B : C
+class D(val x: Int) : E(x), F, G<H> {}
+class I<T, U : V> : J<T> where T : K
+interface L : M, N
+trait O : P
+class Q private constructor(x: Int)
+class R internal constructor()
+class S @Inject constructor(@param:Named("x") val x: Int)
+class T extends implements U
+class V:W,X{}
+class Y :
+  Z
+class A1<T>(x: T)
+class  B1  <  T  >
+class
+class 1
+classX Y; subclass Z; interfaceA B
+class C1 : D1 by e, F1
+enum class G1 { A, B }
+annotation class H1(val x: String)
+object I1 : J1()
+class K1 : public L1, protected M1
+class N1(x: Int = 1) /* c */ : O1
+class P1 // c
+class Q1 : R1<S1>(), T1
+data class U1(@field:Ann val x: Int, @get:Ann("a") val y: Int)
+class V1 : W1 { fun x() {} }
+abstract class X1 : Y1.Z1()

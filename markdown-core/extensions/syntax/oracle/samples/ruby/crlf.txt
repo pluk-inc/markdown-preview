@@ -1,0 +1,6 @@
+x = 1
+=begin
+a
+=end
+"c
+d"

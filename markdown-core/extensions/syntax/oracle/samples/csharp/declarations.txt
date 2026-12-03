@@ -1,0 +1,51 @@
+class A {}
+class B : C, D.E, F<G> {}
+class H<T, U> : I<T> where T : class, new() where U : struct {}
+interface J<in T, out U> : K {}
+class L // c
+{ }
+class M /* c */ : N;
+class O = P;
+class Q(int x) : R(x) {}
+class S<T>where T : U {}
+class
+class 1
+classX Y; subclass Z; a.class b; class.x
+namespace A.B.C { }
+namespace D;
+namespace E.F // c
+{
+namespace G : H
+namespace I(J)
+namespace
+record R1(int X, string Y);
+record struct R2<T>(T x) : I<T>;
+record class R3 : R1 { }
+record R4<in T, out U> = x;
+record
+x.record y
+struct S1 { }
+enum E1 : byte { A = 1 }
+delegate void D1<T>(T x);
+[Attr] class A1 {}
+  [Attr("s", 1, typeof(X))] [Second]
+	[assembly: Foo("a]b")]
+[1] [ x] []
+x [NotAttr] y
+a = b[c];
+[Attr(
+  "multi")]
+[A][B]
+
+    [C]
+[Unclosed("x"
+int z;
+@class @int @new x @ y @1 @_a @é @"s" email@example.com
+x::y a::b ::c
+#if DEBUG && !X
+#define FOO // c
+#pragma warning disable 1591
+#error "message" 'c' 1
+  #endregion
+x # y
+#else if elif line region checksum undef other

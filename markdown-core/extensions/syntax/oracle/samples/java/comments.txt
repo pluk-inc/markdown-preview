@@ -1,0 +1,12 @@
+// line TODO: x
+/* block FIXME: y */ x /* a /* b */ c */
+/** doc @param x the x {@link Foo#bar} mail a@b.c me@ @ @1 @x1 a_1@b */
+/**/ x /***/ y /** */
+/** This is a real comment it's nice. NOTE: a */
+/**
+ * @return the thing, see user@example.com @see Foo
+ * abc@ def @ghi
+ */
+int a; // trailing
+/* unterminated
+int b = 2;

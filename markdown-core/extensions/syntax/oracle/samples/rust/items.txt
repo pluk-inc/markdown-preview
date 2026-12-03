@@ -1,0 +1,17 @@
+fn f() {} fn  g  () {} fn
+h() {} fnx y() fn 1x() xfn z() fn r#fn() fn r#1() fn _x() fn é()
+let x = 1; let mut y = 2; let mut = 3; let mutx = 4; let  mut  z; let r#let; let mut r#x; let (a, b); let _ = 0; letx y; xlet z; let
+w; let mut
+v;
+for i in x {} for i inside {} for i  in  x for (a, b) in c for i of x forx i in y xfor j in k for r#i in x for _ in x
+type A = B; type r#T; type  X; typex Y; xtype Z; type 1; type
+W;
+trait A {} enum B {} struct C; union D {} impl E {} for F impl<T> G impl  H for I {} structx J xstruct K struct r#L struct _M struct 1
+Self::new() self::x a::b a1::b _a::b 1a::b std::io::Result String::from Vec::<u8>::new() a :: b a:: b::
+Option::Some(1) u8::MAX i32::from_str println!::x x::Self Self:: crate::x super::y
+safe extern unsafe extern safe  extern "C" xsafe extern safe externx safe
+extern
+a -> b a - > b a->b => <-
+f() f () f
+() g(x)(y) let(x) for(x) while(x) if(x) else(x) match(x) lets(x) iff(x) r#match(x) r#x() x.y() x::y() m!() m! () é() _f() f1() 1f()
+#[a] #![b] #[c(d = "e\"f")] #[g = "h"] # [i] #! [j] #[unterminated

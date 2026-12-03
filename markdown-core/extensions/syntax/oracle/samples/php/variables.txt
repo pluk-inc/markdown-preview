@@ -1,0 +1,4 @@
+$a $_b $$c $$$d $this $thisx $this->x $a$b $a$ $ab_$ $1 $ $é $aé $a_é$ $_ $__ $a9 $9a
+$foo_bar$baz $x1$ $ab$cd$ $a_$ $a__$b
+$this$ $this_ $this9 ($this) $THIS
+a$b a$ a$$b $ñ$ $ña$ $añ$x

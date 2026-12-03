@@ -1,0 +1,19 @@
+addhandler alias aggregate ansi as async assembly auto binary by byref byval call case catch class compare const continue custom declare default delegate dim distinct do
+each equals else elseif end enum erase error event exit explicit finally for friend from function get global goto group handles if implements imports in inherits interface into iterator
+join key let lib loop me mid module mustinherit mustoverride mybase myclass namespace narrowing new next notinheritable notoverridable
+of off on operator option optional order overloads overridable overrides paramarray partial preserve private property protected public
+raiseevent readonly redim removehandler resume return select set shadows shared skip static step stop structure strict sub synclock
+take text then throw to try unicode until using when where while widening with withevents writeonly yield
+addressof and andalso await directcast gettype getxmlnamespace is isfalse isnot istrue like mod nameof new not or orelse trycast typeof xor
+cbool cbyte cchar cdate cdbl cdec cint clng cobj csbyte cshort csng cstr cuint culng cushort
+boolean byte char date decimal double integer long object sbyte short single string uinteger ulong ushort
+true false nothing
+DIM Dim dIM x.Dim Dim.x _dim dim_ Dimx New NEW
+label: x
+  notlabel: y
+l1: l_2: 3:
+x : y
+endif gosub variant wend ENDIF xendifx Variant2 a // b { c } d
+$ x
+ $ y
+$x

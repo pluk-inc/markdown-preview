@@ -1,0 +1,11 @@
+;; line
+;;; three
+; one
+(; block ;) x (; a
+b ;) y
+(; a (; nested ;) b ;) z (; a (; b (; c ;) d ;) e ;) w
+(; unterminated (; nested ;) still
+x (func $f)
+;; TODO: x FIXME: y
+;; This is a real comment it's nice.
+(; TODO: in a block ;) (;;) (;;;) ;) (;

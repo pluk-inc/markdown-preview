@@ -1,0 +1,15 @@
+# line
+## two
+// not a comment 1 true "s"
+/* not a comment */
+x = 1 # trailing 2 true "s"
+# TODO: x FIXME: y
+# This is a real comment it's nice.
+#
+#!shebang
+"# in a string" # c
+f(1 # in a call
+)
+  # indented {
+resource "x" { # c
+}

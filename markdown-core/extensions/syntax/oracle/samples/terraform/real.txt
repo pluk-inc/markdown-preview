@@ -1,0 +1,92 @@
+# The network and the servers of the staging environment
+terraform {
+  required_version = ">= 1.5.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+  backend "s3" {
+    bucket = "example-terraform-state"
+    key    = "staging/terraform.tfstate"
+    region = "eu-west-1"
+  }
+}
+
+provider "aws" {
+  region = var.region
+}
+
+variable "region" {
+  type        = string
+  default     = "eu-west-1"
+  description = "The region of all resources"
+}
+
+variable "instance_count" {
+  type    = number
+  default = 3
+}
+
+locals {
+  name_prefix = "${var.project}-${terraform.workspace}"
+  common_tags = merge(var.tags, {
+    Environment = "staging"
+    ManagedBy   = "terraform"
+  })
+  subnet_cidrs = [for i in range(3) : cidrsubnet("10.0.0.0/16", 8, i)]
+  enabled      = true
+  ratio        = 0.75
+}
+
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"] # Canonical
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+  }
+}
+
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
+  tags                 = local.common_tags
+}
+
+resource "aws_subnet" "public" {
+  count             = length(local.subnet_cidrs)
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = local.subnet_cidrs[count.index]
+  availability_zone = element(data.aws_availability_zones.available.names, count.index)
+}
+
+resource "aws_instance" "web" {
+  count         = var.instance_count
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = var.instance_count > 2 ? "t3.small" : "t3.micro"
+  subnet_id     = aws_subnet.public[count.index % 3].id
+  user_data     = templatefile("${path.module}/init.sh.tpl", { port = 8080, debug = false })
+
+  tags = {
+    Name = "${local.name_prefix}-web-${format("%02d", count.index + 1)}"
+    Role = "web ${upper(substr("${var.region}", 0, 2))} ${true} ${1.5}"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+    ignore_changes        = [ami]
+  }
+}
+
+module "database" {
+  source  = "./modules/rds"
+  name    = "${local.name_prefix}-db"
+  subnets = aws_subnet.public[*].id
+}
+
+output "web_ips" {
+  value     = aws_instance.web[*].public_ip
+  sensitive = false
+}

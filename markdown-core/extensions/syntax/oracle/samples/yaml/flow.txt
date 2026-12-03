@@ -1,0 +1,13 @@
+a: {b: 1, c: two, d: "three", e: 'fo''ur', f: true, g: no, h: 2001-01-01, i: [1, [2, 3], {j: k}]}
+b: [one, two three, "four", 'five', 1.5, null, x.true, {{ jinja }}, a{{b}}c, %{x}]
+c: {unclosed: 1,
+d: next line}
+e: [a, b
+f: ]
+g: { a : b , c:d,e: f ,, }
+h: [- x, # not comment, !tag y, &anc z, *ref, |, >]
+i: {k: <%= erb %>, l: 'a, b', m: "c, d"}
+j: [] {} [ ] { } [,] {,}
+k: [yes.no, a.null, true, TRUE, .true, true., truex]
+l: ] } , stray
+m: [a\,b, c\]d, "e\"f]"]

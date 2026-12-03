@@ -1,0 +1,10 @@
+f() f(1) f(1.5, true, "s") f(g(h())) f( _f(x) 9f(1) f9_(false) é(1) f (1) f
+(1) a.b(c) f(x)y f(x)(y) f(1)) ((f(1)
+f(# not a comment
+) g(1 # c
+) h("${a}", "${g(1)}") k(true1, 1true, atrue, true.x, x.true)
+upper("x") length(var.list) cidrsubnet("10.0.0.0/16", 8, 2) merge({a = 1}, {b = "2"})
+unterminated(1, 2
+resource "a" "b" {
+}
+x = 1

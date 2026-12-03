@@ -1,0 +1,5 @@
+abstract as val var vararg get set class object open private protected public noinline crossinline dynamic final enum if else do while for when throw try catch finally import package is in fun override companion reified inline lateinit init interface annotation data sealed internal infix operator out by constructor super tailrec where const inner suspend typealias external expect actual
+Byte Short Char Int Long Boolean Float Double Void Unit Nothing true false null
+String Any trait a.val b.Int as? is!in !is
+0 1 1_000 1L 0x1F 0b101 1.5 1.5f 1e5 .5 1. 1.0e-3 07 08 1uL 1u 0xFFu 1.5F 1_0.0_1 1f
+x=1;y=2.0;z=.3;w=4f;v=0x5;1..3 1...3 a.1 1.a 1.toString()

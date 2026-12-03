@@ -1,0 +1,39 @@
+#' A description
+#'
+#' Long description it is so on
+#' @param x the object of type \code{numeric}
+#' @param ... one or more numeric vectors
+#' @param . dot
+#' @param .5 digits 123 _x then name
+#' @param `a\`b\\` test
+#' @param `unclosed
+#' @param `a\
+#' b` c
+#' @param
+#' @paramx y
+#' @return A logical \code{x == 0} \link[base]{sum} \ \1 \a1 @ @1 @a1 a@b
+#' @export TODO: x NOTE: y
+#' @examples
+#' sum_all(1 : 10) # 55 @this \link{should not be highlighted!}
+#' sum_all(1, NA, 2, 3) # 6
+#' @seealso \link[base]{sum} # this SHOULD be highlighted again.
+# comment
+x <- 1
+#' @examples
+#' test = '\code{1 + 2} @return'
+format = function (str) {}
+#' @examples
+#'
+#'   
+#'   @indented tag
+#' text
+#'@nospace
+#' @examplesFoo bar
+#'
+#'     
+
+x
+#' @examples inline @tag
+#'x @y
+ #' @z
+#' @examples last, no line after

@@ -1,0 +1,19 @@
+val x = 1
+/* a
+b */
+"c
+d"
+// e
+val s = """
+t
+"""
+fun f()
+{
+}
+fun g
+(a: Int)
+class A
+: B
+class C :
+D
+#!/usr/bin/env x

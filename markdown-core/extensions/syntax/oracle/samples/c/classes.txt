@@ -1,0 +1,19 @@
+struct point { int x; int y; };
+struct point p = { 1, 2 };
+union value { int i; float f; };
+enum color { RED, GREEN = 2, BLUE };
+enum class scoped : int { A };
+struct final_thing final { };
+class Foo : public Bar { };
+struct Tmpl<int> x;
+struct
+  name_on_next_line { };
+struct node *next;
+typedef struct { int a; } anon_t;
+struct s1; union u1; enum e1;
+struct struct class final x;
+x.struct y; a.enum b;
+struct _under { };
+struct a = 1; struct b > c; struct é { };
+structure x; enumerate y; class_ z;
+struct

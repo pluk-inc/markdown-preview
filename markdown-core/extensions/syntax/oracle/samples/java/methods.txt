@@ -1,0 +1,45 @@
+void f() {}
+int g(int a, final String b) { return a; }
+public static <T> List<T> h(T... xs) throws E {}
+Map<String, int[]> m (int x) ;
+int[] n()[] {}
+void o(@NonNull String s, @Size(min = 1, max = 2) int n, char c = 'x', double d = 1.5e3 /* c */) {}
+void p(a, (b), ((c))) x
+void q(
+  int a // line
+) {}
+void r /* c */ () {}
+void s // c
+() {}
+foo bar(baz qux(1), "s)", ')', ")")
+new Foo(1);
+return foo(1);
+else bar(2);
+a b(c d(e f(g)));
+x y (
+Größe größe(int ü) {}
+record Point(int x, int y) {}
+record R<T>(T t) {}
+record  Pair ( int a , /* c */ int b ) implements I { }
+record X // c
+record Y /* c */ (int z)
+myrecord Z(int a)
+record
+record 1
+class A extends B implements C, D {}
+interface I extends J {}
+enum E { A, B }
+new Foo() ; new  int[3]; newFoo x; anew Foo
+classes A; class1 B; class A1; class  $x; class é
+x.class y; a.new B
+@interface Ann { int value() default 1; }
+@Foo @Foo.Bar @Foo(1) @Foo(a = "x", b = @Bar(1)) @Foo((1)) x @ Foo @1 @é
+@Foo (1) @Foo
+(2)
+non-sealed nonsealed non-sealedx xnon-sealed
+import java.util.List; import java.x; import java..y; import  java.util.x; import javax.swing.X; import java.Util.x; ximport java.util.List;
+this.x = super.y; a.b.c = d;
+if (a < b && c > d) {} else if (x) {} else {}
+a < b > c = d;
+Foo<Bar> baz;
+</ # illegal </x #y

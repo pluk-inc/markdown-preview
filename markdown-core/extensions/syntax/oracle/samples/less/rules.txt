@@ -1,0 +1,17 @@
+color: red;
+background-color : blue ;
+-webkit-transition: all .2s; -moz-x: 1; -ms-y: 2; -o-z: 3; -khtml-q: 4; -webkit: 5;
+--custom: 1px; --a-b_c: 2; --1: 3; -- : 4;
+x: 1; y: 2; z-index: 3; r: 4; unknown-prop: 5; font: 6; font-x: 7; xfont: 8; font-family-: 9
+;
+@{prop}: v; @{prop}-x: w; a-@{b}: c; @{p} : d;
+width: 1 < 2; height: a = b; top: $x; left: "s" < 3
+;
+margin: 0 } padding: 0;
+content: "a;b" 'c}d' ; color: red } x
+border: 1px solid; ; ;
+float: left
+clear: both;
+FONT-SIZE: 12PX; Color: RED;
+a: b: c; d:e:f;
+filter: alpha(opacity=50); src: url(a=b);

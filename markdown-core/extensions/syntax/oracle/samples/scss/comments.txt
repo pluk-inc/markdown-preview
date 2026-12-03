@@ -1,0 +1,13 @@
+// line
+/* block */ a /* b
+c */ d { e: f }
+a { b: c; // d
+/* e */ f: g /* h */ ; }
+/* unterminated
+a { b: c }
+// TODO: x FIXME: y
+// This is a real comment it's nice.
+.a // b
+{ }
+a { b: // c
+d }

@@ -1,0 +1,7 @@
+int größe = 1; // ünïcödé
+String s = "日本語 \u00e9"; /* 中文 TODO: x */
+Àb Çd = 1; ʸx ʹy = 2; Ωa Ωb = 3;
+日本 語 = 1; a b c d = 1;
+int x = 1; List<　A　> l = 1;
+@Ünï x @日本
+1é é1

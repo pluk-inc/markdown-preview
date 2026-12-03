@@ -1,0 +1,12 @@
+"a" "a\"b" "a\\" "unterminated
+"next" 'c' '\'' '\\' 'unterminated
+"""
+text block \""" still
+"with \\ and "quotes" and ""two"""
+""" """ a """
+"a" + """b""" + 'c'
+"// not a comment" /* "not a string" */ // "nor this"
+"illegal </ and # inside" </ # x
+""""" """"""" x
+"""never ends
+int x = 1;

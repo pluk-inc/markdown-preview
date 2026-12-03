@@ -1,0 +1,6 @@
+Dim a = 1
+' c
+REM d
+#If x Then
+"s
+label:

@@ -1,0 +1,6 @@
+$имя = "значение $имя {$объект}"; // комментарий
+function функция($арг) { return café(); }
+class Ñandú extends Ünïcode {}
+$x = 日本語 · 𝒳 ← "🎉" . 'ſK';
+ß() ÿ() ÿ::X Aÿ::X Ā() Āb::X $Ā $aĀ $ÿĀ aÿ: 1, x(aÿ: 1, Ā: 2)
+ nbsp new Foo new　Foo

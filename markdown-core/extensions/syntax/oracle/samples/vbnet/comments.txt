@@ -1,0 +1,33 @@
+' Comment1
+'Comment2
+REM Comment3
+ REM indented
+	REM tabbed
+REM
+REM	tab after
+REMx not
+xREM not
+x REM yes
+x	REM yes
+xREM
+Dim somREM = "no comment"
+Dim REM2 = "no comment"
+Dim a = 1 ' inline comment
+Dim b = 2 REM inline comment
+rem lower
+ Rem mixed
+''' <summary>Doc-comments</summary>
+''' <param name="x">a < b</param> </ <
+'''
+'''' four
+'' two
+' Not a doc-comment, but html: <a>
+''' <unterminated
+Dim x = 1
+> y
+' TODO: x FIXME: y
+' This is a real comment it's nice.
+REM This is a real comment it's nice. TODO: z
+x ' a ' b REM c
+REM
+x REM

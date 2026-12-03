@@ -1,0 +1,9 @@
+0 1 9 10 1_000 1__0 1_ _1 01 0b1 0B1010 0b_1 0b__1_0 0b 0b2 0b1u 0b1UL 0b1lu 0b1L 0b1ul 0b1uu 0b1f
+0x1F 0X1f 0x_1F 0x 0xG 0xFFu 0xFFUL 0xFFlU 0xFFL 0x1_F -0x1F -0x - 0x1F a0x1F 0x1Fg
+1.0 1. .5 1.5f 1.5F 1.5d 1.5D 1.5m 1.5M 1f 1d 1m 1u 1U 1l 1L 1ul 1UL 1lu 1LU 1uL 1ll 1uu 1fu
+1e5 1E5 1e+5 1e-5 1.e5 1.5e5 .5e5 1e5f 1.5e-10D 1e 1e+ 1.5e 1ex 1e5x 1.5x 1.x 1e_5 1_e5
+-1 -1.5 -.5 - 1 --1 -a -1e5 x-1 1-1 1 - 1 a-.5 -.x -. -1.
+1_000.000_1 1_.5 1._5 ._5 .5_ 1__2.3__4e5__6m
+a1 1a a.1 a.b 1.a x.5 5.x 1.f 1.d 1.fx 1.5f5 1..2 1...2 ..5 +1 1.5.6 1.ToString() 1.5.ToString()
+1é é1 1.é 1fé 0x1Fé 0b1é
+x=1;y=2.0;z=.3;w=4f;v=0x5;u=06;t=0b1;

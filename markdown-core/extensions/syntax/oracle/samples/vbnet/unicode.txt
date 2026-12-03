@@ -1,0 +1,9 @@
+Dim имя = "строка" ' комментарий é
+REM x
+REM y
+ x REM z
+Dim ſ = 1ſ, K = 2K, é1 = 3
+Key Kelvin: ſub Step ſtep
+метка: x
+"日"c "😀"C
+#1 AM#

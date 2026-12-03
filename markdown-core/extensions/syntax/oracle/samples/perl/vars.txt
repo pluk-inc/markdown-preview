@@ -1,0 +1,7 @@
+$a $ab $a1 $_ $_x $1 $12 $1a $a::b $a::b::c $a:: $a::: $::a $a::1 @a %a @a::b %a::b:: $#a $#a::b $#{a} $# ${a} @{a} %{a} ${ a } ${a ${
+$^W $^Wx $^ $^1 $^_ @^W $0 $! $@ $$ $% $& $; $, $. $/ $\ $| $? $= @= %= $- $+ $~ $: $< $> $( $) $[ $] $" @" %" $' $` ${ $ @ %
+$a$ $a@ $a% $ab1$ $a1b$ $a_$ $abc@x $a::b$ $a::b1$ $a::$ $a::b::$ $#ab$ $#a1$ $#a::b1$ ${a}$ ${a}x $^W$ $^W@ $1$ $a$b
+$é $日 x$a a%b a @b 5 % 3 $x%$y @x=@y %h=() $x=1 $$x $$$x @$x %$x \$x \@x $x->[0] $x->{k} $h{key} $h{$k} $a[1] @h{qw(a b)}
+my $x :shared; my ($a, $b) : locked = 1; $a ? $b : $c $a ? $b : c $x :attr(arg) :second $y :a(b)(c) $z : a (b c) d $w :
+attr $v :a( no close
+$email@example.com user@host $price$ 100% %d %s @@ $$ %%

@@ -1,0 +1,13 @@
+<?php function f() { ?>
+<b>in a function</b>
+<?php } class A { ?>
+<i>class</i>
+<?php } $s = "open ?>
+<u>string goes on</u>
+<?php still"; /* comment ?>
+<div>
+<?php */ echo 1; ?>
+<div class="a<?= $b ?>c" id=<?= $d ?>>text <!-- comment <?= $e ?> --></div>
+<?php __halt_compiler(); ?>
+<p>after</p>
+<?php echo 2;

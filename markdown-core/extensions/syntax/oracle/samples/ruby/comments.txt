@@ -1,0 +1,14 @@
+# plain comment with three words here @tag
+# TODO: fix @param x [String] FIXME: y @return
+x = 1 # trailing @note NOTE: n
+#<IrbObject a=1> x #< y
+#{not interp}
+=begin
+block comment @author me
+TODO: here
+ =end not yet
+=end x = 1
+ =begin not a block
+y = 2
+=begin
+unclosed x = 1

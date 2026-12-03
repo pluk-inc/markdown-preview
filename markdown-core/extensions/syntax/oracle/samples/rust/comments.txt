@@ -1,0 +1,9 @@
+// line
+/// doc
+//! inner doc
+/* block */ x /* a /* nested */ b */ y /* a /* b /* c */ d */ e */ z
+/** doc block */ /*! inner */ /**/ /***/
+/* unterminated /* nested */ still
+x = 1;
+// TODO: x FIXME: y
+// This is a real comment it's nice.

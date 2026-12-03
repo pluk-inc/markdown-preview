@@ -1,0 +1,44 @@
+int x = 1;
+int y=2;
+int z == 3;
+int[] a = {1};
+int [ ] b = {};
+int[][] c = new int[2][3];
+int d[] = {};
+int e [ ] [ ] = null;
+List<String> f = null;
+Map<String, List<Integer>> g = new HashMap<>();
+Map < String , List < ? extends Number > > h = x;
+A<B<C<D>>> i = 1;
+A<B<C<D<E>>>> j = 1;
+A<?> k = 1;
+A<? super T[]> l = 1;
+A<? extends> m = 1;
+A<? extendsFoo> n = 1;
+A<?extends B> o = 1;
+A<B,> p = 1;
+A<> q = 1;
+A<B[], C[][]>[] r = 1;
+Outer.Inner s = 1;
+final int t = 1;
+x = 2;
+x += 2;
+a b = c = d;
+a b
+  = c;
+a<b> c
+d = 1;
+Größe größe = 1;
+$a _b = 1;
+a1 b2 = 3;
+1a b = 2;
+String s = "a", t = "b";
+return x = 1;
+new Foo x = 1;
+else x = 1; yield y = 2; assert z = 3; throw e = 4;
+returnx y = 1;
+a.return b = 1;
+int x =
+int x =y
+int x ==
+foo  bar[]  =  1

@@ -1,0 +1,6 @@
+NSString *имя = @"значение 🎉"; // комментарий 🎉
+/* 日本語 TODO: 語 */
+#define ÜBER @"ü" <é>
+#import <日本.h>
+@interface Ünï : NSObjectÜ
+- (void)функция:(int)é; obj.é; NSé; @é; self.имя = nil;

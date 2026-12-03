@@ -1,0 +1,11 @@
+val größe = 1 // ünïcödé
+val s = "日本語 $ü ${é} \u00e9" /* 中文 TODO: x */
+fun ünï(é: Int) {}
+fun 日本(語: Int) {}
+class Ünï : É
+class A : B C
+class A B fun f(x:　Int)
+é@ @é a@é
+1é é1
+class X : Y
+fun f (x: Int)

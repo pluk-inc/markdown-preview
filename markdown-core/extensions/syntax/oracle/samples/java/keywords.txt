@@ -1,0 +1,5 @@
+synchronized abstract private var static if const for while strictfp finally protected import native final void enum else break transient catch instanceof volatile case assert package default public try switch continue throws module requires exports do sealed yield permits goto when
+super this false true null char boolean long float int byte short double
+String Object Integer record class interface extends implements new throw return
+a.this b.super c.new d.return e.int new.x return.y
+newx xnew return_ _return
