@@ -44,6 +44,28 @@ Match :: struct {
 	// An answer that is for the whole rest of a text, which no other
 	// answer takes the place of (`has_closing_tag`).
 	far:     Memo,
+	// Answers with a place of their own each (`place_get`), which no
+	// other answer takes the place of: for the matchers of a mode that
+	// keeps more answers than `MEMOS`.
+	places:  [PLACES]Memo,
+}
+
+// The number of answers with a place of their own: the kinds of links
+// of a text with marks that go from one "](" to the next.
+PLACES :: 3
+
+// The answer that is kept in a place for a place of a text, if there is
+// one.
+place_get :: #force_inline proc "contextless" (m: ^Match, place: int, text: string, at: int) -> (end: int, ok: bool, known: bool) {
+	memo := &m.places[place]
+	if memo.text == raw_data(text) && at >= memo.from && at < memo.to {
+		return memo.end, memo.ok, true
+	}
+	return 0, false, false
+}
+
+place_set :: #force_inline proc "contextless" (m: ^Match, place: int, text: string, from, to: int, end: int, ok: bool) {
+	m.places[place] = {text = raw_data(text), from = from, to = to, end = end, ok = ok}
 }
 
 // The number of answers that are kept. A mode has few matchers that keep

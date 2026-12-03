@@ -365,6 +365,14 @@ link_address :: proc "contextless" (text: string, at: int, kind: Link_Kind) -> i
 // `.*?\)`; for the last kind `\[.*?\]\(.*?\)`. The name goes to the
 // first "](" of the line that has such an address after it and a ")"
 // after that.
+//
+// A kind that is not the last goes from one "](" to the next until one
+// has its address, and a line can have many of them with none: then
+// each bracket before them would go through all of them again. A walk
+// that found nothing found nothing for each later start in the part of
+// the line that it went through, and that answer is kept for the kind,
+// in a place of its own (`Match.places`): the mode keeps four answers of
+// `find_in_line` too, which is all that `Match.memos` has room for.
 @(private = "file")
 link_match :: proc(text: string, at: int, m: ^Match, kind: Link_Kind) -> (end: int, ok: bool) {
 	if at >= len(text) || text[at] != '[' {
@@ -379,9 +387,17 @@ link_match :: proc(text: string, at: int, m: ^Match, kind: Link_Kind) -> (end: i
 		from += n
 	}
 	first := from
+	if kind != .Any {
+		if _, _, known := place_get(m, int(kind), text, first); known {
+			return at, false
+		}
+	}
+	// A later start to this place or before it has the same answer.
+	same := from
 	for {
 		middle := find_in_line(text, from, BRACKET_PAREN, m)
 		if middle < 0 {
+			same = from
 			break
 		}
 		if address := link_address(text, middle + 2, kind); address >= 0 {
@@ -389,9 +405,13 @@ link_match :: proc(text: string, at: int, m: ^Match, kind: Link_Kind) -> (end: i
 				return last + 1, true
 			}
 			// No ")" in the rest of the line: none for a later "](" too.
+			same = middle
 			break
 		}
 		from = middle + 1
+	}
+	if kind != .Any {
+		place_set(m, int(kind), text, first, same + 1, at, false)
 	}
 	m.work += 1 + (from - first) / 16
 	return at, false

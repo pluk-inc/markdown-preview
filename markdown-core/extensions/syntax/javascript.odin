@@ -633,9 +633,15 @@ function_variable :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bo
 	if word == 0 {
 		return at, false
 	}
+	// The name is read only after white space: the word is tried at each
+	// place of a line of the word with nothing between ("letletlet"), and
+	// the rest of that line is no name of it.
 	name := skip_spaces(text, at + word)
+	if name == at + word {
+		return at, false
+	}
 	name_end := js_ident_end(text, name)
-	if name == at + word || name_end < 0 {
+	if name_end < 0 {
 		return at, false
 	}
 	equals := skip_spaces(text, name_end)
@@ -690,9 +696,13 @@ function_named :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool)
 	if !has_at(text, at, "function") {
 		return at, false
 	}
+	// The name is read only after white space, as in `function_variable`.
 	name := skip_spaces(text, at + 8)
+	if name == at + 8 {
+		return at, false
+	}
 	end = js_ident_end(text, name)
-	if name == at + 8 || end < 0 {
+	if end < 0 {
 		return at, false
 	}
 	paren := skip_spaces(text, end)
@@ -865,9 +875,13 @@ class_name :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if !has_at(text, at, "class") {
 		return at, false
 	}
+	// The name is read only after white space, as in `function_variable`.
 	name := skip_spaces(text, at + 5)
+	if name == at + 5 {
+		return at, false
+	}
 	end = js_ident_end(text, name)
-	if name == at + 5 || end < 0 {
+	if end < 0 {
 		return at, false
 	}
 	m.groups[1] = {at, at + 5}
@@ -882,9 +896,13 @@ getter_or_setter :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: boo
 	if !has_at(text, at, "get") && !has_at(text, at, "set") {
 		return at, false
 	}
+	// The name is read only after white space, as in `function_variable`.
 	name := skip_spaces(text, at + 3)
+	if name == at + 3 {
+		return at, false
+	}
 	end = js_ident_end(text, name)
-	if name == at + 3 || end < 0 || end >= len(text) || text[end] != '(' {
+	if end < 0 || end >= len(text) || text[end] != '(' {
 		return at, false
 	}
 	m.groups[1] = {at, at + 3}

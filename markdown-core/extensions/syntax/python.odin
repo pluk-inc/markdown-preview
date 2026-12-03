@@ -72,22 +72,29 @@ ident_end :: proc "contextless" (text: string, at: int) -> int {
 }
 
 // `[A-Za-z]\w+|__\w+__`: what a keyword can be. The second kind takes
-// the word characters to the last "__" of them.
+// the word characters to the last "__" of them. The engine tries the
+// pattern at each "_" of a text with no rule between, and nothing counts
+// the work there: the word characters are read only after a letter or
+// after "__", so a line of "_1_1_1" is not read from each "_" of it.
+// After "__" with no later "__" the read is to no result, which only
+// the last places of a run of word characters can be; it is counted.
 @(private = "file")
 keyword_pattern :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if at >= len(text) {
 		return at, false
 	}
-	end = word_end(text, at + 1)
 	if is_letter(text[at]) {
+		end = word_end(text, at + 1)
 		return end, end >= at + 2
 	}
 	if has_at(text, at, "__") {
+		end = word_end(text, at + 2)
 		for last := end - 2; last >= at + 3; last -= 1 {
 			if text[last] == '_' && text[last + 1] == '_' {
 				return last + 2, true
 			}
 		}
+		m.work += end - at
 	}
 	return at, false
 }
