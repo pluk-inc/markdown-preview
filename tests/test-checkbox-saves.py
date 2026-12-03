@@ -59,6 +59,11 @@ protocol DocumentEditor: AnyObject {
     var contentDidChange: (() -> Void)? { get set }
     var cancelRequested: (() -> Void)? { get set }
     func fetchMarkdown(_ completion: @escaping (String?) -> Void)
+    func commitPendingEdits()
+}
+
+extension DocumentEditor {
+    func commitPendingEdits() {}
 }
 final class Editor: DocumentEditor {
     var markdown = ""
