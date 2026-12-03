@@ -105,6 +105,9 @@ Ctx :: struct {
 	words_bytes:     [dynamic]u8,
 	// How the reader zoomed and moved figures (`mdcore_figure_zoom`).
 	zooms:           layout.Zooms,
+	// The runs of color of the code blocks that a layout showed
+	// (`layout.Code_Colors`). The layout reads it.
+	code_colors:     layout.Code_Colors,
 	// The view goes (`mdcore_stop_figures`): a draw of figures ends after
 	// the figure that it draws, so the host does not wait for all of them.
 	// Atomic: set with no lock.
@@ -303,6 +306,8 @@ default_style :: proc() -> base.Style {
 		selection = {0xb3, 0xd7, 0xff, 255},
 		find = {0xff, 0xd8, 0x4d, 255},
 		find_active = {0xff, 0xbf, 0x00, 255},
+		// No colors of code (`code`): each role has the color of the
+		// text until the host gives its palette.
 	}
 }
 
@@ -613,6 +618,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.words = extension.MESSAGES
 	ctx.page.words = &ctx.words
 	ctx.page.zooms = &ctx.zooms
+	ctx.page.colors = &ctx.code_colors
 	renderer.init(&ctx.gpu, surface)
 	return ctx
 }
@@ -647,6 +653,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	layout.destroy(&ctx.page)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
+	layout.code_colors_destroy(&ctx.code_colors)
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.figure_jobs)
@@ -958,6 +965,26 @@ command :: proc(ctx: ^Ctx, kind: history.Kind) {
 	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream)
 }
 
+// A change of the source that the host makes away from the caret, in a
+// control of its own on the page (the popover of an image, the field of
+// the label of a code card): `text` takes the place of a range of the
+// source. One step of Undo of its own, which no command before it and
+// none after it goes on in, and which puts the caret and the selection
+// back. Not a command of the keys (`command`): the caret is not where
+// the text goes, so it only moves with the text around it, and the
+// rules of text that is typed at the caret (`typed`, `typed_fence`) are
+// not for it. The caller holds `source_lock`.
+@(private)
+edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
+	anchor := -1
+	if from, to, selected := selection_offsets(ctx); selected {
+		anchor = ctx.caret == from ? to : from
+	}
+	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
+	change_source_held(ctx, text, [2]int{start, end})
+	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+}
+
 // Ends a command (`command`), with the caret after all that it did, and
 // after the rules for a fence that it made (`typed_fence`).
 @(private)
@@ -1081,6 +1108,34 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 	return history.can_redo(&ctx.history)
 }
 
+// After a change of the blocks of the document: gives the change to the
+// layout, and to each thing of the view that is kept by the number of a
+// block. The one caller of `layout.apply_change`, since the order is a
+// rule: the colors of code first (the layout asks for the colors of the
+// blocks that it makes again, and must not find the ones of the blocks
+// that went), then the layout, then what reads the new layout or only
+// the numbers. The caller holds the two locks, took the place of the
+// reader before the change (`take_place`), and gives it back after
+// (`layout.restore_place`).
+@(private)
+change_moved :: proc(ctx: ^Ctx, change: document.Change) {
+	layout.code_colors_moved(&ctx.code_colors, change)
+	if ctx.layout_valid {
+		layout.apply_change(&ctx.page, change)
+	}
+	find_moved(ctx, change)
+	layout.zooms_moved(&ctx.zooms, change)
+	// The place of the reader is at the text that it was at. One in
+	// the blocks that changed is at the start of them.
+	if ctx.place.known {
+		same: bool
+		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
+		if !same {
+			ctx.place.place.fraction = 0
+		}
+	}
+}
+
 // Makes the change of an edit that is ready, in the document and in the
 // layout, and moves each address that the view holds. The caller holds
 // the two locks, and gives the reader the place again after it
@@ -1091,27 +1146,16 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	take_place(ctx)
 	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
-	if ctx.layout_valid {
-		layout.apply_change(&ctx.page, change)
-	}
+	change_moved(ctx, change)
 	// Each address that the view holds has the number that its block
 	// has now. One in the blocks that changed is at the start of
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
-	find_moved(ctx, change)
-	layout.zooms_moved(&ctx.zooms, change)
 	// The figures of blocks that the change took out go, with their
 	// pixels, and the pictures of their zooms.
 	layout.figures_sweep(&ctx.pictures, &ctx.doc, &ctx.zooms)
 	free_gone(ctx)
-	if ctx.place.known {
-		same: bool
-		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
-		if !same {
-			ctx.place.place.fraction = 0
-		}
-	}
 	if change.count == 0 {
 		ctx.selection, ctx.place = {}, {}
 	}
@@ -1188,20 +1232,9 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		delete(places)
 		delete(pairs)
 	}
-	if ctx.layout_valid {
-		layout.apply_change(&ctx.page, change)
-	}
-	find_moved(ctx, change)
-	layout.zooms_moved(&ctx.zooms, change)
 	// The place of the reader is at the text that it was at: marks that
 	// came before it in its block make its byte another one.
-	if ctx.place.known {
-		same: bool
-		ctx.place.place.at, same = document.moved(change, ctx.place.place.at)
-		if !same {
-			ctx.place.place.fraction = 0
-		}
-	}
+	change_moved(ctx, change)
 	if ctx.layout_valid {
 		layout.restore_place(&ctx.page, ctx.place)
 		layout_changed(ctx)
@@ -3178,9 +3211,7 @@ mdcore_set_image :: proc "c" (handle: rawptr, source_start: c.long, alt: [^]u8, 
 		return false
 	}
 	defer delete(edit.text)
-	command(ctx, .Replace)
-	defer command_end(ctx)
-	typed(ctx, edit.text, edit.start, edit.end)
+	edit_away(ctx, edit.text, edit.start, edit.end)
 	return true
 }
 
@@ -3200,9 +3231,7 @@ mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
 	if parts.html {
 		return false
 	}
-	command(ctx, .Replace)
-	defer command_end(ctx)
-	typed(ctx, "", parts.start, parts.end)
+	edit_away(ctx, "", parts.start, parts.end)
 	return true
 }
 
@@ -3286,6 +3315,7 @@ Pointer_Shape :: enum c.int {
 	Note    = 4, // on the number of a footnote, which a click follows
 	Picture = 5, // on a picture that is in a link
 	Figure  = 6, // on the drawing of a figure, which a drag moves
+	Label   = 7, // on the label of a code card, which a click changes in Edit Mode
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -3328,6 +3358,9 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
+		}
+		if _, _, on_label := layout.code_label_at(&ctx.page, f32(x), y); on_label {
+			return .Label
 		}
 	}
 	return .Default
@@ -3427,6 +3460,115 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 	}
 	length^ = c.long(len(ctx.source_out))
 	return raw_data(ctx.source_out)
+}
+
+// The label of a code card, for the host: the same as
+// `mdcore_code_label` in the header, field by field.
+Host_Code_Label :: struct {
+	x, y, width, height: f64,
+	room:                f64,
+	id:                  c.long,
+}
+
+@(private)
+host_code_label :: proc(found: layout.Code_Label, id: c.long) -> Host_Code_Label {
+	return {x = f64(found.left), y = found.top, width = f64(found.width), height = f64(found.height), room = f64(found.room), id = id}
+}
+
+// See the header.
+@(export)
+mdcore_code_label_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Label) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	found, key := layout.code_label_at(&ctx.page, f32(x), y) or_return
+	out^ = host_code_label(found, code_id(key))
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_code_label_of :: proc "c" (handle: rawptr, id: c.long, out: ^Host_Code_Label) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	found := layout.code_label_place(&ctx.page, code_key(id)) or_return
+	out^ = host_code_label(found, id)
+	return true
+}
+
+// The number in the document of the code block of a number of the host.
+// From the document only: for a caller that holds `source_lock` and not
+// the state of the view.
+@(private)
+code_block_number :: proc(ctx: ^Ctx, id: c.long) -> (block: int, ok: bool) {
+	key := code_key(id)
+	if key.part < 0 || key.part >= len(ctx.doc.parts) {
+		return
+	}
+	for &b, slot in document.part_blocks(ctx.doc.parts[key.part]) {
+		if b.source == key.source {
+			return ctx.doc.starts[key.part] + slot, b.kind == .Code
+		}
+	}
+	return
+}
+
+// See the header.
+@(export)
+mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	block, found := code_block_number(ctx, id)
+	if !found {
+		return nil
+	}
+	start, end, _, fenced := document.language_range(&ctx.doc, block)
+	if !fenced {
+		return nil
+	}
+	// A copy: the source is another one after the next change.
+	clear(&ctx.source_out)
+	append(&ctx.source_out, ..ctx.doc.source[start:end])
+	if len(ctx.source_out) == 0 {
+		reserve(&ctx.source_out, 1)
+	}
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
+// See the header.
+@(export)
+mdcore_code_set_language :: proc "c" (handle: rawptr, id: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	block, found := code_block_number(ctx, id)
+	if !found {
+		return false
+	}
+	// A copy of the name: the edit is done with the memory of the host.
+	name := strings.clone(length > 0 ? string(utf8[:length]) : "")
+	defer delete(name)
+	edit := document.language_edit(&ctx.doc, block, name) or_return
+	// The rules for a fence that was typed are not for the line of a
+	// fence that was there.
+	edit_away(ctx, edit.text, edit.start, edit.end)
+	return true
 }
 
 // A code block that scrolls sideways, for the host: the same as

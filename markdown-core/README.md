@@ -65,7 +65,14 @@ fonts, the size of the text, and the colors of the page (`Look`, with a
 measurer of text widths in the fonts of the page), and gives the size of
 the figure and its SVG, which the core draws, or why it failed: the core
 then shows a message in the words that the host gives (`Messages`), or
-the code block.
+the code block. A color extension (`Colors`, a list of its own) gives
+the text of a code block of its languages as runs of color roles
+(keyword, string, comment, ...): the layout asks for them one time for
+a block, the owner of the document keeps them by the number of the
+block (`layout/code_colors.odin`), and the display takes the color of
+each role from the style (`mdcore_style.code`; alpha 0 is the color of
+the text). One color extension is registered (`src/extensions.odin`):
+the package `extensions/syntax`, with 37 languages.
 
 ### Platform code
 
@@ -138,7 +145,10 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Diagrams of types other than the flowchart and the sequence diagram, syntax colors, alerts, the
+Diagrams of types other than the flowchart and the sequence diagram,
+syntax colors for a language that is not one of the 37 of
+`extensions/syntax` and for a code block of more than 256 KB (such code
+shows in one color), alerts, the
 tags of raw HTML that are not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
@@ -329,7 +339,9 @@ after it makes the list item. Return in an item with no text ends the
 list, and a list that is started after empty lines below another list
 gets the other mark ("*" for "-", "1)" for "1."), so it stays a list of
 its own. The ">" of the later lines of a quote, a code fence, and the
-line under a heading do not show yet.
+line under a heading do not show yet. The language of code in a fence
+shows as the label at the top of its card, and a click on the label
+changes it there.
 
 Copy is not the same in the two modes. In Read mode it copies as the
 web reader does: a part of one block is the text that the page shows

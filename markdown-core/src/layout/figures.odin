@@ -467,11 +467,11 @@ message_look :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure) -> Te
 }
 
 // The look of the line of the message itself: a text of no source
-// (`Text_Look.message`).
+// (`Unsourced.Message`).
 @(private)
 message_text_look :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure) -> Text_Look {
 	look := message_look(l, b, figure)
-	look.message = true
+	look.unsourced = .Message
 	return look
 }
 
