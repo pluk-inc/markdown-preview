@@ -30,9 +30,8 @@
 //   with no figure. The layout asks `colors_of` for the language of a
 //   block when it shows the block, keeps the runs with the text, and
 //   takes the color of a role from the style when it makes the display
-//   list, so no record of the layout holds a color of code. The list
-//   is empty until the main package sets it, and the layout does not
-//   ask yet: the first extension (`extensions/syntax`) is not in it.
+//   list, so no record of the layout holds a color of code. The
+//   first extension is `extensions/syntax`.
 // - Not math. A formula is in the core (the package `formula`, and
 //   `math_block` and the math spans of the parser), and stays there: it
 //   is an object of the text (`document.OBJECT`), one character in its
