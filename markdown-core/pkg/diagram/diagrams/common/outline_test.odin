@@ -22,7 +22,12 @@ recording_db :: proc() -> Outline_Db {
 			if id == "boom" {
 				return shared.new_error("boom")
 			}
-			append(&calls, strings.join({"add", shared.js_int(level), id, descr, shared.js_int(type), shape_data.? or_else "undefined"}, "|"))
+			// "-" for no shape data, else "=" and its text, as the generator writes it.
+			data := "-"
+			if text, ok := shape_data.?; ok {
+				data = strings.concatenate({"=", text})
+			}
+			append(&calls, strings.join({"add", shared.js_int(level), id, descr, shared.js_int(type), data}, "|"))
 			return nil
 		},
 		decorate_node = proc(_: rawptr, d: Decoration) {

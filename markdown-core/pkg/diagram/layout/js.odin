@@ -203,7 +203,8 @@ js_sort_v8 :: proc(data: []$E, cmp: proc(a, b: E, user: rawptr) -> f64, user: ra
 	previous := data[1]
 	for i := 2; i < n; i += 1 {
 		order := cmp(data[i], previous, user)
-		if descending ? order >= 0 : order < 0 {
+		// A NaN counts as 0, which ends a run that descends.
+		if descending ? !(order < 0) : order < 0 {
 			break
 		}
 		previous = data[i]

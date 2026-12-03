@@ -4,6 +4,10 @@
 //
 //   node markdown-core/pkg/diagram/shared/testdata/make_math.mjs
 //
+// The file in the repository is of Node v24.10.0 (V8 13.6). Make it again with Node 24 only: the
+// engine of another version can give another last bit, which would change the expected bits
+// with no change of the code.
+//
 // The arguments are those of the venn layout (the angles of its ring and of its search, the sums
 // of two indexes) and random numbers of many sizes, with the special values.
 import fs from 'node:fs';

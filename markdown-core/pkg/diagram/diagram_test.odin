@@ -23,7 +23,8 @@ ORACLE_NOW :: 1704882600000
 
 // A text of more than 64 KB in an expected file is its length in UTF-16 units, a hash of its
 // units and its first and last kilobyte (`digest` of oracle/model_harness.mjs). `got` when its
-// length and hash are those, else the ends that the file has, which show where `got` differs.
+// length and hash are those, else the ends that the file has, which show where `got` differs
+// (never a text equal to `got`, so a comparison with the result fails).
 big_text :: proc(got: string, length: f64, hash, head, tail: string) -> string {
 	a, b: u32 = 0x811c9dc5, 5381
 	units := shared.utf16_units(got, context.temp_allocator)
@@ -48,7 +49,11 @@ big_text :: proc(got: string, length: f64, hash, head, tail: string) -> string {
 	if f64(len(units)) == length && strings.concatenate({base36(a), ".", base36(b)}, context.temp_allocator) == hash {
 		return got
 	}
-	return strings.concatenate({head, "…", tail}, context.temp_allocator)
+	ends := strings.concatenate({head, "…", tail}, context.temp_allocator)
+	if ends == got {
+		return strings.concatenate({ends, " (another length or hash)"}, context.temp_allocator)
+	}
+	return ends
 }
 
 // The expected text of a case: its `key` (`svg`), or its `big` digest compared with `got`.

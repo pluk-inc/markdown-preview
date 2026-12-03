@@ -7,6 +7,8 @@
 //   node --experimental-transform-types \
 //     markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
 //
+// With Node 24: a later Node may not have the option.
+//
 // The inputs are the flowchart cases of oracle/expected/flowchart.json, the inputs that the
 // upstream's flowchart tests (tests/flowchart, tests/compat/flowchart) give to the parser and
 // that the cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).

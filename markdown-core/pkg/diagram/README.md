@@ -209,6 +209,11 @@ before they render it, so the input and its output agree. The JSON files
 and the `*_cases_test.odin` tables are generated (`.gitattributes` keeps
 them out of diffs).
 
+The scripts need Node 24 (the files here were made with v24.10.0, V8
+13.6): a later Node may not have the `--experimental-transform-types`
+option, and the engine of another version can give another last bit for
+the math cases of `make_math.mjs`.
+
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart sequence
     node --experimental-transform-types markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
     node --experimental-transform-types markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>

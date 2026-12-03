@@ -7,6 +7,8 @@
 //   node --experimental-transform-types \
 //     markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
 //
+// With Node 24: a later Node may not have the option.
+//
 // The inputs are the sequence cases of oracle/expected/sequence.json, the inputs that the
 // upstream's sequence tests (tests/compat/sequence, tests/render/sequence.test.ts) give to the
 // parser and that the cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).

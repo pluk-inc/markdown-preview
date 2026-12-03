@@ -3151,3 +3151,12 @@ drawables in place of two had fewer waits (11 to 14 against 19 to 23 in
 two runs each), but not none; the frame for the window
 (`mdcore_draw_with_window`) depends on two, so that is not changed. Not
 measured: the same on the built-in display with the window in front.
+
+## The series colors of charts in the style (2026-12-03)
+
+The host gives the core nine more colors in `mdcore_style` (eight series
+of a chart and the critical color), and the diagram extension writes
+them as CSS variables on the root of a themed diagram, one time for each
+diagram that is made. No benchmark was run for this change: neither
+`core.py` nor `app.py`, so there is no row and no number. Not measured:
+the time to make a diagram with the nine variables in its root style.

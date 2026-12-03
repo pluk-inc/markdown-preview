@@ -7,6 +7,8 @@
 //   node --experimental-transform-types --no-warnings \
 //     markdown-core/pkg/diagram/diagrams/common/testdata/make_cases.mts <upstream repository>
 //
+// With Node 24: a later Node may not have the option.
+//
 // Node runs the upstream's TypeScript with its types taken out (and each `const enum` made an
 // object): the script copies `src` to a temporary folder, and there makes each `.js` import a
 // `.ts` one. The random inputs come from the upstream's generator (tests/support/corpus.ts), so
@@ -20,7 +22,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../..');
 const repo = process.argv[2];
 if (!repo) {
-  console.error('usage: node --experimental-transform-types make_cases.mts <upstream repository>');
+  console.error('usage (Node 24): node --experimental-transform-types make_cases.mts <upstream repository>');
   process.exit(2);
 }
 
@@ -440,7 +442,7 @@ class Hash {
         },
         addNode(level, id, descr, type, shapeData) {
           if (id === 'boom') throw new Error('boom');
-          calls.push(`add|${level}|${id}|${descr}|${type}|${shapeData ?? 'undefined'}`);
+          calls.push(`add|${level}|${id}|${descr}|${type}|${shapeData === undefined ? '-' : `=${shapeData}`}`);
         },
         decorateNode(d) {
           calls.push(d.icon !== undefined ? `icon|${d.icon}` : `class|${d.class}`);
@@ -462,7 +464,8 @@ class Hash {
       `package diagram_common\n\n` +
       `// The tokens (starts in UTF-16 units), the calls that \`parse_outline\` makes on the database\n` +
       `// ("get|start|end", "add|level|id|descr|type|shape data", "icon|…", "class|…"), and the error\n` +
-      `// ("message|line|column"). The database fails with "boom" for a node with the id "boom".\n` +
+      `// ("message|line|column"). The shape data is "-" for none, else "=" and its text. The database\n` +
+      `// fails with "boom" for a node with the id "boom".\n` +
       `Outline_Case :: struct {\n\tsrc:    string,\n\tkanban: bool,\n\ttypes:  []int,\n\ttexts:  []string,\n\tstarts: []int,\n\tcalls:  []string,\n\terror:  string,\n}\n\n` +
       `@(rodata)\nOUTLINE_CASES := []Outline_Case {\n${cases.join('\n')}\n}\n\n`
   );

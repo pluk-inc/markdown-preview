@@ -25,8 +25,10 @@ STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg extensions -type f -not -path 
     -not -name '*_test.odin' -not -path '*/testdata/*' -not -path 'pkg/diagram/oracle/*' | sort | tr '\n' ' ')"
 
 # Skip the build when nothing changed: same sources, same architectures.
+# Only files are compared: a new test file changes the time of its folder,
+# and the file list above has each added or deleted source file.
 if [ -f "$LIB" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$STATE" ] &&
-   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/extensions" "$SRC/include" "$SRC/build.sh" -newer "$LIB" -not -path '*/pkg/ratex/target/*' \
+   [ -z "$(find "$SRC/src" "$SRC/pkg" "$SRC/extensions" "$SRC/include" "$SRC/build.sh" -type f -newer "$LIB" -not -path '*/pkg/ratex/target/*' \
        -not -name '*_test.odin' -not -path '*/testdata/*' -not -path '*/pkg/diagram/oracle/*' -print -quit)" ]; then
     exit 0
 fi

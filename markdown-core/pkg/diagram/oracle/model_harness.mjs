@@ -91,7 +91,7 @@ export function prepare(meta, name, folders = []) {
   const here = path.dirname(fileURLToPath(meta));
   const repo = process.argv[2];
   if (!repo) {
-    console.error(`usage: node --experimental-transform-types ${path.relative(process.cwd(), fileURLToPath(meta))} <upstream repository>`);
+    console.error(`usage (Node 24): node --experimental-transform-types ${path.relative(process.cwd(), fileURLToPath(meta))} <upstream repository>`);
     process.exit(2);
   }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-model-`));
@@ -257,11 +257,13 @@ function parseSource(text: string, limit?: number, maxEdges?: number, extra?: Co
     process.chdir(work);
     for (const file of [...tests].sort()) {
       runs.length = 0;
-      // A test file that fails as it is imported here (one that imports a tool of the upstream's
-      // tests that is not installed) is said; the tests that it registered before that still run.
+      // A test file that imports a tool of the upstream's tests that is not installed is said; the
+      // tests that it registered before that still run. Any other failure of the import stops the
+      // script before it writes a file that lacks the inputs of that test file.
       try {
         await import(pathToFileURL(path.join(work, file)).href);
       } catch (error) {
+        if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw new Error(`${file}: ${error?.message ?? error}`, { cause: error });
         console.error(`${file}: ${error.message}`);
       }
       for (const t of runs) {
