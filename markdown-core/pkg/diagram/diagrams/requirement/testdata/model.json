@@ -1,0 +1,893 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "    requirementDiagram\n\n    requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n    }\n\n    element test_entity {\n    type: simulation\n    }\n\n    test_entity - satisfies -> test_req\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement checkout_req {\n    id: 1\n    text: Orders must be payable online.\n    risk: high\n    verifymethod: test\n  }\n  functionalRequirement payment_req {\n    id: 1.1\n    text: Card payments must be authorised.\n    risk: high\n    verifymethod: test\n  }\n  element checkout_service {\n    type: service\n  }\n  checkout_req - contains -> payment_req\n  checkout_service - satisfies -> payment_req\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"checkout_req\",{\"name\":\"checkout_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"Orders must be payable online.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"payment_req\",{\"name\":\"payment_req\",\"type\":\"Functional Requirement\",\"requirementId\":\"1.1\",\"text\":\"Card payments must be authorised.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"checkout_service\",{\"name\":\"checkout_service\",\"type\":\"service\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"contains\",\"src\":\"checkout_req\",\"dst\":\"payment_req\"},{\"type\":\"satisfies\",\"src\":\"checkout_service\",\"dst\":\"payment_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "---\nconfig:\n  theme: default\n  look: classic\n  layout: dagre\n---\nrequirementDiagram\n  requirement checkout_req {\n    id: 1\n    text: Orders must be payable online.\n    risk: high\n    verifymethod: test\n  }\n  functionalRequirement payment_req {\n    id: 1.1\n    text: Card payments must be authorised.\n    risk: high\n    verifymethod: test\n  }\n  element checkout_service {\n    type: service\n  }\n  checkout_req - contains -> payment_req\n  checkout_service - satisfies -> payment_req\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"checkout_req\",{\"name\":\"checkout_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"Orders must be payable online.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"payment_req\",{\"name\":\"payment_req\",\"type\":\"Functional Requirement\",\"requirementId\":\"1.1\",\"text\":\"Card payments must be authorised.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"checkout_service\",{\"name\":\"checkout_service\",\"type\":\"service\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"contains\",\"src\":\"checkout_req\",\"dst\":\"payment_req\"},{\"type\":\"satisfies\",\"src\":\"checkout_service\",\"dst\":\"payment_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement \"__test_req__\" {\n    id: 1\n    text: \"*italicized text* **bold text**\"\n    risk: high\n    verifymethod: test\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__test_req__\",{\"name\":\"__test_req__\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"*italicized text* **bold text**\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "    requirementDiagram\n\n    requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n    }\n\n    functionalRequirement test_req2 {\n    id: 1.1\n    text: the second test text.\n    risk: low\n    verifymethod: inspection\n    }\n\n    performanceRequirement test_req3 {\n    id: 1.2\n    text: the third test text.\n    risk: medium\n    verifymethod: demonstration\n    }\n\n    interfaceRequirement test_req4 {\n    id: 1.2.1\n    text: the fourth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    physicalRequirement test_req5 {\n    id: 1.2.2\n    text: the fifth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    designConstraint test_req6 {\n    id: 1.2.3\n    text: the sixth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    element test_entity {\n    type: simulation\n    }\n\n    element test_entity2 {\n    type: word doc\n    docRef: reqs/test_entity\n    }\n\n    element test_entity3 {\n    type: \"test suite\"\n    docRef: github.com/all_the_tests\n    }\n\n\n    test_entity - satisfies -> test_req2\n    test_req - traces -> test_req2\n    test_req - contains -> test_req3\n    test_req3 - contains -> test_req4\n    test_req4 - derives -> test_req5\n    test_req5 - refines -> test_req6\n    test_entity3 - verifies -> test_req5\n    test_req <- copies - test_entity2\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req2\",{\"name\":\"test_req2\",\"type\":\"Functional Requirement\",\"requirementId\":\"1.1\",\"text\":\"the second test text.\",\"risk\":\"Low\",\"verifyMethod\":\"Inspection\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req3\",{\"name\":\"test_req3\",\"type\":\"Performance Requirement\",\"requirementId\":\"1.2\",\"text\":\"the third test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Demonstration\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req4\",{\"name\":\"test_req4\",\"type\":\"Interface Requirement\",\"requirementId\":\"1.2.1\",\"text\":\"the fourth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req5\",{\"name\":\"test_req5\",\"type\":\"Physical Requirement\",\"requirementId\":\"1.2.2\",\"text\":\"the fifth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req6\",{\"name\":\"test_req6\",\"type\":\"Design Constraint\",\"requirementId\":\"1.2.3\",\"text\":\"the sixth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_entity2\",{\"name\":\"test_entity2\",\"type\":\"word doc\",\"docRef\":\"reqs/test_entity\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_entity3\",{\"name\":\"test_entity3\",\"type\":\"test suite\",\"docRef\":\"github.com/all_the_tests\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req2\"},{\"type\":\"traces\",\"src\":\"test_req\",\"dst\":\"test_req2\"},{\"type\":\"contains\",\"src\":\"test_req\",\"dst\":\"test_req3\"},{\"type\":\"contains\",\"src\":\"test_req3\",\"dst\":\"test_req4\"},{\"type\":\"derives\",\"src\":\"test_req4\",\"dst\":\"test_req5\"},{\"type\":\"refines\",\"src\":\"test_req5\",\"dst\":\"test_req6\"},{\"type\":\"verifies\",\"src\":\"test_entity3\",\"dst\":\"test_req5\"},{\"type\":\"copies\",\"src\":\"test_entity2\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection LR\n\nrequirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\ntest_entity - satisfies -> test_req\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\n    id: 1\n    text: styling example\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nstyle test_req fill:#ffa,stroke:#000, color: green\nstyle test_entity fill:#f9f,stroke:#333, color: blue\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[\"fill:#ffa\",\"stroke:#000\",\"color:green\"],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"color:blue\"],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\n    id: 1\n    text: \"class styling example\"\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nclassDef important fill:#f96,stroke:#333,stroke-width:4px\nclassDef test fill:#ffa,stroke:#000\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"class styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[[\"important\",{\"id\":\"important\",\"styles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"test\",{\"id\":\"test\",\"styles\":[\"fill:#ffa\",\"stroke:#000\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req:::important {\n    id: 1\n    text: \"class styling example\"\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nclassDef important font-weight:bold\n\nclass test_entity important\nstyle test_entity fill:#f9f,stroke:#333\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"class styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[\"font-weight:bold\"],\"classes\":[\"default\",\"important\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[\"font-weight:bold\",\"fill:#f9f\",\"stroke:#333\"],\"classes\":[\"default\",\"important\"]}]],\"relations\":[],\"classes\":[[\"important\",{\"id\":\"important\",\"styles\":[\"font-weight:bold\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "---\ntitle: Checkout\n---\nrequirementDiagram\naccTitle: Short name\naccDescr: Longer text\nrequirement a {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":\"Checkout\",\"accTitle\":\"Short name\",\"accDescr\":\"Longer text\",\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirement",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement \\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement a {\ntext: \"",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement a {\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement a {\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement a {\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement a {\n}\nclass a ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement a {\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement a {\n}\nclassDef c ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement a {\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement parser against the Mermaid grammar",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement parser against the Mermaid grammar\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement rendering",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement rendering\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement worst cases",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement worst cases\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement/parser",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement/parser\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirement/parser/requirementDiagram.jison",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement/parser/requirementDiagram.jison\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirementBox",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirementBox\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'unqString'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDb",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirementDb\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'unqString'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement a {\nid: 1\ntext: \"t\"\nrisk: low\nverifymethod: test\n}\nelement e {\ntype: x\ndocref: y\n}\ne - satisfies -> a\na <- traces - e\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"t\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"x\",\"docRef\":\"y\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"e\",\"dst\":\"a\"},{\"type\":\"traces\",\"src\":\"e\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement r {\n}\nelement e {\n}\nclassDef c1,c2 fill:#f9f,stroke:#333,stroke-width:4px\nclass r,e c1,c2\nstyle r,e fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"c1\",\"c2\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"c1\",\"c2\"]}]],\"relations\":[],\"classes\":[[\"c1\",{\"id\":\"c1\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"c2\",{\"id\":\"c2\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement r:::c1 {\n}\nelement e:::c1,c2 {\n}\n\nclassDef c1 fill:#f9f\nclassDef c2 color:blue\nr:::c1,c2\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"fill:#f9f\",\"color:blue\"],\"classes\":[\"default\",\"c1\",\"c1\",\"c2\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"color:blue\"],\"classes\":[\"default\",\"c1\",\"c2\"]}]],\"relations\":[],\"classes\":[[\"c1\",{\"id\":\"c1\",\"styles\":[\"fill:#f9f\"],\"textStyles\":[]}],[\"c2\",{\"id\":\"c2\",\"styles\":[\"color:blue\"],\"textStyles\":[\"color:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\nid: 1\ntext: the test text.\nrisk: high\nverifymethod: test\n}\n\nelement test_entity {\ntype: simulation\ndocRef: reqs/test_entity\n}\n\ntest_entity - satisfies -> test_req\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"reqs/test_entity\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement r {\n    id: 1\n    text: t\n    risk: high\n    verifymethod: test\n  }\n  element e {\n    type: sim\n    docref: ref\n  }\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"t\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"sim\",\"docRef\":\"ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement r {\n    risk: ¦",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 3. Unrecognized text.\\n    risk: ¦\\n----------^\",\"line\":n:3,\"column\":n:11}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement r {\n    v¦",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n    v¦\\n----^\\nExpecting 'ID', 'TEXT', 'RISK', 'VERIFYMTHD', 'NEWLINE', 'STRUCT_STOP', got 'unqString'\",\"line\":n:3,\"column\":n:5}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement r {\n  }\n  element e {\n  }\n  e - ¦",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 6. Unrecognized text.\\n  e - ¦\\n------^\",\"line\":n:6,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nRequirement a {\nID: first\nid: second\nRISK: HIGH\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"first\",\"text\":\"\",\"risk\":\"High\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\na - contains - b\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na - contains - b\\n-------------^\\nExpecting 'END_ARROW_R', got 'LINE'\",\"line\":n:2,\"column\":n:14}"
+  },
+  {
+   "source": "requirementDiagram\ndirection LR\nstyle a,b fill:#f9f,stroke:#333;stroke-width:4px\nclassDef c1,c2 color: red, font-weight:bold\nclass a,b c1,c2\na:::c1\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[[\"c1\",{\"id\":\"c1\",\"styles\":[\"color:red\",\"font-weight:bold\"],\"textStyles\":[\"color:red\"]}],[\"c2\",{\"id\":\"c2\",\"styles\":[\"color:red\",\"font-weight:bold\"],\"textStyles\":[\"color:red\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\nelement \"e 1\":::x {\ntype: \"t t\"\ndocRef: \"d/e\"\n}\n\"e 1\" - contains -> \"e 1\"\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"e 1\",{\"name\":\"e 1\",\"type\":\"t t\",\"docRef\":\"d/e\",\"cssStyles\":[],\"classes\":[\"default\",\"x\"]}]],\"relations\":[{\"type\":\"contains\",\"src\":\"e 1\",\"dst\":\"e 1\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement __proto__ {\nid: constructor\n}\nelement constructor {\ntype: toString\n}\n__proto__ - contains -> constructor\nclassDef __proto__ fill:red\nclass __proto__,constructor __proto__,toString\n__proto__:::constructor\nstyle __proto__ fill:red\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__proto__\",{\"name\":\"__proto__\",\"type\":\"Requirement\",\"requirementId\":\"constructor\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:red\",\"fill:red\"],\"classes\":[\"default\",\"__proto__\",\"toString\",\"constructor\"]}]],\"elements\":[[\"constructor\",{\"name\":\"constructor\",\"type\":\"toString\",\"docRef\":\"\",\"cssStyles\":[\"fill:red\"],\"classes\":[\"default\",\"__proto__\",\"toString\"]}]],\"relations\":[{\"type\":\"contains\",\"src\":\"__proto__\",\"dst\":\"constructor\"}],\"classes\":[[\"__proto__\",{\"id\":\"__proto__\",\"styles\":[\"fill:red\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\nid: REQ-1\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nid: REQ-1\\n-------^\\nExpecting 'NEWLINE', got 'LINE'\",\"line\":n:3,\"column\":n:8}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: test the thing\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\ntext: test the thing\\n------^\\nExpecting 'qString', 'unqString', got 'VERIFY_TEST'\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nclassDef c ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 4:\\nclassDef c \\n----------^\\nExpecting 'ALPHA', 'COLON', 'SEMICOLON', 'MINUS', 'BRKT', got 'EOF'\",\"line\":n:4,\"column\":n:11}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a { \n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n}\\n^\\nExpecting 'NEWLINE', got 'STRUCT_STOP'\",\"line\":n:3,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nstyle a stroke-width:1.5px\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\nstyle a stroke-width:1.5px\\n----------------------^\",\"line\":n:2,\"column\":n:23}"
+  },
+  {
+   "source": "requirementDiagram\ntitle My diagram\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\ntitle My diagram\\n^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'title'\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram.md",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 1. Unrecognized text.\\nrequirementDiagram.md\\n------------------^\",\"line\":n:1,\"column\":n:19}"
+  },
+  {
+   "source": "requirementdiagram",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "   requirementDiagram  \n\n\nrequirement r {\n}",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 4:\\nrequirement r {\\n^\\nExpecting 'NEWLINE', got 'REQUIREMENT'\",\"line\":n:4,\"column\":n:1}"
+  },
+  {
+   "source": "---\ntitle: Front\n---\nrequirementDiagram\nrequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":\"Front\",\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "accTitle: t\naccDescr: d\nrequirementDiagram\n",
+   "model": "{\"code\":\"unsupported-diagram\",\"message\":\"No diagram type detected for the given text.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "requirement a {\n}\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nrequirement a {\\n^\\nExpecting 'RD', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', got 'REQUIREMENT'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\n    requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n    }\n\n    element test_entity {\n    type: simulation\n    }\n\n    test_entity - satisfies -> test_req\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\n    requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n    }\n\n    functionalRequirement test_req2 {\n    id: 1.1\n    text: the second test text.\n    risk: low\n    verifymethod: inspection\n    }\n\n    performanceRequirement test_req3 {\n    id: 1.2\n    text: the third test text.\n    risk: medium\n    verifymethod: demonstration\n    }\n\n    interfaceRequirement test_req4 {\n    id: 1.2.1\n    text: the fourth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    physicalRequirement test_req5 {\n    id: 1.2.2\n    text: the fifth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    designConstraint test_req6 {\n    id: 1.2.3\n    text: the sixth test text.\n    risk: medium\n    verifymethod: analysis\n    }\n\n    element test_entity {\n    type: simulation\n    }\n\n    element test_entity2 {\n    type: word doc\n    docRef: reqs/test_entity\n    }\n\n    element test_entity3 {\n    type: \"test suite\"\n    docRef: github.com/all_the_tests\n    }\n\n\n    test_entity - satisfies -> test_req2\n    test_req - traces -> test_req2\n    test_req - contains -> test_req3\n    test_req3 - contains -> test_req4\n    test_req4 - derives -> test_req5\n    test_req5 - refines -> test_req6\n    test_entity3 - verifies -> test_req5\n    test_req <- copies - test_entity2\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req2\",{\"name\":\"test_req2\",\"type\":\"Functional Requirement\",\"requirementId\":\"1.1\",\"text\":\"the second test text.\",\"risk\":\"Low\",\"verifyMethod\":\"Inspection\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req3\",{\"name\":\"test_req3\",\"type\":\"Performance Requirement\",\"requirementId\":\"1.2\",\"text\":\"the third test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Demonstration\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req4\",{\"name\":\"test_req4\",\"type\":\"Interface Requirement\",\"requirementId\":\"1.2.1\",\"text\":\"the fourth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req5\",{\"name\":\"test_req5\",\"type\":\"Physical Requirement\",\"requirementId\":\"1.2.2\",\"text\":\"the fifth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_req6\",{\"name\":\"test_req6\",\"type\":\"Design Constraint\",\"requirementId\":\"1.2.3\",\"text\":\"the sixth test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_entity2\",{\"name\":\"test_entity2\",\"type\":\"word doc\",\"docRef\":\"reqs/test_entity\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"test_entity3\",{\"name\":\"test_entity3\",\"type\":\"test suite\",\"docRef\":\"github.com/all_the_tests\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req2\"},{\"type\":\"traces\",\"src\":\"test_req\",\"dst\":\"test_req2\"},{\"type\":\"contains\",\"src\":\"test_req\",\"dst\":\"test_req3\"},{\"type\":\"contains\",\"src\":\"test_req3\",\"dst\":\"test_req4\"},{\"type\":\"derives\",\"src\":\"test_req4\",\"dst\":\"test_req5\"},{\"type\":\"refines\",\"src\":\"test_req5\",\"dst\":\"test_req6\"},{\"type\":\"verifies\",\"src\":\"test_entity3\",\"dst\":\"test_req5\"},{\"type\":\"copies\",\"src\":\"test_entity2\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - contains -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - copies -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"copies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - derives -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"derives\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - refines -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"refines\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - satisfies -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"satisfies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - traces -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"traces\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\na - verifies -> b",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"verifies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nclassDef firstClass,secondClass fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[[\"firstClass\",{\"id\":\"firstClass\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"secondClass\",{\"id\":\"secondClass\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nclassDef myClass fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[[\"myClass\",{\"id\":\"myClass\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Demonstration\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Demonstration\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Inspection\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Inspection\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Test\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: Low\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"Low\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndesignConstraint test_req {\nid: test_id\ntext: the test text.\nrisk: Medium\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Design Constraint\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"Medium\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection BT\n",
+   "model": "{\"direction\":\"BT\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection LR\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection LR\n\nrequirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\ntest_entity - satisfies -> test_req\n\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection RL\n",
+   "model": "{\"direction\":\"RL\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ndirection TB\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nelement test_el {\ntype: test_type\ndocref: test_ref\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"test_el\",{\"name\":\"test_el\",\"type\":\"test_type\",\"docRef\":\"test_ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nelement test_element {\n}\nstyle test_element fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"test_element\",{\"name\":\"test_element\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nfunctionalRequirement test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Functional Requirement\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\ninterfaceRequirement test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Interface Requirement\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nperformanceRequirement test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Performance Requirement\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nphysicalRequirement test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Physical Requirement\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement \"__test_req__\" {\n    id: 1\n    text: \"*italicized text* **bold text**\"\n    risk: high\n    verifymethod: test\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__test_req__\",{\"name\":\"__test_req__\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"*italicized text* **bold text**\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement myReq {\n}\nclassDef class1 fill:#f9f,stroke:#333,stroke-width:4px\nclassDef class2 color:blue\nmyReq:::class1,class2\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"myReq\",{\"name\":\"myReq\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"color:blue\"],\"classes\":[\"default\",\"class1\",\"class2\"]}]],\"elements\":[],\"relations\":[],\"classes\":[[\"class1\",{\"id\":\"class1\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"class2\",{\"id\":\"class2\",\"styles\":[\"color:blue\"],\"textStyles\":[\"color:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement myReq {\n}\nclassDef myClass fill:#f9f,stroke:#333,stroke-width:4px\nclass myReq myClass\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"myReq\",{\"name\":\"myReq\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"myClass\"]}]],\"elements\":[],\"relations\":[],\"classes\":[[\"myClass\",{\"id\":\"myClass\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement myReq {\n}\nclassDef myClass fill:#f9f,stroke:#333,stroke-width:4px\nmyReq:::myClass\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"myReq\",{\"name\":\"myReq\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"myClass\"]}]],\"elements\":[],\"relations\":[],\"classes\":[[\"myClass\",{\"id\":\"myClass\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement myReq:::class1 {\n}\nelement myElem:::class1,class2 {\n}\n\nclassDef class1 fill:#f9f,stroke:#333,stroke-width:4px\nclassDef class2 color:blue\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"myReq\",{\"name\":\"myReq\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"class1\"]}]],\"elements\":[[\"myElem\",{\"name\":\"myElem\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"color:blue\"],\"classes\":[\"default\",\"class1\",\"class2\"]}]],\"relations\":[],\"classes\":[[\"class1\",{\"id\":\"class1\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"class2\",{\"id\":\"class2\",\"styles\":[\"color:blue\"],\"textStyles\":[\"color:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement req {\n}\nelement elem {\n}\nclassDef class1,class2 fill:#f9f,stroke:#333,stroke-width:4px\nclass req,elem class1,class2\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"req\",{\"name\":\"req\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"class1\",\"class2\"]}]],\"elements\":[[\"elem\",{\"name\":\"elem\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\",\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"class1\",\"class2\"]}]],\"relations\":[],\"classes\":[[\"class1\",{\"id\":\"class1\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"class2\",{\"id\":\"class2\",\"styles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\n    id: 1\n    text: \"class styling example\"\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nclassDef important fill:#f96,stroke:#333,stroke-width:4px\nclassDef test fill:#ffa,stroke:#000\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"class styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[[\"important\",{\"id\":\"important\",\"styles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"test\",{\"id\":\"test\",\"styles\":[\"fill:#ffa\",\"stroke:#000\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\n    id: 1\n    text: styling example\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nstyle test_req fill:#ffa,stroke:#000, color: green\nstyle test_entity fill:#f9f,stroke:#333, color: blue\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[\"fill:#ffa\",\"stroke:#000\",\"color:green\"],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"color:blue\"],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\nid: 1\ntext: the test text.\nrisk: high\nverifymethod: test\n}\n\nelement test_entity {\ntype: simulation\ndocRef: reqs/test_entity\n}\n\ntest_entity - satisfies -> test_req\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"reqs/test_entity\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"test_entity\",\"dst\":\"test_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\nid: test_id\ntext: the test text.\nrisk: High\nverifymethod: Analysis\n}",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"test_id\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Analysis\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req {\n}\nstyle test_req fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_req:::important {\n    id: 1\n    text: \"class styling example\"\n    risk: low\n    verifymethod: test\n}\n\nelement test_entity {\n    type: simulation\n}\n\nclassDef important font-weight:bold\n\nclass test_entity important\nstyle test_entity fill:#f9f,stroke:#333\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_req\",{\"name\":\"test_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"class styling example\",\"risk\":\"Low\",\"verifyMethod\":\"Test\",\"cssStyles\":[\"font-weight:bold\"],\"classes\":[\"default\",\"important\"]}]],\"elements\":[[\"test_entity\",{\"name\":\"test_entity\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[\"font-weight:bold\",\"fill:#f9f\",\"stroke:#333\"],\"classes\":[\"default\",\"important\"]}]],\"relations\":[],\"classes\":[[\"important\",{\"id\":\"important\",\"styles\":[\"font-weight:bold\"],\"textStyles\":[]}]]}"
+  },
+  {
+   "source": "requirementDiagram\n\nrequirement test_requirement {\n}\nelement test_element {\n}\nstyle test_requirement,test_element fill:#f9f,stroke:#333,stroke-width:4px\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"test_requirement\",{\"name\":\"test_requirement\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\"]}]],\"elements\":[[\"test_element\",{\"name\":\"test_element\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f9f\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: ${expectedTitle}\n      accDescr {\n        ${expectedAccDescription}\n      }\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 5:\\n      }\\n------^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'STRUCT_STOP'\",\"line\":n:5,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: ${expectedTitle}\n      accDescr {\n        ${expectedAccDescription}\n      }\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 5:\\n      }\\n------^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'STRUCT_STOP'\",\"line\":n:5,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: ${expectedTitle}\n      accDescr: ${expectedAccDescription}\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"${expectedTitle}\",\"accDescr\":\"${expectedAccDescription}\",\"requirements\":[],\"elements\":[[\"test_name\",{\"name\":\"test_name\",\"type\":\"test_type\",\"docRef\":\"test_ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: ${expectedTitle}\n      accDescr: ${expectedAccDescription}\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"${expectedTitle}\",\"accDescr\":\"${expectedAccDescription}\",\"requirements\":[],\"elements\":[[\"test_name\",{\"name\":\"test_name\",\"type\":\"test_type\",\"docRef\":\"test_ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: test title\n      accDescr {\n        my chart description\nline 2\n      }\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"test title\",\"accDescr\":\"my chart description\\nline 2\",\"requirements\":[],\"elements\":[[\"test_name\",{\"name\":\"test_name\",\"type\":\"test_type\",\"docRef\":\"test_ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      accTitle: test title\n      accDescr: my chart description\n      element test_name {\n      type: test_type\n      docref: test_ref\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"test title\",\"accDescr\":\"my chart description\",\"requirements\":[],\"elements\":[[\"test_name\",{\"name\":\"test_name\",\"type\":\"test_type\",\"docRef\":\"test_ref\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      element ${property} {\n        type: simulation\n      }",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n      element ${property} {\\n--------------^\",\"line\":n:2,\"column\":n:15}"
+  },
+  {
+   "source": "requirementDiagram\n      element ${property} {\n        type: simulation\n      }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n      element ${property} {\\n--------------^\",\"line\":n:2,\"column\":n:15}"
+  },
+  {
+   "source": "requirementDiagram\n      element __proto__ {\n        type: simulation\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"__proto__\",{\"name\":\"__proto__\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      element constructor {\n        type: simulation\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"constructor\",{\"name\":\"constructor\",\"type\":\"simulation\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      requirement ${property} {\n        id: 1\n        text: the test text.\n        risk: high\n        verifymethod: test\n      }",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n      requirement ${property} {\\n------------------^\",\"line\":n:2,\"column\":n:19}"
+  },
+  {
+   "source": "requirementDiagram\n      requirement ${property} {\n        id: 1\n        text: the test text.\n        risk: high\n        verifymethod: test\n      }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n      requirement ${property} {\\n------------------^\",\"line\":n:2,\"column\":n:19}"
+  },
+  {
+   "source": "requirementDiagram\n      requirement __proto__ {\n        id: 1\n        text: the test text.\n        risk: high\n        verifymethod: test\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__proto__\",{\"name\":\"__proto__\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n      requirement constructor {\n        id: 1\n        text: the test text.\n        risk: high\n        verifymethod: test\n      }",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"constructor\",{\"name\":\"constructor\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"the test text.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n  requirement checkout_req {\n    id: 1\n    text: Orders must be payable online.\n    risk: high\n    verifymethod: test\n  }\n  functionalRequirement payment_req {\n    id: 1.1\n    text: Card payments must be authorised.\n    risk: high\n    verifymethod: test\n  }\n  element checkout_service {\n    type: service\n  }\n  checkout_req - contains -> payment_req\n  checkout_service - satisfies -> payment_req\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"checkout_req\",{\"name\":\"checkout_req\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"Orders must be payable online.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"payment_req\",{\"name\":\"payment_req\",\"type\":\"Functional Requirement\",\"requirementId\":\"1.1\",\"text\":\"Card payments must be authorised.\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"checkout_service\",{\"name\":\"checkout_service\",\"type\":\"service\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"contains\",\"src\":\"checkout_req\",\"dst\":\"payment_req\"},{\"type\":\"satisfies\",\"src\":\"checkout_service\",\"dst\":\"payment_req\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n# comment\n%% other\nrequirement r { # c\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n<x\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n<x\\n^\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\n@\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n@\\n^\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nREQUIREMENT R {\nID: 1\nTEXT: \"quoted, text\"\nRISK: HIGH\nVERIFYMETHOD: Test\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"R\",{\"name\":\"R\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"quoted, text\",\"risk\":\"High\",\"verifyMethod\":\"Test\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nRequirement a {\nID: first\nid: second\nRISK: HIGH\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"first\",\"text\":\"\",\"risk\":\"High\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\na\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na\\n-^\\nExpecting 'STYLE_SEPARATOR', 'END_ARROW_L', 'LINE', got 'NEWLINE'\",\"line\":n:2,\"column\":n:2}"
+  },
+  {
+   "source": "requirementDiagram\na - contains - b\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na - contains - b\\n-------------^\\nExpecting 'END_ARROW_R', got 'LINE'\",\"line\":n:2,\"column\":n:14}"
+  },
+  {
+   "source": "requirementDiagram\na - contains -> b\nb <- copies - c\nc - derives -> d\nd - satisfies -> e\ne - verifies -> f\nf - refines -> g\ng - traces -> h\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"copies\",\"src\":\"c\",\"dst\":\"b\"},{\"type\":\"derives\",\"src\":\"c\",\"dst\":\"d\"},{\"type\":\"satisfies\",\"src\":\"d\",\"dst\":\"e\"},{\"type\":\"verifies\",\"src\":\"e\",\"dst\":\"f\"},{\"type\":\"refines\",\"src\":\"f\",\"dst\":\"g\"},{\"type\":\"traces\",\"src\":\"g\",\"dst\":\"h\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\na - nothing -> b\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na - nothing -> b\\n----^\\nExpecting 'CONTAINS', 'COPIES', 'DERIVES', 'SATISFIES', 'VERIFIES', 'REFINES', 'TRACES', got 'unqString'\",\"line\":n:2,\"column\":n:5}"
+  },
+  {
+   "source": "requirementDiagram\na <- contains -> b\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\na <- contains -> b\\n--------------^\\nExpecting 'LINE', got 'END_ARROW_R'\",\"line\":n:2,\"column\":n:15}"
+  },
+  {
+   "source": "requirementDiagram\naccDescr {\nunterminated",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nunterminated\\n------------^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got '$end'\",\"line\":n:3,\"column\":n:13}"
+  },
+  {
+   "source": "requirementDiagram\naccDescr: d\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":\"d\",\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\naccTitle:",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\naccTitle:\\n---------^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got '$end'\",\"line\":n:2,\"column\":n:10}"
+  },
+  {
+   "source": "requirementDiagram\naccTitle:   t  \naccDescr {\n  one\n\n   two\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"t\",\"accDescr\":\"one\\ntwo\",\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\naccTitle: Short name\naccDescr: Longer text\nrequirement a {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":\"Short name\",\"accDescr\":\"Longer text\",\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nclass a\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nclass a\\n-------^\\nExpecting 'qString', 'unqString', 'ALPHA', got 'NEWLINE'\",\"line\":n:2,\"column\":n:8}"
+  },
+  {
+   "source": "requirementDiagram\nclassDef\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nclassDef\\n--------^\\nExpecting 'qString', 'unqString', 'ALPHA', got 'NEWLINE'\",\"line\":n:2,\"column\":n:9}"
+  },
+  {
+   "source": "requirementDiagram\nclassDef a\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nclassDef a\\n----------^\\nExpecting 'ALPHA', 'COLON', 'SEMICOLON', 'MINUS', 'BRKT', got 'NEWLINE'\",\"line\":n:2,\"column\":n:11}"
+  },
+  {
+   "source": "requirementDiagram\nclassDef a,b fill:#f00,color:red;stroke:blue\nclassDef a stroke-width:2px\nrequirement r {\n}\nclass r a,b\nr:::c\nstyle r fill:#fff,stroke:#000\nstyle nope,r color:red\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f00\",\"color:redstroke:blue\",\"stroke-width:2px\",\"fill:#f00\",\"color:redstroke:blue\",\"fill:#fff\",\"stroke:#000\"],\"classes\":[\"default\",\"a\",\"b\",\"c\"]}]],\"elements\":[],\"relations\":[],\"classes\":[[\"a\",{\"id\":\"a\",\"styles\":[\"fill:#f00\",\"color:redstroke:blue\",\"stroke-width:2px\"],\"textStyles\":[\"color:redstroke:blue\"]}],[\"b\",{\"id\":\"b\",\"styles\":[\"fill:#f00\",\"color:redstroke:blue\"],\"textStyles\":[\"color:redstroke:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\ndesignConstraint r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Design Constraint\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndesignConstraint r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Design Constraint\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection BT\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n",
+   "model": "{\"direction\":\"BT\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection BT\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n\n",
+   "model": "{\"direction\":\"BT\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection LR\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection LR\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection LR\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection RL\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n",
+   "model": "{\"direction\":\"RL\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection RL\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n\n",
+   "model": "{\"direction\":\"RL\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ndirection　LR\n",
+   "model": "{\"direction\":\"LR\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nelement e {\nid: 1\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nid: 1\\n^\\nExpecting 'TYPE', 'DOCREF', 'NEWLINE', 'STRUCT_STOP', got 'ID'\",\"line\":n:3,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nelement e {\ntype: simulation\ndocref: reqs/doc.md\ntype: x\n}\nelement e {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"simulation\",\"docRef\":\"reqs/doc.md\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nelement e {\n}\nstyle \"e\" fill:red\nstyle e fill:#a%b-c\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 5:\\nstyle e fill:#a%b-c\\n---------------^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'PERCENT'\",\"line\":n:5,\"column\":n:16}"
+  },
+  {
+   "source": "requirementDiagram\nfunctionalRequirement f {\n}\ninterfaceRequirement i {\n}\nperformanceRequirement p {\n}\nphysicalRequirement y {\n}\ndesignConstraint d {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"f\",{\"name\":\"f\",\"type\":\"Functional Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"i\",{\"name\":\"i\",\"type\":\"Interface Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"p\",{\"name\":\"p\",\"type\":\"Performance Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"y\",{\"name\":\"y\",\"type\":\"Physical Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"d\",{\"name\":\"d\",\"type\":\"Design Constraint\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nfunctionalRequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Functional Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nfunctionalRequirement r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Functional Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ninterfaceRequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Interface Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ninterfaceRequirement r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Interface Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nperformanceRequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Performance Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nperformanceRequirement r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Performance Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nphysicalRequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Physical Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nphysicalRequirement r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Physical Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement \"__name__\" {\ntext: \"*slanted* and **heavy** words\"\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__name__\",{\"name\":\"__name__\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"*slanted* and **heavy** words\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement \"__name__\" {\ntext: \"*slanted* and **heavy** words\"\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"__name__\",{\"name\":\"__name__\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"*slanted* and **heavy** words\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement \"unterminated {\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nrequirement \\\"unterminated {\\n---------------------------^\\nExpecting 'STRUCT_START', 'STYLE_SEPARATOR', got 'qString'\",\"line\":n:2,\"column\":n:28}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\nid: 1\ntext: words\n}\nelement b {\ntype: t\n}\nelement c {\n}\nstyle a fill:#1f3a5f\nstyle b fill:#1f3a5f,color:#eee\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"words\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#1f3a5f\"],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"t\",\"docRef\":\"\",\"cssStyles\":[\"fill:#1f3a5f\",\"color:#eee\"],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\nid: 1\ntext: words\n}\nelement b {\ntype: t\n}\nelement c {\n}\nstyle a fill:#1f3a5f\nstyle b fill:#1f3a5f,color:#eee\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"words\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#1f3a5f\"],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"t\",\"docRef\":\"\",\"cssStyles\":[\"fill:#1f3a5f\",\"color:#eee\"],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\nid: REQ-1\n}\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nid: REQ-1\\n-------^\\nExpecting 'NEWLINE', got 'LINE'\",\"line\":n:3,\"column\":n:8}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: \"many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row \"\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row \",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: \"many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row \"\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row many words in a row \",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: short\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"short\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: short\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"short\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\ntext: test the thing\n}\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\ntext: test the thing\\n------^\\nExpecting 'qString', 'unqString', got 'VERIFY_TEST'\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\na - contains -> a\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\na - contains -> missing\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"missing\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\na - contains -> missing\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"missing\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nclassDef c a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\n",
+   "model": "{\"code\":\"limit\",\"message\":\"Requirement diagram applies too many style declarations.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nclassDef c a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b,a:b\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\nclass a c\n\n",
+   "model": "{\"code\":\"limit\",\"message\":\"Requirement diagram applies too many style declarations.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nelement b {\n}\na <- satisfies - b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"b\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nelement b {\n}\na <- satisfies - b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"b\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nelement b {\n}\nb - satisfies -> a\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"b\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nelement b {\n}\nb - satisfies -> a\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[{\"type\":\"satisfies\",\"src\":\"b\",\"dst\":\"a\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - contains -> a\na - traces -> b\na - refines -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"a\"},{\"type\":\"traces\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"refines\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - contains -> a\na - traces -> b\na - refines -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"a\"},{\"type\":\"traces\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"refines\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - contains -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - contains -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - copies -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"copies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - copies -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"copies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - derives -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"derives\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - derives -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"derives\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - refines -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"refines\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - refines -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"refines\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - satisfies -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"satisfies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - satisfies -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"satisfies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - traces -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"traces\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - traces -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"traces\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - verifies -> b\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"verifies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\na - verifies -> b\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"verifies\",\"src\":\"a\",\"dst\":\"b\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\na - contains -> c\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\na - contains -> c\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a {\n}\nrequirement b {\n}\nrequirement c {\n}\na - contains -> b\nb - contains -> c\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"b\",{\"name\":\"b\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}],[\"c\",{\"name\":\"c\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[{\"type\":\"contains\",\"src\":\"a\",\"dst\":\"b\"},{\"type\":\"contains\",\"src\":\"b\",\"dst\":\"c\"}],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a { \n}\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n}\\n^\\nExpecting 'NEWLINE', got 'STRUCT_STOP'\",\"line\":n:3,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a { direction  bt\n",
+   "model": "{\"direction\":\"BT\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a:::hot {\nid: 1\n}\nelement b {\ntype: t\n}\nelement c {\n}\nclassDef hot fill:#f96,stroke:#333,stroke-width:4px\nclassDef cold color:blue\nclass b cold\nc:::hot,cold\nstyle c stroke:#0a0\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"hot\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"t\",\"docRef\":\"\",\"cssStyles\":[\"color:blue\"],\"classes\":[\"default\",\"cold\"]}],[\"c\",{\"name\":\"c\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\",\"color:blue\",\"stroke:#0a0\"],\"classes\":[\"default\",\"hot\",\"cold\"]}]],\"relations\":[],\"classes\":[[\"hot\",{\"id\":\"hot\",\"styles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"cold\",{\"id\":\"cold\",\"styles\":[\"color:blue\"],\"textStyles\":[\"color:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement a:::hot {\nid: 1\n}\nelement b {\ntype: t\n}\nelement c {\n}\nclassDef hot fill:#f96,stroke:#333,stroke-width:4px\nclassDef cold color:blue\nclass b cold\nc:::hot,cold\nstyle c stroke:#0a0\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"a\",{\"name\":\"a\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"classes\":[\"default\",\"hot\"]}]],\"elements\":[[\"b\",{\"name\":\"b\",\"type\":\"t\",\"docRef\":\"\",\"cssStyles\":[\"color:blue\"],\"classes\":[\"default\",\"cold\"]}],[\"c\",{\"name\":\"c\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\",\"color:blue\",\"stroke:#0a0\"],\"classes\":[\"default\",\"hot\",\"cold\"]}]],\"relations\":[],\"classes\":[[\"hot\",{\"id\":\"hot\",\"styles\":[\"fill:#f96\",\"stroke:#333\",\"stroke-width:4px\"],\"textStyles\":[]}],[\"cold\",{\"id\":\"cold\",\"styles\":[\"color:blue\"],\"textStyles\":[\"color:blue\"]}]]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nrequirement r\\n-------------^\\nExpecting 'STRUCT_START', 'STYLE_SEPARATOR', got 'NEWLINE'\",\"line\":n:2,\"column\":n:14}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r :::a {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\",\"a\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid 1\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nid 1\\n---^\\nExpecting 'COLONSEP', got 'unqString'\",\"line\":n:3,\"column\":n:4}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid: 1\nid: 2\ntext: a\ntext: b\n}\nrequirement r {\nid: 3\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"a\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid: 1}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nid: 1}\\n------^\\nExpecting 'ID', 'TEXT', 'RISK', 'VERIFYMTHD', 'NEWLINE', 'STRUCT_STOP', got 'EOF'\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid: 1 x\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"1 x\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid: 7\n}\nelement e {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"7\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nid: 7\n}\nelement e {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"7\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nrisk: extreme\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nrisk: extreme\\n------^\\nExpecting 'LOW_RISK', 'MED_RISK', 'HIGH_RISK', got 'unqString'\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\ntext: &amp; #9829; #quot;\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 3. Unrecognized text.\\ntext: &amp; #9829; #quot;\\n------^\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\ntype: 1\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\ntype: 1\\n^\\nExpecting 'ID', 'TEXT', 'RISK', 'VERIFYMTHD', 'NEWLINE', 'STRUCT_STOP', got 'TYPE'\",\"line\":n:3,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\nverifymethod: guess\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\nverifymethod: guess\\n--------------^\\nExpecting 'VERIFY_ANALYSIS', 'VERIFY_DEMONSTRATION', 'VERIFY_INSPECTION', 'VERIFY_TEST', got 'unqString'\",\"line\":n:3,\"column\":n:15}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\n}\n\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r {\n}\nclassDef c fill:red,fill-opacity:0.5\nclass r c\nclassDef c color:blue\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 4. Unrecognized text.\\nclassDef c fill:red,fill-opacity:0.5\\n----------------------------------^\",\"line\":n:4,\"column\":n:35}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement r:::a,b {\n}\nelement e:::c {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\",\"a\",\"b\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\",\"c\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement 😀x {\nid: 1\n}\n  é\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\nrequirement 😀x {\\n------------^\",\"line\":n:2,\"column\":n:13}"
+  },
+  {
+   "source": "requirementDiagram\nrequirement　r {\n}\nelement e {\n}\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[[\"e\",{\"name\":\"e\",\"type\":\"\",\"docRef\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\nstyle a fill:redé\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\nstyle a fill:redé\\n----------------^\",\"line\":n:2,\"column\":n:17}"
+  },
+  {
+   "source": "requirementDiagram\nstyle a stroke-width:1.5px\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\nstyle a stroke-width:1.5px\\n----------------------^\",\"line\":n:2,\"column\":n:23}"
+  },
+  {
+   "source": "requirementDiagram\nstyle r fill:red",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\ntitle\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\ntitle\\n-----^\\nExpecting 'STYLE_SEPARATOR', 'END_ARROW_L', 'LINE', got 'NEWLINE'\",\"line\":n:2,\"column\":n:6}"
+  },
+  {
+   "source": "requirementDiagram\ntitle My diagram\n\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\ntitle My diagram\\n^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'title'\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\ntitle　Hello there\ntitle x\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\ntitle　Hello there\\n^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'title'\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\nx direction RL y direction tb\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram\n}\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\n}\\n^\\nExpecting 'NEWLINE', 'EOF', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'direction_tb', 'direction_bt', 'direction_rl', 'direction_lr', 'REQUIREMENT', 'FUNCTIONAL_REQUIREMENT', 'INTERFACE_REQUIREMENT', 'PERFORMANCE_REQUIREMENT', 'PHYSICAL_REQUIREMENT', 'DESIGN_CONSTRAINT', 'ELEMENT', 'CLASSDEF', 'CLASS', 'STYLE', 'unqString', 'qString', got 'STRUCT_STOP'\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\néè - contains -> 中文\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\néè - contains -> 中文\\n^\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\n😀 - contains -> b\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\n😀 - contains -> b\\n^\",\"line\":n:2,\"column\":n:1}"
+  },
+  {
+   "source": "requirementDiagram\r\nrequirement r {\r\nid: 1\r\n}\r\n",
+   "model": "{\"direction\":\"TB\",\"title\":undefined,\"accTitle\":undefined,\"accDescr\":undefined,\"requirements\":[[\"r\",{\"name\":\"r\",\"type\":\"Requirement\",\"requirementId\":\"1\",\"text\":\"\",\"risk\":\"\",\"verifyMethod\":\"\",\"cssStyles\":[],\"classes\":[\"default\"]}]],\"elements\":[],\"relations\":[],\"classes\":[]}"
+  },
+  {
+   "source": "requirementDiagram;requirement r {\n}",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 1. Unrecognized text.\\nrequirementDiagram;requirement r {\\n------------------^\",\"line\":n:1,\"column\":n:19}"
+  }
+ ]
+}
