@@ -153,6 +153,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
+        // AppKit gives a scroll view new offsets at half the rate of a
+        // 120 Hz display for the last part of a momentum scroll, where the
+        // page is slow and the reader looks at the text again. The native
+        // page draws one frame for each offset, so its text moved 60 times
+        // a second there, and the web view's 120. This keeps the full rate.
+        // The key is AppKit's own and not documented: without it the scroll
+        // is as before. Before the first scroll view is made.
+        UserDefaults.standard.register(defaults: ["NSScrollingVFDReducedFPS": 120])
         NativeRendererWarmUp.start()
         ReleaseNotes.noteLaunch()
     }

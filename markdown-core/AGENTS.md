@@ -984,6 +984,14 @@ These came from the maintainer. Do not undo one without asking.
 - A keyboard scroll is animated by the render loop, one step for each
   frame, and the scroll view follows on the main thread
   (`frameDidDraw`). The scroll view is not the clock for it.
+- A trackpad scroll has its offsets from the scroll view, and a frame
+  is drawn for each new one. AppKit gives them at half the rate of a
+  120 Hz display in the last part of a momentum scroll, where the page
+  is slow. The app registers AppKit's own default
+  `NSScrollingVFDReducedFPS` as 120 at launch (`AppDelegate`), which
+  keeps the full rate. The key is not documented: if a later system
+  drops it, the end of a scroll is at 60 again and nothing else
+  changes. Do not make frames between the offsets for this.
 - The main thread reads the page height from the core itself, after the
   queue's work. Do not send a height from the queue to the main thread: it
   can come after a newer one and make the page shorter for a moment, and
@@ -3535,3 +3543,15 @@ export.
   only figures of the oracle that it still refuses are math as HTML
   (`<foreignObject>`), which the app does not make
   (`test_the_drawings_of_diagrams_open` counts them for each file).
+- **2026-12-03** — The maintainer found the scroll of the native page
+  less smooth than the web view's. A recording of the window from
+  outside the app, with his trackpad, showed the two the same (120
+  updates a second, the same delay at the start) but for the last 0.3 s
+  before the page stops: there half of the native page's updates came
+  one refresh late, and one in twelve of the web view's. The cause is
+  the scroll view, not the renderer: a plain `NSScrollView` gives its
+  offsets each 17 ms there. AppKit's default `NSScrollingVFDReducedFPS`
+  as 120 keeps them at each 8 ms; with it the late updates before the
+  stop went from 57 % to 0 % for the same scroll events sent by a
+  program. The power that the full rate costs in that part of a scroll
+  is not measured.
