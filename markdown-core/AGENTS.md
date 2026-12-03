@@ -2051,9 +2051,6 @@ Diagrams (2026-12-01), left in the first form:
 - Find finds text in the code of a diagram, which shows no highlight on
   the drawing (the view goes to the frame, `layout.figure_y`), and
   finds nothing of the text that the drawing shows.
-- The colors of the series of charts and of a critical part are the
-  syntax colors in the web page; the style of the core has none, so
-  they are the library's own (no type that uses them is ported yet).
 - A figure is kept by its language and its text. After a change of the
   document, the figures that no block has go with their pixels
   (`figures_sweep`), but only when a figure was made since the last

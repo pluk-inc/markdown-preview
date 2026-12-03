@@ -44,6 +44,61 @@
   {
    "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
    "options": {
+    "limit": 100
+   },
+   "error": {
+    "code": "limit",
+    "message": "Diagram source is longer than the limit of 100 characters."
+   }
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
+    "outputLimit": 2552
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
+   "links": []
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
+    "outputLimit": 1000
+   },
+   "error": {
+    "code": "limit",
+    "message": "Diagram output is longer than the limit of 1000 characters."
+   }
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
+    "responsive": false
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
+   "links": []
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
+    "fontSize": 20,
+    "padding": 30,
+    "idPrefix": "x-"
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 857 136\" width=\"857\" height=\"136\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:20px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M153.82,68L194.82,68\"/><path class=\"diagram-marker\" d=\"M201.82,68L193.82,71.36L193.82,64.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M389.02,68L430.02,68\"/><path class=\"diagram-marker\" d=\"M437.02,68L429.02,71.36L429.02,64.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M635.34,68L676.34,68\"/><path class=\"diagram-marker\" d=\"M683.34,68L675.34,71.36L675.34,64.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(91.91,68)\"><rect x=\"-61.91\" y=\"-27\" width=\"123.82\" height=\"54\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"7\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(295.42,68)\"><rect x=\"-93.6\" y=\"-27\" width=\"187.2\" height=\"54\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"7\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(536.18,68)\"><rect x=\"-99.16\" y=\"-38\" width=\"198.32\" height=\"76\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" text-anchor=\"middle\" xml:space=\"preserve\"><tspan x=\"0\" y=\"-6\">Then another long</tspan><tspan x=\"0\" y=\"20\">step</tspan></text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(754.7,68)\"><rect x=\"-71.36\" y=\"-27\" width=\"142.72\" height=\"54\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"7\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
+   "links": []
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
+    "fontFamily": "Georgia, serif",
+    "fontFamilyMono": "Menlo"
+   },
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,Menlo);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,Georgia, serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
+   "links": []
+  },
+  {
+   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
+   "options": {
     "maxWidth": 300,
     "autoDirection": false
    },
@@ -94,16 +149,6 @@
    "links": []
   },
   {
-   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
-   "options": {
-    "limit": 100
-   },
-   "error": {
-    "code": "limit",
-    "message": "Diagram source is longer than the limit of 100 characters."
-   }
-  },
-  {
    "source": "flowchart TD\nA & B & C --> D & E & F",
    "options": {
     "maxEdges": 9
@@ -134,35 +179,9 @@
   {
    "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
    "options": {
-    "outputLimit": 2552
-   },
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
-   "links": []
-  },
-  {
-   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
-   "options": {
-    "outputLimit": 1000
-   },
-   "error": {
-    "code": "limit",
-    "message": "Diagram output is longer than the limit of 1000 characters."
-   }
-  },
-  {
-   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
-   "options": {
     "responsive": true
    },
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"max-width:100%;height:auto;--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
-   "links": []
-  },
-  {
-   "source": "flowchart LR\nA[Start here] --> B[Do the long thing] --> C[Then another long step] --> D[Done at last]",
-   "options": {
-    "responsive": false
-   },
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"diagram diagram-flowchart\" viewBox=\"0 0 746 64\" width=\"746\" height=\"64\" style=\"--_bg:var(--diagram-bg,#fff);--_fg:var(--diagram-fg,#1f1f1f);--_m:var(--diagram-muted,#6e6e6e);--_l:var(--diagram-line,#1f1f1f);--_s:var(--diagram-surface,#f3f3f3);--_a:var(--diagram-surface-alt,#e6e6e6);--_b:var(--diagram-border,#8a8a8a);--_c:var(--diagram-accent,#5b7bd5);color:var(--_fg);--_r:var(--diagram-radius,4px);--_fm:var(--diagram-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--diagram-font,sans-serif)\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"flowchart\"><g class=\"diagram-edges\" fill=\"none\" stroke=\"var(--_l)\" stroke-linecap=\"round\"><g class=\"diagram-edge\" data-id=\"L_A_B_0\"><path d=\"M114.26,32L155.26,32\"/><path class=\"diagram-marker\" d=\"M162.26,32L154.26,35.36L154.26,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_B_C_0\"><path d=\"M319.22,32L360.22,32\"/><path class=\"diagram-marker\" d=\"M367.22,32L359.22,35.36L359.22,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g><g class=\"diagram-edge\" data-id=\"L_C_D_0\"><path d=\"M567.76,32L608.76,32\"/><path class=\"diagram-marker\" d=\"M615.76,32L607.76,35.36L607.76,28.64Z\" fill=\"var(--_l)\" stroke=\"none\"/></g></g><g class=\"diagram-nodes\"><g class=\"diagram-node diagram-shape-rect\" data-id=\"A\" transform=\"translate(61.13,32)\"><rect x=\"-53.13\" y=\"-24\" width=\"106.26\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Start here</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"B\" transform=\"translate(240.74,32)\"><rect x=\"-78.48\" y=\"-24\" width=\"156.96\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Do the long thing</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"C\" transform=\"translate(467.49,32)\"><rect x=\"-100.27\" y=\"-24\" width=\"200.54\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Then another long step</text></g><g class=\"diagram-node diagram-shape-rect\" data-id=\"D\" transform=\"translate(676.45,32)\"><rect x=\"-60.69\" y=\"-24\" width=\"121.38\" height=\"48\" fill=\"var(--_s)\" stroke=\"var(--_b)\" style=\"rx:var(--_r)\"/><text class=\"diagram-label\" x=\"0\" y=\"5.6\" text-anchor=\"middle\">Done at last</text></g></g></svg>",
    "links": []
   },
   {

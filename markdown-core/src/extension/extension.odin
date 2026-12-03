@@ -79,6 +79,10 @@ Look :: struct {
 	text:        base.Color,
 	background:  base.Color,
 	link:        base.Color,
+	// The colors of the series of a chart and of a critical part; alpha 0
+	// for the extension's own color.
+	chart:       [8]base.Color,
+	critical:    base.Color,
 }
 
 // A figure: what an extension made of the text of a block. Its size in

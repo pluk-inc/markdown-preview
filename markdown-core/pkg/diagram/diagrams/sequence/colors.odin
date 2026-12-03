@@ -59,25 +59,18 @@ fold_prefix :: proc(s: string, word: string) -> bool {
 // Gives the unit (`""` for none), or false where the term does not match.
 @(private = "file")
 RE_TERM :: proc(term: string) -> (unit: string, ok: bool) {
-	digits :: proc(s: string, i: int) -> int {
-		j := i
-		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
-			j += 1
-		}
-		return j
-	}
 	n := len(term)
 	i := 0
 	if i < n && (term[i] == '+' || term[i] == '-') {
 		i += 1
 	}
-	if j := digits(term, i); j > i {
+	if j := shared.digits_end(term, i); j > i {
 		i = j
 		if i + 1 < n && term[i] == '.' && term[i + 1] >= '0' && term[i + 1] <= '9' {
-			i = digits(term, i + 1)
+			i = shared.digits_end(term, i + 1)
 		}
 	} else if i + 1 < n && term[i] == '.' && term[i + 1] >= '0' && term[i + 1] <= '9' {
-		i = digits(term, i + 1)
+		i = shared.digits_end(term, i + 1)
 	} else {
 		return "", false
 	}
@@ -86,7 +79,7 @@ RE_TERM :: proc(term: string) -> (unit: string, ok: bool) {
 		if k < n && (term[k] == '+' || term[k] == '-') {
 			k += 1
 		}
-		if e := digits(term, k); e > k {
+		if e := shared.digits_end(term, k); e > k {
 			i = e
 		}
 	}

@@ -84,4 +84,9 @@ test_js_helpers :: proc(t: ^testing.T) {
 	for i in 1 ..< len(ids) {
 		testing.expect(t, list[ids[i - 1]] < list[ids[i]] || (list[ids[i - 1]] == list[ids[i]] && ids[i - 1] < ids[i]))
 	}
+	// A comparator that gives NaN ends the run that descends: `[3, 2, NaN].sort((a, b) => a - b)`
+	// is `[2, 3, NaN]` in the engine.
+	mixed := []f64{3, 2, NAN}
+	js_sort_v8(mixed, proc(a, b: f64, _: rawptr) -> f64 {return a - b}, nil)
+	testing.expect(t, mixed[0] == 2 && mixed[1] == 3 && mixed[2] != mixed[2])
 }

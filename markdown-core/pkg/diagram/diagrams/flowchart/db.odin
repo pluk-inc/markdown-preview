@@ -4,6 +4,7 @@ package diagram_flowchart
 import "core:math"
 import "core:strings"
 import shared "../../shared"
+import common "../common"
 
 Flow_Db_Options :: struct {
 	max_edges:   Maybe(f64),
@@ -582,26 +583,7 @@ set_acc_title :: proc(db: ^Flow_Db, text: string) {
 }
 
 set_acc_description :: proc(db: ^Flow_Db, text: string) {
-	// text.replace(/\n\s+/g, '\n'): a line break and the blanks after it are one line break.
-	b := strings.builder_make()
-	i := 0
-	for i < len(text) {
-		if text[i] == '\n' {
-			strings.write_byte(&b, '\n')
-			i += 1
-			for i < len(text) {
-				r := shared.rune_at(text, i)
-				if !shared.is_space(r) {
-					break
-				}
-				i += shared.width_at(text, i)
-			}
-		} else {
-			strings.write_byte(&b, text[i])
-			i += 1
-		}
-	}
-	db.acc_descr = strings.to_string(b)
+	db.acc_descr = common.collapse_indents(text)
 }
 
 add_sub_graph :: proc(db: ^Flow_Db, id_text: ^Flow_Text, list: []Doc_Item, title_text: ^Flow_Text) -> string {

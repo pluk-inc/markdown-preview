@@ -602,3 +602,87 @@ js_parse_float :: proc(text: string) -> f64 {
 	v, _ := strconv.parse_f64(s[:i])
 	return v
 }
+
+// `a < b` as JavaScript compares text, and as `sort()` with no function orders it: by UTF-16
+// units. No allocation.
+utf16_less :: proc(a, b: string) -> bool {
+	unit :: #force_inline proc "contextless" (it: ^Runes, low: ^u16) -> (u: u16, ok: bool) {
+		if low^ != 0 {
+			u, low^ = low^, 0
+			return u, true
+		}
+		r: rune
+		r, _, ok = next_rune(it)
+		if !ok {
+			return
+		}
+		if r > 0xffff {
+			v := u32(r) - 0x10000
+			low^ = u16(0xdc00 + (v & 0x3ff))
+			return u16(0xd800 + (v >> 10)), true
+		}
+		return u16(r), true
+	}
+	x, y := Runes{s = a}, Runes{s = b}
+	xl, yl: u16
+	for {
+		u, has_u := unit(&x, &xl)
+		v, has_v := unit(&y, &yl)
+		if !has_u || !has_v {
+			return !has_u && has_v
+		}
+		if u != v {
+			return u < v
+		}
+	}
+}
+
+// `parseInt(value)`: blanks first, a sign, `0x` for hexadecimal, then digits as far as they go.
+// NaN for no digits.
+js_parse_int :: proc(value: string) -> f64 {
+	s := js_trim_start(value)
+	negative := false
+	if len(s) > 0 && (s[0] == '-' || s[0] == '+') {
+		negative = s[0] == '-'
+		s = s[1:]
+	}
+	result: f64
+	if len(s) >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') {
+		s = s[2:]
+		end := 0
+		for end < len(s) && is_hex(rune(s[end])) {
+			end += 1
+		}
+		result = js_radix_number(s[:end], 4)
+	} else {
+		end := 0
+		for end < len(s) && is_digit(rune(s[end])) {
+			end += 1
+		}
+		if end == 0 {
+			return js_radix_number("", 4)
+		}
+		result, _ = strconv.parse_f64(s[:end])
+	}
+	return negative ? -result : result
+}
+
+// The byte at `at`, as `charCodeAt` compares it with ASCII; -1 past the end, where the upstream
+// gets NaN.
+code_at :: #force_inline proc "contextless" (src: string, at: int) -> int {
+	return at >= 0 && at < len(src) ? int(src[at]) : -1
+}
+
+// Whether the byte at `at` is an ASCII digit (`[0-9]`, which `\d` is too).
+digit_at :: #force_inline proc "contextless" (src: string, at: int) -> bool {
+	return at >= 0 && at < len(src) && src[at] >= '0' && src[at] <= '9'
+}
+
+// `[0-9]*` from byte `at`: where the digits end.
+digits_end :: proc "contextless" (src: string, at: int) -> int {
+	end := max(at, 0)
+	for digit_at(src, end) {
+		end += 1
+	}
+	return end
+}

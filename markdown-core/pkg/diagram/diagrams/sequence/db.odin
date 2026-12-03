@@ -3,6 +3,7 @@ package diagram_sequence
 
 import "core:strings"
 import shared "../../shared"
+import common "../common"
 
 Seq_Db_Options :: struct {
 	// The top-level `wrap` setting, which the `%%{wrap}%%` directive also sets.
@@ -189,27 +190,8 @@ set_acc_title :: proc(db: ^Seq_Db, text: string) {
 	db.acc_title = shared.js_trim_start(text)
 }
 
-// `text.replace(/\n\s+/g, '\n')`.
 set_acc_description :: proc(db: ^Seq_Db, text: string) {
-	if strings.index_byte(text, '\n') == -1 {
-		db.acc_descr = text
-		return
-	}
-	b := strings.builder_make(0, len(text))
-	i := 0
-	for i < len(text) {
-		if text[i] == '\n' {
-			j := shared.skip_spaces(text, i + 1)
-			if j > i + 1 {
-				strings.write_byte(&b, '\n')
-				i = j
-				continue
-			}
-		}
-		strings.write_byte(&b, text[i])
-		i += 1
-	}
-	db.acc_descr = strings.to_string(b)
+	db.acc_descr = common.collapse_indents(text)
 }
 
 set_diagram_title :: proc(db: ^Seq_Db, text: string) {

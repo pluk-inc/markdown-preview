@@ -10,39 +10,40 @@ import Foundation
 // `nonisolated` matters: the targets default to MainActor isolation, and
 // rendering runs off the main actor.
 nonisolated extension MarkdownHTML {
-    // One palette for the read-only and editable code renderers.
-    static let lightCodePaletteCSS = """
-    --hl-plain: var(--text);
-    --hl-keyword: #9b2393;
-    --hl-string: #c41a16;
-    --hl-comment: #5d6c79;
-    --hl-doc-keyword: #4a5560;
-    --hl-number: #1c00cf;
-    --hl-type: #3900a0;
-    --hl-builtin: #6c36a9;
-    --hl-declaration: #0b4f79;
-    --hl-function: #0f68a0;
-    --hl-variable: #326d74;
-    --hl-preprocessor: #643820;
-    --hl-attribute: #815f03;
-    --hl-url: #0e0eff;
-    """
+    /// The code highlighting colors (`--hl-<name>`), light and dark, as
+    /// sRGB values. One palette for the read-only and editable code
+    /// renderers, the series of the web page's diagrams, and the native
+    /// renderer's diagrams (`NativeRendererStyle`).
+    static let codePalette: [(name: String, light: Int, dark: Int)] = [
+        ("keyword", 0x9b2393, 0xfc5fa3),
+        ("string", 0xc41a16, 0xfc6a5d),
+        ("comment", 0x5d6c79, 0x6c7986),
+        ("doc-keyword", 0x4a5560, 0x92a1b1),
+        ("number", 0x1c00cf, 0xd0bf69),
+        ("type", 0x3900a0, 0xd0a8ff),
+        ("builtin", 0x6c36a9, 0xa167e6),
+        ("declaration", 0x0b4f79, 0x5dd8ff),
+        ("function", 0x0f68a0, 0x41a1c0),
+        ("variable", 0x326d74, 0x67b7a4),
+        ("preprocessor", 0x643820, 0xfd8f3f),
+        ("attribute", 0x815f03, 0xbf8555),
+        ("url", 0x0e0eff, 0x5482ff),
+    ]
 
-    static let darkCodePaletteCSS = """
-    --hl-keyword: #fc5fa3;
-    --hl-string: #fc6a5d;
-    --hl-comment: #6c7986;
-    --hl-doc-keyword: #92a1b1;
-    --hl-number: #d0bf69;
-    --hl-type: #d0a8ff;
-    --hl-builtin: #a167e6;
-    --hl-declaration: #5dd8ff;
-    --hl-function: #41a1c0;
-    --hl-variable: #67b7a4;
-    --hl-preprocessor: #fd8f3f;
-    --hl-attribute: #bf8555;
-    --hl-url: #5482ff;
-    """
+    /// The value of a color of `codePalette`; nil for a name it does not have.
+    static func codeColor(_ name: String, dark: Bool) -> Int? {
+        codePalette.first { $0.name == name }.map { dark ? $0.dark : $0.light }
+    }
+
+    private static func codePaletteCSS(dark: Bool) -> String {
+        codePalette
+            .map { "--hl-\($0.name): #\(String(format: "%06x", dark ? $0.dark : $0.light));" }
+            .joined(separator: "\n")
+    }
+
+    static let lightCodePaletteCSS = "--hl-plain: var(--text);\n" + codePaletteCSS(dark: false)
+
+    static let darkCodePaletteCSS = codePaletteCSS(dark: true)
 
     // MARK: - Code highlighting (highlight.js)
 

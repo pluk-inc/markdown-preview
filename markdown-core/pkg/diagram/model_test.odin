@@ -26,9 +26,14 @@ Model_Case :: struct {
 	// "" for none.
 	config: string,
 	model:  string,
+	// A model of more than 64 KB: its length, hash and ends (see `big_text`).
+	big:    struct {
+		length:           f64,
+		hash, head, tail: string,
+	},
 }
 
-@(private = "file")
+@(private)
 key :: proc(b: ^strings.Builder, name: string, first := false) {
 	if !first {
 		strings.write_byte(b, ',')
@@ -37,13 +42,13 @@ key :: proc(b: ^strings.Builder, name: string, first := false) {
 	strings.write_byte(b, ':')
 }
 
-@(private = "file")
+@(private)
 value :: proc(b: ^strings.Builder, name: string, v: shared.Yaml_Value, first := false) {
 	key(b, name, first)
 	strings.write_string(b, shared.dump_value(v))
 }
 
-@(private = "file")
+@(private)
 maybe_string :: proc(b: ^strings.Builder, name: string, v: Maybe(string), first := false) {
 	key(b, name, first)
 	if s, ok := v.?; ok {
@@ -53,7 +58,7 @@ maybe_string :: proc(b: ^strings.Builder, name: string, v: Maybe(string), first 
 	}
 }
 
-@(private = "file")
+@(private)
 maybe_number :: proc(b: ^strings.Builder, name: string, v: Maybe(f64), first := false) {
 	key(b, name, first)
 	if n, ok := v.?; ok {
@@ -63,13 +68,33 @@ maybe_number :: proc(b: ^strings.Builder, name: string, v: Maybe(f64), first := 
 	}
 }
 
-@(private = "file")
+// The fields of a model as the model scripts write them (`rec`, `val`): package-private, for the
+// model test of each type.
+@(private)
+text :: proc(b: ^strings.Builder, name: string, v: string, first := false) {
+	key(b, name, first)
+	strings.write_string(b, shared.json_quote(v))
+}
+
+@(private)
+number :: proc(b: ^strings.Builder, name: string, v: f64, first := false) {
+	key(b, name, first)
+	strings.write_string(b, shared.dump_value(v))
+}
+
+@(private)
+boolean :: proc(b: ^strings.Builder, name: string, v: bool, first := false) {
+	key(b, name, first)
+	strings.write_string(b, v ? "true" : "false")
+}
+
+@(private)
 object :: proc(b: ^strings.Builder, name: string, o: ^shared.Yaml_Object) {
 	key(b, name)
 	strings.write_string(b, o == nil ? "undefined" : shared.dump_value(o))
 }
 
-@(private = "file")
+@(private)
 strings_field :: proc(b: ^strings.Builder, name: string, list: []string) {
 	key(b, name)
 	strings.write_byte(b, '[')
@@ -82,7 +107,7 @@ strings_field :: proc(b: ^strings.Builder, name: string, list: []string) {
 	strings.write_byte(b, ']')
 }
 
-@(private = "file")
+@(private)
 dynamic_strings :: proc(b: ^strings.Builder, name: string, list: ^[dynamic]string) {
 	if list == nil {
 		key(b, name)
@@ -93,7 +118,7 @@ dynamic_strings :: proc(b: ^strings.Builder, name: string, list: ^[dynamic]strin
 }
 
 // The `dumpModel` of the generator.
-@(private = "file")
+@(private)
 dump_model :: proc(db: ^flowchart.Flow_Db) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '{')
@@ -205,7 +230,7 @@ dump_model :: proc(db: ^flowchart.Flow_Db) -> string {
 	return strings.to_string(b)
 }
 
-@(private = "file")
+@(private)
 dump_error :: proc(err: ^Error) -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '{')
@@ -282,9 +307,9 @@ seq_counts :: proc(b: ^strings.Builder, name: string, keys: []string, values: ma
 	strings.write_byte(b, ']')
 }
 
-@(private = "file")
-maybe_bool :: proc(b: ^strings.Builder, name: string, v: Maybe(bool)) {
-	key(b, name)
+@(private)
+maybe_bool :: proc(b: ^strings.Builder, name: string, v: Maybe(bool), first := false) {
+	key(b, name, first)
 	if x, ok := v.?; ok {
 		strings.write_string(b, x ? "true" : "false")
 	} else {
@@ -418,8 +443,9 @@ dump_sequence_model :: proc(db: ^sequence.Seq_Db) -> string {
 	return strings.to_string(b)
 }
 
-// Each input of a model file, with the model of the port (or its error) beside the upstream's.
-@(private = "file")
+// Each input of a model file, with the model of the port (or its error) beside the upstream's,
+// for the model test of each type (a file of its own in this package): `dump` gets the config
+// that the upstream's test gave with the source, nil for none.
 models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, config: shared.Config) -> string) {
 	register_all()
 	cases: struct {
@@ -448,10 +474,11 @@ models_match :: proc(t: ^testing.T, file: string, dump: proc(source: string, con
 			config = yaml_of_json(value).(^shared.Yaml_Object)
 		}
 		got := dump(c.source, config)
-		if got != c.model {
+		want := c.big.hash != "" ? big_text(got, c.big.length, c.big.hash, c.big.head, c.big.tail) : c.model
+		if got != want {
 			failed += 1
 			if failed <= 10 {
-				testing.expectf(t, false, "input %q\n got  %s\n want %s", c.source, got, c.model)
+				testing.expectf(t, false, "input %q\n got  %s\n want %s", c.source, got, want)
 			}
 		}
 	}

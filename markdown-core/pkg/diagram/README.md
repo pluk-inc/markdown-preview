@@ -12,7 +12,7 @@ through the diagram extension.
 | --- | --- | --- | --- |
 | `layout/` | `diagram_layout` | `src/layout/` | nothing |
 | `shared/` | `diagram_shared` | `src/*.ts`, `src/util/`, `src/text/`, `src/svg/` | `diagram_layout` |
-| `diagrams/common/` | `diagram_common` | `src/diagrams/common/` | `diagram_shared` |
+| `diagrams/common/` | `diagram_common` | `src/diagrams/common/` | `diagram_shared`, `diagram_layout` |
 | `diagrams/<type>/` | `diagram_<type>` | `src/diagrams/<type>/` | the ones above |
 | `.` | `diagram` | `src/core.ts` and the list of types | all |
 
@@ -29,8 +29,8 @@ types that are done, with the cases that the tests compare:
 
 | Type | Package | Oracle cases | With options | Models |
 | --- | --- | --- | --- | --- |
-| flowchart | `diagram_flowchart` | 590 (54 errors) | 38 | 1,400 (104 errors) |
-| sequence | `diagram_sequence` | 165 (15 errors) | 35 | 815 (76 errors) |
+| flowchart | `diagram_flowchart` | 590 (54 errors) | 40 | 1,400 (104 errors) |
+| sequence | `diagram_sequence` | 165 (15 errors) | 37 | 815 (76 errors) |
 
 The other types of the upstream are not ported yet: `render` gives the
 error "Diagram type … is not supported yet." for them.
@@ -50,7 +50,10 @@ must map to the Odin file of the same name, line for line where it can.
   where the upstream value is an index or a count. `Math.round` is
   `js_round` (it rounds .5 up, also for a negative number), and a number
   that becomes text goes through `js_number` (the same digits as
-  `String(n)`), never through `fmt`.
+  `String(n)`), never through `fmt`. `Math.cos`, `Math.sin`, `Math.acos`
+  and `Math.atan2` are `js_cos`, `js_sin`, `js_acos` and `js_atan2`
+  (`shared/js_math.odin`, a port of the engine's fdlibm), never
+  `core:math`, which gives other bits for some arguments.
 - **Text is UTF-8**, and JavaScript text is UTF-16. The upstream never sees
   invalid UTF-8, as its host decodes the text first: the entry (`render`,
   `parse`, `detect_type`, `supports`) does the same with `well_formed`,
@@ -115,6 +118,48 @@ must map to the Odin file of the same name, line for line where it can.
   levels (`MERGE_DEPTH` in `shared/preprocess.odin`), as if the stack had
   run out there.
 
+## Shared parts for the types
+
+The upstream files that several types import are ported, so that the port
+of a type changes no shared code. Each file below is in
+`diagrams/common/` (package `diagram_common`) unless it names another
+folder; the names in it are the upstream names in `snake_case`.
+
+- `tokens.odin` (`tokens.ts`): the tokenizer and the `Reader` of the types
+  that Mermaid defines with Langium grammars, with their token types and
+  matchers (`match_newline`, `match_int`, `match_id`, `end_of_line`, …).
+- `acc_descr.odin` (`accDescr.ts`): the token of an accessible description.
+- `scan.odin` (`scan.ts`): the shared rules of the Jison lexers of journey
+  and timeline, and `line_end`.
+- `caseless.odin`: `word_at`, a word matched with no regard to case.
+- `outline.odin` (`outline.ts`): the grammar of mindmap and kanban.
+- `fit.odin`, `fit_text.odin`, `fit_width.odin`: labels and text fitted
+  to a width.
+- `literal_label.odin` (`literal-label.ts`): a label shown as written.
+- `generics.odin` (`generics.ts`): `parse_generic_types`.
+- `icon.odin` (`icon.ts`): `icon_svg`.
+- `indents.odin`: `collapse_indents`, the `replace(/\n\s+/g, '\n')` of the
+  accessible descriptions. No upstream file.
+- `layout/components.odin` and `layout/lanes.odin`: `wrap_components` and
+  `lane_layout`.
+- `layout/js.odin`: JavaScript's numbers and sorts (`js_sort`,
+  `js_sort_v8`, `js_sign`, `is_finite`, `js_or`, …).
+- `shared/js.odin`, `shared/js_format.odin`, `shared/js_math.odin`:
+  JavaScript's text, `toFixed` and `toExponential`, and the engine's math.
+- `shared/ordered.odin`: `Ordered`, a `Map` that keeps the order of its
+  keys.
+- `shared/upstream.odin`: the lines of `UPSTREAM`.
+
+These files have no oracle of their own. `diagrams/common/testdata/make_cases.mts`
+runs their TypeScript in Node on generated inputs (random text with the
+characters that each one treats apart, non-ASCII and lone surrogates
+among them, and the random graphs of the upstream's tests) and writes
+what each call gives into `*_cases_test.odin` tables; the tests call the
+port on the same inputs and compare. For `lane_layout` and
+`wrap_components` they compare the bits of every number (a hash for each
+graph, and every number for a few). The upstream's tests of
+`lanes.ts` and of `parseGenericTypes` are ported too.
+
 ## The tests
 
 `oracle/make.mjs` renders each input of the upstream corpus, of the
@@ -131,9 +176,17 @@ its own for each type (`OPTION_CASES`) with options that are not the defaults (`
 math resolver that both sides define the same way) and writes
 `oracle/expected/<type>-options.json`, with the options of each case as
 JSON. `options_match_upstream` applies the same options through `render`
-and compares the SVG and the links.
+and compares the SVG and the links. Each list starts with `commonCases`,
+the options that every type takes, and adds those of its type.
 
-`diagrams/<type>/testdata/make_model.mjs` runs the upstream TypeScript
+The renders are in UTC at a fixed time (`ORACLE_NOW`), so that a gantt
+chart gives the same output on every machine and day. A few cases of
+gantt have a `timeZone` (New York around its changes of daylight saving
+time, and Kolkata): the script renders them with `TZ` set to it, and the
+test gives it to the port as the option `time_zone`.
+
+`diagrams/<type>/testdata/make_model.mjs` (with `oracle/model_harness.mjs`,
+which has what the scripts have in common) runs the upstream TypeScript
 parser on the same inputs, on the inputs that the upstream's tests of the
 type give to the parser (for a sequence diagram both the source as the
 test wrote it, with its directives, and the text that the parser got
@@ -141,17 +194,31 @@ after the preprocessing, each with the config that the test gave in the
 options, which the model test gives again), and on a list of its own, and
 writes the model
 that each one parses to (or the error) to `testdata/model.json`, with the
-upstream version. `model_test.odin` compares the model of the port. The
-script leaves out an input over the limit of 50,000 characters; the test
-makes one to check the limit.
+upstream version. `model_<type>_test.odin` compares the model of the port
+(`models_match` of `model_test.odin`). An input of the tests is made
+well-formed first, as the host makes the text that it gives (a lone
+surrogate becomes U+FFFD). The script leaves out an input over the limit
+of 50,000 characters; the test makes one to check the limit.
+
+A text of more than 64 KB, an SVG or a model, is not in the file: its
+length in UTF-16 units, a hash and its first and last kilobyte are
+(`digest` of the harness), and the tests compare those.
 
 Both scripts write "diagram" in an input where it names the upstream,
 before they render it, so the input and its output agree. The JSON files
-are generated (`.gitattributes` keeps them out of diffs).
+and the `*_cases_test.odin` tables are generated (`.gitattributes` keeps
+them out of diffs).
+
+The scripts need Node 24 (the files here were made with v24.10.0, V8
+13.6): a later Node may not have the `--experimental-transform-types`
+option, and the engine of another version can give another last bit for
+the math cases of `make_math.mjs`.
 
     node markdown-core/pkg/diagram/oracle/make.mjs <upstream repository> flowchart sequence
-    node markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
-    node markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
+    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/flowchart/testdata/make_model.mjs <upstream repository>
+    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/sequence/testdata/make_model.mjs <upstream repository>
+    node --experimental-transform-types markdown-core/pkg/diagram/diagrams/common/testdata/make_cases.mts <upstream repository>
+    node markdown-core/pkg/diagram/shared/testdata/make_math.mjs
     odin test markdown-core/pkg/diagram -all-packages
 
 Make the oracle first: the model script reads its inputs. `-all-packages`

@@ -18,7 +18,9 @@ import shared "../../pkg/diagram/shared"
 import "../../src/base"
 import "../../src/extension"
 import "core:fmt"
+import "core:hash"
 import "core:mem"
+import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:sync"
@@ -52,6 +54,13 @@ figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.A
 		// The web page keeps the direction of the author: a figure is
 		// made smaller to fit, not laid out again for a narrow window.
 		auto_direction = false,
+		// The ids of the drawing (gradients, clips, the seed of a
+		// cynefin diagram), as the web page gives them, but from the
+		// text of the block, so that a block keeps them at each draw.
+		id_prefix      = fmt.tprintf("mdp-diagram-%x-", hash.fnv32a(transmute([]u8)source)),
+		// Dates of a gantt chart in the zone of the system, as the web
+		// page reads them.
+		time_zone      = system_zone(),
 	}
 	svg, failed := diagram.render_into(source, options, context.temp_allocator)
 	// The library keeps an arena for each thread that renders, until the
@@ -148,9 +157,9 @@ view_box :: proc(svg: string) -> (width, height: f32, ok: bool) {
 // root, which its shapes read (`--diagram-bg`, ...): the recipe of the
 // web page. Each color is the color of the text mixed into the
 // background of code at a fixed weight; the color of a link is the one
-// accent. The series of charts and the color of a critical part read the
-// colors of code (syntax colors) in the web page, which the style of the
-// core does not have yet: they keep the colors of the library.
+// accent. The series of charts and the color of a critical part are the
+// colors of the look that the host gave (the code colors of the web
+// page); one with alpha 0 keeps the color of the library.
 themed :: proc(svg: string, look: ^extension.Look, allocator: mem.Allocator) -> string {
 	b := strings.builder_make(0, len(svg) + 512, allocator)
 	ROOT :: `style="`
@@ -208,6 +217,17 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 		}
 		strings.write_byte(b, ';')
 	}
+	for c, i in look.chart {
+		if c.a == 0 do continue
+		fmt.sbprintf(b, "--diagram-series-%d:", i + 1)
+		css_color(b, c)
+		strings.write_byte(b, ';')
+	}
+	if look.critical.a != 0 {
+		strings.write_string(b, "--diagram-critical:")
+		css_color(b, look.critical)
+		strings.write_byte(b, ';')
+	}
 	// The other values of the web page: corners between those of inline
 	// code and of a code block, and the weight of the headings of tables.
 	strings.write_string(b, "--diagram-radius:6px;--diagram-title-weight:600;--diagram-heading-weight:600;")
@@ -257,4 +277,14 @@ family :: proc(b: ^strings.Builder, name, generic: string) {
 	}
 	strings.write_string(b, "', ")
 	strings.write_string(b, generic)
+}
+
+// The time zone of the system, as JavaScript finds it: `TZ`, else the
+// file /etc/localtime.
+@(private = "file")
+system_zone :: proc() -> string {
+	if name, ok := os.lookup_env("TZ", context.temp_allocator); ok {
+		return strings.trim_prefix(name, ":")
+	}
+	return "/etc/localtime"
 }

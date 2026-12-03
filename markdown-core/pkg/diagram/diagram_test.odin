@@ -17,6 +17,64 @@ import shared "shared"
 @(private = "file")
 SHOWN :: 5
 
+// The time of oracle/make.mjs, which renders in UTC (a case with a `timeZone` gives the port
+// that zone as `time_zone`).
+ORACLE_NOW :: 1704882600000
+
+// A text of more than 64 KB in an expected file is its length in UTF-16 units, a hash of its
+// units and its first and last kilobyte (`digest` of oracle/model_harness.mjs). `got` when its
+// length and hash are those, else the ends that the file has, which show where `got` differs
+// (never a text equal to `got`, so a comparison with the result fails).
+big_text :: proc(got: string, length: f64, hash, head, tail: string) -> string {
+	a, b: u32 = 0x811c9dc5, 5381
+	units := shared.utf16_units(got, context.temp_allocator)
+	for c in units {
+		a = (a ~ u32(c)) * 0x01000193
+		b = b * 33 + u32(c)
+	}
+	// `n.toString(36)`.
+	base36 :: proc(n: u32) -> string {
+		digits := "0123456789abcdefghijklmnopqrstuvwxyz"
+		buf: [8]u8
+		i := len(buf)
+		for n := n; ; n /= 36 {
+			i -= 1
+			buf[i] = digits[n % 36]
+			if n < 36 {
+				break
+			}
+		}
+		return strings.clone(string(buf[i:]), context.temp_allocator)
+	}
+	if f64(len(units)) == length && strings.concatenate({base36(a), ".", base36(b)}, context.temp_allocator) == hash {
+		return got
+	}
+	ends := strings.concatenate({head, "…", tail}, context.temp_allocator)
+	if ends == got {
+		return strings.concatenate({ends, " (another length or hash)"}, context.temp_allocator)
+	}
+	return ends
+}
+
+// The expected text of a case: its `key` (`svg`), or its `big` digest compared with `got`.
+expected_text :: proc(c: json.Object, key, got: string) -> (string, bool) {
+	if text, ok := c[key].(json.String); ok {
+		return text, true
+	}
+	big, ok := c["big"].(json.Object)
+	if !ok {
+		return "", false
+	}
+	length: f64
+	#partial switch n in big["length"] {
+	case json.Integer:
+		length = f64(n)
+	case json.Float:
+		length = f64(n)
+	}
+	return big_text(got, length, big["hash"].(json.String), big["head"].(json.String), big["tail"].(json.String)), true
+}
+
 // The code as the oracle and the model writer write it: an error with no code is `internal`
 // there. The model test uses it too.
 code_name :: proc(code: Error_Code) -> string {
@@ -67,9 +125,9 @@ oracle_matches_upstream :: proc(t: ^testing.T) {
 			got, want: string
 			{
 				context.allocator = virtual.arena_allocator(&arena)
-				result, err := render(source)
+				result, err := render(source, {now = ORACLE_NOW})
 				got = err != nil ? fmt.aprintf("error %s: %s", code_name(err.code), err.message) : result.svg
-				if svg, ok := c["svg"].(json.String); ok {
+				if svg, ok := expected_text(c, "svg", got); ok {
 					want = svg
 				} else {
 					e := c["error"].(json.Object)
@@ -364,6 +422,10 @@ options_of_json :: proc(o: json.Object) -> (options: Render_Options) {
 		}
 		return out
 	}
+	options.now = number(o, "now").? or_else ORACLE_NOW
+	if zone, ok := o["timeZone"].(json.String); ok {
+		options.time_zone = zone
+	}
 	options.max_width = number(o, "maxWidth")
 	options.limit = number(o, "limit")
 	options.max_edges = number(o, "maxEdges")
@@ -451,7 +513,7 @@ options_match_upstream :: proc(t: ^testing.T) {
 			} else {
 				got = strings.concatenate({result.svg, "\n", links_text(result.links)})
 			}
-			if svg, ok := c["svg"].(json.String); ok {
+			if svg, ok := expected_text(c, "svg", err == nil ? result.svg : ""); ok {
 				list := c["links"].(json.Array)
 				links := make([]shared.Link_Info, len(list))
 				for l, i in list {
@@ -472,18 +534,50 @@ options_match_upstream :: proc(t: ^testing.T) {
 		}
 		// The output limit at the length of the port's SVG, and one under it. (The upstream's SVG
 		// has its own name where the port's has "diagram", so the oracle cannot test this edge.)
-		LIMIT_SOURCES := #partial [Diagram_Type]string {
-			.Flowchart = "flowchart LR\nA[Start here] --> B[Do the long thing]",
-			.Sequence  = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+		// A short source of each type: the limit is checked after the type has drawn.
+		LIMIT_SOURCES := [Diagram_Type]string {
+			.Flowchart      = "flowchart LR\nA[Start here] --> B[Do the long thing]",
+			.Sequence       = "sequenceDiagram\nA->>B: Start here\nB-->>A: Do the long thing",
+			.Class          = "classDiagram\nclass A\nA <|-- B : is",
+			.State          = "stateDiagram-v2\n[*] --> A\nA --> B : go\nB --> [*]",
+			.Er             = "erDiagram\nA ||--o{ B : has",
+			.Pie            = "pie\n\"Dogs\" : 3\n\"Cats\" : 2",
+			.Gantt          = "gantt\ndateFormat YYYY-MM-DD\nA :a, 2024-01-01, 2d\nB :b, after a, 1d",
+			.Git_Graph      = "gitGraph\ncommit\nbranch b\ncommit\ncheckout main\nmerge b",
+			.Mindmap        = "mindmap\nroot\n  A\n  B",
+			.Timeline       = "timeline\n2002 : LinkedIn\n2004 : Facebook",
+			.Journey        = "journey\nsection Work\nMake tea: 5: Me",
+			.Xychart        = "xychart\nx-axis [a, b]\nbar [1, 2]",
+			.Quadrant_Chart = "quadrantChart\nA: [0.3, 0.6]\nB: [0.7, 0.2]",
+			.Requirement    = "requirementDiagram\nrequirement a {\n  id: 1\n}\nelement b {\n  type: simulation\n}\nb - satisfies -> a",
+			.C4             = "C4Context\nPerson(a, \"A\")\nSystem(b, \"B\")\nRel(a, b, \"Uses\")",
+			.Sankey         = "sankey\na,b,1\nb,c,2",
+			.Block          = "block-beta\na b\na --> b",
+			.Packet         = "packet\n0-15: \"Source\"\n16-31: \"Destination\"",
+			.Kanban         = "kanban\ntodo[To do]\n  t1[Write the docs]",
+			.Architecture   = "architecture-beta\nservice a(server)[A]\nservice b(disk)[B]\na:R -- L:b",
+			.Radar          = "radar-beta\naxis A, B, C\ncurve x{1, 2, 3}",
+			.Treemap        = "treemap-beta\n\"A\"\n  \"B\": 10\n  \"C\": 20",
+			.Info           = "info",
+			.Agentflow      = "agentflow-beta TB\na[\"A\"]@{ shape: task }\nb[\"B\"]@{ shape: tool }\na --> b",
+			.Usecase        = "usecase-beta\nactor A\nA --> B",
+			.Railroad       = "railroad-peg-beta\nr <- a b ;",
+			.Tree_View      = "treeView-beta\nroot/\n  a.txt\n  b/\n    c.txt",
+			.Venn           = "venn-beta\nset A\nset B\nunion A,B",
+			.Cynefin        = "cynefin-beta\ncomplex\n  \"A\"\nclear\n  \"B\"\ncomplex --> clear",
+			.Wardley        = "wardley-beta\ncomponent A [0.5, 0.5]\ncomponent B [0.3, 0.3]\nA -> B",
+			.Swimlane       = "swimlane-beta LR\nsubgraph A\n  a[x]\nend\nsubgraph B\n  b[y]\nend\na --> b",
+			.Ishikawa       = "ishikawa-beta\nEffect\n  A\n    a1\n  B",
+			.Eventmodeling  = "eventmodeling\ntf 01 ui A\ntf 02 cmd B\ntf 03 evt C",
 		}
-		if source := LIMIT_SOURCES[type]; source != "" {
-			full, _ := render(source)
-			n := f64(len(full.svg))
-			at, at_err := render(source, {output_limit = n})
-			testing.expect(t, at_err == nil && at.svg == full.svg, "an output at the limit is kept")
-			_, over_err := render(source, {output_limit = n - 1})
-			testing.expect(t, over_err != nil && over_err.code == .Limit, "an output over the limit is an error")
-		}
+		source := LIMIT_SOURCES[type]
+		full, full_err := render(source, {now = ORACLE_NOW})
+		testing.expectf(t, full_err == nil, "%s: the source of the limit check draws", name)
+		n := f64(shared.utf16_len(full.svg)) // the limit counts UTF-16 units, as JavaScript does
+		at, at_err := render(source, {now = ORACLE_NOW, output_limit = n})
+		testing.expectf(t, at_err == nil && at.svg == full.svg, "%s: an output at the limit is kept", name)
+		_, over_err := render(source, {now = ORACLE_NOW, output_limit = n - 1})
+		testing.expectf(t, over_err != nil && over_err.code == .Limit, "%s: an output over the limit is an error", name)
 		fmt.printfln("%s: %d of %d equal with options", name, equal, len(cases))
 		testing.expectf(t, equal == len(cases), "%s: %d of %d cases with options differ", name, len(cases) - equal, len(cases))
 		total += len(cases)

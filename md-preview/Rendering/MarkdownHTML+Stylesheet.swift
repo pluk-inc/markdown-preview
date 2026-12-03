@@ -68,18 +68,16 @@ nonisolated extension MarkdownHTML {
         ("--pele-surface-alt", diagramGroupColor),
         ("--pele-border", "color-mix(in srgb, var(--text) 20%, var(--code-bg))"),
         ("--pele-accent", "var(--link)"),
-        ("--pele-critical", "var(--hl-string)"),
-        // Series 2 is magenta so the first two slices stay apart whatever
-        // hue the theme's accent has (Calm's is amber, like --hl-attribute).
+        ("--pele-critical", "var(--hl-\(diagramCriticalCodeColor))"),
         ("--pele-series-1", "var(--link)"),
-        ("--pele-series-2", "var(--hl-keyword)"),
-        ("--pele-series-3", "var(--hl-variable)"),
-        ("--pele-series-4", "var(--hl-attribute)"),
-        ("--pele-series-5", "var(--hl-string)"),
-        ("--pele-series-6", "var(--hl-type)"),
-        ("--pele-series-7", "var(--hl-preprocessor)"),
-        ("--pele-series-8", "var(--hl-comment)"),
-    ]
+    ] + diagramSeriesCodeColors.enumerated().map { ("--pele-series-\($0.offset + 2)", "var(--hl-\($0.element))") }
+    /// The code colors (`codePalette`) of the chart series 2 to 8; series 1
+    /// is the link color. Series 2 is magenta so the first two slices stay
+    /// apart whatever hue the theme's accent has (Calm's is amber, like
+    /// --hl-attribute). The native renderer gives its diagrams the same.
+    static let diagramSeriesCodeColors = ["keyword", "variable", "attribute", "string", "type", "preprocessor", "comment"]
+    /// The code color of what a diagram marks as critical.
+    static let diagramCriticalCodeColor = "string"
     /// Non-colour inputs, sent to the popup as these literal values: weights
     /// match table headers and alert titles, and the radius sits between
     /// inline code (5px) and code blocks (8px).
