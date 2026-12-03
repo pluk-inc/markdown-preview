@@ -1,0 +1,629 @@
+{
+ "version": "1.13.0",
+ "cases": [
+  {
+   "source": "kanban\n  column1[Column Title]\n    task1[Task Description]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"column1\",\"level\":n:2,\"label\":\"Column Title\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"task1\",\"level\":n:4,\"label\":\"Task Description\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\ntodo[Todo]\n  id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id3\",\"level\":n:2,\"label\":\"Update Database Function\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-2037\",\"priority\":\"High\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    ticketBaseUrl: 'https://mermaidchart.atlassian.net/browse/#TICKET#'\n---\nkanban\n  Todo\n    [Create Documentation]\n    docs[Create Blog about the new diagram]\n  [In progress]\n    id6[Create renderer so that it works in all cases. We also add some extra text here for testing purposes. And some more just for the extra flare.]\n  id9[Ready for deploy]\n    id8[Design grammar]@{ assigned: 'knsv' }\n  id10[Ready for test]\n    id4[Create parsing tests]@{ ticket: MC-2038, assigned: 'K.Sveidqvist', priority: 'High' }\n    id66[last item]@{ priority: 'Very Low', assigned: 'knsv' }\n  id11[Done]\n    id5[define getData]\n    id2[Title of diagram is more than 100 chars when user duplicates diagram with 100 char]@{ ticket: MC-2036, priority: 'Very High'}\n    id3[Update DB function]@{ ticket: MC-2037, assigned: knsv, priority: 'High' }\n\n  id12[Can't reproduce]\n    id3[Weird flickering in Firefox]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Create Documentation\",\"level\":n:4,\"label\":\"Create Documentation\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"docs\",\"level\":n:4,\"label\":\"Create Blog about the new diagram\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"In progress\",\"level\":n:2,\"label\":\"In progress\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id6\",\"level\":n:4,\"label\":\"Create renderer so that it works in all cases. We also add some extra text here for testing purposes. And some more just for the extra flare.\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"id9\",\"level\":n:2,\"label\":\"Ready for deploy\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id8\",\"level\":n:4,\"label\":\"Design grammar\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"id10\",\"level\":n:2,\"label\":\"Ready for test\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id4\",\"level\":n:4,\"label\":\"Create parsing tests\",\"icon\":undefined,\"assigned\":\"K.Sveidqvist\",\"ticket\":\"MC-2038\",\"priority\":\"High\",\"cssClasses\":undefined},{\"id\":\"id66\",\"level\":n:4,\"label\":\"last item\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":undefined,\"priority\":\"Very Low\",\"cssClasses\":undefined}]},{\"id\":\"id11\",\"level\":n:2,\"label\":\"Done\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id5\",\"level\":n:4,\"label\":\"define getData\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"id2\",\"level\":n:4,\"label\":\"Title of diagram is more than 100 chars when user duplicates diagram with 100 char\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-2036\",\"priority\":\"Very High\",\"cssClasses\":undefined},{\"id\":\"id3\",\"level\":n:4,\"label\":\"Update DB function\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-2037\",\"priority\":\"High\",\"cssClasses\":undefined}]},{\"id\":\"id12\",\"level\":n:2,\"label\":\"Can't reproduce\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id3\",\"level\":n:4,\"label\":\"Weird flickering in Firefox\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "\n\n\nkanban\nroot\n A\n \n\n B",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:0,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"A\",\"level\":n:1,\"label\":\"A\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"B\",\"level\":n:1,\"label\":\"B\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "\n \nkanban\nroot\n A\n \n\n B",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:0,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"A\",\"level\":n:1,\"label\":\"A\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"B\",\"level\":n:1,\"label\":\"B\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\ntitle: Sprint 12\n---\nkanban\n  todo\n    a",
+   "model": "{\"title\":\"Sprint 12\",\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nkanban\\n------^\\nExpecting 'SPACELINE', 'SPACELIST', 'ICON', 'CLASS', 'NODE_DSTART', 'NODE_ID', got 'EOF'\",\"line\":n:1,\"column\":n:7}"
+  },
+  {
+   "source": "kanban\n",
+   "model": "{\"title\":undefined,\"sections\":[]}"
+  },
+  {
+   "source": "kanban\n\n",
+   "model": "{\"title\":undefined,\"sections\":[]}"
+  },
+  {
+   "source": "kanban\n          root\n        fakeRoot\n    realRootWrongPlace",
+   "model": "{\"code\":\"semantic\",\"message\":\"Items without section detected, found section (\\\"fakeRoot\\\")\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n        root@{\n          icon: star\n          assigned: knsv\n        }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":\"star\",\"assigned\":\"knsv\",\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ assigned: knsv }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ icon: star }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":\"star\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ icon: star, assigned: knsv }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":\"star\",\"assigned\":\"knsv\",\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ icon: star, label: 'fix things' }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"fix things\",\"icon\":\"star\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ priority: high }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"high\",\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n        root@{ ticket: MC-1234 }\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:8,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1234\",\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    (root)",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root\n  ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root\n      child1\n        leaf1\n      child2",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"child1\",\"level\":n:6,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"leaf1\",\"level\":n:8,\"label\":\"leaf1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"child2\",\"level\":n:6,\"label\":\"child2\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    root\n      child1\n      child2\n ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"child1\",\"level\":n:6,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"child2\",\"level\":n:6,\"label\":\"child2\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    root\n      theId(child1)",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"theId\",\"level\":n:6,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    root[\"String containing []\"]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"String containing []\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root[\"String containing []\"]\n      child1[\"String containing ()\"]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"String containing []\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"child1\",\"level\":n:6,\"label\":\"String containing ()\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    root[The root]\n      ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"The root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root[The root]\n    :::m-4 p-8\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"The root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"m-4 p-8\",\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root[The root]\n    :::m-4 p-8\n    ::icon(bomb)\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"The root\",\"icon\":\"bomb\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"m-4 p-8\",\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root[The root]\n    ::icon(bomb)\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"The root\",\"icon\":\"bomb\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    root[The root]\n    ::icon(bomb)\n    :::m-4 p-8\n    ",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:4,\"label\":\"The root\",\"icon\":\"bomb\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"m-4 p-8\",\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n    section1\n    section2",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"section1\",\"level\":n:4,\"label\":\"section1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]},{\"id\":\"section2\",\"level\":n:4,\"label\":\"section2\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  Todo\n    [Create Documentation]\n  id9[Ready]\n    id8[Design grammar]@{ assigned: 'knsv', ticket: MC-1, priority: 'Low' }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Create Documentation\",\"level\":n:4,\"label\":\"Create Documentation\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"id9\",\"level\":n:2,\"label\":\"Ready\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id8\",\"level\":n:4,\"label\":\"Design grammar\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-1\",\"priority\":\"Low\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  Todo\n    [Write docs]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Write docs\",\"level\":n:4,\"label\":\"Write docs\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  __proto__\n    constructor@{ __proto__: [polluted], constructor: 1, label: x }\n    :::__proto__\n    toString[hasOwnProperty]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"__proto__\",\"level\":n:2,\"label\":\"__proto__\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"constructor\",\"level\":n:4,\"label\":\"x\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"__proto__\"},{\"id\":\"toString\",\"level\":n:4,\"label\":\"hasOwnProperty\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  a",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  root(Root)\n    Child(Child)\n      a(a)\n\n      %% This is a comment\n      b[New Stuff]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"Root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Child\",\"level\":n:4,\"label\":\"Child\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"a\",\"level\":n:6,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:6,\"label\":\"New Stuff\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  root(Root)\n    Child(Child)\n      a(a)\n\n      b[New Stuff]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"Root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Child\",\"level\":n:4,\"label\":\"Child\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"a\",\"level\":n:6,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:6,\"label\":\"New Stuff\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  root(Root)\n    Child(Child)\n      a(a) %% This is a comment\n      b[New Stuff]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"Root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Child\",\"level\":n:4,\"label\":\"Child\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"a\",\"level\":n:6,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:6,\"label\":\"New Stuff\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  root(Root)\n    Child(Child)\n    :::hot\n      a(a)\n      b[New Stuff]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"Root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Child\",\"level\":n:4,\"label\":\"Child\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"hot\"},{\"id\":\"a\",\"level\":n:6,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:6,\"label\":\"New Stuff\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n      __proto__:\n        polluted: 1\n    }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n - x\n}",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n}",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ a: [ }",
+   "model": "{\"code\":\"syntax\",\"message\":\"Metadata of \\\"a\\\" is not valid YAML. YAML: unexpected end of the stream within a flow collection\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ icon: x, ticket: y }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":\"x\",\"assigned\":undefined,\"ticket\":\"y\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ label: \"x }",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n    a@{ label: \\\"x }\\n-------------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:20}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: Rect }",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: Rect. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: kanban_item }",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: kanban_item. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: rect }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{}",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n    a[\\n------^\\nExpecting 'NODE_DEND', got '1'\",\"line\":n:3,\"column\":n:7}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Old]@{ label: \"New **bold** text\" }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"New **bold** text\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Short]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Short\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo[To do]\n    a[First]\n    b[Second]\n  done[Done]\n    c[Third]\n  later[Later]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"To do\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"First\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"Second\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"done\",\"level\":n:2,\"label\":\"Done\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"c\",\"level\":n:4,\"label\":\"Third\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"later\",\"level\":n:2,\"label\":\"Later\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  todo[Todo]\n    a[\"$$x$$\"]\n  done[Done]\n    b[Other]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"$$x$$\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"done\",\"level\":n:2,\"label\":\"Done\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"b\",\"level\":n:4,\"label\":\"Other\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo[Todo]\n    a[plain]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"plain\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n todo\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:1,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n::icon(star)\n:::big\ntodo",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\nroot\n      theId(child1)",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:0,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"theId\",\"level\":n:6,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nroot\n A\n \n\n B",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:0,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"A\",\"level\":n:1,\"label\":\"A\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"B\",\"level\":n:1,\"label\":\"B\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\ntodo",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\ntodo\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\ntodo\n a",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:1,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{\\n----^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:5}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{ ",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{ \\n----^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:5}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{ assigned: \"",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{ assigned: \\\"\\n----------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:17}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{ label: \"",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{ label: \\\"\\n-------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:14}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{ ticket: \"",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{ ticket: \\\"\\n--------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:15}"
+  },
+  {
+   "source": "kanban\ntodo\n a@{ ticket: \"&",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a@{ ticket: \\\"&\\n---------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:16}"
+  },
+  {
+   "source": "kanban\ntodo\n a[",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n a[\\n---^\\nExpecting 'NODE_DEND', got '1'\",\"line\":n:3,\"column\":n:4}"
+  },
+  {
+   "source": "kanban\ntodo\n:::",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\ntodo[",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\ntodo[\\n-----^\\nExpecting 'NODE_DEND', got '1'\",\"line\":n:2,\"column\":n:6}"
+  },
+  {
+   "source": "kanban parser against the Mermaid grammar",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"parser against the Mermaid grammar\",\"level\":n:1,\"label\":\"parser against the Mermaid grammar\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban rendering",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"rendering\",\"level\":n:1,\"label\":\"rendering\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban worst cases",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"worst cases\",\"level\":n:1,\"label\":\"worst cases\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban.md",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\".md\",\"level\":n:0,\"label\":\".md\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban/parser/kanban.jison",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"/parser/kanban.jison\",\"level\":n:0,\"label\":\"/parser/kanban.jison\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanbanItem",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nkanbanItem\\n^\\nExpecting 'SPACELINE', 'KANBAN', got 'NODE_ID'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "kanbanx",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 1:\\nkanbanx\\n^\\nExpecting 'SPACELINE', 'KANBAN', got 'NODE_ID'\",\"line\":n:1,\"column\":n:1}"
+  },
+  {
+   "source": "  kanban\n    Todo\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:4,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    sectionWidth: 320\n---\nkanban\n  a\n    one\n  b",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"one\",\"level\":n:4,\"label\":\"one\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"b\",\"level\":n:2,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    ticketBaseUrl: '#TICKET#'\n---\nkanban\n  todo\n    a[Task]@{ ticket: 'javascript:alert(1)' }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"javascript:alert(1)\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    ticketBaseUrl: 'https://example.com/browse/#TICKET#'\n---\nkanban\n  Todo\n    [Create Documentation]\n  id9[Ready]\n    id8[Design grammar]@{ assigned: 'knsv', ticket: MC-1, priority: 'Low' }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Create Documentation\",\"level\":n:4,\"label\":\"Create Documentation\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"id9\",\"level\":n:2,\"label\":\"Ready\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id8\",\"level\":n:4,\"label\":\"Design grammar\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-1\",\"priority\":\"Low\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    ticketBaseUrl: 'https://example.com/browse/#TICKET#'\n---\nkanban\n  todo\n    a[Task]@{ ticket: MC-1 }\n    b[Other]@{ ticket: \"$&\" }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"Other\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"$&\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\nconfig:\n  kanban:\n    ticketBaseUrl: 'javascript:alert(#TICKET#)'\n---\nkanban\n  todo\n    a[Task]@{ ticket: MC-1 }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "---\ntitle: A board\n---\nkanban\nTodo\n  a\n",
+   "model": "{\"title\":\"A board\",\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n\tTodo\n\t\ta\n\t  b\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:1,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:3,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n\n\n",
+   "model": "{\"title\":undefined,\"sections\":[]}"
+  },
+  {
+   "source": "kanban\n    a\n  shallow",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"shallow\",\"level\":n:2,\"label\":\"shallow\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    a\n  shallow\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"shallow\",\"level\":n:2,\"label\":\"shallow\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n    a\n  shallow\n    b",
+   "model": "{\"code\":\"semantic\",\"message\":\"Items without section detected, found section (\\\"shallow\\\")\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n    a\n  shallow\n    b\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"Items without section detected, found section (\\\"shallow\\\")\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  Todo\n    [Create Documentation]\n  id9[Ready]\n    id8[Design grammar]@{ assigned: 'knsv', ticket: MC-1, priority: 'Low' }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"Create Documentation\",\"level\":n:4,\"label\":\"Create Documentation\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"id9\",\"level\":n:2,\"label\":\"Ready\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id8\",\"level\":n:4,\"label\":\"Design grammar\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-1\",\"priority\":\"Low\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  Todo\n    a\n  Done\n    b\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"Done\",\"level\":n:2,\"label\":\"Done\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"b\",\"level\":n:4,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  Todo\n    a\n b\n    c\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"Items without section detected, found section (\\\"b\\\")\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  Todo\n b\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:2,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"b\",\"level\":n:1,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  a\n    one\n    two\n    three\n  b\n    four\n  c",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"one\",\"level\":n:4,\"label\":\"one\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"two\",\"level\":n:4,\"label\":\"two\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"three\",\"level\":n:4,\"label\":\"three\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"b\",\"level\":n:2,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"four\",\"level\":n:4,\"label\":\"four\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"c\",\"level\":n:2,\"label\":\"c\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  a\n    one\n    two\n    three\n  b\n    four\n  c\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"one\",\"level\":n:4,\"label\":\"one\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"two\",\"level\":n:4,\"label\":\"two\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"three\",\"level\":n:4,\"label\":\"three\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"b\",\"level\":n:2,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"four\",\"level\":n:4,\"label\":\"four\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"c\",\"level\":n:2,\"label\":\"c\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  a\n    one\n  b\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"one\",\"level\":n:4,\"label\":\"one\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"b\",\"level\":n:2,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  root\n    child1\n      leaf1\n    child2\n  second\n      deep",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"child1\",\"level\":n:4,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"leaf1\",\"level\":n:6,\"label\":\"leaf1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"child2\",\"level\":n:4,\"label\":\"child2\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"second\",\"level\":n:2,\"label\":\"second\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"deep\",\"level\":n:6,\"label\":\"deep\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  root\n    child1\n      leaf1\n    child2\n  second\n      deep\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"root\",\"level\":n:2,\"label\":\"root\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"child1\",\"level\":n:4,\"label\":\"child1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"leaf1\",\"level\":n:6,\"label\":\"leaf1\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"child2\",\"level\":n:4,\"label\":\"child2\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"second\",\"level\":n:2,\"label\":\"second\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"deep\",\"level\":n:6,\"label\":\"deep\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n      assigned: knsv\n      label: \"A new\n        label\"\n      ticket: 12\n    }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"A new<br/>label\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"12\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n      assigned: knsv\n      label: \"A new\n        label\"\n      ticket: 12\n    }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"A new<br/>label\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"12\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n - x\n}\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{\n}\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ a: [ }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Metadata of \\\"a\\\" is not valid YAML. YAML: unexpected end of the stream within a flow collection\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ label: \"x }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n    a@{ label: \\\"x }\\n-------------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got '1'\",\"line\":n:3,\"column\":n:20}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: Rect }\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: Rect. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: kanban_item }\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: kanban_item. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{ shape: rect }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a@{}\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[A]@{ priority: 'Very High' }\n    b[B]@{ priority: High }\n    c[C]@{ priority: Medium }\n    d[D]@{ priority: 'Low' }\n    e[E]@{ priority: 'Very Low' }\n    f[F]@{ priority: high }\n    g[G]@{ priority: whenever }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"A\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Very High\",\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"B\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"High\",\"cssClasses\":undefined},{\"id\":\"c\",\"level\":n:4,\"label\":\"C\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Medium\",\"cssClasses\":undefined},{\"id\":\"d\",\"level\":n:4,\"label\":\"D\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Low\",\"cssClasses\":undefined},{\"id\":\"e\",\"level\":n:4,\"label\":\"E\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Very Low\",\"cssClasses\":undefined},{\"id\":\"f\",\"level\":n:4,\"label\":\"F\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"high\",\"cssClasses\":undefined},{\"id\":\"g\",\"level\":n:4,\"label\":\"G\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"whenever\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[A]@{ priority: 'Very High' }\n    b[B]@{ priority: High }\n    c[C]@{ priority: Medium }\n    d[D]@{ priority: 'Low' }\n    e[E]@{ priority: 'Very Low' }\n    f[F]@{ priority: high }\n    g[G]@{ priority: whenever }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"A\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Very High\",\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"B\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"High\",\"cssClasses\":undefined},{\"id\":\"c\",\"level\":n:4,\"label\":\"C\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Medium\",\"cssClasses\":undefined},{\"id\":\"d\",\"level\":n:4,\"label\":\"D\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Low\",\"cssClasses\":undefined},{\"id\":\"e\",\"level\":n:4,\"label\":\"E\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Very Low\",\"cssClasses\":undefined},{\"id\":\"f\",\"level\":n:4,\"label\":\"F\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"high\",\"cssClasses\":undefined},{\"id\":\"g\",\"level\":n:4,\"label\":\"G\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"whenever\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Old]@{ label: \"New **bold** text\" }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"New **bold** text\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Short]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Short\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: 'javascript:alert(1)' }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"javascript:alert(1)\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-1 }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-1 }\n    b[Other]@{ ticket: \"$&\" }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"Other\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"$&\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-1, assigned: 'knsv' }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-1, assigned: 'knsv' }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":undefined,\"assigned\":\"knsv\",\"ticket\":\"MC-1\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High', icon: star }",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":\"star\",\"assigned\":\"knsv\",\"ticket\":\"MC-2037\",\"priority\":\"High\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[Task]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High', icon: star }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":\"star\",\"assigned\":\"knsv\",\"ticket\":\"MC-2037\",\"priority\":\"High\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[several words that wrap several words that wrap several words that wrap several words that wrap ]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"several words that wrap several words that wrap several words that wrap several words that wrap \",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[several words that wrap several words that wrap several words that wrap several words that wrap ]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"several words that wrap several words that wrap several words that wrap several words that wrap \",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo\n    a[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n  todo[To do]\n    a[First]\n    b[Second]\n  done[Done]\n    c[Third]\n  later[Later]\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"To do\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"First\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:4,\"label\":\"Second\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"done\",\"level\":n:2,\"label\":\"Done\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"c\",\"level\":n:4,\"label\":\"Third\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]},{\"id\":\"later\",\"level\":n:2,\"label\":\"Later\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n  todo[To do]\n  :::wide\n  ::icon(inbox)\n    a[Task]@{ icon: star }\n    :::urgent large",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"To do\",\"icon\":\"inbox\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"wide\",\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":\"star\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"urgent large\"}]}]}"
+  },
+  {
+   "source": "kanban\n  todo[To do]\n  :::wide\n  ::icon(inbox)\n    a[Task]@{ icon: star }\n    :::urgent large\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:2,\"label\":\"To do\",\"icon\":\"inbox\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"wide\",\"items\":[{\"id\":\"a\",\"level\":n:4,\"label\":\"Task\",\"icon\":\"star\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"urgent large\"}]}]}"
+  },
+  {
+   "source": "kanban\n%% a comment\nTodo\n  %% another\n  a\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n::icon(fa fa-book)\n:::cls\nTodo\n:::urgent big\n  a\n  ::icon(mdi:home)\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":\"urgent big\",\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":\"mdi:home\",\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n::icon(star)\n:::big\ntodo\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"todo\",\"level\":n:0,\"label\":\"todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{\n    label:\n      toString: 1\n  }\n",
+   "model": "{\"code\":\"internal\",\"message\":\"Cannot convert object to primitive value\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{\n    priority: [high]\n    assigned: [null, 1, true]\n  }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":\",1,true\",\"ticket\":undefined,\"priority\":\"high\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{\n    shape:\n      - A\n      - b\n    ticket:\n      - x: 1\n  }\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: A,b. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{\n    ticket: 5\n    assigned: me\n  }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":\"me\",\"ticket\":\"5\",\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ [1, 2] }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ label: {toString: 1} }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n  a@{ label: {toString: 1} }\\n--------------------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got 'SPACELIST'\",\"line\":n:3,\"column\":n:27}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ shape: Rect }\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: Rect. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ shape: rect, label: \"ok\" }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"ok\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ shape: rect_x }\n",
+   "model": "{\"code\":\"semantic\",\"message\":\"No such shape: rect_x. Shape names should be lowercase.\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ ticket: 1 } trailing\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 3:\\n  a@{ ticket: 1 } trailing\\n-----------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got 'SPACELIST'\",\"line\":n:3,\"column\":n:18}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ ticket: 1, assigned: \"knsv\", priority: \"Very High\", label: \"Lab\", icon: \"fa:fa-car\" }\n  b@{ priority: Low }\n  c@{ priority: \" very low \" }\n  d@{ priority: high, ticket: MC-1 }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"Lab\",\"icon\":\"fa:fa-car\",\"assigned\":\"knsv\",\"ticket\":\"1\",\"priority\":\"Very High\",\"cssClasses\":undefined},{\"id\":\"b\",\"level\":n:2,\"label\":\"b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\"Low\",\"cssClasses\":undefined},{\"id\":\"c\",\"level\":n:2,\"label\":\"c\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":\" very low \",\"cssClasses\":undefined},{\"id\":\"d\",\"level\":n:2,\"label\":\"d\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":\"MC-1\",\"priority\":\"high\",\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ ticket: [1, 2], assigned: true, label: 0, priority: null }\n  b@{ label: {x: 1} }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 4:\\n  b@{ label: {x: 1} }\\n-------------------^\\nExpecting 'SPACELINE', 'NL', 'EOF', 'SHAPE_DATA', got 'SPACELIST'\",\"line\":n:4,\"column\":n:20}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ x: [ }\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Metadata of \\\"a\\\" is not valid YAML. YAML: unexpected end of the stream within a flow collection\",\"line\":n:0,\"column\":n:0}"
+  },
+  {
+   "source": "kanban\nTodo\n  a@{ }\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo\n  a b\n  　c\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a b\",\"level\":n:2,\"label\":\"a b\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"c\",\"level\":n:3,\"label\":\"c\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo@x\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Lexical error on line 2. Unrecognized text.\\nTodo@x\\n----^\",\"line\":n:2,\"column\":n:5}"
+  },
+  {
+   "source": "kanban\nTodo@{ label: \"Column label\" }\n  a\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Column label\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo[\n",
+   "model": "{\"code\":\"syntax\",\"message\":\"Parse error on line 2:\\nTodo[\\n-----^\\nExpecting 'NODE_DEND', got '1'\",\"line\":n:2,\"column\":n:6}"
+  },
+  {
+   "source": "kanban\nTodo[To do]\n  id1[Card one]\n  id2(Card two)\n  id3((three))\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"To do\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"id1\",\"level\":n:2,\"label\":\"Card one\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"id2\",\"level\":n:2,\"label\":\"Card two\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined},{\"id\":\"id3\",\"level\":n:2,\"label\":\"three\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\nTodo   a\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo   a\",\"level\":n:0,\"label\":\"Todo   a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[]}]}"
+  },
+  {
+   "source": "kanban\n中文[列]\n  é(卡)\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"中文\",\"level\":n:0,\"label\":\"列\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"é\",\"level\":n:2,\"label\":\"卡\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\n😀col\n  😀card\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"😀col\",\"level\":n:0,\"label\":\"😀col\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"😀card\",\"level\":n:2,\"label\":\"😀card\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  },
+  {
+   "source": "kanban\r\nTodo\r\n  a\r\n",
+   "model": "{\"title\":undefined,\"sections\":[{\"id\":\"Todo\",\"level\":n:0,\"label\":\"Todo\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined,\"items\":[{\"id\":\"a\",\"level\":n:2,\"label\":\"a\",\"icon\":undefined,\"assigned\":undefined,\"ticket\":undefined,\"priority\":undefined,\"cssClasses\":undefined}]}]}"
+  }
+ ]
+}
