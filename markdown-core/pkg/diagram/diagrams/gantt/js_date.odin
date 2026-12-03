@@ -151,6 +151,16 @@ zones_lock: sync.Mutex
 @(private = "file", thread_local)
 current: ^Zone
 
+// The zone of this thread as a value to give back to `restore_zone`. A render that starts inside
+// a callback of another render (a measurer that renders a chart) must not change the outer zone.
+zone_in_use :: proc() -> rawptr {
+	return current
+}
+
+restore_zone :: proc(zone: rawptr) {
+	current = (^Zone)(zone)
+}
+
 // Makes a zone the local time zone of this thread: a name of the time zone database
 // (`Europe/Paris`), or the path of a TZif file (`/etc/localtime`); nil, "" or "UTC" for UTC.
 use_zone :: proc(name: Maybe(string)) {

@@ -33,7 +33,8 @@ Axis :: struct {
 }
 
 // Each value with its place on the x axis: a category, or a number written as text.
-// A category with no value has `undefined`.
+// On a band axis the records end with the last value: a category after it has no record, where
+// the upstream has one with `undefined`.
 Plot_Datum :: struct {
 	place: string,
 	value: Maybe(f64),
@@ -50,6 +51,9 @@ Plot :: struct {
 	type:         Plot_Type,
 	title:        string,
 	data:         Plot_Data,
+	// The categories after the last value of `data`, each of which is a record with `undefined`
+	// in the upstream's data. A slice of the axis: it takes no memory of its own.
+	rest:         []string,
 	point_labels: Maybe([]string),
 }
 
@@ -134,9 +138,12 @@ plot_data :: proc(db: ^Xy_Chart_Db, values: []f64) -> Plot_Data {
 		db.y_axis = {type = .Linear, title = db.y_axis.title, min = min, max = max}
 	}
 	if x.type == .Band {
-		out := make([]Plot_Datum, len(x.categories))
-		for category, i in x.categories {
-			out[i] = {place = category, value = i < len(values) ? values[i] : nil}
+		// The upstream has a record for each category, with `undefined` after the last value. The
+		// port keeps the records that have a value: many series of few values on an axis of many
+		// categories would take memory for the product of the two.
+		out := make([]Plot_Datum, len(values))
+		for value, i in values {
+			out[i] = {place = x.categories[i], value = value}
 		}
 		return out
 	}
@@ -163,6 +170,9 @@ add_plot :: proc(db: ^Xy_Chart_Db, type: Plot_Type, title: Xy_Text, data: []Data
 		type  = type,
 		title = shared.js_trim(title.text),
 		data  = plot_data(db, values),
+	}
+	if db.x_axis.type == .Band && len(plot.data) > 0 {
+		plot.rest = db.x_axis.categories[len(plot.data):]
 	}
 	// Mermaid accepts labels on the points of a bar series and ignores them.
 	if type == .Line {

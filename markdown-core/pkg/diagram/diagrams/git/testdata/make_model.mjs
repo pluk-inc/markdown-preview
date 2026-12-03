@@ -11,7 +11,7 @@
 // gitGraph tests (tests/compat/git) give to the parser and that the cases do not have, and the
 // inputs of `EXTRA` below.
 // The copy of the upstream, the run of its tests and the writer are oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, entries, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'git', ['tests/compat/git', 'tests/render']);
 // The adapter's helper module imports the reference parser, which is not installed: only its

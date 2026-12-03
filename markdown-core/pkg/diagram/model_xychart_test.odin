@@ -77,6 +77,12 @@ dump_xychart_model :: proc(db: ^xychart.Xy_Chart_Db) -> string {
 			}
 			strings.write_byte(&b, ']')
 		}
+		for place in p.rest {
+			strings.write_string(&b, len(p.data) > 0 ? "," : "")
+			strings.write_string(&b, "[")
+			strings.write_string(&b, shared.json_quote(place))
+			strings.write_string(&b, ",undefined]")
+		}
 		strings.write_byte(&b, ']')
 		key(&b, "pointLabels")
 		if labels, ok := p.point_labels.?; ok {

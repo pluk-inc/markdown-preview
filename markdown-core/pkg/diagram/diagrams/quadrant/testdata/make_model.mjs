@@ -11,7 +11,7 @@
 // quadrant tests (tests/compat/quadrant, tests/render/quadrant*.test.ts) give to the parser and
 // that the cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the run of its tests and the writer are oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'quadrant', ['tests/compat/quadrant', 'tests/render']);
 h.record('src/diagrams/quadrant/parser.ts', 'export function parseQuadrant(src: string, db: QuadrantDb): void {', 'src');

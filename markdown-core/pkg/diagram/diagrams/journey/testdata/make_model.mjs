@@ -11,7 +11,7 @@
 // upstream's journey tests (tests/compat/journey, tests/journey, tests/render/journey*.test.ts) give to the parser and that the
 // cases do not have, and the inputs of `EXTRA` below.
 // The copy of the upstream, the run of its tests and the writer are oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'journey', ['tests/compat/journey', 'tests/journey', 'tests/render']);
 h.record('src/diagrams/journey/parser.ts', 'export function parseJourney(src: string, db: JourneyDb): void {', 'src');

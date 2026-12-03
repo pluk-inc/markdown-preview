@@ -2,7 +2,6 @@
 package diagram_gantt
 
 import "core:math"
-import "core:slice"
 import "core:strings"
 import shared "../../shared"
 import common "../common"
@@ -157,18 +156,21 @@ parse_duration :: proc(str: string) -> (f64, Unit) {
 
 // const RE_TOKEN_SPLIT = /[\s,]+/;
 @(private = "file")
-merge_tokens :: proc(existing: []string, txt: string) -> []string {
-	merged := make([dynamic]string)
-	add :: proc(merged: ^[dynamic]string, token: string) {
-		for t in merged {
-			if t == token {
-				return
-			}
-		}
+add_token :: proc(merged: ^[dynamic]string, seen: ^map[string]struct {}, token: string) {
+	if token not_in seen {
+		seen[token] = {}
 		append(merged, token)
 	}
+}
+
+@(private = "file")
+merge_tokens :: proc(existing: []string, txt: string) -> []string {
+	// `existing` is the result of an earlier merge, so each of its tokens is there one time.
+	merged := make([dynamic]string, 0, len(existing))
+	seen := make(map[string]struct {}, len(existing))
 	for t in existing {
-		add(&merged, t)
+		seen[t] = {}
+		append(&merged, t)
 	}
 	lower := shared.js_lower(txt)
 	start := 0
@@ -176,14 +178,14 @@ merge_tokens :: proc(existing: []string, txt: string) -> []string {
 	for i <= len(lower) {
 		if i == len(lower) {
 			if i > start {
-				add(&merged, lower[start:i])
+				add_token(&merged, &seen, lower[start:i])
 			}
 			break
 		}
 		r, w := shared.decode_at(lower, i)
 		if r == ',' || shared.is_space(r) {
 			if i > start {
-				add(&merged, lower[start:i])
+				add_token(&merged, &seen, lower[start:i])
 			}
 			i += w
 			start = i
@@ -222,8 +224,8 @@ Gantt_Db :: struct {
 	options:            Gantt_Db_Options,
 	now:                f64,
 	work:               f64,
-	include_set:        []string,
-	exclude_set:        []string,
+	include_set:        map[string]struct {},
+	exclude_set:        map[string]struct {},
 	excluded_days:      [7]bool,
 	dated_tokens:       bool,
 }
@@ -396,13 +398,13 @@ set_class :: proc(db: ^Gantt_Db, ids: string, class_name: string) {
 get_tasks :: proc(db: ^Gantt_Db, now: Maybe(f64) = nil) -> (tasks: []^Gantt_Task, err: ^shared.Error) {
 	db.now = clock(now)
 	db.work = 0
-	db.include_set = db.includes
-	db.exclude_set = db.excludes
+	db.include_set = token_set(db.includes)
+	db.exclude_set = token_set(db.excludes)
 	weekend_start := db.weekend == "friday" ? 5.0 : db.weekend == "saturday" ? 6.0 : math.nan_f64()
-	weekends := slice.contains(db.exclude_set, "weekends")
+	weekends := "weekends" in db.exclude_set
 	for name, day in WEEKDAYS {
 		iso := f64(day != 0 ? day : 7)
-		db.excluded_days[day] = (weekends && (iso == weekend_start || iso == weekend_start + 1)) || slice.contains(db.exclude_set, shared.js_lower(name))
+		db.excluded_days[day] = (weekends && (iso == weekend_start || iso == weekend_start + 1)) || shared.js_lower(name) in db.exclude_set
 	}
 	// A date written with only these tokens and separators can never read as a weekday name, so when
 	// nothing else is excluded or included there is no need to format each day.
@@ -428,6 +430,16 @@ get_tasks :: proc(db: ^Gantt_Db, now: Maybe(f64) = nil) -> (tasks: []^Gantt_Task
 	return db.tasks[:], nil
 }
 
+// The tokens of a calendar list, for the lookup of each day.
+@(private = "file")
+token_set :: proc(tokens: []string) -> map[string]struct {} {
+	set := make(map[string]struct {}, len(tokens))
+	for t in tokens {
+		set[t] = {}
+	}
+	return set
+}
+
 // Whether a day is excluded. A day matches a token by its weekday name, by its date as YYYY-MM-DD,
 // or by its date written in the chart's own format.
 is_invalid_date :: proc(db: ^Gantt_Db, date: f64) -> (invalid: bool, err: ^shared.Error) {
@@ -444,9 +456,9 @@ is_invalid_date :: proc(db: ^Gantt_Db, date: f64) -> (invalid: bool, err: ^share
 		spend(db, FORMAT_STEP + f64(shared.utf16_len(template)) * 8) or_return
 		formatted = format(date, template)
 	}
-	listed :: proc(set: []string, date_only: string, formatted: Maybe(string)) -> bool {
+	listed :: proc(set: map[string]struct {}, date_only: string, formatted: Maybe(string)) -> bool {
 		f, ok := formatted.?
-		return slice.contains(set, date_only) || (ok && slice.contains(set, f))
+		return date_only in set || (ok && f in set)
 	}
 	if listed(db.include_set, date_only, formatted) {
 		return false, nil

@@ -140,9 +140,12 @@ iso_week :: proc(date: f64) -> f64 {
 // Each has a matcher: the length of the match at `at`, or 0.
 
 // `\[([^\]]+)]`
+// `last_close` is the place of the last `]` of `s` (`last_close_of`), or -1: a `[` after it has no
+// end, and is refused with no scan. A format of many `[` with no `]` then takes time in proportion
+// to its length, not to the square of it.
 @(private = "file")
-match_literal :: proc(s: string, at: int) -> int {
-	if s[at] != '[' {
+match_literal :: proc(s: string, at: int, last_close: int) -> int {
+	if s[at] != '[' || at >= last_close {
 		return 0
 	}
 	i := at + 1
@@ -150,6 +153,11 @@ match_literal :: proc(s: string, at: int) -> int {
 		i += 1
 	}
 	return i < len(s) && i > at + 1 ? i + 1 - at : 0
+}
+
+@(private = "file")
+last_close_of :: proc(s: string) -> int {
+	return strings.last_index_byte(s, ']')
 }
 
 @(private = "file")
@@ -162,8 +170,8 @@ run_of :: proc(s: string, at: int, c: u8, most: int) -> int {
 }
 
 @(private = "file")
-match_advanced :: proc(s: string, at: int) -> int {
-	if n := match_literal(s, at); n > 0 {
+match_advanced :: proc(s: string, at: int, last_close: int) -> int {
+	if n := match_literal(s, at, last_close); n > 0 {
 		return n
 	}
 	ALTS := [?]string{"Q", "wo", "ww", "w", "WW", "W", "zzz", "z", "gggg", "GGGG", "Do", "X", "x"}
@@ -179,8 +187,8 @@ match_advanced :: proc(s: string, at: int) -> int {
 }
 
 @(private = "file")
-match_format :: proc(s: string, at: int) -> int {
-	if n := match_literal(s, at); n > 0 {
+match_format :: proc(s: string, at: int, last_close: int) -> int {
+	if n := match_literal(s, at, last_close); n > 0 {
 		return n
 	}
 	if strings.has_prefix(s[at:], "YYYY") {
@@ -216,8 +224,9 @@ format :: proc(date: f64, template: string) -> Maybe(string) {
 	}
 	unsupported := false
 	b := strings.builder_make()
+	str_close := last_close_of(str)
 	for i := 0; i < len(str); {
-		n := match_advanced(str, i)
+		n := match_advanced(str, i, str_close)
 		if n == 0 {
 			strings.write_byte(&b, str[i])
 			i += 1
@@ -259,8 +268,9 @@ format :: proc(date: f64, template: string) -> Maybe(string) {
 	advanced := strings.to_string(b)
 	hours := get_hours(date)
 	out := strings.builder_make()
+	advanced_close := last_close_of(advanced)
 	for i := 0; i < len(advanced); {
-		n := match_format(advanced, i)
+		n := match_format(advanced, i, advanced_close)
 		if n == 0 {
 			strings.write_byte(&out, advanced[i])
 			i += 1
@@ -708,8 +718,9 @@ reader_of :: proc(token: string) -> (Read_Step, bool) {
 compile :: proc(template: string) -> ([]Step, bool) {
 	// dayjs expands localized tokens through a locale table the English locale does not have, and fails.
 	// /[Ll]/.test(template.replace(RE_LITERAL, ''))
+	template_close := last_close_of(template)
 	for i := 0; i < len(template); {
-		if n := match_literal(template, i); n > 0 {
+		if n := match_literal(template, i, template_close); n > 0 {
 			i += n
 			continue
 		}

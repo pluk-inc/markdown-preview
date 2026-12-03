@@ -258,7 +258,7 @@ render_xy_chart :: proc(model: ^Xy_Chart_Db, config: shared.Config, options: sha
 		count = max(len(x.categories), 1)
 	} else {
 		for plot in plots {
-			count = max(count, len(plot.data))
+			count = max(count, len(plot.data) + len(plot.rest))
 		}
 	}
 	slot := 1 / f64(count)
@@ -427,12 +427,15 @@ render_xy_chart :: proc(model: ^Xy_Chart_Db, config: shared.Config, options: sha
 		color := shared.series_color(index)
 		id := plot.title != "" ? strings.concatenate({` data-id="`, shared.esc_text(plot.title), `"`}) : ""
 		// A series declared before the categories can hold more values than there are categories.
-		n := x.type == .Band ? min(len(plot.data), count) : len(plot.data)
+		// `records` counts the categories with no value too (`rest`), as the upstream's data does.
+		records := len(plot.data) + len(plot.rest)
+		n := x.type == .Band ? min(records, count) : records
+		valued := min(n, len(plot.data))
 		if plot.type == .Bar {
 			offset := (f64(bar) - f64(bars - 1) / 2) * thickness - (thickness - gap) / 2
 			bar += 1
 			rects := strings.builder_make()
-			for i in 0 ..< n {
+			for i in 0 ..< valued {
 				value, ok := finite(plot.data[i].value).?
 				if !ok {
 					continue
@@ -483,7 +486,7 @@ render_xy_chart :: proc(model: ^Xy_Chart_Db, config: shared.Config, options: sha
 		pen := false
 		pc: f64 = 0
 		pv := math.nan_f64()
-		for i in 0 ..< n {
+		for i in 0 ..< valued {
 			value, ok := finite(plot.data[i].value).?
 			if !ok {
 				pv = math.nan_f64()

@@ -11,7 +11,7 @@
 // tests (tests/compat/sankey) give to the parser and that the cases do not have, and the inputs of
 // `EXTRA` below.
 // The copy of the upstream, the run of its tests and the writer are oracle/model_harness.mjs.
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'sankey', ['tests/compat/sankey', 'tests/render']);
 h.record('src/diagrams/sankey/parser.ts', 'export function parseSankey(src: string, db: SankeyDb, source = src): void {', 'source');

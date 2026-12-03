@@ -162,8 +162,9 @@ render_gantt :: proc(model: ^Gantt_Db, config: shared.Config, options: shared.Re
 	pad := options.padding.? or_else 8
 	now := clock(options.now)
 	// Dates are local times of the zone of the options, for this render.
+	outer_zone := zone_in_use()
 	use_zone(options.time_zone)
-	defer use_zone(nil)
+	defer restore_zone(outer_zone)
 
 	label_size := setting(config, "fontSize", 4, 72).? or_else shared.js_round(size * 0.8125)
 	section_size := setting(config, "sectionFontSize", 4, 72).? or_else label_size
