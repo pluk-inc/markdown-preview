@@ -75,6 +75,16 @@ nonisolated struct NativeRendererStyle {
         style.link = resolved(theme.color(.linkColor, scheme)
             ?? (isDark ? NSColor(srgbRed: 65 / 255, green: 156 / 255, blue: 1, alpha: 1)
                        : NSColor(srgbRed: 0, green: 104 / 255, blue: 218 / 255, alpha: 1)))
+        // The series of a chart in a diagram and its critical part, as the
+        // web page's `--pele-series-*` and `--pele-critical` give them: the
+        // link color, then code colors.
+        func codeColor(_ name: String) -> mdcore_color {
+            guard let hex = MarkdownHTML.codeColor(name, dark: isDark) else { return mdcore_color() }
+            return mdcore_color(r: UInt8((hex >> 16) & 0xff), g: UInt8((hex >> 8) & 0xff), b: UInt8(hex & 0xff), a: 255)
+        }
+        let s = [style.link] + MarkdownHTML.diagramSeriesCodeColors.map(codeColor)
+        style.chart = (s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7])
+        style.critical = codeColor(MarkdownHTML.diagramCriticalCodeColor)
         let themeCode = theme.color(.codeBlockBackground, scheme)
         let codeBackground = themeCode ?? gray(0xf9, 0x26)
         style.code_background = resolved(codeBackground)

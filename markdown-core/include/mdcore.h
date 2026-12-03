@@ -57,6 +57,11 @@ typedef struct {
     mdcore_color selection;
     mdcore_color find;         // the highlight of a match of Find
     mdcore_color find_active;  // and of the match that the reader is at
+    // The colors of the series of a chart in a diagram (the slices of a
+    // pie, the boxes of a treemap) and of what a diagram marks as critical.
+    // A color with alpha 0 keeps the diagram library's own color.
+    mdcore_color chart[8];
+    mdcore_color critical;
     // The zoom of the page: 1 (or 0) for none. The sizes above have it
     // already; a figure (a diagram) is made at the sizes of a page with no
     // zoom and is drawn this much larger, as a web page does it.

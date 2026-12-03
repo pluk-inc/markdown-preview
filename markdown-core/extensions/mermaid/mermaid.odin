@@ -157,9 +157,9 @@ view_box :: proc(svg: string) -> (width, height: f32, ok: bool) {
 // root, which its shapes read (`--diagram-bg`, ...): the recipe of the
 // web page. Each color is the color of the text mixed into the
 // background of code at a fixed weight; the color of a link is the one
-// accent. The series of charts and the color of a critical part read the
-// colors of code (syntax colors) in the web page, which the style of the
-// core does not have yet: they keep the colors of the library.
+// accent. The series of charts and the color of a critical part are the
+// colors of the look that the host gave (the code colors of the web
+// page); one with alpha 0 keeps the color of the library.
 themed :: proc(svg: string, look: ^extension.Look, allocator: mem.Allocator) -> string {
 	b := strings.builder_make(0, len(svg) + 512, allocator)
 	ROOT :: `style="`
@@ -215,6 +215,17 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 			css_color(b, look.background)
 			strings.write_byte(b, ')')
 		}
+		strings.write_byte(b, ';')
+	}
+	for c, i in look.chart {
+		if c.a == 0 do continue
+		fmt.sbprintf(b, "--diagram-series-%d:", i + 1)
+		css_color(b, c)
+		strings.write_byte(b, ';')
+	}
+	if look.critical.a != 0 {
+		strings.write_string(b, "--diagram-critical:")
+		css_color(b, look.critical)
 		strings.write_byte(b, ';')
 	}
 	// The other values of the web page: corners between those of inline

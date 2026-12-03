@@ -146,6 +146,8 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 		text = l.style.text,
 		background = l.style.code_background,
 		link = l.style.link,
+		chart = l.style.chart,
+		critical = l.style.critical,
 	}
 	made, result := maker.figure(b.language, string(b.text.bytes), &look, context.allocator)
 	delete(record.svg)
@@ -296,7 +298,7 @@ figure_look_same :: proc(a, b: base.Style) -> bool {
 	zoom :: proc(s: base.Style) -> f64 {
 		return s.zoom > 0 ? s.zoom : 1
 	}
-	if a.body_size / zoom(a) != b.body_size / zoom(b) || a.text != b.text || a.code_background != b.code_background || a.link != b.link {
+	if a.body_size / zoom(a) != b.body_size / zoom(b) || a.text != b.text || a.code_background != b.code_background || a.link != b.link || a.chart != b.chart || a.critical != b.critical {
 		return false
 	}
 	return text.font_same_face(a.body_font, b.body_font) && text.font_same_face(a.bold_font, b.bold_font) && text.font_same_face(a.code_font, b.code_font)

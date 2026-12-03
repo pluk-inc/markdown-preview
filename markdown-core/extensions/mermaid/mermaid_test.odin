@@ -49,6 +49,26 @@ test_a_flowchart_is_a_figure :: proc(t: ^testing.T) {
 	testing.expect(t, wide_result == .Drawn && wide.width > made.width)
 }
 
+// The chart colors of the look are the series variables, and a color
+// with alpha 0 keeps the library's: no variable for it.
+@(test)
+test_the_chart_colors_are_the_series_variables :: proc(t: ^testing.T) {
+	look := test_look()
+	look.chart[0] = {0, 104, 218, 255}
+	look.chart[2] = {0x32, 0x6d, 0x74, 255}
+	look.critical = {0xc4, 0x1a, 0x16, 255}
+	made, result := figure("mermaid", "sequenceDiagram\n  A->>B: hi\n", &look, context.allocator)
+	defer delete(made.svg)
+	testing.expect_value(t, result, extension.Made.Drawn)
+	testing.expect(t, strings.contains(made.svg, "--diagram-series-1:#0068da;--diagram-series-3:#326d74;--diagram-critical:#c41a16;--diagram-radius:"))
+	testing.expect(t, !strings.contains(made.svg, "--diagram-series-2:"))
+	// No chart colors: no series variables.
+	plain := test_look()
+	none, _ := figure("mermaid", "sequenceDiagram\n  A->>B: hi\n", &plain, context.allocator)
+	defer delete(none.svg)
+	testing.expect(t, !strings.contains(none.svg, "--diagram-series-1:") && !strings.contains(none.svg, "--diagram-critical:"))
+}
+
 // A sequence diagram is a figure too: each type of the library is one.
 @(test)
 test_a_sequence_diagram_is_a_figure :: proc(t: ^testing.T) {

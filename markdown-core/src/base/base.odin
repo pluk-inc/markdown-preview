@@ -87,6 +87,10 @@ Style :: struct {
 	selection:       Color,
 	find:            Color, // the highlight of a match of Find
 	find_active:     Color, // and of the match that the reader is at
+	// The colors of the series of a chart in a diagram and of what a
+	// diagram marks as critical. Alpha 0: the diagram library's color.
+	chart:           [8]Color,
+	critical:        Color,
 	// The zoom of the page: 1 (or 0) for none. The sizes above have it
 	// already; a figure (a diagram) is made at the sizes of a page with
 	// no zoom and is drawn this much larger, as a web page does it.
