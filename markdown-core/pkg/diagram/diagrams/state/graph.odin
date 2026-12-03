@@ -118,7 +118,16 @@ Builder :: struct {
 	slots:     map[string]Maybe(int),
 	counter:   int,
 	next_slot: int,
+	// The style declarations copied onto nodes so far, and the error when they pass the limit.
+	copies:    int,
+	err:       ^shared.Error,
 }
+
+// A state that carries a class gets a copy of the declarations of the class at each of its
+// occurrences, so a short text can ask for a billion copies. Past this many the diagram is
+// refused; the upstream has no such limit, and no diagram that a person writes comes near it.
+@(private = "file")
+MAX_STYLE_COPIES :: 1_000_000
 
 @(private = "file")
 insert :: proc(g: ^Builder, node: ^State_Node) {
@@ -134,6 +143,13 @@ insert :: proc(g: ^Builder, node: ^State_Node) {
 			def := g.classes[name] or_else nil
 			if def == nil {
 				continue
+			}
+			g.copies += len(def.styles) + (has_compiled ? 0 : len(node.css_compiled_styles))
+			if g.copies > MAX_STYLE_COPIES {
+				if g.err == nil {
+					g.err = shared.new_error("State diagram applies too many style declarations.", .Limit, {type = "state"})
+				}
+				return
 			}
 			if !has_compiled {
 				compiled = make([dynamic]string)
@@ -360,6 +376,9 @@ build_state_graph :: proc(
 	stack := make([dynamic]Frame)
 	append(&stack, Frame{item = nil, doc = root_doc, at = 0, alt = true})
 	for len(stack) > 0 {
+		if g.err != nil {
+			return {}, g.err
+		}
 		frame := &stack[len(stack) - 1]
 		if frame.at >= len(frame.doc) {
 			pop(&stack)
@@ -400,6 +419,9 @@ build_state_graph :: proc(
 				{type = "state"},
 			)
 		}
+	}
+	if g.err != nil {
+		return {}, g.err
 	}
 	return {g.nodes, g.edges}, nil
 }

@@ -4,6 +4,7 @@
 // to run it. No upstream file.
 package diagram
 
+import "core:mem/virtual"
 import "core:strings"
 import "core:testing"
 import state "diagrams/state"
@@ -259,4 +260,28 @@ dump_state :: proc(source: string, _: shared.Config) -> string {
 @(test)
 state_model_matches_upstream :: proc(t: ^testing.T) {
 	models_match(t, STATE_MODEL_JSON, dump_state)
+}
+
+// A state named many times in one class statement, with a class of many declarations, on many
+// lines: the copies of the declarations have a limit, so a short text cannot fill the memory.
+@(test)
+state_style_copies_are_bounded :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	register_all()
+	b := strings.builder_make()
+	strings.write_string(&b, "stateDiagram-v2\nclassDef c ")
+	strings.write_string(&b, strings.repeat("fill:red,", 999))
+	strings.write_string(&b, "fill:red\nclass ")
+	strings.write_string(&b, strings.repeat("A,", 999))
+	strings.write_string(&b, "A c\n")
+	strings.write_string(&b, strings.repeat("A\n", 1000))
+	_, err := render_into(strings.to_string(b), {}, context.allocator)
+	testing.expect(t, err != nil && err.code == .Limit)
+	testing.expect(t, arena.total_used < 512 * 1024 * 1024)
+	// A class with a few declarations on a state named a few times is drawn.
+	_, fine := render_into("stateDiagram-v2\nclassDef c fill:red,stroke:blue\nclass A,A c\nA\nA --> B\n", {}, context.allocator)
+	testing.expect(t, fine == nil)
 }
