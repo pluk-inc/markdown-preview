@@ -451,74 +451,60 @@ compile_mode :: proc(language: ^Language, m: ^Mode, parent: ^Mode) {
 @(private = "file")
 build_mode_rules :: proc(m: ^Mode) {
 	rules := make([dynamic]Mode_Rule)
-	// The pattern of each rule, for where the engine tries it; the ends
-	// of a mode are more than one pattern, and then only their first
-	// bytes are known.
-	Tried :: struct {
-		first:  First,
-		before: Before,
-		second: Second,
-	}
-	tried := make([dynamic]Tried, context.temp_allocator)
+	// The pattern of each rule, for where the engine tries it. The ends
+	// of a mode can be more than one pattern, and then only their first
+	// bytes are known (`ends`).
+	tried := make([dynamic]^Pattern, context.temp_allocator)
 	for c in m.contains {
 		append(&rules, Mode_Rule{kind = .Begin, mode = c})
-		append(&tried, Tried{c.begin.first, c.begin.before, c.begin.second})
+		append(&tried, &c.begin)
 	}
 	m.count = len(rules)
-	if len(m.terminator_end) == 1 {
-		pattern := m.terminator_end[0]
-		append(&rules, Mode_Rule{kind = .End})
-		append(&tried, Tried{pattern.first, pattern.before, pattern.second})
-	} else if len(m.terminator_end) > 1 {
-		first: First
+	ends: Pattern
+	if len(m.terminator_end) > 0 {
 		for pattern in m.terminator_end {
-			first = either_first(first, pattern.first)
+			ends.first = either_first(ends.first, pattern.first)
 		}
 		append(&rules, Mode_Rule{kind = .End})
-		append(&tried, Tried{first = first})
+		append(&tried, len(m.terminator_end) == 1 ? m.terminator_end[0] : &ends)
 	}
 	if m.illegal.match != nil {
 		append(&rules, Mode_Rule{kind = .Illegal})
-		append(&tried, Tried{m.illegal.first, m.illegal.before, m.illegal.second})
+		append(&tried, &m.illegal)
 	}
 	assert(len(rules) <= 64, "a mode has at most 64 rules: the table has one bit for each")
 	m.rules = rules[:]
+	if len(rules) == 0 {
+		// The engine looks for nothing in this mode, and reads no table.
+		return
+	}
 	m.table = new([257]u64)
-	for &rule, i in tried {
+	for pattern, i in tried {
 		bit := u64(1) << uint(i)
-		add_rule(m.table[:256], rule.first, bit)
-		if rule.first.end {
+		add_rule(m.table[:256], pattern.first, bit)
+		if pattern.first.end {
 			m.table[256] |= bit
 		}
-		switch rule.before {
+		switch pattern.before {
 		case .Anywhere:
 		case .Line:
 			m.line_rules |= bit
 		case .Word:
 			m.word_rules |= bit
 		}
-		if rule.second.set && m.second == nil {
+		if pattern.second != nil && m.second == nil {
 			m.second = new(Second_Table)
 		}
 	}
 	if m.second != nil {
-		// The rules that know nothing of their second byte.
-		free: u64
-		for rule, i in tried {
-			if !rule.second.set {
-				free |= 1 << uint(i)
-			}
-		}
-		for &sure in m.second.sure {
-			sure = free
-		}
-		for &rule, i in tried {
-			if !rule.second.set {
-				continue
-			}
+		for pattern, i in tried {
 			bit := u64(1) << uint(i)
-			add_rule(m.second.sure[:], rule.second.sure, bit)
-			add_rule(m.second.bytes[:], rule.second.bytes, bit)
+			if pattern.second == nil {
+				add_rule(m.second.sure[:], ANY, bit)
+			} else {
+				add_rule(m.second.sure[:], pattern.second.sure, bit)
+				add_rule(m.second.bytes[:], pattern.second.bytes, bit)
+			}
 		}
 	}
 }

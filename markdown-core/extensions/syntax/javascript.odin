@@ -978,7 +978,7 @@ javascript_grammar :: proc(shared: ^Common) -> Javascript {
 				begin = {
 					match = template_begin,
 					first = ANY,
-					second = {sure = either_first(set(word[:1]), set("\\u")), bytes = set(word[:1]), set = true},
+					second = new_clone(Second{sure = either_first(first_of_words(one(word)), set("\\u")), bytes = first_of_words(one(word))}),
 					words = one(word),
 				},
 				starts = mode({end = lit("`"), contains = list(shared.BACKSLASH_ESCAPE, SUBST), sub_language = language}),

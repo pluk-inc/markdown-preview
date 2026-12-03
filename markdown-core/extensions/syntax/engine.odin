@@ -314,35 +314,34 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 		every = tried & (len(mode.rules) == 64 ? max(u64) : (1 << uint(len(mode.rules))) - 1)
 	}
 	m := &st.m
-	// The rules that ask something of the byte before a place (`Before`).
-	asks := mode.line_rules | mode.word_rules
-	table := mode.table
+	// The rules that ask something of the place before a match
+	// (`Before`), and the table of the second bytes, if the mode has one.
+	line_rules, word_rules := mode.line_rules, mode.word_rules
+	asks := line_rules | word_rules
+	table, second := mode.table, mode.second
 	for at := from; at <= len(text); at += 1 {
 		mask: u64
+		b: u8
 		if at < len(text) {
-			b := text[at]
+			b = text[at]
 			if b & 0xc0 == 0x80 {
 				// Inside a character: no match starts here.
 				continue
 			}
 			mask = table[b] & tried
-			if mask & asks != 0 && at > 0 {
-				before := text[at - 1]
-				if !ends_a_line(before) {
-					mask &~= mode.line_rules
-				}
-				if is_word(before) && is_word(b) {
-					mask &~= mode.word_rules
-				}
-			}
-			if mode.second != nil && at + 1 < len(text) {
-				mask &= mode.second.sure[b] | mode.second.bytes[text[at + 1]]
-			}
 		} else {
 			mask = table[256] & tried
-			if mask & mode.line_rules != 0 && at > 0 && !ends_a_line(text[at - 1]) {
-				mask &~= mode.line_rules
+		}
+		if mask & asks != 0 {
+			if !at_line_start(text, at) {
+				mask &~= line_rules
 			}
+			if at > 0 && at < len(text) && is_word(text[at - 1]) && is_word(b) {
+				mask &~= word_rules
+			}
+		}
+		if mask != 0 && second != nil && at + 1 < len(text) {
+			mask &= second.sure[b] | second.bytes[text[at + 1]]
 		}
 		mask |= every
 		for mask != 0 {
@@ -375,14 +374,6 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 		}
 	}
 	return
-}
-
-// The byte before a place can be the end of a line: a line feed, a
-// carriage return, or the last byte of a character that is not ASCII
-// (U+2028 and U+2029 end a line too).
-@(private = "file")
-ends_a_line :: #force_inline proc "contextless" (b: u8) -> bool {
-	return b == '\n' || b == '\r' || b >= 0x80
 }
 
 // The next match of the top mode (`ResumableMultiRegex.exec`). After a

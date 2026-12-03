@@ -3816,9 +3816,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   where the answer is no (`multi_exec`, `Mode.line_rules`,
   `word_rules`, `second`). A mark is right only when the procedure of
   the pattern gives "no" for each such place: give one to a pattern
-  whose first statement is that test, and to no other. The test that
-  tries each rule at each place (`all_rules`) goes around the marks, so
-  the oracle finds a wrong one. The table of first bytes of a mode is
+  whose first statement is that test, and to no other. A test asks the procedure of each
+  marked pattern at each such place of each text of the oracle
+  (`test_a_pattern_does_not_match_where_its_marks_say_so`), and the
+  test that tries each rule at each place (`all_rules`) goes around
+  the marks. The table of first bytes of a mode is
   memory of its own (`Mode.table`), and `text.paragraph_natural_width`
   takes its line from the typesetter of the paragraph (one shaping for
   the measure and the lines: the cells of a table, the label of a code

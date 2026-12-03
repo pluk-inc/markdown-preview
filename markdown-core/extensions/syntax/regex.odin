@@ -141,11 +141,10 @@ Before :: enum u8 {
 // The bytes that a match of a pattern can have as its second byte, for a
 // pattern whose first byte says little (an expression that starts with
 // `.?`): a match starts with a byte of `sure`, or its second byte is in
-// `bytes`. Not `set`: nothing is known.
+// `bytes`.
 Second :: struct {
 	sure:  First,
 	bytes: First,
-	set:   bool,
 }
 
 // A pattern of a grammar: `begin`, `end`, `match`, `illegal`, or the
@@ -156,7 +155,8 @@ Pattern :: struct {
 	// Where the engine does not try the pattern, with a byte of `first`
 	// there too.
 	before: Before,
-	second: Second,
+	// Nil: nothing is known of the second byte.
+	second: ^Second,
 	// The words of a matcher that reads them (`begin_keywords_match`,
 	// `either_words`).
 	words:  []string,
@@ -844,23 +844,21 @@ word_index :: proc(words: []string, fold := false) -> ^Word_Index {
 		return len(word) > 0 ? (fold ? lower(word[0]) : word[0]) : 0
 	}
 	// The number of words of each first byte, then where the words of
-	// each byte start, then each word at the next place of its byte: the
-	// words of a byte keep their order.
+	// each byte start, then each word at the end of the words of its
+	// byte so far: the words of a byte keep their order.
 	count: [256]int
 	for word in words {
 		count[first_of(word, fold)] += 1
 	}
-	next: [256]int
 	n := 0
 	for b in 0 ..< 256 {
-		next[b] = n
-		index.range[b] = {u16(n), u16(n + count[b])}
+		index.range[b] = {u16(n), u16(n)}
 		n += count[b]
 	}
 	for word in words {
-		b := first_of(word, fold)
-		index.words[next[b]] = word
-		next[b] += 1
+		end := &index.range[first_of(word, fold)][1]
+		index.words[end^] = word
+		end^ += 1
 	}
 	return index
 }

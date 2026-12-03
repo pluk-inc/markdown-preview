@@ -138,6 +138,87 @@ test_the_runs_are_those_of_the_web_page :: proc(t: ^testing.T) {
 	}
 }
 
+// A pattern that says where it does not match (`Pattern.before`,
+// `Pattern.second`) says the truth: its procedure gives no match at each
+// such place of each text of the oracle. The engine does not call the
+// procedure there, so a mark that says too much loses a match with no
+// other sign. Each pattern of each mode of a language is asked, also
+// where the engine is never in that mode.
+@(test)
+test_a_pattern_does_not_match_where_its_marks_say_so :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	marked := 0
+	for entry in expected_languages(context.temp_allocator) {
+		g := grammar_of(entry.language)
+		if g == nil {
+			continue
+		}
+		expected: Expected
+		if json.unmarshal(entry.data, &expected, allocator = context.temp_allocator) != nil {
+			continue
+		}
+		// Each mode that a rule can start, from the first one.
+		seen := make(map[^Mode]bool, context.temp_allocator)
+		modes := make([dynamic]^Mode, context.temp_allocator)
+		append(&modes, language_of(g).root)
+		for i := 0; i < len(modes); i += 1 {
+			mode := modes[i]
+			next := make([dynamic]^Mode, context.temp_allocator)
+			for rule in mode.rules {
+				if rule.mode != nil {
+					append(&next, rule.mode)
+				}
+			}
+			if mode.starts != nil {
+				append(&next, mode.starts)
+			}
+			for found in next {
+				if !seen[found] {
+					seen[found] = true
+					append(&modes, found)
+				}
+			}
+			for pattern in ([?]^Pattern{&mode.begin, &mode.end, &mode.illegal}) {
+				if pattern.match == nil || (pattern.before == .Anywhere && pattern.second == nil) {
+					continue
+				}
+				marked += 1
+				wrong := 0
+				for c in expected.cases {
+					text := c.source
+					m: Match
+					m.pattern = pattern
+					for at in 0 ..= len(text) {
+						if at < len(text) && text[at] & 0xc0 == 0x80 {
+							continue
+						}
+						left_out := false
+						switch pattern.before {
+						case .Anywhere:
+						case .Line:
+							left_out = !at_line_start(text, at)
+						case .Word:
+							left_out = at > 0 && at < len(text) && is_word(text[at - 1]) && is_word(text[at])
+						}
+						if second := pattern.second; second != nil && at + 1 < len(text) {
+							left_out ||= !first_has(&second.sure, text[at]) && !first_has(&second.bytes, text[at + 1])
+						}
+						if !left_out {
+							continue
+						}
+						if _, ok := pattern.match(text, at, &m); ok && wrong < 3 {
+							wrong += 1
+							testing.expectf(t, false, "%s %s: a pattern with the mark %v matches at byte %d, near %q", entry.language, c.name, pattern.before, at, text[max(at - 20, 0):min(at + 20, len(text))])
+						}
+					}
+				}
+			}
+		}
+	}
+	// The marks are there: a test of no pattern would say nothing.
+	testing.expect(t, marked >= 79, "the patterns with a mark")
+}
+
 @(private = "file")
 replaced :: proc(role: string) -> string {
 	out, _ := strings.replace_all(role, "-", "_", context.temp_allocator)
