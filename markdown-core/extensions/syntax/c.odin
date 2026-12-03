@@ -143,7 +143,17 @@ number_suffixed :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool
 	if start < 0 {
 		return at, false
 	}
+	// A run of digits and "'" has a boundary at each change from one to
+	// the other, and the expression is tried at each of them. With no
+	// suffix after the run there is no number at a later place of the run
+	// either (a suffix is no character of the run, so fewer characters
+	// do not help), and that answer is kept for the run.
+	owner := rawptr(number_suffixed)
+	if _, _, known := memo_get(m, owner, text, start); known {
+		return at, false
+	}
 	end = digits_and_quotes(text, start)
+	run := end
 	if end > start {
 		if end < len(text) && text[end] == '.' {
 			end = digits_and_quotes(text, end + 1)
@@ -156,20 +166,22 @@ number_suffixed :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool
 	} else {
 		return at, false
 	}
-	if end >= len(text) {
-		return at, false
-	}
-	if after := longs(text, end); after > end {
-		if after < len(text) && (text[after] == 'u' || text[after] == 'U') {
-			after += 1
+	if end < len(text) {
+		if after := longs(text, end); after > end {
+			if after < len(text) && (text[after] == 'u' || text[after] == 'U') {
+				after += 1
+			}
+			return after, true
 		}
-		return after, true
+		switch text[end] {
+		case 'u', 'U':
+			return longs(text, end + 1), true
+		case 'f', 'F', 'b', 'B':
+			return end + 1, true
+		}
 	}
-	switch text[end] {
-	case 'u', 'U':
-		return longs(text, end + 1), true
-	case 'f', 'F', 'b', 'B':
-		return end + 1, true
+	if run > start {
+		memo_set(m, owner, text, start, run, at, false)
 	}
 	return at, false
 }

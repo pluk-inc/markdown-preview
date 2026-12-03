@@ -419,7 +419,9 @@ test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
 // ("classclass"), for a pattern of keywords that read the rest of a word
 // from each "_" of it (the engine tries it at each place of a text with
 // no rule in it), and for a line of the starts of links with no end,
-// which each bracket went through.
+// which each bracket went through. And for the starts of raw strings
+// with no end, for digits with "'" between and no suffix after them, and
+// for a path of names of classes with no ".new" after it.
 @(test)
 test_a_run_is_read_one_time :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
@@ -442,6 +444,11 @@ test_a_run_is_read_one_time :: proc(t: ^testing.T) {
 		{"typescript", line("const", 200000, " 1")},
 		{"markdown", line("[x](", 200000, "\n# a")},
 		{"markdown", line("[", 200000, "](a\n# a")},
+		{"rust", line("fn", 200000, " 1")},
+		{"rust", line("for", 200000, " 1")},
+		{"rust", line("r#\"", 200000, " 1")},
+		{"c", line("1'''", 200000, " 1")},
+		{"ruby", line("Aa::", 200000, " 1")},
 	}
 	for entry in sources {
 		g := grammar_of(entry[0])

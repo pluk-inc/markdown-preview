@@ -241,12 +241,23 @@ include_extend :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool)
 // The list `[CLASS_NAME_WITH_NAMESPACE_RE, /\.new[. (]/]`
 @(private = "file")
 object_creation :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	// A path of names with "::" between has a name of a class at each of
+	// its names, and the expression is tried at each of them and reads to
+	// the end of the path. With no ".new" after the path there is none
+	// for a later name of it either (its path ends at the same place, or
+	// in a name, where no dot is), and that answer is kept for the path.
+	owner := rawptr(object_creation)
+	if _, _, known := memo_get(m, owner, text, at); known {
+		return at, false
+	}
 	first, second := class_name_ends(text, at)
+	far := at
 	for candidate in ([2]int{first, second}) {
 		if candidate < 0 {
 			continue
 		}
 		path := namespace_end(text, candidate)
+		far = max(far, path)
 		if !has_at(text, path, ".new") || path + 4 >= len(text) {
 			continue
 		}
@@ -256,6 +267,9 @@ object_creation :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool
 			m.groups[2] = {path, path + 5}
 			return path + 5, true
 		}
+	}
+	if far > at {
+		memo_set(m, owner, text, at, far, at, false)
 	}
 	return at, false
 }

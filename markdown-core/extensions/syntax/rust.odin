@@ -192,6 +192,13 @@ raw_string :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if quote >= len(text) || text[quote] != '"' {
 		return at, false
 	}
+	// A text with no end for a start has none for a later start with as
+	// many number signs in the part that was read, and that answer is
+	// kept: a line of starts with no end is read one time.
+	owner := rawptr(raw_string)
+	if kept, _, known := memo_get(m, owner, text, quote); known && kept == signs {
+		return at, false
+	}
 	i := quote + 1
 	for i < len(text) {
 		if text[i] == '"' {
@@ -213,6 +220,7 @@ raw_string :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	}
 	// The work of the look is counted low, as it only compares bytes.
 	m.work += (i - at) / 16
+	memo_set(m, owner, text, quote, i, signs, false)
 	return at, false
 }
 
@@ -242,9 +250,15 @@ word_and_name :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) 
 		if !has_at(text, at, word) {
 			continue
 		}
+		// The name is read only after white space: the word is tried at
+		// each place of a line of the word with nothing between ("fnfnfn"),
+		// and the rest of that line is no name of it.
 		name := skip_spaces(text, at + len(word))
+		if name == at + len(word) {
+			continue
+		}
 		end = name_end(text, name)
-		if name == at + len(word) || end < 0 {
+		if end < 0 {
 			continue
 		}
 		m.groups[1] = {at, at + len(word)}
@@ -322,9 +336,13 @@ for_in :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if !has_at(text, at, "for") {
 		return at, false
 	}
+	// The name is read only after white space, as in `word_and_name`.
 	name := skip_spaces(text, at + 3)
+	if name == at + 3 {
+		return at, false
+	}
 	name_last := name_end(text, name)
-	if name == at + 3 || name_last < 0 {
+	if name_last < 0 {
 		return at, false
 	}
 	word := skip_spaces(text, name_last)
