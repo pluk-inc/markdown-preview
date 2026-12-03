@@ -5,6 +5,8 @@
 // file.
 package diagram
 
+import "core:mem/virtual"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 import usecase "diagrams/usecase"
@@ -18,6 +20,42 @@ Writer :: struct {
 	b:   strings.Builder,
 	// The text that the parser got: spans are byte offsets of it, written as UTF-16 offsets.
 	src: string,
+}
+
+@(private = "file")
+Order_Object :: struct {
+	pointer: string,
+	order:   ^usecase.Json_Order,
+}
+
+// The objects of a tree of key orders as the upstream's `Map` has them: each with its JSON
+// Pointer, in the order they were made.
+@(private = "file")
+order_objects :: proc(root: ^usecase.Json_Order) -> []Order_Object {
+	out := make([dynamic]Order_Object)
+	if root == nil {
+		return out[:]
+	}
+	stack := make([dynamic]Order_Object)
+	append(&stack, Order_Object{"", root})
+	for len(stack) > 0 {
+		current := pop(&stack)
+		if current.order.object {
+			append(&out, current)
+		}
+		for key, member in current.order.members {
+			if member != nil {
+				append(&stack, Order_Object{strings.concatenate({current.pointer, "/", usecase.escape_pointer(key)}), member})
+			}
+		}
+		for item in current.order.items {
+			append(&stack, Order_Object{strings.concatenate({current.pointer, "/", shared.js_int(item.index)}), item.order})
+		}
+	}
+	slice.sort_by(out[:], proc(a, b: Order_Object) -> bool {
+		return a.order.seq < b.order.seq
+	})
+	return out[:]
 }
 
 @(private = "file")
@@ -283,16 +321,15 @@ dump_model :: proc(m: ^usecase.Usecase_Model) -> string {
 		strings.write_string(&w.b, shared.dump_value(j.value))
 		key(&w.b, "propertyOrder")
 		strings.write_byte(&w.b, '[')
-		for pointer, k in j.property_order.keys {
+		for object, k in order_objects(j.property_order) {
 			if k > 0 {
 				strings.write_byte(&w.b, ',')
 			}
 			strings.write_byte(&w.b, '[')
-			strings.write_string(&w.b, shared.json_quote(pointer))
+			strings.write_string(&w.b, shared.json_quote(object.pointer))
 			strings.write_byte(&w.b, ',')
-			order := j.property_order.values[pointer]
 			strings.write_byte(&w.b, '[')
-			for name, n in order {
+			for name, n in object.order.keys {
 				if n > 0 {
 					strings.write_byte(&w.b, ',')
 				}
@@ -344,4 +381,71 @@ dump :: proc(source: string, config: shared.Config) -> string {
 @(test)
 usecase_model_matches_upstream :: proc(t: ^testing.T) {
 	models_match(t, USECASE_MODEL_JSON, dump)
+}
+
+// The memory that a JSON body takes follows its size, and not its size times its depth: the
+// path of a value is not copied for each level above it. Each body is within the limit of a
+// source. Before, the first one took 1.4 GB.
+@(test)
+usecase_deep_json_memory :: proc(t: ^testing.T) {
+	LIMIT :: 16 << 20
+	// `rows` is -1 for a body whose rows are large by themselves: only its parse is measured.
+	run :: proc(t: ^testing.T, name: string, text: string, rows: int, last_key: string) {
+		arena: virtual.Arena
+		_ = virtual.arena_init_growing(&arena)
+		defer virtual.arena_destroy(&arena)
+		context.allocator = virtual.arena_allocator(&arena)
+		parsed, err := usecase.parse_ordered_json(text, text, 0)
+		if !testing.expectf(t, err == nil, "%s: the body is valid JSON", name) {
+			return
+		}
+		if rows >= 0 {
+			list := usecase.flatten_json_rows(parsed.value, parsed.property_order)
+			testing.expectf(t, len(list) == rows, "%s: %d rows, expected %d", name, len(list), rows)
+			if len(list) > 0 {
+				got := list[len(list) - 1].accessible_key
+				testing.expectf(t, got == last_key, "%s: the key of the last row is not the expected one (%d bytes, expected %d)", name, len(got), len(last_key))
+			}
+		}
+		testing.expectf(t, arena.total_used < LIMIT, "%s: %d bytes of memory, the limit is %d", name, arena.total_used, LIMIT)
+	}
+	repeat :: proc(text: string, count: int) -> string {
+		return strings.repeat(text, count, context.temp_allocator)
+	}
+	join :: proc(parts: ..string) -> string {
+		return strings.concatenate(parts, context.temp_allocator)
+	}
+	// Arrays in arrays, with one value at the bottom.
+	run(t, "arrays", join(`{"a":`, repeat("[", 20000), "1", repeat("]", 20000), "}"), 1, join("a", repeat("[0]", 19999)))
+	// Arrays in arrays, with many objects at the bottom. Each row has a key of 30 KB.
+	run(t, "objects", join(`{"a":`, repeat("[", 10000), repeat("{},", 7999), "{}", repeat("]", 10000), "}"), -1, "")
+	// Objects in objects.
+	run(t, "nested objects", join(repeat(`{"k":`, 8000), "1", repeat("}", 8000)), 1, join("k", repeat(".k", 7999)))
+	// A key that comes again and again, each time with objects that the next value replaces.
+	run(t, "repeated key", join("{", repeat(join(`"a":[`, repeat("{},", 2999), "{}],"), 5), `"a":0}`), 1, "a")
+	// Keys and indexes in turns, and an empty key at the root.
+	run(t, "mixed", `{"":{"x":[[1,2],{"0":true,"y":[]},3]}}`, 5, "x[2]")
+}
+
+// A key that comes again takes the place of its first value in the upstream's `Map` away: the
+// objects of its last value come after the ones that were made between the two.
+@(test)
+usecase_json_order_of_repeated_key :: proc(t: ^testing.T) {
+	arena: virtual.Arena
+	_ = virtual.arena_init_growing(&arena)
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	text := `{"a":{"x":{}},"b":[{"k":1},[{}]],"a":{"y":{},"~/":{}}}`
+	parsed, err := usecase.parse_ordered_json(text, text, 0)
+	if !testing.expect(t, err == nil) {
+		return
+	}
+	b := strings.builder_make()
+	for object in order_objects(parsed.property_order) {
+		strings.write_string(&b, object.pointer)
+		strings.write_byte(&b, '=')
+		strings.write_string(&b, strings.join(object.order.keys[:], ","))
+		strings.write_byte(&b, ';')
+	}
+	testing.expect_value(t, strings.to_string(b), "=a,b;/b/0=k;/b/1/0=;/a=y,~/;/a/y=;/a/~0~1=;")
 }

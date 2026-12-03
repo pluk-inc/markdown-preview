@@ -6,7 +6,30 @@ import shared "../../shared"
 
 Ordered_Json :: struct {
 	value:          ^shared.Yaml_Object,
-	property_order: ^shared.Ordered(string, [dynamic]string),
+	property_order: ^Json_Order,
+}
+
+// The order of the keys of a JSON value: a tree of its objects and of its arrays that are not
+// empty. The upstream keeps a `Map` from the JSON Pointer of each object to its keys. A pointer
+// is as long as its value is deep, and the port copies a string where JavaScript links two
+// halves: with the `Map`, a deep body of some kilobytes took more than a gigabyte. The tree
+// holds the same keys, and its memory follows the size of the body.
+Json_Order :: struct {
+	object:  bool,
+	// The place of an object among the objects, in the order of the upstream's `Map`.
+	seq:     int,
+	// Object: its keys in the order they were written.
+	keys:    [dynamic]string,
+	// Object: each key that was read, with the tree of its last value, or nil for a value
+	// that has none.
+	members: map[string]^Json_Order,
+	// Array: the items that have a tree, by rising index.
+	items:   [dynamic]Json_Order_Item,
+}
+
+Json_Order_Item :: struct {
+	index: int,
+	order: ^Json_Order,
 }
 
 // The upstream throws a `WalkError` with the offset of the first character that is not valid
@@ -14,13 +37,24 @@ Ordered_Json :: struct {
 
 @(private = "file")
 Frame :: struct {
-	object:  bool,
-	pointer: string,
-	// For each key read so far, the stretch of `created` its value added.
-	ranges:  map[string][2]int,
-	key:     string,
-	from:    int,
-	index:   int,
+	order: ^Json_Order,
+	key:   string,
+	index: int,
+}
+
+// Puts the tree of a new object or array in its place: in the frame that is open, or at the root.
+@(private = "file")
+attach :: proc(stack: ^[dynamic]Frame, root: ^^Json_Order, order: ^Json_Order) {
+	if len(stack) == 0 {
+		root^ = order
+		return
+	}
+	frame := &stack[len(stack) - 1]
+	if frame.order.object {
+		frame.order.members[frame.key] = order
+	} else {
+		append(&frame.order.items, Json_Order_Item{frame.index, order})
+	}
 }
 
 @(private = "file")
@@ -214,14 +248,15 @@ escape_pointer :: proc(key: string) -> string {
 // Walks JSON text that JSON.parse has accepted, to recover the order its keys were written in,
 // which JSON.parse loses for integer-like keys. On text JSON.parse rejected it finds where.
 // Nesting is kept on a stack of its own, so depth is limited by memory and not by the call stack.
+//
+// The upstream gives each object a pointer, and deletes the pointers of the first value of a key
+// that comes again. Here the tree of the first value leaves the tree of its object.
 @(private = "file")
-property_order :: proc(text: string) -> (order: ^shared.Ordered(string, [dynamic]string), failure: int) {
-	order = shared.ordered_make(string, [dynamic]string)
-	created := make([dynamic]string)
+property_order :: proc(text: string) -> (order: ^Json_Order, failure: int) {
 	stack := make([dynamic]Frame)
 	w := Walk{text, 0}
 	n := len(text)
-	pointer := ""
+	seq := 0
 	state := State.Value
 
 	skip(&w)
@@ -232,13 +267,16 @@ property_order :: proc(text: string) -> (order: ^shared.Ordered(string, [dynamic
 			state = .After
 			if c == 123 {
 				w.at += 1
-				shared.ordered_set(order, pointer, make([dynamic]string))
-				append(&created, pointer)
+				object := new(Json_Order)
+				object.object = true
+				object.seq = seq
+				seq += 1
+				attach(&stack, &order, object)
 				skip(&w)
 				if w.at < n && text[w.at] == 125 {
 					w.at += 1
 				} else {
-					append(&stack, Frame{object = true, pointer = pointer, ranges = make(map[string][2]int)})
+					append(&stack, Frame{order = object})
 					state = .Key
 				}
 			} else if c == 91 {
@@ -247,8 +285,9 @@ property_order :: proc(text: string) -> (order: ^shared.Ordered(string, [dynamic
 				if w.at < n && text[w.at] == 93 {
 					w.at += 1
 				} else {
-					append(&stack, Frame{object = false, pointer = pointer})
-					pointer = strings.concatenate({pointer, "/0"})
+					array := new(Json_Order)
+					attach(&stack, &order, array)
+					append(&stack, Frame{order = array})
 					state = .Value
 				}
 			} else if c == 34 {
@@ -283,39 +322,29 @@ property_order :: proc(text: string) -> (order: ^shared.Ordered(string, [dynamic
 			if failed >= 0 {
 				return nil, failed
 			}
-			range, seen := frame.ranges[key]
 			// A repeated key keeps its first place in the order and takes the nested order of its last value.
-			// The frame's keys are the list of its pointer in `order`: nothing replaces it while the
-			// frame is open, as its range was created before the ranges of its keys.
-			if !seen {
-				append(&order.values[frame.pointer], key)
-			} else {
-				for k in range[0] ..< range[1] {
-					shared.ordered_delete(order, created[k])
-				}
+			if _, seen := frame.order.members[key]; !seen {
+				append(&frame.order.keys, key)
 			}
+			frame.order.members[key] = nil
 			frame.key = key
-			frame.from = len(created)
 			skip(&w)
 			if w.at >= n || text[w.at] != 58 {
 				return nil, w.at
 			}
 			w.at += 1
-			pointer = strings.concatenate({frame.pointer, "/", escape_pointer(key)})
 			state = .Value
 		} else {
 			if len(stack) == 0 {
 				break
 			}
 			frame := &stack[len(stack) - 1]
-			if frame.object {
-				frame.ranges[frame.key] = {frame.from, len(created)}
-			} else {
+			if !frame.order.object {
 				frame.index += 1
 			}
 			skip(&w)
 			c := w.at < n ? int(text[w.at]) : -1
-			if c == (frame.object ? 125 : 93) {
+			if c == (frame.order.object ? 125 : 93) {
 				w.at += 1
 				pop(&stack)
 			} else if c != 44 {
@@ -323,8 +352,7 @@ property_order :: proc(text: string) -> (order: ^shared.Ordered(string, [dynamic
 			} else {
 				w.at += 1
 				skip(&w)
-				pointer = strings.concatenate({frame.pointer, "/", shared.js_int(frame.index)})
-				state = frame.object ? .Key : .Value
+				state = frame.order.object ? .Key : .Value
 			}
 		}
 	}

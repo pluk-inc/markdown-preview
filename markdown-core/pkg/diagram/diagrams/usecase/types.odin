@@ -168,8 +168,8 @@ Usecase_Note :: struct {
 Usecase_Json_Node :: struct {
 	id:             string,
 	value:          ^shared.Yaml_Object,
-	// The keys of each object in the order they were written, by JSON Pointer.
-	property_order: ^shared.Ordered(string, [dynamic]string),
+	// The keys of each object in the order they were written (the upstream: by JSON Pointer).
+	property_order: ^Json_Order,
 	classes:        [dynamic]string,
 	styles:         [dynamic]string,
 }

@@ -53,7 +53,7 @@ Draft_Boundary :: struct {
 Draft_Json :: struct {
 	id:             string,
 	value:          ^shared.Yaml_Object,
-	property_order: ^shared.Ordered(string, [dynamic]string),
+	property_order: ^Json_Order,
 	span:           Span,
 	classes:        []string,
 }

@@ -142,31 +142,72 @@ scalar :: proc(value: shared.Yaml_Value) -> string {
 @(private = "file")
 Pending :: struct {
 	value:   shared.Yaml_Value,
-	path:    string,
-	pointer: string,
+	// The last step of its path in the list of steps, or -1 for the root.
+	step:    int,
+	order:   ^Json_Order,
 	// The upstream's `undefined`, which `value` cannot hold.
 	missing: bool,
 }
 
+// One step of the path of a value: a key of an object, or an index of an array. The upstream
+// gives each value its path as a string. Here a path becomes a string when a row needs it: a
+// string for each level of a deep value took more than a gigabyte.
+@(private = "file")
+Step :: struct {
+	parent: int,
+	key:    string,
+	// -1 for a key.
+	index:  int,
+}
+
+// `${path}[${i}]` for an index, and `path ? `${path}.${key}` : key` for a key, from the root.
+@(private = "file")
+path_text :: proc(steps: []Step, last: int, chain: ^[dynamic]int) -> string {
+	clear(chain)
+	size := 0
+	for at := last; at >= 0; at = steps[at].parent {
+		append(chain, at)
+		size += steps[at].index >= 0 ? 8 : len(steps[at].key) + 1
+	}
+	b := strings.builder_make(0, size)
+	#reverse for at in chain {
+		step := steps[at]
+		if step.index >= 0 {
+			strings.write_byte(&b, '[')
+			strings.write_int(&b, step.index)
+			strings.write_byte(&b, ']')
+		} else {
+			if strings.builder_len(b) > 0 {
+				strings.write_byte(&b, '.')
+			}
+			strings.write_string(&b, step.key)
+		}
+	}
+	return strings.to_string(b)
+}
+
 // One row for each leaf of a JSON object, depth first in the order the keys were written.
 // Nesting is kept on a stack of its own, so depth is limited by memory and not by the call stack.
-flatten_json_rows :: proc(value: ^shared.Yaml_Object, property_order: ^shared.Ordered(string, [dynamic]string)) -> []Json_Row {
+flatten_json_rows :: proc(value: ^shared.Yaml_Object, property_order: ^Json_Order) -> []Json_Row {
 	rows := make([dynamic]Json_Row)
 	stack := make([dynamic]Pending)
-	append(&stack, Pending{value = value, path = "", pointer = ""})
+	append(&stack, Pending{value = value, step = -1, order = property_order})
 	children := make([dynamic]Pending)
+	steps := make([dynamic]Step)
+	chain := make([dynamic]int)
 	for len(stack) > 0 {
 		current := pop(&stack)
 		clear(&children)
-		path := current.path
-		pointer := current.pointer
+		order := current.order
 		if current.missing {
+			path := path_text(steps[:], current.step, &chain)
 			append(&rows, Json_Row{key = path, accessible_key = path, value = "undefined"})
 			continue
 		}
 		#partial switch v in current.value {
 		case shared.Yaml_Array:
 			if len(v) == 0 {
+				path := path_text(steps[:], current.step, &chain)
 				append(&rows, Json_Row{key = path, accessible_key = path, value = "[]"})
 			} else {
 				leaves := true
@@ -178,28 +219,32 @@ flatten_json_rows :: proc(value: ^shared.Yaml_Object, property_order: ^shared.Or
 					}
 				}
 				if leaves {
+					path := path_text(steps[:], current.step, &chain)
 					for item, i in v {
 						append(&rows, Json_Row{key = i == 0 ? path : "", accessible_key = path, value = scalar(item)})
 					}
 				} else {
+					items: []Json_Order_Item
+					if order != nil && !order.object {
+						items = order.items[:]
+					}
 					for item, i in v {
-						index := shared.js_int(i)
-						append(
-							&children,
-							Pending {
-								value = item,
-								path = strings.concatenate({path, "[", index, "]"}),
-								pointer = strings.concatenate({pointer, "/", index}),
-							},
-						)
+						child: ^Json_Order
+						if len(items) > 0 && items[0].index == i {
+							child = items[0].order
+							items = items[1:]
+						}
+						append(&children, Pending{value = item, step = len(steps), order = child})
+						append(&steps, Step{parent = current.step, index = i})
 					}
 				}
 			}
 		case ^shared.Yaml_Object:
 			keys: []string
-			if order, ok := shared.ordered_get(property_order, pointer); ok {
-				keys = order[:]
+			if order != nil && order.object {
+				keys = order.keys[:]
 			} else {
+				order = nil
 				object_keys := make([]string, len(v.entries))
 				for entry, i in shared.yaml_entries(v) {
 					object_keys[i] = entry.key
@@ -207,21 +252,19 @@ flatten_json_rows :: proc(value: ^shared.Yaml_Object, property_order: ^shared.Or
 				keys = object_keys
 			}
 			if len(keys) == 0 {
+				path := path_text(steps[:], current.step, &chain)
 				append(&rows, Json_Row{key = path, accessible_key = path, value = "{}"})
 			}
 			for key in keys {
 				child, has := shared.yaml_get(v, key)
 				append(
 					&children,
-					Pending {
-						value = child,
-						missing = !has,
-						path = path != "" ? strings.concatenate({path, ".", key}) : key,
-						pointer = strings.concatenate({pointer, "/", escape_pointer(key)}),
-					},
+					Pending{value = child, missing = !has, step = len(steps), order = order != nil ? order.members[key] : nil},
 				)
+				append(&steps, Step{parent = current.step, key = key, index = -1})
 			}
 		case:
+			path := path_text(steps[:], current.step, &chain)
 			append(&rows, Json_Row{key = path, accessible_key = path, value = scalar(current.value)})
 		}
 		#reverse for child in children {

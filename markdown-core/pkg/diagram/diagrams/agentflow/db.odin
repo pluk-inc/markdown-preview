@@ -76,9 +76,11 @@ is_object :: proc(value: shared.Yaml_Value) -> (^shared.Yaml_Object, bool) {
 @(private = "file")
 strip_prototype_keys :: proc(root: shared.Yaml_Value) -> shared.Yaml_Value {
 	// The copy is made with no recursion: each nested value is a pending pair, as upstream.
+	// `to` is the copy by value, not the address of the place that holds it: an object moves
+	// its entries when it grows. An array and an object are filled through the value.
 	Pending :: struct {
 		from: shared.Yaml_Value,
-		to:   ^shared.Yaml_Value,
+		to:   shared.Yaml_Value,
 	}
 	copy :: proc(value: shared.Yaml_Value) -> shared.Yaml_Value {
 		#partial switch v in value {
@@ -91,8 +93,7 @@ strip_prototype_keys :: proc(root: shared.Yaml_Value) -> shared.Yaml_Value {
 		}
 		return value
 	}
-	out := new(shared.Yaml_Value)
-	out^ = copy(root)
+	out := copy(root)
 	pending := make([dynamic]Pending)
 	append(&pending, Pending{root, out})
 	for len(pending) > 0 {
@@ -104,7 +105,7 @@ strip_prototype_keys :: proc(root: shared.Yaml_Value) -> shared.Yaml_Value {
 				to[i] = copy(entry)
 				#partial switch _ in entry {
 				case shared.Yaml_Array, ^shared.Yaml_Object:
-					append(&pending, Pending{entry, &to[i]})
+					append(&pending, Pending{entry, to[i]})
 				}
 			}
 		case ^shared.Yaml_Object:
@@ -117,15 +118,16 @@ strip_prototype_keys :: proc(root: shared.Yaml_Value) -> shared.Yaml_Value {
 				if key == "__proto__" || key == "constructor" || key == "prototype" {
 					continue
 				}
-				shared.yaml_set(to, key, copy(entry.value))
+				next := copy(entry.value)
+				shared.yaml_set(to, key, next)
 				#partial switch _ in entry.value {
 				case shared.Yaml_Array, ^shared.Yaml_Object:
-					append(&pending, Pending{entry.value, &to.entries[to.index[key]].value})
+					append(&pending, Pending{entry.value, next})
 				}
 			}
 		}
 	}
-	return out^
+	return out
 }
 
 // Adds what a metadata block holds to an element's metadata. Mermaid spreads the parsed YAML
@@ -948,14 +950,17 @@ add_global :: proc(db: ^Agentflow_Db, list: []Doc_Item) {
 	if !release {
 		return
 	}
+	// The upstream's `filter` makes a new array for each flow. Here the list of a flow is
+	// filtered in its place: a `global` block for each node made an array for each flow each time.
 	for subgraph in db.subgraphs {
-		kept := make([dynamic]string)
+		kept := 0
 		for node_id in subgraph.nodes {
 			if !(node_id in db.global_nodes) {
-				append(&kept, node_id)
+				subgraph.nodes[kept] = node_id
+				kept += 1
 			}
 		}
-		subgraph.nodes = kept
+		resize(&subgraph.nodes, kept)
 	}
 }
 

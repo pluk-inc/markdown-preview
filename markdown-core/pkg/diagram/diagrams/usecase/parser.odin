@@ -972,7 +972,7 @@ top_statement :: proc() -> (out: ^Graph_Statement, err: ^shared.Error) {
 		json^ = {
 			id             = src[from:to],
 			value          = nil,
-			property_order = shared.ordered_make(string, [dynamic]string),
+			property_order = nil,
 			span           = {from, to},
 			classes        = classes[:],
 		}
