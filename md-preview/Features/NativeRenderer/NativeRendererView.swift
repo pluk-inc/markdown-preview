@@ -2506,11 +2506,17 @@ private final class PageArea: NSView {
         // language of its block there: no caret, and no selection.
         downOnLabel = false
         if let owner, event.clickCount == 1, !event.modifierFlags.contains(.command),
-           let label = owner.codeLabel(at: point) {
+           owner.codeLabel(at: point) != nil {
             downOnLabel = true
             downPoint = nil
             owner.pointerLeftPage()
-            owner.editCodeLabel(label)
+            // A field that is open on another label takes its change
+            // first: a name of another length gives the blocks after it
+            // in its part other numbers, so the label is asked for after
+            // that. With no label at the point any more (the card moved
+            // with the change), the click only ends the field.
+            owner.endCodeLabelEdit(commits: true)
+            if let label = owner.codeLabel(at: point) { owner.editCodeLabel(label) }
             return
         }
         downPoint = point
