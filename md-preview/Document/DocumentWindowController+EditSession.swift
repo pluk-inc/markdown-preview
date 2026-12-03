@@ -261,6 +261,10 @@ extension DocumentWindowController {
             }
             completion?(success)
         }
+        // An edit that waits in the editor (a typed label of a code
+        // block) is in the text before the question of unsaved changes:
+        // it is a change of its own, and the reader decides on it too.
+        mainSplit?.documentEditor?.commitPendingEdits()
         resolveUnsavedEdits { [weak self] resolution in
             guard let self else {
                 finish(false)

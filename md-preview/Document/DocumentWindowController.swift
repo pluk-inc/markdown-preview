@@ -403,6 +403,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // An edit that waits in the editor counts as a change (see
+        // `requestEndEditing`).
+        if isEditing { mainSplit?.documentEditor?.commitPendingEdits() }
         guard hasPendingEditorChanges else { return true }
         requestEndEditing { [weak self] success in
             guard success else { return }

@@ -1579,6 +1579,10 @@ final class NativeRendererView: NSView {
             field.cell?.isScrollable = true
             field.isAutomaticTextCompletionEnabled = false
             field.placeholderString = "code"
+            field.setAccessibilityLabel(NSLocalizedString(
+                "Code block language",
+                comment: "Accessibility label of the field that edits the language of a code block"
+            ))
             field.delegate = self
             codeLabelField = field
             return field
