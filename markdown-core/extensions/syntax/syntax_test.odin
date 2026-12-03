@@ -4,6 +4,7 @@ import "../../src/extension"
 import "core:encoding/json"
 import "core:fmt"
 import "core:mem/virtual"
+import "core:os"
 import "core:strings"
 import "core:testing"
 import "core:thread"
@@ -31,8 +32,12 @@ EXPECTED_FILES := #load_directory("oracle/expected")
 RULES_FILE :: "rules.json"
 
 // The Swift source of the app that has the style sheet of the web page.
+// The test reads it when it runs, not when it is compiled: the build of
+// the app copies this folder to another place, where a file of the app
+// is not beside it, and the compiler reads the loads of a test file in
+// each build.
 @(private = "file")
-SHEET_SOURCE :: #load("../../../md-preview/Rendering/MarkdownHTML+Highlight.swift", string)
+SHEET_SOURCE :: #directory + "/../../../md-preview/Rendering/MarkdownHTML+Highlight.swift"
 
 @(private = "file")
 Expected_Language :: struct {
@@ -168,7 +173,11 @@ test_the_rules_are_those_of_the_style_sheet :: proc(t: ^testing.T) {
 	err := json.unmarshal(rules, &sheet, allocator = context.temp_allocator)
 	testing.expect(t, err == nil)
 	start := strings.concatenate({"highlightThemeCSS = \"\"\"\n", sheet.sheet, "\n"}, context.temp_allocator)
-	source: string = SHEET_SOURCE
+	bytes, read_err := os.read_entire_file(SHEET_SOURCE, context.temp_allocator)
+	if !testing.expectf(t, read_err == nil, "cannot read %s", SHEET_SOURCE) {
+		return
+	}
+	source := string(bytes)
 	found := strings.index(source, start)
 	testing.expect(
 		t,
