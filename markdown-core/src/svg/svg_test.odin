@@ -718,6 +718,7 @@ test_a_paint_with_a_fallback_and_a_stop_with_a_var :: proc(t: ^testing.T) {
 	missing_var := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#none) var(--c,#ff0000)"/></svg>`
 	testing.expect_value(t, pixel(t, missing_var, 0, 5, 5), RED)
 	found := `<svg viewBox="0 0 10 10" style="--b:#0000ff"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="var(--b,#ff0000)"/><stop offset="1" stop-color="var(--none,#0000ff)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g) #ff0000"/></svg>`
+	testing.expect_value(t, pixel(t, found, 0, 5, 5), BLUE)
 	// The address of the gradient can have quotes.
 	for address in ([?]string{`url('#g')`, `url( '#g' )`}) {
 		quoted := strings.concatenate({`<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="`, address, ` #ff0000"/></svg>`}, context.temp_allocator)
