@@ -3157,6 +3157,14 @@ measured: the same on the built-in display with the window in front.
 The host gives the core nine more colors in `mdcore_style` (eight series
 of a chart and the critical color), and the diagram extension writes
 them as CSS variables on the root of a themed diagram, one time for each
-diagram that is made. No benchmark was run for this change: neither
-`core.py` nor `app.py`, so there is no row and no number. Not measured:
-the time to make a diagram with the nine variables in its root style.
+diagram that is made.
+
+`core.py --base origin/main --documents short,long` (the short routine,
+4 runs, the Mac with load 6): the instructions of each case of `short`
+and of `long` are within 1.1 % of the base, most within 0.3 %, so the
+change costs nothing that the benchmark sees. One time was apart, the
+99th percentile of a scroll frame of `long` with its glyphs ready (3.53
+to 4.38 CPU ms), with the same instructions for that case (the mean
+0.729 million): the load of the Mac. No document of these two has a
+diagram. Not measured: `app.py`, and the time to make a diagram with the
+nine variables in its root style.
