@@ -4,8 +4,10 @@
 // `md-preview/Rendering/MarkdownHTML+Highlight.swift`). `RULES` is that
 // style sheet as a table, and `style_under` reads it as a browser reads
 // the sheet. The oracle writes the rules that it read from the style
-// sheet to `oracle/expected/rules.json`, and a test compares the table
-// with them, so a change of the style sheet shows there.
+// sheet, and the text of the sheet, to `oracle/expected/rules.json`
+// (`oracle/make.mjs`). A test compares that text with the Swift source,
+// and the table with the rules: a change of the style sheet fails there
+// until the oracle made the file again and the table has the change.
 package syntax
 
 import "../../src/extension"

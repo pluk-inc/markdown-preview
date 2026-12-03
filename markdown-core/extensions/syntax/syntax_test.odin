@@ -30,6 +30,10 @@ EXPECTED_FILES := #load_directory("oracle/expected")
 @(private = "file")
 RULES_FILE :: "rules.json"
 
+// The Swift source of the app that has the style sheet of the web page.
+@(private = "file")
+SHEET_SOURCE :: #load("../../../md-preview/Rendering/MarkdownHTML+Highlight.swift", string)
+
 @(private = "file")
 Expected_Language :: struct {
 	language: string,
@@ -135,14 +139,18 @@ replaced :: proc(role: string) -> string {
 	return out
 }
 
-// The rules of the style sheet of the web page, as the oracle read them,
-// are the table `RULES`: the same rules in the same order. A change of
-// the style sheet (`MarkdownHTML.highlightThemeCSS`) fails here until the
-// table has it.
+// The rules of the style sheet of the web page, as the oracle read them
+// (`oracle/expected/rules.json`), are the table `RULES`: the same rules
+// in the same order. The file has the text of the style sheet that the
+// oracle read too, and that text is the one of the Swift source now
+// (`MarkdownHTML.highlightThemeCSS`): a change of the style sheet fails
+// here until `oracle/make.mjs` made the file again, and then until the
+// table has the change.
 @(test)
 test_the_rules_are_those_of_the_style_sheet :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	Sheet :: struct {
+		sheet: string,
 		rules: []struct {
 			above: []string,
 			own:   []string,
@@ -159,6 +167,14 @@ test_the_rules_are_those_of_the_style_sheet :: proc(t: ^testing.T) {
 	}
 	err := json.unmarshal(rules, &sheet, allocator = context.temp_allocator)
 	testing.expect(t, err == nil)
+	start := strings.concatenate({"highlightThemeCSS = \"\"\"\n", sheet.sheet, "\n"}, context.temp_allocator)
+	source: string = SHEET_SOURCE
+	found := strings.index(source, start)
+	testing.expect(
+		t,
+		len(sheet.sheet) > 0 && found >= 0 && strings.has_prefix(strings.trim_left_space(source[found + len(start):]), "\"\"\""),
+		"the style sheet of the web page is not the one of `oracle/expected/rules.json`: make the file again (`oracle/make.mjs`)",
+	)
 	scope_of :: proc(t: ^testing.T, names: []string) -> (scope: Scope) {
 		for name in names {
 			found := false
@@ -384,6 +400,30 @@ test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
 	}
 }
 
+// A matcher that reads ahead from each place of a run reads the run one
+// time: a regular expression with number signs that is a line of number
+// signs, and a value that is a line of signs before a number. The work
+// stays below the limit, so the text has its colors.
+@(test)
+test_a_run_is_read_one_time :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	made := make([dynamic]extension.Run)
+	defer delete(made)
+	sources := [?][2]string {
+		{"swift", strings.concatenate({"#/", strings.repeat("#", 200000, context.temp_allocator), "/#"}, context.temp_allocator)},
+		{"ini", strings.concatenate({"k = ", strings.repeat("+", 200000, context.temp_allocator), "1"}, context.temp_allocator)},
+	}
+	for entry in sources {
+		g := grammar_of(entry[0])
+		clear(&made)
+		start := time.tick_now()
+		work := highlight(language_of(g), entry[1], &made, g.options)
+		testing.expectf(t, time.tick_since(start) < 5 * time.Second, "%s: the text took %v", entry[0], time.tick_since(start))
+		testing.expectf(t, work <= len(entry[1]) * WORK_FOR_A_BYTE + WORK_AT_LEAST, "%s: the work is %d for %d bytes", entry[0], work, len(entry[1]))
+		testing.expectf(t, len(made) > 0, "%s: no run", entry[0])
+	}
+}
+
 // Past the limit of work the engine stops: the runs so far stay, in
 // order, and the rest of the text is plain. The grammar is one of the
 // test: a digit is a number, and a rule that reads from each place to the
@@ -425,4 +465,18 @@ test_the_limit_of_work :: proc(t: ^testing.T) {
 	for run, i in made {
 		testing.expect(t, run.start < run.end && run.role == .Number && (i == 0 || made[i - 1].end < run.start))
 	}
+
+	// A mode that starts with no text and has itself in it starts again
+	// and again at one place, and each try is a match: the limit stops it.
+	{
+		context.allocator = virtual.arena_allocator(&arena)
+		here :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+			return at, true
+		}
+		language = compile_language(mode({contains = list(mode({begin = {match = here, first = ANY}, flags = {.Return_Begin}, contains = list(SELF)}))}))
+	}
+	clear(&made)
+	work = highlight(language, "x", &made)
+	testing.expect(t, work > WORK_AT_LEAST && work < 2 * WORK_AT_LEAST)
+	testing.expect_value(t, len(made), 0)
 }

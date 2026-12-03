@@ -37,6 +37,10 @@ main :: proc() {
 		}
 		os.exit(bad > 0 ? 1 : 0)
 	case "speed":
+		if len(os.args) < 4 {
+			fmt.eprintln("usage: check speed <language> <file> ...")
+			os.exit(2)
+		}
 		speed(os.args[2], os.args[3:])
 	}
 }
@@ -88,7 +92,11 @@ equal :: proc(path: string) -> (bad: int) {
 speed :: proc(language: string, paths: []string) {
 	b := strings.builder_make()
 	for path in paths {
-		data, _ := os.read_entire_file(path, context.allocator)
+		data, read := os.read_entire_file(path, context.allocator)
+		if read != nil {
+			fmt.eprintfln("%s does not read", path)
+			os.exit(1)
+		}
 		strings.write_string(&b, string(data))
 		strings.write_byte(&b, '\n')
 	}

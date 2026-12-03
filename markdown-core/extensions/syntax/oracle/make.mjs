@@ -3,6 +3,9 @@
 //
 //   node markdown-core/extensions/syntax/oracle/make.mjs <upstream repository> [language ...]
 //
+// With no language, it makes the files that `expected/` has again; a
+// language with no file there (a new one) is named.
+//
 // The inputs are the tests of the upstream repository of the highlighter
 // that the web view ships (`test/markup/<language>/*.txt` and
 // `test/detect/<language>/default.txt`), at the version of the vendored
@@ -19,10 +22,12 @@
 // Writes `expected/<language>.json`. The extension's tests compare its
 // runs with these. Writes `expected/rules.json` too: the rules of the
 // style sheet as this file read them, which a test compares with the
-// table of the extension (`RULES` in `theme.odin`).
+// table of the extension (`RULES` in `theme.odin`), and the text of the
+// style sheet that they are from, which the test compares with the Swift
+// source: after a change of the style sheet, this program runs again.
 import fs from 'node:fs';
 import path from 'node:path';
-import { here, highlighter, rules, expected, hostText, filesOf, fileText } from './lib.mjs';
+import { here, highlighter, sheet, rules, expected, hostText, filesOf, fileText } from './lib.mjs';
 
 const [upstream, ...only] = process.argv.slice(2);
 if (!upstream) {
@@ -36,6 +41,7 @@ fs.mkdirSync(path.join(here, 'expected'), { recursive: true });
 // (the plain color of all the text), which no span has.
 const bare = (names) => names.map((name) => name.replace(/^[a-z]+-(?=[a-z])/, (prefix) => (prefix === 'hljs-' ? '' : prefix)));
 fs.writeFileSync(path.join(here, 'expected', 'rules.json'), JSON.stringify({
+  sheet,
   rules: rules.filter((rule) => rule.chain[rule.chain.length - 1].join() !== 'hljs').map((rule) => ({
     above: rule.chain.length === 2 ? bare(rule.chain[0]) : [],
     own: bare(rule.chain[rule.chain.length - 1]),
@@ -44,7 +50,11 @@ fs.writeFileSync(path.join(here, 'expected', 'rules.json'), JSON.stringify({
   })),
 }, null, 1).replace(/\[\n\s+("[^\]]*")\n\s+\]/g, (all, names) => `[${names.replace(/\s+/g, ' ')}]`) + '\n');
 
-const languages = (only.length ? only : highlighter.listLanguages()).sort();
+// The build of the web page has more languages than the extension: with
+// no name, only the languages that have a file are made again.
+const made = fs.readdirSync(path.join(here, 'expected'))
+  .filter((name) => name.endsWith('.json') && name !== 'rules.json').map((name) => name.slice(0, -'.json'.length));
+const languages = (only.length ? only : made).sort();
 for (const language of languages) {
   if (!highlighter.getLanguage(language)) throw new Error(`the build has no language ${language}`);
   const cases = filesOf(upstream, language).map(([name, file]) => {

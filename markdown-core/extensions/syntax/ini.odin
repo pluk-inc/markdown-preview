@@ -3,11 +3,16 @@
 package syntax
 
 // `([+-]+)?[\d]+_[\d_]+`: a number with "_" between its digits. The
-// expression has no boundary before the digits, so it is tried at each
-// digit of a run, and the answer is the same for each of them: what is
-// after the run. The answer is kept for the run.
+// expression has no boundary before the signs and the digits, so it is
+// tried at each sign and each digit of a run, and the answer is the same
+// for each of them: what is after the run. The answer is kept for the
+// run, from the place where it was first asked.
 @(private = "file")
 underscore_number :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	owner := rawptr(underscore_number)
+	if kept_end, kept_ok, known := memo_get(m, owner, text, at); known {
+		return kept_ok ? kept_end : at, kept_ok
+	}
 	digits := at
 	for digits < len(text) && (text[digits] == '+' || text[digits] == '-') {
 		digits += 1
@@ -15,10 +20,6 @@ underscore_number :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bo
 	if digits >= len(text) || !is_digit(text[digits]) {
 		m.work += digits - at
 		return at, false
-	}
-	owner := rawptr(underscore_number)
-	if kept_end, kept_ok, known := memo_get(m, owner, text, digits); known {
-		return kept_ok ? kept_end : at, kept_ok
 	}
 	run := digits
 	for run < len(text) && is_digit(text[run]) {
@@ -32,7 +33,10 @@ underscore_number :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bo
 		}
 		ok = true
 	}
-	memo_set(m, owner, text, digits, run, end, ok)
+	memo_set(m, owner, text, at, run, end, ok)
+	if !ok {
+		m.work += run - at
+	}
 	return ok ? end : at, ok
 }
 

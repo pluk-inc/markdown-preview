@@ -18,11 +18,14 @@ export const ROLES = ['plain', 'keyword', 'string', 'comment', 'doc-keyword', 'n
   'declaration', 'function', 'variable', 'preprocessor', 'attribute', 'url'];
 const ITALIC = 1, BOLD = 2, ADDED = 4, DELETED = 8;
 
+// The text of the app's style sheet, as the Swift source has it.
+export const sheet = /static let highlightThemeCSS = """\n([\s\S]*?)\n\s*"""/.exec(
+  fs.readFileSync(path.join(repo, 'md-preview/Rendering/MarkdownHTML+Highlight.swift'), 'utf8'))[1];
+
 // The rules of the app's style sheet: selectors of classes (a compound, or
 // an ancestor compound and a compound), and what they set.
 function readRules() {
-  const swift = fs.readFileSync(path.join(repo, 'md-preview/Rendering/MarkdownHTML+Highlight.swift'), 'utf8');
-  const css = /static let highlightThemeCSS = """\n([\s\S]*?)\n\s*"""/.exec(swift)[1];
+  const css = sheet;
   const rules = [];
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const set = {};

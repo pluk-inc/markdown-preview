@@ -286,6 +286,14 @@ regexp_comment_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok:
 		return at, false
 	}
 	closing := m.pattern.words[0]
+	// Each number sign before the end of the expression has the same
+	// answer, so the end that was found is kept for them: a line of
+	// number signs is read one time. The owner is the word, which each
+	// kind of expression has its own of.
+	owner := rawptr(raw_data(closing))
+	if _, _, known := memo_get(m, owner, text, at); known {
+		return at, false
+	}
 	i := at + 1
 	for !has_at(text, i, closing) {
 		n := dot_length(text, i)
@@ -295,6 +303,8 @@ regexp_comment_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok:
 		}
 		i += n
 	}
+	memo_set(m, owner, text, at, i, at, false)
+	m.work += i - at
 	return at, false
 }
 

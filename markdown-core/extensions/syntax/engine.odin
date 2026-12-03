@@ -185,6 +185,10 @@ highlight_text :: proc(language: ^Language, text: string, offset: int, emitter: 
 		} else {
 			st.regex_index = 0
 		}
+		// A turn that finds a match at its first try has no try that
+		// fails, where `multi_exec` looks at the limit: a mode that starts
+		// with no text and has itself in it would start with no end.
+		limit.over ||= over_the_limit(&st)
 		match: Found
 		if !limit.over {
 			match = exec(&st)

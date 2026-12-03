@@ -27,6 +27,10 @@ if (!upstream || !language || !highlighter.getLanguage(language)) {
   process.exit(2);
 }
 const count = Number(countText);
+if (!Number.isInteger(count) || count < 1) {
+  console.error(`the count is a whole number above 0, not ${countText}`);
+  process.exit(2);
+}
 
 // Random numbers that a seed gives again (mulberry32).
 let state = Number(seedText) >>> 0;
