@@ -3224,16 +3224,15 @@ launches for the app, the two builds in turns. The load was 2.1 to 3.0
 for the core and 3.9 to 4.9 for the app, and the Mac was at the login
 window (the screen locked) for all of it.
 
-**The caret walk of `core.py` stops on this branch**: "text typed in a
-new code block is not in its code" (`typed_code_check` of `bench.m`,
-the case that clicks at 96 points down into the second of two code
-blocks). The header rows move that block 56 points down, so the click
-is in the first block now; with a click at 110 to 166 points the case
-passes, and each other case passes as it is. `bench.m` is not changed
-in this record, so the runs below name each case
-(`--case open --case scroll --case end --case change --case type
---case select --case find --case layout`), which is the same
-measurement with no walk. Open: the click of that case in `bench.m`.
+**The caret walk of `core.py` stopped on this branch** when these
+numbers were made: "text typed in a new code block is not in its code"
+(`typed_code_check` of `bench.m`, the case that clicked at 96 points
+down into the second of two code blocks). The header rows move that
+block 56 points down, so the click was in the first block. The runs
+below name each case (`--case open --case scroll --case end --case
+change --case type --case select --case find --case layout`), which is
+the same measurement with no walk. The click is at 152 points now, and
+`core.py` runs with the walk again.
 
 `core.py --base origin/main --documents all`, the instructions of the
 change against the base:

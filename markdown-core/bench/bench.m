@@ -249,7 +249,7 @@ static const char *typed_code_check(void) {
         {"Text\n\nMore\n", -1, "\n```\nabc", "Text\n\n```\nabc\n```\n\nMore\n"},
         {"Text\n\nMore\n", -1, "\n```ab\b\b\bq", "Text\n\nq\n\nMore\n"},
         {"Text\n", -1, "\n```ab\vq", "Text\n\n```\nab\n```\n\nq\n"},
-        {"```\nx\n```\n```\n```\n", 96, "\bq", "```\nx\n```\n\nq\n"},
+        {"```\nx\n```\n```\n```\n", 152, "\bq", "```\nx\n```\n\nq\n"},
         {"a\n```\n```\nb\n", 60, "\bq", "aq\n\nb\n"},
         {"Text\n\n```\nx\n```\n", -1, "\a\fq", "```\nq\n```"},
         {"```\nx\n```\n\nText\n", -1, "\a\fq", "```\nq\n```"},
