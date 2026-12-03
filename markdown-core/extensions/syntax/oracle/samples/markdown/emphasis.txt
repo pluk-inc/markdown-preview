@@ -1,0 +1,8 @@
+*a* **b** _c_ __d__ ***e*** ___f___ **g *h* i** *j **k** l* __m _n_ o__ _p __q__ r_
+* not * ** not ** _ not _ __ not __ a*b*c a_b_c a**b**c snake_case_name 2*3*4
+*unclosed emphasis runs on
+to the next line* **unclosed bold
+next** *a [link](http://x.y) b* **a <i>html</i> b** *a `code` b*
+** a** **a ** *a * * a* __a __ _a _
+*a**b**c* **a*b*c** *a__b__c* _a**b**c_ **a__b__c** *a*b* **a**b**
+\*escaped\* \_not\_ *a\*b* 

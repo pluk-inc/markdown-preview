@@ -1,0 +1,12 @@
+<a><b></b></a> <a/> <a /> <a b/> <a b=c/> <a b = "c" /> <a
+b="c"
+d='e'>
+<1a> <-a> <_a> <a.b> <a-b> <a:b> <a:b:c> <a:> <:a> <a_b.c-d1>
+</a> </a > </ a> </a b> </1> </> <> < > <
+<a b c d> <a b=> <a =b> <a b==c> <a b="c"d="e"> <a b='c"d'> <a b="c
+d"> <a b=c"d> <a b=`c`> <a "b"> <a 'b'> <a b=c=d> <a <b> c>
+<a b="x &amp; y &#1; &#x1f; &nope; &;"> <a b='&lt;'>
+<A HREF="X"> <DiV ClAsS=y> </DIV>
+<é> <日本 語="x"> <tag é="1"> <ſ> <K> <a͵>
+text > more < text <= >= <3 a<b a<b>c
+<a b="unterminated> <c>

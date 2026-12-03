@@ -1,0 +1,12 @@
+a b > c + d ~ e, * {}
+div.class#id[attr] {}
+.a.b .-c ._d .1e .é {}
+#a #1 #-x #_y # x {}
+abbr a-b b_c xa ax h1 h7 svg circle fooBar DIV Div {}
+[a] [a=b] [a="b"] [a='b'] [a~=b] [a|=b] [a
+] [unterminated {}
+table tr:nth-child(2n+1) td:first-child {}
+a:hover a:hoverx a::before a:before a:::before a::selection a:: a: {}
+a:not(b) a:is(.x, #y) a:where(*) a:has(> img) {}
+:host(.x) ::slotted(span) :root {}
+from to FROM from-x xto {}

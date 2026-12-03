@@ -1,0 +1,4 @@
+let x: string = "é";
+interface A {
+ b?: C
+}

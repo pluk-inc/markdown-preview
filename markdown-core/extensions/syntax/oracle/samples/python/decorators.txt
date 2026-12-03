@@ -1,0 +1,20 @@
+@decorator
+@decorator()
+@decorator(1, "two", three=3.0)
+@a.b.c
+@ spaced
+  @indented(x)
+	@tabbed
+@with_comment # the comment
+@with_string("# not comment") # comment
+@multi(
+    line,
+    args) # x
+x = a @ b
+x @= y
+@
+@123
+@dec def f(): pass
+@(yield)
+@unterminated(1,
+def f(): pass

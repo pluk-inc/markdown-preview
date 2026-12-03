@@ -1,0 +1,16 @@
+const a = <div className="x">text {value} more</div>;
+const b = <Foo.Bar prop={1} other="2" {...rest} />;
+const c = <>
+  <li key={i}>{item.name}</li>
+  <br />
+</>;
+return <Comp a="b"><Inner /></Comp>;
+return (<div>
+  <span style={{ color: 'red' }}>{cond ? <b>yes</b> : <i>no</i>}</span>
+</div>);
+x = <T,>(a: T) => a; y = <T extends U>(a) => a; z = <T = any>(a) => a;
+g = <Array<string>>[]; h = <unclosed>; i = <a>ok</a>; j = <a>ok</b>; k = <a.b:c-d_e>t</a.b:c-d_e>
+if (a < b) {} if (a <b) {} c = a <b> d; e = a < b > f; g = a</b>/1
+render(<App />, root); f(<a href="x">y</a>, 1);
+m = <div><!-- c --></div>; n = <div>'q"`</div>; o = <a b="unterminated></a>; p = <div>after</div>
+q = <a>one</a>; r = <a x="</a>">two</a>

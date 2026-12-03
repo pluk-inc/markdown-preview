@@ -1,0 +1,49 @@
+# Project Title
+
+A short description with *emphasis*, **strong text**, `inline code`, and a [link](https://example.com "title").
+
+Setext Header
+=============
+
+Second Level
+------------
+
+## Install &amp; Run
+
+1. First item
+2. Second item with **bold** and _italic_
+   - nested bullet
+   * another `code` bullet
++ plus bullet
+
+> A blockquote with *emphasis* and a [reference][ref].
+> Second line.
+
+```js
+const x = 1; // not highlighted here
+```
+
+~~~
+tilde fence
+~~~
+
+    indented code
+    more code
+
+Text <span class="note">inline <b>html</b></span> and <br/> more &copy; &#169; &#x1F600; text.
+
+![image alt](./img/logo.png) and [relative](/docs/page#anchor) and [mail](mailto:a@b.c) and [empty]().
+
+[ref]: https://example.com/reference "Title"
+[another ref]: <http://example.com>
+
+***
+
+| Table | Header |
+|-------|--------|
+| cell  | __bold__ |
+
+<!-- html comment -->
+<div align="center">
+  <img src="x.png" width=100>
+</div>

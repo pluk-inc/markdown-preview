@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<!doctype HTML SYSTEM "about:legacy-compat">
+<!ELEMENT br EMPTY> <!ATTLIST img src CDATA #REQUIRED> <!x> <!1> <! x> <!>
+<!ENTITY % pe "(a|b)"> <!ENTITY x 'y'> <!a (b c) (d
+e) [f <!g h> i] j>
+<!NOTATION a0 b_c-d e10 #f #1 a>
+<!a "unterminated
+> <b>
+<?xml?> <?XML version="1"?> <?x?> <?xy z?> <?a1 "s" 's' ?> <?xml 'apos' "quote" ?> <?1?> <? ?> <?xml unterminated

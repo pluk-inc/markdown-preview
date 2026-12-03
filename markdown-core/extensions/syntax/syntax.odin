@@ -70,9 +70,20 @@ grammars := [?]Grammar {
 	{names = {"plaintext", "text", "txt"}, build = plaintext},
 	{names = {"ini", "toml"}, build = ini},
 	{names = {"sql"}, build = sql},
+	{names = {"css"}, build = css},
+	{names = {"graphql", "gql"}, build = graphql},
+	{names = {"xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
+	{names = {"javascript", "js", "jsx", "mjs", "cjs"}, build = javascript},
+	{names = {"typescript", "ts", "tsx", "mts", "cts"}, build = typescript},
+	{names = {"markdown", "md", "mkdown", "mkd"}, build = markdown},
+	{names = {"python", "py", "gyp", "ipython"}, build = python},
+	{names = {"python-repl", "pycon"}, build = python_repl},
 	// The upstream names this grammar "shell" and "console" too; the app
 	// gives those two names to Bash (above), so only this name is left.
 	{names = {"shellsession"}, build = shell},
+	{names = {"diff", "patch"}, build = diff},
+	{names = {"makefile", "mk", "mak", "make"}, build = makefile},
+	{names = {"lua", "pluto"}, build = lua},
 }
 
 // The grammar of a name of a language, in small letters; nil for none.

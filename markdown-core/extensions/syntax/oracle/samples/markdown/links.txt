@@ -1,0 +1,18 @@
+[a](b) [a](http://b.c) [a](https://b.c/d?e=f#g) [a](ftp://x) [a](ftps://x) [a](data:x) [a](javascript:void(0)) [a](mailto:x@y)
+[a](./b) [a](/b) [a](?b) [a](&b) [a](#b) [a](custom+scheme.x-y://z) [a](1://x) [a]() []() [](x) [ ](x)
+[a][b] [a][] [][b] [][] [a] [b] [a]: x [a] (b) [a]
+(b) [a
+](b) [a](b
+) [a](b c "d") [a](<b c>) [[a]](b) [a]](b) [a[b]](c) [a](b(c)d) [a](b)) [a](b)[c](d)
+![img](x.png) [![img](x.png)](y) [a `code`](b) [a *em*](b) [*a*](b)
+[a]: b
+[a]:b
+[a]:
+ [a]: b
+[a]: <b> "t"
+[a b]: c ]: d
+[]: x
+[a] : b
+[a]: b ]: c
+[a][b]: c
+x [a]: b

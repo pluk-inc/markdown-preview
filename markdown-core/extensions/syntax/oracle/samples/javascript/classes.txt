@@ -1,0 +1,11 @@
+class A {} class A extends B {} class A extends B.C.D {} class  A  extends  B {}
+class
+A
+extends
+B {} class extends B {} class A extends {} classA extends B {} xclass A {} class $a extends _b.$c {}
+class A extends B. C {} class A extends mixin(B) {} class 1A {}
+Foo Bar FooBar fooBar FOO FOO_BAR F FB FBa FBar FOOBar FOObar Float32Array HTMLElement XMLHttpRequest
+JSON JSONx xJSON JSON.parse Json JS A1 Ab1 AB1 ABc ABcD ABCd ABCdE A_B AbC1D IOError URLs URLsT CSSFactoryT
+T T1 Tt TT TTt TTT_ _TTT x.Foo Foo.bar new Foo foo.Bar.Baz Élan Foo$ $Foo
+const x: number = 1; a ? b : c; { a: 1, b: 2, 'c': 3, d() {}, [e]: 4, f : 5, $g: 6, _h: 7, i:j:k }
+MAX_VALUE = 1; A_1 = 2; AB = 3; A = 4; Ab = 5; A1 = 6; _A = 7; A_ = 8; ABCd = 9; AB_cd = 10;

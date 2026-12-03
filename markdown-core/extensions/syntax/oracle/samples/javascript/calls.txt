@@ -1,0 +1,11 @@
+foo() foo () foo
+() bar.baz() bar.baz bar.baz.qux bar?.baz bar?.() bar.#priv bar.$x bar._y bar.1 bar. baz bar .baz
+require('x') require ('x') requirex('y') setTimeout(f) eval("1") isNaN(x) parseInt(s, 10)
+super() super.method() import('x') import.meta await(x) await x
+new Foo() new foo.Bar() new (getClass())()
+a.prototype.b a.prototype a.prototypes x.constructor()
+$() $.ajax() $x $x() $1 $$ $_ jQuery(sel) _.map() $(a).b($c)
+a$b() a$b$c( 1$b() $.b
+...spread ...[1] a...b . .. ....
+this.x this.y() self.z window.w arguments[0] console.log
+x.then(y).catch(z).finally(w)

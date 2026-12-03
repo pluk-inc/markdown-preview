@@ -1,0 +1,10 @@
+a {
+  font: x; font-weight: bold; font-x: y; fontx: y; xfont: y; FONT-SIZE: 1px; Font-Family: a;
+  -webkit-transition: all; -moz-x: 1; -ms-filter: x; -o-y: 1; -webkit-: 1; -webkit-1: 1; -WEBKIT-box: 1; -khtml-x: 1;
+  --custom: 1; --Custom_Prop-2: 2; --1: x; -- : y; ---x: z;
+  color:red;background:blue
+  ;grid-area: 1 / 2 / 3 / 4;
+  align-items: center; all: unset; z-index: 1; zoom: 1; will-change: x;
+}
+color display position width
+a{color:red}b{width:1px}

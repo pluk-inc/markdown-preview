@@ -1,0 +1,26 @@
+diff --git a/src/main.c b/src/main.c
+index 83db48f..bf2a3c1 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1,7 +1,8 @@
+ #include <stdio.h>
++#include <stdlib.h>
+ 
+ int main(void) {
+-    printf("hello\n");
++    printf("hello, world\n");
++    return EXIT_SUCCESS;
+ }
+@@ -20 +21,2 @@ static void helper(void)
+-old line
++new line one
++new line two
+\ No newline at end of file
+Index: trunk/file.txt
+===================================================================
+--- trunk/file.txt	(revision 10)
++++ trunk/file.txt	(working copy)
+@@ -5,3 +5 @@
+-a
+-b
+ c

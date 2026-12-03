@@ -1,0 +1,7 @@
+/* comment */
+a { /* in block */ color: /* in value */ red; }
+/* multi
+   line TODO: x fixme: y */
+a /* between */ b {}
+/* unterminated
+a { color: red }

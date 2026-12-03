@@ -1,0 +1,37 @@
+function named(a, b) {}
+function (a) {}
+function() {}
+function	tabbed  (a) {}
+function $dollar_1(a = 1, {b, c}, [d], ...rest) {}
+function nested(a = (1 + (2 * 3)), b = f(g(h(1)))) {}
+myfunction (x) {} functionx(y) {} xfunction f(z) {}
+async function af() {} function* g() {} function *g2() {}
+const f1 = function() {};
+const f2 = () => 1;
+const f3 = async () => {};
+const f4 = async x => x;
+const f5 = x => x;
+const f6 = (a, b = (c, d), e = ((f))) => a;
+const f7 = (a, b = (c, (d, (e)))) => a;
+const f8 = async function() {};
+let f9 = _ => _;
+var f10=a=>a;
+const notfn = (a, b);
+const notfn2 = a;
+xconst g1 = () => 1; letx = () => 2; myvar h = () => 3
+method(a, b) { return 1 }
+method (a) { }
+if (x) { } while (y) { } for (;;) { } switch (z) { } catch (e) { }
+ifx (x) { } foo(a)(b) { } foo(a) {} bar(a, (b), ((c))) {} baz(a, (b, (c, (d)))) {}
+foo(a)
+{ } foo(a) => {} foo(
+  a,
+  b
+) {
+}
+obj = { get a() { return 1 }, set a(v) {}, get: 1, set: 2, get b () {}, getc() {}, target x() {}, get() {}, set $x(v) {} };
+class A { constructor() {} constructor (a) {} static constructor() {} xconstructor() {} }
+x = a => b => c => d; y = (a) => (b) => c; z = async (a) => await a;
+[1,2].map(x => x * 2).filter((x) => x > 1).reduce((a, b) => a + b, 0);
+call(function() {}, () => {}, x => x);
+return (a, b) => a; return x => x; case y => y: throw (e) => e;

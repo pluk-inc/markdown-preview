@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+'use strict';
+import fs, { readFile as read } from 'node:fs';
+import * as path from "path";
+
+/**
+ * Loads a config file.
+ * @param {string} name - the file name
+ * @param {Object} [options] the options
+ * @returns {Promise<Config>}
+ * @throws {TypeError} when missing
+ */
+export async function loadConfig(name, options = {}) {
+  const file = path.join(__dirname, `${name}.json`);
+  if (!fs.existsSync(file)) throw new TypeError(`No such file: ${file}`);
+  const text = await fs.promises.readFile(file, 'utf8');
+  return { ...JSON.parse(text), ...options, loadedAt: Date.now() };
+}
+
+// TODO: use a real cache
+const cache = new Map();
+const MAX_SIZE = 0x400, RATIO = 1.5e-3, big = 123n, octal = 0o17, bin = 0b1010_1010;
+let counter = 0;
+
+class LRUCache extends Base.Store {
+  #size = 0;
+  static instances = [];
+  constructor(limit = MAX_SIZE) { super(); this.limit = limit; }
+  get size() { return this.#size; }
+  set size(value) { this.#size = value; }
+  async *entries() { for await (const [k, v] of this.map) yield [k, v]; }
+  has(key) { return this.map.has(key) && !this.isExpired(key); }
+}
+
+const add = (a, b) => a + b;
+const square = x => x * x;
+const fetchAll = async (urls, { retries = 3 } = {}) => {
+  const results = await Promise.all(urls.map((u) => fetch(u).then(r => r.json())));
+  return results.filter(Boolean);
+};
+var legacy = function (cb) { setTimeout(cb, 100); };
+
+function* gen() { yield* [1, 2, 3]; }
+const re = /^[a-z]+\/(\d{2,})$/gi.test(str) ? str.replace(/\s+/g, ' ') : null;
+const obj = { key: 'value', 'quoted': 1, [computed]: 2, method() {}, get prop() { return 1 } };
+label: for (let i = 0; i < 10; i++) { if (i % 2 === 0) continue label; else break; }
+switch (typeof x) { case 'number': return x >>> 0; default: throw new Error("bad"); }
+try { risky(); } catch ({ message }) { console.error(message); } finally { done(); }
+window.requestAnimationFrame(() => document.body.classList.toggle('dark', isDark ?? false));
+export default LRUCache;

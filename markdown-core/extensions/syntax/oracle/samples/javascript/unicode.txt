@@ -1,0 +1,3 @@
+const имя = "значение"; let café = `日本語 ${🎉}`; // комментарий
+function ſ() {} class Ωmega extends Ünïcode {}
+x = <div>текст</div>; y = é => é; Ünï.code(); a.é.b

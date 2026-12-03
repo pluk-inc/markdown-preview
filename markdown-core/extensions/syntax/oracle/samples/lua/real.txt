@@ -1,0 +1,35 @@
+#!/usr/bin/env lua
+-- A small module. TODO: add tests
+--[[ block comment
+     over lines ]]
+--[==[ long
+  [[ nested ]] bracket ]==]
+local M = {}
+local PI, huge = math.pi, math.huge
+M.version = "1.0" .. '\'q\'' .. [[long
+string]] .. [=[with ]] inside]=]
+
+function M.new(x, y) -- constructor
+  local self = setmetatable({}, { __index = M })
+  self.x, self.y = x or 0, y or 0x1F
+  return self
+end
+
+function M:length()
+  return math.sqrt(self.x ^ 2 + self.y ^ 2)
+end
+
+local function helper(a, b, ...)
+  local args = { ... }
+  for i, v in ipairs(args) do
+    if v == nil then break elseif type(v) ~= "number" then goto continue end
+    a = a + v * 1.5e3
+    ::continue::
+  end
+  return a, b
+end
+
+M.cb = function(t) return #t > 0 and t[1] or nil end
+while true do repeat x = x - 1 until x <= 0 end
+print(string.format("%d items", #M), tostring(not false), 3 // 2, 7 % 3, 1 << 4)
+return M

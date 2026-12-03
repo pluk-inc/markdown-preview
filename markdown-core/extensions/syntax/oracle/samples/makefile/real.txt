@@ -1,0 +1,34 @@
+# Makefile for the project. TODO: add install
+CC ?= gcc
+CFLAGS := -Wall -O2 $(EXTRA)
+SRC = $(wildcard src/*.c)
+OBJ += $(patsubst %.c,%.o,$(SRC))
+VERSION = "1.0 $(shell git describe)"
+.PHONY: all clean test
+
+all: $(TARGET) docs
+
+$(TARGET): $(OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ "quoted $@ \" string"
+
+%.o: %.c include/%.h
+	@echo "compiling $<"
+	$(CC) -c $< -o $@
+
+ifeq ($(OS),Windows_NT)
+  RM = del
+else ifdef DEBUG
+  RM = rm -f
+endif
+
+define HELP
+usage: make [target]
+endef
+export HELP
+
+include config.mk
+-include local.mk
+
+clean:
+	$(RM) $(OBJ) $(TARGET); $(foreach f,$(SRC),echo $(f);)
+test: all ; ./run_tests --verbose

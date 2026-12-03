@@ -1,0 +1,9 @@
+= | ' $ $var: 1; a = b; a | b
+a { b: c = d; e: 'f' }
+}}}} {{{{ ;;;; ::::
+<style> a { } </style>
+a { color: red
+@media { { {
+"string at top" 'apos at top'
+$a: 1px; .b { c: $a }
+& > a { }

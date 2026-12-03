@@ -1,0 +1,9 @@
+'use strict'
+ "use asm"
+  'use strict';
+x = 'use strict'
+'use strict' + "use strict'
+'use  strict' 'use other'
+
+
+	'use asm' 'use strict'x

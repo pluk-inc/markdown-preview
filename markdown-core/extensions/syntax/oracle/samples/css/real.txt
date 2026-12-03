@@ -1,0 +1,24 @@
+@charset "UTF-8";
+@import url("theme.css") screen and (min-width: 600px);
+/* Layout. TODO: clean up */
+:root {
+  --main-color: #06c;
+  --accent_color: rgb(0 102 204 / 50%);
+}
+html, body { margin: 0; padding: 0 }
+a:hover, a:focus-visible { color: var(--main-color); text-decoration: underline dotted }
+#header .nav-item > li:not(.active)::before {
+  content: "\201C";
+  font: italic bold 12px/30px Georgia, serif;
+  background: url(img/bg.png) no-repeat, linear-gradient(to right, #fff 0%, #000000 100%);
+  transition: opacity .3s ease-in-out, transform 250ms;
+  width: calc(100% - 2em) !important;
+}
+input[type="text" i], a[href^='http'] { border: 1px solid #CCCC }
+@media screen and (max-width: 100px), print and (orientation: landscape) {
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)) }
+}
+@font-face { font-family: "Open Sans"; src: url(/fonts/OpenSans.woff2) format("woff2"); unicode-range: U+0025-00FF, u+4?? }
+@keyframes spin { from { transform: rotate(0deg) } 50.5% { opacity: .5 } to { transform: rotate(360deg) } }
+@-webkit-keyframes pulse { 0% { -webkit-transform: scale(1) } }
+@supports (display: grid) and (not (display: inline-grid)) { div { float: none } }

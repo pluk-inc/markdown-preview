@@ -1,0 +1,37 @@
+#!/usr/bin/env ts-node
+"use strict";
+import type { Request, Response } from 'express';
+import { Injectable, Inject } from "@angular/core";
+
+/** A user record. @param id - the id */
+export interface User extends Base, Timestamps<Date> {
+  readonly id: number;
+  name?: string;
+  tags: string[] | undefined;
+  meta ?: Record<string, unknown>;
+  [key: string]: any;
+}
+
+type Handler<T = any> = (req: Request, res?: Response) => Promise<T> | void;
+enum Color { Red = 1, Green, Blue = "BLUE" }
+declare namespace NodeJS { interface Global { __DEV__: boolean } }
+namespace Validation.Inner { export const x = 1; }
+
+@Injectable({ providedIn: 'root' })
+export abstract class Service<T extends object> implements OnInit {
+  private static instance?: Service<any>;
+  protected readonly items: Map<string, T> = new Map();
+  constructor(@Inject(TOKEN) private http: HttpClient, public name: string = "x", opt?: number) { super(); }
+  public async find(id: string, strict?: boolean): Promise<T | undefined> { return this.items.get(id) as T; }
+  abstract ngOnInit(): void;
+  override toString(): string { return `Service<${this.name}>`; }
+  get size(): number { return this.items.size; }
+}
+
+function assertNever(x: never): never { throw new Error(`Unexpected: ${x}`); }
+const identity = <T,>(value: T): T => value;
+const add = (a: number, b: number = 2): number => a + b;
+let v = obj satisfies Shape; let n = <number>value; const u = value as unknown as string;
+function isString(x: unknown): x is string { return typeof x === "string"; }
+export default class extends Component<Props, State> {}
+const el = <div className="x">{items.map((i: Item) => <li key={i.id}>{i.name}</li>)}</div>;

@@ -1,0 +1,23 @@
+// line comment
+/* block comment */
+/** jsdoc */
+/**/ /***/ /** */ /**x*/ /**/x/**/
+/**
+ * @param {string} a - desc
+ * @param {number|string} [b=1] desc
+ * @param c
+ * @returns {void}
+ * @type {Map<string, number>}
+ * @example foo(1)
+ * @see x - y
+ * @a1 @ b @@ {not type}
+ * @param {unterminated
+ * @param{x}y - z @param	tabbed - z
+ */
+// TODO: x FIXME: y NOTE: z
+/* This is a real comment it's nice. */
+x = 1 // trailing
+y = /* inline */ 2
+/** @param {x} name
+- desc */
+/* unterminated

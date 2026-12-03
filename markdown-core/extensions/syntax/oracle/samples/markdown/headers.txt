@@ -1,0 +1,28 @@
+# h1
+## h2 *em* **bold** [l](x) <b>x</b>
+###### h6
+####### h7
+#no space
+ # indented
+text # not
+#
+Title
+=====
+Title *em*
+--
+Not title
+-
+= 
+a
+==
+==
+--
+multi
+line
+---
+ x
+==
+Title with trailing space 
+====
+Title
+==== x

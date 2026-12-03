@@ -1,0 +1,8 @@
+<div>block</div> <span class="x" id='y'>inline</span> <br> <br/> <img src=x>
+</closing> <_under> <1no> < space> <a
+href="multi">line</a> <!-- comment --> <!DOCTYPE x> <?pi?>
+a < b > c <b <c> d> <unterminated
+tag text
+<a title="a > b">x</a> <a href="x">*em*</a> text <script>var x = 1;</script> <style>a{b:c}</style>
+x <a b="unterminated string > y
+more text "end

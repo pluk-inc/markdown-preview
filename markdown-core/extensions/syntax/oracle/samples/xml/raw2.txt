@@ -1,0 +1,10 @@
+<style>/* unterminated comment
+</style>
+<p>after</p>
+<style>a { b: "c</style>" }
+<style>x</style><style>y { z: 1 }</style>
+<script>a = `x</script>`; b = 1</script>
+<script>'</script>'</script>
+<script>//</script>
+1 + 2</script>
+<ſtyle>a{}</ſtyle> <ſcript>var x</ſcript> <ſcript>1</script>

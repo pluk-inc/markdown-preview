@@ -1,0 +1,16 @@
+*** lao	2002-02-21 23:30:39.942229878 -0800
+--- tzu	2002-02-21 23:30:50.442260588 -0800
+***************
+*** 1,7 ****
+- The Way that can be told of is not the eternal Way;
+  The Nameless is the origin of Heaven and Earth;
+! The Named is the mother of all things.
+--- 1,6 ----
+  The Nameless is the origin of Heaven and Earth;
+! The named is the mother of all things.
++ They both may be called deep and profound.
+*** 11 ****
+--- 11,12 ----
+**************
+****************
+*************** x

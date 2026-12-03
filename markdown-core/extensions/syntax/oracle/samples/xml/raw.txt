@@ -1,0 +1,14 @@
+<style>a { color: red }</style>
+<style type="text/css">
+.x::before { content: "</b>"; width: 10px }
+</style>
+<STYLE>b{}</STYLE> <Style>c{}</sTyle> <styles>d{}</styles> <style-x>e</style-x> <style/> <style
+>f{}</style>
+<script>let x = 1 < 2;</script>
+<script type="text/javascript">
+  function f(a, b) { return a + b; } // comment </script> still js? no
+<script>var s = "</scr" + "ipt>"; /* x */ `t${1}`</script>
+<SCRIPT>var A = 1</SCRIPT> <script src=x></script> <scripts>y</scripts> <script
+>1</script>
+<script>unterminated = /re/g;
+<b>not a tag?</b>

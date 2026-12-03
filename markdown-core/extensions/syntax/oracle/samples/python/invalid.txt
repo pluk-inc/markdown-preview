@@ -1,0 +1,7 @@
+</ ? => <> a ? b : c x => y
+}}}} )))) ]]]] {{{{ (((( [[[[
+$ ` ! ~ ^ & | \
+'unterminated
+"unterminated
+def class if else
+print "old style", 1 <> 2
