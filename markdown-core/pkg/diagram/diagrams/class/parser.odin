@@ -412,8 +412,7 @@ statement :: proc(p: ^Parser) -> ^shared.Error {
 			p.i += 1
 			append(&ids, expect(p, .ALPHA) or_return)
 		}
-		define_class(db, ids[:], styles(p) or_return)
-		return nil
+		return define_class(db, ids[:], styles(p) or_return)
 	case .direction_tb, .direction_bt, .direction_rl, .direction_lr:
 		p.i += 1
 		set_direction(db, t == .direction_tb ? "TB" : t == .direction_bt ? "BT" : t == .direction_rl ? "RL" : "LR")

@@ -41,6 +41,21 @@ lookup_id :: proc(id: string) -> string {
 	return split_name(c >= '0' && c <= '9' ? strings.concatenate({DOM_ID_PREFIX, id}) : id).class_name
 }
 
+// A class definition is stored for each of its names and copied onto each class that carries
+// the name, so a short text can ask for a billion copies. Past this many the diagram is
+// refused; the upstream has no such limit, and no diagram that a person writes comes near it.
+@(private = "file")
+MAX_STYLE_COPIES :: 1_000_000
+
+@(private = "file")
+count_styles :: proc(db: ^Class_Db, count: int) -> ^shared.Error {
+	db.style_copies += count
+	if db.style_copies > MAX_STYLE_COPIES {
+		return shared.new_error("Class diagram applies too many style declarations.", .Limit, {type = "class"})
+	}
+	return nil
+}
+
 // A `Set` of classes, in the order they were added.
 @(private = "file")
 Node_Set :: struct {
@@ -61,6 +76,7 @@ Class_Db :: struct {
 	acc_descr:       Maybe(string),
 	namespace_stack: [dynamic]string,
 	with_css_class:  map[string]^Node_Set,
+	style_copies:    int,
 }
 
 class_db_make :: proc() -> ^Class_Db {
@@ -197,8 +213,9 @@ set_css_class :: proc(db: ^Class_Db, ids: string, class_name: string) {
 	}
 }
 
-define_class :: proc(db: ^Class_Db, ids: []string, style: []string) {
+define_class :: proc(db: ^Class_Db, ids: []string, style: []string) -> ^shared.Error {
 	for id in ids {
+		count_styles(db, len(style)) or_return
 		style_class, ok := db.style_classes.values[id]
 		if !ok {
 			style_class = new(Style_Class)
@@ -222,12 +239,14 @@ define_class :: proc(db: ^Class_Db, ids: []string, style: []string) {
 		for s in style {
 			append(&parts, ..strings.split(s, ","))
 		}
+		count_styles(db, len(tagged.list) * len(parts)) or_return
 		for node in tagged.list {
 			for part in parts {
 				append(&node.styles, part)
 			}
 		}
 	}
+	return nil
 }
 
 set_tooltip :: proc(db: ^Class_Db, ids: string, tooltip: Maybe(string)) {

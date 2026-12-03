@@ -63,6 +63,31 @@ RELATIONSHIPS :: Relationships_Names {
 @(private = "file")
 MAX_STYLE_COPIES :: 1_000_000
 
+// The port's own limits, for the work that the upstream does not count: a class name is stored
+// for each pair of a node and a name, a definition for each of its names, and each definition
+// looks through the class names of every node. No diagram that a person writes comes near them.
+@(private = "file")
+MAX_CLASS_STORES :: 1_000_000
+@(private = "file")
+MAX_CLASS_CHECKS :: 50_000_000
+
+@(private = "file")
+too_many_styles :: proc() -> ^shared.Error {
+	return shared.new_error("Requirement diagram applies too many style declarations.", .Limit, {type = "requirement"})
+}
+
+@(private = "file")
+count_stores :: proc(db: ^Requirement_Db, count: int) -> ^shared.Error {
+	db.class_stores += count
+	return db.class_stores > MAX_CLASS_STORES ? too_many_styles() : nil
+}
+
+@(private = "file")
+count_checks :: proc(db: ^Requirement_Db, count: int) -> ^shared.Error {
+	db.class_checks += count
+	return db.class_checks > MAX_CLASS_CHECKS ? too_many_styles() : nil
+}
+
 Requirement_Db :: struct {
 	using model:       Requirement_Model,
 	// The grammar reports a body's fields before the requirement or element they belong to.
@@ -73,6 +98,8 @@ Requirement_Db :: struct {
 	new_element_type:  string,
 	new_doc_ref:       string,
 	style_copies:      int,
+	class_stores:      int,
+	class_checks:      int,
 }
 
 requirement_db_make :: proc() -> ^Requirement_Db {
@@ -92,7 +119,7 @@ requirement_db_make :: proc() -> ^Requirement_Db {
 copy_styles :: proc(db: ^Requirement_Db, target: ^[dynamic]string, styles: []string) -> ^shared.Error {
 	db.style_copies += len(styles)
 	if db.style_copies > MAX_STYLE_COPIES {
-		return shared.new_error("Requirement diagram applies too many style declarations.", .Limit, {type = "requirement"})
+		return too_many_styles()
 	}
 	append(target, ..styles)
 	return nil
@@ -218,6 +245,7 @@ set_class :: proc(db: ^Requirement_Db, ids: []string, class_names: []string) -> 
 		if !found {
 			continue
 		}
+		count_stores(db, len(class_names)) or_return
 		for name in class_names {
 			append(n.classes, name)
 			if c, ok := db.classes[name]; ok {
@@ -247,6 +275,7 @@ define_class :: proc(db: ^Requirement_Db, ids: []string, style: []string) -> ^sh
 			db.classes[id] = style_class
 			append(&db.class_keys, id)
 		}
+		count_stores(db, len(style)) or_return
 		for s in style {
 			if strings.contains(s, "color") {
 				// `s.replace('fill', 'bgFill')`: the first one.
@@ -261,12 +290,14 @@ define_class :: proc(db: ^Requirement_Db, ids: []string, style: []string) -> ^sh
 		}
 		for key in db.requirement_keys {
 			requirement := db.requirements[key]
+			count_checks(db, len(requirement.classes)) or_return
 			if includes(requirement.classes[:], id) {
 				copy_styles(db, &requirement.css_styles, split[:]) or_return
 			}
 		}
 		for key in db.element_keys {
 			element := db.elements[key]
+			count_checks(db, len(element.classes)) or_return
 			if includes(element.classes[:], id) {
 				copy_styles(db, &element.css_styles, split[:]) or_return
 			}

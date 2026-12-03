@@ -10,7 +10,7 @@
 // The inputs are the ER cases of oracle/expected/er.json, the inputs that the upstream's ER
 // tests (tests/compat/er, tests/render/er.test.ts, tests/render/er-security.test.ts) give to the
 // parser and that the cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'er', ['tests/compat/er', 'tests/render']);
 h.record('src/diagrams/er/parser.ts', 'export function parseEr(src: string, db: ErDb): void {', 'src');

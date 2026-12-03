@@ -10,7 +10,7 @@
 // The inputs are the state cases of oracle/expected/state.json, the inputs that the upstream's
 // state tests (tests/compat/state, tests/render/state.test.ts) give to the parser and that the
 // cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'state', ['tests/compat/state', 'tests/render']);
 h.record('src/diagrams/state/parser.ts', 'export function parseState(src: string, db: StateBuilder): Stmt[] {', 'src');

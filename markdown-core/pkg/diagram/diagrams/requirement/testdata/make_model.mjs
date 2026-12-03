@@ -10,7 +10,7 @@
 // The inputs are the requirement cases of oracle/expected/requirement.json, the inputs that the
 // upstream's requirement tests (tests/compat/requirement, tests/render/requirement.test.ts) give
 // to the parser and that the cases do not have, and the inputs of `EXTRA` below (oracle/model_harness.mjs).
-import { prepare, q, val, rec, list, fields, entries, errorRecord } from '../../../oracle/model_harness.mjs';
+import { prepare, q, val, rec, list, fields, errorRecord } from '../../../oracle/model_harness.mjs';
 
 const h = prepare(import.meta.url, 'requirement', ['tests/compat/requirement', 'tests/render']);
 h.record('src/diagrams/requirement/parser.ts', 'export function parseRequirement(src: string, db: RequirementDb): void {', 'src');

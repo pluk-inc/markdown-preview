@@ -101,11 +101,12 @@ parse_er :: proc(src: string, db: ^Er_Db) -> ^shared.Error {
 			title := id
 			if p.types[p.i] == .SQS {
 				p.i += 1
-				title = entity_name(&p) or_return
+				words := make([dynamic]string)
+				append(&words, entity_name(&p) or_return)
 				for is_name(p.types[p.i]) {
-					next := entity_name(&p) or_return
-					title = strings.concatenate({title, " ", next})
+					append(&words, entity_name(&p) or_return)
 				}
+				title = strings.join(words[:], " ")
 				expect(&p, .SQE) or_return
 			}
 			separator(&p) or_return
