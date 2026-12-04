@@ -3491,3 +3491,81 @@ frame (53.1 to 52.9 MB, 72.6 to 71.9, 50.6 to 50.2).
 Not measured: the pill and the popover themselves (a view of the
 host on the block under the pointer, with no part in a frame of the
 page), and a scroll on the real screen.
+
+## A table of many rows shapes only the cells that it must (2026-12-04)
+
+A table shaped each of its cells with the text system at each layout
+(about 110,000 instructions for a cell), and was laid out in one step.
+Now a table of 256 cells or more measures its cells of ASCII text from
+the widths of the characters and the pairs of a font, shapes the four
+widest cells of each column for the width of the column, makes the
+lines of a plain cell with no shaping (they are shaped when the page
+shows them), and lays out its rows down to where the caller wants
+them. A table of fewer cells is laid out as before. The base is
+`origin/main` (05bb7f5d), the change is c8a612dd, the same Mac. The
+Mac was in use for all of it (a load of 4 to 8), so the times have
+noise and the instructions are what to read.
+
+`core.py --base origin/main --documents all`. `table` is one table of
+2,000 rows of six columns:
+
+| `table` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 85.0 | 12.8 | -85.9 %, marked |
+| The same in a later view of the process (ms) | 76.8 | 6.73 | -91.4 %, marked |
+| A new width at the end: layout and frame (ms) | 75.0 | 8.73 | -89.0 %, marked |
+| A change of the text in its middle (ms) | 77.7 | 9.22 | -87.6 %, marked |
+| A typed character at a caret that a click put in the view (CPU ms) | 77.5 | 10.8 | -85.7 %, marked |
+| To the end: layout and first frame there (ms) | 8.47 | 9.12 | +128.4 %, marked (the time is not) |
+| A step of the caret to the left or to the right (CPU ms) | 0.170 | 0.278 | +70.2 %, marked |
+| Frame after a jump to the top (CPU ms) | 1.84 | 1.86 | -1.4 %, marked |
+| All of the document laid out, by frames through it (CPU ms) | 87.5 | 87.4 | +0.3 %, not marked |
+| A typed character in the middle / at the end of the text (CPU ms) | 1.75 / 1.69 | 1.77 / 1.68 | -0.5 % / -0.2 %, not marked |
+| Parse (ms) | 1.28 | 1.25 | +14.3 %, not marked |
+| Estimated page height against the real one (%) | 0 | -0.6 | – |
+| CPU for the full run (ms) | 3559 | 985 | -79.2 %, marked |
+| Heap at the first frame / after the scroll passes (MB) | 13.0 / 13.9 | 7.60 / 9.76 | marked (lower) |
+| Each other case of `table`, and each case of the ten other documents | – | – | no mark |
+
+The two rows that went up are work that moved. The base laid out all
+of the table when it opened, so the jump to the end found its rows
+there; the change makes the records of the rows above the view at the
+jump (with no shaping of plain cells), in the same time. The step of
+the caret comes after ten deletes at the caret: the base shaped the
+lines of the view in the edit, and the change shapes them in the first
+frame after it. With each row shown (`All of the document laid out`)
+each cell is shaped, and the work is the same as before.
+
+The instructions of the parse are those of all threads of the process.
+With a pause of 200 ms before the parse the count of the change is
+23.3 million, below the 24.7 of the base: the +14.3 % is work of
+another thread that fell into the 80 ms of the first view before, and
+no work of the parser, which did not change. The estimate of the page
+height is not exact now while rows have no records: a row with none
+is as high as the mean of the rows above it.
+
+`app.py` with Release builds of the base and of the change, ten
+launches each in turns, with `short`, `long`, and `table`:
+
+| `table` | Base | Change | |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn (ms) | 651 | 529 | -18.8 %, marked |
+| CPU of the app process, 6 s after the frame (ms) | 514 | 445 | -13.4 %, marked |
+| Instructions of the app process then (millions) | 4498 | 3326 | -26.1 %, marked |
+| Memory of the app process then / highest (MB) | 78.4 / 180 | 54.6 / 147 | marked (lower) |
+
+`short` and `long` have no mark: the instructions of the app process
+are the same (+0.1 %, +0.0 %), and so is its memory (54.6 to 55.0 MB,
+71.3 to 71.4). Their times to the drawn frame have a spread of 9 to
+17 % (569 to 529 ms, 584 to 515).
+
+The page of a document with small tables and one table of 400 rows
+(wrapped cells, the three alignments, bold, code, text that is not
+ASCII, a table in a quote and in a list) is the same picture in the
+two builds, pixel for pixel, at the top, one page down, at the end,
+and one page above the end.
+
+Not measured: a scroll on the real screen, a table of 100,000 rows in
+the app (the core alone: first view 13 to 17 ms), and a font of the
+reader's choice with ligatures. Not bounded: one cell of more than
+4,096 bytes is shaped as one paragraph, as before.
