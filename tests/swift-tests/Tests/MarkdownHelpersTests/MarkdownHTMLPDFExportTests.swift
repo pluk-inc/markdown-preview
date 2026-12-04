@@ -106,7 +106,10 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
 
         \(tables)
         """
-        let harness = makeHarness(markdown: markdown, font: .georgia)
+        _ = NSApplication.shared
+        let html = MarkdownHTML.render(markdown: markdown, allowsScroll: true, vendorLoading: .inline,
+                                       colorScheme: .light, documentFont: .georgia).html
+        let harness = WebViewLayoutHarness(html: html, width: 900, isEditor: false, height: 600)
         defer { harness.close() }
         _ = try await harness.layout(texts: [], imageCount: 0, selectors: [".mermaid svg": 1])
         _ = try await harness.webView.evaluateJavaScript(
