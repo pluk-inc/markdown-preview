@@ -1,0 +1,29 @@
+cat <<EOF
+hello $USER and "quotes" # no comment
+EOF
+cat <<-EOF
+	indented EOF
+	EOF
+cat << 'END'
+text END text
+END
+cat <<"X"
+a X b
+cat <<EOF1 <<EOF2
+one
+EOF1
+two EOF2x EOF2
+done <<<word
+cat <<<"string" <<< $var << EOF_A
+x EOF_ EOF_AB
+EOF_A --opt -o
+cat <<	TAB
+TAB
+cat << 123
+456 123
+echo after
+cat <<
+EOF
+cat <<-
+cat <<unfinished
+never ends -x --y "str" $var # c

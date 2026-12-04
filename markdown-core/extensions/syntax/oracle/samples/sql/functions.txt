@@ -1,0 +1,12 @@
+abs(1) ABS (1) abs
+(1) abs x
+count(*) COUNT ( * ) count
+ceil(1) ceiling(1.5) ceilingx(1) xceil(1)
+log(1) log10(2) ln(3) lower('X') max(a) min(b) mod(1,2)
+trim(' x ') trim_array(a, 1) translate(a) translate_regex(b)
+cast(x as int) extract(year from d) position('a' in 'b')
+my_func(1) sum_(1) sum.x(1) x.sum(1)
+value_of(x) var_pop(y) width_bucket(1,2,3,4)
+json_object('a': 1) json_arrayagg(x)
+substring(x from 1 for 2) substring_regex('a' in 'b')
+rank() over (partition by a order by b) row_number() OVER w

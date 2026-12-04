@@ -1,0 +1,13 @@
+// TODO: fix this
+/* NOTE: a note */
+{
+  // a comment with a "string" and 123 and true
+  "a": 1, // trailing  TODO: later, FIXME: now
+  /* block
+     over lines  XXX: marks
+     HACK:and BUG: and OPTIMIZE: x */ "b": 2,
+  "c": "// not a comment", "d": "/* nor this */",
+  /**/ "e": 3, /***/ "f": 4, /* /* nested */ "g": 5 */
+  // this is a plain sentence of words. it's well-known, isn't it? I am so on it.
+  /* unclosed comment "k": 1
+}

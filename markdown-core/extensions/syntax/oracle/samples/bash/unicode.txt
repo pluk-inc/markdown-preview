@@ -1,0 +1,9 @@
+echo "héllo wörld" # commentaire été
+名前=値; echo $名前 ${名前} "日本語 $x" '😀'
+é() { echo; } ; fünc() { :; }
+echo -n --wide　-x a # c
+cat <<ÉOF
+x
+ÉOF
+cat <<EOFé
+EOF

@@ -1,0 +1,2 @@
+oracle/expected/*.json linguist-generated=true -diff
+classes.odin linguist-generated=true -diff

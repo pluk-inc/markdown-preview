@@ -1,0 +1,4 @@
+/usr/bin/env /a.b/c_d/e-f /A/b /a/B /a//b /a/ / // /a/1 /1/a ./a ../b ~/c a/b/c
+cat /etc/passwd>/dev/null 2>&1 </dev/stdin
+x=/usr/local y="/in/string" /if/then /-x/--y /echo
+/été /a/é /日本

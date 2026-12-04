@@ -1,0 +1,23 @@
+foo() { echo hi; }
+foo () {
+  echo hi
+}
+function bar { echo; }
+function baz() { echo; }
+a_b1(){ :; }
+_x() { :; }
+9lives() { :; }
+foo ( ) {
+foo()
+{
+  echo "brace on next line"
+}
+x=foo() { echo; }
+echo foo() {
+if() { case() { done() {
+no-dash() { echo; }
+dot.name() { echo; }
+é() { echo; }
+foo(){ bar(){ baz(){ :; }; }; }
+foo() ( subshell )
+foo ()  {  spaced  ;  }

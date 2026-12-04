@@ -1,0 +1,14 @@
+if true; then echo a; elif false; then echo b; else echo c; fi
+for i in 1 2 3; do echo $i; done; while read -r line; do :; done < file
+until false; do break; done; case $x in a) ;; *) ;; esac; select x in a b; do :; done
+time ls; coproc cat; function f { return 1; }
+echo if then else fi; echo-if; if-echo; echo.if; if.x; x.if; if_x; x_if; IF If iF
+cd /usr/local/bin; ls /if/then/else /echo/cd; cat ./if ../then ~/else a/if/b
+set -e; shopt -s globstar; export PATH=$PATH:/bin; source ./x; . ./y; eval "$z"
+echo true false; true && false || true; x=true y=false if=1 then=2
+mycmd --disable-foo set-some-setting set_some_setting check-case check_case
+ls -la; grep -r x .; sed s/a/b/; awk '{print}'; printf "%s" x; sudo rm -rf /; which which
+a.b.c x-y-z a1.b2 a..b a--b a._-b .a -a a. a- a.- echo. echo- echo.- .echo -echo
+a b c d e f cd ls rm wc tr nl id du df dd cp mv ln pr od
+if[ $x ]; then;fi done;esac;do
+9if if9 e echo9 9echo echo_ _echo

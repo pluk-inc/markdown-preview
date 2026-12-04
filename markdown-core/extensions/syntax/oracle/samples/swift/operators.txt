@@ -1,0 +1,13 @@
+a + b - c * d / e % f ; a += 1 ; b -= 1 ; c *= 2 ; d /= 2 ; e %= 2 ; f == g ; h != i ; j === k ; l !== m
+a < b ; c > d ; e <= f ; g >= h ; i && j ; k || l ; !m ; ~n ; o & p ; q | r ; s ^ t ; u << 1 ; v >> 2 ; w &+ x ; y &- z ; a &* b
+a ?? b ; c ? d : e ; f...g ; h..<i ; ...j ; k... ; .l ; a.b.c ; a..b ; a.+.b ; .* ; ..< ; .... ; a.-b
+x -> y ; (a) -> b ; -> ; ->> ; -->; <- ; => ; =~ ; ~= ; <=> ; ** ; +++ ; --- ; !!! ; ??? ; /// ; /**/ ; /* */
+a=b ; a = b ; a== b ; a ==b ; -a ; a- ; +a ; a! ; a? ; a!.b ; a?.b ; a?[0] ; a![1] ; &a ; *p ; a.0 ; a.1.2
+¡ ¿ × ÷ ± ¬ « » § ¶ © ® ° † ‡ • ‰ ′ ″ ‹ › ※ ‼ ⁇ ⁈ ← → ↑ ↓ ⇒ ∀ ∃ ∅ ∈ ∉ ∑ √ ∞ ∧ ∨ ∩ ∪ ≈ ≠ ≤ ≥ ⊂ ⊃ ─ │ ■ □ ▲ ● ★ ☆ ♠ ✓ ✗ ➔ ⟵ ⤴ ⬆ ⸮ 、 。 〃 〈 〉 《 》 「 」 〰
+a ∘ b ; a ⊕ b ; a ×= b ; a ≠ b ; a →→ b ; x̃ ; +̃ ; a ⃗ b
+$0 + $1 ; $10 ; $ ; $$ ; $a ; $_a ; $é ; $0a ; $a0 ; {$0} ; [$1] ; ($2) ; $a.b ; $0.c ; a$b ; a$0
+@a @A @a.b @A(x) @a(b: c) @ a ; @1 ; @_x ; @é ; x@y ; @@ ; @objc ; @objc(foo) ; @objc(foo:) ; @objc() ; @objcMembers class
+@convention(c) f ; @convention(swift) g ; @convention(block) h ; @convention(x) i ; @convention ; @convention (c)
+@main struct M ; @mainx ; @main( ; @main; @testable import X ; @Sendable () -> Void ; @Sendable; @unknown default: ; @unknown
+@propertyWrapper struct W ; @resultBuilder enum B ; @frozen ; @inlinable func f() ; @usableFromInline ; @discardableResult
+@State var s ; @Published var p ; @Environment(\.x) var e ; @IBOutlet weak var o: UILabel! ; @IBAction func a(_ s: Any) {}

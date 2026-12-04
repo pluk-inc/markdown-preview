@@ -1,0 +1,6 @@
+{
+  "名前": "値", "ключ": "значение", "clé": "café", "😀": "🎉🎊", "a b": "x y",
+  "rtl": "مرحبا", "combining": "é", "tab	key": [ "　", "﻿" ],
+  "em　space" : 1, "nbsp before": 2, "em before" : 3,
+  "ｆｕｌｌ": ｔｒｕｅ, "x": trué, é: 1, "k" : 5, "line sep   inside": 6
+}

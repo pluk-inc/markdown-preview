@@ -23,14 +23,16 @@
 //   draws as a whole, as one picture in the place of the block. The
 //   parser asks `claims` one time for each fenced code block, and the
 //   block keeps the answer (`document.Shape.figure`).
-// - Syntax colors, later: an extension of another kind, in a list of its
-//   own (not `blocks`, and never through `claims`, which says that a
-//   block is a figure). It gives the text of a code block as runs of
-//   color roles (keyword, string, comment, ...), with no figure. The look
-//   gets the colors of the roles (the style has none yet), and the
-//   records of the layout keep a role in place of a color (the open item
-//   "Layout records hold resolved colors" in AGENTS.md), so a change of
-//   the theme needs no new layout.
+// - Syntax colors: an extension of another kind, in a list of its own
+//   (`Colors`, set with `use_colors`; not `blocks`, and never through
+//   `claims`, which says that a block is a figure). It gives the text of
+//   a code block as runs of color roles (keyword, string, comment, ...),
+//   with no figure. The layout asks `colors_of` for the language of a
+//   block when it shows the block, keeps the runs with the text, and
+//   takes the color of a role from the style when it makes the display
+//   list, so no record of the layout holds a color of code. The list
+//   is empty until the main package sets it, and the layout does not
+//   ask yet: the first extension (`extensions/syntax`) is not in it.
 // - Not math. A formula is in the core (the package `formula`, and
 //   `math_block` and the math spans of the parser), and stays there: it
 //   is an object of the text (`document.OBJECT`), one character in its
@@ -197,6 +199,92 @@ claims :: proc(language: string) -> u8 {
 // The block extension with a number that `claims` gave.
 block_numbered :: proc(number: u8) -> ^Block {
 	return &blocks[number - 1]
+}
+
+// The role of a run of code: which of the colors of code it has, in the
+// order of `base.Style.code` after `Plain`. `Plain` is the color of the
+// text of the block.
+Role :: enum u8 {
+	Plain,
+	Keyword,
+	String,
+	Comment,
+	Doc_Keyword,
+	Number,
+	Type,
+	Builtin,
+	Declaration,
+	Function,
+	Variable,
+	Preprocessor,
+	Attribute,
+	Url,
+}
+
+// How a run of code differs from plain text other than in its color.
+Run_Flag :: enum u8 {
+	Italic,
+	Bold,
+	Added, // a line that a diff adds: a tint of its color behind it
+	Deleted, // and one that a diff takes out
+}
+
+Run_Flags :: bit_set[Run_Flag;u8]
+
+// A run of the text of a code block with a role: bytes `start` to `end`
+// of the text. Text in no run is `Plain` with no flag.
+Run :: struct {
+	start, end: u32,
+	role:       Role,
+	flags:      Run_Flags,
+}
+
+// An extension that gives the colors of code of some languages.
+Colors :: struct {
+	name:      string,
+	// The names that it knows: the first word of the info string of a
+	// fenced code block in small letters ("swift", "js"), each name of a
+	// language and its other names.
+	languages: []string,
+	// Appends the runs of `source` to `runs`, in the order of the text,
+	// with no two that overlap and none that is empty. It is called while
+	// a layout shows a block, on the thread of that layout, and can be
+	// called by two threads at a time (two views): it keeps no state
+	// between two calls. Its working memory is `context.temp_allocator`.
+	runs:      proc(language, source: string, runs: ^[dynamic]Run),
+}
+
+// The color extensions of the core. Set one time when the runtime
+// starts (`use_colors`), and read only after that.
+@(private)
+color_extensions: []Colors
+
+// Sets the color extensions. The main package calls it when the runtime
+// starts; a test calls it with the ones that it needs.
+use_colors :: proc "contextless" (list: []Colors) {
+	color_extensions = list
+}
+
+// The extension that gives the colors of a language (the first word of
+// the info string, in any case of letters); nil for none.
+colors_of :: proc(language: string) -> ^Colors {
+	if len(language) == 0 || len(language) > 32 {
+		return nil
+	}
+	lower: [32]u8
+	for i in 0 ..< len(language) {
+		c := language[i]
+		lower[i] = c >= 'A' && c <= 'Z' ? c + 32 : c
+	}
+	name := string(lower[:len(language)])
+	for &e in color_extensions {
+		for known in e.languages {
+			if known == name {
+				return &e
+			}
+		}
+	}
+	return nil
 }
 
 // The message of a figure that failed, as the web page writes it: the

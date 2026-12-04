@@ -1,0 +1,27 @@
+let s1 = "plain \(interp) \n \t \\ \" \' \0 \u{1F600} \u{} \u{123456789} \q \( nested \("deep \(x + 1)") )"
+let s2 = "math \(1 + 2 * (3 - 4)) call \(max(a, b)) \(self.x) \(.init) \($0) \($foo) \(`let`) \(x as? Int) \(try! f())"
+let s3 = #"raw \(no) \#(yes) \n \#n "quote" \#u{41} \#\ "#
+let s4 = ##"raw2 \#(no) \##(yes) "# still "##
+let s5 = ###"raw3 \##(no) \###(yes) "## still \###n "###
+let m1 = """
+  multi \(line) "quote" ""two"" \
+  continued \
+  \u{41} \n
+  """
+let m2 = #"""
+  raw multi \#(x) \(no) """ still \#
+  end
+  """#
+let m3 = ##"""
+  \##(x) """# still
+  """##
+let m4 = ###"""
+  \###(x) \###
+  """###
+let e1 = "" + #""# + """
+""" + "a" + "\\" + "\"" + "x\("y")z"
+let u = "unclosed string
+let v = "after \(unclosed
+let x = 1 )"
+let n = "\(a, b: (c, (d, "e\(f)")))"
+let k = "\(if x { 1 } else { 2 }) \(true) \(nil) \(#file) \(1...3) \(a ?? b)"

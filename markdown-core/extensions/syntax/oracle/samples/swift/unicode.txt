@@ -1,0 +1,5 @@
+let café = "café ☕️" ; let 日本語 = "テキスト" ; let 😀 = "🎉" ; var π = 3.14 ; let naïve: Naïve
+func größe(für wert: Größe) -> Länge {} ; struct Ωmega: Αlpha {} ; class Ünïcödé<Τ> {}
+let a = 1 ; let b = 2 ;　let c = 3 ; x​y ; z﻿w ; a b
+enum Ž { case č, š } ; let x̃ = 1 ; @Ätt func f() ; $ü ; `é` ; .ö ; a.日本 ; é.self ; É.Type ; Éa<É>
+"\u{E9}" + "é\(é)é" + #"é\#(é)"# ; /é+/ ; // é comment ü

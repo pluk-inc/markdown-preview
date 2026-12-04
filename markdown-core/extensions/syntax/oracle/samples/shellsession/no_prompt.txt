@@ -1,0 +1,4 @@
+just some output
+with no prompt at all
+ls -la | grep "x"
+echo done

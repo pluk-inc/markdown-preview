@@ -1,0 +1,11 @@
+// line comment with "string" and 123 and func f()
+/// doc comment - Parameter x: the value
+/* block */ let a = 1 /* inline */ + 2 // trailing
+/* nested /* inner /* deepest */ still */ comment */ let b = 2
+/** doc block
+ * TODO: fix  FIXME: now, NOTE: x
+ * this is a plain sentence of words. it's well-known, isn't it?
+ */
+// TODO: one  XXX: two HACK:three BUG: four OPTIMIZE: five
+/* unclosed /* nested */ still open
+let c = 3 // never code

@@ -1,0 +1,13 @@
+echo "double $var ${braced} $(subst "nested $x" 'apos') \" \$ \\ end"
+echo 'single $var ${x} $(y) \' still?' after
+echo "multi
+line" 'multi
+line'
+echo \"not a string\" \'nor this\' "a"'b'"c" ""'' "" ''
+echo $'ansi\n' $"locale" "$(echo ")")" "$( ( ) )" "`tick`" `back "q" 'a' $v`
+echo "unicode é 日本 😀 $é" 'ünï' "tab	in" "a\
+b"
+x="a"b"c" y='a'\''b' z="$(a "$(b "$(c)")")"
+echo "$((1+2))" "${a:-"b c"}" "$a"b"$c" "\(" "$(" x ")"
+echo "unclosed $var
+next line -x --opt # c

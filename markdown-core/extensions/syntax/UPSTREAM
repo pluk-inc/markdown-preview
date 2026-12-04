@@ -1,0 +1,22 @@
+The engine and the grammars of this package are a port of:
+
+Name:       highlight.js
+Repository: https://github.com/highlightjs/highlight.js
+Version:    11.12.0
+Commit:     f7f7d3803bd898e37c017ffb881317f0cde04a70
+License:    BSD 3-Clause (the file LICENSE beside this one)
+
+The app ships a build of the same version for its web page
+(md-preview/Vendor/Highlight). The expected runs of the tests
+(oracle/expected) are made with that build.
+
+The grammar of Terraform (terraform.odin) is not of that repository. It is a
+port of the definition that the build of the app has at its end
+(scripts/bundle-highlight.py adds it):
+
+Name:       @taga3s/highlightjs-terraform
+Source:     https://cdn.jsdelivr.net/npm/@taga3s/highlightjs-terraform@1.0.7
+Version:    1.0.7
+Authors:    its header names Nikos Tsirmirakis (highlightjs-terraform, 2019)
+            as the author of the original work
+License:    MIT (in the file LICENSE beside this one, after the first license)

@@ -1,0 +1,27 @@
+import Foundation
+import class UIKit.UIView // comment
+import func Darwin.sqrt /* c */
+x.import y; import; importx
+let a = x as? Int, b = y as! String, c = z as Double, d = try? f(), e = try! g(), h = try i()
+private(set) var p = 1; fileprivate(set) var q = 2; internal(set) var r; public(set) var s; open(set) var t
+unowned(safe) let u; unowned(unsafe) let v; unowned let w; weak var y
+init?() {} ; init!() {} ; init() {} ; self.init() ; .init() ; x.init ; Self.self ; Any.Type ; T.Protocol ; x.Type
+foo.default bar.in baz.for x.class y.self z.init w.Type v.Protocol u.as t.is.not
+x.forEach y.format z.information w.asType v.letter u.variable t.dofoo
+let `class` = 1, `self` = 2, `x y`, ``, `a`b`
+if #available(iOS 15, macOS 12.0, *) {} else if #unavailable(tvOS 9) {}
+@available(iOS, introduced: 13.0, deprecated: 15, message: "use \(x)") @available(*, unavailable, renamed: "y")
+@available @available x #available #unavailable( swift 5.9 )
+#if os(iOS) && DEBUG
+#elseif canImport(UIKit)
+#else
+#endif
+#warning("w") #error("e") #file #fileID #filePath #line #column #function #dsohandle #selector(foo) #keyPath(A.b)
+#colorLiteral(red: 1, green: 0, blue: 0, alpha: 1) #imageLiteral(resourceName: "x") #sourceLocation(file: "a", line: 1)
+#foo #Preview #expect(x == 1) #if #IF # if
+_ = x; let _ = y; for _ in z {}; _x _ x_ __ _1
+true false nil True FALSE Nil nil? true.x x.true
+actor A {} ; any P ; some P ; each T ; repeat each T ; consume x ; copy y ; borrowing z ; consuming w
+async let v = await f(); nonisolated func g() async throws -> Int { rethrows }
+distributed actor D {} ; isolated ; indirect enum E { case a(E) } ; macro m() ; package var z
+Any Self AnyObject anyx Selfish xAny x.Any Any.self [Any] Any? (Any) -> Self

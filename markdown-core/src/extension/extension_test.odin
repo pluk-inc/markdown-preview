@@ -34,3 +34,18 @@ test_the_message_of_a_failure :: proc(t: ^testing.T) {
 	words.position = "Spalte %2$d, Zeile %1$d"
 	testing.expect_value(t, message(&words, {kind = .Other, line = 3, column = 5}), "The diagram could not be drawn. Spalte 5, Zeile 3")
 }
+
+@(private = "file")
+no_runs :: proc(language, source: string, runs: ^[dynamic]Run) {}
+
+@(test)
+test_a_language_and_its_colors :: proc(t: ^testing.T) {
+	list := [?]Colors{{name = "code", languages = {"swift", "js"}, runs = no_runs}}
+	use_colors(list[:])
+	defer use_colors(nil)
+	testing.expect(t, colors_of("swift") == &list[0])
+	// The web page reads the name in small letters.
+	testing.expect(t, colors_of("Swift") == &list[0] && colors_of("JS") == &list[0])
+	testing.expect(t, colors_of("") == nil && colors_of("swiftly") == nil)
+	testing.expect(t, colors_of("a name that is much longer than a name of a language") == nil)
+}

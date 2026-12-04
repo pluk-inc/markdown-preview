@@ -1,0 +1,5 @@
+SELECT "имя", 'значение' FROM таблица WHERE ключ = 1;
+select 名前 from 表 -- コメント
+select café, naïve from t where x = 'ü';
+ſelect 1; SELECT K; ſum(1)
+select 🎉 from t

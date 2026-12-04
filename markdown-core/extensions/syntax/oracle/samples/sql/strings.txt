@@ -1,0 +1,9 @@
+'plain' 'it''s' '' '''' 'a' 'b'
+'unterminated
+next line still string' x
+"ident" "with ""quotes""" "" "select" "un
+terminated" y
+'-- not a comment' '/* nor this */' "-- x"
+'é 日本 🎉' N'unicode' E'esc\'aped' x'ff'
+$$dollar$$ `backtick`
+'a' || 'b' || "c"

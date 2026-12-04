@@ -1,0 +1,14 @@
+[simple]
+[with space]
+[[double]]
+[[[triple]]]
+[a.b.c]
+["quoted"]
+[unterminated
+key = 1
+[x]]]]
+[]
+[ ] text after
+text [mid] text
+[é]
+[a = 1]

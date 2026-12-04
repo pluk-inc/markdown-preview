@@ -1,0 +1,290 @@
+{
+ "version": "11.12.0",
+ "roles": [
+  "plain",
+  "keyword",
+  "string",
+  "comment",
+  "doc-keyword",
+  "number",
+  "type",
+  "builtin",
+  "declaration",
+  "function",
+  "variable",
+  "preprocessor",
+  "attribute",
+  "url"
+ ],
+ "cases": [
+  {
+   "name": "samples/blank_lines.txt",
+   "source": "\n\n$ a\n\n\n\n$ b\n \n\t\n$ c\n\n\n\n\n$ d\n   \n   $ e\n\n\n\n   $ f\n$\n\n\n\nz\n$\n",
+   "runs": [
+    [0, 4, 11, 0],
+    [6, 11, 11, 0],
+    [15, 19, 11, 0],
+    [22, 27, 11, 0],
+    [33, 38, 11, 0],
+    [43, 48, 11, 0],
+    [50, 51, 11, 0],
+    [57, 58, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/crlf.txt",
+   "source": "$ ls\nout\n# id\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [2, 4, 7, 0],
+    [9, 11, 11, 0],
+    [11, 13, 7, 0]
+   ]
+  },
+  {
+   "name": "samples/edges.txt",
+   "source": "$\n$\n#\n#\n>\n>x\n$x\n$$\n$ $ nested\n% zsh\n  $ two spaces\n   $ three spaces\n    $ four spaces\n\t$ tab\n\t\t\t$ three tabs\n \t $ mixed\ntext $ not a prompt\necho /path/to/home > t.exe\na.b/c~d_e9[f](g)@h-i$ cmd\na b$ cmd\na:b$ cmd\nuser@host:~$ cmd\nfoo>bar>baz\n$  two spaces after\n$\ttab after\n$ echo \"open string\noutput inside the string? \" no\n$ echo 'open\nmore\n> done' x\n$ cmd \\\ncontinued\n$ cmd \\\\\nnot continued\n$ cmd \\\nspace after the backslash\n$ cmd \\\n\nempty line after the backslash\n$ trailing spaces\nout\n$ trailing backslash at the end \\\n$ x\n\n$\n\noutput after an empty command\n$\noutput after a bare prompt\n#!/bin/bash\n# comment or prompt\n#comment or prompt\n$ if true; then\n> echo yes\n> fi\nyes\n$ cat <<EOF\nheredoc\nEOF\nout\n>\n>\n > x\n$ a # b\n$ a\\\n\\\n\\\nb\n$ \\\nx\n$ \\x\n$ x\\\n",
+   "runs": [
+    [0, 1, 11, 0],
+    [4, 5, 11, 0],
+    [6, 7, 3, 0],
+    [8, 9, 11, 0],
+    [13, 14, 11, 0],
+    [16, 17, 11, 0],
+    [19, 21, 11, 0],
+    [30, 32, 11, 0],
+    [36, 40, 11, 0],
+    [51, 56, 11, 0],
+    [87, 90, 11, 0],
+    [94, 99, 11, 0],
+    [110, 115, 11, 0],
+    [168, 190, 11, 0],
+    [229, 233, 11, 0],
+    [241, 243, 11, 0],
+    [261, 262, 11, 0],
+    [273, 275, 11, 0],
+    [275, 279, 7, 0],
+    [280, 292, 2, 0],
+    [324, 326, 11, 0],
+    [326, 336, 2, 0],
+    [342, 344, 11, 0],
+    [344, 351, 2, 0],
+    [352, 354, 11, 0],
+    [354, 369, 2, 0],
+    [370, 372, 11, 0],
+    [372, 392, 2, 0],
+    [393, 395, 11, 0],
+    [395, 426, 2, 0],
+    [427, 429, 11, 0],
+    [429, 435, 2, 0],
+    [467, 469, 11, 0],
+    [469, 484, 2, 0],
+    [489, 491, 11, 0],
+    [491, 526, 2, 0],
+    [527, 529, 11, 0],
+    [529, 530, 2, 0],
+    [561, 562, 11, 0],
+    [562, 589, 2, 0],
+    [590, 591, 11, 0],
+    [591, 601, 2, 0],
+    [602, 604, 11, 0],
+    [604, 621, 2, 0],
+    [622, 623, 11, 0],
+    [623, 640, 2, 0],
+    [641, 643, 11, 0],
+    [643, 656, 2, 0],
+    [657, 659, 11, 0],
+    [659, 667, 2, 0],
+    [668, 670, 11, 0],
+    [670, 672, 2, 0],
+    [677, 679, 11, 0],
+    [679, 688, 2, 0],
+    [705, 706, 11, 0],
+    [706, 708, 2, 0],
+    [709, 712, 11, 0],
+    [712, 713, 2, 0],
+    [714, 716, 11, 0],
+    [716, 721, 2, 0],
+    [722, 724, 11, 0],
+    [724, 732, 2, 0],
+    [733, 735, 11, 0],
+    [735, 738, 2, 0],
+    [739, 741, 11, 0],
+    [741, 743, 2, 0],
+    [744, 746, 11, 0],
+    [746, 749, 2, 0]
+   ]
+  },
+  {
+   "name": "samples/empty.txt",
+   "source": "",
+   "runs": []
+  },
+  {
+   "name": "samples/long_line.txt",
+   "source": "$ echo word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        x\n$ x                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        y\n$ a                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        \n$ \\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\n\\\nend\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                $ far\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n$ after\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [2, 6, 7, 0],
+    [10513, 10515, 11, 0],
+    [13518, 13520, 11, 0],
+    [16522, 16524, 11, 0],
+    [25131, 25136, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/no_prompt.txt",
+   "source": "just some output\nwith no prompt at all\nls -la | grep \"x\"\necho done\n",
+   "runs": []
+  },
+  {
+   "name": "samples/real.txt",
+   "source": "$ git clone https://example.com/tools/site.git\nCloning into 'site'...\nremote: Enumerating objects: 128, done.\n$ cd site && ls -la\ntotal 24\ndrwxr-xr-x  5 dev  staff   160 Dec  3 10:12 .\n-rw-r--r--  1 dev  staff  1024 Dec  3 10:12 README.md\n$ export NAME=\"world\"; echo \"Hello, ${NAME}!\" # a comment\nHello, world!\nuser@host:~/site$ for f in *.md; do\n> wc -l \"$f\"\n> done\n      42 README.md\nroot@host:/etc# systemctl restart nginx\n[dev@box site]$ make test 2>&1 | tee build.log\nok  \tsite/pkg\t0.412s\n~/site (main)> npm install --save-dev \\\n    typescript@5 \\\n    eslint\nadded 212 packages in 4s\nhost% if [ -f a.txt ]; then cat a.txt; fi\nbash-5.2$ cat <<EOF\n> one $HOME\n> EOF\none /home/dev\n$ exit\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [6, 11, 7, 0],
+    [110, 112, 11, 0],
+    [112, 114, 7, 0],
+    [123, 125, 7, 0],
+    [239, 241, 11, 0],
+    [241, 247, 7, 0],
+    [253, 260, 2, 0],
+    [262, 266, 7, 0],
+    [267, 275, 2, 0],
+    [275, 282, 10, 0],
+    [282, 284, 2, 0],
+    [285, 296, 3, 0],
+    [347, 349, 11, 0],
+    [349, 351, 7, 0],
+    [355, 356, 2, 0],
+    [356, 358, 10, 0],
+    [358, 359, 2, 0],
+    [360, 362, 11, 0],
+    [362, 366, 1, 0],
+    [589, 595, 11, 0],
+    [595, 597, 1, 0],
+    [612, 616, 1, 0],
+    [617, 620, 7, 0],
+    [628, 630, 1, 0],
+    [631, 641, 11, 0],
+    [641, 644, 7, 0],
+    [647, 650, 2, 0],
+    [651, 653, 11, 0],
+    [653, 662, 2, 0],
+    [663, 665, 11, 0],
+    [665, 668, 2, 0],
+    [683, 685, 11, 0],
+    [685, 689, 7, 0]
+   ]
+  },
+  {
+   "name": "samples/unicode.txt",
+   "source": "$ echo \"значение 🎉\"\nвывод 🎉\nимя$ ls\n$ ls 🎉\n$ 🎉\n$ é\n $ nbsp before\n   $ three nbsp\n　　　　$ four wide spaces\n$ nbsp after\n$ x\n$ x\nout\n$ a $ b $ c\n$ x \\ y\n﻿$ bom\n$ ſ K\n$ 日本 \\\n語\n$ x🎉\\\n🎉\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [2, 6, 7, 0],
+    [7, 30, 2, 0],
+    [58, 60, 11, 0],
+    [60, 62, 7, 0],
+    [68, 70, 11, 0],
+    [75, 77, 11, 0],
+    [80, 84, 11, 0],
+    [96, 104, 11, 0],
+    [146, 147, 11, 0],
+    [160, 162, 11, 0],
+    [164, 166, 11, 0],
+    [172, 174, 11, 0],
+    [178, 180, 11, 0],
+    [184, 186, 11, 0],
+    [188, 190, 11, 0],
+    [198, 203, 11, 0],
+    [207, 209, 11, 0],
+    [214, 216, 11, 0],
+    [229, 231, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_command_continuation.txt",
+   "source": "$ docker run \\\n      --publish=7474:7474 --publish=7687:7687 \\\n      --volume=/neo4j/data:/data \\\n      --volume=/neo4j/plugins:/plugins \\\n      --volume=/neo4j/conf:/conf \\\n      --volume=/logs/neo4j:/logs \\\n      --user=\"$(id -u neo4j):$(id -g neo4j)\" \\\n      --group-add=$groups \\\n      neo4j:3.4\n> /bin/cat \\.travis.yml\\\n -b | head -n1\n     1\tlanguage: node_js\n> echo 'hello'\nhello\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [222, 223, 2, 0],
+    [237, 238, 2, 0],
+    [252, 253, 2, 0],
+    [274, 281, 10, 0],
+    [300, 302, 11, 0],
+    [331, 335, 7, 0],
+    [365, 367, 11, 0],
+    [367, 371, 7, 0],
+    [372, 379, 2, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_default.txt",
+   "source": "$ echo $EDITOR\nvim\n$ git checkout main\nSwitched to branch 'main'\nYour branch is up-to-date with 'origin/main'.\n$ git push\nEverything up-to-date\n$ echo 'All\n> done!'\nAll\ndone!\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [2, 6, 7, 0],
+    [7, 14, 10, 0],
+    [19, 21, 11, 0],
+    [111, 113, 11, 0],
+    [144, 146, 11, 0],
+    [146, 150, 7, 0],
+    [151, 155, 2, 0],
+    [156, 158, 11, 0],
+    [158, 164, 2, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_plain_prompt.txt",
+   "source": "> foo\n> /bin/sh\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [6, 8, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_prompt_with_period.txt",
+   "source": "~/git-repo[branch-1.0]$ ls a.file\n",
+   "runs": [
+    [0, 24, 11, 0],
+    [24, 26, 7, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_prompt_with_slash.txt",
+   "source": "pao-sw-a04-40(config)# interface range ethernet 1/1/1-1/1/9\npao-sw-a04-42(conf-range-eth1/1/1-1/1/9)# switchport trunk allowed vlan 1102\npao-sw-a04-42(conf-range-eth1/1/1-1/1/9)# show configuration\n!\ninterface ethernet1/1/1\n description pao-sw-a03-09_port56\n no shutdown\n switchport mode trunk\n switchport access vlan 1\n switchport trunk allowed vlan 998,1000,1006,1010,1012-1015,1102,1200,1210,1296,1300-1304,1310-1312,1320-1322,1330-1332,1340-1352,1400-1404,1410-1412,1420-1422,1430-1432,1440-1452,1500-1504,1510-1512,1520-1522,1530-1532,1540-1552,1600-1604,1610-1612,1620-1622,1630-1632,1640-1652,1700-1704,1710-1712,1720-1722,1730-1732,1740-1752,1800-1804,1810-1812,1820-1822,1830-1832,1840-1852,1900-1904,1910-1912,1920-1922,1930-1932,1940-1952,3939\n mtu 9216\n flowcontrol receive on\n flowcontrol transmit off\n",
+   "runs": [
+    [0, 23, 11, 0],
+    [60, 102, 11, 0],
+    [137, 179, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_prompt_with_tilde.txt",
+   "source": "~/docs> cat readme.adoc\n= Highlight.js\n\nHighlight.js is a syntax highlighter written in JavaScript.\n",
+   "runs": [
+    [0, 8, 11, 0],
+    [8, 11, 7, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_simple.txt",
+   "source": "> /bin/sh\n",
+   "runs": [
+    [0, 2, 11, 0]
+   ]
+  },
+  {
+   "name": "samples/upstream_single.txt",
+   "source": "$ echo \"$HOME\" -n\n",
+   "runs": [
+    [0, 2, 11, 0],
+    [2, 6, 7, 0],
+    [7, 8, 2, 0],
+    [8, 13, 10, 0],
+    [13, 14, 2, 0]
+   ]
+  }
+ ]
+}

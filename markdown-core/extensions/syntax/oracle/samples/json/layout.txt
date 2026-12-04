@@ -1,0 +1,16 @@
+{"a":1}
+  {  "a"  :  1  }
+{"a"
+:1,"b"
+
+: 2, "c"	:	3}
+"top": "level"
+"string then no colon" "x"
+[
+"one",
+"two"   :   "three"
+]
+'a':'b'
+'a' : 'b' 'c'
+"" : "", '' : ''
+""

@@ -1,0 +1,16 @@
+let r1 = /abc/
+let r2 = /a[/]b\/c/
+let r3 = #/a/b # comment
+  more /#
+let r4 = ##/x/# y /## + 1
+let r5 = ###/ x # c
+ # another comment /### not: ends
+ /###
+let d = a / b / c
+let e = a /b/ c
+let f = x /= 2; let g = y / 2 /
+let h = / space/ + /\s+[a-z\]]*\//
+let i = #/ x # trailing /#
+foo(/a/, /b/) ; [/c/] ; x = /d/
+let j = #/ [#] \# # c
+/#

@@ -1,0 +1,6 @@
+a + b - c * d / e % f ^ g ~ h
+a = b != c <> d < e <= f > g >= h <=> i
+a && b & c || d | e ! f
+a << b >> c <! d !< e <== f >>= g
+a::int a:=1 a->b a->>b a#b a?b a@b
+<>< ><> <=>> === !==
