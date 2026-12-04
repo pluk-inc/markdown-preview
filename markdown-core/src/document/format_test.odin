@@ -122,6 +122,22 @@ test_the_styles_at_a_caret :: proc(t: ^testing.T) {
 	testing.expect_value(t, formats_at(pairs[:], 2, 2), Formats{})
 }
 
+@(test)
+test_a_style_edit_whose_marks_would_be_text_is_no_edit :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	kept :: proc(source: string, from, to: int) -> bool {
+		doc := parse(source)
+		pairs: [dynamic]Pair
+		block_map(&doc, 0, &pairs)
+		edit, _, _, ok := format_edit(doc.source, pairs[:], .Bold, from, to, {}, false)
+		return ok && edit_keeps_blocks(&doc, 0, 0, edit, depths = false)
+	}
+	testing.expect(t, kept("a bc d\n", 2, 4))
+	testing.expect(t, kept("__ab__ c **de**f\n", 3, 12))
+	// The new mark is next to two stars that are text.
+	testing.expect(t, !kept("a**__bc__ d\n", 6, 11))
+}
+
 // The source after a heading command for a caret in a block.
 @(private = "file")
 headed :: proc(source: string, level: int, from: int, to := -1) -> string {
