@@ -266,12 +266,19 @@ cell_width :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, shaped: ^S
 		at := len(shaped.cells)
 		in_order := at == 0 || int(shaped.cells[at - 1].cell) < index
 		if in_order || index < TABLE_KEPT {
+			// Room that grows in doubles (`append`), and then to its
+			// place: `inject_at` makes room for one more each time, a
+			// copy of all of the list for each cell.
+			append(&shaped.cells, Shaped_Cell{i32(index), width})
 			if !in_order {
-				at = shaped_from(shaped.cells[:], index)
+				at = shaped_from(shaped.cells[:at], index)
+				copy(shaped.cells[at + 1:], shaped.cells[at:len(shaped.cells) - 1])
+				shaped.cells[at] = {i32(index), width}
 			}
-			inject_at(&shaped.cells, at, Shaped_Cell{i32(index), width})
 			if index < TABLE_KEPT {
-				inject_at(&shaped.texts, at, para.handle)
+				append(&shaped.texts, para.handle)
+				copy(shaped.texts[at + 1:], shaped.texts[at:len(shaped.texts) - 1])
+				shaped.texts[at] = para.handle
 				return
 			}
 		}
