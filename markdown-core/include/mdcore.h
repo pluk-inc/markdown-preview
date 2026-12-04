@@ -702,7 +702,6 @@ typedef enum {
     MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
     MDCORE_POINTER_PICTURE = 5, // on a picture that is in a link: the host says what a click does
     MDCORE_POINTER_FIGURE = 6, // on the drawing of a figure: a drag moves it (mdcore_figure_pan)
-    MDCORE_POINTER_LABEL = 7, // on the label of a code card: in Edit Mode a click changes it (mdcore_code_label_at)
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that
@@ -733,6 +732,13 @@ typedef struct {
     double x, y, width, height;
     long id;
     bool wrapped;   // the reader wrapped its lines
+    bool fenced;    // code in a fence: it has a language, which can be empty
+    // The first word of the line of the fence, for a host that shows it
+    // at the pointer with no wait (UTF-8, `language_length` bytes, not
+    // ended by a zero byte; a longer one is cut to the 64 bytes).
+    // mdcore_code_language gives all of it.
+    long language_length;
+    char language[64];
 } mdcore_code_block;
 long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out);
 // The text of a code block, with no fence lines (UTF-8, not ended by a
@@ -740,42 +746,26 @@ long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out)
 // mdcore_code_language, of mdcore_link_at, of mdcore_note_text or of
 // mdcore_source. NULL for no such block.
 const char *mdcore_code_text(void *ctx, long id, long *length);
-// The label of a code card. The card of code in a fence has a row at its
-// top with the language of the block as its label: the first word of
-// the line of the fence in small letters, or "code" for a fence with no
-// language. The core draws it. It is no text of the document: no caret
-// and no selection is in it, and mdcore_code_text, Copy and Find do not
-// have it. Code by its indent has no label, and a figure has none.
-//
-// The label that a point of the page is on, for a host that lets the
-// reader change the language there in Edit Mode (the lines of a fence do
-// not show, so the label is where the language is changed): the line of
-// the label (x and width in the view, y and height in document space),
-// the width that a label has room for in its card (`room`, from x), and
-// the number of its block. False for a point on no label. It waits for
-// the renderer, as mdcore_link_at does: for a click, not for each move of
-// the pointer (mdcore_pointer_shape says MDCORE_POINTER_LABEL there).
-typedef struct {
-    double x, y, width, height;
-    double room;
-    long id;
-} mdcore_code_label;
-bool mdcore_code_label_at(void *ctx, double x, double y, mdcore_code_label *out);
-// The label of a code block by its number, in the layout that is there
-// now: for a host whose field on the label follows it through a new
-// layout (a new width, a zoom). False for a block with no label, and for
-// one that is not laid out.
-bool mdcore_code_label_of(void *ctx, long id, mdcore_code_label *out);
 // The language of a code block as its source has it: the first word of
 // the line of its fence, in the letters of the source (UTF-8, not ended
 // by a zero byte; length 0 for a fence with no language). It is good
 // until the next call of this, of mdcore_code_text, of mdcore_link_at, of
 // mdcore_note_text or of mdcore_source. NULL for no such block, and for
-// code by its indent.
+// code by its indent. The core draws no name of the language on the card
+// of a code block: a host that shows it asks here, and changes it with
+// mdcore_code_set_language (the lines of a fence do not show in Edit
+// Mode, so the reader cannot type it there).
 const char *mdcore_code_language(void *ctx, long id, long *length);
+// The names of the languages whose code has colors, for a host that
+// lists languages: the name with the number `index` from 0 on, in small
+// letters, each language one time by its first name ("javascript", and
+// not "js"), in no order that a reader knows (UTF-8, not ended by a
+// zero byte). NULL after the last one. The names are the same for the
+// life of the process, and so is their memory. A code block can have
+// any other name too (mdcore_code_set_language).
+const char *mdcore_code_language_name(long index, long *length);
 // Gives a code block another language: the first word of the line of
-// its fence becomes `utf8`, as it is given (the label shows it in small
-// letters). The characters of the fence, the marks before it (an indent,
+// its fence becomes `utf8`, as it is given. The characters of the fence, the marks before it (an indent,
 // a quote, a list item), and what comes after the word stay. Length 0
 // takes the word out; what came after it is then the first word of the
 // line. One change of the document and one step of Undo, of its own; the

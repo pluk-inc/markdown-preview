@@ -14,10 +14,6 @@ protocol DocumentEditor: AnyObject {
     var contentDidChange: (() -> Void)? { get set }
     /// The reader asked to leave Edit mode (Escape).
     var cancelRequested: (() -> Void)? { get set }
-    /// Puts a change that a control of the editor still holds (the field
-    /// of the label of a code card) in the text, before a save or the
-    /// end of Edit mode takes the text.
-    func commitPendingEdits()
     /// The Markdown text as it is now.
     func fetchMarkdown(_ completion: @escaping (String?) -> Void)
     /// Takes another text: the file changed on disk and the reader chose it.
@@ -29,7 +25,6 @@ protocol DocumentEditor: AnyObject {
 
 extension DocumentEditor {
     func currentOutline() -> [TOCItem]? { nil }
-    func commitPendingEdits() {}
 }
 
 extension EditorViewController: DocumentEditor {}
