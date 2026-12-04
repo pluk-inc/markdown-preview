@@ -316,6 +316,11 @@ test_a_list_command_moves_no_line_with_a_tab_in_its_indent :: proc(t: ^testing.T
 	// The later block of the item is code with a tab in its indent.
 	testing.expect_value(t, listed("- a\n\n\t   x\n", .Ordered, 2), "refused")
 	testing.expect_value(t, listed("- a\n\n  b\n", .Ordered, 2), "1. |a\n\n   b\n")
+	// A tab after the mark: the lines under the item are not moved.
+	testing.expect_value(t, listed("-\ta\n\n        x\n", .Ordered, 2), "refused")
+	// Body text of an item with an indent before its mark: code under
+	// it loses that indent too.
+	testing.expect_value(t, listed("   - a\n\n         x\n", .None, 5), "   |a\n\n    x\n")
 	// The box of a task is no part of the indent of its item: code
 	// under it keeps its indent.
 	testing.expect_value(t, listed("- [ ] a\n\n      x\n", .Bullet, 6), "- |a\n\n      x\n")
@@ -339,6 +344,8 @@ test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testi
 		{">abc\n> def\n", false, 2, -1, "a|bc\ndef\n"},
 		{"> abc\ndef\n", false, 3, -1, "a|bc\ndef\n"},
 		{"> > abc\n", false, 5, -1, "> a|bc\n"},
+		// The spaces before the ">" go with it: the code stays code.
+		{"   >     x\n", false, 9, -1, "    |x\n"},
 		{"abc\n", false, 1, -1, "refused"},
 		// Some blocks are one quote: the empty lines between them too.
 		{"ab\n\ncd\n", true, 1, 5, "> a[b\n>\n> c]d\n"},
