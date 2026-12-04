@@ -99,12 +99,12 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
 
     func testPDFStyleSwitchingRestoresThePreviewLayout() async throws {
         let markdown = """
-        \(tables)
-
         ```mermaid
         flowchart LR
             Start --> Finish
         ```
+
+        \(tables)
         """
         let harness = makeHarness(markdown: markdown, font: .georgia)
         defer { harness.close() }
