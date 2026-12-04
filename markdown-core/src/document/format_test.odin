@@ -81,6 +81,9 @@ test_a_format_command_sets_a_style_and_takes_it_away :: proc(t: ^testing.T) {
 		{"a `bc` d\n", .Bold, 2, 6, "a **[`bc`]** d\n"},
 		// The marks of the pair that the range goes on from.
 		{"__ab__ c d\n", .Bold, 3, 8, "__a[b c]__ d\n"},
+		// A pair in a pair goes; from a pair to a pair, one kind of mark.
+		{"**a __b__ c** d\n", .Bold, 6, 15, "**a [b c d]**\n"},
+		{"__ab__ c **de**\n", .Bold, 3, 12, "__a[b c d]e__\n"},
 		{"a _bc_ d\n", .Italic, 0, 4, "_[a b]c_ d\n"},
 		{"a `bc` d e\n", .Code, 4, 8, "refused"},
 		// Each pair of the style that the text is in.
@@ -154,6 +157,14 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"## abc\n", 0, 4, "a|bc\n"},
 		{"## abc\n", 2, 4, "refused"},
 		{"## abc ##\n", 0, 4, "a|bc\n"},
+		// No edit that changes what the lines say, or takes a line out
+		// of its quote.
+		{"abc ###\n", 1, 1, "refused"},
+		{"**ab\ncd**\n", 1, 3, "refused"},
+		{"# # abc\n", 0, 5, "refused"},
+		{"> ab\ncd\n", 1, 3, "refused"},
+		{"- a\n  - b\n\n    cd\n", 2, 16, "- a\n  - b\n\n    ## c|d\n"},
+		{"Title\n===", 2, 1, "## T|itle"},
 		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
 		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
 		// In a quote and in a list item: after their marks.

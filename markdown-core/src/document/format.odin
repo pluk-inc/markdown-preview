@@ -141,18 +141,27 @@ word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: 
 		return
 	}
 	bytes := text.bytes[:]
-	first, last := at.byte, at.byte
-	for first > 0 {
-		before := char_step(bytes, first, false)
-		if !in_word(bytes, before) {
-			break
-		}
-		first = before
+	// The characters of the line are read one time: a word is in one
+	// line.
+	bounds := line_characters(bytes, at.byte)
+	defer delete(bounds)
+	if len(bounds) == 0 {
+		return
 	}
-	for last < len(bytes) && in_word(bytes, last) {
-		last = char_step(bytes, last, true)
+	end_bound := len(bounds) - 1
+	a := 0
+	for a < end_bound && bounds[a + 1] <= at.byte {
+		a += 1
 	}
-	if first == last {
+	b := a
+	for a > 0 && in_word(bytes, bounds[a - 1]) {
+		a -= 1
+	}
+	for b < end_bound && in_word(bytes, bounds[b]) {
+		b += 1
+	}
+	first, last := bounds[a], bounds[b]
+	if first >= last {
 		return
 	}
 	// The source of its first code point, and of its last one.
@@ -305,6 +314,9 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	// the range goes on from ("__" for "__ab__ c").
 	opens, closes := true, true
 	open, close := MARKS[format], MARKS[format]
+	// The pair of the style that the range starts in the text of, and
+	// the one that it ends in the text of: the outer one of each side.
+	starts_in, ends_in: Maybe(Pair)
 	for p in pairs {
 		if p.line {
 			// The mark of a line is no text of it.
@@ -335,14 +347,25 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 				return
 			case from >= p.open_end:
 				// The range starts in its text: its text and the range
-				// are one text of the style.
-				append(&pieces, mark_gone(source, p, false))
-				opens = false
-				close = string(source[p.open:p.open_end])
+				// are one text of the style. A pair in such a pair
+				// ("**a __b__ c**") has no use then, and goes.
+				inner := p
+				if outer, has := starts_in.?; !has || p.open < outer.open {
+					starts_in = p
+					inner = outer
+				}
+				if inner.close_end > 0 {
+					append(&pieces, mark_gone(source, inner, true), mark_gone(source, inner, false))
+				}
 			case:
-				append(&pieces, mark_gone(source, p, true))
-				closes = false
-				open = string(source[p.close:p.close_end])
+				inner := p
+				if outer, has := ends_in.?; !has || p.close_end > outer.close_end {
+					ends_in = p
+					inner = outer
+				}
+				if inner.close_end > 0 {
+					append(&pieces, mark_gone(source, inner, true), mark_gone(source, inner, false))
+				}
 			}
 			continue
 		}
@@ -353,6 +376,22 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		// is no text.
 		if inside && (p.whole || p.style == .Code) {
 			return
+		}
+	}
+
+	if s, has := starts_in.?; has {
+		append(&pieces, mark_gone(source, s, false))
+		opens = false
+		close = string(source[s.open:s.open_end])
+	}
+	if e, has := ends_in.?; has {
+		append(&pieces, mark_gone(source, e, true))
+		closes = false
+		open = string(source[e.close:e.close_end])
+		// From a pair to another pair ("__ab__ c **de**"): the two
+		// marks that stay are one pair, with the bytes of the first.
+		if s, both := starts_in.?; both && string(source[s.open:s.open_end]) != open {
+			append(&pieces, Piece{e.close, e.close_end - e.close, string(source[s.open:s.open_end])})
 		}
 	}
 
@@ -403,6 +442,64 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	// The caret stays at its character of the word.
 	at := pieces_moved(pieces[:], caret, caret == from)
 	return edit, at, at, true
+}
+
+// True when an edit in the lines from `start` to `end` of the source
+// changes their marks only: the lines show the same text after it, and
+// each block of them is in as many quotes and lists as before. A
+// command that gives a line another mark asks, because a new mark can
+// make marks of bytes that were text ("abc ###" as a heading has no
+// "###"), can cut a style over two lines, and can take a later line
+// out of its quote. The lines are parsed alone, before and after,
+// with the indent of the first line out of each line (in a list item
+// they are no code block then).
+edit_keeps_text :: proc(source: []u8, start, end: int, edit: Edit) -> bool {
+	indent := start
+	for indent < end && (source[indent] == ' ' || source[indent] == '\t') {
+		indent += 1
+	}
+	indent -= start
+	before := source[start:end]
+	after := edited(before, Edit{edit.start - start, edit.end - start, edit.text})
+	defer delete(after)
+	shown :: proc(lines: []u8, indent: int) -> (text: [dynamic]u8, quotes, lists: int, ok: bool) {
+		plain := make([dynamic]u8, 0, len(lines), context.temp_allocator)
+		for at := 0; at < len(lines); {
+			skip := at
+			for skip < len(lines) && skip - at < indent && (lines[skip] == ' ' || lines[skip] == '\t') {
+				skip += 1
+			}
+			stop := skip
+			for stop < len(lines) && lines[stop] != '\n' {
+				stop += 1
+			}
+			stop = min(stop + 1, len(lines))
+			append(&plain, ..lines[skip:stop])
+			at = stop
+		}
+		doc := parse(string(plain[:]))
+		defer destroy(&doc)
+		text = make([dynamic]u8, context.temp_allocator)
+		ok = doc.count > 0
+		for i in 0 ..< doc.count {
+			b := block_at(&doc, i)
+			if i == 0 {
+				quotes, lists = b.quote_depth, b.list_depth
+			}
+			ok &&= b.quote_depth == quotes && b.list_depth == lists
+			for &t in block_texts(b) {
+				for c in t.bytes {
+					if c != ' ' && c != '\n' && c != '\t' {
+						append(&text, c)
+					}
+				}
+			}
+		}
+		return
+	}
+	a, a_quotes, a_lists, a_ok := shown(before, indent)
+	b, b_quotes, b_lists, b_ok := shown(after, indent)
+	return a_ok && b_ok && a_quotes == b_quotes && a_lists == b_lists && string(a[:]) == string(b[:])
 }
 
 // The "#"s of a heading of a level with the space after them; empty for
@@ -508,6 +605,10 @@ heading_edit :: proc(source: []u8, b: ^Block, block_end: int, lines: []Text_Line
 		return
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_keeps_text(source, first.line, block_end, edit) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }
 

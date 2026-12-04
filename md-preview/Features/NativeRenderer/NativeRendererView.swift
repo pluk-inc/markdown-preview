@@ -3149,7 +3149,15 @@ extension NativeRendererView: FormattingEditor {
             mdcore_format_list(ctx, formattingState.list == list ? Int32(MDCORE_LIST_NONE.rawValue) : list)
         case .quote: mdcore_format_quote(ctx)
         }
-        if changed { didEdit() }
+        if changed {
+            didEdit()
+        } else {
+            // A control of the bar can show the command as done before
+            // it runs (the title of the text style): the bar gets what
+            // the text has.
+            shownFormatting = nil
+            noteFormatting()
+        }
     }
 
     func fetchListStyle(_ completion: @escaping (String) -> Void) {
