@@ -960,10 +960,11 @@ link_around :: proc(source: []u8, pairs: []Pair, from, to: int) -> (link: Pair, 
 }
 
 // The text of a link as a reader types it, from its source: with no
-// backslash before a byte that `link_source` puts one before.
-link_label :: proc(text: []u8, out: ^[dynamic]u8) {
+// backslash before a byte that `link_source` puts one before
+// (`in_table`: before a "|" too).
+link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 	for i := 0; i < len(text); i += 1 {
-		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']') {
+		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']' || (in_table && text[i + 1] == '|')) {
 			i += 1
 		}
 		append(out, text[i])
@@ -1050,7 +1051,7 @@ link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: 
 		around := from <= open && to >= close_end
 		apart := to <= open || from >= close_end
 		inside := from >= open_end && to <= close
-		if p.style == .Link ? !around && !apart : !around && !apart && !inside {
+		if !around && !apart && (p.style == .Link || !inside) {
 			return
 		}
 		if inside && (p.whole || p.style == .Code) {

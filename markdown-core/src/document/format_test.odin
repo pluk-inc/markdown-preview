@@ -416,10 +416,13 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	testing.expect(t, !has)
 	// The text of a link for the popover gives the same source again.
 	label, again: [dynamic]u8
-	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), &label)
+	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), false, &label)
 	testing.expect_value(t, string(label[:]), "a[b] \\ c")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
+	clear(&label)
+	link_label(transmute([]u8)string("x\\|y"), true, &label)
+	testing.expect_value(t, string(label[:]), "x|y")
 	// An address in "<" and ">": all of it, and the address as its text.
 	clear(&pairs)
 	doc = parse("a <https://x.y> d\n")
