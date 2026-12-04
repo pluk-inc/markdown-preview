@@ -1264,18 +1264,9 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 		text_from, text_to: int
 		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
 		// As a reader types it: the command puts the backslashes back.
-		in_table := document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table
-		text := ctx.doc.source[text_from:text_to]
-		// A text over two lines has the marks of its quote or its
-		// list item in the source of the later line.
-		lines: [dynamic]document.Text_Line
-		defer delete(lines)
-		if !in_table && strings.contains_any(string(text), "\r\n") {
-			lines = document.block_lines(&ctx.doc, ctx.caret_at.block)
-		}
-		document.link_label(text, in_table, &ctx.clipboard, ctx.doc.source, lines[:], text_from)
+		document.link_text(&ctx.doc, ctx.caret_at.block, text_from, text_to, true, &ctx.clipboard)
 	} else {
-		append(&ctx.clipboard, ..ctx.doc.source[a:b])
+		document.link_text(&ctx.doc, ctx.caret_at.block, a, b, false, &ctx.clipboard)
 	}
 	from^, to^, length^ = c.long(a), c.long(b), c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
@@ -1293,6 +1284,10 @@ mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long
 	defer free_all(context.temp_allocator)
 	label, address := string(text[:text_length]), string(target[:target_length])
 	if format_in_empty(ctx) {
+		// The range that the host got is the caret here.
+		if int(from) != ctx.caret || int(to) != ctx.caret {
+			return false
+		}
 		link := make([dynamic]u8, context.temp_allocator)
 		document.link_source(label, address, false, &link) or_return
 		return format_type(ctx, string(link[:]))
@@ -1309,7 +1304,9 @@ mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long
 	in_table := document.block_at(&ctx.doc, block).kind == .Table
 	edit, after := document.link_edit(ctx.doc.source, ctx.caret_pairs[:], label, address, a, b, in_table) or_return
 	defer delete(edit.text)
-	format_apply(ctx, edit, a, b, after, after)
+	// Undo selects what was selected, not all of a link that the
+	// range has.
+	format_apply(ctx, edit, range_from, range_to, after, after)
 	return true
 }
 
