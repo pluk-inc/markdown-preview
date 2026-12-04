@@ -11,9 +11,13 @@ formatted :: proc(source: string, format: Format, from, to: int, empty := true) 
 	context.allocator = context.temp_allocator
 	doc := parse(source)
 	pairs: [dynamic]Pair
-	places := block_map(&doc, block_at_offset(&doc, from), &pairs)
-	_ = places
-	edit, a, b, ok := format_edit(doc.source, pairs[:], format, from, to, empty)
+	block := block_at_offset(&doc, from)
+	places := block_map(&doc, block, &pairs)
+	word: [2]int
+	if a, b, has := word_source(&doc, places[:], address_for(&doc, places[:], block, from)); has {
+		word = {a, b}
+	}
+	edit, a, b, ok := format_edit(doc.source, pairs[:], format, from, to, word, empty)
 	if !ok {
 		return "refused"
 	}
@@ -75,6 +79,16 @@ test_a_format_command_sets_a_style_and_takes_it_away :: proc(t: ^testing.T) {
 		{"a `bc` d\n", .Bold, 3, 5, "refused"},
 		{"a `bc` d\n", .Bold, 4, 4, "refused"},
 		{"a `bc` d\n", .Bold, 2, 6, "a **[`bc`]** d\n"},
+		// The marks of the pair that the range goes on from.
+		{"__ab__ c d\n", .Bold, 3, 8, "__a[b c]__ d\n"},
+		{"a _bc_ d\n", .Italic, 0, 4, "_[a b]c_ d\n"},
+		{"a `bc` d e\n", .Code, 4, 8, "refused"},
+		// Each pair of the style that the text is in.
+		{"**a __b__ c**\n", .Bold, 7, 7, "a b| c\n"},
+		// The word as the page shows it: an entity, a letter with a mark.
+		{"a caf&eacute; b\n", .Bold, 3, 3, "a **c|af&eacute;** b\n"},
+		{"a cafe\u0301 b\n", .Bold, 3, 3, "a **c|afe\u0301** b\n"},
+		{"a cafe\u0301 b\n", .Bold, 8, 8, "a **cafe\u0301|** b\n"},
 		// The mark of a line is no text of it.
 		{"# ab\n", .Bold, 2, 4, "# **[ab]**\n"},
 	}

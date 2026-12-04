@@ -95,6 +95,17 @@ pieces_edit :: proc(source: []u8, pieces: []Piece, allocator := context.allocato
 	return {start, end, string(out[:])}
 }
 
+// Puts pieces in the order of the source; text that comes at the place
+// where a mark goes is before it.
+@(private = "file")
+pieces_sort :: proc(pieces: []Piece) {
+	for i in 1 ..< len(pieces) {
+		for j := i; j > 0 && (pieces[j].at < pieces[j - 1].at || (pieces[j].at == pieces[j - 1].at && pieces[j].gone < pieces[j - 1].gone)); j -= 1 {
+			pieces[j], pieces[j - 1] = pieces[j - 1], pieces[j]
+		}
+	}
+}
+
 @(private = "file")
 pieces_moved :: proc(pieces: []Piece, offset: int, inward: bool) -> int {
 	moved := offset
@@ -118,23 +129,39 @@ is_space :: proc(c: u8) -> bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
-// The word of the source that an offset is in or at an end of, by the
-// rule of a move of the caret by a word (`in_word`). Empty with none.
-@(private = "file")
-word_at :: proc(source: []u8, at: int) -> (from, to: int) {
-	from, to = at, at
-	for from > 0 {
-		_, size := utf8.decode_last_rune(source[:from])
-		if !in_word(source, from - size) {
+// The word of the text of a block that an address is in or at an end
+// of, as its range of the source: by the rule of a move of the caret by
+// a word (`in_word`), in the text as the page shows it, so an entity is
+// its character and a letter keeps the marks that go on it. False with
+// no word there.
+word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: int, ok: bool) {
+	text := text_at(doc, at)
+	if text == nil || at.empty > 0 || at.spaces > 0 || at.byte > len(text.bytes) {
+		return
+	}
+	bytes := text.bytes[:]
+	first, last := at.byte, at.byte
+	for first > 0 {
+		before := char_step(bytes, first, false)
+		if !in_word(bytes, before) {
 			break
 		}
-		from -= size
+		first = before
 	}
-	for to < len(source) && in_word(source, to) {
-		_, size := utf8.decode_rune(source[to:])
-		to += size
+	for last < len(bytes) && in_word(bytes, last) {
+		last = char_step(bytes, last, true)
 	}
-	return
+	if first == last {
+		return
+	}
+	// The source of its first code point, and of its last one.
+	_, size := utf8.decode_rune(bytes[first:last])
+	end := at
+	end.byte = first + size
+	from, _ = char_before(doc, places, end) or_return
+	end.byte = last
+	_, to = char_before(doc, places, end) or_return
+	return from, to, from < to
 }
 
 // The marks of code around a text: more backticks than its longest run
@@ -226,8 +253,9 @@ MARKS := [Format]string {
 //
 // The text has the style (`formats_at`): its two marks go. If not, the
 // two marks come around the text: with no space at their inner side,
-// around the word of a caret, and with the marks of the same style in
-// the range out, so one text has one pair. A caret in no word gets the
+// around the word of a caret (`word`, from `word_source`; empty for
+// none), and with the marks of the same style in the range out, so one
+// text has one pair. A caret in no word gets the
 // two marks with nothing between them, where `empty` allows that (the
 // caller knows that the line has text before the caret: marks at the
 // start of a line can be a rule or a fence).
@@ -236,13 +264,20 @@ MARKS := [Format]string {
 // part of an element of another style (the start of a link and not its
 // end), text in code or in an element that is not text (a formula), a
 // range of only spaces, and a caret with no word where `empty` is false.
-format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, empty: bool, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, word: [2]int, empty: bool, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
 	style := style_of(format)
 	from, to := from, to
 	pieces := make([dynamic]Piece, context.temp_allocator)
 
-	if p, has := pair_around(pairs, style, from, to); has {
-		append(&pieces, mark_gone(source, p, true), mark_gone(source, p, false))
+	// The text has the style: the marks of each pair of the style that
+	// it is in go ("**a __b__ c**"), so the text has the style no more.
+	for p in pairs {
+		if p.style == style && in_pair(p, from, to) {
+			append(&pieces, mark_gone(source, p, true), mark_gone(source, p, false))
+		}
+	}
+	if len(pieces) > 0 {
+		pieces_sort(pieces[:])
 		edit = pieces_edit(source, pieces[:], allocator)
 		return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
 	}
@@ -260,12 +295,15 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		if from == to {
 			return
 		}
-	} else {
-		from, to = word_at(source, caret)
+	} else if word[0] < word[1] && word[0] <= caret && caret <= word[1] {
+		from, to = word[0], word[1]
 	}
 
-	// What the range does with each element of the block.
+	// What the range does with each element of the block. The marks
+	// that come are the marks of the style, or the ones of the pair that
+	// the range goes on from ("__" for "__ab__ c").
 	opens, closes := true, true
+	open, close := MARKS[format], MARKS[format]
 	for p in pairs {
 		if p.line {
 			// The mark of a line is no text of it.
@@ -291,14 +329,19 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 			case apart:
 			case around:
 				append(&pieces, mark_gone(source, p, true), mark_gone(source, p, false))
+			case style == .Code:
+				// The marks of code are made for all of its text.
+				return
 			case from >= p.open_end:
 				// The range starts in its text: its text and the range
 				// are one text of the style.
 				append(&pieces, mark_gone(source, p, false))
 				opens = false
+				close = string(source[p.open:p.open_end])
 			case:
 				append(&pieces, mark_gone(source, p, true))
 				closes = false
+				open = string(source[p.close:p.close_end])
 			}
 			continue
 		}
@@ -329,7 +372,6 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		return {caret, caret, string(text)}, caret + len(mark), caret + len(mark), true
 	}
 
-	open, close := MARKS[format], MARKS[format]
 	if format == .Code {
 		// Of the text as it is with the marks of code in it out.
 		text := make([dynamic]u8, context.temp_allocator)
@@ -349,13 +391,7 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	if closes {
 		append(&pieces, Piece{to, 0, close})
 	}
-	// In the order of the source; a mark that comes at the place where
-	// one goes is one piece.
-	for i in 1 ..< len(pieces) {
-		for j := i; j > 0 && (pieces[j].at < pieces[j - 1].at || (pieces[j].at == pieces[j - 1].at && pieces[j].gone < pieces[j - 1].gone)); j -= 1 {
-			pieces[j], pieces[j - 1] = pieces[j - 1], pieces[j]
-		}
-	}
+	pieces_sort(pieces[:])
 	if len(pieces) == 0 {
 		return
 	}

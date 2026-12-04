@@ -321,7 +321,9 @@ with the controls that the core has commands for, which are the styles
 of text now: bold, italic, and struck text (also in the Format menu,
 with code). A command is for the text that is selected, or for the
 word of the caret; text that has the style loses it, and the button of
-a style shows when the text at the caret has it. The other controls of
+a style shows when the text at the caret has it. A command does
+nothing for a selection over two blocks or two cells of a table, for
+text in code, and for a caret in an empty paragraph. The other controls of
 the bar of the web editor (the heading, lists, a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does

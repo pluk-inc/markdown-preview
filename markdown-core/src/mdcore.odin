@@ -1066,7 +1066,14 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 			empty &&= !(pair.line && start >= pair.open && start < pair.open_end)
 		}
 	}
-	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, empty) or_return
+	// The word of a caret, in the text as the page shows it.
+	word: [2]int
+	if from == to {
+		if first, last, has := document.word_source(&ctx.doc, ctx.caret_places[:], ctx.caret_at); has {
+			word = {first, last}
+		}
+	}
+	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, word, empty) or_return
 	defer delete(edit.text)
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
@@ -1100,6 +1107,8 @@ mdcore_format_state :: proc "c" (handle: rawptr, formats: ^c.uint, heading: ^c.i
 	// A look at the source, which the range is made from.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	context.temp_allocator = ctx.temp
+	hold(ctx)
 	if ctx.caret < 0 || ctx.doc.count == 0 {
 		return false
 	}

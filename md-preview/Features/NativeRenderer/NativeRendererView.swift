@@ -3062,6 +3062,8 @@ extension NativeRendererView: DocumentEditor {
     func load(markdown: String, assetBaseURL: URL?) {
         self.assetBaseURL = assetBaseURL
         open(markdown, keepsScroll: true)
+        // The text at the caret can have other styles in the new text.
+        noteFormatting()
     }
 
     /// The core has the headings after each change, with no parse.
