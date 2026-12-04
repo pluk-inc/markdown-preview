@@ -775,6 +775,9 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 			return at
 		}
 		end = spaces(source, end, content)
+		// The text of the item starts after its mark; the box of a
+		// task is of that text.
+		indent := end - start
 		if b.task_mark != 0 && end + 2 < content && source[end] == '[' && source[end + 2] == ']' {
 			end = spaces(source, end + 3, content)
 		}
@@ -785,7 +788,7 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 		// lines go as far to a side as the mark is wider or narrower.
 		// In a quote the indent is after the ">" of each line, and
 		// there is no such edit: the check after this says no then.
-		shift := len(mark) - (end - start)
+		shift := (style == .Task ? len(list_mark(.Bullet)) : len(mark)) - indent
 		if shift == 0 || b.quote_depth > 0 {
 			continue
 		}

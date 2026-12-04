@@ -316,6 +316,10 @@ test_a_list_command_moves_no_line_with_a_tab_in_its_indent :: proc(t: ^testing.T
 	// The later block of the item is code with a tab in its indent.
 	testing.expect_value(t, listed("- a\n\n\t   x\n", .Ordered, 2), "refused")
 	testing.expect_value(t, listed("- a\n\n  b\n", .Ordered, 2), "1. |a\n\n   b\n")
+	// The box of a task is no part of the indent of its item: code
+	// under it keeps its indent.
+	testing.expect_value(t, listed("- [ ] a\n\n      x\n", .Bullet, 6), "- |a\n\n      x\n")
+	testing.expect_value(t, listed("- a\n\n      x\n", .Task, 2), "- [ ] |a\n\n      x\n")
 }
 
 @(test)
