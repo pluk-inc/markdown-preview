@@ -91,7 +91,7 @@ VARIABLE :: base.Color{0, 150, 0, 255}
 STRING :: base.Color{150, 0, 150, 255}
 
 // A document with its layout and the colors of its code, for the tests
-// of code blocks (this file and code_header_test.odin).
+// of code blocks.
 Code_Fixture :: struct {
 	doc:    document.Document,
 	style:  base.Style,
@@ -145,9 +145,8 @@ change_to :: proc(f: ^Code_Fixture, source: string) {
 }
 
 // The colors of the glyphs that the page shows, in the order of its
-// text. A space has no glyph. Without the glyphs of the labels of the
-// code cards, which are no text of the document, unless `labels`.
-shown_colors :: proc(l: ^Layout, labels := false) -> [dynamic]base.Color {
+// text. A space has no glyph.
+shown_colors :: proc(l: ^Layout) -> [dynamic]base.Color {
 	cache: text.Glyph_Cache
 	defer text.cache_destroy(&cache)
 	text.cache_set_scale(&cache, 2)
@@ -158,22 +157,7 @@ shown_colors :: proc(l: ^Layout, labels := false) -> [dynamic]base.Color {
 	defer text.glyph_buffer_destroy(&scratch)
 	display(l, &cache, 0, 1e30, 0, &rects, &glyphs, &scratch)
 	colors := make([dynamic]base.Color, 0, len(glyphs), context.temp_allocator)
-	SCALE :: 2
-	glyph: for quad in glyphs {
-		if !labels {
-			x, y := quad.pos.x + quad.size.x / 2, f64(quad.pos.y + quad.size.y / 2)
-			for &part in l.parts {
-				for line in part.lines {
-					if part.paras[line.para].unsourced != .Label {
-						continue
-					}
-					top := (part.top + f64(line.top)) * SCALE
-					if y >= top && y < top + f64(line.height) * SCALE && x >= line.x * SCALE - 2 && x <= (line.x + line.line.width) * SCALE + 2 {
-						continue glyph
-					}
-				}
-			}
-		}
+	for quad in glyphs {
 		append(&colors, quad.color)
 	}
 	return colors
@@ -453,7 +437,8 @@ test_another_language_of_the_same_code_gives_new_runs :: proc(t: ^testing.T) {
 	defer code_teardown(&f)
 	expect_colors(t, &f.page, "...." + "...." + ".....")
 	testing.expect_value(t, len(f.colors.blocks), 0)
-	// As the owner of a document does it for the label of the card.
+	// As the owner of a document does it for a host that changes the
+	// language.
 	rename :: proc(t: ^testing.T, f: ^Code_Fixture, name: string) {
 		edit, ok := document.language_edit(&f.doc, 1, name)
 		testing.expect(t, ok)

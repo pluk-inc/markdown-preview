@@ -30,7 +30,8 @@ import "core:mem/virtual"
 import "core:sync"
 
 // `languages` is each name of `grammars`, and `main` the first name of
-// each, which `list_languages` sets when the program starts.
+// each with the other names that a list offers (`Grammar.offered`),
+// which `list_languages` sets when the program starts.
 COLORS := extension.Colors {
 	name = "syntax",
 	runs = runs,
@@ -44,6 +45,7 @@ list_languages :: proc "contextless" () {
 	for g in grammars {
 		append(&names, ..g.names)
 		append(&main, g.names[0])
+		append(&main, ..g.offered)
 	}
 	COLORS.languages = names[:]
 	COLORS.main = main[:]
@@ -57,6 +59,10 @@ Grammar :: struct {
 	build:    proc(shared: ^Common) -> ^Mode,
 	// The app marks the options of a shell command in this language.
 	options:  bool,
+	// Other names of `names` that a list of a host offers as languages
+	// of their own: a reader looks for "html", and not for the "xml"
+	// whose grammar colors it.
+	offered:  []string,
 	once:     sync.Once,
 	arena:    virtual.Arena,
 	language: ^Language,
@@ -68,16 +74,16 @@ grammars := [?]Grammar {
 	// "sh" and "zsh" are names of the grammar. The app colors "shell" and
 	// "console" with it too (`CodeFenceInfo.highlightLanguage`), and marks
 	// the options of a command in all of them.
-	{names = {"bash", "sh", "zsh", "shell", "console"}, build = bash, options = true},
+	{names = {"bash", "sh", "zsh", "shell", "console"}, build = bash, options = true, offered = {"shell"}},
 	{names = {"swift"}, build = swift},
 	{names = {"plaintext", "text", "txt"}, build = plaintext},
-	{names = {"ini", "toml"}, build = ini},
+	{names = {"ini", "toml"}, build = ini, offered = {"toml"}},
 	{names = {"sql"}, build = sql},
 	{names = {"css"}, build = css},
 	{names = {"graphql", "gql"}, build = graphql},
-	{names = {"xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
-	{names = {"javascript", "js", "jsx", "mjs", "cjs"}, build = javascript},
-	{names = {"typescript", "ts", "tsx", "mts", "cts"}, build = typescript},
+	{names = {"xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml, offered = {"html"}},
+	{names = {"javascript", "js", "jsx", "mjs", "cjs"}, build = javascript, offered = {"jsx"}},
+	{names = {"typescript", "ts", "tsx", "mts", "cts"}, build = typescript, offered = {"tsx"}},
 	{names = {"markdown", "md", "mkdown", "mkd"}, build = markdown},
 	{names = {"python", "py", "gyp", "ipython"}, build = python},
 	{names = {"python-repl", "pycon"}, build = python_repl},

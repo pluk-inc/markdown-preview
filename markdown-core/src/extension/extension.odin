@@ -245,8 +245,10 @@ Colors :: struct {
 	// fenced code block in small letters ("swift", "js"), each name of a
 	// language and its other names.
 	languages: []string,
-	// The name of each language one time, without its other names, in
-	// the order of the extension: what a host offers as a list.
+	// The names that a host offers as a list: each language one time,
+	// by its first name, and the few other names that a reader looks
+	// for as a language of their own ("html", which the grammar of "xml"
+	// colors). In the order of the extension.
 	main:      []string,
 	// Appends the runs of `source` to `runs`, in the order of the text,
 	// with no two that overlap and none that is empty. It is called while
