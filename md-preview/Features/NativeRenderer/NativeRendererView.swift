@@ -3174,12 +3174,16 @@ extension NativeRendererView: FormattingEditor {
             completion(nil)
             return
         }
-        var from = 0, to = 0, length = 0
-        guard let text = mdcore_link_selection(ctx, expandingLink, &from, &to, &length) else {
+        var to = 0, length = 0
+        // The text can be nil for an empty one: the range says if
+        // there is a place for a link.
+        var from = -1
+        let text = mdcore_link_selection(ctx, expandingLink, &from, &to, &length)
+        guard from >= 0 else {
             completion(nil)
             return
         }
-        let label = String(decoding: UnsafeRawBufferPointer(start: text, count: length), as: UTF8.self)
+        let label = String(decoding: UnsafeRawBufferPointer(start: text, count: text == nil ? 0 : length), as: UTF8.self)
         completion(.init(text: label, from: from, to: to))
     }
 

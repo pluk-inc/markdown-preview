@@ -930,14 +930,44 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }
 
-// The link that all of a range of the source is in, with its marks.
-link_around :: proc(pairs: []Pair, from, to: int) -> (link: Pair, ok: bool) {
+// All of a link in the source, and its text between the marks. An
+// address that is a link with no marks of a text ("<https://x.y>",
+// and an address alone) has no marks in its pair: all of it is the
+// element of the parser, and its text is the address.
+link_bounds :: proc(source: []u8, p: Pair) -> (from, to, text_from, text_to: int) {
+	if p.open < p.open_end || p.close < p.close_end {
+		return p.open, p.close_end, p.open_end, p.close
+	}
+	from, to = p.from, p.to
+	text_from, text_to = from, to
+	if to - from >= 2 && source[from] == '<' && source[to - 1] == '>' {
+		text_from, text_to = from + 1, to - 1
+	}
+	return
+}
+
+// The link that all of a range of the source is in.
+link_around :: proc(source: []u8, pairs: []Pair, from, to: int) -> (link: Pair, ok: bool) {
 	for p in pairs {
-		if p.style == .Link && p.close >= 0 && p.open <= from && to <= p.close_end {
+		if p.style != .Link || p.close < 0 {
+			continue
+		}
+		if a, b, _, _ := link_bounds(source, p); a <= from && to <= b {
 			return p, true
 		}
 	}
 	return
+}
+
+// The text of a link as a reader types it, from its source: with no
+// backslash before a byte that `link_source` puts one before.
+link_label :: proc(text: []u8, out: ^[dynamic]u8) {
+	for i := 0; i < len(text); i += 1 {
+		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']') {
+			i += 1
+		}
+		append(out, text[i])
+	}
 }
 
 // The source of a link with a text and a target, as the link command
@@ -1013,9 +1043,13 @@ link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: 
 		if p.close < 0 {
 			continue
 		}
-		around := from <= p.open && to >= p.close_end
-		apart := to <= p.open || from >= p.close_end
-		inside := from >= p.open_end && to <= p.close
+		open, close_end, open_end, close := p.open, p.close_end, p.open_end, p.close
+		if p.style == .Link {
+			open, close_end, open_end, close = link_bounds(source, p)
+		}
+		around := from <= open && to >= close_end
+		apart := to <= open || from >= close_end
+		inside := from >= open_end && to <= close
 		if p.style == .Link ? !around && !apart : !around && !apart && !inside {
 			return
 		}
@@ -1024,9 +1058,20 @@ link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: 
 		}
 	}
 	text := make([dynamic]u8, allocator)
+	// A "!" before the link would make an image of it: it gets a
+	// backslash, when it has none.
+	start := from
+	slashes := 0
+	for from - 2 - slashes >= 0 && source[from - 2 - slashes] == '\\' {
+		slashes += 1
+	}
+	if from > 0 && source[from - 1] == '!' && slashes % 2 == 0 {
+		start = from - 1
+		append(&text, "\\!")
+	}
 	if !link_source(label, target, in_table, &text) {
 		delete(text)
 		return
 	}
-	return {from, to, string(text[:])}, from + len(text), true
+	return {start, to, string(text[:])}, start + len(text), true
 }

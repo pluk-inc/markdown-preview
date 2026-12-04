@@ -1247,12 +1247,14 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 	if !ok {
 		return nil
 	}
-	text := [2]int{a, b}
-	if link, has := document.link_around(ctx.caret_pairs[:], a, b); has && expand {
-		a, b = link.open, link.close_end
-		text = {link.open_end, link.close}
+	if link, has := document.link_around(ctx.doc.source, ctx.caret_pairs[:], a, b); has && expand {
+		text_from, text_to: int
+		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
+		// As a reader types it: the command puts the backslashes back.
+		document.link_label(ctx.doc.source[text_from:text_to], &ctx.clipboard)
+	} else {
+		append(&ctx.clipboard, ..ctx.doc.source[a:b])
 	}
-	append(&ctx.clipboard, ..ctx.doc.source[text[0]:text[1]])
 	from^, to^, length^ = c.long(a), c.long(b), c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }
@@ -1323,7 +1325,7 @@ mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
 	}
 	from, to := format_range(ctx) or_return
 	state.formats = c.uint(transmute(u8)document.formats_at(ctx.caret_pairs[:], from, to))
-	_, state.link = document.link_around(ctx.caret_pairs[:], from, to)
+	_, state.link = document.link_around(ctx.doc.source, ctx.caret_pairs[:], from, to)
 	return true
 }
 

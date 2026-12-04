@@ -338,8 +338,9 @@ bool mdcore_format_quote(void *ctx);
 // `expand`, a selection or a caret in a link gives all of the link, and
 // the text between its marks. The text is UTF-8 with no NUL at its end,
 // `length` bytes, in memory of the core that stays until the next call
-// of this or of a function that gives the text of the selection. NULL,
-// with `from` and `to` -1: no caret, a selection over two blocks or two
+// of this or of a function that gives the text of the selection; it
+// can be NULL for an empty text. `from` and `to` are -1 for no range:
+// no caret, a selection over two blocks or two
 // cells, and a block that is no paragraph, heading, or table.
 const char *mdcore_link_selection(void *ctx, bool expand, long *from, long *to, long *length);
 

@@ -395,6 +395,11 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 		{"a **bc** d\n", "x", "v", 0, 5, "refused"},
 		{"a `bc` d\n", "b", "v", 3, 4, "refused"},
 		{"# abc\n", "x", "v", 1, 1, "refused"},
+		// An address in "<" and ">", and a "!" before the link.
+		{"a <https://x.y> d\n", "ef", "v", 2, 15, "a [ef](v)| d\n"},
+		{"a <https://x.y> d\n", "ef", "v", 5, 8, "refused"},
+		{"Look !here\n", "here", "v", 6, 10, "Look \\![here](v)|\n"},
+		{"Look \\!here\n", "here", "v", 7, 11, "Look \\![here](v)|\n"},
 		// In a cell of a table.
 		{"| a |\n| - |\n| b |\n", "x|y", "u|v", 2, 3, "| [x\\|y](u%7Cv)| |\n| - |\n| b |\n"},
 	}
@@ -405,8 +410,21 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	pairs: [dynamic]Pair
 	doc := parse("a [bc](u) d\n")
 	block_map(&doc, 0, &pairs)
-	link, has := link_around(pairs[:], 4, 4)
+	link, has := link_around(doc.source, pairs[:], 4, 4)
 	testing.expect(t, has && link.open == 2 && link.close_end == 9)
-	_, has = link_around(pairs[:], 1, 4)
+	_, has = link_around(doc.source, pairs[:], 1, 4)
 	testing.expect(t, !has)
+	// The text of a link for the popover gives the same source again.
+	label, again: [dynamic]u8
+	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), &label)
+	testing.expect_value(t, string(label[:]), "a[b] \\ c")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
+	// An address in "<" and ">": all of it, and the address as its text.
+	clear(&pairs)
+	doc = parse("a <https://x.y> d\n")
+	block_map(&doc, 0, &pairs)
+	link, has = link_around(doc.source, pairs[:], 6, 6)
+	a, b, c, d := link_bounds(doc.source, link)
+	testing.expect(t, has && a == 2 && b == 15 && c == 3 && d == 14)
 }
