@@ -1352,8 +1352,10 @@ end_work :: proc(l: ^Layout) {
 			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
 				// What is left of a table: each row that has no records
 				// is as high as the rows above it are, which is its real
-				// height in a table with no cell of two lines.
+				// height in a table with no cell of two lines. And its
+				// empty paragraphs, which come at its end.
 				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
+				part.height += f32(b.empties) * empty_height(l)
 			} else {
 				// What is left of a code block: of its first estimate,
 				// the share of the bytes that have no line yet. No look

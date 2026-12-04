@@ -475,7 +475,9 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 				shaped_text, shaped.texts[at] = shaped.texts[at], nil
 			}
 			m, ok := cell_measure(l, b, cell, look, each)
-			if !ok && measured && was_shaped && cell_is_one_line(b, cell) {
+			// The width first: a cell that is too wide for one line is
+			// not read (a very long cell is one of them).
+			if !ok && measured && was_shaped && known[at].width + TABLE_FIT <= max(widths[col], ROOM_LEAST) && cell_is_one_line(b, cell) {
 				// Text that was shaped for its width (not ASCII, or a
 				// font shapes it to other glyphs). The heights of its
 				// line are the ones of its shaped text when it is shaped.

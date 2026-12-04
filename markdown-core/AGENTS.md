@@ -816,11 +816,17 @@ These came from the maintainer. Do not undo one without asking.
     is not known for is shaped: what is not ASCII, a character or a
     pair that the font gives another glyph, a cell of more than
     `TABLE_CELL_MOST` bytes, each cell of a table with a picture.
-  - No width is approximate. The widest cells of each column are
-    shaped (`TABLE_CHECKED`), the width of the column is of their
-    shaped text, and a shaped cell that is not as wide as its sum takes
-    the trust from its fonts (`text.widths_distrust`). A column that is
-    a hair too narrow gives a cell a second line.
+  - The width of a column is of shaped text, and the sums are checked
+    by a sample: the widest cells of each column that were measured
+    (`TABLE_CHECKED`, the ones with the largest sums that differ) are
+    shaped, and the width of the column is of their shaped text. A
+    shaped cell that is more than `TABLE_TOLERANCE` from its sum takes
+    the trust from its fonts (`text.widths_distrust`), and the widths
+    are made again with the text of those fonts shaped. The other
+    measured cells of a column are not shaped for it: a cell whose sum
+    is wrong by more than the point of room of a column, in a font
+    that the sample found no fault in, would go into its padding. A
+    column that is a hair too narrow gives a cell a second line.
   - A cell of plain text has its line records with no shaping
     (`place_unshaped`): one line when it fits in its column, the lines
     of its words when not and its text is words with one space between
@@ -4030,8 +4036,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   - A review (`/simplify`) then: the alignment of a text is on its
     record, the frame of a table is the first records of its box, and
     the cells that were shaped for their widths are a list that the
-    part keeps, so a later step shapes none of them again (a table of
-    Cyrillic text to its end: 20 ms to 0.4).
+    part keeps, so a later step does not shape such a cell again for
+    its records when it is one line that fits its column (a table of
+    Cyrillic text to its end: 20 ms to 0.4). Its line is shaped when
+    the page shows it, and a cell of two lines or more is shaped for
+    its lines.
   The table of the benchmark, before and after: first view 86 to 13 ms
   (a later view of the process 78 to 7), a new width at the end 76 to
   9, a change 79 to 10, a typed character at a caret 79 to 11; the
