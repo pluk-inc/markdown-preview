@@ -331,13 +331,15 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[]Shap
 // Lays out rows of a table down to `until`, so a table of many rows does
 // not hold a frame. Returns true at the end of the table. The widths of
 // its columns are made at its first row and kept for its other rows
-// (`Part.columns`); the line around it, the lines between its columns,
-// and the bars of its quotes are its last records, as high as its rows
-// that are laid out, and they are made again when more rows come.
+// (`Part.columns`). Its frame is the first records of its box, as the
+// card of a code block is (`table_frame`), and is as high as the rows
+// that are laid out.
 @(private)
 place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool {
 	columns, rows := b.columns, table_rows(b)
 	if rows == 0 {
+		// Its place in a quote shows.
+		push_quote_bars(l, b, l.y, 0)
 		return true
 	}
 	work := &l.work
@@ -356,12 +358,11 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	if l.next == 0 {
 		delete(part.columns)
 		part.columns = table_widths(l, b, width, &shaped)
-	} else {
-		// The lines down the table and the bars, which get more height.
-		resize(&work.decor, len(work.decor) - (columns + 2 + b.quote_depth))
+		table_frame(l, b, x, part.columns)
 	}
 	widths, total := part.columns[:columns], part.columns[columns]
-	top := work.boxes[len(work.boxes) - 1].top
+	box := work.boxes[len(work.boxes) - 1]
+	top := box.top
 
 	count := 0
 	for ; l.next < rows; l.next += 1 {
@@ -374,7 +375,6 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 		look := row == 0 ? head : body
 		y := l.y
 		row_bottom := y
-		row_decor := len(work.decor)
 		cx := x
 		for col in 0 ..< columns {
 			cell := &b.cells[row * columns + col]
@@ -416,29 +416,58 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 			cx += widths[col] + 2 * CELL_PAD_X
 		}
 		if row == 0 {
-			// Under the decorations of the header cells.
-			inject_at(&work.decor, row_decor, Decor{x = x, y = y, w = total, h = row_bottom - y, color = l.style.code_background})
+			work.decor[box.decor_first].h = row_bottom - y
 		}
 		l.y = row_bottom
 		push_decor(l, x, l.y - 1, total, 1, l.style.rule)
 	}
+	// The lines down the table and the bars of its quotes, down to the
+	// last row that is there.
+	for &d in work.decor[box.decor_first:][2:table_frame_count(b)] {
+		d.h = l.y - top
+	}
 	finished := l.next >= rows
-	push_decor(l, x, top, total, 1, l.style.rule)
+	if finished {
+		delete(part.columns)
+		part.columns = nil
+	}
+	return finished
+}
+
+// How many records the frame of a table is (`table_frame`).
+@(private)
+table_frame_count :: proc(b: ^document.Block) -> int {
+	return 2 + b.columns + 1 + b.quote_depth
+}
+
+// The frame of a table, at the start of the records of its box (before
+// the mark of a list item, which `advance` made already): the
+// background of its header, the line at its top, a line at each side
+// of each column, and the bars of its quotes. The background has the
+// height of the header when that is laid out, and the lines down the
+// table and the bars grow with its rows (`place_table`). They are the
+// first records, so the background is under the lines, and all of the
+// frame is under what the cells have.
+@(private)
+table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
+	work := &l.work
+	box := work.boxes[len(work.boxes) - 1]
+	widths, total := columns[:b.columns], columns[b.columns]
+	// The records of the mark go after the frame.
+	mark := make([]Decor, len(work.decor) - box.decor_first, context.temp_allocator)
+	copy(mark, work.decor[box.decor_first:])
+	resize(&work.decor, box.decor_first)
+	push_decor(l, x, box.top, total, 0, l.style.code_background)
+	push_decor(l, x, box.top, total, 1, l.style.rule)
 	cx := x
-	for col in 0 ..= columns {
-		push_decor(l, min(cx, x + total - 1), top, 1, l.y - top, l.style.rule)
-		if col < columns {
+	for col in 0 ..= b.columns {
+		push_decor(l, min(cx, x + total - 1), box.top, 1, 0, l.style.rule)
+		if col < b.columns {
 			cx += widths[col] + 2 * CELL_PAD_X
 		}
 	}
-	if finished {
-		// `advance` makes the bars of a block that is at its end.
-		delete(part.columns)
-		part.columns = nil
-	} else {
-		push_quote_bars(l, b, top, l.y - top)
-	}
-	return finished
+	push_quote_bars(l, b, box.top, 0)
+	append(&work.decor, ..mark)
 }
 
 // The records of a cell of plain text (`cell_measure`), with no shaping:

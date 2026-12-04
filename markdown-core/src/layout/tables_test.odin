@@ -364,9 +364,9 @@ test_a_table_laid_out_in_steps_is_the_table_of_one_step :: proc(t: ^testing.T) {
 			testing.expect(t, part.in_block && part.columns != nil)
 			box := part.boxes[len(part.boxes) - 1]
 			testing.expect(t, f64(box.bottom) >= until - 100 && f64(box.bottom) < until + 400)
-			left := part.decor[len(part.decor) - 1]
-			testing.expect_value(t, left.y, box.top)
-			testing.expect_value(t, left.h, box.bottom - box.top)
+			right := part.decor[box.decor_first + table_frame_count(&parts.doc.parts[0].blocks[len(part.boxes) - 1]) - 1]
+			testing.expect_value(t, right.y, box.top)
+			testing.expect_value(t, right.h, box.bottom - box.top)
 			testing.expect(t, abs(parts.page.content_height - whole.page.content_height) < 0.25 * whole.page.content_height, fmt.tprintf("%v high with an estimate, %v at the end", parts.page.content_height, whole.page.content_height))
 		}
 		testing.expect(t, steps > 20)
@@ -740,8 +740,9 @@ test_the_lines_and_the_bars_of_a_table_in_progress :: proc(t: ^testing.T) {
 	part := &f.page.parts[0]
 	testing.expect(t, part.in_block)
 	box := part.boxes[0]
-	// The last record is the bar of the quote, as high as the rows.
-	bar := part.decor[len(part.decor) - 1]
+	// The last record of its frame is the bar of the quote, as high as
+	// the rows.
+	bar := part.decor[box.decor_first + table_frame_count(&f.doc.parts[0].blocks[0]) - 1]
 	testing.expect_value(t, bar.color, f.style.quote_bar)
 	testing.expect_value(t, bar.h, box.bottom - box.top)
 	lay_out(&f.page, 0, 1500, 0)

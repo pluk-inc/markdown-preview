@@ -1300,7 +1300,9 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 
 		if finished {
-			if b.kind != .Code {
+			// A code block and a table have their bars from their first
+			// step on.
+			if b.kind != .Code && b.kind != .Table {
 				push_quote_bars(l, b, box.top, l.y - box.top)
 			}
 			l.in_block = false
