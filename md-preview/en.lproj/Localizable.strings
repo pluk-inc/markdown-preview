@@ -351,8 +351,6 @@
 "Use the experimental native renderer" = "Use the experimental native renderer";
 "Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics.";
 "Code block language" = "Code block language";
-"No Language" = "No Language";
-"Code" = "Code";
 "Use “%@”" = "Use “%@”";
 "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look.";
 "No application can open this link" = "No application can open this link";

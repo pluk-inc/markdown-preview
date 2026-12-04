@@ -726,18 +726,19 @@ private struct StylingFormatPopover: View {
 
 /// The list of the languages of a code block: a filter and the names.
 /// The formatting bar shows it for a new code block, and the native page
-/// for the language of a block that is there (`offersNone`: "No
-/// Language" is a choice; `offersOther`: a typed name that the list does
-/// not have is a choice too).
+/// for the language of a block that is there (`offersOther`: a typed
+/// name that the list does not have is a choice too).
 struct CodeLanguagePopover: View {
     var languages = CodeLanguageCatalog.all
-    var offersNone = false
     var offersOther = false
+    /// The word of the fence of the block now: the row of its language
+    /// has the check mark ("": plain text). nil: no row.
+    var current: String?
     let select: (String) -> Void
     @State private var query = ""
     @State private var hoveredLanguage: String?
     @FocusState private var filterFocused: Bool
-    private let recent = CodeLanguageCatalog.recent()
+    private var recent: [CodeLanguageOption] { CodeLanguageCatalog.recent(in: languages) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -749,8 +750,7 @@ struct CodeLanguagePopover: View {
                     .focused($filterFocused)
                     .accessibilityLabel("Filter code languages")
                     .onSubmit {
-                        let matches = CodeLanguageCatalog.matching(query, in: languages)
-                        if !query.isEmpty, let first = matches.first { select(first.id) }
+                        if !query.isEmpty, let best = CodeLanguageCatalog.best(for: query, in: languages) { select(best.id) }
                         else if let other = otherName { select(other) }
                     }
             }
@@ -762,16 +762,13 @@ struct CodeLanguagePopover: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        if offersNone {
-                            row(id: "none", glyph: Text("–"), title: Text("No Language")) { select("") }
-                        }
                         if !recent.isEmpty { section("Recent", languages: recent, key: "recent") }
                         section("Common", languages: CodeLanguageCatalog.options(for: CodeLanguageCatalog.commonIDs), key: "common")
                         section("All Languages", languages: languages, key: "all")
                     } else {
                         let matches = CodeLanguageCatalog.matching(query, in: languages)
                         if matches.isEmpty, let other = otherName {
-                            row(id: "other", glyph: Text("+"),
+                            row(id: "other", glyph: Image(systemName: "plus"),
                                 title: Text(String(format: NSLocalizedString("Use “%@”", comment: "The choice of a typed name as the language of a code block"), other))) {
                                 select(other)
                             }
@@ -804,31 +801,47 @@ struct CodeLanguagePopover: View {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 4).padding(.top, 3)
             ForEach(languages) { language in
-                row(id: "\(key)-\(language.id)", glyph: glyph(of: language), title: Text(language.name)) {
+                row(id: "\(key)-\(language.id)", glyph: glyph(of: language), title: Text(language.name),
+                    isCurrent: language.id == currentID) {
                     select(language.id)
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func glyph(of language: CodeLanguageOption) -> some View {
-        if language.id == "swift" { Image(systemName: "swift") }
-        else if language.id == "bash" { Image(systemName: "terminal") }
-        else { Text(language.glyph).font(.system(size: 11, design: .monospaced)) }
+    /// The id of the language that the word of the fence names.
+    private var currentID: String? {
+        current.flatMap { CodeLanguageCatalog.option(of: $0, in: languages)?.id }
     }
 
-    private func row(id rowID: String, glyph: some View, title: Text, action: @escaping () -> Void) -> some View {
+    /// The picture of a language: its symbol of the system, or its
+    /// letters in the weight of a symbol.
+    @ViewBuilder
+    private func glyph(of language: CodeLanguageOption) -> some View {
+        if let symbol = language.symbol { Image(systemName: symbol) }
+        else { Text(language.glyph).font(.system(size: 12, weight: .regular, design: .rounded)).fixedSize() }
+    }
+
+    /// One row: the check mark of the language of the block, the picture
+    /// in a column of its own so that the names start at one place, and
+    /// the name.
+    private func row(id rowID: String, glyph: some View, title: Text, isCurrent: Bool = false,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                    .opacity(isCurrent ? 1 : 0)
+                    .frame(width: 12)
                 glyph
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .frame(width: 18)
                 title.font(.system(size: 13))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.primary)
-            .padding(.leading, 18).padding(.trailing, 6)
+            .padding(.leading, 4).padding(.trailing, 6)
+            .accessibilityValue(isCurrent ? Text("Selected") : Text(""))
             .frame(height: 22)
             .contentShape(Rectangle())
             .background(hoveredLanguage == rowID ? Color.primary.opacity(0.08) : .clear,

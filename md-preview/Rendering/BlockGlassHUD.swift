@@ -353,7 +353,6 @@ private final class HUDButton: NSView {
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
             chevron.contentTintColor = .secondaryLabelColor
             addSubview(chevron)
-            setAccessibilityRole(.popUpButton)
             NSLayoutConstraint.activate([
                 // A name is letters with a capital and few descenders: the
                 // middle of its line is a point below what the eye takes
@@ -371,7 +370,7 @@ private final class HUDButton: NSView {
                                        options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
+        if case .menu = style { setAccessibilityRole(.popUpButton) } else { setAccessibilityRole(.button) }
         imageView.contentTintColor = .labelColor
         textField.textColor = .labelColor
         updateFill()

@@ -704,6 +704,13 @@ typedef struct {
     double x, y, width, height;
     long id;
     bool wrapped;   // the reader wrapped its lines
+    bool fenced;    // code in a fence: it has a language, which can be empty
+    // The first word of the line of the fence, for a host that shows it
+    // at the pointer with no wait (UTF-8, `language_length` bytes, not
+    // ended by a zero byte; a longer one is cut to the 64 bytes).
+    // mdcore_code_language gives all of it.
+    long language_length;
+    char language[64];
 } mdcore_code_block;
 long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out);
 // The text of a code block, with no fence lines (UTF-8, not ended by a

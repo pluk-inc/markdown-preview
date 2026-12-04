@@ -1539,11 +1539,11 @@ final class NativeRendererView: NSView {
     /// The pills of a code block: its buttons, and for code in a fence
     /// the name of its language, which a press changes.
     private func showCodePills(_ block: mdcore_code_block) {
-        // The name of the block that has the pills already is the same
-        // while its layout is: a change of it takes the pills away. So a
-        // move of the pointer on a block asks the core for no name.
-        let language = pillTarget.flatMap { $0.isDiagram || $0.id != block.id || $0.revision != layoutRevision ? nil : $0 }
-            .map(\.language) ?? codeLanguage(block.id).map(Self.shownLanguage)
+        // The word of the fence comes with the card (`mdcore_code_block_at`):
+        // a move of the pointer waits for nothing of the core.
+        let language = block.fenced ? Self.shownLanguage(withUnsafeBytes(of: block.language) {
+            String(decoding: $0.prefix(block.language_length), as: UTF8.self)
+        }) : nil
         showPills(on: PillTarget(isDiagram: false, id: block.id,
                                  frame: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
                                  wrapped: block.wrapped, language: language, revision: layoutRevision))
@@ -1571,11 +1571,11 @@ final class NativeRendererView: NSView {
     }()
 
     /// The name that the pill shows for the word of a fence: the name of
-    /// its language ("JavaScript" for "js"), the word itself when no
-    /// language of the list has it, and "Code" for a fence with no word.
+    /// its language ("JavaScript" for "js", "Plain Text" for a fence
+    /// with no word), or the word itself when no language of the list
+    /// has it.
     private static func shownLanguage(_ word: String) -> String {
-        if word.isEmpty { return NSLocalizedString("Code", comment: "Name shown for a code block with no language") }
-        return CodeLanguageCatalog.name(of: word, in: codeLanguages) ?? word
+        CodeLanguageCatalog.name(of: word, in: codeLanguages) ?? word
     }
 
     /// The popover with the list of the languages, while it shows.
@@ -1588,15 +1588,15 @@ final class NativeRendererView: NSView {
     @available(macOS 26.0, *)
     private func showLanguagePopover(for id: Int) {
         discardLanguagePopover()
-        guard codeLanguage(id) != nil, let hud = blockHUD as? BlockGlassHUD else { return }
+        guard let language = codeLanguage(id), let hud = blockHUD as? BlockGlassHUD else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: CodeLanguagePopover(
-            languages: Self.codeLanguages, offersNone: true, offersOther: true
+            languages: Self.codeLanguages, offersOther: true, current: language
         ) { [weak self, weak popover] name in
             popover?.close()
-            CodeLanguageCatalog.remember(name)
+            CodeLanguageCatalog.remember(name, in: Self.codeLanguages)
             self?.setCodeLanguage(id, to: name)
         })
         languagePopover = popover

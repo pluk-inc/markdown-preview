@@ -106,6 +106,10 @@ Code_Block :: struct {
 	// How far its lines can go left now: 0 for a block whose lines fit
 	// in its card. Of the lines that are laid out.
 	most_x:        f32,
+	// Code in a fence, and the first word of the line of its fence
+	// (memory of the document).
+	fenced:        bool,
+	language:      string,
 }
 
 @(private)
@@ -115,7 +119,18 @@ code_block_of :: proc(l: ^Layout, p, slot: int) -> Code_Block {
 	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
 	card, _ := code_card(part, box)
 	view := Code_View{wrapped = box.widest < 0, x = box.code_x}
-	return {key = key, left = card.x, top = part.top + f64(card.y), width = card.w, height = card.h, view = view, most_x = code_most_x(box, card.w)}
+	b := &l.doc.parts[p].blocks[slot]
+	return {
+		key = key,
+		left = card.x,
+		top = part.top + f64(card.y),
+		width = card.w,
+		height = card.h,
+		view = view,
+		most_x = code_most_x(box, card.w),
+		fenced = b.fenced,
+		language = b.language,
+	}
 }
 
 // The code block whose card a point of the page is on. False for each

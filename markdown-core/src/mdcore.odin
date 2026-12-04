@@ -3415,7 +3415,14 @@ Host_Code_Block :: struct {
 	x, y, width, height: f64,
 	id:                  c.long,
 	wrapped:             bool,
+	fenced:              bool,
+	language_length:     c.long,
+	language:            [HOST_LANGUAGE_MOST]u8,
 }
+
+// The most bytes of the language of a code block that
+// `mdcore_code_block_at` gives: a longer one is cut.
+HOST_LANGUAGE_MOST :: 64
 
 // The number of a code block for the host, and back: its part and its
 // start in the part.
@@ -3453,7 +3460,11 @@ mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Blo
 		height  = f64(found.height),
 		id      = code_id(found.key),
 		wrapped = found.wrapped,
+		fenced  = found.fenced,
 	}
+	// A copy, in the memory of the host: the document can be another
+	// one right after this call.
+	out.language_length = c.long(copy(out.language[:], found.language))
 	return 1
 }
 

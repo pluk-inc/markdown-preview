@@ -730,8 +730,12 @@ These came from the maintainer. Do not undo one without asking.
   (`CodeLanguagePopover`; the list is the catalog of the app with the
   languages that only the native page colors, `CodeLanguageCatalog.
   list(with:)` of the names that `mdcore_code_language_name` gives):
-  the reader takes one, takes "No Language", or types a name that the
-  list does not have. In Read mode too (the maintainer's choice): the
+  the reader takes one, or types a name that the list does not have.
+  A fence with no word shows as "Plain Text", the language of code
+  with no colors, and that row of the list writes `text` (the
+  maintainer's choice over a row of no language); the word of the
+  fence comes to the host with the card (`mdcore_code_block_at`), so
+  a move of the pointer waits for nothing. In Read mode too (the maintainer's choice): the
   change is then saved at once, as a click on a task is
   (`documentChangedInReadMode`, `saveReadModeChange`); in Edit Mode it
   is saved with the other edits. The lines of a fence do not show in
