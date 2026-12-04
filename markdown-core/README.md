@@ -327,16 +327,21 @@ style is of the block of the caret: a paragraph gets the "#"s of a
 heading (in an empty paragraph too, for the text that is typed next),
 and a heading gets another level or is body text again; the command
 does nothing when the lines would say another text after it ("abc ###"
-as a heading shows no "###"). A command does
+as a heading shows no "###"). A style command
+and the text style do
 nothing for a selection over two blocks or two cells of a table; a
 style command does nothing for text in code and for a caret in an
 empty paragraph. A list command and the quote command are for each
 block that the selection has text of, or for the block of the caret.
 A list command gives a paragraph or a heading the mark of a list item
 (a bullet, a number, or a check box), gives an item the other mark, or
-makes body text of it; the numbers count from 1. The quote command
+makes body text of it; the numbers count from 1, or on from an item
+of the selection that has a number. A heading with a line under it
+gets no mark. The quote command
 puts the blocks in one quote, or takes them out of their quote; it
-does nothing for blocks that start or end inside a list in a list.
+does nothing for blocks that start or end inside a list in a list,
+and for one block in a list item that has a check box or more than
+one line.
 The other controls of the bar of the web editor (a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does

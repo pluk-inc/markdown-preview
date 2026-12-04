@@ -1165,10 +1165,16 @@ format_blocks :: proc(ctx: ^Ctx) -> (first, last: int, ok: bool) {
 		return
 	}
 	if a, b, active := document.selection_range(ctx.selection); active {
-		// From an empty paragraph after a block: no text of that
-		// block. To the start of a block: no text of that block. A
+		// From an empty paragraph after a block, or from the end of
+		// its text: no text of that block. To the start of a block:
+		// no text of that block. A
 		// selection of empty paragraphs only has no block.
 		first = a.empty > 0 ? a.block + 1 : a.block
+		// From the end of a block to a later one: no text of the
+		// first block.
+		if from, _ := format_offsets(ctx); a.empty == 0 && a.block < b.block && from >= document.content_end(&ctx.doc, a.block) {
+			first = a.block + 1
+		}
 		last = b.cell == 0 && b.byte == 0 && b.empty == 0 ? b.block - 1 : b.block
 		return first, last, first <= last
 	}
