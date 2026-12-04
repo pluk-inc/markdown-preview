@@ -437,7 +437,7 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	// The text of a link for the popover gives the same source again.
 	label, again: [dynamic]u8
 	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), false, &label)
-	testing.expect_value(t, string(label[:]), "a[b] \\ c")
+	testing.expect_value(t, string(label[:]), "a[b] \\\\ c")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
 	clear(&label)
@@ -463,6 +463,17 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(label[:]), "`[x]` [y]")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[`[x]` \\[y\\]](u)")
+	// A backslash before a mark is in the text as it is; a "`" with
+	// no end is text.
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("a\\*b"), false, &label)
+	testing.expect_value(t, string(label[:]), "a\\*b")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\*b](u)")
+	clear(&again)
+	link_source("a`b", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\`b](u)")
 	// The "&" of an entity in an address; not the one of a query.
 	clear(&again)
 	link_source("a", "x?q=&amp;&b=1", false, &again)

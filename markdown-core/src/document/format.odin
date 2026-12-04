@@ -1019,10 +1019,17 @@ code_end :: proc(text: []u8, at: int) -> (end: int, code: bool) {
 	return run, false
 }
 
-// The text of a link as a reader types it, from its source: with no
-// backslash before a byte that `link_source` puts one before
-// (`in_table`: before a "|" too). Code in the text is as it is: a
-// backslash in code is a character of it.
+// True for a character that a backslash before it makes text of.
+@(private = "file")
+escapable :: proc(c: u8) -> bool {
+	return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
+}
+
+// The text of a link for the popover, from its source. It is Markdown
+// still: the marks of a style, code, and each backslash that makes text
+// of a mark stay, so `link_source` gives the same source again. Only
+// the backslash before "[" and "]" goes (`in_table`: before a "|" too),
+// which `link_source` puts back.
 link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 	for i := 0; i < len(text); i += 1 {
 		if text[i] == '`' {
@@ -1031,8 +1038,12 @@ link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 			i = end - 1
 			continue
 		}
-		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']' || (in_table && text[i + 1] == '|')) {
+		if text[i] == '\\' && i + 1 < len(text) && escapable(text[i + 1]) {
+			// The two are one character of the text.
 			i += 1
+			if text[i] != '[' && text[i] != ']' && !(in_table && text[i] == '|') {
+				append(out, '\\')
+			}
 		}
 		append(out, text[i])
 	}
@@ -1072,9 +1083,11 @@ link_text :: proc(doc: ^Document, block, from, to: int, label: bool, out: ^[dyna
 }
 
 // The source of a link with a text and a target, as the link command
-// writes it. A text with nothing in it is the target. The bytes that
-// would end the text or the target are escaped: "[", "]", and "\\" in
-// the text, but in code; a space, "<", ">", "\\", "(", and ")" in the
+// writes it. A text with nothing in it is the target. The text is
+// Markdown: its marks, its code, and a backslash with the character
+// that it makes text of are as they are. The bytes that would end the
+// text or the target are escaped: "[", "]", a backslash at the end,
+// and a "`" with no end in the text; a space, "<", ">", "\\", "(", and ")" in the
 // target, as the numbers of an address, and the "&" of an entity gets
 // a backslash. `in_table`: a "|" would end the cell.
 // False for a target with nothing in it or with a line break.
@@ -1092,13 +1105,25 @@ link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) ->
 			// character of the code. A run with no end is text.
 			end, code := code_end(transmute([]u8)label, i)
 			for j in i ..< end {
-				if code && in_table && label[j] == '|' && label[j - 1] != '\\' {
+				// A run with no end would be the start of code that
+				// ends after the link: each "`" of it is text.
+				if !code || (in_table && label[j] == '|' && label[j - 1] != '\\') {
 					append(out, '\\')
 				}
 				append(out, label[j])
 			}
 			i = end - 1
-		case '\\', '[', ']':
+		case '\\':
+			// With the character that it makes text of, as the text
+			// has it. At the end it would make text of the "]".
+			append(out, c)
+			if i + 1 == len(label) {
+				append(out, c)
+			} else if escapable(label[i + 1]) {
+				i += 1
+				append(out, label[i])
+			}
+		case '[', ']':
 			append(out, '\\', c)
 		case '|':
 			if in_table {
