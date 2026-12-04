@@ -80,11 +80,12 @@ test_a_format_command_sets_a_style_and_takes_it_away :: proc(t: ^testing.T) {
 		{"a `bc` d\n", .Bold, 4, 4, "refused"},
 		{"a `bc` d\n", .Bold, 2, 6, "a **[`bc`]** d\n"},
 		// The marks of the pair that the range goes on from.
-		{"__ab__ c d\n", .Bold, 3, 8, "__a[b c]__ d\n"},
+		{"__ab__ c d\n", .Bold, 3, 8, "**a[b c]** d\n"},
 		// A pair in a pair goes; from a pair to a pair, one kind of mark.
 		{"**a __b__ c** d\n", .Bold, 6, 15, "**a [b c d]**\n"},
-		{"__ab__ c **de**\n", .Bold, 3, 12, "__a[b c d]e__\n"},
-		{"a _bc_ d\n", .Italic, 0, 4, "_[a b]c_ d\n"},
+		{"__ab__ c **de**f\n", .Bold, 3, 12, "**a[b c d]e**f\n"},
+		{"x **a __b__ c** y\n", .Bold, 4, 13, "x [a b c] y\n"},
+		{"a _bc_ d\n", .Italic, 0, 4, "*[a b]c* d\n"},
 		{"a `bc` d e\n", .Code, 4, 8, "refused"},
 		// Each pair of the style that the text is in.
 		{"**a __b__ c**\n", .Bold, 7, 7, "a b| c\n"},

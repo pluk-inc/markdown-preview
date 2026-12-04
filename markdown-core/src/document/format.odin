@@ -286,6 +286,13 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		}
 	}
 	if len(pieces) > 0 {
+		// And of each pair of the style in the text ("**a __b__ c**"
+		// selected from "a" to "c"), which would keep the style.
+		for p in pairs {
+			if p.style == style && p.close >= 0 && !in_pair(p, from, to) && from <= p.open && p.close_end <= to {
+				append(&pieces, mark_gone(source, p, true), mark_gone(source, p, false))
+			}
+		}
 		pieces_sort(pieces[:])
 		edit = pieces_edit(source, pieces[:], allocator)
 		return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
@@ -378,19 +385,21 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		}
 	}
 
+	// The mark of such a pair that stays is the mark of the command
+	// then, as the new mark is: a "__" does not close in a word
+	// ("__ab c__d"), and the two marks of a pair are of one kind.
 	if s, has := starts_in.?; has {
 		append(&pieces, mark_gone(source, s, false))
 		opens = false
-		close = string(source[s.open:s.open_end])
+		if string(source[s.open:s.open_end]) != open {
+			append(&pieces, Piece{s.open, s.open_end - s.open, open})
+		}
 	}
 	if e, has := ends_in.?; has {
 		append(&pieces, mark_gone(source, e, true))
 		closes = false
-		open = string(source[e.close:e.close_end])
-		// From a pair to another pair ("__ab__ c **de**"): the two
-		// marks that stay are one pair, with the bytes of the first.
-		if s, both := starts_in.?; both && string(source[s.open:s.open_end]) != open {
-			append(&pieces, Piece{e.close, e.close_end - e.close, string(source[s.open:s.open_end])})
+		if string(source[e.close:e.close_end]) != close {
+			append(&pieces, Piece{e.close, e.close_end - e.close, close})
 		}
 	}
 
