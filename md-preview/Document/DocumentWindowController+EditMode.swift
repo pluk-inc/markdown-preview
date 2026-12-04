@@ -47,13 +47,20 @@ extension DocumentWindowController {
         syncSidebarToolbarState()
     }
 
-    /// The format commands are of the web editor: the native renderer's
-    /// Edit mode does not have them yet.
-    var canFormatMarkdown: Bool { isEditing && mainSplit?.editorViewController != nil }
+    /// The source mode is of the web editor: the native renderer's Edit
+    /// mode does not have it.
+    var canToggleSourceMode: Bool {
+        isEditing && mainSplit?.formattingEditor?.formattingControls.contains(.sourceMode) == true
+    }
+
+    /// True for a format command that the editor of this window has.
+    func canFormatMarkdown(_ command: String) -> Bool {
+        isEditing && mainSplit?.formattingEditor?.canExec(command) == true
+    }
 
     func formatMarkdown(_ command: String) {
         guard isEditing else { return }
-        mainSplit?.editorViewController?.exec(command)
+        mainSplit?.formattingEditor?.exec(command)
     }
 
     var hasPendingEditorChanges: Bool {

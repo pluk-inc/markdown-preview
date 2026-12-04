@@ -80,7 +80,7 @@ line_characters :: proc(text: []u8, at: int) -> (bounds: [dynamic]int) {
 
 // True for a character that is a part of a word: one that starts with a letter, a
 // digit, or "_".
-@(private = "file")
+@(private)
 in_word :: proc(text: []u8, at: int) -> bool {
 	r, _ := utf8.decode_rune(text[at:])
 	return unicode.is_letter(r) || unicode.is_number(r) || r == '_'

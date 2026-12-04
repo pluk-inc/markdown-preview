@@ -85,6 +85,8 @@ final class NativeEditor: DocumentEditor {
     // Edit Mode starts with a caret in the view.
     var caretsPlaced = 0
     func placeCaretInView() { caretsPlaced += 1 }
+    // The formatting bar asks the native view for the styles at the caret.
+    var formattingDidChange: ((Int, Set<String>, String?) -> Void)?
 }
 final class Window { func makeFirstResponder(_ responder: AnyObject?) {} }
 final class Split {
@@ -232,6 +234,7 @@ do {
     c.enterEditMode()
     precondition(c.isEditing && c.mainSplit!.documentEditor === native, "The native view must be the editor")
     precondition(native.contentDidChange != nil && native.cancelRequested != nil)
+    precondition(native.formattingDidChange != nil, "The formatting bar must hear of the styles at the caret in the native view")
     precondition(native.caretsPlaced == 1, "Edit Mode in the native view must start with a caret")
     precondition(c.mainSplit!.editorViewController!.contentDidChange == nil,
                  "The web editor must not be wired in the native view's Edit Mode")

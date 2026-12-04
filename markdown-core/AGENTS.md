@@ -750,6 +750,24 @@ These came from the maintainer. Do not undo one without asking.
   the label stays, as the sticky label of the web page. Read mode and
   Edit Mode have the same header. `estimate_block` has the header of
   code in a fence, so the height of a page with no layout is right.
+- **A command of the formatting bar is one edit that the core makes
+  from the marks of the parser** (2026-12-04). The bar is the bar of
+  the app that the web editor has (`DocumentWindowController+FormattingBar`):
+  it asks a protocol (`FormattingEditor`: the controls that the editor
+  has, `exec`, the state at the caret), which the web editor and the
+  native view are, and shows only the groups of controls that the
+  editor names. The core has one call for a style
+  (`mdcore_format_toggle`) and one for the state
+  (`mdcore_format_state`). The edit (`document.format_edit`) reads no
+  Markdown: each pair of marks of the block has its style from the
+  parser (`Pair.style`), so "the text has the style" is "a pair of the
+  style has the range in its text", for a caret anywhere in bold text
+  too (the web editor looks only at the characters beside the
+  selection). To set a style, the marks of the same style in the range
+  go, so one text has one pair. A range that has a part of an element
+  of another style is refused, and so is text in code. The change is a
+  step of Undo of its own, with the rules of typed text off (as
+  `edit_away`), and the text stays selected (`select_to`).
 - **The language of a code block is changed in the label of its card**
   (2026-12-03, the maintainer's choice). The lines of a fence do not
   show in Edit Mode (the entry of 2026-11-26 in the Timeline), so the
@@ -1384,6 +1402,41 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
   choice of memory again.
 - A slot of the glyph table is 20 bytes; with the color flag of the
   glyph read from its font it is 16.
+
+The formatting bar (2026-12-04):
+
+- The bar has the styles of text only (`FormattingControls.emphasis`
+  of the native view). The next steps, each with a command of the core
+  and its control: the level of a heading, lists and a quote, the
+  popover of a link, the popover of a code block and a table. The
+  source mode has no native form.
+- A style command does nothing for a selection over two blocks or two
+  cells of a table. A command for each block of the selection is not
+  done.
+- A caret in no word at the start of a line gets no marks (the two
+  marks alone can be a rule or a fence there). A style that waits for
+  the next text that is typed, with no marks in the source before it,
+  is the fix: the system's bar of a text view works so.
+- The word of a caret is the word of a move by a word (`word_at`,
+  `in_word`: letters, digits, "_"). Text of a script with no spaces
+  (Chinese, Japanese) is one word up to the next mark of punctuation;
+  the word rules of the system are not asked.
+- The marks of code that go with a style command are found in the
+  range of the mark of the parser (`code_mark_range`: the backticks
+  and one space), as `note_mark` finds them for the marks that show.
+  One place for the two (the end of the backticks in `Pair`) is open.
+- The marks are "**", "*", and "~~". Italic text that touches a letter
+  on its outer side and the "*" of another style ("*a*bc" with "bc"
+  selected) can read as another style; no parse checks the result.
+- Not tried in a window: a click on a button of the bar (the hidden
+  display sends no pointer; the commands were sent as the keys of the
+  Format menu), the bar of macOS 15 (a row of all of the width: the
+  native page has no room for it at its top there), and a command in a
+  cell of a table.
+- Redo of a style command puts the caret after the text; it does not
+  select the text again (Undo does).
+- The view gives the inspector no text of the selection
+  (`formattingDidChange` with nil), as before.
 
 The label of a code card (2026-12-03):
 
@@ -3903,3 +3956,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
   names no CoreText type (`text.font_named`). Not checked on the
   screen: the selection after a change of a label (the hidden display
   sends no pointer for a selection).
+- **2026-12-04** — The formatting bar in the native view's Edit Mode,
+  its first step: bold, italic, and struck text in the bar, and code
+  too in the Format menu (Decisions, "A command of the formatting bar
+  is one edit"; Open work, "The formatting bar"). `Pair.style` from the
+  parser, `document/format.odin` (`format_edit`, `formats_at`),
+  `mdcore_format_toggle`, `mdcore_format_state`, `select_to` (the end
+  of `edit_away`, now shared). Host: `FormattingEditor` and
+  `FormattingControls` (`DocumentEditor.swift`), `formattingEditor` of
+  the split view, `canFormatMarkdown(_:)` for each item of the Format
+  menu, `noteFormatting` in the view (after each change of the caret,
+  only when the state is another one). Checked on the hidden display
+  with the keys of the Format menu: a word at a caret, a selection, a
+  style that goes, the state of the buttons, Undo and Redo (by the
+  launch argument of the label of a code card), and the bar that goes
+  with Edit Mode.

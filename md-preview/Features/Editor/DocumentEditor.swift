@@ -33,3 +33,41 @@ extension DocumentEditor {
 }
 
 extension EditorViewController: DocumentEditor {}
+
+/// The groups of controls of the formatting bar. An editor names the
+/// ones that it has commands for; the bar shows only those.
+struct FormattingControls: OptionSet {
+    let rawValue: Int
+    /// The text style of the block: body text or a heading.
+    static let heading = FormattingControls(rawValue: 1 << 0)
+    /// Bold, italic, and struck text.
+    static let emphasis = FormattingControls(rawValue: 1 << 1)
+    static let link = FormattingControls(rawValue: 1 << 2)
+    static let lists = FormattingControls(rawValue: 1 << 3)
+    /// Quote, code, and table.
+    static let styling = FormattingControls(rawValue: 1 << 4)
+    /// The switch between the formatted text and the Markdown source.
+    static let sourceMode = FormattingControls(rawValue: 1 << 5)
+    static let all: FormattingControls = [.heading, .emphasis, .link, .lists, .styling, .sourceMode]
+}
+
+/// What the formatting bar and the Format menu need of the view that the
+/// reader types in.
+@MainActor
+protocol FormattingEditor: AnyObject {
+    /// The controls that the editor has commands for.
+    var formattingControls: FormattingControls { get }
+    /// The style of the text at the caret changed: the level of its
+    /// heading (0 for none), the commands that are on there, and the text
+    /// that is selected.
+    var formattingDidChange: ((Int, Set<String>, String?) -> Void)? { get set }
+    /// True for a command of the Format menu that `exec` has.
+    func canExec(_ command: String) -> Bool
+    /// Runs a command of the bar or of the Format menu ("bold", "h1").
+    func exec(_ command: String)
+}
+
+extension EditorViewController: FormattingEditor {
+    var formattingControls: FormattingControls { .all }
+    func canExec(_ command: String) -> Bool { true }
+}

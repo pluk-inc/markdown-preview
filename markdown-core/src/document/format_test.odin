@@ -1,0 +1,105 @@
+package document
+
+import "core:fmt"
+import "core:testing"
+
+// The source after a format command for a range of the first block,
+// with "[" and "]" at the ends of the range after it ("|" for a caret),
+// or "refused".
+@(private = "file")
+formatted :: proc(source: string, format: Format, from, to: int, empty := true) -> string {
+	context.allocator = context.temp_allocator
+	doc := parse(source)
+	pairs: [dynamic]Pair
+	places := block_map(&doc, block_at_offset(&doc, from), &pairs)
+	_ = places
+	edit, a, b, ok := format_edit(doc.source, pairs[:], format, from, to, empty)
+	if !ok {
+		return "refused"
+	}
+	out := string(edited(doc.source, edit))
+	if a == b {
+		return fmt.tprintf("%s|%s", out[:a], out[a:])
+	}
+	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+}
+
+@(test)
+test_a_format_command_sets_a_style_and_takes_it_away :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:   string,
+		format:   Format,
+		from, to: int,
+		after:    string,
+	}
+	cases := []Case {
+		// Text that is selected gets the two marks, and stays selected.
+		{"a bc d\n", .Bold, 2, 4, "a **[bc]** d\n"},
+		{"a bc d\n", .Italic, 2, 4, "a *[bc]* d\n"},
+		{"a bc d\n", .Strike, 2, 4, "a ~~[bc]~~ d\n"},
+		{"a bc d\n", .Code, 2, 4, "a `[bc]` d\n"},
+		// No space at the inner side of a mark.
+		{"a bc d\n", .Bold, 1, 5, "a **[bc]** d\n"},
+		{"a   d\n", .Bold, 1, 4, "refused"},
+		// Text with the style: the marks go, with the marks selected or not.
+		{"a **bc** d\n", .Bold, 4, 6, "a [bc] d\n"},
+		{"a **bc** d\n", .Bold, 2, 8, "a [bc] d\n"},
+		{"a **bc** d\n", .Bold, 5, 5, "a b|c d\n"},
+		{"a **bc** d\n", .Bold, 4, 4, "a |bc d\n"},
+		{"a ~~bc~~ d\n", .Strike, 5, 5, "a b|c d\n"},
+		{"a `bc` d\n", .Code, 4, 4, "a b|c d\n"},
+		{"a `` b`c `` d\n", .Code, 6, 6, "a b|`c d\n"},
+		// A style in another one, and two styles with one mark.
+		{"a **bc** d\n", .Italic, 4, 6, "a ***[bc]*** d\n"},
+		{"a ***bc*** d\n", .Bold, 6, 6, "a *b|c* d\n"},
+		{"a ***bc*** d\n", .Italic, 6, 6, "a **b|c** d\n"},
+		{"a [bc](u) d\n", .Bold, 3, 5, "a [**[bc]**](u) d\n"},
+		{"a [bc](u) d\n", .Bold, 2, 9, "a **[[bc](u)]** d\n"},
+		// A caret in a word: the word, with the caret at its character.
+		{"a bcd e\n", .Bold, 3, 3, "a **b|cd** e\n"},
+		{"a bcd e\n", .Bold, 2, 2, "a **|bcd** e\n"},
+		{"a bcd e\n", .Bold, 5, 5, "a **bcd|** e\n"},
+		// A caret in no word: the two marks with nothing in them.
+		{"a  e\n", .Bold, 2, 2, "a **|** e\n"},
+		{"a  e\n", .Code, 2, 2, "a `|` e\n"},
+		// One text of a style has one pair of marks.
+		{"a **b** c d\n", .Bold, 0, 9, "**[a b c]** d\n"},
+		{"a **bc** d e\n", .Bold, 5, 10, "a **b[c d]** e\n"},
+		{"a b **cd** e\n", .Bold, 2, 7, "a **[b c]d** e\n"},
+		// Code: more backticks than the text has, and a space beside one.
+		{"a b`c d\n", .Code, 2, 5, "a ``[b`c]`` d\n"},
+		{"a `b d\n", .Code, 2, 4, "a `` [`b] `` d\n"},
+		// A part of an element of another style, a mark, code.
+		{"a [bc](u) d\n", .Bold, 0, 4, "refused"},
+		{"a [bc](u) d\n", .Bold, 7, 7, "refused"},
+		{"a `bc` d\n", .Bold, 3, 5, "refused"},
+		{"a `bc` d\n", .Bold, 4, 4, "refused"},
+		{"a `bc` d\n", .Bold, 2, 6, "a **[`bc`]** d\n"},
+		// The mark of a line is no text of it.
+		{"# ab\n", .Bold, 2, 4, "# **[ab]**\n"},
+	}
+	for c in cases {
+		got := formatted(c.source, c.format, c.from, c.to)
+		testing.expectf(t, got == c.after, "%q %v %d..%d: got %q, want %q", c.source, c.format, c.from, c.to, got, c.after)
+	}
+	// With no text before the caret on its line, the two marks alone can
+	// be a rule or a fence: the caller says so.
+	testing.expect_value(t, formatted("a  e\n", .Bold, 2, 2, false), "refused")
+	testing.expect_value(t, formatted("a bcd e\n", .Bold, 3, 3, false), "a **b|cd** e\n")
+}
+
+@(test)
+test_the_styles_at_a_caret :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	doc := parse("a ***bc*** ~~d~~ `e` f\n")
+	pairs: [dynamic]Pair
+	block_map(&doc, 0, &pairs)
+	testing.expect_value(t, formats_at(pairs[:], 6, 6), Formats{.Bold, .Italic})
+	testing.expect_value(t, formats_at(pairs[:], 5, 7), Formats{.Bold, .Italic})
+	testing.expect_value(t, formats_at(pairs[:], 13, 13), Formats{.Strike})
+	testing.expect_value(t, formats_at(pairs[:], 18, 18), Formats{.Code})
+	testing.expect_value(t, formats_at(pairs[:], 21, 21), Formats{})
+	testing.expect_value(t, formats_at(pairs[:], 0, 21), Formats{})
+	// Before the first mark: text that is typed there has no style.
+	testing.expect_value(t, formats_at(pairs[:], 2, 2), Formats{})
+}
