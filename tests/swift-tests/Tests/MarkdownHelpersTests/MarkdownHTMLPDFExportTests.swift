@@ -85,21 +85,44 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
         if NSFont(name: "LiberationSerif", size: 12) != nil {
             XCTAssertTrue(font.fontName.hasPrefix("LiberationSerif"), font.fontName)
         }
+        if NSFont(name: "NotoSerifCJKsc-Regular", size: 12) != nil {
+            // The text layer can encode 文 as a radical, so locate the body's 中.
+            let chineseSelection = try XCTUnwrap(pdf.findString("中", withOptions: []).last)
+            let chineseFont = try XCTUnwrap(
+                chineseSelection.attributedString?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+            XCTAssertTrue(chineseFont.fontName.hasPrefix("NotoSerifCJKsc"), chineseFont.fontName)
+            XCTAssertEqual(chineseFont.pointSize, 12, accuracy: 0.1)
+        }
         let after = try await documentState(harness.webView)
         XCTAssertEqual(after, source)
     }
 
     func testPDFStyleSwitchingRestoresThePreviewLayout() async throws {
-        let harness = makeHarness(markdown: tables, font: .georgia)
+        let markdown = """
+        \(tables)
+
+        ```mermaid
+        flowchart LR
+            Start --> Finish
+        ```
+        """
+        let harness = makeHarness(markdown: markdown, font: .georgia)
         defer { harness.close() }
-        _ = try await harness.layout(texts: [], imageCount: 0)
+        _ = try await harness.layout(texts: [], imageCount: 0, selectors: [".mermaid svg": 1])
+        _ = try await harness.webView.evaluateJavaScript(
+            "document.querySelector('.mermaid').style.transform = 'translate(80px, 20px) scale(2)'")
         let session = try await DocumentExportSession.capture(from: harness.webView)
         defer { session.close() }
         let info = printInfo()
         let view = try await session.preparePDF(style: .preview, using: info)
         let initial = try await documentState(view)
         let family = try await view.evaluateJavaScript("getComputedStyle(document.body).fontFamily") as? String
-        _ = try await session.preparePDF(style: .a4Serif, using: info)
+        let transformScript = "getComputedStyle(document.querySelector('.mermaid')).transform"
+        let initialTransform = try await view.evaluateJavaScript(transformScript) as? String
+        XCTAssertNotEqual(initialTransform, "none")
+        let serifView = try await session.preparePDF(style: .a4Serif, using: info)
+        let serifTransform = try await serifView.evaluateJavaScript(transformScript) as? String
+        XCTAssertEqual(serifTransform, "none")
         let restored = try await session.preparePDF(style: .preview, using: info)
         XCTAssertTrue(restored === view)
         XCTAssertNil(restored.mediaType)
@@ -107,6 +130,8 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
         let finalFamily = try await restored.evaluateJavaScript("getComputedStyle(document.body).fontFamily") as? String
         XCTAssertEqual(finalState, initial)
         XCTAssertEqual(finalFamily, family)
+        let finalTransform = try await restored.evaluateJavaScript(transformScript) as? String
+        XCTAssertEqual(finalTransform, initialTransform)
         session.close()
         do {
             _ = try await session.preparePDF(style: .a4Serif, using: info)

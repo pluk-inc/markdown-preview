@@ -115,6 +115,7 @@ final class DocumentExportSession {
                     font-weight: 400;
                     width: \(width)px;
                 }
+                .mermaid { transform: none !important; }
                 """ : ""
             _ = try await view.callAsyncJavaScript("""
                 document.documentElement.classList.toggle(printClass, matchesPreview);

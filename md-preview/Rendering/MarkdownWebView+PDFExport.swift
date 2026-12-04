@@ -1015,7 +1015,7 @@ extension MarkdownWebView {
                     }
                 )
                 let panel = ExportPrintPanel(fileExportSource: source, initialFormat: initialFormat)
-                let previewInfo = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
+                var previewInfo = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
                 let info = previewInfo.copy() as? NSPrintInfo ?? NSPrintInfo()
                 var activeStyle = panel.selectedFormat.pdfStyle
                 let exportView = try await export.preparePDF(style: activeStyle, using: info)
@@ -1023,6 +1023,9 @@ extension MarkdownWebView {
                 let accessory = PrintSizeAccessoryController(exportFormat: panel.formatForAccessory)
                 accessory.prepareExport = { [weak operation] format, info in
                     let style = format.pdfStyle
+                    if activeStyle != style, style == .a4Serif {
+                        previewInfo = info.copy() as? NSPrintInfo ?? NSPrintInfo()
+                    }
                     if activeStyle != style, style == .preview {
                         info.paperSize = previewInfo.paperSize
                         info.orientation = previewInfo.orientation
