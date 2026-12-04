@@ -5,6 +5,11 @@ import WebKit
 @MainActor
 final class DocumentExportSession {
     enum Format { case pdf, png, paper, epub }
+    enum PDFStyle { case preview, a4Serif }
+
+    // AppKit stores standard paper sizes in whole points.
+    static let a4PaperSize = NSSize(width: 595, height: 842)
+    static let serifFontFamily = "\"Liberation Serif\", \"Times New Roman\", \"Noto Serif CJK SC\", \"Source Han Serif SC\", \"Songti SC\", serif"
 
     private struct PaperLayout: Equatable {
         let width: CGFloat
@@ -28,6 +33,7 @@ final class DocumentExportSession {
     private var pages: [Format: ExportPage] = [:]
     private var paperLayout: PaperLayout?
     private var paperPreparation: Task<WKWebView, Error>?
+    private var pdfPreparation: Task<WKWebView, Error>?
     private var pngPreparation: Task<Data, Error>?
     private var printCompletion: ExportPrintCompletion?
     private(set) var isClosed = false
@@ -73,6 +79,63 @@ final class DocumentExportSession {
             return try await preparePaper(using: NSPrintInfo.shared, pointSize: MarkdownHTML.defaultPrintPointSize)
         }
         return try await page(for: format).webView
+    }
+
+    func preparePDF(style: PDFStyle, using info: NSPrintInfo) async throws -> WKWebView {
+        guard !isClosed else { throw CancellationError() }
+        if style == .a4Serif {
+            if info.orientation != .portrait { info.orientation = .portrait }
+            if info.paperSize != Self.a4PaperSize { info.paperSize = Self.a4PaperSize }
+            info.scalingFactor = 1
+            info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = false
+        }
+        let width = style == .a4Serif
+            ? (Self.a4PaperSize.width - 2 * MarkdownHTML.printPageMarginSidePoints) * 96 / 72
+            : CGFloat(MarkdownHTML.contentColumnWidth)
+        let previous = pdfPreparation
+        let preparation = Task {
+            _ = try? await previous?.value
+            try Task.checkCancellation()
+            let view = try await self.page(for: .pdf).webView
+            guard !self.isClosed else { throw CancellationError() }
+            view.mediaType = style == .a4Serif ? "print" : nil
+            view.appearance = style == .a4Serif ? NSAppearance(named: .aqua) : self.appearance
+            view.setFrameSize(NSSize(
+                width: style == .a4Serif ? width : MarkdownHTML.preferredPageWidth,
+                height: self.previewSize.height))
+            let css = style == .a4Serif ? """
+                @page {
+                    size: A4;
+                    margin: \(MarkdownHTML.printPageMarginTopPoints)pt \(MarkdownHTML.printPageMarginSidePoints)pt \(MarkdownHTML.printPageMarginBottomPoints)pt;
+                }
+                body {
+                    --mdp-doc-font: \(Self.serifFontFamily);
+                    font-family: var(--mdp-doc-font);
+                    font-size: \(MarkdownHTML.defaultPrintPointSize)pt;
+                    font-weight: 400;
+                    width: \(width)px;
+                }
+                """ : ""
+            _ = try await view.callAsyncJavaScript("""
+                document.documentElement.classList.toggle(printClass, matchesPreview);
+                let style = document.getElementById('mdp-pdf-style');
+                if (!style) {
+                    style = document.createElement('style');
+                    style.id = 'mdp-pdf-style';
+                    document.head.append(style);
+                }
+                style.textContent = css;
+                await document.fonts.ready;
+                \(ExportTableLayout.prepareScript)
+                """, arguments: ["printClass": MarkdownHTML.previewPrintClass,
+                                  "matchesPreview": style == .preview, "css": css],
+                in: nil, contentWorld: .page)
+            try Task.checkCancellation()
+            guard !self.isClosed else { throw CancellationError() }
+            return view
+        }
+        pdfPreparation = preparation
+        return try await preparation.value
     }
 
     /// WebKit's native scale tiles the unscaled layout horizontally above 100%.
@@ -281,7 +344,9 @@ final class DocumentExportSession {
     func close() {
         isClosed = true
         paperPreparation?.cancel()
+        pdfPreparation?.cancel()
         paperPreparation = nil
+        pdfPreparation = nil
         pngPreparation?.cancel()
         pngPreparation = nil
         pages.values.forEach { $0.close() }

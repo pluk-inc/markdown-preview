@@ -39,6 +39,81 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
         """
     }
 
+    func testA4SerifPDFUsesPaperLayoutAndPreservesThePreview() async throws {
+        let markdown = """
+        # 中英文排版 Typography 2026
+
+        中文正文 English text 12345.
+
+        \(tables)
+        """
+        let harness = makeHarness(markdown: markdown, width: 500, margins: 40, font: .monospace)
+        defer { harness.close() }
+        _ = try await harness.layout(texts: [], imageCount: 0)
+        let source = try await documentState(harness.webView)
+        let session = try await DocumentExportSession.capture(from: harness.webView)
+        defer { session.close() }
+        let info = printInfo()
+        info.orientation = .landscape
+        info.scalingFactor = 0.5
+        info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = true
+        let view = try await session.preparePDF(style: .a4Serif, using: info)
+        XCTAssertEqual(info.paperSize.width, 210 * 72 / 25.4, accuracy: 0.5)
+        XCTAssertEqual(info.paperSize.height, 297 * 72 / 25.4, accuracy: 0.5)
+        XCTAssertEqual(info.orientation, .portrait)
+        XCTAssertEqual(info.scalingFactor, 1)
+        XCTAssertEqual(info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] as? Bool, false)
+        let family = try await view.evaluateJavaScript("getComputedStyle(document.body).fontFamily") as? String
+        XCTAssertEqual(family?.replacingOccurrences(of: "\"", with: ""),
+                       DocumentExportSession.serifFontFamily.replacingOccurrences(of: "\"", with: ""))
+        let pointSize = try await view.evaluateJavaScript("getComputedStyle(document.body).fontSize") as? String
+        XCTAssertEqual(pointSize, "16px")
+        XCTAssertEqual(view.mediaType, "print")
+        let pdf = try await printPDF(view, session: session, info: info, name: "a4-serif")
+        XCTAssertGreaterThan(pdf.pageCount, 0)
+        for index in 0..<pdf.pageCount {
+            let bounds = try XCTUnwrap(pdf.page(at: index)).bounds(for: .mediaBox)
+            XCTAssertEqual(bounds.width, 210 * 72 / 25.4, accuracy: 0.5)
+            XCTAssertEqual(bounds.height, 297 * 72 / 25.4, accuracy: 0.5)
+        }
+        assertCompleteText(["English text 12345.", longHeader, longValue, prose], in: pdf)
+        assertWholeWords(["Typography", "Measure", "Static", "Category", "Stable"], in: pdf)
+        assertTextInsidePages(pdf, paperMargins: true)
+        let selection = try XCTUnwrap(pdf.findString("English text 12345.", withOptions: []).first)
+        let font = try XCTUnwrap(selection.attributedString?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        XCTAssertEqual(font.pointSize, 12, accuracy: 0.1)
+        if NSFont(name: "LiberationSerif", size: 12) != nil {
+            XCTAssertTrue(font.fontName.hasPrefix("LiberationSerif"), font.fontName)
+        }
+        let after = try await documentState(harness.webView)
+        XCTAssertEqual(after, source)
+    }
+
+    func testPDFStyleSwitchingRestoresThePreviewLayout() async throws {
+        let harness = makeHarness(markdown: tables, font: .georgia)
+        defer { harness.close() }
+        _ = try await harness.layout(texts: [], imageCount: 0)
+        let session = try await DocumentExportSession.capture(from: harness.webView)
+        defer { session.close() }
+        let info = printInfo()
+        let view = try await session.preparePDF(style: .preview, using: info)
+        let initial = try await documentState(view)
+        let family = try await view.evaluateJavaScript("getComputedStyle(document.body).fontFamily") as? String
+        _ = try await session.preparePDF(style: .a4Serif, using: info)
+        let restored = try await session.preparePDF(style: .preview, using: info)
+        XCTAssertTrue(restored === view)
+        XCTAssertNil(restored.mediaType)
+        let finalState = try await documentState(restored)
+        let finalFamily = try await restored.evaluateJavaScript("getComputedStyle(document.body).fontFamily") as? String
+        XCTAssertEqual(finalState, initial)
+        XCTAssertEqual(finalFamily, family)
+        session.close()
+        do {
+            _ = try await session.preparePDF(style: .a4Serif, using: info)
+            XCTFail("A closed export session was reused")
+        } catch is CancellationError {}
+    }
+
     func testPDFAndPNGKeepWordsWholeAndPreserveWideText() async throws {
         for width: CGFloat in [500, 1200] {
             for margins in [0.0, 60.0] {
@@ -491,6 +566,20 @@ final class MarkdownHTMLPDFExportTests: XCTestCase {
         assertWholeWords(["Rendered", "Start", "Finish", "Category", "Static"], in: paper)
         assertCompleteText([longValue], in: paper)
         assertTextInsidePages(paper, paperMargins: true)
+
+        let serifSession = try await DocumentExportSession.capture(from: harness.webView)
+        defer { serifSession.close() }
+        let serifInfo = printInfo()
+        let serifView = try await serifSession.preparePDF(style: .a4Serif, using: serifInfo)
+        let serifMedia = try await serifView.evaluateJavaScript("""
+            [document.images.length, document.querySelectorAll('.katex').length,
+             document.querySelectorAll('.mermaid svg').length, document.querySelectorAll('pre code').length]
+            """) as? [Int]
+        XCTAssertEqual(serifMedia, [1, 1, 1, 1])
+        let serifPDF = try await printPDF(serifView, session: serifSession, info: serifInfo, name: "a4-serif-media")
+        assertWholeWords(["Rendered", "Start", "Finish", "Category", "Static"], in: serifPDF)
+        assertCompleteText([longValue], in: serifPDF)
+        assertTextInsidePages(serifPDF, paperMargins: true)
         let after = try await harness.webView.evaluateJavaScript(mediaScript) as? String
         XCTAssertEqual(after, source)
     }

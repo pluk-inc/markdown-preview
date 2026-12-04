@@ -88,6 +88,7 @@
 "Export" = "Export";
 "Format:" = "Format:";
 "PDF Document" = "PDF Document";
+"PDF Document (A4 Serif)" = "PDF Document (A4 Serif)";
 "HTML Document" = "HTML Document";
 "EPUB Book" = "EPUB Book";
 "The document could not be prepared for export." = "The document could not be prepared for export.";
