@@ -721,12 +721,11 @@ const char *mdcore_code_text(void *ctx, long id, long *length);
 // mdcore_code_set_language (the lines of a fence do not show in Edit
 // Mode, so the reader cannot type it there).
 const char *mdcore_code_language(void *ctx, long id, long *length);
-// The names of the languages whose code has colors, for a list that a
-// host offers: the name with the number `index` from 0 on, in small
-// letters: each language one time by its first name ("javascript", and
-// not "js"), and the few other names that a reader looks for as a
-// language of their own ("html", which has the colors of "xml"). In no
-// order that a reader knows (UTF-8, not ended by a zero byte). NULL after the last one. The names are the same for the
+// The names of the languages whose code has colors, for a host that
+// lists languages: the name with the number `index` from 0 on, in small
+// letters, each language one time by its first name ("javascript", and
+// not "js"), in no order that a reader knows (UTF-8, not ended by a
+// zero byte). NULL after the last one. The names are the same for the
 // life of the process, and so is their memory. A code block can have
 // any other name too (mdcore_code_set_language).
 const char *mdcore_code_language_name(long index, long *length);

@@ -65,7 +65,7 @@ Sized_Font :: struct {
 Para :: struct {
 	handle:      ^text.Paragraph, // nil while it is released (window.odin), and for empty text
 	src:         ^document.Text, // nil for a list marker, which cannot be selected
-	// Of a text of no source (a list marker), and of a line of
+	// Of a text of no source (a list marker, a message), and of a line of
 	// code in a card: the place in the part of the block that has its
 	// text. -1 for each other text of a source.
 	block:       int,

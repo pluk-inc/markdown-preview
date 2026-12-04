@@ -40,11 +40,17 @@ final class BlockGlassHUD: NSView {
     /// id: for a diagram `out`, `reset`, `in`, `copy` or `popup`; for a code
     /// block `wrap`, `copy` or `language`.
     var perform: ((Block, String) -> Void)?
-    /// The pill stays as it is, also with the pointer off its block: its
-    /// owner shows a popover on it.
-    var isPinned = false
-    /// The view that a popover of the language of the block points at.
-    var languageAnchor: NSView { languageButton }
+    /// A popover of the owner on the name of the language, while it
+    /// shows: the pill stays on its block then, also with the pointer on
+    /// the popover and not on the block.
+    private weak var popover: NSPopover?
+    var isPinned: Bool { popover?.isShown == true }
+
+    /// Shows a popover of the owner below the name of the language.
+    func present(_ popover: NSPopover) {
+        self.popover = popover
+        popover.show(relativeTo: languageButton.bounds, of: languageButton, preferredEdge: .maxY)
+    }
     /// The web view under the pill, which scrolls when the wheel turns over it.
     weak var scrollTarget: NSView?
     /// The view that a pinch over the pill goes to; nil: the next
@@ -59,13 +65,13 @@ final class BlockGlassHUD: NSView {
     /// (`MarkdownHTML.controlPillCSS`).
     private static let inset: CGFloat = 6.5
 
-    private let zoomOut = HUDButton(act: "out", width: 24)
-    private let levelButton = HUDButton(act: "reset", width: 44)
-    private let zoomIn = HUDButton(act: "in", width: 24)
-    private let wrapButton = HUDButton(act: "wrap", width: 24)
-    private let copyButton = HUDButton(act: "copy", width: 24)
-    private let popupButton = HUDButton(act: "popup", width: 24)
-    private let languageButton = HUDButton(act: "language", width: nil)
+    private let zoomOut = HUDButton(act: "out", style: .fixed(24))
+    private let levelButton = HUDButton(act: "reset", style: .fixed(44))
+    private let zoomIn = HUDButton(act: "in", style: .fixed(24))
+    private let wrapButton = HUDButton(act: "wrap", style: .fixed(24))
+    private let copyButton = HUDButton(act: "copy", style: .fixed(24))
+    private let popupButton = HUDButton(act: "popup", style: .fixed(24))
+    private let languageButton = HUDButton(act: "language", style: .menu)
     private let zoomGlass = NSGlassEffectView()
     private let actionsGlass = NSGlassEffectView()
     private var current: Block?
@@ -133,8 +139,6 @@ final class BlockGlassHUD: NSView {
     /// rather than draw over it.
     func show(_ block: Block, scale: CGFloat, visibleTop: CGFloat) {
         guard let superview else { return }
-        // A pinned pill follows its own block only.
-        if isPinned, current.map({ $0.kind != block.kind || $0.id != block.id }) ?? false { return }
         // A check mark belongs to the block it copied.
         if current?.kind != block.kind || current?.id != block.id {
             copiedReset?.cancel()
@@ -202,7 +206,8 @@ final class BlockGlassHUD: NSView {
     }
 
     func hide() {
-        isPinned = false
+        // A popover on a pill that is not there points at nothing.
+        popover?.close()
         isHidden = true
         current = nil
     }
@@ -304,14 +309,20 @@ private final class HUDButton: NSView {
 
     private let imageView = NSImageView()
     private let textField = NSTextField(labelWithString: "")
-    /// Of a button as wide as its text (the name of a language): the mark
-    /// after the text that a press opens a list.
+    /// Of a `menu` button: the mark after the text that a press opens a
+    /// list.
     private let chevron = NSImageView()
     private var isHovered = false { didSet { updateFill() } }
     private var isPressed = false { didSet { updateFill() } }
 
-    /// `width` nil: as wide as its text, with room at its two ends.
-    init(act: String, width: CGFloat?) {
+    /// A button of a width with its icon or text in the middle, or one
+    /// as wide as its text with the mark of a list after it.
+    enum Style {
+        case fixed(CGFloat)
+        case menu
+    }
+
+    init(act: String, style: Style) {
         self.act = act
         super.init(frame: .zero)
         wantsLayer = true
@@ -327,13 +338,14 @@ private final class HUDButton: NSView {
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        if let width {
+        switch style {
+        case .fixed(let width):
             NSLayoutConstraint.activate([
                 widthAnchor.constraint(equalToConstant: width),
                 textField.centerXAnchor.constraint(equalTo: centerXAnchor),
                 textField.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
-        } else {
+        case .menu:
             textField.font = .systemFont(ofSize: 12)
             textField.lineBreakMode = .byTruncatingTail
             chevron.translatesAutoresizingMaskIntoConstraints = false

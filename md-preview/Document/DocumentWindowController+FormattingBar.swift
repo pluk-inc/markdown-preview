@@ -724,7 +724,15 @@ private struct StylingFormatPopover: View {
     }
 }
 
-private struct CodeLanguagePopover: View {
+/// The list of the languages of a code block: a filter and the names.
+/// The formatting bar shows it for a new code block, and the native page
+/// for the language of a block that is there (`offersNone`: "No
+/// Language" is a choice; `offersOther`: a typed name that the list does
+/// not have is a choice too).
+struct CodeLanguagePopover: View {
+    var languages = CodeLanguageCatalog.all
+    var offersNone = false
+    var offersOther = false
     let select: (String) -> Void
     @State private var query = ""
     @State private var hoveredLanguage: String?
@@ -741,8 +749,9 @@ private struct CodeLanguagePopover: View {
                     .focused($filterFocused)
                     .accessibilityLabel("Filter code languages")
                     .onSubmit {
-                        let matches = CodeLanguageCatalog.matching(query)
+                        let matches = CodeLanguageCatalog.matching(query, in: languages)
                         if !query.isEmpty, let first = matches.first { select(first.id) }
+                        else if let other = otherName { select(other) }
                     }
             }
             .font(.system(size: 12))
@@ -753,12 +762,20 @@ private struct CodeLanguagePopover: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if offersNone {
+                            row(id: "none", glyph: Text("–"), title: Text("No Language")) { select("") }
+                        }
                         if !recent.isEmpty { section("Recent", languages: recent, key: "recent") }
                         section("Common", languages: CodeLanguageCatalog.options(for: CodeLanguageCatalog.commonIDs), key: "common")
-                        section("All Languages", languages: CodeLanguageCatalog.all, key: "all")
+                        section("All Languages", languages: languages, key: "all")
                     } else {
-                        let matches = CodeLanguageCatalog.matching(query)
-                        if matches.isEmpty {
+                        let matches = CodeLanguageCatalog.matching(query, in: languages)
+                        if matches.isEmpty, let other = otherName {
+                            row(id: "other", glyph: Text("+"),
+                                title: Text(String(format: NSLocalizedString("Use “%@”", comment: "The choice of a typed name as the language of a code block"), other))) {
+                                select(other)
+                            }
+                        } else if matches.isEmpty {
                             Text("No matching languages")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                                 .padding(8)
@@ -775,35 +792,50 @@ private struct CodeLanguagePopover: View {
         .onAppear { filterFocused = true }
     }
 
+    /// The typed text as a name of its own: one word, when the list can
+    /// take such a name.
+    private var otherName: String? {
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return offersOther && !name.isEmpty && !name.contains(where: \.isWhitespace) ? name : nil
+    }
+
     private func section(_ title: LocalizedStringKey, languages: [CodeLanguageOption], key: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 4).padding(.top, 3)
             ForEach(languages) { language in
-                let rowID = "\(key)-\(language.id)"
-                Button { select(language.id) } label: {
-                    HStack(spacing: 7) {
-                        Group {
-                            if language.id == "swift" { Image(systemName: "swift") }
-                            else if language.id == "bash" { Image(systemName: "terminal") }
-                            else { Text(language.glyph).font(.system(size: 11, design: .monospaced)) }
-                        }
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18)
-                        Text(language.name).font(.system(size: 13))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.leading, 18).padding(.trailing, 6)
-                    .frame(height: 22)
-                    .contentShape(Rectangle())
-                    .background(hoveredLanguage == rowID ? Color.primary.opacity(0.08) : .clear,
-                                in: RoundedRectangle(cornerRadius: 4))
+                row(id: "\(key)-\(language.id)", glyph: glyph(of: language), title: Text(language.name)) {
+                    select(language.id)
                 }
-                .buttonStyle(.plain)
-                .onHover { hoveredLanguage = $0 ? rowID : nil }
             }
         }
+    }
+
+    @ViewBuilder
+    private func glyph(of language: CodeLanguageOption) -> some View {
+        if language.id == "swift" { Image(systemName: "swift") }
+        else if language.id == "bash" { Image(systemName: "terminal") }
+        else { Text(language.glyph).font(.system(size: 11, design: .monospaced)) }
+    }
+
+    private func row(id rowID: String, glyph: some View, title: Text, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                glyph
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                title.font(.system(size: 13))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.primary)
+            .padding(.leading, 18).padding(.trailing, 6)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+            .background(hoveredLanguage == rowID ? Color.primary.opacity(0.08) : .clear,
+                        in: RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .onHover { hoveredLanguage = $0 ? rowID : nil }
     }
 }
 

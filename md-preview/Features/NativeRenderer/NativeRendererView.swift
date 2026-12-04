@@ -26,6 +26,7 @@
 //
 
 import AppKit
+import SwiftUI
 import MDCore
 import QuartzCore
 import QuickLookUI
@@ -1309,7 +1310,6 @@ final class NativeRendererView: NSView {
         if firstPart != nil { loadRest(of: text) }
         #if DEBUG
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
-        debugCodeLanguage()
         #endif
     }
 
@@ -1539,9 +1539,14 @@ final class NativeRendererView: NSView {
     /// The pills of a code block: its buttons, and for code in a fence
     /// the name of its language, which a press changes.
     private func showCodePills(_ block: mdcore_code_block) {
+        // The name of the block that has the pills already is the same
+        // while its layout is: a change of it takes the pills away. So a
+        // move of the pointer on a block asks the core for no name.
+        let language = pillTarget.flatMap { $0.isDiagram || $0.id != block.id || $0.revision != layoutRevision ? nil : $0 }
+            .map(\.language) ?? codeLanguage(block.id).map(Self.shownLanguage)
         showPills(on: PillTarget(isDiagram: false, id: block.id,
                                  frame: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
-                                 wrapped: block.wrapped, language: codeLanguage(block.id), revision: layoutRevision))
+                                 wrapped: block.wrapped, language: language, revision: layoutRevision))
     }
 
     // MARK: - The language of a code block
@@ -1554,33 +1559,50 @@ final class NativeRendererView: NSView {
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
-    /// The popover with the list of the languages, while it shows, and
-    /// the number of its block.
+    /// The languages of the list: those of the app's catalog, with the
+    /// ones that only the native page colors, as the core offers them.
+    private static let codeLanguages: [CodeLanguageOption] = {
+        var offered: Set<String> = []
+        var length = 0
+        while let bytes = mdcore_code_language_name(offered.count, &length) {
+            offered.insert(String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self))
+        }
+        return CodeLanguageCatalog.list(with: offered)
+    }()
+
+    /// The name that the pill shows for the word of a fence: the name of
+    /// its language ("JavaScript" for "js"), the word itself when no
+    /// language of the list has it, and "Code" for a fence with no word.
+    private static func shownLanguage(_ word: String) -> String {
+        if word.isEmpty { return NSLocalizedString("Code", comment: "Name shown for a code block with no language") }
+        return CodeLanguageCatalog.name(of: word, in: codeLanguages) ?? word
+    }
+
+    /// The popover with the list of the languages, while it shows.
     private var languagePopover: NSPopover?
 
-    /// Shows the list of the languages below the pill of the language of
-    /// a block: the reader takes one, or types a name. In Read mode too,
-    /// as a click on a task is a change of the document there.
+    /// Shows the list of the languages on the name in the pill of a
+    /// block (the list of the formatting bar): the reader takes one, or
+    /// types a name. In Read mode too, as a click on a task is a change
+    /// of the document there.
     @available(macOS 26.0, *)
-    private func showLanguagePopover(for id: Int, stays: Bool = false) {
+    private func showLanguagePopover(for id: Int) {
         discardLanguagePopover()
-        guard let language = codeLanguage(id), let hud = blockHUD as? BlockGlassHUD else { return }
-        let list = CodeLanguageList(current: language)
+        guard codeLanguage(id) != nil, let hud = blockHUD as? BlockGlassHUD else { return }
         let popover = NSPopover()
-        // `stays`: for a check in an app that is not in front, where a
-        // popover of the usual kind closes at once.
-        popover.behavior = stays ? .applicationDefined : .transient
-        popover.contentViewController = list
+        popover.behavior = .transient
         popover.delegate = self
-        list.onChoose = { [weak self, weak popover] name in
+        popover.contentViewController = NSHostingController(rootView: CodeLanguagePopover(
+            languages: Self.codeLanguages, offersNone: true, offersOther: true
+        ) { [weak self, weak popover] name in
             popover?.close()
+            CodeLanguageCatalog.remember(name)
             self?.setCodeLanguage(id, to: name)
-        }
+        })
         languagePopover = popover
         // The pill stays while its popover shows, also with the pointer
         // on the popover and not on the block.
-        hud.isPinned = true
-        popover.show(relativeTo: hud.languageAnchor.bounds, of: hud.languageAnchor, preferredEdge: .maxY)
+        hud.present(popover)
     }
 
     /// The popover of a language goes, with no change.
@@ -1593,9 +1615,10 @@ final class NativeRendererView: NSView {
     /// the other edits; in Read mode the owner saves it at once, as it
     /// does a click on a task.
     private func setCodeLanguage(_ id: Int, to name: String) {
-        // All of the document: its text is what is saved.
-        finishLoading()
         guard name != codeLanguage(id) else { return }
+        // All of the document, before the change: its text is what is
+        // saved.
+        finishLoading()
         guard mdcore_code_set_language(ctx, id, name, name.utf8.count) else {
             // A name that the line of a fence cannot have (white space
             // in it, or the character of its fence).
@@ -1609,9 +1632,7 @@ final class NativeRendererView: NSView {
             didEditAwayFromCaret()
             return
         }
-        var length = 0
-        let bytes = mdcore_source(ctx, &length)
-        let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self)
+        let markdown = sourceText()
         // `open` compares with the text that the view shows: the owner
         // gives this text back after it saved it, and nothing is to do.
         shownMarkdown = markdown
@@ -1619,6 +1640,17 @@ final class NativeRendererView: NSView {
         setNeedsDraw()
         updatePageArea()
         documentChangedInReadMode?(markdown)
+    }
+
+    /// All of the text of the document, as the core has it now. Never
+    /// the first part of a document that is still loading: that would be
+    /// saved as the document.
+    private func sourceText() -> String {
+        finishLoading()
+        var length = 0
+        let bytes = mdcore_source(ctx, &length)
+        // A document with no text has no bytes, and that is its text.
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self)
     }
 
     // MARK: - The pills of a block
@@ -1655,7 +1687,10 @@ final class NativeRendererView: NSView {
     /// look at the pointer.
     private func showPills(on target: PillTarget) {
         guard #available(macOS 26.0, *) else { return }
-        if target == pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil { return }
+        let hud = blockHUD as? BlockGlassHUD
+        // The pills stay on the block of their popover while it shows.
+        if hud?.isPinned == true { return }
+        if target == pillTarget, hud?.shownBlock != nil { return }
         pillTarget = target
         placePills()
     }
@@ -1666,7 +1701,7 @@ final class NativeRendererView: NSView {
         let hud = blockGlassHUD
         hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
                        level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped,
-                       language: target.language.map(CodeLanguageNames.shown)),
+                       language: target.language),
                  scale: textZoom, visibleTop: topInset)
         if hud.shownBlock == nil { pillTarget = nil }
     }
@@ -2404,7 +2439,7 @@ private struct PillTarget: Equatable {
     var frame: NSRect
     var level = "100%"
     var wrapped = false
-    /// Of code in a fence: the first word of its line, as the source has it.
+    /// Of code in a fence: the name of its language, as the pill shows it.
     var language: String?
     var revision: Int
 }
@@ -2900,9 +2935,8 @@ extension NativeRendererView: NSPopoverDelegate {
     public func popoverDidClose(_ notification: Notification) {
         let closed = notification.object as? NSPopover
         if closed === languagePopover {
-            // The pill of the language goes with the pointer again.
+            // The pill goes with the pointer again.
             languagePopover = nil
-            if #available(macOS 26.0, *) { (blockHUD as? BlockGlassHUD)?.isPinned = false }
             updatePointerShape()
             return
         }
@@ -2964,13 +2998,7 @@ extension NativeRendererView: NSPopoverDelegate {
 
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
-        // Never the first part of a document as its text: that would be
-        // saved as the document.
-        finishLoading()
-        var length = 0
-        let bytes = mdcore_source(ctx, &length)
-        // A document with no text has no bytes, and that is its text.
-        completion(String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self))
+        completion(sourceText())
     }
 
     func load(markdown: String, assetBaseURL: URL?) {
@@ -3622,28 +3650,6 @@ extension NativeRendererView {
     }
 
     #if DEBUG
-    /// Debug builds launched with `-MarkdownPreview.debugCodeLanguage
-    /// "seconds"` show the pills of the first code block in a fence that
-    /// the view shows, that long after the document opened, and the
-    /// popover of its language: for a check on a hidden
-    /// display, which sends no pointer to the app.
-    fileprivate func debugCodeLanguage() {
-        guard let wait = UserDefaults.standard.string(forKey: "MarkdownPreview.debugCodeLanguage").flatMap(Double.init) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, #available(macOS 26.0, *) else { return }
-            let shown = self.visiblePageRange
-            for y in stride(from: shown.lowerBound, to: shown.upperBound, by: 8) {
-                var block = mdcore_code_block()
-                guard mdcore_code_block_at(self.ctx, self.bounds.midX, y, &block) > 0, self.codeLanguage(block.id) != nil else { continue }
-                // No pointer is on the block: the pills show pinned.
-                self.blockGlassHUD.isPinned = true
-                self.showCodePills(block)
-                self.showLanguagePopover(for: block.id, stays: true)
-                return
-            }
-        }
-    }
-
     /// Debug builds launched with `-MarkdownPreview.debugFigureControls
     /// "block,act,..."` show the pills of the diagram of that block and
     /// run the actions ("in", "out", "reset", "pan:dx:dy", "wheel:dy",

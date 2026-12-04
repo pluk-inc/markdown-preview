@@ -32,4 +32,25 @@ final class CodeLanguageCatalogTests: XCTestCase {
                        CodeLanguageCatalog.commonIDs.count)
         XCTAssertEqual(Set(CodeLanguageCatalog.all.map(\.id)).count, CodeLanguageCatalog.all.count)
     }
+
+    func testTheListOfTheNativePageAddsOnlyTheLanguagesThatItsCoreOffers() {
+        let list = CodeLanguageCatalog.list(with: ["swift", "lua", "xml", "not-a-language"])
+        XCTAssertEqual(Set(list.map(\.id)), Set(CodeLanguageCatalog.all.map(\.id)).union(["lua", "xml"]))
+        XCTAssertEqual(list.map(\.name), list.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        // No language is in the two lists: a list would have it two times.
+        XCTAssertTrue(Set(CodeLanguageCatalog.all.map(\.id)).isDisjoint(with: CodeLanguageCatalog.nativeOnly.map(\.id)))
+    }
+
+    func testTheNameOfAFenceWordIsOfItsLanguageBeforeAnotherName() {
+        let list = CodeLanguageCatalog.list(with: ["xml", "scss"])
+        XCTAssertEqual(CodeLanguageCatalog.name(of: "JS", in: list), "JavaScript")
+        XCTAssertEqual(CodeLanguageCatalog.name(of: "objectivec", in: list), "Objective-C")
+        // "xml" is another name of HTML in the catalog, and a language
+        // of its own in the list of the native page.
+        XCTAssertEqual(CodeLanguageCatalog.name(of: "xml"), "HTML")
+        XCTAssertEqual(CodeLanguageCatalog.name(of: "xml", in: list), "XML")
+        XCTAssertEqual(CodeLanguageCatalog.name(of: "scss", in: list), "SCSS")
+        XCTAssertNil(CodeLanguageCatalog.name(of: "mermaid", in: list))
+        XCTAssertEqual(CodeLanguageCatalog.matching("lua", in: CodeLanguageCatalog.list(with: ["lua"])).map(\.id), ["lua"])
+    }
 }

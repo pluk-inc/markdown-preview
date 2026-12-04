@@ -34,13 +34,48 @@ nonisolated enum CodeLanguageCatalog {
         .init(id: "yaml", name: "YAML", glyph: "Y", aliases: "yml"),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
+    /// More languages whose code the native page colors. A list for
+    /// that page has those of them that its core offers (`list(with:)`).
+    static let nativeOnly: [CodeLanguageOption] = [
+        .init(id: "diff", name: "Diff", glyph: "±", aliases: "patch"),
+        .init(id: "graphql", name: "GraphQL", glyph: "GQ", aliases: "gql"),
+        .init(id: "ini", name: "INI", glyph: "[]", aliases: ""),
+        .init(id: "less", name: "Less", glyph: "{}", aliases: ""),
+        .init(id: "lua", name: "Lua", glyph: "Lu", aliases: ""),
+        .init(id: "makefile", name: "Makefile", glyph: "Mk", aliases: "make mk"),
+        .init(id: "markdown", name: "Markdown", glyph: "M↓", aliases: "md"),
+        .init(id: "perl", name: "Perl", glyph: "Pl", aliases: "pl"),
+        .init(id: "php", name: "PHP", glyph: "<?", aliases: ""),
+        .init(id: "r", name: "R", glyph: "R", aliases: ""),
+        .init(id: "scss", name: "SCSS", glyph: "#", aliases: ""),
+        .init(id: "vbnet", name: "Visual Basic", glyph: "VB", aliases: "vb"),
+        .init(id: "wasm", name: "WebAssembly", glyph: "WA", aliases: ""),
+        .init(id: "xml", name: "XML", glyph: "<>", aliases: ""),
+    ]
+
+    /// `all`, and the languages of `nativeOnly` with one of these ids,
+    /// in the order of the names.
+    static func list(with ids: Set<String>) -> [CodeLanguageOption] {
+        (all + nativeOnly.filter { ids.contains($0.id) })
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The name of the language of a word of a fence ("JavaScript" for
+    /// "js"): of the language with that id, or else of one that has the
+    /// word as another name. nil for a word that no language has.
+    static func name(of word: String, in languages: [CodeLanguageOption] = all) -> String? {
+        let word = word.lowercased()
+        return (languages.first { $0.id == word }
+            ?? languages.first { $0.aliases.split(separator: " ").contains { $0 == word } })?.name
+    }
+
     static let commonIDs = ["swift", "objective-c", "c", "cpp", "python", "javascript", "bash", "json", "html"]
     static let recentKey = "editor.recentCodeLanguages"
 
-    static func matching(_ query: String) -> [CodeLanguageOption] {
+    static func matching(_ query: String, in languages: [CodeLanguageOption] = all) -> [CodeLanguageOption] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return all }
-        return all.filter { "\($0.name) \($0.id) \($0.aliases)".localizedStandardContains(query) }
+        guard !query.isEmpty else { return languages }
+        return languages.filter { "\($0.name) \($0.id) \($0.aliases)".localizedStandardContains(query) }
     }
 
     static func options(for ids: [String]) -> [CodeLanguageOption] {

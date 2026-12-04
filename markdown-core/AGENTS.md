@@ -725,10 +725,13 @@ These came from the maintainer. Do not undo one without asking.
   of the card, before its Wrap and Copy buttons (one pill, the
   maintainer's choice of the same day over a pill of its own), by the
   name that people know ("JavaScript" for `javascript`,
-  `CodeLanguageNames`). A press on the name shows a popover with a
-  search field and the list of the languages (`CodeLanguageList`): the
-  reader takes one, takes "No Language", or types a name that the list
-  does not have. In Read mode too (the maintainer's choice): the
+  `CodeLanguageCatalog.name`). A press on the name shows the popover
+  of the formatting bar with a filter and the list of the languages
+  (`CodeLanguagePopover`; the list is the catalog of the app with the
+  languages that only the native page colors, `CodeLanguageCatalog.
+  list(with:)` of the names that `mdcore_code_language_name` gives):
+  the reader takes one, takes "No Language", or types a name that the
+  list does not have. In Read mode too (the maintainer's choice): the
   change is then saved at once, as a click on a task is
   (`documentChangedInReadMode`, `saveReadModeChange`); in Edit Mode it
   is saved with the other edits. The lines of a fence do not show in
