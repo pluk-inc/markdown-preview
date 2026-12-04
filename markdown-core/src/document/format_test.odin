@@ -437,7 +437,7 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	// The text of a link for the popover gives the same source again.
 	label, again: [dynamic]u8
 	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), false, &label)
-	testing.expect_value(t, string(label[:]), "a[b] \\\\ c")
+	testing.expect_value(t, string(label[:]), "a\\[b\\] \\\\ c")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
 	clear(&label)
@@ -460,7 +460,7 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	clear(&label)
 	clear(&again)
 	link_label(transmute([]u8)string("`[x]` \\[y\\]"), false, &label)
-	testing.expect_value(t, string(label[:]), "`[x]` [y]")
+	testing.expect_value(t, string(label[:]), "`[x]` \\[y\\]")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[`[x]` \\[y\\]](u)")
 	// A backslash before a mark is in the text as it is; a "`" with
@@ -474,6 +474,28 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	clear(&again)
 	link_source("a`b", "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[a\\`b](u)")
+	// An image in the text is as it is, and a link in it is its text.
+	clear(&again)
+	link_source("![build](badge.svg) ok", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[![build](badge.svg) ok](u)")
+	clear(&again)
+	link_source("a [bc](u) d [e", "v", false, &again)
+	testing.expect_value(t, string(again[:]), "[a bc d \\[e](v)")
+	// The backslash of a line break in the text is no text.
+	clear(&label)
+	doc = parse("[ab\\\ncd](old)\n")
+	link_text(&doc, 0, 1, 7, true, &label)
+	testing.expect_value(t, string(label[:]), "ab cd")
+	// A caret at an end of a link is beside it.
+	clear(&pairs)
+	doc = parse("a [bc](u) d\n")
+	block_map(&doc, 0, &pairs)
+	_, has = link_around(doc.source, pairs[:], 2, 2)
+	testing.expect(t, !has)
+	_, has = link_around(doc.source, pairs[:], 9, 9)
+	testing.expect(t, !has)
+	_, has = link_around(doc.source, pairs[:], 2, 9)
+	testing.expect(t, has)
 	// The "&" of an entity in an address; not the one of a query.
 	clear(&again)
 	link_source("a", "x?q=&amp;&b=1", false, &again)
