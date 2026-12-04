@@ -767,7 +767,14 @@ struct CodeLanguagePopover: View {
                         section("All Languages", languages: languages, key: "all")
                     } else {
                         let matches = CodeLanguageCatalog.matching(query, in: languages)
-                        if matches.isEmpty, let other = otherName {
+                        if !matches.isEmpty {
+                            section("All Languages", languages: matches, key: "filter")
+                        }
+                        // The typed text as a name of its own, also below
+                        // languages that only have it in their names
+                        // ("csh" is in "csharp"), when it names none.
+                        if let other = otherName, CodeLanguageCatalog.option(of: other, in: languages) == nil,
+                           !languages.contains(where: { $0.name.lowercased() == other.lowercased() }) {
                             row(id: "other", glyph: Image(systemName: "plus"),
                                 title: Text(String(format: NSLocalizedString("Use “%@”", comment: "The choice of a typed name as the language of a code block"), other))) {
                                 select(other)
@@ -776,8 +783,6 @@ struct CodeLanguagePopover: View {
                             Text("No matching languages")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                                 .padding(8)
-                        } else {
-                            section("All Languages", languages: matches, key: "filter")
                         }
                     }
                 }

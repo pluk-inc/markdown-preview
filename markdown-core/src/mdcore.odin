@@ -601,12 +601,19 @@ left_shown_part :: proc(ctx: ^Ctx) -> bool {
 	return (ctx.shown_y0 > ctx.page.origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
 }
 
-@(export)
-mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
-	context = runtime.default_context()
+// Starts the runtime of the core, one time for the process: each call
+// that a host can make with no renderer does it first.
+@(private)
+start_runtime :: proc() {
 	sync.once_do(&runtime_started, proc() {
 		runtime._startup_runtime()
 	})
+}
+
+@(export)
+mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
+	context = runtime.default_context()
+	start_runtime()
 	ctx := new(Ctx)
 	runtime.default_temp_allocator_init(&ctx.scratch, 64 * 1024, context.allocator)
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
@@ -3512,6 +3519,10 @@ code_block_number :: proc(ctx: ^Ctx, id: c.long) -> (block: int, ok: bool) {
 // See the header.
 @(export)
 mdcore_code_language_name :: proc "c" (index: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	// The extensions say their languages when the runtime starts: a
+	// host can ask before it has a renderer.
+	start_runtime()
 	name, ok := extension.color_language(int(index))
 	if !ok {
 		length^ = 0
