@@ -400,6 +400,8 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 		{"a <https://x.y> d\n", "ef", "v", 5, 8, "refused"},
 		{"Look !here\n", "here", "v", 6, 10, "Look \\![here](v)|\n"},
 		{"Look \\!here\n", "here", "v", 7, 11, "Look \\![here](v)|\n"},
+		// A backslash before the link is text still.
+		{"path\\name\n", "name", "v", 5, 9, "path\\\\[name](v)|\n"},
 		// In a cell of a table.
 		{"| a |\n| - |\n| b |\n", "x|y", "u|v", 2, 3, "| [x\\|y](u%7Cv)| |\n| - |\n| b |\n"},
 	}
@@ -423,6 +425,16 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	clear(&label)
 	link_label(transmute([]u8)string("x\\|y"), true, &label)
 	testing.expect_value(t, string(label[:]), "x|y")
+	// A text over two lines of a quote has no ">" of the second line.
+	clear(&pairs)
+	clear(&label)
+	doc = parse("> [ab\n> cd](old)\n")
+	block_map(&doc, 0, &pairs)
+	link, has = link_around(doc.source, pairs[:], 4, 4)
+	_, _, text_from, text_to := link_bounds(doc.source, link)
+	lines := block_lines(&doc, 0)
+	link_label(doc.source[text_from:text_to], false, &label, doc.source, lines[:], text_from)
+	testing.expect_value(t, string(label[:]), "ab cd")
 	// An address in "<" and ">": all of it, and the address as its text.
 	clear(&pairs)
 	doc = parse("a <https://x.y> d\n")

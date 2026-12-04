@@ -1393,7 +1393,15 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
 		// As a reader types it: the command puts the backslashes back.
 		in_table := document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table
-		document.link_label(ctx.doc.source[text_from:text_to], in_table, &ctx.clipboard)
+		text := ctx.doc.source[text_from:text_to]
+		// A text over two lines has the marks of its quote or its
+		// list item in the source of the later line.
+		lines: [dynamic]document.Text_Line
+		defer delete(lines)
+		if !in_table && strings.contains_any(string(text), "\r\n") {
+			lines = document.block_lines(&ctx.doc, ctx.caret_at.block)
+		}
+		document.link_label(text, in_table, &ctx.clipboard, ctx.doc.source, lines[:], text_from)
 	} else {
 		append(&ctx.clipboard, ..ctx.doc.source[a:b])
 	}
