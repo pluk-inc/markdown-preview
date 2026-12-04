@@ -3062,9 +3062,16 @@ extension NativeRendererView: FormattingEditor {
     /// of `mdcore_list`. The command of a list is its name and "List".
     private static let listStyles = ["none", "bullet", "ordered", "task"]
 
-    /// The names of the styles of a block in the popover of the bar, in
-    /// the order of `mdcore_block`.
-    private static let blockStyles = ["none", "quote", "code", "plain", "fenced", "table"]
+    /// The styles of a block of the core by their names in the popover
+    /// of the bar.
+    private static let blockStyles: [String: mdcore_block] = [
+        "none": MDCORE_BLOCK_NONE,
+        "quote": MDCORE_BLOCK_QUOTE,
+        "code": MDCORE_BLOCK_CODE,
+        "plain": MDCORE_BLOCK_PLAIN,
+        "fenced": MDCORE_BLOCK_FENCED,
+        "table": MDCORE_BLOCK_TABLE,
+    ]
 
     /// What a command of the bar or of the Format menu is for the core.
     private enum FormatCommand {
@@ -3173,19 +3180,17 @@ extension NativeRendererView: FormattingEditor {
     }
 
     func fetchBlockStyle(_ completion: @escaping (String) -> Void) {
-        completion(Self.blockStyles[Int(formattingState.block)])
+        let block = formattingState.block
+        completion(Self.blockStyles.first { Int32($0.value.rawValue) == block }?.key ?? "none")
     }
 
     func setBlockStyle(_ style: String, language: String) {
-        guard let block = Self.blockStyles.firstIndex(of: style) else { return }
+        guard let block = Self.blockStyles[style] else { return }
         let language = Array(language.utf8)
-        let changed = isEditable && hasCaret && markedText == nil && language.withUnsafeBufferPointer {
-            mdcore_format_block(ctx, Int32(block), $0.baseAddress, $0.count)
-        }
-        if changed {
-            didEdit()
-        } else {
-            formattingControlClosed()
+        format {
+            language.withUnsafeBufferPointer {
+                mdcore_format_block(ctx, Int32(block.rawValue), $0.baseAddress, $0.count)
+            }
         }
     }
 
@@ -3219,7 +3224,7 @@ extension NativeRendererView: FormattingEditor {
 /// What the bar shows of the text at the caret (`noteFormatting`).
 extension mdcore_formatting: @retroactive Equatable {
     public static func == (a: mdcore_formatting, b: mdcore_formatting) -> Bool {
-        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote && a.link == b.link && a.block == b.block
+        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote && a.link == b.link
     }
 }
 

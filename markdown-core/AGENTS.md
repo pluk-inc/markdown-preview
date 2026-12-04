@@ -4070,13 +4070,15 @@ in (Decisions, "Syntax colors"); what is open of them is above
   of a selected word, and the popover for a caret in that link.
 - **2026-12-04** — The block styles of the formatting bar in the
   native view (`mdcore_format_block`, `document.code_edit`,
-  `uncode_edit`, `table_edit`, `code_new`): a quote, code in a line,
+  `uncode_edit`, `table_edit`): a quote, code in a line,
   code in a fence with a language or with none, a new table, and no
   style. The check of an edit by a parse of its blocks is in parts now
   (`edit_parse`, `sides_same`): a command that makes another block
   asks that the blocks at the sides stay and that the result is the
   block that it wants (`edit_makes`), and `edit_keeps_blocks` is the
-  check of text that stays. `mdcore_formatting.block` is the style of
+  check of text that stays. Code in an empty paragraph is a fence that
+  the command types (`format_type`, which ends as a command of the
+  keys does now, with the rules of a typed fence). `mdcore_formatting.block` is the style of
   the block for the check mark of the popover. Host: `fetchBlockStyle`
   and `setBlockStyle` are of `FormattingEditor`. Checked on the hidden
   display with the accessibility actions of the popover: code with no

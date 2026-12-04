@@ -570,18 +570,3 @@ test_a_table_command_puts_a_table_after_a_block :: proc(t: ^testing.T) {
 		testing.expect_value(t, tabled(c.source, c.at, c.empty), c.after)
 	}
 }
-
-@(test)
-test_code_with_no_line_comes_in_an_empty_paragraph :: proc(t: ^testing.T) {
-	context.allocator = context.temp_allocator
-	doc := parse("abc\n\n\ndef\n")
-	edit, caret, ok := code_new(&doc, 0, 5, "c")
-	testing.expect(t, ok)
-	testing.expect_value(t, marked(string(edited(doc.source, edit)), caret, caret), "abc\n\n```c|\n```\n\ndef\n")
-	_, _, ok = code_new(&doc, 0, 5, "a b")
-	testing.expect(t, !ok)
-	doc = parse("")
-	edit, caret, ok = code_new(&doc, 0, 0, "")
-	testing.expect(t, ok)
-	testing.expect_value(t, string(edited(doc.source, edit)), "```\n```")
-}
