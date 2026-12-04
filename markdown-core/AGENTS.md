@@ -1385,11 +1385,26 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 The formatting bar (2026-12-04):
 
-- The bar has the text style of the block, the styles of text, and
-  a link, and the lists (`formattingControls` of the native view). The
-  next step, with its commands of the core: the popover of a code
-  block and a table. The source mode has
-  no native form.
+- The bar has each control of the web editor's bar but the switch to
+  the Markdown source, which has no native form (`formattingControls`
+  of the native view).
+- The popover of the block styles (`mdcore_format_block`): code in a
+  fence is made only of paragraphs, headings, and code by its indent
+  that are in no quote and no list, and the text of code is made only
+  of code that is in none. A new table comes only where it is a block
+  of the page (not in a quote, not between items of a list in a list).
+  To make them with the marks of the container on each line is open.
+  "Plain Text Block" makes a fence with no language, not code by its
+  indent as the web editor does: a fence needs no empty line before
+  it and is the code that the page shows with a pill. "None" does
+  nothing for a table (the web editor makes lines with tabs of it),
+  and nothing for code right after the last line of a paragraph with
+  no empty line between them (its lines would be lines of that
+  paragraph). The two cells of the first row of a new table say
+  "Column 1" and "Column 2" in each language.
+- The popovers of the bar are checked on the hidden display by the
+  accessibility actions of their buttons (`AXPress`), which need no
+  pointer.
 - The popover of a link in a link shows its text and an empty address:
   the core does not give the target of the link (`mdcore_link_selection`
   gives the text only, as the web editor does), and a link by a
@@ -4053,6 +4068,21 @@ in (Decisions, "Syntax colors"); what is open of them is above
   of `FormattingEditor`, and the popover is on each macOS for the
   native view. Checked on the hidden display with Command-K: a link
   of a selected word, and the popover for a caret in that link.
+- **2026-12-04** — The block styles of the formatting bar in the
+  native view (`mdcore_format_block`, `document.code_edit`,
+  `uncode_edit`, `table_edit`, `code_new`): a quote, code in a line,
+  code in a fence with a language or with none, a new table, and no
+  style. The check of an edit by a parse of its blocks is in parts now
+  (`edit_parse`, `sides_same`): a command that makes another block
+  asks that the blocks at the sides stay and that the result is the
+  block that it wants (`edit_makes`), and `edit_keeps_blocks` is the
+  check of text that stays. `mdcore_formatting.block` is the style of
+  the block for the check mark of the popover. Host: `fetchBlockStyle`
+  and `setBlockStyle` are of `FormattingEditor`. Checked on the hidden
+  display with the accessibility actions of the popover: code with no
+  language and back, a language, a table after a block and in an empty
+  paragraph (its first cell selected, then typed over), a quote of the
+  table, and code in an empty paragraph with text typed in it.
 - **2026-12-04** — The lists of the formatting bar and the block quote
   of the Format menu in the native view (`mdcore_format_list`,
   `mdcore_format_quote`, `document.list_edit`, `document.quote_edit`).

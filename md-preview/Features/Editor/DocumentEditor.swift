@@ -69,6 +69,13 @@ protocol FormattingEditor: AnyObject {
     /// Makes list items of a style of the blocks of the selection, or
     /// body text of them with "none".
     func setListStyle(_ style: String)
+    /// The style of the block at the caret ("none", "quote", "code",
+    /// "plain", "fenced", "table"): for the popover of the block styles.
+    func fetchBlockStyle(_ completion: @escaping (String) -> Void)
+    /// Gives the blocks of the selection a style of that popover;
+    /// "fenced" with the language of the code, "none" takes the style
+    /// of the block away, and "table" puts a new table in.
+    func setBlockStyle(_ style: String, language: String)
     /// The range of the source that a link is for, and its text: the
     /// selection, or with `expandingLink` all of the link that it is in.
     /// Nil where the editor makes no link.

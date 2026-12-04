@@ -333,6 +333,47 @@ bool mdcore_format_list(void *ctx, int style, bool toggle);
 // start in an item after its first block.
 bool mdcore_format_quote(void *ctx);
 
+// The styles of a block that mdcore_format_block makes.
+typedef enum {
+    MDCORE_BLOCK_NONE = 0,
+    MDCORE_BLOCK_QUOTE = 1,
+    // Code in a line of text: the style of mdcore_format_toggle.
+    MDCORE_BLOCK_CODE = 2,
+    // Code in a fence with no language.
+    MDCORE_BLOCK_PLAIN = 3,
+    // Code in a fence with the language of the call.
+    MDCORE_BLOCK_FENCED = 4,
+    MDCORE_BLOCK_TABLE = 5,
+} mdcore_block;
+
+// Gives the blocks that the selection has text of, or the block of the
+// caret, a style. One step of Undo. `language` is UTF-8, `length`
+// bytes: the language of MDCORE_BLOCK_FENCED.
+//
+// - MDCORE_BLOCK_QUOTE puts them in a quote, as mdcore_format_quote
+//   does for blocks that are in none.
+// - MDCORE_BLOCK_CODE makes code of the selection or of the word of the
+//   caret, as mdcore_format_toggle does for text that is none.
+// - MDCORE_BLOCK_PLAIN and MDCORE_BLOCK_FENCED make one block of code
+//   in a fence of the paragraphs, the headings, and the code by its
+//   indent: the lines of the source, with their marks, are the lines of
+//   the code. Code in a fence gets the language. In an empty paragraph,
+//   code with no line comes, with the caret in it.
+// - MDCORE_BLOCK_TABLE puts a new table after the last of the blocks,
+//   or in the empty paragraph of the caret: two columns, a first row
+//   with a text and one row with none. The text of its first cell is
+//   selected.
+// - MDCORE_BLOCK_NONE takes the style of the block of the caret away
+//   (`mdcore_formatting.block`): the quote, the code in a line, or the
+//   fence or the indent of code, whose lines are read as Markdown then.
+//
+// False, with no change: no caret, a block that has the style, code or
+// a new table in a quote or in a list, a language that the line of a
+// fence cannot have, MDCORE_BLOCK_NONE for a table or for a block with
+// no style, and a change that makes another block of a block at its
+// side.
+bool mdcore_format_block(void *ctx, int style, const char *language, long length);
+
 // The range of the source that a link command is for, and its text:
 // the selection in one block, or the caret (an empty text). With
 // `expand`, a selection or a caret in a link gives all of the link, and
@@ -369,6 +410,11 @@ typedef struct {
     bool quote;
     // All of the selection, or the caret, is in a link.
     bool link;
+    // The style (`mdcore_block`) of the block of the caret: the one
+    // that mdcore_format_block with MDCORE_BLOCK_NONE takes away.
+    // MDCORE_BLOCK_PLAIN is code with no language, in a fence or by its
+    // indent.
+    int block;
 } mdcore_formatting;
 
 // Says the styles of the text at the caret. False where

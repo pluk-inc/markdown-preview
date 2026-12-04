@@ -469,6 +469,45 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 // `lists`: a block at a side can be in another list after the edit,
 // when the command takes the mark of its item away.
 edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths := true, lists := false) -> bool {
+	p := edit_parse(doc, first, last, edit) or_return
+	defer edit_parse_destroy(&p)
+	before, after, lead, tail := &p.before, &p.after, p.lead, p.tail
+	sides_same(&p, lists) or_return
+	x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+	links := 0
+	for i in lead ..< before.count - tail {
+		said(block_at(before, i), &x)
+		links += links_in(block_at(before, i))
+	}
+	was := block_at(before, lead)
+	for i in lead ..< after.count - tail {
+		b := block_at(after, i)
+		// A line of the text is no code after the edit ("alpha" as a
+		// heading, with "    beta" under it), and no other block.
+		if b.kind != .Paragraph && b.kind != .Heading && (depths || i >= before.count - tail || block_at(before, i).kind != b.kind) {
+			return false
+		}
+		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
+			return false
+		}
+		said(b, &y)
+		links -= links_in(b)
+	}
+	return links == 0 && string(x[:]) == string(y[:])
+}
+
+// The lines of the blocks `first` to `last` with the block before them
+// and the block after them, parsed before an edit and after it, from a
+// block where a parse can start: `lead` blocks of each parse are before
+// the blocks of the edit, and `tail` blocks are after them.
+@(private = "file")
+Edit_Parse :: struct {
+	before, after: Document,
+	lead, tail:    int,
+}
+
+@(private = "file")
+edit_parse :: proc(doc: ^Document, first, last: int, edit: Edit) -> (p: Edit_Parse, ok: bool) {
 	from := max(first - 1, 0)
 	for from > 0 && !starts_piece(doc, from) {
 		from -= 1
@@ -480,7 +519,7 @@ edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths :
 	start := from == 0 ? 0 : block_start(doc, from)
 	end := to < doc.count ? block_start(doc, to) : len(doc.source)
 	if edit.start < start || edit.end > end {
-		return false
+		return
 	}
 	// Each parse has the definitions of links of the rest of the
 	// document that its lines can use (`piece_text`): a link by a
@@ -489,66 +528,92 @@ edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths :
 		text, _, _, _, _, lead := piece_text(doc, lines, start, end)
 		return parse_piece(text[:], 0, len(doc.source), at_start = start == lead)
 	}
-	before := parsed(doc, doc.source[start:end], start, end)
-	defer destroy(&before)
+	p.before = parsed(doc, doc.source[start:end], start, end)
 	changed := edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text})
 	defer delete(changed)
-	after := parsed(doc, changed, start, end)
-	defer destroy(&after)
-	lead := first - from
-	tail := before.count - lead - (last - first + 1)
-	if tail < 0 || after.count < lead + tail {
-		return false
+	p.after = parsed(doc, changed, start, end)
+	p.lead = first - from
+	p.tail = p.before.count - p.lead - (last - first + 1)
+	if p.tail < 0 || p.after.count < p.lead + p.tail {
+		edit_parse_destroy(&p)
+		return {}, false
 	}
-	// What a block says, with no space and no line break.
-	said :: proc(b: ^Block, out: ^[dynamic]u8) {
-		for &t in block_texts(b) {
-			for c in t.bytes {
-				if c != ' ' && c != '\n' && c != '\t' {
-					append(out, c)
-				}
+	return p, true
+}
+
+@(private = "file")
+edit_parse_destroy :: proc(p: ^Edit_Parse) {
+	destroy(&p.before)
+	destroy(&p.after)
+}
+
+// What a block says, with no space and no line break.
+@(private = "file")
+said :: proc(b: ^Block, out: ^[dynamic]u8) {
+	for &t in block_texts(b) {
+		for c in t.bytes {
+			if c != ' ' && c != '\n' && c != '\t' {
+				append(out, c)
 			}
 		}
 	}
-	same :: proc(a, b: ^Block, lists: bool) -> bool {
-		if a.kind != b.kind || a.level != b.level || a.quote_depth != b.quote_depth {
-			return false
-		}
-		if !lists && (a.list_depth != b.list_depth || a.marker != b.marker) {
-			return false
-		}
-		x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
-		said(a, &x)
-		said(b, &y)
-		return string(x[:]) == string(y[:])
+}
+
+// True for two blocks of one kind in the same quotes that say the same
+// text. `lists`: they can be in other lists.
+@(private = "file")
+same_block :: proc(a, b: ^Block, lists: bool) -> bool {
+	if a.kind != b.kind || a.level != b.level || a.quote_depth != b.quote_depth {
+		return false
 	}
-	for i in 0 ..< lead {
-		same(block_at(&before, i), block_at(&after, i), lists) or_return
-	}
-	for i in 1 ..= tail {
-		same(block_at(&before, before.count - i), block_at(&after, after.count - i), lists) or_return
+	if !lists && (a.list_depth != b.list_depth || a.marker != b.marker) {
+		return false
 	}
 	x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
-	links := 0
-	for i in lead ..< before.count - tail {
-		said(block_at(&before, i), &x)
-		links += links_in(block_at(&before, i))
+	said(a, &x)
+	said(b, &y)
+	return string(x[:]) == string(y[:])
+}
+
+// True when the blocks at the two sides of an edit are what they were.
+@(private = "file")
+sides_same :: proc(p: ^Edit_Parse, lists := false) -> bool {
+	for i in 0 ..< p.lead {
+		same_block(block_at(&p.before, i), block_at(&p.after, i), lists) or_return
 	}
-	was := block_at(&before, lead)
-	for i in lead ..< after.count - tail {
-		b := block_at(&after, i)
-		// A line of the text is no code after the edit ("alpha" as a
-		// heading, with "    beta" under it), and no other block.
-		if b.kind != .Paragraph && b.kind != .Heading && (depths || i >= before.count - tail || block_at(&before, i).kind != b.kind) {
-			return false
-		}
-		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
-			return false
-		}
-		said(b, &y)
-		links -= links_in(b)
+	for i in 1 ..= p.tail {
+		same_block(block_at(&p.before, p.before.count - i), block_at(&p.after, p.after.count - i), lists) or_return
 	}
-	return links == 0 && string(x[:]) == string(y[:])
+	return true
+}
+
+// True when an edit in the lines of the blocks `first` to `last` leaves
+// the blocks at their two sides as they were, for a command that makes
+// another block of lines or puts a new block in. With `kind`, the last
+// block that the edit gives is of that kind, in no quote and no list,
+// and code is in a fence with its closing fence. `keeps`: the blocks
+// are also what they were, and that last block is one more, after
+// them; without it, a `kind` is the one block that they are then.
+@(private = "file")
+edit_makes :: proc(doc: ^Document, first, last: int, edit: Edit, kind: Maybe(Block_Kind), keeps := false) -> bool {
+	p := edit_parse(doc, first, last, edit) or_return
+	defer edit_parse_destroy(&p)
+	sides_same(&p) or_return
+	want, has := kind.?
+	if !has {
+		return true
+	}
+	were, are := p.before.count - p.lead - p.tail, p.after.count - p.lead - p.tail
+	if are != (keeps ? were + 1 : 1) {
+		return false
+	}
+	if keeps {
+		for i in p.lead ..< p.lead + were {
+			same_block(block_at(&p.before, i), block_at(&p.after, i), false) or_return
+		}
+	}
+	b := block_at(&p.after, p.after.count - p.tail - 1)
+	return b.kind == want && b.quote_depth == 0 && b.list_depth == 0 && (want != .Code || (b.fenced && b.closed))
 }
 
 // The "#"s of a heading of a level with the space after them; empty for
@@ -1074,4 +1139,203 @@ link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: 
 		return
 	}
 	return {start, to, string(text[:])}, start + len(text), true
+}
+
+// The fence for code with a text: three "`", or one more than the
+// longest run of them in the text.
+@(private = "file")
+fence_for :: proc(text: []u8, allocator := context.allocator) -> string {
+	longest, run := 2, 0
+	for c in text {
+		run = c == '`' ? run + 1 : 0
+		longest = max(longest, run)
+	}
+	return strings.repeat("`", longest + 1, allocator)
+}
+
+// A piece for each indent of code by its indent in the lines from
+// `start` to `end`: four spaces, or a tab after fewer.
+@(private = "file")
+indents_gone :: proc(pieces: ^[dynamic]Piece, source: []u8, start, end: int) {
+	for line := start; line < end; {
+		stop, next := line_at(source, line)
+		at := line
+		for at < stop && at - line < 4 && source[at] == ' ' {
+			at += 1
+		}
+		if at < stop && at - line < 4 && source[at] == '\t' {
+			at += 1
+		}
+		if at > line && !blank(source[line:stop]) {
+			append(pieces, Piece{line, at - line, ""})
+		}
+		if next <= line {
+			break
+		}
+		line = next
+	}
+}
+
+// The edit that makes code in a fence of the blocks from `first` to
+// `last`, with a language (the empty name for none), and the offsets
+// `from` and `to` after it. The lines of the blocks, as the source has
+// them with their marks and the empty lines between them, are the
+// lines of the code; code by its indent loses the indent. One block
+// that is code in a fence gets the language (`language_edit`). `ok` is
+// false with no edit: a name that the line of a fence cannot have, the
+// language that the code has, a block in a quote or in a list, a block
+// that is no paragraph, no heading, and no code, and lines that are not
+// one block of code after it or change a block at their side.
+code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source := doc.source
+	if b := block_at(doc, first); first == last && b.kind == .Code && b.fenced {
+		e := language_edit(doc, first, language) or_return
+		moved :: proc(e: Edit, at: int) -> int {
+			return at >= e.end ? at + len(e.text) - (e.end - e.start) : min(at, e.start)
+		}
+		return {e.start, e.end, strings.clone(e.text, allocator)}, moved(e, from), moved(e, to), true
+	}
+	language_fits(language, '`') or_return
+	start, end := block_start(doc, first), content_end(doc, last)
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	nl := line_ending(source)
+	fence := fence_for(source[start:end], context.temp_allocator)
+	append(&pieces, Piece{start, 0, strings.concatenate({fence, language, nl}, context.temp_allocator)})
+	for i in first ..= last {
+		b := block_at(doc, i)
+		if b.quote_depth > 0 || b.list_depth > 0 || b.card || (b.kind != .Paragraph && b.kind != .Heading && b.kind != .Code) {
+			return
+		}
+		if b.kind == .Code {
+			indents_gone(&pieces, source, block_start(doc, i), content_end(doc, i))
+		}
+	}
+	// The offsets are in the code: before its closing fence.
+	lines := len(pieces)
+	append(&pieces, Piece{end, 0, strings.concatenate({nl, fence}, context.temp_allocator)})
+	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_makes(doc, first, last, edit, .Code) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
+	return edit, pieces_moved(pieces[:lines], from, true), pieces_moved(pieces[:lines], to, true), true
+}
+
+// The edit that makes text of the lines of a block of code, and the
+// offsets `from` and `to` after it: the two lines of its fence go, or
+// the indent of each line of code by its indent. The lines are read as
+// Markdown then, so they can be other blocks than paragraphs. `ok` is
+// false with no edit: a block that is no code, code in a quote or in a
+// list, and lines that change a block at their side as text (a line
+// that opens a fence with no end).
+uncode_edit :: proc(doc: ^Document, block: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source := doc.source
+	b := block_at(doc, block)
+	if b.kind != .Code || b.card || b.quote_depth > 0 || b.list_depth > 0 {
+		return
+	}
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	if b.fenced {
+		open := fence_start(doc, block)
+		_, next := line_at(source, open)
+		if line, line_end, closed := code_close(doc, block); !closed {
+			append(&pieces, Piece{open, next - open, ""})
+		} else if line <= next {
+			// No line of code: an empty line stays.
+			append(&pieces, Piece{open, line_end - open, ""})
+		} else {
+			append(&pieces, Piece{open, next - open, ""})
+			close := break_before(source, line)
+			append(&pieces, Piece{close, line_end - close, ""})
+		}
+	} else {
+		indents_gone(&pieces, source, block_start(doc, block), content_end(doc, block))
+	}
+	if len(pieces) == 0 {
+		return
+	}
+	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_makes(doc, block, block, edit, nil) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
+	return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
+}
+
+// The first row of a new table, with the text of its first cell from
+// `TABLE_FIRST` to `TABLE_FIRST_END`.
+@(private = "file")
+TABLE_HEAD :: "| Column 1 | Column 2 |"
+@(private = "file")
+TABLE_FIRST :: 2
+@(private = "file")
+TABLE_FIRST_END :: 10
+
+// The edit that puts a new table after a block, and the range of the
+// text of its first cell after it: two columns with a text in the first
+// row, and one row with none. `at` is where it comes: the end of the
+// last line of the block, or an empty line after it (an empty
+// paragraph). The table is a block of its own, with an empty line
+// before it and after it. `ok` is false with no edit: a table that
+// would be in a quote or in a list, and a place where it changes a
+// block at its side (between two items of a list in a list).
+table_edit :: proc(doc: ^Document, block, at: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source := doc.source
+	nl := line_ending(source)
+	out := strings.builder_make(allocator)
+	if line := line_start(source, at); line < at {
+		strings.write_string(&out, nl)
+		strings.write_string(&out, nl)
+	} else if before := break_before(source, line); before < line && !blank(source[line_start(source, before):before]) {
+		strings.write_string(&out, nl)
+	}
+	first := at + strings.builder_len(out) + TABLE_FIRST
+	strings.write_string(&out, TABLE_HEAD)
+	strings.write_string(&out, nl)
+	strings.write_string(&out, "| --- | --- |")
+	strings.write_string(&out, nl)
+	strings.write_string(&out, "|  |  |")
+	// A line with text after it is not a row of the table.
+	stop, next := line_at(source, at)
+	if stop > at {
+		strings.builder_destroy(&out)
+		return
+	}
+	if next < len(source) {
+		if after, _ := line_at(source, next); !blank(source[next:after]) {
+			strings.write_string(&out, nl)
+		}
+	}
+	edit = {at, at, strings.to_string(out)}
+	if doc.count > 0 && !edit_makes(doc, block, block, edit, .Table, keeps = true) {
+		strings.builder_destroy(&out)
+		return {}, 0, 0, false
+	}
+	return edit, first, first + TABLE_FIRST_END - TABLE_FIRST, true
+}
+
+// The text that makes code in a fence with no line at an empty line of
+// the source, after a block (an empty paragraph), and the offset in it
+// that the caret of a typed fence has (the end of the line of the
+// fence). False for a name that the line cannot have, for a line that
+// is not empty, and where the code would change a block at its side.
+code_new :: proc(doc: ^Document, block, at: int, language: string, allocator := context.allocator) -> (edit: Edit, caret: int, ok: bool) {
+	language_fits(language, '`') or_return
+	nl := line_ending(doc.source)
+	// An empty line stays between the code and a line with text.
+	after := ""
+	if stop, next := line_at(doc.source, at); stop > at {
+		return
+	} else if next < len(doc.source) {
+		if end, _ := line_at(doc.source, next); !blank(doc.source[next:end]) {
+			after = nl
+		}
+	}
+	text := strings.concatenate({"```", language, nl, "```", after}, allocator)
+	edit = {at, at, text}
+	if doc.count > 0 && !edit_makes(doc, block, block, edit, .Code, keeps = true) {
+		delete(text, allocator)
+		return {}, 0, false
+	}
+	return edit, at + 3 + len(language), true
 }

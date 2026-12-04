@@ -3046,10 +3046,9 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// The text style of the block, the styles of text, and the lists.
-    /// The other controls of the bar come with their commands of the
-    /// core.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists] }
+    /// All the controls of the bar but the switch to the Markdown
+    /// source, which the native view has no form of.
+    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists, .styling] }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -3062,6 +3061,10 @@ extension NativeRendererView: FormattingEditor {
     /// The names of the lists in the popover of the bar, in the order
     /// of `mdcore_list`. The command of a list is its name and "List".
     private static let listStyles = ["none", "bullet", "ordered", "task"]
+
+    /// The names of the styles of a block in the popover of the bar, in
+    /// the order of `mdcore_block`.
+    private static let blockStyles = ["none", "quote", "code", "plain", "fenced", "table"]
 
     /// What a command of the bar or of the Format menu is for the core.
     private enum FormatCommand {
@@ -3170,6 +3173,23 @@ extension NativeRendererView: FormattingEditor {
         completion(Int(formattingState.heading))
     }
 
+    func fetchBlockStyle(_ completion: @escaping (String) -> Void) {
+        completion(Self.blockStyles[Int(formattingState.block)])
+    }
+
+    func setBlockStyle(_ style: String, language: String) {
+        guard let block = Self.blockStyles.firstIndex(of: style) else { return }
+        let language = Array(language.utf8)
+        let changed = isEditable && hasCaret && markedText == nil && language.withUnsafeBufferPointer {
+            mdcore_format_block(ctx, Int32(block), $0.baseAddress, $0.count)
+        }
+        if changed {
+            didEdit()
+        } else {
+            formattingControlClosed()
+        }
+    }
+
     /// The styles of the text at the caret, the level of its heading,
     /// its list, and its quote.
     private var formattingState: mdcore_formatting {
@@ -3200,7 +3220,7 @@ extension NativeRendererView: FormattingEditor {
 /// What the bar shows of the text at the caret (`noteFormatting`).
 extension mdcore_formatting: @retroactive Equatable {
     public static func == (a: mdcore_formatting, b: mdcore_formatting) -> Bool {
-        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote && a.link == b.link
+        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote && a.link == b.link && a.block == b.block
     }
 }
 
