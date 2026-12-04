@@ -163,8 +163,7 @@ test_marker_of_an_item_that_starts_with_code :: proc(t: ^testing.T) {
 	step(&f.page, 1e30)
 	markers := 0
 	for para in only(&f.page).paras {
-		// The label of the card is no marker.
-		if para.src == nil && para.unsourced != .Label {
+		if para.src == nil {
 			markers += 1
 		}
 	}
@@ -249,12 +248,11 @@ test_a_long_code_block_is_released_line_by_line :: proc(t: ^testing.T) {
 	setup(&f, "```\na\nb\nc\nd\ne\nf\ng\nh\n```\n", 600)
 	defer teardown(&f)
 	step(&f.page, 1e30)
-	// The label of the card, and the eight lines.
-	testing.expect_value(t, shaped_lines(&f.page), 9)
-	third := only(&f.page).lines[3]
+	testing.expect_value(t, shaped_lines(&f.page), 8)
+	third := only(&f.page).lines[2]
 	keep(&f.page, f64(third.top + 1), f64(third.top + 2))
 	testing.expect_value(t, shaped_lines(&f.page), 1)
-	testing.expect(t, text.line_shaped(only(&f.page).lines[3].line))
+	testing.expect(t, text.line_shaped(only(&f.page).lines[2].line))
 }
 
 @(test)
@@ -362,7 +360,7 @@ test_a_task_keeps_a_place_for_its_check_box :: proc(t: ^testing.T) {
 	code_box := only(&code.page).boxes[0]
 	code_bullet := only(&code.page).decor[code_box.decor_end - 1]
 	testing.expect(t, code_bullet.to_baseline > 0)
-	code_line := only(&code.page).lines[text_first(only(&code.page), code_box)]
+	code_line := only(&code.page).lines[code_box.line_first]
 	testing.expect(t, code_line.top > code_bullet.y + code_bullet.h)
 	testing.expect_value(t, mark_baseline(&code.page, 0, code_box, code_bullet), code_bullet.y + code_bullet.to_baseline)
 	// Only the box that a range touches.
@@ -574,9 +572,8 @@ test_a_place_in_blank_lines_of_code_keeps_its_height :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	step(&f.page, 1e30)
 	box := only(&f.page).boxes[0]
-	first := text_first(only(&f.page), box)
-	testing.expect_value(t, box.line_end - first, 2)
-	a, b := only(&f.page).lines[first], only(&f.page).lines[first + 1]
+	testing.expect_value(t, box.line_end - box.line_first, 2)
+	a, b := only(&f.page).lines[box.line_first], only(&f.page).lines[box.line_first + 1]
 	height := only(&f.page).paras[a.para].line_height
 	testing.expect(t, b.top - a.top > 10 * height)
 	// Near the start of the blank run, far above B.
@@ -1062,8 +1059,7 @@ test_a_long_code_block_is_laid_out_down_to_the_view_only :: proc(t: ^testing.T) 
 	testing.expect(t, f.page.parts[0].decor[0].h > card)
 	step(&f.page, 1e30)
 	testing.expect(t, done(&f.page))
-	// The label of the card, the lines of the code, and the paragraph.
-	testing.expect_value(t, len(f.page.parts[0].lines), 3002)
+	testing.expect_value(t, len(f.page.parts[0].lines), 3001)
 	testing.expect(t, abs(f.page.content_height - estimated) < 0.05 * estimated)
 }
 
@@ -2402,13 +2398,9 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	part := &f.page.parts[0]
 	box := part.boxes[0]
 	card := part.decor[box.decor_first]
-	// After the label of the card.
-	first := text_first(part, box)
-	testing.expect_value(t, box.line_end - first, 2)
-	x0 := part.lines[first].x
-	label := part.lines[box.line_first]
-	testing.expect(t, part.paras[label.para].unsourced == .Label)
-	testing.expect(t, part.lines[first + 1].line.width > card.w)
+	testing.expect_value(t, box.line_end - box.line_first, 2)
+	x0 := part.lines[box.line_first].x
+	testing.expect(t, part.lines[box.line_first + 1].line.width > card.w)
 	middle := part.top + f64(card.y + card.h / 2)
 	found, _ := code_block_at(&f.page, card.x + 20, middle)
 	testing.expect(t, found.most_x > 0)
@@ -2420,15 +2412,13 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	// Sideways: each line starts that much further left.
 	testing.expect(t, code_scroll_to(&f.page, found.key, 30))
 	testing.expect_value(t, check(&f.page), "")
-	testing.expect_value(t, part.lines[first].x, x0 - 30)
-	testing.expect_value(t, part.lines[first + 1].x, x0 - 30)
-	// The label stays, as the label of the web page does.
-	testing.expect_value(t, part.lines[box.line_first].x, label.x)
+	testing.expect_value(t, part.lines[box.line_first].x, x0 - 30)
+	testing.expect_value(t, part.lines[box.line_first + 1].x, x0 - 30)
 	testing.expect(t, !code_scroll_to(&f.page, found.key, 30))
 	// To the end: the end of the widest line, with the padding, at the
 	// right of the card.
 	testing.expect(t, code_scroll_to(&f.page, found.key, found.most_x))
-	widest := part.lines[first + 1]
+	widest := part.lines[box.line_first + 1]
 	testing.expect(t, abs(widest.x + widest.line.width + CODE_PAD - (card.x + card.w)) <= 1)
 	// The text out of the card shows nothing out of it.
 	glyphs, rects: [dynamic]base.Quad
@@ -2461,8 +2451,8 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	testing.expect_value(t, check(&f.page), "")
 	part = &f.page.parts[0]
 	box = part.boxes[0]
-	testing.expect(t, box.line_end - first > 2)
-	testing.expect_value(t, part.lines[first].x, x0)
+	testing.expect(t, box.line_end - box.line_first > 2)
+	testing.expect_value(t, part.lines[box.line_first].x, x0)
 	testing.expect(t, part.boxes[1].top > after)
 	testing.expect(t, !code_scroll_to(&f.page, found.key, 30))
 	testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 0)
@@ -2472,7 +2462,7 @@ test_a_code_block_that_moves_sideways_and_wraps :: proc(t: ^testing.T) {
 	testing.expect(t, code_set_wrapped(&f.page, found.key, false))
 	testing.expect_value(t, check(&f.page), "")
 	box = f.page.parts[0].boxes[0]
-	testing.expect_value(t, box.line_end - first, 2)
+	testing.expect_value(t, box.line_end - box.line_first, 2)
 }
 
 // A caret at the end of a long line of code moves its block sideways for
@@ -2513,7 +2503,7 @@ test_a_code_block_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
 	middle := f.page.parts[0].top + f64(card.y + card.h / 2)
 	found, _ := code_block_at(&f.page, card.x + 20, middle)
 	testing.expect(t, code_scroll_to(&f.page, found.key, 40))
-	x := f.page.parts[0].lines[text_first(&f.page.parts[0], f.page.parts[0].boxes[1])].x
+	x := f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x
 	// One more letter in the paragraph above: the code block has another
 	// start, and its records stay.
 	change := document.apply(&f.doc, {0, 0, "A"})
@@ -2523,10 +2513,10 @@ test_a_code_block_keeps_its_place_in_an_edit_above_it :: proc(t: ^testing.T) {
 	moved, _ := code_block_at(&f.page, card.x + 20, middle)
 	testing.expect(t, moved.key != found.key)
 	testing.expect_value(t, moved.x, 40)
-	testing.expect_value(t, f.page.parts[0].lines[text_first(&f.page.parts[0], f.page.parts[0].boxes[1])].x, x)
+	testing.expect_value(t, f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x, x)
 	// A scroll from there goes from where the lines are.
 	testing.expect(t, code_scroll_to(&f.page, moved.key, 0))
-	testing.expect_value(t, f.page.parts[0].lines[text_first(&f.page.parts[0], f.page.parts[0].boxes[1])].x, x + 40)
+	testing.expect_value(t, f.page.parts[0].lines[f.page.parts[0].boxes[1].line_first].x, x + 40)
 	// Another document: wrapped and moved blocks are new ones again.
 	testing.expect(t, code_set_wrapped(&f.page, moved.key, true))
 	testing.expect(t, code_views_forget(&f.page))
@@ -2595,8 +2585,8 @@ test_a_code_block_in_progress_keeps_its_place_in_an_edit_above_it :: proc(t: ^te
 	testing.expect_value(t, check(&f.page), "")
 	part := &f.page.parts[0]
 	box := part.boxes[1]
-	first := part.lines[text_first(part, box)].x
-	for line in part.lines[text_first(part, box):box.line_end] {
+	first := part.lines[box.line_first].x
+	for line in part.lines[box.line_first:box.line_end] {
 		testing.expect_value(t, line.x, first)
 	}
 	testing.expect_value(t, box.code_x, 40)

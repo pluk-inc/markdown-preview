@@ -219,6 +219,25 @@ test_a_pattern_does_not_match_where_its_marks_say_so :: proc(t: ^testing.T) {
 	testing.expect(t, marked >= 79, "the patterns with a mark")
 }
 
+// Each word that the list of languages of the app writes in a fence, or
+// takes as another name of a language (`CodeLanguageCatalog` of the
+// host), has colors: the list says that a block with such a word has
+// that language already.
+@(test)
+test_the_words_of_the_list_of_the_app_have_colors :: proc(t: ^testing.T) {
+	words := [?]string {
+		"bash", "shell", "sh", "zsh", "console", "c", "h", "cpp", "cc", "hpp", "csharp", "cs", "css", "scss",
+		"go", "golang", "hcl", "terraform", "tf", "html", "htm", "xml", "java", "javascript", "js", "jsx", "node",
+		"json", "jsonc", "kotlin", "kt", "objective-c", "objc", "objectivec", "text", "txt", "plaintext",
+		"python", "py", "ruby", "rb", "rust", "rs", "sql", "swift", "toml", "typescript", "ts", "tsx", "yaml", "yml",
+		"diff", "patch", "graphql", "gql", "ini", "less", "lua", "makefile", "make", "mk", "markdown", "md",
+		"perl", "pl", "php", "php-template", "python-repl", "pycon", "r", "shellsession", "vbnet", "vb", "wasm",
+	}
+	for word in words {
+		testing.expectf(t, grammar_of(word) != nil, "%q has no grammar", word)
+	}
+}
+
 @(private = "file")
 replaced :: proc(role: string) -> string {
 	out, _ := strings.replace_all(role, "-", "_", context.temp_allocator)

@@ -2,9 +2,7 @@ package layout
 
 import "../base"
 import "../document"
-import "../text"
 import "core:math"
-import "core:strings"
 
 // Code blocks that scroll sideways.
 //
@@ -64,168 +62,6 @@ code_most_x :: proc(box: Box, card_width: f32) -> f32 {
 	return max(0, math.ceil(box.widest + 2 * CODE_PAD - card_width))
 }
 
-// The header of a code card.
-//
-// The card of a code block in a fence has a row at its top, with the
-// language of the block as the document has it, in small letters ("code"
-// for a fence with no language), as the card of the web page. The label
-// is a text of no source, as the number of a list item is: no caret and
-// no selection is in it, and Copy and Find do not see it. It stays at
-// its place when the block moves sideways. Code by its indent has no
-// header, and a block that shows as its figure or as the message of one
-// has no card of code.
-
-// How far the first line of code is below the top of its card: the
-// header of code in a fence, with the zoom of the page, or the padding
-// of the card.
-@(private)
-code_head :: proc(l: ^Layout, b: ^document.Block) -> f32 {
-	if !b.fenced {
-		return CODE_PAD
-	}
-	return math.round((CODE_HEAD_ABOVE + CODE_HEAD_ROW + CODE_HEAD_BELOW) * zoom_of(l))
-}
-
-// The same for the box of a block of code that has records: the code
-// under the message of a figure that failed has no header.
-@(private)
-code_head_of :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block) -> f32 {
-	return is_message(part, box) ? CODE_PAD : code_head(l, b)
-}
-
-// The label of a code block: its language in small letters, or "code".
-// The language of the block itself when it has no other letters, as
-// nearly each one has; if not, in temporary memory.
-code_label :: proc(b: ^document.Block) -> string {
-	if b.language == "" {
-		return "code"
-	}
-	for c in transmute([]u8)b.language {
-		if (c >= 'A' && c <= 'Z') || c >= 0x80 {
-			return strings.to_lower(b.language, context.temp_allocator)
-		}
-	}
-	return b.language
-}
-
-// A label that is wider than `room` points, as it shows: the longest
-// start of it, to the end of a character, that fits with "…" at its
-// end. In temporary memory. The start is found in halves: the line of a
-// fence has no limit, and a step for each character of a name of 100 KB
-// is as many copies of it, each one measured.
-@(private)
-code_label_cut :: proc(label: string, face: base.Font, room: f32) -> string {
-	// The start to `fits` fits (or is empty), and the one to `over` does
-	// not (or is all of the label, which is known to be too wide).
-	fits, over := 0, len(label)
-	for {
-		// The end of a character in the middle of the two: the one
-		// before the middle, or the one after it.
-		end := (fits + over) / 2
-		for end > fits && label[end] & 0xC0 == 0x80 {
-			end -= 1
-		}
-		if end == fits {
-			end = (fits + over) / 2 + 1
-			for end < over && label[end] & 0xC0 == 0x80 {
-				end += 1
-			}
-			if end >= over {
-				break
-			}
-		}
-		if text.text_width(strings.concatenate({label[:end], "…"}, context.temp_allocator), face) <= room {
-			fits = end
-		} else {
-			over = end
-		}
-	}
-	return strings.concatenate({label[:fits], "…"}, context.temp_allocator)
-}
-
-// The label is typeset one time when it fits in its room
-// (`Text_Look.limit`), as nearly each one does: its paragraph says how
-// wide it is.
-@(private)
-shape_label :: proc(l: ^Layout, para: ^Para, b: ^document.Block) {
-	label := code_label(b)
-	face := font(l, .Regular, para.size)
-	runs := [1]text.Run{{start = 0, end = len(label), font = face}}
-	para.handle = text.paragraph_create(label, runs[:])
-	if text.paragraph_natural_width(para.handle) <= para.limit {
-		return
-	}
-	text.paragraph_destroy(para.handle)
-	label = code_label_cut(label, face, para.limit)
-	runs[0].end = len(label)
-	para.handle = text.paragraph_create(label, runs[:])
-}
-
-// The label of the card of code in a fence, in the row of its header:
-// one line, in the middle of the height of the row. `x`, `y`, `width`:
-// of the card.
-@(private)
-place_label :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) {
-	zoom := zoom_of(l)
-	look := Text_Look {
-		size        = CODE_LABEL_SIZE * zoom,
-		line_height = math.round(CODE_LABEL_LINE * zoom),
-		unsourced   = .Label,
-		soft        = true,
-		limit       = max(width - CODE_PAD - CODE_HEAD_END, 20),
-	}
-	paras := &l.work.paras
-	// The length only says that it has text (`shape_para`).
-	append(paras, Para{block = len(l.work.boxes) - 1, len = 1, look = look})
-	shape_para(l, l.open, &paras[len(paras) - 1])
-	top := y + math.round((CODE_HEAD_ABOVE + (CODE_HEAD_ROW - CODE_LABEL_LINE) / 2) * zoom)
-	place_para(l, len(paras) - 1, x + CODE_PAD, top, UNWRAPPED)
-}
-
-// The label of the card of a code block, for a host: the place of its
-// line (left and width in the view, top on the page, and height), and
-// the room that it has. False for a block with no header.
-Code_Label :: struct {
-	left:          f32,
-	top:           f64,
-	width, height: f32,
-	room:          f32,
-}
-
-code_label_place :: proc(l: ^Layout, key: Code_Key) -> (found: Code_Label, ok: bool) {
-	slot := code_slot(l, key) or_return
-	part := &l.parts[key.part]
-	box := part.boxes[slot]
-	for i in box.line_first ..< box.line_end {
-		line := part.lines[i]
-		para := part.paras[line.para]
-		if para.src != nil {
-			break
-		}
-		if para.unsourced == .Label {
-			return {left = line.x, top = part.top + f64(line.top), width = line.line.width, height = line.height, room = para.limit}, true
-		}
-	}
-	return
-}
-
-// The label of the card that a point of the page is on, with the key of
-// its block: a point in the row of the header, at the label or a little
-// beside it. For a host that changes the language of the block there.
-// False for each other point.
-code_label_at :: proc(l: ^Layout, x: f32, y: f64) -> (found: Code_Label, key: Code_Key, ok: bool) {
-	// A little room at the two sides of a short label.
-	BESIDE :: 8
-	block := code_block_at(l, x, y) or_return
-	found = code_label_place(l, block.key) or_return
-	zoom := zoom_of(l)
-	row := block.top + f64(CODE_HEAD_ABOVE * zoom)
-	if y < row || y >= row + f64(CODE_HEAD_ROW * zoom) || x < found.left - BESIDE || x > found.left + found.width + BESIDE {
-		return
-	}
-	return found, block.key, true
-}
-
 // The card of the box of a code block: the first record of the box
 // (`lay_out`).
 @(private)
@@ -270,6 +106,10 @@ Code_Block :: struct {
 	// How far its lines can go left now: 0 for a block whose lines fit
 	// in its card. Of the lines that are laid out.
 	most_x:        f32,
+	// Code in a fence, and the first word of the line of its fence
+	// (memory of the document).
+	fenced:        bool,
+	language:      string,
 }
 
 @(private)
@@ -279,7 +119,18 @@ code_block_of :: proc(l: ^Layout, p, slot: int) -> Code_Block {
 	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
 	card, _ := code_card(part, box)
 	view := Code_View{wrapped = box.widest < 0, x = box.code_x}
-	return {key = key, left = card.x, top = part.top + f64(card.y), width = card.w, height = card.h, view = view, most_x = code_most_x(box, card.w)}
+	b := &l.doc.parts[p].blocks[slot]
+	return {
+		key = key,
+		left = card.x,
+		top = part.top + f64(card.y),
+		width = card.w,
+		height = card.h,
+		view = view,
+		most_x = code_most_x(box, card.w),
+		fenced = b.fenced,
+		language = b.language,
+	}
 }
 
 // The code block whose card a point of the page is on. False for each
