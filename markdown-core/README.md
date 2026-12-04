@@ -340,8 +340,8 @@ of the selection that has a number. A heading with a line under it
 gets no mark. The quote command
 puts the blocks in one quote, or takes them out of their quote; it
 does nothing for blocks that start or end inside a list in a list,
-and for one block in a list item that has a check box or more than
-one line.
+and it puts no quote around one block in a list item that has a check
+box or more than one line.
 The other controls of the bar of the web editor (a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does
