@@ -443,6 +443,64 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	return edit, at, at, true
 }
 
+// True when an edit in the lines from `start` to `end` of the source
+// changes their marks only: the lines show the same text after it, and
+// each block of them is in as many quotes and lists as before. A
+// command that gives a line another mark asks, because a new mark can
+// make marks of bytes that were text ("abc ###" as a heading has no
+// "###"), can cut a style over two lines, and can take a later line
+// out of its quote. The lines are parsed alone, before and after,
+// with the indent of the first line out of each line (in a list item
+// they are no code block then).
+edit_keeps_text :: proc(source: []u8, start, end: int, edit: Edit) -> bool {
+	indent := start
+	for indent < end && (source[indent] == ' ' || source[indent] == '\t') {
+		indent += 1
+	}
+	indent -= start
+	before := source[start:end]
+	after := edited(before, Edit{edit.start - start, edit.end - start, edit.text})
+	defer delete(after)
+	shown :: proc(lines: []u8, indent: int) -> (text: [dynamic]u8, quotes, lists: int, ok: bool) {
+		plain := make([dynamic]u8, 0, len(lines), context.temp_allocator)
+		for at := 0; at < len(lines); {
+			skip := at
+			for skip < len(lines) && skip - at < indent && (lines[skip] == ' ' || lines[skip] == '\t') {
+				skip += 1
+			}
+			stop := skip
+			for stop < len(lines) && lines[stop] != '\n' {
+				stop += 1
+			}
+			stop = min(stop + 1, len(lines))
+			append(&plain, ..lines[skip:stop])
+			at = stop
+		}
+		doc := parse(string(plain[:]))
+		defer destroy(&doc)
+		text = make([dynamic]u8, context.temp_allocator)
+		ok = doc.count > 0
+		for i in 0 ..< doc.count {
+			b := block_at(&doc, i)
+			if i == 0 {
+				quotes, lists = b.quote_depth, b.list_depth
+			}
+			ok &&= b.quote_depth == quotes && b.list_depth == lists
+			for &t in block_texts(b) {
+				for c in t.bytes {
+					if c != ' ' && c != '\n' && c != '\t' {
+						append(&text, c)
+					}
+				}
+			}
+		}
+		return
+	}
+	a, a_quotes, a_lists, a_ok := shown(before, indent)
+	b, b_quotes, b_lists, b_ok := shown(after, indent)
+	return a_ok && b_ok && a_quotes == b_quotes && a_lists == b_lists && string(a[:]) == string(b[:])
+}
+
 // The "#"s of a heading of a level with the space after them; empty for
 // level 0.
 heading_mark :: proc(level: int) -> string {
@@ -546,5 +604,9 @@ heading_edit :: proc(source: []u8, b: ^Block, block_end: int, lines: []Text_Line
 		return
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_keeps_text(source, first.line, block_end, edit) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }

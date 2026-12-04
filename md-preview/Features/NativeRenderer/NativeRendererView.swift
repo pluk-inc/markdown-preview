@@ -3126,7 +3126,15 @@ extension NativeRendererView: FormattingEditor {
         case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
         case .heading(let level): mdcore_format_heading(ctx, level)
         }
-        if changed { didEdit() }
+        if changed {
+            didEdit()
+        } else {
+            // A control of the bar can show the command as done before
+            // it runs (the title of the text style): the bar gets what
+            // the text has.
+            shownFormatting = nil
+            noteFormatting()
+        }
     }
 
     func fetchHeadingLevel(_ completion: @escaping (Int) -> Void) {

@@ -1428,10 +1428,13 @@ The formatting bar (2026-12-04):
   nothing when the line has not the ">" of each quote, and it does
   nothing for a later line in a list item: the heading would leave its
   container. To give such a line the marks of its container is open.
-- Body text for a heading whose text starts with what a line of
-  Markdown starts with ("# # abc", "# - abc", "# > abc") leaves a
-  heading, a list, or a quote. The same check as for the styles of
-  text (a parse of the result) is the fix.
+- A heading command makes no edit that changes what the lines say
+  (`edit_keeps_text`: a parse of the lines alone, before and after):
+  "abc ###" as a heading loses its "###", body text of "# # abc" is a
+  heading again, a style over two lines is cut by a heading of one of
+  them, and a later line with no ">" leaves its quote. To make such an
+  edit with an escape of the bytes, or with the marks of the container
+  for the line, is open. The style commands do not ask the check yet.
 - The popover of the text style was not opened on the hidden display
   (it needs a click); the levels were set with the keys of the Format
   menu, and the title of the button was read from the screen.

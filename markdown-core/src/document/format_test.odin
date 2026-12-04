@@ -157,6 +157,14 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"## abc\n", 0, 4, "a|bc\n"},
 		{"## abc\n", 2, 4, "refused"},
 		{"## abc ##\n", 0, 4, "a|bc\n"},
+		// No edit that changes what the lines say, or takes a line out
+		// of its quote.
+		{"abc ###\n", 1, 1, "refused"},
+		{"**ab\ncd**\n", 1, 3, "refused"},
+		{"# # abc\n", 0, 5, "refused"},
+		{"> ab\ncd\n", 1, 3, "refused"},
+		{"- a\n  - b\n\n    cd\n", 2, 16, "- a\n  - b\n\n    ## c|d\n"},
+		{"Title\n===", 2, 1, "## T|itle"},
 		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
 		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
 		// In a quote and in a list item: after their marks.
