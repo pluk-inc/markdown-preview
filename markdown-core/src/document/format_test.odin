@@ -316,6 +316,11 @@ test_a_list_command_moves_no_line_with_a_tab_in_its_indent :: proc(t: ^testing.T
 	// The later block of the item is code with a tab in its indent.
 	testing.expect_value(t, listed("- a\n\n\t   x\n", .Ordered, 2), "refused")
 	testing.expect_value(t, listed("- a\n\n  b\n", .Ordered, 2), "1. |a\n\n   b\n")
+	// A tab after the mark: the lines under the item are not moved.
+	testing.expect_value(t, listed("-\ta\n\n        x\n", .Ordered, 2), "refused")
+	// Body text of an item with an indent before its mark: code under
+	// it loses that indent too.
+	testing.expect_value(t, listed("   - a\n\n         x\n", .None, 5), "   |a\n\n    x\n")
 	// The box of a task is no part of the indent of its item: code
 	// under it keeps its indent.
 	testing.expect_value(t, listed("- [ ] a\n\n      x\n", .Bullet, 6), "- |a\n\n      x\n")
@@ -339,6 +344,8 @@ test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testi
 		{">abc\n> def\n", false, 2, -1, "a|bc\ndef\n"},
 		{"> abc\ndef\n", false, 3, -1, "a|bc\ndef\n"},
 		{"> > abc\n", false, 5, -1, "> a|bc\n"},
+		// The spaces before the ">" go with it: the code stays code.
+		{"   >     x\n", false, 9, -1, "    |x\n"},
 		{"abc\n", false, 1, -1, "refused"},
 		// Some blocks are one quote: the empty lines between them too.
 		{"ab\n\ncd\n", true, 1, 5, "> a[b\n>\n> c]d\n"},
@@ -430,7 +437,7 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	// The text of a link for the popover gives the same source again.
 	label, again: [dynamic]u8
 	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), false, &label)
-	testing.expect_value(t, string(label[:]), "a[b] \\ c")
+	testing.expect_value(t, string(label[:]), "a[b] \\\\ c")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
 	clear(&label)
@@ -456,6 +463,17 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(label[:]), "`[x]` [y]")
 	link_source(string(label[:]), "u", false, &again)
 	testing.expect_value(t, string(again[:]), "[`[x]` \\[y\\]](u)")
+	// A backslash before a mark is in the text as it is; a "`" with
+	// no end is text.
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("a\\*b"), false, &label)
+	testing.expect_value(t, string(label[:]), "a\\*b")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\*b](u)")
+	clear(&again)
+	link_source("a`b", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\`b](u)")
 	// The "&" of an entity in an address; not the one of a query.
 	clear(&again)
 	link_source("a", "x?q=&amp;&b=1", false, &again)

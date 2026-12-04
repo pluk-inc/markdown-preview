@@ -874,8 +874,19 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 		// In a quote the indent is after the ">" of each line, and
 		// there is no such edit: the check after this says no then.
 		shift := (style == .Task ? len(list_mark(.Bullet)) : len(mark)) - indent
+		// Body text of an item of a list of the page: the indent
+		// before its mark was of the list too.
+		if style == .None && b.list_depth == 1 && blank(source[line:start]) {
+			shift -= start - line
+		}
 		if shift == 0 || b.quote_depth > 0 {
 			continue
+		}
+		// A tab after the mark goes to its next stop: the text of the
+		// item is not as far in as the count of the bytes says.
+		tabbed := false
+		for c in source[start:start + indent] {
+			tabbed ||= c == '\t'
 		}
 		for later := block + 1; later < doc.count; later += 1 {
 			lb := block_at(doc, later)
@@ -886,6 +897,9 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 			for l := block_start(doc, later); l < stop; {
 				text_end, next := line_at(source, l)
 				if text_end > l {
+					if tabbed {
+						return
+					}
 					shifts[l] += shift
 				}
 				// A tab in the indent goes to its next stop, not by
@@ -958,10 +972,11 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 	// place of the ">".
 	whole_items := first < last && fb.list_depth <= 1 && lb.list_depth <= 1 && (fb.list_depth == 0 || fb.marker != .None)
 	in_item := (fb.list_depth > 0 || lb.list_depth > 0) && !whole_items
-	// The ">" at `mark` goes, with one space after it.
-	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, mark, limit: int) {
+	// The ">" at `mark` goes, with one space after it, and with what
+	// is before it from `lead`.
+	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, lead, mark, limit: int) {
 		space := mark + 1 < limit && source[mark + 1] == ' '
-		append(pieces, Piece{mark, space ? 2 : 1, ""})
+		append(pieces, Piece{lead, mark - lead + (space ? 2 : 1), ""})
 	}
 	if !on || !in_item {
 		for line := start; line <= end; {
@@ -984,7 +999,14 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 					mark = item_end
 				}
 				if mark < stop && source[mark] == '>' {
-					unquote(&pieces, source, mark, stop)
+					// The spaces before the ">" of a quote of the page
+					// are of the quote: with them left, code in the
+					// quote would have more spaces.
+					lead := mark
+					if fb.list_depth == 0 && lb.list_depth == 0 && mark - line <= 3 && blank(source[line:mark]) {
+						lead = line
+					}
+					unquote(&pieces, source, lead, mark, stop)
 				}
 			}
 			if stop >= end || next <= line {
@@ -1010,7 +1032,7 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		} else {
 			for mark := text - 1; mark >= line; mark -= 1 {
 				if source[mark] == '>' {
-					unquote(&pieces, source, mark, text)
+					unquote(&pieces, source, mark, mark, text)
 					break
 				}
 			}
@@ -1082,10 +1104,17 @@ code_end :: proc(text: []u8, at: int) -> (end: int, code: bool) {
 	return run, false
 }
 
-// The text of a link as a reader types it, from its source: with no
-// backslash before a byte that `link_source` puts one before
-// (`in_table`: before a "|" too). Code in the text is as it is: a
-// backslash in code is a character of it.
+// True for a character that a backslash before it makes text of.
+@(private = "file")
+escapable :: proc(c: u8) -> bool {
+	return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
+}
+
+// The text of a link for the popover, from its source. It is Markdown
+// still: the marks of a style, code, and each backslash that makes text
+// of a mark stay, so `link_source` gives the same source again. Only
+// the backslash before "[" and "]" goes (`in_table`: before a "|" too),
+// which `link_source` puts back.
 link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 	for i := 0; i < len(text); i += 1 {
 		if text[i] == '`' {
@@ -1094,8 +1123,12 @@ link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 			i = end - 1
 			continue
 		}
-		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']' || (in_table && text[i + 1] == '|')) {
+		if text[i] == '\\' && i + 1 < len(text) && escapable(text[i + 1]) {
+			// The two are one character of the text.
 			i += 1
+			if text[i] != '[' && text[i] != ']' && !(in_table && text[i] == '|') {
+				append(out, '\\')
+			}
 		}
 		append(out, text[i])
 	}
@@ -1135,9 +1168,11 @@ link_text :: proc(doc: ^Document, block, from, to: int, label: bool, out: ^[dyna
 }
 
 // The source of a link with a text and a target, as the link command
-// writes it. A text with nothing in it is the target. The bytes that
-// would end the text or the target are escaped: "[", "]", and "\\" in
-// the text, but in code; a space, "<", ">", "\\", "(", and ")" in the
+// writes it. A text with nothing in it is the target. The text is
+// Markdown: its marks, its code, and a backslash with the character
+// that it makes text of are as they are. The bytes that would end the
+// text or the target are escaped: "[", "]", a backslash at the end,
+// and a "`" with no end in the text; a space, "<", ">", "\\", "(", and ")" in the
 // target, as the numbers of an address, and the "&" of an entity gets
 // a backslash. `in_table`: a "|" would end the cell.
 // False for a target with nothing in it or with a line break.
@@ -1155,13 +1190,25 @@ link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) ->
 			// character of the code. A run with no end is text.
 			end, code := code_end(transmute([]u8)label, i)
 			for j in i ..< end {
-				if code && in_table && label[j] == '|' && label[j - 1] != '\\' {
+				// A run with no end would be the start of code that
+				// ends after the link: each "`" of it is text.
+				if !code || (in_table && label[j] == '|' && label[j - 1] != '\\') {
 					append(out, '\\')
 				}
 				append(out, label[j])
 			}
 			i = end - 1
-		case '\\', '[', ']':
+		case '\\':
+			// With the character that it makes text of, as the text
+			// has it. At the end it would make text of the "]".
+			append(out, c)
+			if i + 1 == len(label) {
+				append(out, c)
+			} else if escapable(label[i + 1]) {
+				i += 1
+				append(out, label[i])
+			}
+		case '[', ']':
 			append(out, '\\', c)
 		case '|':
 			if in_table {
