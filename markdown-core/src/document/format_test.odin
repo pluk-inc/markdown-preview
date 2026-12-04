@@ -166,6 +166,11 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"> ab\n# cd\n", 0, 8, "refused"},
 		{"> ab\n\n# cd\n", 0, 9, "> ab\n\nc|d\n"},
 		{"ab\n# cd\n", 0, 6, "refused"},
+		// A line that would be code, and a link by a definition that
+		// the edit cuts.
+		{"alpha\n    beta\n", 1, 2, "refused"},
+		{"[ab\ncd][id]\n\nMiddle\n\nLast\n\n[id]: /target\n", 1, 2, "refused"},
+		{"[ab][id] cd\n\nMiddle\n\nLast\n\n[id]: /target\n", 1, 2, "# [a|b][id] cd\n\nMiddle\n\nLast\n\n[id]: /target\n"},
 		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
 		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
 		// In a quote and in a list item: after their marks.

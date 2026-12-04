@@ -481,9 +481,18 @@ edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths :
 	if edit.start < start || edit.end > end {
 		return false
 	}
-	before := parse_piece(slice.clone(doc.source[start:end]), 0, end - start, at_start = start == 0)
+	// Each parse has the definitions of links of the rest of the
+	// document that its lines can use (`piece_text`): a link by a
+	// definition that the edit cuts is text after it.
+	parsed :: proc(doc: ^Document, lines: []u8, start, end: int) -> Document {
+		text, _, _, _, _, lead := piece_text(doc, lines, start, end)
+		return parse_piece(text[:], 0, len(doc.source), at_start = start == lead)
+	}
+	before := parsed(doc, doc.source[start:end], start, end)
 	defer destroy(&before)
-	after := parse_piece(edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text}), 0, end - start, at_start = start == 0)
+	changed := edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text})
+	defer delete(changed)
+	after := parsed(doc, changed, start, end)
 	defer destroy(&after)
 	lead := first - from
 	tail := before.count - lead - (last - first + 1)
@@ -519,18 +528,26 @@ edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths :
 		same(block_at(&before, before.count - i), block_at(&after, after.count - i), lists) or_return
 	}
 	x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+	links := 0
 	for i in lead ..< before.count - tail {
 		said(block_at(&before, i), &x)
+		links += links_in(block_at(&before, i))
 	}
 	was := block_at(&before, lead)
 	for i in lead ..< after.count - tail {
 		b := block_at(&after, i)
+		// A line of the text is no code after the edit ("alpha" as a
+		// heading, with "    beta" under it), and no other block.
+		if b.kind != .Paragraph && b.kind != .Heading && (depths || i >= before.count - tail || block_at(&before, i).kind != b.kind) {
+			return false
+		}
 		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
 			return false
 		}
 		said(b, &y)
+		links -= links_in(b)
 	}
-	return string(x[:]) == string(y[:])
+	return links == 0 && string(x[:]) == string(y[:])
 }
 
 // The "#"s of a heading of a level with the space after them; empty for
