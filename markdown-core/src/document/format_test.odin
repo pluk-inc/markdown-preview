@@ -21,11 +21,7 @@ formatted :: proc(source: string, format: Format, from, to: int, empty := true) 
 	if !ok {
 		return "refused"
 	}
-	out := string(edited(doc.source, edit))
-	if a == b {
-		return fmt.tprintf("%s|%s", out[:a], out[a:])
-	}
-	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+	return marked(string(edited(doc.source, edit)), a, b)
 }
 
 @(test)
@@ -197,6 +193,15 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 	testing.expect_value(t, headed("ab\ncd\nef\n", 2, 1, 3), "## a|b\ncd\nef\n")
 }
 
+// A source with its caret ("|"), or with its selection in "[" and "]".
+@(private = "file")
+marked :: proc(out: string, a, b: int) -> string {
+	if a == b {
+		return fmt.tprintf("%s|%s", out[:a], out[a:])
+	}
+	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+}
+
 // The source after a list command for the blocks of a range.
 @(private = "file")
 listed :: proc(source: string, style: List_Style, from: int, to := -1) -> string {
@@ -207,11 +212,7 @@ listed :: proc(source: string, style: List_Style, from: int, to := -1) -> string
 	if !ok {
 		return "refused"
 	}
-	out := string(edited(doc.source, edit))
-	if a == b {
-		return fmt.tprintf("%s|%s", out[:a], out[a:])
-	}
-	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+	return marked(string(edited(doc.source, edit)), a, b)
 }
 
 @(test)
@@ -271,11 +272,7 @@ quoted :: proc(source: string, on: bool, from: int, to := -1) -> string {
 	if !ok {
 		return "refused"
 	}
-	out := string(edited(doc.source, edit))
-	if a == b {
-		return fmt.tprintf("%s|%s", out[:a], out[a:])
-	}
-	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+	return marked(string(edited(doc.source, edit)), a, b)
 }
 
 @(test)

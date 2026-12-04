@@ -742,16 +742,17 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 	// when the first of them starts such an item: the list goes into
 	// the quote. Other blocks of a list have their marks before the
 	// place of the ">".
-	in_item := fb.list_depth > 0 || lb.list_depth > 0
-	if first < last && fb.list_depth <= 1 && lb.list_depth <= 1 && (fb.list_depth == 0 || fb.marker != .None) {
-		in_item = false
+	whole_items := first < last && fb.list_depth <= 1 && lb.list_depth <= 1 && (fb.list_depth == 0 || fb.marker != .None)
+	in_item := (fb.list_depth > 0 || lb.list_depth > 0) && !whole_items
+	// The ">" at `mark` goes, with one space after it.
+	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, mark, limit: int) {
+		space := mark + 1 < limit && source[mark + 1] == ' '
+		append(pieces, Piece{mark, space ? 2 : 1, ""})
 	}
 	if !on || !in_item {
 		for line := start; line <= end; {
-			stop := line
-			for stop < end && source[stop] != '\n' && source[stop] != '\r' {
-				stop += 1
-			}
+			stop, next := line_at(source, line)
+			stop = min(stop, end)
 			if on {
 				append(&pieces, Piece{line, 0, stop > line ? "> " : ">"})
 			} else {
@@ -760,17 +761,13 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 					mark += 1
 				}
 				if mark < stop && source[mark] == '>' {
-					space := mark + 1 < stop && source[mark + 1] == ' '
-					append(&pieces, Piece{mark, space ? 2 : 1, ""})
+					unquote(&pieces, source, mark, stop)
 				}
 			}
-			if stop >= end {
+			if stop >= end || next <= line {
 				break
 			}
-			line = stop + 1
-			if source[stop] == '\r' && line < end && source[line] == '\n' {
-				line += 1
-			}
+			line = next
 		}
 	}
 	if len(pieces) == 0 && first == last && fb.kind == .Paragraph {
@@ -790,8 +787,7 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		} else {
 			for mark := text - 1; mark >= line; mark -= 1 {
 				if source[mark] == '>' {
-					space := mark + 1 < text && source[mark + 1] == ' '
-					append(&pieces, Piece{mark, space ? 2 : 1, ""})
+					unquote(&pieces, source, mark, text)
 					break
 				}
 			}

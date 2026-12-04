@@ -1032,11 +1032,9 @@ format_range :: proc(ctx: ^Ctx) -> (from, to: int, ok: bool) {
 		if first.block != last.block || first.cell != last.cell {
 			return
 		}
-		if from, to, ok = selection_offsets(ctx); ok {
-			return
-		}
 	}
-	return ctx.caret, ctx.caret, true
+	from, to = format_offsets(ctx)
+	return from, to, true
 }
 
 // Sets a style for the text that is selected or for the word of the
@@ -1124,17 +1122,19 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 }
 
 // The caret is in an empty paragraph, or the document has no block: a
-// command for blocks types its mark there (`format_type`).
+// command for blocks types its mark there (`format_type`). Not with
+// text selected: the selection ends here, in another block than it
+// starts in, and the command is for its blocks.
 format_in_empty :: proc(ctx: ^Ctx) -> bool {
-	return ctx.caret >= 0 && (ctx.doc.count == 0 || ctx.caret_at.empty > 0)
+	_, _, selected := document.selection_range(ctx.selection)
+	return !selected && ctx.caret >= 0 && (ctx.doc.count == 0 || ctx.caret_at.empty > 0)
 }
 
 // The mark of a command for blocks as text that is typed at the caret:
 // the "#"s of a heading with no text yet, the mark of a list item. Not
-// with text selected (the selection ends here, in another block than it
-// starts in), and not for a command with no mark.
+// for a command with no mark.
 format_type :: proc(ctx: ^Ctx, mark: string) -> bool {
-	if _, _, selected := document.selection_range(ctx.selection); selected || mark == "" {
+	if mark == "" {
 		return false
 	}
 	history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
@@ -1172,7 +1172,7 @@ format_offsets :: proc(ctx: ^Ctx) -> (from, to: int) {
 }
 
 @(export)
-mdcore_format_list :: proc "c" (handle: rawptr, style: c.int) -> bool {
+mdcore_format_list :: proc "c" (handle: rawptr, style: c.int, toggle: bool) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
@@ -1183,10 +1183,13 @@ mdcore_format_list :: proc "c" (handle: rawptr, style: c.int) -> bool {
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
 	list := document.List_Style(style)
-	if _, _, selected := document.selection_range(ctx.selection); !selected && format_in_empty(ctx) {
+	if format_in_empty(ctx) {
 		return format_type(ctx, document.list_mark(list))
 	}
 	first, last := format_blocks(ctx) or_return
+	if toggle && document.list_style(document.block_at(&ctx.doc, first)) == list {
+		list = .None
+	}
 	from, to := format_offsets(ctx)
 	edit, from_after, to_after := document.list_edit(&ctx.doc, first, last, list, from, to) or_return
 	defer delete(edit.text)
@@ -1204,7 +1207,7 @@ mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
 		return false
 	}
 	defer free_all(context.temp_allocator)
-	if _, _, selected := document.selection_range(ctx.selection); !selected && format_in_empty(ctx) {
+	if format_in_empty(ctx) {
 		return format_type(ctx, "> ")
 	}
 	first, last := format_blocks(ctx) or_return

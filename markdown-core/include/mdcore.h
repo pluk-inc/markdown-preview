@@ -315,9 +315,10 @@ typedef enum {
 // The items of a numbered list count from 1, or on from an item of
 // the selection that has a number. Blocks of another kind stay as they
 // are. In an empty paragraph the mark of an item with no text comes.
-// One step of Undo. False, with no change: no caret, and no block that
-// gets another mark.
-bool mdcore_format_list(void *ctx, int style);
+// With `toggle`, the blocks are body text when the first of them is an
+// item of the style: a command that is on and off. One step of Undo.
+// False, with no change: no caret, and no block that gets another mark.
+bool mdcore_format_list(void *ctx, int style, bool toggle);
 
 // Puts the blocks that the selection has text of, or the block of the
 // caret, in one quote: ">" at the start of each of their lines and of

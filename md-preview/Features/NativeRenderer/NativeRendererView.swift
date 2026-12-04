@@ -3099,19 +3099,9 @@ extension NativeRendererView: FormattingEditor {
         "code": MDCORE_FORMAT_CODE,
     ]
 
-    /// The lists of the core by the names of the commands of the bar,
-    /// and by the names of the rows of its list popover.
-    private static let lists: [String: Int32] = [
-        "bulletList": Int32(MDCORE_LIST_BULLET.rawValue),
-        "orderedList": Int32(MDCORE_LIST_ORDERED.rawValue),
-        "taskList": Int32(MDCORE_LIST_TASK.rawValue),
-    ]
-    private static let listStyles: [String: Int32] = [
-        "none": Int32(MDCORE_LIST_NONE.rawValue),
-        "bullet": Int32(MDCORE_LIST_BULLET.rawValue),
-        "ordered": Int32(MDCORE_LIST_ORDERED.rawValue),
-        "task": Int32(MDCORE_LIST_TASK.rawValue),
-    ]
+    /// The names of the lists in the popover of the bar, in the order
+    /// of `mdcore_list`. The command of a list is its name and "List".
+    private static let listStyles = ["none", "bullet", "ordered", "task"]
 
     /// What a command of the bar or of the Format menu is for the core.
     private enum FormatCommand {
@@ -3127,7 +3117,9 @@ extension NativeRendererView: FormattingEditor {
     /// the core does not have.
     private static func formatCommand(_ name: String) -> FormatCommand? {
         if let format = formats[name] { return .style(format) }
-        if let list = lists[name] { return .list(list) }
+        if name.hasSuffix("List"), let list = listStyles.firstIndex(of: String(name.dropLast(4))), list > 0 {
+            return .list(Int32(list))
+        }
         if name == "quote" { return .quote }
         guard name.count == 2, name.first == "h", let level = Int32(name.dropFirst()),
               (0...6).contains(level) else { return nil }
@@ -3145,8 +3137,7 @@ extension NativeRendererView: FormattingEditor {
         let changed = switch command {
         case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
         case .heading(let level): mdcore_format_heading(ctx, level)
-        case .list(let list):
-            mdcore_format_list(ctx, formattingState.list == list ? Int32(MDCORE_LIST_NONE.rawValue) : list)
+        case .list(let list): mdcore_format_list(ctx, list, true)
         case .quote: mdcore_format_quote(ctx)
         }
         if changed {
@@ -3161,13 +3152,12 @@ extension NativeRendererView: FormattingEditor {
     }
 
     func fetchListStyle(_ completion: @escaping (String) -> Void) {
-        let list = formattingState.list
-        completion(Self.listStyles.first { $0.value == list }?.key ?? "none")
+        completion(Self.listStyles[Int(formattingState.list)])
     }
 
     func setListStyle(_ style: String) {
-        guard isEditable, hasCaret, markedText == nil, let list = Self.listStyles[style] else { return }
-        if mdcore_format_list(ctx, list) { didEdit() }
+        guard isEditable, hasCaret, markedText == nil, let list = Self.listStyles.firstIndex(of: style) else { return }
+        if mdcore_format_list(ctx, Int32(list), false) { didEdit() }
     }
 
     func fetchHeadingLevel(_ completion: @escaping (Int) -> Void) {
@@ -3194,7 +3184,7 @@ extension NativeRendererView: FormattingEditor {
         guard state != shownFormatting else { return }
         shownFormatting = state
         var commands = Set(Self.formats.filter { state.formats & (1 << $0.value.rawValue) != 0 }.map(\.key))
-        if let list = Self.lists.first(where: { $0.value == state.list }) { commands.insert(list.key) }
+        if state.list > 0 { commands.insert(Self.listStyles[Int(state.list)] + "List") }
         if state.quote { commands.insert("quote") }
         formattingDidChange(Int(state.heading), commands, nil)
     }
