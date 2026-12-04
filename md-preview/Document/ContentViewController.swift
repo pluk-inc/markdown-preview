@@ -381,6 +381,9 @@ final class ContentViewController: NSViewController {
             renderer.taskCheckboxToggled = { [weak self] line, checked in
                 self?.toggleTaskCheckbox(onLine: line, checked: checked)
             }
+            renderer.documentChangedInReadMode = { [weak self] markdown in
+                (self?.view.window?.windowController as? DocumentWindowController)?.saveReadModeChange(markdown)
+            }
             // A large document opens in two steps (`StagedOpen`): its
             // outline after the first one is of its first part.
             renderer.documentDidLoadRest = { [weak self] in

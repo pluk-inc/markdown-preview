@@ -245,6 +245,9 @@ Colors :: struct {
 	// fenced code block in small letters ("swift", "js"), each name of a
 	// language and its other names.
 	languages: []string,
+	// The first name of each language, without its other names, in the
+	// order of the extension: for a host that lists the languages.
+	main:      []string,
 	// Appends the runs of `source` to `runs`, in the order of the text,
 	// with no two that overlap and none that is empty. It is called while
 	// a layout shows a block, on the thread of that layout, and can be
@@ -262,6 +265,22 @@ color_extensions: []Colors
 // starts; a test calls it with the ones that it needs.
 use_colors :: proc "contextless" (list: []Colors) {
 	color_extensions = list
+}
+
+// The name of a language that has colors, by its number from 0 on over
+// all the color extensions (`Colors.main`); false after the last one.
+color_language :: proc "contextless" (index: int) -> (name: string, ok: bool) {
+	index := index
+	if index < 0 {
+		return
+	}
+	for e in color_extensions {
+		if index < len(e.main) {
+			return e.main[index], true
+		}
+		index -= len(e.main)
+	}
+	return
 }
 
 // The extension that gives the colors of a language (the first word of

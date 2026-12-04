@@ -57,12 +57,11 @@ gives the palette of the app in `mdcore_style.code`
 (`NativeRendererStyle`). A bold or italic run has that face of the font
 of code, and a line that a diff adds or takes out has a tint behind it.
 
-The card of a code block in a fence has a header as the card of the
-web page: its language at the top left, as the document has it in
-small letters, or "code" (Decisions, "The header of a code card"). In
-Edit Mode a click on the label changes the language of the block, in
-the system's text field on the label (Decisions, "The language of a
-code block is changed in the label of its card").
+The card of a code block has no header row, and the core draws no
+name of its language. The host shows the language of code in a fence
+in a pill at the top right of the card and changes it there
+(Decisions, "The card of code has no header, and the host shows the
+language").
 
 What does not work yet is the list at the end of `README.md`.
 
@@ -717,39 +716,6 @@ These came from the maintainer. Do not undo one without asking.
   #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
   over the alert card. EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
-- **The header of a code card** (2026-12-03, as the web page:
-  `.md-code-header`, `.md-code-language`). The card of code in a fence
-  has a row at its top with a label: the first word of the line of the
-  fence in small letters, or "code" for a fence with no language (the
-  web page finds a language for such a block and shows its name; the
-  native page does not guess). Code by its indent has no header, and a
-  block that shows as its figure or as the message of one has no card
-  of code. A block of a figure language that shows as code (its code at
-  the caret, a type that is not drawn) is a code card with its header;
-  the web page shows no label for that language.
-  The numbers, in points of a page with no zoom (`CODE_HEAD_*`,
-  `CODE_LABEL_*` in `layout.odin`): 8 above the row, the row 28 high,
-  8 between the row and the first line of code, so the first line is
-  44 below the top of the card (16 before); the label is the body font
-  at 11 with a line of 14, in the middle of the row (15 below the top
-  of the card), 16 from the left edge as the code is, in the soft
-  color. It is one line, cut with "…" at the width of the card less
-  16 and less 68 for the buttons of the host (their pill of 58, less
-  the 4 that it hangs into the 10 of the end padding, and the gap of 4:
-  the numbers of the web page). The heights and the size of the font
-  have the zoom of the page, in whole points; the paddings at the
-  sides do not, as `CODE_PAD` does not.
-  The label is a paragraph of no source (`Para.src` nil,
-  `Text_Look.unsourced` is `.Label`), as the number of a list item is: no caret and
-  no selection is in it, Copy and Find do not see it, and it is shaped
-  again from the block when its shaped text was released
-  (`shape_label`). Its line comes after the marker of a list item and
-  before the lines of the code (the lines of no source are the first
-  ones of a box, `text_first`). The lines of a block that moves
-  sideways move by `code_lines_shift`, which leaves lines of no source:
-  the label stays, as the sticky label of the web page. Read mode and
-  Edit Mode have the same header. `estimate_block` has the header of
-  code in a fence, so the height of a page with no layout is right.
 - **A command of the formatting bar is one edit that the core makes
   from the marks of the parser** (2026-12-04). The bar is the bar of
   the app that the web editor has (`DocumentWindowController+FormattingBar`):
@@ -768,33 +734,54 @@ These came from the maintainer. Do not undo one without asking.
   of another style is refused, and so is text in code. The change is a
   step of Undo of its own, with the rules of typed text off (as
   `edit_away`), and the text stays selected (`select_to`).
-- **The language of a code block is changed in the label of its card**
-  (2026-12-03, the maintainer's choice). The lines of a fence do not
-  show in Edit Mode (the entry of 2026-11-26 in the Timeline), so the
-  language had no place where a reader could change it. In Edit Mode a
-  click on the label puts the system's text field on it
-  (`NSTextField`, a subview of the page so it scrolls with its card; no
-  drawn field and no key code of the app), at the place of the label,
-  in its font and color, over the fill of the card, with the language
-  of the source selected. A fence with no language has an empty field
-  with the placeholder "code". Return, and the keys going to another
-  view (a click on the page), take the text; Escape does not. In Read
-  mode the label does nothing, and code by its indent has no label.
+- **The card of code has no header, and the host shows the language**
+  (2026-12-04, the maintainer's choice, in place of the header row of
+  2026-12-03). The card of a code block has no header row and the core
+  draws no label: the first line of code is `CODE_PAD` (16 points)
+  below the top of the card, for code in a fence and for code by its
+  indent. The host shows the language of code in a fence in the pill
+  of the card, before its Wrap and Copy buttons (one pill, the
+  maintainer's choice of the same day over a pill of its own), by the
+  name that people know ("JavaScript" for `javascript`,
+  `CodeLanguageCatalog.name`). A press on the name shows the popover
+  of the formatting bar with a filter and the list of the languages
+  (`CodeLanguagePopover`; the list is the catalog of the app with the
+  languages that only the native page colors, `CodeLanguageCatalog.
+  list(with:)` of the names that `mdcore_code_language_name` gives):
+  the reader takes one, or types a name that the list does not have.
+  A fence with no word shows as "Plain Text", the language of code
+  with no colors, and that row of the list writes `text` (the
+  maintainer's choice over a row of no language); the word of the
+  fence comes to the host with the card (`mdcore_code_block_at`), so
+  a move of the pointer waits for nothing. In Read mode too (the maintainer's choice): the
+  change is then saved at once, as a click on a task is
+  (`documentChangedInReadMode`, `saveReadModeChange`); in Edit Mode it
+  is saved with the other edits. The lines of a fence do not show in
+  Edit Mode (the entry of 2026-11-26 in the Timeline), so the pill is
+  the place where a reader changes the language. The pill is of macOS
+  26 and later, and shows while the pointer is on the block: on macOS
+  15, and with no pointer on the block, the page shows no name of the
+  language.
+  For the host: `mdcore_code_block_at` (the card at a point, with the
+  number of its block), `mdcore_code_language` (the first word of the
+  line of the fence, as the source has it; NULL for code by its
+  indent), `mdcore_code_language_name` (the names of the languages
+  that have colors, for a list), and `mdcore_code_set_language`.
   The change is one edit of the source through the entry point of
   each change (`change_source_held`), and one step of Undo
   (`mdcore_code_set_language`, `document.language_edit`): only the
   first word of the line of the fence changes. The characters of the
   fence and their number, the indent, the marks of a quote and of a
   list item, and what comes after the word stay. The source keeps the
-  name as it was typed; the label shows small letters. The empty name
-  takes the word out (with the spaces before it when the line ends
-  there). When more words come after it, the first of them is the
-  language then, because that is how the parser reads the line: the
-  label shows it. A name with white space or a control character is
-  refused, one with "`" after a fence of "`" (the parser reads
-  such a line as no fence), and one that starts with the character of
-  its fence ("~json" right after "~~~" is a fence of four, which the
-  three that close the code do not close); the host beeps. The call is not a command
+  name as it is given. The empty name takes the word out (with the
+  spaces before it when the line ends there). When more words come
+  after it, the first of them is the language then, because that is
+  how the parser reads the line. A name with white space or a control
+  character is refused, one with "`" after a fence of "`" (the parser
+  reads such a line as no fence), and one that starts with the
+  character of its fence ("~json" right after "~~~" is a fence of
+  four, which the three that close the code do not close): the call
+  returns false with no change. The call is not a command
   of the keys (`command`): the caret is not where the text goes, and
   the rules of a fence that was typed (`typed_fence`) are not for a
   fence that was there. It is the change of a control of the host
@@ -807,16 +794,9 @@ These came from the maintainer. Do not undo one without asking.
   compares the language), so the change has it in its range,
   `code_colors_moved` takes its runs out, and the layout asks for the
   runs of the new language
-  (`test_another_language_of_the_same_code_gives_new_runs`). The block keeps its number for the host (its part
-  and its start in the part), so the field and the pills hold a number
-  that is still true.
-  For the host: `mdcore_code_label_at` (the label at a point, for the
-  click; it waits), `mdcore_code_label_of` (by the number of the
-  block, for a field that follows its label through a new layout),
-  `mdcore_code_language` (the word of the source),
-  `MDCORE_POINTER_LABEL` (the pointer on a label: the text cursor in
-  Edit Mode, the arrow in Read mode). A label is hit in the row of
-  the header, at its text and 8 points beside it (`code_label_at`).
+  (`test_another_language_of_the_same_code_gives_new_runs`). The block
+  keeps its number for the host (its part and its start in the part),
+  so the pills hold a number that is still true.
 - **The line around a card is made from the card on the pixels**
   (2026-12-01). The card of a code block, the card of the source of a
   block of HTML, and inline code are one record each, with the color
@@ -1504,29 +1484,14 @@ The formatting bar (2026-12-04):
 - The view gives the inspector no text of the selection
   (`formattingDidChange` with nil), as before.
 
-The label of a code card (2026-12-03):
+The language of a code block (2026-12-04):
 
-- The click on the label was not tried with a pointer: the hidden
-  display gets no pointer. The field was started by a launch argument
-  of Debug builds (`-MarkdownPreview.debugCodeLabel "6,u10,r13"`:
-  a press on the first label of the view after 6 s, Undo after 10 s,
-  Redo after 13 s) and driven with keys. A check with a real click and
-  a look at the cursor over the label is open.
-- The placeholder of the field is the "code" of the page, which no
-  language file has (the field has an accessibility label, "Code block
-  language", in each language).
-- A name that the line of a fence cannot have (white space in it) is
-  not applied: the field closes with a beep and the old language stays,
-  also when a save or the end of Edit Mode applied the field. To keep
-  the field open for a correction, and to hold the save or the close
-  for it, is not done.
 - The empty name on a line with more words ("```swift title=a") makes
   the next word the language. A rule for such lines (keep them, or take
   all of the info string out) is the maintainer's to choose.
-- The field does not offer the names of the languages that have
-  colors. A list of them (a combo box of the system) is a later step.
-- A language with a backslash or an entity shows in the label as the
-  source has it; the web page shows the same.
+- A name that the line of a fence cannot have (white space in it) is
+  refused: `mdcore_code_set_language` returns false and the old
+  language stays. What the host shows then is the host's to say.
 
 Copy (2026-12-01):
 
@@ -4022,6 +3987,25 @@ in (Decisions, "Syntax colors"); what is open of them is above
   names no CoreText type (`text.font_named`). Not checked on the
   screen: the selection after a change of a label (the hidden display
   sends no pointer for a selection).
+- **2026-12-04** — The header row and the label of a code card are
+  gone (Decisions, "The card of code has no header, and the host shows
+  the language"; the maintainer's choice). The first line of code in a
+  fence is 16 points below the top of its card again, not 44. Out of
+  the layout: the numbers `CODE_HEAD_*` and `CODE_LABEL_*`,
+  `code_head`, `code_head_of`, `code_label`, `code_label_cut`,
+  `shape_label`, `place_label`, `Code_Label`, `code_label_place`,
+  `code_label_at`, the kind `Unsourced.Label` and `Text_Look.soft`
+  (a text of no source is a marker or a message). Out of the exports:
+  `mdcore_code_label_at`, `mdcore_code_label_of`, the struct
+  `mdcore_code_label`, and the pointer shape `MDCORE_POINTER_LABEL`.
+  `mdcore_code_language`, `mdcore_code_set_language`, and
+  `mdcore_code_language_name` stay: the host shows the language in a
+  pill and changes it with them. `code_header_test.odin` is gone, and
+  the tests of the layout count the lines of a code card with no label
+  again. The click of the caret walk of `bench.m` is at 96 points
+  again (`typed_code_check`). The entries of 2026-12-03 above name
+  what was there then. Not measured again: the numbers of
+  `BENCHMARKS.md` for 2026-12-03 have the header rows in them.
 - **2026-12-04** — The formatting bar in the native view's Edit Mode,
   its first step: bold, italic, and struck text in the bar, and code
   too in the Format menu (Decisions, "A command of the formatting bar

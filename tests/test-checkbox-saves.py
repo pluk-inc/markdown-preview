@@ -59,11 +59,6 @@ protocol DocumentEditor: AnyObject {
     var contentDidChange: (() -> Void)? { get set }
     var cancelRequested: (() -> Void)? { get set }
     func fetchMarkdown(_ completion: @escaping (String?) -> Void)
-    func commitPendingEdits()
-}
-
-extension DocumentEditor {
-    func commitPendingEdits() {}
 }
 final class Editor: DocumentEditor {
     var markdown = ""
@@ -150,7 +145,7 @@ final class Controller {
     func renderCurrentDocument(text: String, fileURL: URL) { rendered = text }
     func handleRename(to url: URL) { currentFileURL = url }
 '''
-for name in ['enterEditMode', 'beginEditorBaseline', 'editorContentDidChange', 'previewPendingEdits', 'diskFileState', 'saveEditedMarkdown', 'toggleTaskCheckbox', 'rerenderCurrentPreview',
+for name in ['enterEditMode', 'beginEditorBaseline', 'editorContentDidChange', 'previewPendingEdits', 'diskFileState', 'saveEditedMarkdown', 'toggleTaskCheckbox', 'saveReadModeChange', 'rerenderCurrentPreview',
              'presentExternalEditConflict', 'presentUnavailableFileConflict',
              'persistEditedMarkdown', 'write']:
     signature = ('private ' if name in ['presentExternalEditConflict', 'presentUnavailableFileConflict',
