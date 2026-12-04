@@ -341,8 +341,8 @@ of the selection that has a number. A heading with a line under it
 gets no mark. The quote command
 puts the blocks in one quote, or takes them out of their quote; it
 does nothing for blocks that start or end inside a list in a list,
-and for one block in a list item that has a check box or more than
-one line.
+and it puts no quote around one block in a list item that has a check
+box or more than one line.
 The link command opens a popover for the text and the address of a
 link, and puts the link in the place of the selection; in a link, it
 is for all of that link, which gets the new text and address (the

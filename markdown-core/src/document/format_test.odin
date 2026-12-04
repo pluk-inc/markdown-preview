@@ -316,6 +316,10 @@ test_a_list_command_moves_no_line_with_a_tab_in_its_indent :: proc(t: ^testing.T
 	// The later block of the item is code with a tab in its indent.
 	testing.expect_value(t, listed("- a\n\n\t   x\n", .Ordered, 2), "refused")
 	testing.expect_value(t, listed("- a\n\n  b\n", .Ordered, 2), "1. |a\n\n   b\n")
+	// The box of a task is no part of the indent of its item: code
+	// under it keeps its indent.
+	testing.expect_value(t, listed("- [ ] a\n\n      x\n", .Bullet, 6), "- |a\n\n      x\n")
+	testing.expect_value(t, listed("- a\n\n      x\n", .Task, 2), "- [ ] |a\n\n      x\n")
 }
 
 @(test)
@@ -439,9 +443,23 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	block_map(&doc, 0, &pairs)
 	link, has = link_around(doc.source, pairs[:], 4, 4)
 	_, _, text_from, text_to := link_bounds(doc.source, link)
-	lines := block_lines(&doc, 0)
-	link_label(doc.source[text_from:text_to], false, &label, doc.source, lines[:], text_from)
+	link_text(&doc, 0, text_from, text_to, true, &label)
 	testing.expect_value(t, string(label[:]), "ab cd")
+	clear(&label)
+	doc = parse("> ab\n> cd\n")
+	link_text(&doc, 0, 2, 9, false, &label)
+	testing.expect_value(t, string(label[:]), "ab cd")
+	// Code in the text of a link is as it is, to the popover and back.
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("`[x]` \\[y\\]"), false, &label)
+	testing.expect_value(t, string(label[:]), "`[x]` [y]")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[`[x]` \\[y\\]](u)")
+	// The "&" of an entity in an address; not the one of a query.
+	clear(&again)
+	link_source("a", "x?q=&amp;&b=1", false, &again)
+	testing.expect_value(t, string(again[:]), "[a](x?q=\\&amp;&b=1)")
 	// An address in "<" and ">": all of it, and the address as its text.
 	clear(&pairs)
 	doc = parse("a <https://x.y> d\n")

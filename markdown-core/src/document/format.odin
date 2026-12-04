@@ -860,6 +860,9 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 			return at
 		}
 		end = spaces(source, end, content)
+		// The text of the item starts after its mark; the box of a
+		// task is of that text.
+		indent := end - start
 		if b.task_mark != 0 && end + 2 < content && source[end] == '[' && source[end + 2] == ']' {
 			end = spaces(source, end + 3, content)
 		}
@@ -870,7 +873,7 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 		// lines go as far to a side as the mark is wider or narrower.
 		// In a quote the indent is after the ">" of each line, and
 		// there is no such edit: the check after this says no then.
-		shift := len(mark) - (end - start)
+		shift := (style == .Task ? len(list_mark(.Bullet)) : len(mark)) - indent
 		if shift == 0 || b.quote_depth > 0 {
 			continue
 		}
@@ -1053,26 +1056,44 @@ link_around :: proc(source: []u8, pairs: []Pair, from, to: int) -> (link: Pair, 
 	return
 }
 
+// The end of the code in a text whose first run of backticks is at
+// `at`: after the next run of as many. With no such run, the end of
+// the first run, which is text then; `code` says which.
+@(private = "file")
+code_end :: proc(text: []u8, at: int) -> (end: int, code: bool) {
+	run := at
+	for run < len(text) && text[run] == '`' {
+		run += 1
+	}
+	for i := run; i < len(text); {
+		if text[i] != '`' {
+			i += 1
+			continue
+		}
+		j := i
+		for j < len(text) && text[j] == '`' {
+			j += 1
+		}
+		if j - i == run - at {
+			return j, true
+		}
+		i = j
+	}
+	return run, false
+}
+
 // The text of a link as a reader types it, from its source: with no
 // backslash before a byte that `link_source` puts one before
-// (`in_table`: before a "|" too). `lines` are the lines of the block
-// for a text over more than one line (`block_lines`): the label has
-// one space for each line break, and no mark of a quote or of a list
-// item that a later line starts with.
-link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8, source: []u8 = nil, lines: []Text_Line = nil, from := 0) {
-	if len(lines) > 0 {
-		to := from + len(text)
-		for l in lines {
-			if a, b := max(from, l.start), min(to, l.end); a < b {
-				if len(out) > 0 {
-					append(out, ' ')
-				}
-				link_label(source[a:b], in_table, out)
-			}
-		}
-		return
-	}
+// (`in_table`: before a "|" too). Code in the text is as it is: a
+// backslash in code is a character of it.
+link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
 	for i := 0; i < len(text); i += 1 {
+		if text[i] == '`' {
+			end, _ := code_end(text, i)
+			append(out, ..text[i:end])
+			i = end - 1
+			continue
+		}
 		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']' || (in_table && text[i + 1] == '|')) {
 			i += 1
 		}
@@ -1080,11 +1101,45 @@ link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8, source: []u8 =
 	}
 }
 
+// The text that the popover of a link shows for a range of a block:
+// the source of the range, or with `label` the text of a link as a
+// reader types it (`link_label`). A range over more than one line has
+// one space for each line break, and no mark of a quote or of a list
+// item that a later line starts with: the text is made from the lines
+// of the block as the parser gives them.
+link_text :: proc(doc: ^Document, block, from, to: int, label: bool, out: ^[dynamic]u8) {
+	in_table := block_at(doc, block).kind == .Table
+	add :: proc(text: []u8, label, in_table: bool, out: ^[dynamic]u8) {
+		if label {
+			link_label(text, in_table, out)
+		} else {
+			append(out, ..text)
+		}
+	}
+	if in_table || !strings.contains_any(string(doc.source[from:to]), "\r\n") {
+		add(doc.source[from:to], label, in_table, out)
+		return
+	}
+	lines := block_lines(doc, block)
+	defer delete(lines)
+	first := true
+	for l in lines {
+		if a, b := max(from, l.start), min(to, l.end); a < b {
+			if !first {
+				append(out, ' ')
+			}
+			first = false
+			add(doc.source[a:b], label, in_table, out)
+		}
+	}
+}
+
 // The source of a link with a text and a target, as the link command
 // writes it. A text with nothing in it is the target. The bytes that
 // would end the text or the target are escaped: "[", "]", and "\\" in
-// the text; a space, "<", ">", "\\", "(", and ")" in the target, as
-// the numbers of an address. `in_table`: a "|" would end the cell.
+// the text, but in code; a space, "<", ">", "\\", "(", and ")" in the
+// target, as the numbers of an address, and the "&" of an entity gets
+// a backslash. `in_table`: a "|" would end the cell.
 // False for a target with nothing in it or with a line break.
 link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) -> bool {
 	target := strings.trim_space(target)
@@ -1095,6 +1150,17 @@ link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) ->
 	append(out, '[')
 	for i := 0; i < len(label); i += 1 {
 		switch c := label[i]; c {
+		case '`':
+			// Code is as it is: a backslash in it would be a
+			// character of the code. A run with no end is text.
+			end, code := code_end(transmute([]u8)label, i)
+			for j in i ..< end {
+				if code && in_table && label[j] == '|' && label[j - 1] != '\\' {
+					append(out, '\\')
+				}
+				append(out, label[j])
+			}
+			i = end - 1
 		case '\\', '[', ']':
 			append(out, '\\', c)
 		case '|':
@@ -1123,6 +1189,17 @@ link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) ->
 			} else {
 				append(out, c)
 			}
+		case '&':
+			// Not the start of an entity ("&amp;"), which the parser
+			// would make another character of.
+			end := i + 1
+			for end < len(target) && (target[end] == '#' || (target[end] >= '0' && target[end] <= '9') || (target[end] | 0x20 >= 'a' && target[end] | 0x20 <= 'z')) {
+				end += 1
+			}
+			if end > i + 1 && end < len(target) && target[end] == ';' {
+				append(out, '\\')
+			}
+			append(out, c)
 		case:
 			append(out, c)
 		}
