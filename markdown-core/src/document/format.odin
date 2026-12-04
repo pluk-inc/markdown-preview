@@ -789,8 +789,19 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 		// In a quote the indent is after the ">" of each line, and
 		// there is no such edit: the check after this says no then.
 		shift := (style == .Task ? len(list_mark(.Bullet)) : len(mark)) - indent
+		// Body text of an item of a list of the page: the indent
+		// before its mark was of the list too.
+		if style == .None && b.list_depth == 1 && blank(source[line:start]) {
+			shift -= start - line
+		}
 		if shift == 0 || b.quote_depth > 0 {
 			continue
+		}
+		// A tab after the mark goes to its next stop: the text of the
+		// item is not as far in as the count of the bytes says.
+		tabbed := false
+		for c in source[start:start + indent] {
+			tabbed ||= c == '\t'
 		}
 		for later := block + 1; later < doc.count; later += 1 {
 			lb := block_at(doc, later)
@@ -801,6 +812,9 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 			for l := block_start(doc, later); l < stop; {
 				text_end, next := line_at(source, l)
 				if text_end > l {
+					if tabbed {
+						return
+					}
 					shifts[l] += shift
 				}
 				// A tab in the indent goes to its next stop, not by
@@ -873,10 +887,11 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 	// place of the ">".
 	whole_items := first < last && fb.list_depth <= 1 && lb.list_depth <= 1 && (fb.list_depth == 0 || fb.marker != .None)
 	in_item := (fb.list_depth > 0 || lb.list_depth > 0) && !whole_items
-	// The ">" at `mark` goes, with one space after it.
-	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, mark, limit: int) {
+	// The ">" at `mark` goes, with one space after it, and with what
+	// is before it from `lead`.
+	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, lead, mark, limit: int) {
 		space := mark + 1 < limit && source[mark + 1] == ' '
-		append(pieces, Piece{mark, space ? 2 : 1, ""})
+		append(pieces, Piece{lead, mark - lead + (space ? 2 : 1), ""})
 	}
 	if !on || !in_item {
 		for line := start; line <= end; {
@@ -899,7 +914,14 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 					mark = item_end
 				}
 				if mark < stop && source[mark] == '>' {
-					unquote(&pieces, source, mark, stop)
+					// The spaces before the ">" of a quote of the page
+					// are of the quote: with them left, code in the
+					// quote would have more spaces.
+					lead := mark
+					if fb.list_depth == 0 && lb.list_depth == 0 && mark - line <= 3 && blank(source[line:mark]) {
+						lead = line
+					}
+					unquote(&pieces, source, lead, mark, stop)
 				}
 			}
 			if stop >= end || next <= line {
@@ -925,7 +947,7 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		} else {
 			for mark := text - 1; mark >= line; mark -= 1 {
 				if source[mark] == '>' {
-					unquote(&pieces, source, mark, text)
+					unquote(&pieces, source, mark, mark, text)
 					break
 				}
 			}
