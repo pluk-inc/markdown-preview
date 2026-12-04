@@ -351,6 +351,7 @@
 "Use the experimental native renderer" = "Experimentellen nativen Renderer verwenden";
 "Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Speicher. Export ist noch nicht verfügbar, und der Bearbeitungsmodus bietet nur die Grundlagen.";
 "Code block language" = "Sprache des Codeblocks";
+"Code" = "Code";
 "Use “%@”" = "„%@“ verwenden";
 "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Vor dem Öffnen benutzerdefinierter App-Links erneut fragen. Freigaben werden pro URL-Schema gespeichert und mit Quick Look geteilt.";
 "No application can open this link" = "Keine App kann diesen Link öffnen";

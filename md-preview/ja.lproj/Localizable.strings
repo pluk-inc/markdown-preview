@@ -351,6 +351,7 @@
 "Use the experimental native renderer" = "実験的なネイティブレンダラを使用";
 "Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリも少なくなります。まだエクスポート機能はなく、編集モードも基本的な機能しかありません。";
 "Code block language" = "コードブロックの言語";
+"Code" = "コード";
 "Use “%@”" = "「%@」を使用";
 "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "リンクから外部アプリを開く前に、確認ダイアログが表示されます。許可は URL スキームごとに保存され、Quick Look でも適用されます。";
 "No application can open this link" = "このリンクを開けるアプリがありません";
