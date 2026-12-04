@@ -1,6 +1,7 @@
 package document
 
 import "core:fmt"
+import "core:slice"
 import "core:unicode/utf8"
 
 // The commands of the formatting bar for a style of text: bold, italic,
@@ -287,6 +288,13 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		}
 	}
 	if len(pieces) > 0 {
+		// And of each pair of the style in the text ("**a __b__ c**"
+		// selected from "a" to "c"), which would keep the style.
+		for p in pairs {
+			if p.style == style && p.close >= 0 && !in_pair(p, from, to) && from <= p.open && p.close_end <= to {
+				append(&pieces, mark_gone(source, p, true), mark_gone(source, p, false))
+			}
+		}
 		pieces_sort(pieces[:])
 		edit = pieces_edit(source, pieces[:], allocator)
 		return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
@@ -379,19 +387,21 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		}
 	}
 
+	// The mark of such a pair that stays is the mark of the command
+	// then, as the new mark is: a "__" does not close in a word
+	// ("__ab c__d"), and the two marks of a pair are of one kind.
 	if s, has := starts_in.?; has {
 		append(&pieces, mark_gone(source, s, false))
 		opens = false
-		close = string(source[s.open:s.open_end])
+		if string(source[s.open:s.open_end]) != open {
+			append(&pieces, Piece{s.open, s.open_end - s.open, open})
+		}
 	}
 	if e, has := ends_in.?; has {
 		append(&pieces, mark_gone(source, e, true))
 		closes = false
-		open = string(source[e.close:e.close_end])
-		// From a pair to another pair ("__ab__ c **de**"): the two
-		// marks that stay are one pair, with the bytes of the first.
-		if s, both := starts_in.?; both && string(source[s.open:s.open_end]) != open {
-			append(&pieces, Piece{e.close, e.close_end - e.close, string(source[s.open:s.open_end])})
+		if string(source[e.close:e.close_end]) != close {
+			append(&pieces, Piece{e.close, e.close_end - e.close, close})
 		}
 	}
 
@@ -444,62 +454,83 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	return edit, at, at, true
 }
 
-// True when an edit in the lines from `start` to `end` of the source
-// changes their marks only: the lines show the same text after it, and
-// each block of them is in as many quotes and lists as before. A
+// True when an edit in the lines of the blocks `first` to `last` changes
+// their marks only: those blocks say the same text after it, and the
+// block before them and the block after them are what they were. A
 // command that gives a line another mark asks, because a new mark can
 // make marks of bytes that were text ("abc ###" as a heading has no
-// "###"), can cut a style over two lines, and can take a later line
-// out of its quote. The lines are parsed alone, before and after,
-// with the indent of the first line out of each line (in a list item
-// they are no code block then).
-edit_keeps_text :: proc(source: []u8, start, end: int, edit: Edit) -> bool {
-	indent := start
-	for indent < end && (source[indent] == ' ' || source[indent] == '\t') {
-		indent += 1
+// "###"), can cut a style over two lines, and can change the blocks at
+// its two sides (a heading that is body text is a line of the quote
+// before it, and with a rule after it, it is a heading again). The
+// lines are parsed with those two blocks, before and after the edit,
+// from a block where a parse can start. `depths`: each block of the
+// result is also in as many quotes and lists as the first block was.
+// `lists`: a block at a side can be in another list after the edit,
+// when the command takes the mark of its item away.
+edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths := true, lists := false) -> bool {
+	from := max(first - 1, 0)
+	for from > 0 && !starts_piece(doc, from) {
+		from -= 1
 	}
-	indent -= start
-	before := source[start:end]
-	after := edited(before, Edit{edit.start - start, edit.end - start, edit.text})
-	defer delete(after)
-	shown :: proc(lines: []u8, indent: int) -> (text: [dynamic]u8, quotes, lists: int, ok: bool) {
-		plain := make([dynamic]u8, 0, len(lines), context.temp_allocator)
-		for at := 0; at < len(lines); {
-			skip := at
-			for skip < len(lines) && skip - at < indent && (lines[skip] == ' ' || lines[skip] == '\t') {
-				skip += 1
-			}
-			stop := skip
-			for stop < len(lines) && lines[stop] != '\n' {
-				stop += 1
-			}
-			stop = min(stop + 1, len(lines))
-			append(&plain, ..lines[skip:stop])
-			at = stop
-		}
-		doc := parse(string(plain[:]))
-		defer destroy(&doc)
-		text = make([dynamic]u8, context.temp_allocator)
-		ok = doc.count > 0
-		for i in 0 ..< doc.count {
-			b := block_at(&doc, i)
-			if i == 0 {
-				quotes, lists = b.quote_depth, b.list_depth
-			}
-			ok &&= b.quote_depth == quotes && b.list_depth == lists
-			for &t in block_texts(b) {
-				for c in t.bytes {
-					if c != ' ' && c != '\n' && c != '\t' {
-						append(&text, c)
-					}
+	to := min(last + 2, doc.count)
+	for to < doc.count && !starts_piece(doc, to) {
+		to += 1
+	}
+	start := from == 0 ? 0 : block_start(doc, from)
+	end := to < doc.count ? block_start(doc, to) : len(doc.source)
+	if edit.start < start || edit.end > end {
+		return false
+	}
+	before := parse_piece(slice.clone(doc.source[start:end]), 0, end - start, at_start = start == 0)
+	defer destroy(&before)
+	after := parse_piece(edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text}), 0, end - start, at_start = start == 0)
+	defer destroy(&after)
+	lead := first - from
+	tail := before.count - lead - (last - first + 1)
+	if tail < 0 || after.count < lead + tail {
+		return false
+	}
+	// What a block says, with no space and no line break.
+	said :: proc(b: ^Block, out: ^[dynamic]u8) {
+		for &t in block_texts(b) {
+			for c in t.bytes {
+				if c != ' ' && c != '\n' && c != '\t' {
+					append(out, c)
 				}
 			}
 		}
-		return
 	}
-	a, a_quotes, a_lists, a_ok := shown(before, indent)
-	b, b_quotes, b_lists, b_ok := shown(after, indent)
-	return a_ok && b_ok && a_quotes == b_quotes && a_lists == b_lists && string(a[:]) == string(b[:])
+	same :: proc(a, b: ^Block, lists: bool) -> bool {
+		if a.kind != b.kind || a.level != b.level || a.quote_depth != b.quote_depth {
+			return false
+		}
+		if !lists && (a.list_depth != b.list_depth || a.marker != b.marker) {
+			return false
+		}
+		x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+		said(a, &x)
+		said(b, &y)
+		return string(x[:]) == string(y[:])
+	}
+	for i in 0 ..< lead {
+		same(block_at(&before, i), block_at(&after, i), lists) or_return
+	}
+	for i in 1 ..= tail {
+		same(block_at(&before, before.count - i), block_at(&after, after.count - i), lists) or_return
+	}
+	x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+	for i in lead ..< before.count - tail {
+		said(block_at(&before, i), &x)
+	}
+	was := block_at(&before, lead)
+	for i in lead ..< after.count - tail {
+		b := block_at(&after, i)
+		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
+			return false
+		}
+		said(b, &y)
+	}
+	return string(x[:]) == string(y[:])
 }
 
 // The "#"s of a heading of a level with the space after them; empty for
@@ -523,7 +554,8 @@ heading_mark :: proc(level: int) -> string {
 // False, with no edit: a block that is no heading and no paragraph, a
 // block that has the level, and a later line of a paragraph that would
 // leave its quote or its list item as a heading.
-heading_edit :: proc(source: []u8, b: ^Block, block_end: int, lines: []Text_Line, level: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source, b, block_end := doc.source, block_at(doc, block), content_end(doc, block)
 	if len(lines) == 0 || level < 0 || level > 6 || (b.kind != .Heading && b.kind != .Paragraph) {
 		return
 	}
@@ -605,7 +637,7 @@ heading_edit :: proc(source: []u8, b: ^Block, block_end: int, lines: []Text_Line
 		return
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
-	if !edit_keeps_text(source, first.line, block_end, edit) {
+	if !edit_keeps_blocks(doc, block, block, edit) {
 		delete(edit.text, allocator)
 		return {}, 0, 0, false
 	}
@@ -661,6 +693,9 @@ list_mark :: proc(style: List_Style, number := 1) -> string {
 list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
 	source := doc.source
 	pieces := make([dynamic]Piece, context.temp_allocator)
+	// How far the lines of the later blocks of an item go to a side, by
+	// the start of each line.
+	shifts := make(map[int]int, allocator = context.temp_allocator)
 	number := 1
 	for block in first ..= last {
 		b := block_at(doc, block)
@@ -680,44 +715,108 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 			continue
 		}
 		line, content := lines[0].line, lines[0].start
-		if b.kind == .Heading {
-			// The "#"s of a heading are after the mark of its item.
-			hashes := content
-			for hashes > line && (source[hashes - 1] == ' ' || source[hashes - 1] == '\t') {
-				hashes -= 1
-			}
-			if hashes > line && source[hashes - 1] == '#' {
-				for hashes > line && source[hashes - 1] == '#' {
+		if has == .None {
+			if b.kind == .Heading {
+				// The "#"s of a heading are after the mark of its item.
+				hashes := content
+				for hashes > line && (source[hashes - 1] == ' ' || source[hashes - 1] == '\t') {
 					hashes -= 1
 				}
-				content = hashes
+				if hashes > line && source[hashes - 1] == '#' {
+					for hashes > line && source[hashes - 1] == '#' {
+						hashes -= 1
+					}
+					content = hashes
+				}
 			}
+			append(&pieces, Piece{content, 0, list_mark(style, number)})
+			number += 1
+			continue
 		}
-		start := content
-		if has != .None {
-			// The mark of the item of the block is the last list mark
-			// before its text; the box of a task is after it.
-			found := false
-			at := line
-			for {
-				next := skip_quote_marks(source, at, content)
-				end, _, is_mark := list_mark_at(source, next, content)
-				if !is_mark || (end < content && source[end] != ' ' && source[end] != '\t') {
+		// The mark of the item of the block is the last list mark
+		// before its text. It goes with the spaces after it and the
+		// box of a task; a quote in the item ("- > abc") stays.
+		start, end, found := 0, 0, false
+		at := line
+		for {
+			next := skip_quote_marks(source, at, content)
+			mark_end, _, is_mark := list_mark_at(source, next, content)
+			if !is_mark || (mark_end < content && source[mark_end] != ' ' && source[mark_end] != '\t') {
+				break
+			}
+			start, end, found, at = next, mark_end, true, mark_end
+		}
+		if !found {
+			continue
+		}
+		spaces :: proc(source: []u8, at, limit: int) -> int {
+			at := at
+			for at < limit && (source[at] == ' ' || source[at] == '\t') {
+				at += 1
+			}
+			return at
+		}
+		end = spaces(source, end, content)
+		if b.task_mark != 0 && end + 2 < content && source[end] == '[' && source[end + 2] == ']' {
+			end = spaces(source, end + 3, content)
+		}
+		mark := list_mark(style, number)
+		number += 1
+		append(&pieces, Piece{start, end - start, mark})
+		// The later blocks of the item stand under its text: their
+		// lines go as far to a side as the mark is wider or narrower.
+		// In a quote the indent is after the ">" of each line, and
+		// there is no such edit: the check after this says no then.
+		shift := len(mark) - (end - start)
+		if shift == 0 || b.quote_depth > 0 {
+			continue
+		}
+		for later := block + 1; later < doc.count; later += 1 {
+			lb := block_at(doc, later)
+			if lb.list_depth < b.list_depth || (lb.list_depth == b.list_depth && lb.marker != .None) {
+				break
+			}
+			stop := content_end(doc, later)
+			for l := block_start(doc, later); l < stop; {
+				text_end, next := line_at(source, l)
+				if text_end > l {
+					shifts[l] += shift
+				}
+				if next <= l {
 					break
 				}
-				start, found, at = next, true, end
-			}
-			if !found {
-				continue
+				l = next
 			}
 		}
-		append(&pieces, Piece{start, content - start, list_mark(style, number)})
-		number += 1
 	}
+	indent := "                "
+	for l, shift in shifts {
+		if shift > 0 {
+			append(&pieces, Piece{l, 0, indent[:min(shift, len(indent))]})
+		} else if shift < 0 {
+			gone := 0
+			for gone < -shift && l + gone < len(source) && source[l + gone] == ' ' {
+				gone += 1
+			}
+			if gone > 0 {
+				append(&pieces, Piece{l, gone, ""})
+			}
+		}
+	}
+	slice.stable_sort_by(pieces[:], proc(a, b: Piece) -> bool {
+		return a.at < b.at
+	})
 	if len(pieces) == 0 {
 		return
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
+	// The blocks say what they said, and the blocks at their sides are
+	// what they were; body text takes the later blocks of an item out
+	// of the list with it.
+	if !edit_keeps_blocks(doc, first, last, edit, depths = false, lists = style == .None) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }
 
@@ -756,9 +855,18 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 			if on {
 				append(&pieces, Piece{line, 0, stop > line ? "> " : ">"})
 			} else {
+				// The ">" can be after the marks of list items: a quote
+				// in an item ("- > abc").
 				mark := line
-				for mark < stop && (source[mark] == ' ' || source[mark] == '\t') {
-					mark += 1
+				for {
+					for mark < stop && (source[mark] == ' ' || source[mark] == '\t') {
+						mark += 1
+					}
+					item_end, _, is_mark := list_mark_at(source, mark, stop)
+					if !is_mark || item_end >= stop || (source[item_end] != ' ' && source[item_end] != '\t') {
+						break
+					}
+					mark = item_end
 				}
 				if mark < stop && source[mark] == '>' {
 					unquote(&pieces, source, mark, stop)
@@ -797,5 +905,9 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		return
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_keeps_blocks(doc, first, last, edit, depths = false) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }

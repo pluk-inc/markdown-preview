@@ -1423,6 +1423,14 @@ The formatting bar (2026-12-04):
   its first line (`block_lines`): for a selection of all of a long
   document that is one parse of a block for each block. A note of the
   range of the item mark with the block is the fix for both.
+- A list command and the quote command ask the same check as the
+  heading command (`edit_keeps_blocks`): no edit when the blocks would
+  say another text, or when a block at a side would be another block
+  (the text of an item in an item, as body text, is a line of the text
+  before it). A list command moves the lines of the later blocks of an
+  item with the width of its mark, so they stay in the item; not in a
+  quote, where the indent is after the ">" of each line, and the
+  command does nothing there for an item with later blocks.
 - A new item of a numbered list has the number 1 (or counts on from an
   item of the selection); it does not read the number of the item
   before the selection. A list command does nothing for a code block
@@ -1452,13 +1460,17 @@ The formatting bar (2026-12-04):
   nothing when the line has not the ">" of each quote, and it does
   nothing for a later line in a list item: the heading would leave its
   container. To give such a line the marks of its container is open.
-- A heading command makes no edit that changes what the lines say
-  (`edit_keeps_text`: a parse of the lines alone, before and after):
+- A heading command makes no edit that changes what the lines say, or
+  what the block before and the block after are (`edit_keeps_blocks`:
+  a parse of the blocks with those two, before and after the edit):
   "abc ###" as a heading loses its "###", body text of "# # abc" is a
   heading again, a style over two lines is cut by a heading of one of
-  them, and a later line with no ">" leaves its quote. To make such an
-  edit with an escape of the bytes, or with the marks of the container
-  for the line, is open. The style commands do not ask the check yet.
+  them, a later line with no ">" leaves its quote, body text right
+  after a quote is a line of that quote, and body text with a rule
+  under it is a heading again. To make such an edit with an escape of
+  the bytes, with the marks of the container for the line, or with an
+  empty line at the side, is open. The style commands do not ask the
+  check yet.
 - The popover of the text style was not opened on the hidden display
   (it needs a click); the levels were set with the keys of the Format
   menu, and the title of the button was read from the screen.

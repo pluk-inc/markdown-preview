@@ -76,11 +76,12 @@ test_a_format_command_sets_a_style_and_takes_it_away :: proc(t: ^testing.T) {
 		{"a `bc` d\n", .Bold, 4, 4, "refused"},
 		{"a `bc` d\n", .Bold, 2, 6, "a **[`bc`]** d\n"},
 		// The marks of the pair that the range goes on from.
-		{"__ab__ c d\n", .Bold, 3, 8, "__a[b c]__ d\n"},
+		{"__ab__ c d\n", .Bold, 3, 8, "**a[b c]** d\n"},
 		// A pair in a pair goes; from a pair to a pair, one kind of mark.
 		{"**a __b__ c** d\n", .Bold, 6, 15, "**a [b c d]**\n"},
-		{"__ab__ c **de**\n", .Bold, 3, 12, "__a[b c d]e__\n"},
-		{"a _bc_ d\n", .Italic, 0, 4, "_[a b]c_ d\n"},
+		{"__ab__ c **de**f\n", .Bold, 3, 12, "**a[b c d]e**f\n"},
+		{"x **a __b__ c** y\n", .Bold, 4, 13, "x [a b c] y\n"},
+		{"a _bc_ d\n", .Italic, 0, 4, "*[a b]c* d\n"},
 		{"a `bc` d e\n", .Code, 4, 8, "refused"},
 		// Each pair of the style that the text is in.
 		{"**a __b__ c**\n", .Bold, 7, 7, "a b| c\n"},
@@ -125,8 +126,7 @@ headed :: proc(source: string, level: int, from: int, to := -1) -> string {
 	doc := parse(source)
 	block := block_at_offset(&doc, from)
 	lines := block_lines(&doc, block)
-	b := block_at(&doc, block)
-	edit, a, _, ok := heading_edit(doc.source, b, content_end(&doc, block), lines[:], level, from, to)
+	edit, a, _, ok := heading_edit(&doc, block, lines[:], level, from, to)
 	if !ok {
 		return "refused"
 	}
@@ -161,6 +161,11 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"> ab\ncd\n", 1, 3, "refused"},
 		{"- a\n  - b\n\n    cd\n", 2, 16, "- a\n  - b\n\n    ## c|d\n"},
 		{"Title\n===", 2, 1, "## T|itle"},
+		// And none that changes the block before or the block after.
+		{"# Title\n---\n", 0, 3, "refused"},
+		{"> ab\n# cd\n", 0, 8, "refused"},
+		{"> ab\n\n# cd\n", 0, 9, "> ab\n\nc|d\n"},
+		{"ab\n# cd\n", 0, 6, "refused"},
 		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
 		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
 		// In a quote and in a list item: after their marks.
@@ -243,7 +248,9 @@ test_a_list_command_changes_the_marks_of_blocks :: proc(t: ^testing.T) {
 		// The marks before the item stay.
 		{"> - abc\n", .Ordered, 5, -1, "> 1. a|bc\n"},
 		{"> abc\n", .Bullet, 3, -1, "> - a|bc\n"},
-		{"- a\n  - bc\n", .None, 9, -1, "- a\n  b|c\n"},
+		// The text of an item in an item would be a line of the text
+		// before it.
+		{"- a\n  - bc\n", .None, 9, -1, "refused"},
 		{"- a\n\n  bc\n", .Bullet, 8, -1, "- a\n\n  - b|c\n"},
 		// A heading: the mark before its "#"s.
 		{"## abc\n", .Bullet, 4, -1, "- ## a|bc\n"},
@@ -254,6 +261,14 @@ test_a_list_command_changes_the_marks_of_blocks :: proc(t: ^testing.T) {
 		{"3. ab\n\ncd\n", .Ordered, 4, 8, "3. a[b\n\n4. c]d\n"},
 		{"ab\n\n```\nx\n```\n\ncd\n", .Bullet, 0, 16, "- [ab\n\n```\nx\n```\n\n- c]d\n"},
 		{"- ab\n\ncd\n", .Bullet, 2, 7, "- [ab\n\n- c]d\n"},
+		// The later blocks of an item stay under its text, and a quote
+		// in the item stays.
+		{"- ab\n\n  cd\n", .Ordered, 2, -1, "1. |ab\n\n   cd\n"},
+		{"1. ab\n\n   cd\n   - ef\n", .Bullet, 3, -1, "- |ab\n\n  cd\n  - ef\n"},
+		{"- ab\n\n  cd\n", .None, 2, -1, "|ab\n\ncd\n"},
+		{"- > abc\n", .Ordered, 4, -1, "1. > |abc\n"},
+		{"> - ab\n>\n>   cd\n", .Ordered, 4, -1, "refused"},
+		{"[ ] ab\n", .Bullet, 4, -1, "refused"},
 		// A code block only: no block changes.
 		{"```\nx\n```\n", .Bullet, 4, -1, "refused"},
 	}
@@ -309,6 +324,8 @@ test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testi
 		{"- ab\n- cd\n", true, 2, 8, "> - [ab\n> - c]d\n"},
 		{"- ab\n\n  cd\n\nef\n", true, 8, 13, "refused"},
 		{"- ab\n  - cd\n  - ef\n", true, 9, 16, "refused"},
+		{"- > ab\n  >\n  > cd\n", false, 4, 16, "- [ab\n  \n  c]d\n"},
+		{"ab\ncd\n\nef\n", true, 8, -1, "ab\ncd\n\n> e|f\n"},
 		// A list in a quote: out of the quote with the list.
 		{"> - abc\n", false, 5, -1, "- a|bc\n"},
 	}
