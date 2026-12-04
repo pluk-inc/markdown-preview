@@ -1696,9 +1696,10 @@ Speed and memory (the 1.1 MB document):
 - All quads of five view heights are made again when the view moves one
   and a half, with a new GPU buffer each time. Strips of one view height
   would keep 70 % of them.
-- A table cell is shaped two times (natural width, then lines), and each
-  number of a list item and each code line makes a paragraph object that is released at
-  once outside the window: 6 to 7 % of the layout.
+- Each number of a list item and each code line makes a paragraph
+  object that is released at once outside the window. (A table cell was
+  shaped two times, for its natural width and then for its lines; since
+  2026-12-03 the width comes from the typesetter of the paragraph.)
 - Layout records are 64 bytes for a paragraph and for a line; 40 would do.
 
 The window around the page, left on purpose:
