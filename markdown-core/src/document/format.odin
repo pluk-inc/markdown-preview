@@ -1,5 +1,6 @@
 package document
 
+import "core:bytes"
 import "core:fmt"
 import "core:slice"
 import "core:strings"
@@ -176,13 +177,22 @@ word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: 
 	return from, to, from < to
 }
 
-// The longest run of backticks in a text.
-@(private = "file")
+// The longest run of backticks in a text. The text can be all of a
+// large document (the lines of a selection that becomes code): the
+// search for the next backtick is the one of `core:bytes`.
+@(private)
 backticks_in :: proc(text: []u8) -> (longest: int) {
-	run := 0
-	for c in text {
-		run = c == '`' ? run + 1 : 0
-		longest = max(longest, run)
+	for at := 0; at < len(text); {
+		next := bytes.index_byte(text[at:], '`')
+		if next < 0 {
+			break
+		}
+		at += next
+		start := at
+		for at < len(text) && text[at] == '`' {
+			at += 1
+		}
+		longest = max(longest, at - start)
 	}
 	return
 }
@@ -1230,11 +1240,14 @@ code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: 
 		if b.quote_depth > 0 || b.list_depth > 0 || b.card || (b.kind != .Paragraph && b.kind != .Heading && b.kind != .Code) {
 			return
 		}
-		if b.kind == .Code {
+		// Code in a fence keeps its lines as they are, with its fence.
+		if b.kind == .Code && !b.fenced {
 			indents_gone(&pieces, source, block_start(doc, i), content_end(doc, i))
 		}
 	}
-	// The offsets are in the code: before its closing fence.
+	// The offsets are in the code: before its closing fence, also for
+	// a selection that ends at the start of the next block.
+	from, to := clamp(from, start, end), clamp(to, start, end)
 	lines := len(pieces)
 	append(&pieces, Piece{end, 0, strings.concatenate({nl, fence}, context.temp_allocator)})
 	edit = pieces_edit(source, pieces[:], allocator)

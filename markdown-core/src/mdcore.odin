@@ -1362,7 +1362,9 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 		defer delete(edit.text)
 		// The text of the first cell is selected: text that is typed
 		// next takes its place.
-		format_apply(ctx, edit, ctx.caret, ctx.caret, from_after, to_after)
+		// Undo selects the text of before again.
+		from, to := format_offsets(ctx)
+		format_apply(ctx, edit, from, to, from_after, to_after)
 		return true
 	}
 	return false

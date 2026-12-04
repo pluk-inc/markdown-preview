@@ -480,6 +480,8 @@ test_a_code_command_puts_blocks_in_a_fence :: proc(t: ^testing.T) {
 		{"# a\nbc\n# d\n", "", 5, -1, "# a\n```\nb|c\n```\n# d\n"},
 		// Code by its indent loses the indent.
 		{"ab\n\n    cd\n      ef\n", "", 9, -1, "ab\n\n```\nc|d\n  ef\n```\n"},
+		// Code in a fence in the selection keeps its indent.
+		{"ab\n\n```\n    cd\n```\n", "", 0, 12, "````\n[ab\n\n```\n    ]cd\n```\n````\n"},
 		// Code in a fence gets the language.
 		{"```\nab\n```\n", "odin", 5, -1, "```odin\na|b\n```\n"},
 		{"~~~c\nab\n~~~\n", "", 6, -1, "~~~\na|b\n~~~\n"},
@@ -494,6 +496,13 @@ test_a_code_command_puts_blocks_in_a_fence :: proc(t: ^testing.T) {
 	for c in cases {
 		testing.expect_value(t, coded(c.source, c.language, c.from, c.to), c.after)
 	}
+	// A selection to the start of the next block, which is no block of
+	// the command: its end is in the code.
+	context.allocator = context.temp_allocator
+	doc := parse("abc\n\n# def\n")
+	edit, a, b, ok := code_edit(&doc, 0, 0, "", 0, 5)
+	testing.expect(t, ok)
+	testing.expect_value(t, marked(string(edited(doc.source, edit)), a, b), "```\n[abc]\n```\n\n# def\n")
 }
 
 // The source after the command that makes text of the code at an offset.
@@ -580,5 +589,29 @@ test_a_table_command_puts_a_table_after_a_block :: proc(t: ^testing.T) {
 	}
 	for c in cases {
 		testing.expect_value(t, tabled(c.source, c.at, c.empty), c.after)
+	}
+}
+
+@(test)
+test_the_longest_run_of_backticks_is_the_one_of_a_simple_loop :: proc(t: ^testing.T) {
+	simple :: proc(text: []u8) -> (longest: int) {
+		run := 0
+		for c in text {
+			run = c == '`' ? run + 1 : 0
+			longest = max(longest, run)
+		}
+		return
+	}
+	texts := []string{"", "abc", "`", "a`b``c```", "```` a ``", "`a`a`a`", "no ` at ```the``` end ``````", "\n```\ncode\n```\n"}
+	for text in texts {
+		testing.expect_value(t, backticks_in(transmute([]u8)text), simple(transmute([]u8)text))
+	}
+	// A long text, with runs at each place of a step of the search.
+	long := make([]u8, 300, context.temp_allocator)
+	for at in 0 ..< 40 {
+		for &c, i in long {
+			c = (i >= at * 7 && i < at * 7 + at % 9) ? '`' : 'x'
+		}
+		testing.expect_value(t, backticks_in(long), simple(long))
 	}
 }
