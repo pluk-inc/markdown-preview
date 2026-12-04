@@ -114,8 +114,8 @@ Cell :: struct {
 // for a cell that must be shaped: one in a table of few cells
 // (`TABLE_FEW`) or in a table with a picture (a picture makes its line
 // higher, and the lines of the other cells with it), a very long text
-// (`TABLE_CELL_MOST`), and text that `text.Widths` cannot measure. `each`, when it is given: the numbers
-// of each byte of the cell.
+// (`TABLE_CELL_MOST`), and text that `text.Widths` cannot measure.
+// `each`, when it is given: the numbers of each byte of the cell.
 @(private)
 cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look: Text_Look, each: []text.Advance = nil) -> (m: Cell, ok: bool) {
 	if b.pictured || len(cell.bytes) > TABLE_CELL_MOST || l.cells == .Shaped || (l.cells == .Many && len(b.cells) < TABLE_FEW) {
@@ -132,14 +132,14 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 		if document.is_object(span) {
 			return
 		}
-		sized := span_font(l, span.style, look.size, look.heading)
+		sized := span_sized_font(l, span.style, look.size, look.heading)
 		widths := font_widths(l, sized)
 		// Two spans with one font are one run of the shaped text: the
 		// pair at their border has its kerning.
-		width += text.widths_measure(widths, string(cell.bytes[span.start:span.end]), sized == run_font ? last : 0, each == nil ? nil : each[span.start:span.end]) or_return
+		width += text.widths_measure(widths, string(cell.bytes[span.start:span.end]), sized.font == run_font ? last : 0, each == nil ? nil : each[span.start:span.end]) or_return
 		m.ascent, m.descent = max(m.ascent, widths.ascent), max(m.descent, widths.descent)
 		m.plain &&= span.style & {.Code, .Strike} == {}
-		run_font, last = sized, cell.bytes[span.end - 1]
+		run_font, last = sized.font, cell.bytes[span.end - 1]
 	}
 	m.width = f32(width)
 	return m, true
@@ -217,7 +217,7 @@ table_looks :: proc(l: ^Layout, b: ^document.Block, width: f32) -> (head, body: 
 		size        = l.m.body,
 		line_height = text_line_height(l, nil),
 		quote       = b.quote_depth > 0,
-		limit       = max(width - 2 * CELL_PAD_X, 20),
+		limit       = max(width - 2 * CELL_PAD_X, ROOM_LEAST),
 	}
 	head = body
 	head.heading = true
@@ -300,7 +300,7 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[]Shap
 			// Or its last digits, for a very wide cell.
 			if abs(natural - checked.width) > TABLE_TOLERANCE + natural * 1e-6 {
 				for span in cell.spans {
-					text.widths_distrust(font_widths(l, span_font(l, span.style, look.size, look.heading)))
+					text.widths_distrust(font_widths(l, span_sized_font(l, span.style, look.size, look.heading)))
 				}
 				delete(widths)
 				if shaped != nil {
@@ -390,7 +390,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 				// font shapes it to other glyphs). The heights of its
 				// line are the ones of its shaped text when it is shaped.
 				m = {width = known.width, plain = true}
-				if m.width + TABLE_FIT <= max(widths[col], 20) {
+				if m.width + TABLE_FIT <= max(widths[col], ROOM_LEAST) {
 					m.ascent, m.descent, _ = text.font_metrics(span_font(l, {}, look.size, look.heading))
 					bottom, placed = place_unshaped(l, b, cell, look, m, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
 				}
@@ -456,7 +456,7 @@ place_unshaped :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, loo
 		len   = len(cell.bytes),
 		look  = look,
 	}
-	room := max(width, 20)
+	room := max(width, ROOM_LEAST)
 	if m.width + TABLE_FIT <= room {
 		append(&work.paras, para)
 		append(
@@ -469,6 +469,7 @@ place_unshaped :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, loo
 				top = y,
 			},
 		)
+		work.paras[len(work.paras) - 1].align = align
 		return y + look.line_height, true
 	}
 	s := string(cell.bytes)
@@ -498,49 +499,7 @@ place_unshaped :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, loo
 		bottom += look.line_height
 		start = end
 	}
+	para.align = align
 	append(&work.paras, para)
 	return bottom, true
-}
-
-// How far right of the start of its room a line starts that is `room`
-// narrower than it.
-@(private)
-aligned :: proc(align: base.Align, room: f32) -> f32 {
-	switch align {
-	case .Left:
-	case .Center:
-		return room / 2
-	case .Right:
-		return room
-	}
-	return 0
-}
-
-// A line that was made with no shaping (`place_unshaped`) has the width
-// of its shaped text now, which was `width` before: it starts where its
-// alignment puts a line of that width. The two widths differ in their
-// last digits, if at all.
-@(private)
-unshaped_settle :: proc(l: ^Layout, part_index, index: int, width: f32) {
-	part := &l.parts[part_index]
-	line := &part.lines[index]
-	// The box of the line.
-	lo, hi := 0, len(part.boxes)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if part.boxes[mid].line_end <= index {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	if lo >= len(part.boxes) {
-		return
-	}
-	b := &l.doc.parts[part_index].blocks[lo]
-	src := part.paras[line.para].src
-	if b.kind != .Table || src == nil {
-		return
-	}
-	line.x += aligned(b.aligns[document.cell_of(b, src) % b.columns], width - line.line.width)
 }

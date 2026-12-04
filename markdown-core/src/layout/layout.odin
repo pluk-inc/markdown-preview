@@ -73,7 +73,11 @@ Para :: struct {
 	// Of a text of no source (a list marker, a message), and of a line of
 	// code in a card: the place in the part of the block that has its
 	// text. -1 for each other text of a source.
-	block:       int,
+	block:       i32,
+	// How its lines stand in their room (`place_para`): a line that was
+	// made with no shaping is put there again when it has the width of
+	// its shaped text (`shaped_line`).
+	align:       base.Align,
 	base:        int, // byte offset of the paragraph in src
 	len:         int, // bytes
 	using look:  Text_Look,
@@ -91,6 +95,14 @@ Line :: struct {
 
 // A line is no larger for its height.
 #assert(size_of(Line) == 64)
+
+// A text is no larger for its alignment.
+#assert(size_of(Para) == 56)
+
+// The least room that a text is broken into lines for, in points: a
+// narrower one has a line for each letter.
+@(private)
+ROOM_LEAST :: 20.0
 
 // What a decoration is, and so which field of its two pairs it has.
 Decor_Kind :: enum u8 {
@@ -557,9 +569,15 @@ done :: proc(l: ^Layout) -> bool {
 // The font of one kind at one size, made once for a layout.
 @(private)
 font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> base.Font {
-	for f in l.fonts {
+	return sized_font(l, kind, size).font
+}
+
+// The record of that font. It is good until the next font is made.
+@(private)
+sized_font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> ^Sized_Font {
+	for &f in l.fonts {
 		if f.kind == kind && f.size == size {
-			return f.font
+			return &f
 		}
 	}
 	face: base.Font
@@ -576,7 +594,7 @@ font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> base.Font {
 	italic := kind == .Italic || kind == .Bold_Italic || kind == .Mono_Italic || kind == .Mono_Semibold_Italic
 	sized := text.font_sized(face, size, italic, kind == .Mono_Semibold || kind == .Mono_Semibold_Italic)
 	append(&l.fonts, Sized_Font{kind = kind, size = size, font = sized})
-	return sized
+	return &l.fonts[len(l.fonts) - 1]
 }
 
 // How many fonts a layout keeps the widths of (`Layout.widths`).
@@ -598,50 +616,48 @@ widths_clear :: proc(l: ^Layout) {
 // (`text.Widths`): the ones that a layout before this one made for the
 // same font, or new ones.
 @(private)
-font_widths :: proc(l: ^Layout, sized: base.Font) -> ^text.Widths {
-	for &f in l.fonts {
-		if f.font != sized {
-			continue
-		}
-		if f.widths == nil {
-			for widths in l.widths {
-				if text.font_equal(widths.font, sized) {
-					f.widths = widths
-					break
-				}
+font_widths :: proc(l: ^Layout, f: ^Sized_Font) -> ^text.Widths {
+	if f.widths == nil {
+		for widths in l.widths {
+			if text.font_equal(widths.font, f.font) {
+				f.widths = widths
+				return widths
 			}
 		}
-		if f.widths == nil {
-			f.widths = text.widths_create(sized)
-			append(&l.widths, f.widths)
-		}
-		return f.widths
+		f.widths = text.widths_create(f.font)
+		append(&l.widths, f.widths)
 	}
-	return nil
+	return f.widths
 }
 
 @(private)
 span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> base.Font {
+	return span_sized_font(l, style, size, heading).font
+}
+
+// The record of the font of a span (`sized_font`).
+@(private)
+span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
 	if .Code in style {
-		return font(l, .Mono, size * 0.9)
+		return sized_font(l, .Mono, size * 0.9)
 	}
 	// The number of a footnote: small, and raised (`NOTE_RAISE`).
 	if .Note in style {
-		return font(l, .Regular, size * NOTE_SIZE)
+		return sized_font(l, .Regular, size * NOTE_SIZE)
 	}
 	bold := .Bold in style
 	italic := .Italic in style
 	switch {
 	case italic && (bold || heading):
-		return font(l, .Bold_Italic, size)
+		return sized_font(l, .Bold_Italic, size)
 	case bold:
-		return font(l, .Bold, size)
+		return sized_font(l, .Bold, size)
 	case heading:
-		return font(l, .Semibold, size)
+		return sized_font(l, .Semibold, size)
 	case italic:
-		return font(l, .Italic, size)
+		return sized_font(l, .Italic, size)
 	}
-	return font(l, .Regular, size)
+	return sized_font(l, .Regular, size)
 }
 
 // The width that a page is laid out and drawn in, for a view of
@@ -721,7 +737,7 @@ TASK_GAP :: 0.4 // between the box and the text
 // shaped text, when the caller has it (a table cell that was shaped for
 // the width of its column).
 @(private)
-make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block := -1, shaped: ^text.Paragraph = nil) -> int {
+make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block: i32 = -1, shaped: ^text.Paragraph = nil) -> int {
 	paras := &l.work.paras
 	append(
 		paras,
@@ -763,7 +779,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 		// (code_colors.odin). Nearly no block has one.
 		if para.block >= 0 {
 			block := &l.doc.parts[part].blocks[para.block]
-			if code_runs, flags := code_colors_of(l.colors, l.doc.starts[part] + para.block, block); flags & {.Bold, .Italic} != {} {
+			if code_runs, flags := code_colors_of(l.colors, l.doc.starts[part] + int(para.block), block); flags & {.Bold, .Italic} != {} {
 				code_font_runs(l, para, code_runs, &runs)
 			}
 		}
@@ -806,16 +822,10 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	if pictured && formula_alone(l, para) {
 		align = .Center
 	}
+	para.align = align
 	for {
-		line := text.paragraph_next_line(para.handle, start, max(width, 20)) or_break
-		lx := x
-		switch align {
-		case .Left:
-		case .Center:
-			lx += (width - line.width) / 2
-		case .Right:
-			lx += width - line.width
-		}
+		line := text.paragraph_next_line(para.handle, start, max(width, ROOM_LEAST)) or_break
+		lx := x + aligned(align, width - line.width)
 		// A line with a picture that is higher than the lines of the
 		// paragraph is as high as it must be for the picture.
 		height := para.line_height
@@ -832,6 +842,20 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		start = line.end
 	}
 	return y
+}
+
+// How far right of the start of its room a line starts that is `room`
+// narrower than it.
+@(private)
+aligned :: proc(align: base.Align, room: f32) -> f32 {
+	switch align {
+	case .Left:
+	case .Center:
+		return room / 2
+	case .Right:
+		return room
+	}
+	return 0
 }
 
 // The backgrounds of inline code and the lines through struck text.
@@ -994,7 +1018,7 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		return
 	}
 	paras := &l.work.paras
-	append(paras, Para{block = len(l.work.boxes) - 1, len = len(label), size = l.m.body, line_height = line_height, quote = b.quote_depth > 0})
+	append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), size = l.m.body, line_height = line_height, quote = b.quote_depth > 0})
 	shape_marker(l, &paras[len(paras) - 1], label)
 	// Right-aligned to the text, in one line: a number of more digits
 	// ("123.") goes further left, into the edge of the step, and never
@@ -1044,7 +1068,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	CHAR :: 0.5
 	MONO_CHAR :: 0.6
 	x := list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
-	width := max(l.column - x, 20)
+	width := max(l.column - x, ROOM_LEAST)
 	size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 	height: f32
 	switch b.kind {
@@ -1059,7 +1083,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 		}
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
-		per_line := max(width - 2 * CODE_PAD, 20) / (MONO_CHAR * l.m.code_size)
+		per_line := max(width - 2 * CODE_PAD, ROOM_LEAST) / (MONO_CHAR * l.m.code_size)
 		// Each line of the code, found by its line break: a new layout
 		// does this for all of the code of the document.
 		lines: f32
@@ -1239,7 +1263,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
-				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, 20)) + CODE_PAD
+				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, ROOM_LEAST)) + CODE_PAD
 				work.decor[card].h = l.y - top
 				break
 			}
@@ -1612,7 +1636,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 		if end > l.next {
 			// A line of the card of a code block knows its block, for the
 			// fonts of its runs of color.
-			para := make_para(l, &b.text, l.next, end, look, card ? len(l.work.boxes) - 1 : -1)
+			para := make_para(l, &b.text, l.next, end, look, card ? i32(len(l.work.boxes) - 1) : -1)
 			l.y = place_para(l, para, x + pad - view.x, l.y, room)
 			if !view.wrapped {
 				box.widest = max(box.widest, l.work.lines[len(l.work.lines) - 1].line.width)

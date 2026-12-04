@@ -500,7 +500,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 		// The message is a text of no source, as the number of a list
 		// item is (`Para.src` nil): no caret and no selection is in it.
 		message := len(figure_message(l, figure.failure))
-		append(&l.work.paras, Para{block = slot, len = message, look = message_text_look(l, b, figure)})
+		append(&l.work.paras, Para{block = i32(slot), len = message, look = message_text_look(l, b, figure)})
 		para := len(l.work.paras) - 1
 		shape_para(l, l.open, &l.work.paras[para])
 		l.y = place_para(l, para, x + pad_x, l.y, width - 2 * pad_x)
