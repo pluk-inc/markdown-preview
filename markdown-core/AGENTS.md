@@ -1428,13 +1428,17 @@ The formatting bar (2026-12-04):
   nothing when the line has not the ">" of each quote, and it does
   nothing for a later line in a list item: the heading would leave its
   container. To give such a line the marks of its container is open.
-- A heading command makes no edit that changes what the lines say
-  (`edit_keeps_text`: a parse of the lines alone, before and after):
+- A heading command makes no edit that changes what the lines say, or
+  what the block before and the block after are (`edit_keeps_blocks`:
+  a parse of the blocks with those two, before and after the edit):
   "abc ###" as a heading loses its "###", body text of "# # abc" is a
   heading again, a style over two lines is cut by a heading of one of
-  them, and a later line with no ">" leaves its quote. To make such an
-  edit with an escape of the bytes, or with the marks of the container
-  for the line, is open. The style commands do not ask the check yet.
+  them, a later line with no ">" leaves its quote, body text right
+  after a quote is a line of that quote, and body text with a rule
+  under it is a heading again. To make such an edit with an escape of
+  the bytes, with the marks of the container for the line, or with an
+  empty line at the side, is open. The style commands do not ask the
+  check yet.
 - The popover of the text style was not opened on the hidden display
   (it needs a click); the levels were set with the keys of the Format
   menu, and the title of the button was read from the screen.

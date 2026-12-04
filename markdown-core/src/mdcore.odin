@@ -1127,7 +1127,7 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	block := ctx.caret_at.block
 	lines := document.block_lines(&ctx.doc, block)
 	defer delete(lines)
-	edit, from_after, to_after := document.heading_edit(ctx.doc.source, document.block_at(&ctx.doc, block), document.content_end(&ctx.doc, block), lines[:], int(level), from, to) or_return
+	edit, from_after, to_after := document.heading_edit(&ctx.doc, block, lines[:], int(level), from, to) or_return
 	defer delete(edit.text)
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true

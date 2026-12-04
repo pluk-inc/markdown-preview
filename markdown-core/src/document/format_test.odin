@@ -130,8 +130,7 @@ headed :: proc(source: string, level: int, from: int, to := -1) -> string {
 	doc := parse(source)
 	block := block_at_offset(&doc, from)
 	lines := block_lines(&doc, block)
-	b := block_at(&doc, block)
-	edit, a, _, ok := heading_edit(doc.source, b, content_end(&doc, block), lines[:], level, from, to)
+	edit, a, _, ok := heading_edit(&doc, block, lines[:], level, from, to)
 	if !ok {
 		return "refused"
 	}
@@ -166,6 +165,11 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"> ab\ncd\n", 1, 3, "refused"},
 		{"- a\n  - b\n\n    cd\n", 2, 16, "- a\n  - b\n\n    ## c|d\n"},
 		{"Title\n===", 2, 1, "## T|itle"},
+		// And none that changes the block before or the block after.
+		{"# Title\n---\n", 0, 3, "refused"},
+		{"> ab\n# cd\n", 0, 8, "refused"},
+		{"> ab\n\n# cd\n", 0, 9, "> ab\n\nc|d\n"},
+		{"ab\n# cd\n", 0, 6, "refused"},
 		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
 		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
 		// In a quote and in a list item: after their marks.

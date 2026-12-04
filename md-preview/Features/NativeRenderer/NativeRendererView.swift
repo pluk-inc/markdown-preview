@@ -3121,11 +3121,14 @@ extension NativeRendererView: FormattingEditor {
     func exec(_ command: String) {
         // The text of an input method that is not final is no text of
         // the document yet: the command is for the text that is there.
-        guard isEditable, hasCaret, markedText == nil, let command = Self.formatCommand(command) else { return }
-        let changed = switch command {
-        case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
-        case .heading(let level): mdcore_format_heading(ctx, level)
-        }
+        guard let command = Self.formatCommand(command) else { return }
+        let runs = isEditable && hasCaret && markedText == nil
+        let changed = runs && {
+            switch command {
+            case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
+            case .heading(let level): mdcore_format_heading(ctx, level)
+            }
+        }()
         if changed {
             didEdit()
         } else {
