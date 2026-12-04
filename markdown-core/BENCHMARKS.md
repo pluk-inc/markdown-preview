@@ -3460,8 +3460,21 @@ that counts.
 | The same, long (CPU ms) | 0.174 | 0.185 (±88 %) | +1.0 % |
 | Heap with all of the document laid out, long (MB) | 20.8 | 20.8 | – |
 
-`app.py` was not run: it needs two Release builds, and the change adds
-nothing to a launch (the view asks the core for the styles at the caret
-after a change of the caret in Edit Mode only, when the bar listens).
-No program measures a format command itself; it is one edit of the
-source, as a paste is.
+`app.py`, the base (169b27d4) and the change in turns, ten launches of
+each document, the native renderer. The change is the top of the stack
+of the formatting bar (the styles, the heading, the lists and the
+quote), so the one run is for its three pull requests: no difference
+that counts.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, committed, short (ms) | 541 ±4% | 545 ±9% | +0.7 % |
+| The same, long (ms) | 576 ±3% | 566 ±6% | −1.8 % |
+| Instructions of the app process 6 s after the frame, short (millions) | 3129 ±14% | 3129 ±23% | 0.0 % |
+| The same, long (millions) | 3815 | 3819 | +0.1 % |
+| Memory of the app process then, long (MB) | 75.8 | 75.8 | 0.0 % |
+| Highest memory until then, long (MB) | 169 | 169 | +0.1 % |
+
+The view asks the core for the styles at the caret after a change of
+the caret in Edit Mode only, when the bar listens. No program measures
+a format command itself; it is one edit of the source, as a paste is.
