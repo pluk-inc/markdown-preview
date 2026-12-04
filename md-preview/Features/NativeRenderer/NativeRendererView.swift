@@ -3100,8 +3100,7 @@ extension NativeRendererView: FormattingEditor {
         // The text of an input method that is not final is no text of
         // the document yet: the command is for the text that is there.
         guard let command = Self.formatCommand(command) else { return }
-        let runs = isEditable && hasCaret && markedText == nil
-        let changed = runs && {
+        format {
             switch command {
             case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
             case .heading(let level): mdcore_format_heading(ctx, level)
@@ -3109,15 +3108,18 @@ extension NativeRendererView: FormattingEditor {
             case .quote: mdcore_format_quote(ctx)
             case .link: false
             }
-        }()
-        if changed {
+        }
+    }
+
+    /// Runs a command of the core for the text at the caret, and tells
+    /// the session of the change. With no change, the bar gets what
+    /// the text has: a control of it can show the command as done
+    /// before it runs (the title of the text style).
+    private func format(_ command: () -> Bool) {
+        if isEditable && hasCaret && markedText == nil && command() {
             didEdit()
         } else {
-            // A control of the bar can show the command as done before
-            // it runs (the title of the text style): the bar gets what
-            // the text has.
-            shownFormatting = nil
-            noteFormatting()
+            formattingControlClosed()
         }
     }
 
@@ -3152,15 +3154,12 @@ extension NativeRendererView: FormattingEditor {
 
     func insertLink(text: String, url: String, from: Int, to: Int) {
         let text = Array(text.utf8), url = Array(url.utf8)
-        let changed = isEditable && hasCaret && markedText == nil && text.withUnsafeBufferPointer { text in
-            url.withUnsafeBufferPointer { url in
-                mdcore_format_link(ctx, text.baseAddress, text.count, url.baseAddress, url.count, from, to)
+        format {
+            text.withUnsafeBufferPointer { text in
+                url.withUnsafeBufferPointer { url in
+                    mdcore_format_link(ctx, text.baseAddress, text.count, url.baseAddress, url.count, from, to)
+                }
             }
-        }
-        if changed {
-            didEdit()
-        } else {
-            formattingControlClosed()
         }
     }
 

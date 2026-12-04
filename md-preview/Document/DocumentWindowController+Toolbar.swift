@@ -539,6 +539,12 @@ extension DocumentWindowController {
     /// However the popover went away — Escape, an outside click, the toolbar
     /// button again, or Customize — the key monitor goes with it.
     func popoverDidClose(_ notification: Notification) {
+        if let popover = notification.object as? NSPopover, popover !== themesPopover {
+            // The popover of a link of the formatting bar.
+            if formattingPopover === popover { formattingPopover = nil }
+            mainSplit?.formattingEditor?.formattingControlClosed()
+            return
+        }
         themesPopoverEscapeMonitor.stop()
         // Dropped rather than kept for reuse: holding it retains the hosting
         // controller and the whole card gallery for the window's lifetime,

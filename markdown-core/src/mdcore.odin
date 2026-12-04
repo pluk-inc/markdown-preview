@@ -1391,7 +1391,8 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 		text_from, text_to: int
 		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
 		// As a reader types it: the command puts the backslashes back.
-		document.link_label(ctx.doc.source[text_from:text_to], &ctx.clipboard)
+		in_table := document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table
+		document.link_label(ctx.doc.source[text_from:text_to], in_table, &ctx.clipboard)
 	} else {
 		append(&ctx.clipboard, ..ctx.doc.source[a:b])
 	}
