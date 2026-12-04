@@ -140,18 +140,27 @@ word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: 
 		return
 	}
 	bytes := text.bytes[:]
-	first, last := at.byte, at.byte
-	for first > 0 {
-		before := char_step(bytes, first, false)
-		if !in_word(bytes, before) {
-			break
-		}
-		first = before
+	// The characters of the line are read one time: a word is in one
+	// line.
+	bounds := line_characters(bytes, at.byte)
+	defer delete(bounds)
+	if len(bounds) == 0 {
+		return
 	}
-	for last < len(bytes) && in_word(bytes, last) {
-		last = char_step(bytes, last, true)
+	end_bound := len(bounds) - 1
+	a := 0
+	for a < end_bound && bounds[a + 1] <= at.byte {
+		a += 1
 	}
-	if first == last {
+	b := a
+	for a > 0 && in_word(bytes, bounds[a - 1]) {
+		a -= 1
+	}
+	for b < end_bound && in_word(bytes, bounds[b]) {
+		b += 1
+	}
+	first, last := bounds[a], bounds[b]
+	if first >= last {
 		return
 	}
 	// The source of its first code point, and of its last one.
@@ -304,6 +313,9 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	// the range goes on from ("__" for "__ab__ c").
 	opens, closes := true, true
 	open, close := MARKS[format], MARKS[format]
+	// The pair of the style that the range starts in the text of, and
+	// the one that it ends in the text of: the outer one of each side.
+	starts_in, ends_in: Maybe(Pair)
 	for p in pairs {
 		if p.line {
 			// The mark of a line is no text of it.
@@ -334,14 +346,25 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 				return
 			case from >= p.open_end:
 				// The range starts in its text: its text and the range
-				// are one text of the style.
-				append(&pieces, mark_gone(source, p, false))
-				opens = false
-				close = string(source[p.open:p.open_end])
+				// are one text of the style. A pair in such a pair
+				// ("**a __b__ c**") has no use then, and goes.
+				inner := p
+				if outer, has := starts_in.?; !has || p.open < outer.open {
+					starts_in = p
+					inner = outer
+				}
+				if inner.close_end > 0 {
+					append(&pieces, mark_gone(source, inner, true), mark_gone(source, inner, false))
+				}
 			case:
-				append(&pieces, mark_gone(source, p, true))
-				closes = false
-				open = string(source[p.close:p.close_end])
+				inner := p
+				if outer, has := ends_in.?; !has || p.close_end > outer.close_end {
+					ends_in = p
+					inner = outer
+				}
+				if inner.close_end > 0 {
+					append(&pieces, mark_gone(source, inner, true), mark_gone(source, inner, false))
+				}
 			}
 			continue
 		}
@@ -352,6 +375,22 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 		// is no text.
 		if inside && (p.whole || p.style == .Code) {
 			return
+		}
+	}
+
+	if s, has := starts_in.?; has {
+		append(&pieces, mark_gone(source, s, false))
+		opens = false
+		close = string(source[s.open:s.open_end])
+	}
+	if e, has := ends_in.?; has {
+		append(&pieces, mark_gone(source, e, true))
+		closes = false
+		open = string(source[e.close:e.close_end])
+		// From a pair to another pair ("__ab__ c **de**"): the two
+		// marks that stay are one pair, with the bytes of the first.
+		if s, both := starts_in.?; both && string(source[s.open:s.open_end]) != open {
+			append(&pieces, Piece{e.close, e.close_end - e.close, string(source[s.open:s.open_end])})
 		}
 	}
 

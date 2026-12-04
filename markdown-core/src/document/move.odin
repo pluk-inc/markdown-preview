@@ -60,7 +60,7 @@ char_step :: proc(text: []u8, at: int, forward: bool) -> int {
 // UTF-8 are one character for each run of them that the reader of
 // characters cuts, so no start is in the middle of what a source has
 // as a cut character. The caller deletes the result.
-@(private = "file")
+@(private)
 line_characters :: proc(text: []u8, at: int) -> (bounds: [dynamic]int) {
 	start, end := paragraph_end(text, at, false), paragraph_end(text, at, true)
 	// At the start of the line for a byte that is the line break.
