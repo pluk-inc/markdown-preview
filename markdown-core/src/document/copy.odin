@@ -193,7 +193,6 @@ at_text_end :: proc(doc: ^Document, at: Address) -> bool {
 
 // The end of the last line of a block, before its line break: after the
 // closing fence of code and the line under a heading.
-@(private = "file")
 content_end :: proc(doc: ^Document, block: int) -> int {
 	b := block_at(doc, block)
 	return break_before(doc.source, min(block_start(doc, block) + int(b.lines), len(doc.source)))

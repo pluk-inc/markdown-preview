@@ -117,6 +117,8 @@ Parser :: struct {
 	// have no end yet, and the mark that the parser is at: its range,
 	// and how much of it the spans so far took.
 	pairs:        ^[dynamic]Pair,
+	// The lines of the text of the block that `block_lines` asks for.
+	lines:        ^[dynamic]Text_Line,
 	// And where the parts of the source of each of its images are
 	// (`Image_Source`). Nil for a parse that does not ask.
 	images:       ^[dynamic]Image_Source,
@@ -171,7 +173,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -200,6 +202,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		places       = places,
 		places_block = places_block,
 		pairs        = pairs,
+		lines        = lines,
 		images       = images,
 		reveal       = reveal,
 		bytes        = bytes,
@@ -221,7 +224,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		// Also for a parse that notes places: the place of an image is
 		// the range of its element.
 		mark_offset = pairs != nil || reveal != nil || places != nil ? on_mark_offset : nil,
-		line_offset = pairs != nil || reveal != nil ? on_line_offset : nil,
+		line_offset = pairs != nil || reveal != nil || lines != nil ? on_line_offset : nil,
 		footnote_known = piece != nil ? on_footnote_known : nil,
 	}
 	// md4c takes a 32-bit size; a larger source is cut there.
@@ -809,6 +812,14 @@ Pair :: struct {
 	style:            Pair_Style,
 }
 
+// A line of the text of a heading or a paragraph, as the parser gives
+// it: the start of the line in the source, and the range of its text.
+// Between the two starts are the marks of the line (of a quote, of a
+// list item, the "#"s of a heading).
+Text_Line :: struct {
+	line, start, end: int,
+}
+
 // See `Pair.style`.
 Pair_Style :: enum u8 {
 	None,
@@ -873,6 +884,9 @@ mark_part :: proc(p: ^Parser, type: Md_Span) -> (start, end: int) {
 on_line_offset :: proc "c" (line, start, end: c.uint, userdata: rawptr) {
 	p := cast(^Parser)userdata
 	context = p.ctx
+	if p.lines != nil && p.doc.count == p.places_block && int(end) <= len(p.bytes) {
+		append(p.lines, Text_Line{int(line), int(start), int(end)})
+	}
 	// The first line of the block only: each line comes before the text.
 	if !p.first_line || int(start) > len(p.bytes) {
 		return

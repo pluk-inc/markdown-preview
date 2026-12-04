@@ -3084,9 +3084,9 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// The styles of text only. The other controls of the bar come with
-    /// their commands of the core.
-    var formattingControls: FormattingControls { .emphasis }
+    /// The text style of the block and the styles of text. The other
+    /// controls of the bar come with their commands of the core.
+    var formattingControls: FormattingControls { [.heading, .emphasis] }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -3096,18 +3096,39 @@ extension NativeRendererView: FormattingEditor {
         "code": MDCORE_FORMAT_CODE,
     ]
 
+    /// What a command of the bar or of the Format menu is for the core.
+    private enum FormatCommand {
+        case style(mdcore_format)
+        /// 0: body text.
+        case heading(Int32)
+    }
+
+    /// The command of a name ("bold", "h0" to "h6"), nil for one that
+    /// the core does not have.
+    private static func formatCommand(_ name: String) -> FormatCommand? {
+        if let format = formats[name] { return .style(format) }
+        guard name.count == 2, name.first == "h", let level = Int32(name.dropFirst()),
+              (0...6).contains(level) else { return nil }
+        return .heading(level)
+    }
+
     func canExec(_ command: String) -> Bool {
-        Self.formats[command] != nil
+        Self.formatCommand(command) != nil
     }
 
     func exec(_ command: String) {
-        guard isEditable, hasCaret, let format = Self.formats[command] else { return }
         // The text of an input method that is not final is no text of
         // the document yet: the command is for the text that is there.
-        guard markedText == nil else { return }
-        if mdcore_format_toggle(ctx, Int32(format.rawValue)) {
-            didEdit()
+        guard isEditable, hasCaret, markedText == nil, let command = Self.formatCommand(command) else { return }
+        let changed = switch command {
+        case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
+        case .heading(let level): mdcore_format_heading(ctx, level)
         }
+        if changed { didEdit() }
+    }
+
+    func fetchHeadingLevel(_ completion: @escaping (Int) -> Void) {
+        completion(Int(formattingState.heading))
     }
 
     /// The styles of the text at the caret and the level of its heading.

@@ -1090,6 +1090,40 @@ format_apply :: proc(ctx: ^Ctx, edit: document.Edit, from, to, from_after, to_af
 	}
 }
 
+// Makes a heading of a level of the block of the caret, or body text.
+// See the header.
+@(export)
+mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || ctx.doc.count == 0 || level < 0 || level > 6 {
+		return false
+	}
+	if ctx.caret_at.empty > 0 {
+		// An empty paragraph: the "#"s of a heading with no text yet,
+		// as text that is typed there.
+		if level == 0 {
+			return false
+		}
+		history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
+		typed(ctx, document.heading_mark(int(level)), ctx.caret, ctx.caret)
+		history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+		return true
+	}
+	// The edit is made with working memory of this call.
+	defer free_all(context.temp_allocator)
+	from, to := format_range(ctx) or_return
+	block := ctx.caret_at.block
+	lines := document.block_lines(&ctx.doc, block)
+	defer delete(lines)
+	edit, from_after, to_after := document.heading_edit(ctx.doc.source, document.block_at(&ctx.doc, block), document.content_end(&ctx.doc, block), lines[:], int(level), from, to) or_return
+	defer delete(edit.text)
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
+}
+
 // The styles of the text at the caret and the level of its heading.
 // See the header.
 @(export)

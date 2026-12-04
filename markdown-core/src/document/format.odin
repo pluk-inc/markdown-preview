@@ -367,3 +367,91 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	at := pieces_moved(pieces[:], caret, caret == from)
 	return edit, at, at, true
 }
+
+// The "#"s of a heading of a level with the space after them; empty for
+// level 0.
+heading_mark :: proc(level: int) -> string {
+	marks := "###### "
+	return level > 0 ? marks[6 - level:] : ""
+}
+
+// The edit of a command that makes a heading of a level of a block, or
+// body text with level 0, and the range after it. `lines` are the lines
+// of the text of the block (`block_lines`), `block_end` is the end of
+// its last line before the line break.
+//
+// A heading with "#"s gets another number of them, or loses them with
+// the "#"s at the end of its line. A heading with a line under it loses
+// that line, and gets "#"s for a level. A paragraph gets the "#"s at
+// the start of the text of each line that the range has a part of: the
+// other lines stay a paragraph.
+//
+// False, with no edit: a block that is no heading and no paragraph, and
+// a block that has the level.
+heading_edit :: proc(source: []u8, b: ^Block, block_end: int, lines: []Text_Line, level: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	if len(lines) == 0 || level < 0 || level > 6 || (b.kind != .Heading && b.kind != .Paragraph) {
+		return
+	}
+	mark := heading_mark(level)
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	first := lines[0]
+	switch {
+	case b.kind == .Paragraph:
+		if level == 0 {
+			return
+		}
+		for line, i in lines {
+			next := i + 1 < len(lines) ? lines[i + 1].line : block_end + 1
+			if from < next && to >= line.line {
+				append(&pieces, Piece{line.start, 0, mark})
+			}
+		}
+	case b.level == level:
+		return
+	case:
+		// The "#"s of the heading are right before its text, with the
+		// spaces after them.
+		hashes_end := first.start
+		for hashes_end > first.line && (source[hashes_end - 1] == ' ' || source[hashes_end - 1] == '\t') {
+			hashes_end -= 1
+		}
+		hashes := hashes_end - b.level
+		with_hashes := hashes >= first.line
+		for i := hashes; with_hashes && i < hashes_end; i += 1 {
+			with_hashes = source[i] == '#'
+		}
+		if with_hashes {
+			if level > 0 {
+				append(&pieces, Piece{hashes, b.level, mark[:level]})
+			} else {
+				append(&pieces, Piece{hashes, first.start - hashes, ""})
+				// The "#"s that close the line would be text.
+				closes := false
+				for c in source[first.end:block_end] {
+					closes ||= c == '#'
+				}
+				if closes {
+					append(&pieces, Piece{first.end, block_end - first.end, ""})
+				}
+			}
+		} else {
+			// The line under the text makes the heading.
+			under := lines[len(lines) - 1].end
+			for under < block_end && source[under] != '\n' && source[under] != '\r' {
+				under += 1
+			}
+			if under >= block_end {
+				return
+			}
+			if level > 0 {
+				append(&pieces, Piece{first.start, 0, mark})
+			}
+			append(&pieces, Piece{under, block_end - under, ""})
+		}
+	}
+	if len(pieces) == 0 {
+		return
+	}
+	edit = pieces_edit(source, pieces[:], allocator)
+	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+}

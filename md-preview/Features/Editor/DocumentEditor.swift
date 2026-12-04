@@ -65,6 +65,9 @@ protocol FormattingEditor: AnyObject {
     func canExec(_ command: String) -> Bool
     /// Runs a command of the bar or of the Format menu ("bold", "h1").
     func exec(_ command: String)
+    /// The level of the heading at the caret, 0 for body text: for the
+    /// popover of the text style.
+    func fetchHeadingLevel(_ completion: @escaping (Int) -> Void)
 }
 
 extension EditorViewController: FormattingEditor {

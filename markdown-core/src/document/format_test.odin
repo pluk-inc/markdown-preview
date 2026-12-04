@@ -103,3 +103,64 @@ test_the_styles_at_a_caret :: proc(t: ^testing.T) {
 	// Before the first mark: text that is typed there has no style.
 	testing.expect_value(t, formats_at(pairs[:], 2, 2), Formats{})
 }
+
+// The source after a heading command for a caret in a block.
+@(private = "file")
+headed :: proc(source: string, level: int, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	block := block_at_offset(&doc, from)
+	lines := block_lines(&doc, block)
+	b := block_at(&doc, block)
+	edit, a, _, ok := heading_edit(doc.source, b, content_end(&doc, block), lines[:], level, from, to)
+	if !ok {
+		return "refused"
+	}
+	out := string(edited(doc.source, edit))
+	return fmt.tprintf("%s|%s", out[:a], out[a:])
+}
+
+@(test)
+test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		level:  int,
+		from:   int,
+		after:  string,
+	}
+	cases := []Case {
+		// A paragraph, with the caret at its character.
+		{"abc\n", 2, 1, "## a|bc\n"},
+		{"abc\n", 1, 0, "# |abc\n"},
+		{"abc\n", 0, 1, "refused"},
+		// Another level, and body text.
+		{"## abc\n", 3, 4, "### a|bc\n"},
+		{"### abc\n", 1, 5, "# a|bc\n"},
+		{"## abc\n", 0, 4, "a|bc\n"},
+		{"## abc\n", 2, 4, "refused"},
+		{"## abc ##\n", 0, 4, "a|bc\n"},
+		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
+		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
+		// In a quote and in a list item: after their marks.
+		{"> abc\n", 1, 3, "> # a|bc\n"},
+		{"> # abc\n", 0, 5, "> a|bc\n"},
+		{"- abc\n", 2, 3, "- ## a|bc\n"},
+		{"- ## abc\n", 3, 6, "- ### a|bc\n"},
+		// A heading with a line under it.
+		{"abc\n===\n", 0, 1, "a|bc\n"},
+		{"abc\n---\n", 3, 1, "### a|bc\n"},
+		{"abc\n===\n\nx\n", 2, 1, "## a|bc\n\nx\n"},
+		// The line of the caret in a paragraph of some lines.
+		{"ab\ncd\nef\n", 1, 4, "ab\n# c|d\nef\n"},
+		{"> ab\n> cd\n", 1, 8, "> ab\n> # c|d\n"},
+		// Other blocks.
+		{"```\nabc\n```\n", 1, 5, "refused"},
+	}
+	for c in cases {
+		got := headed(c.source, c.level, c.from)
+		testing.expectf(t, got == c.after, "%q level %d at %d: got %q, want %q", c.source, c.level, c.from, got, c.after)
+	}
+	// Each line that a selection has a part of.
+	testing.expect_value(t, headed("ab\ncd\nef\n", 2, 1, 4), "## a|b\n## cd\nef\n")
+}
