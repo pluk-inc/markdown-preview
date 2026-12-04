@@ -781,20 +781,24 @@ paragraph_next_line :: proc(p: ^Paragraph, start: int, width: f32) -> (line: Lin
 	if count <= 0 {
 		return
 	}
-	handle := CT.TypesetterCreateLine(p.typesetter, CF.Range{start16, count})
-	ascent, descent: CG.Float
-	line_width := CT.LineGetTypographicBounds(handle, &ascent, &descent, nil)
-	line_width -= CT.LineGetTrailingWhitespaceWidth(handle)
-	return Line {
-			handle = handle,
-			para = p,
-			start = start,
-			end = to_byte(p, start16 + count),
-			width = f32(line_width),
-			ascent = f32(ascent),
-			descent = f32(descent),
-		},
-		true
+	line = Line {
+		handle = CT.TypesetterCreateLine(p.typesetter, CF.Range{start16, count}),
+		para   = p,
+		start  = start,
+		end    = to_byte(p, start16 + count),
+	}
+	line.width, line.ascent, line.descent = line_numbers(line.handle)
+	return line, true
+}
+
+// The numbers of a shaped line: its width without the white space at
+// its end, and how far it goes above and below the line that its text
+// stands on.
+@(private = "file")
+line_numbers :: proc(handle: CT.LineRef) -> (width, ascent, descent: f32) {
+	up, down: CG.Float
+	all := CT.LineGetTypographicBounds(handle, &up, &down, nil)
+	return f32(all - CT.LineGetTrailingWhitespaceWidth(handle)), f32(up), f32(down)
 }
 
 line_destroy :: proc(line: Line) {
@@ -820,10 +824,7 @@ line_restore :: proc(line: ^Line, p: ^Paragraph) {
 	line.handle = CT.TypesetterCreateLine(typesetter(p), CF.Range{start16, to_16(p, line.end) - start16})
 	line.para = p
 	if line.unshaped {
-		ascent, descent: CG.Float
-		width := CT.LineGetTypographicBounds(line.handle, &ascent, &descent, nil)
-		width -= CT.LineGetTrailingWhitespaceWidth(line.handle)
-		line.width, line.ascent, line.descent = f32(width), f32(ascent), f32(descent)
+		line.width, line.ascent, line.descent = line_numbers(line.handle)
 		line.unshaped = false
 	}
 }
