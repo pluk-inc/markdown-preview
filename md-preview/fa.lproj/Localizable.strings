@@ -88,6 +88,7 @@
 "Export" = "خروجی گرفتن";
 "Format:" = "قالب:";
 "PDF Document" = "سند PDF";
+"PDF Document (A4 Serif)" = "سند PDF (A4 سریف)";
 "HTML Document" = "سند HTML";
 "EPUB Book" = "کتاب EPUB";
 "The document could not be prepared for export." = "آماده‌سازی سند برای خروجی گرفتن امکان‌پذیر نبود.";
