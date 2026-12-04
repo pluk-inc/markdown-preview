@@ -3441,3 +3441,27 @@ What is left of the cost is the engine (about 240 instructions for a
 byte of these texts, most of it the steps of a token and not the tries
 of patterns), the bold and italic fonts, and the header rows. Not
 done: colors of only the lines of a block that changed.
+
+## The formatting bar: style and heading commands (2026-12-04)
+
+The commands of the formatting bar add no work to a path that the
+programs measure: a mark pair of the parser has a style (a byte in the
+padding of `Pair`, 64 bytes as before), and the lines of the text of a
+block are noted only for a heading command. `core.py --base
+origin/main` (169b27d4), the short run (four runs in turns) on a busy
+Mac (load 14), with the heading command in the checkout: no difference
+that counts.
+
+| | `origin/main` | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, short (ms) | 0.111 | 0.103 | +0.3 % |
+| Parse, long (ms) | 7.09 | 7.10 | +0.1 % |
+| A typed character at a caret that a click put in the view, short (CPU ms) | 0.174 | 0.172 | −0.8 % |
+| The same, long (CPU ms) | 0.174 | 0.185 (±88 %) | +1.0 % |
+| Heap with all of the document laid out, long (MB) | 20.8 | 20.8 | – |
+
+`app.py` was not run: it needs two Release builds, and the change adds
+nothing to a launch (the view asks the core for the styles at the caret
+after a change of the caret in Edit Mode only, when the bar listens).
+No program measures a format command itself; it is one edit of the
+source, as a paste is.
