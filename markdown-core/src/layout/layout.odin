@@ -203,9 +203,9 @@ Part :: struct {
 	// Of that block, where it goes on: the byte offset of the next line
 	// of a code block, or the next row of a table.
 	next:        int,
-	// Of that block, when it is a table: the widths of its columns
-	// (`table_widths`), which each of its steps has. The part owns them.
-	columns:     []f32,
+	// Of that block, when it is a table: what each of its steps has
+	// (tables.odin). The part owns it.
+	table:       Table_Progress,
 	figure:      Block_Figure, // of that block: the figure that failed, whose code it is
 	y:           f32, // the bottom of what is laid out
 	rest:        f32, // the estimated height of the blocks that have no box yet
@@ -522,7 +522,7 @@ part_destroy :: proc(part: ^Part) {
 		text.paragraph_destroy(para.handle)
 	}
 	free(part.memory)
-	delete(part.columns)
+	table_progress_delete(&part.table)
 }
 
 @(private)
@@ -1389,10 +1389,10 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	open_for_work(l, index)
 	part := open_part(l)
 	work, below := &l.work, &l.below
-	// The layout of the part as it was. The widths of the columns of a
-	// table in progress are not the ones of a changed block.
+	// The layout of the part as it was. What it keeps of a table in
+	// progress is not of a changed block.
 	was := part^
-	part.columns = nil
+	part.table = {}
 	a := work.boxes[first]
 	above := first > 0 ? work.boxes[first - 1].bottom : part_start(l, index)
 	// The records below the changed blocks stay when the layout of the
@@ -1436,7 +1436,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	part.live_first, part.live_end = min(was.live_first, a.line_first), min(was.live_end, a.line_first)
 	if !stays {
 		// The block in progress has no records now.
-		delete(was.columns)
+		table_progress_delete(&was.table)
 		part.rest = estimate(l, index, first)
 		end_work(l)
 		return
@@ -1451,7 +1451,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 		return
 	}
 	part = open_part(l)
-	part.rest, part.block_rest, part.columns = was.rest, was.block_rest, was.columns
+	part.rest, part.block_rest, part.table = was.rest, was.block_rest, was.table
 	// The records below again, after the new ones, each as much lower
 	// as the changed blocks are higher.
 	down := l.y - b.bottom

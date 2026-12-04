@@ -37,7 +37,7 @@ check :: proc(l: ^Layout) -> string {
 		} else if len(part.boxes) > count || (len(part.boxes) == count && !in_block) {
 			return "a part that is not complete has all its boxes"
 		}
-		if (part.columns != nil) != (in_block && l.doc.parts[p].blocks[len(part.boxes) - 1].kind == .Table) {
+		if (part.table.columns != nil) != (in_block && l.doc.parts[p].blocks[len(part.boxes) - 1].kind == .Table) {
 			return "the widths of the columns of a table are kept for a part with no table in progress, or not for one with it"
 		}
 		if p != l.open && (part.memory == nil) != (len(part.boxes) == 0) {

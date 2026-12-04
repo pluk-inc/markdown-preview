@@ -18,11 +18,12 @@ Fixture :: struct {
 	page:  Layout,
 }
 
-// `shaped`: each cell of a table is shaped, as a table was laid out
-// before it measured its cells with no shaping. If not, the cells of
-// each table are measured, also of one of few cells (`Layout.cells`).
+// `cells`: which tables measure their cells (`Layout.cells`). Each one,
+// also one of few cells, where a test says nothing; `.Shaped` is a
+// table as it was laid out before it measured its cells with no
+// shaping; `.Many` is what a view of the app has.
 @(private = "file")
-setup :: proc(f: ^Fixture, source: string, width: f32, shaped := false, body: cstring = nil) {
+setup :: proc(f: ^Fixture, source: string, width: f32, cells: Cell_Shaping = .Measured, body: cstring = nil) {
 	f.doc = document.parse(source)
 	f.style = base.Style {
 		body_font       = body == nil ? text.font_system(.Regular, 15) : text.font_named(body, 15),
@@ -39,7 +40,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32, shaped := false, body: cs
 		find            = {6, 6, 6, 255},
 		quote_bar       = {7, 7, 7, 255},
 	}
-	f.page.cells = shaped ? .Shaped : .Measured
+	f.page.cells = cells
 	begin(&f.page, &f.doc, f.style, width)
 }
 
@@ -121,7 +122,7 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 		}
 		for para, i in a.paras {
 			other := b.paras[i]
-			if para.base != other.base || para.len != other.len || para.look != other.look || para.block != other.block || (para.src == nil) != (other.src == nil) {
+			if para.base != other.base || para.len != other.len || para.look != other.look || para.block != other.block || para.align != other.align || (para.src == nil) != (other.src == nil) {
 				return fail(t, what, fmt.tprintf("text %d of part %d is not the same", i, p), loc)
 			}
 		}
@@ -142,6 +143,17 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 	return true
 }
 
+// Says if a layout, with all of it laid out, has the records of a new
+// layout of a source at a width, laid out in one step.
+@(private = "file")
+expect_fresh :: proc(t: ^testing.T, l: ^Layout, source: string, width: f32, what: string, loc := #caller_location) {
+	fresh: Fixture
+	setup(&fresh, source, width)
+	defer teardown(&fresh)
+	all_of(&fresh.page)
+	expect_same(t, l, &fresh.page, 0, true, what, loc)
+}
+
 // Lays out a source two times, with the cells of its tables measured
 // with no shaping and with each cell shaped, and says if the two have
 // the same records: before a line of the first is shaped, and with each
@@ -149,9 +161,9 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 @(private = "file")
 compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: string, body: cstring = nil, loc := #caller_location) -> (unshaped: int) {
 	cheap, shaped: Fixture
-	setup(&cheap, source, width, false, body)
+	setup(&cheap, source, width, .Measured, body)
 	defer teardown(&cheap)
-	setup(&shaped, source, width, true, body)
+	setup(&shaped, source, width, .Shaped, body)
 	defer teardown(&shaped)
 	all_of(&cheap.page)
 	all_of(&shaped.page)
@@ -165,9 +177,9 @@ compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: str
 				continue
 			}
 			x := list_x(&cheap.page, &b) + f32(b.quote_depth) * cheap.page.m.quote_indent
-			got := table_widths(&cheap.page, &b, cheap.page.column - x)
+			got, _ := table_widths(&cheap.page, &b, cheap.page.column - x)
 			defer delete(got)
-			want := table_widths(&shaped.page, &shaped.doc.parts[p].blocks[slot], shaped.page.column - x)
+			want, _ := table_widths(&shaped.page, &shaped.doc.parts[p].blocks[slot], shaped.page.column - x)
 			defer delete(want)
 			for w, col in got {
 				testing.expect(t, w == want[col], fmt.tprintf("%s: column %d of the table in block %d of part %d is %v wide, and %v with each cell shaped", what, col, slot, p, w, want[col]), loc = loc)
@@ -361,7 +373,7 @@ test_a_table_laid_out_in_steps_is_the_table_of_one_step :: proc(t: ^testing.T) {
 			// The table is in progress: it has the rows down to the step,
 			// its lines around them are that high, and the rest of its
 			// height is estimated.
-			testing.expect(t, part.in_block && part.columns != nil)
+			testing.expect(t, part.in_block && part.table.columns != nil)
 			box := part.boxes[len(part.boxes) - 1]
 			testing.expect(t, f64(box.bottom) >= until - 100 && f64(box.bottom) < until + 400)
 			right := part.decor[box.decor_first + table_frame_count(&parts.doc.parts[0].blocks[len(part.boxes) - 1]) - 1]
@@ -370,7 +382,7 @@ test_a_table_laid_out_in_steps_is_the_table_of_one_step :: proc(t: ^testing.T) {
 			testing.expect(t, abs(parts.page.content_height - whole.page.content_height) < 0.25 * whole.page.content_height, fmt.tprintf("%v high with an estimate, %v at the end", parts.page.content_height, whole.page.content_height))
 		}
 		testing.expect(t, steps > 20)
-		testing.expect(t, parts.page.parts[0].columns == nil)
+		testing.expect(t, parts.page.parts[0].table.columns == nil)
 		// The same numbers, also of the lines that were never shaped.
 		expect_same(t, &parts.page, &whole.page, 0, true, fmt.tprintf("steps at %v", width))
 		// A table with no cell of two lines has its real height from the
@@ -442,22 +454,65 @@ test_only_a_table_of_many_cells_measures_its_cells :: proc(t: ^testing.T) {
 	large := rows_source(TABLE_FEW / 3)
 	defer delete(large)
 	f: Fixture
-	setup(&f, small, 900)
-	defer teardown(&f)
 	// As a view of the app has it.
-	f.page.cells = .Many
-	begin(&f.page, &f.doc, f.style, 900)
+	setup(&f, small, 900, .Many)
+	defer teardown(&f)
 	all_of(&f.page)
 	testing.expect_value(t, unshaped_lines(&f.page), 0)
 	testing.expect_value(t, len(f.page.widths), 0)
 	g: Fixture
-	setup(&g, large, 900)
+	setup(&g, large, 900, .Many)
 	defer teardown(&g)
-	g.page.cells = .Many
-	begin(&g.page, &g.doc, g.style, 900)
 	all_of(&g.page)
 	testing.expect(t, unshaped_lines(&g.page) > TABLE_FEW - 20)
 	testing.expect_value(t, len(g.page.widths), 2)
+}
+
+// A cell of text that is not ASCII is shaped for the width of its
+// column. When it is one line, its row needs no second shaping, also
+// in a step after the one that made the widths: the part keeps the
+// widths of such cells (`Table_Progress.shaped`). The table is the one
+// of one step.
+@(test)
+test_a_later_step_shapes_no_cell_that_was_shaped_for_its_width :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| Name | Wort | Число |\n|---|:-:|--:|\n")
+	for row in 0 ..< 700 {
+		fmt.sbprintf(&b, "| row %d | über %d | текст %d |\n", row, row, row * 37 % 1000)
+	}
+	source := strings.to_string(b)
+	f: Fixture
+	setup(&f, source, 900)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 600, 0)
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block)
+	// Two cells of each row and one of the header, in the order of the
+	// table, and the widest cells of the first rows that were shaped.
+	testing.expect(t, len(part.table.shaped) >= 1401 && len(part.table.shaped) <= 1401 + 3 * TABLE_CHECKED)
+	for cell, i in part.table.shaped[1:] {
+		testing.expect(t, cell.cell > part.table.shaped[i].cell)
+	}
+	first := len(part.paras)
+	testing.expect(t, first < 100)
+	// Some views down: the rows there are new, and no text of them is
+	// shaped.
+	lay_out(&f.page, 0, 9000, 0)
+	expect_ok(t, &f.page)
+	part = &f.page.parts[0]
+	testing.expect(t, part.in_block && len(part.paras) > 600)
+	for para in part.paras[first:] {
+		testing.expect(t, para.handle == nil)
+	}
+	for line in part.lines[first:] {
+		testing.expect(t, line.line.unshaped)
+	}
+	all_of(&f.page)
+	testing.expect(t, f.page.parts[0].table.shaped == nil)
+	expect_fresh(t, &f.page, source, 900, "steps of a table that is not ASCII")
+	// And shaped, the lines are the ones of a table with each cell shaped.
+	compare_with_shaped(t, source, 900, "a table that is not ASCII")
 }
 
 // One cell of very much text: the table is laid out, and the cell is
@@ -598,7 +653,7 @@ test_a_caret_a_click_the_selection_and_find_in_rows_laid_out_later :: proc(t: ^t
 test_a_new_width_for_a_table_of_many_rows :: proc(t: ^testing.T) {
 	source := rows_source(600, 5)
 	defer delete(source)
-	f, fresh: Fixture
+	f: Fixture
 	setup(&f, source, 900)
 	defer teardown(&f)
 	lay_out(&f.page, 0, 800, 0)
@@ -622,15 +677,11 @@ test_a_new_width_for_a_table_of_many_rows :: proc(t: ^testing.T) {
 		testing.expect_value(t, len(f.page.widths), fonts)
 		testing.expect(t, f.page.widths[0] == regular)
 		all_of(&f.page)
-		setup(&fresh, source, width)
-		all_of(&fresh.page)
 		// The top of the page moved for the place: the records count
 		// from the tops of their parts.
 		f.page.origin = 0
 		sum_tops(&f.page)
-		expect_same(t, &f.page, &fresh.page, 0, true, fmt.tprintf("a new width %v", width))
-		teardown(&fresh)
-		fresh = {}
+		expect_fresh(t, &f.page, source, width, "a new width")
 	}
 }
 
@@ -682,11 +733,7 @@ test_an_edit_in_a_cell_near_the_end_of_a_table :: proc(t: ^testing.T) {
 			}
 			all_of(&f.page)
 			expect_ok(t, &f.page)
-			fresh: Fixture
-			setup(&fresh, string(f.doc.source), 520)
-			defer teardown(&fresh)
-			all_of(&fresh.page)
-			expect_same(t, &f.page, &fresh.page, 0, true, fmt.tprintf("edit %d, complete %v", i, complete))
+			expect_fresh(t, &f.page, string(f.doc.source), 520, EDITS[i].text)
 		}
 	}
 }
@@ -702,8 +749,8 @@ test_a_table_in_progress_goes_on_after_an_edit_above_it :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	lay_out(&f.page, 0, 900, 0)
 	part := &f.page.parts[0]
-	testing.expect(t, part.in_block && part.columns != nil)
-	rows, columns := part.next, raw_data(part.columns)
+	testing.expect(t, part.in_block && part.table.columns != nil)
+	rows, columns := part.next, raw_data(part.table.columns)
 	now, _ := strings.replace(source, "# Title", "# Title with more words", 1)
 	defer delete(now)
 	apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
@@ -711,14 +758,10 @@ test_a_table_in_progress_goes_on_after_an_edit_above_it :: proc(t: ^testing.T) {
 	part = &f.page.parts[0]
 	testing.expect(t, part.in_block)
 	testing.expect_value(t, part.next, rows)
-	testing.expect(t, raw_data(part.columns) == columns)
+	testing.expect(t, raw_data(part.table.columns) == columns)
 	all_of(&f.page)
 	expect_ok(t, &f.page)
-	fresh: Fixture
-	setup(&fresh, now, 700)
-	defer teardown(&fresh)
-	all_of(&fresh.page)
-	expect_same(t, &f.page, &fresh.page, 0, true, "an edit above")
+	expect_fresh(t, &f.page, now, 700, "an edit above")
 }
 
 // A line of a cell that is not at the left of its column starts where
@@ -757,7 +800,7 @@ test_the_lines_and_the_bars_of_a_table_in_progress :: proc(t: ^testing.T) {
 	// The cells of a row end at the same distance from the right edge
 	// of their column: here all of the right column, whose cells are
 	// one or two digits apart in width.
-	widths := table_widths(&f.page, &f.doc.parts[0].blocks[0], f.page.column - f.page.m.quote_indent)
+	widths, _ := table_widths(&f.page, &f.doc.parts[0].blocks[0], f.page.column - f.page.m.quote_indent)
 	defer delete(widths)
 	right := f.page.column_x + f.page.m.quote_indent + widths[3] - CELL_PAD_X
 	center := f.page.column_x + f.page.m.quote_indent + widths[0] + 2 * CELL_PAD_X + CELL_PAD_X + widths[1] / 2
