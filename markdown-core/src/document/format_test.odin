@@ -354,3 +354,59 @@ test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testi
 		testing.expect_value(t, quoted(c.source, c.on, c.from, c.to), c.after)
 	}
 }
+
+// The source after a link command for a range of the first block.
+@(private = "file")
+linked :: proc(source, label, target: string, from, to: int) -> string {
+	context.allocator = context.temp_allocator
+	doc := parse(source)
+	pairs: [dynamic]Pair
+	block_map(&doc, 0, &pairs)
+	edit, after, ok := link_edit(doc.source, pairs[:], label, target, from, to, block_at(&doc, 0).kind == .Table)
+	if !ok {
+		return "refused"
+	}
+	return marked(string(edited(doc.source, edit)), after, after)
+}
+
+@(test)
+test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
+	Case :: struct {
+		source, label, target: string,
+		from, to:              int,
+		after:                 string,
+	}
+	cases := []Case {
+		{"a bc d\n", "bc", "https://x.y", 2, 4, "a [bc](https://x.y)| d\n"},
+		{"a d\n", "", "https://x.y", 2, 2, "a [https://x.y](https://x.y)|d\n"},
+		// What would end the text or the target is escaped.
+		{"a\n", "b[c]\\", " x y(z) ", 1, 1, "a[b\\[c\\]\\\\](x%20y%28z%29)|\n"},
+		{"a\n", "b\nc", "x", 1, 1, "a[b c](x)|\n"},
+		{"a\n", "b", "", 1, 1, "refused"},
+		{"a\n", "b", "x\ny", 1, 1, "refused"},
+		// All of a link gets another text and target; a part of one, and
+		// a place in one, get no link.
+		{"a [bc](u) d\n", "ef", "v", 2, 9, "a [ef](v)| d\n"},
+		{"a [bc](u) d\n", "c", "v", 4, 5, "refused"},
+		{"a [bc](u) d\n", "x", "v", 0, 4, "refused"},
+		// Text with a style in it, and text in a style.
+		{"a **bc** d\n", "bc", "v", 2, 8, "a [bc](v)| d\n"},
+		{"a **bc** d\n", "b", "v", 4, 5, "a **[b](v)|c** d\n"},
+		{"a **bc** d\n", "x", "v", 0, 5, "refused"},
+		{"a `bc` d\n", "b", "v", 3, 4, "refused"},
+		{"# abc\n", "x", "v", 1, 1, "refused"},
+		// In a cell of a table.
+		{"| a |\n| - |\n| b |\n", "x|y", "u|v", 2, 3, "| [x\\|y](u%7Cv)| |\n| - |\n| b |\n"},
+	}
+	for c in cases {
+		testing.expect_value(t, linked(c.source, c.label, c.target, c.from, c.to), c.after)
+	}
+	context.allocator = context.temp_allocator
+	pairs: [dynamic]Pair
+	doc := parse("a [bc](u) d\n")
+	block_map(&doc, 0, &pairs)
+	link, has := link_around(pairs[:], 4, 4)
+	testing.expect(t, has && link.open == 2 && link.close_end == 9)
+	_, has = link_around(pairs[:], 1, 4)
+	testing.expect(t, !has)
+}

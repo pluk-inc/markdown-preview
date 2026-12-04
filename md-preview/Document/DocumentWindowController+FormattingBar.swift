@@ -441,26 +441,51 @@ extension DocumentWindowController {
 
     @objc private func formatCommand(_ sender: NSButton) {
         guard let command = sender.identifier?.rawValue else { return }
-        if #available(macOS 26.0, *), command == "link" {
-            showLinkPopover(sender)
-            return
+        if command == "link" {
+            // An editor with no link command of its own has the popover
+            // on each macOS.
+            var popover = mainSplit?.formattingEditor?.linkUsesPopover ?? false
+            if #available(macOS 26.0, *) { popover = true }
+            if popover {
+                showLinkPopover(sender)
+                return
+            }
         }
         formatMarkdown(command)
     }
 
-    @available(macOS 26.0, *)
+    /// The Link command of the Format menu, for an editor whose links
+    /// come from the popover: at the link button of the bar. False
+    /// when the bar has no such button.
+    func showLinkPopoverFromMenu() -> Bool {
+        func find(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.identifier?.rawValue == "link" { return button }
+            for subview in view.subviews {
+                if let button = find(subview) { return button }
+            }
+            return nil
+        }
+        guard let editBar, let button = find(editBar) else { return false }
+        showLinkPopover(button)
+        return true
+    }
+
     private func showLinkPopover(_ sender: NSButton) {
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard let editor = mainSplit?.formattingEditor else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover
-        editor.fetchLinkSelection { [weak self, weak sender, weak editor] selection in
+        editor.fetchLinkSelection(expandingLink: true) { [weak self, weak sender, weak editor] selection in
             guard let self, let sender, let editor, let selection, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
-            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, cancel: { [weak self] in
+                  self.isEditing, self.formattingPopover === popover else {
+                editor?.formattingControlClosed()
+                return
+            }
+            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, cancel: { [weak self, weak editor] in
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil
+                editor?.formattingControlClosed()
             }, save: { [weak self, weak editor] text, url in
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil

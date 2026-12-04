@@ -2,6 +2,7 @@ package document
 
 import "core:fmt"
 import "core:slice"
+import "core:strings"
 import "core:unicode/utf8"
 
 // The commands of the formatting bar for a style of text: bold, italic,
@@ -927,4 +928,105 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		return {}, 0, 0, false
 	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+}
+
+// The link that all of a range of the source is in, with its marks.
+link_around :: proc(pairs: []Pair, from, to: int) -> (link: Pair, ok: bool) {
+	for p in pairs {
+		if p.style == .Link && p.close >= 0 && p.open <= from && to <= p.close_end {
+			return p, true
+		}
+	}
+	return
+}
+
+// The source of a link with a text and a target, as the link command
+// writes it. A text with nothing in it is the target. The bytes that
+// would end the text or the target are escaped: "[", "]", and "\\" in
+// the text; a space, "<", ">", "\\", "(", and ")" in the target, as
+// the numbers of an address. `in_table`: a "|" would end the cell.
+// False for a target with nothing in it or with a line break.
+link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) -> bool {
+	target := strings.trim_space(target)
+	if target == "" || strings.contains_any(target, "\r\n") {
+		return false
+	}
+	label := label == "" ? target : label
+	append(out, '[')
+	for i := 0; i < len(label); i += 1 {
+		switch c := label[i]; c {
+		case '\\', '[', ']':
+			append(out, '\\', c)
+		case '|':
+			if in_table {
+				append(out, '\\')
+			}
+			append(out, c)
+		case '\r', '\n':
+			// One space for a line break.
+			if i == 0 || (label[i - 1] != '\r' && label[i - 1] != '\n') {
+				append(out, ' ')
+			}
+		case:
+			append(out, c)
+		}
+	}
+	append(out, "](")
+	hex := "0123456789ABCDEF"
+	for i := 0; i < len(target); i += 1 {
+		switch c := target[i]; c {
+		case ' ', '\t', '<', '>', '\\', '(', ')':
+			append(out, '%', hex[c >> 4], hex[c & 15])
+		case '|':
+			if in_table {
+				append(out, "%7C")
+			} else {
+				append(out, c)
+			}
+		case:
+			append(out, c)
+		}
+	}
+	append(out, ')')
+	return true
+}
+
+// The edit that puts a link in the place of a range of a block: the
+// range is the text that was selected, a caret, or all of a link that
+// gets another text and target. `pairs` are the marks of the block.
+// `after` is the end of the link. `ok` is false with no edit: a target
+// that `link_source` does not take, a range that has a part of a link
+// or is in one (a link has no link in it), a range that cuts another
+// element or a mark, and a range in code.
+link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: int, in_table: bool, allocator := context.allocator) -> (edit: Edit, after: int, ok: bool) {
+	if from < 0 || to < from || to > len(source) {
+		return
+	}
+	for p in pairs {
+		if p.line {
+			// The mark of a line is no text of it.
+			if from < p.open_end && (to > p.open || from >= p.open) {
+				return
+			}
+			continue
+		}
+		if p.close < 0 {
+			continue
+		}
+		around := from <= p.open && to >= p.close_end
+		apart := to <= p.open || from >= p.close_end
+		inside := from >= p.open_end && to <= p.close
+		if p.style == .Link ? !around && !apart : !around && !apart && !inside {
+			return
+		}
+		if inside && (p.whole || p.style == .Code) {
+			return
+		}
+	}
+	text := make([dynamic]u8, allocator)
+	if !link_source(label, target, in_table, &text) {
+		delete(text)
+		return
+	}
+	return {from, to, string(text[:])}, from + len(text), true
 }

@@ -74,9 +74,23 @@ protocol FormattingEditor: AnyObject {
     /// Makes list items of a style of the blocks of the selection, or
     /// body text of them with "none".
     func setListStyle(_ style: String)
+    /// The range of the source that a link is for, and its text: the
+    /// selection, or with `expandingLink` all of the link that it is in.
+    /// Nil where the editor makes no link.
+    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorViewController.LinkSelection?) -> Void)
+    /// Puts a link in the place of a range that `fetchLinkSelection` gave.
+    func insertLink(text: String, url: String, from: Int, to: Int)
+    /// True when the Link command opens the popover of the bar and the
+    /// editor has no command of its own that makes a link.
+    var linkUsesPopover: Bool { get }
+    /// A control of the bar closed with no command: the editor tells
+    /// the bar the styles at the caret again.
+    func formattingControlClosed()
 }
 
 extension EditorViewController: FormattingEditor {
     var formattingControls: FormattingControls { .all }
     func canExec(_ command: String) -> Bool { true }
+    var linkUsesPopover: Bool { false }
+    func formattingControlClosed() {}
 }
