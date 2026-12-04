@@ -3547,6 +3547,18 @@ code_block_number :: proc(ctx: ^Ctx, id: c.long) -> (block: int, ok: bool) {
 
 // See the header.
 @(export)
+mdcore_code_language_name :: proc "c" (index: c.long, length: ^c.long) -> [^]u8 {
+	name, ok := extension.color_language(int(index))
+	if !ok {
+		length^ = 0
+		return nil
+	}
+	length^ = c.long(len(name))
+	return raw_data(name)
+}
+
+// See the header.
+@(export)
 mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle

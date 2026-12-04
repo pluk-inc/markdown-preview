@@ -745,6 +745,14 @@ bool mdcore_code_label_of(void *ctx, long id, mdcore_code_label *out);
 // mdcore_note_text or of mdcore_source. NULL for no such block, and for
 // code by its indent.
 const char *mdcore_code_language(void *ctx, long id, long *length);
+// The names of the languages whose code has colors, for a list that a
+// host offers: the name with the number `index` from 0 on, in small
+// letters, each language one time (not its other names: "javascript",
+// and not "js"), in no order that a reader knows (UTF-8, not ended by a
+// zero byte). NULL after the last one. The names are the same for the
+// life of the process, and so is their memory. A code block can have
+// any other name too (mdcore_code_set_language).
+const char *mdcore_code_language_name(long index, long *length);
 // Gives a code block another language: the first word of the line of
 // its fence becomes `utf8`, as it is given (the label shows it in small
 // letters). The characters of the fence, the marks before it (an indent,
