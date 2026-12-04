@@ -312,6 +312,13 @@ quoted :: proc(source: string, on: bool, from: int, to := -1) -> string {
 }
 
 @(test)
+test_a_list_command_moves_no_line_with_a_tab_in_its_indent :: proc(t: ^testing.T) {
+	// The later block of the item is code with a tab in its indent.
+	testing.expect_value(t, listed("- a\n\n\t   x\n", .Ordered, 2), "refused")
+	testing.expect_value(t, listed("- a\n\n  b\n", .Ordered, 2), "1. |a\n\n   b\n")
+}
+
+@(test)
 test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testing.T) {
 	Case :: struct {
 		source: string,

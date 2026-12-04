@@ -885,6 +885,15 @@ list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to:
 				if text_end > l {
 					shifts[l] += shift
 				}
+				// A tab in the indent goes to its next stop, not by
+				// the count of the spaces: the text after it would
+				// stand at another place in its item (a line of code
+				// would get or lose a space).
+				for at := l; at < text_end && (source[at] == ' ' || source[at] == '\t'); at += 1 {
+					if source[at] == '\t' {
+						return
+					}
+				}
 				if next <= l {
 					break
 				}
