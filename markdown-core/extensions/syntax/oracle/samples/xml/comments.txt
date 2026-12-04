@@ -1,0 +1,9 @@
+<!-- simple -->
+<!--no space-->
+<!-- multi
+line TODO: x fixme: y -->
+<!-- This is a real comment it's nice. -->
+<!---> <!----> <!-- a -- b --> <!-- > --> <!- not ->
+<a><!-- in tag --></a> <a <!-- in open tag --> >
+<!-- unterminated
+<a>

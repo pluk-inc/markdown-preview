@@ -1,0 +1,20 @@
+function f() end function f () end function f(a, b) end function a.b.c:d(e) end function a:b.c() end function a.b.() end function a:() end function a..b() end
+function (x) end function
+f(x) end function f(a, -- comment in params
+b) end function f(--[[ block ]] a) end function f -- before parens
+(a) end function f(a) return function(b) return a + b end end
+functions f() xfunction g() x.function h() function.x function_y()
+function 1f() end function é() end function _a1._b2:_c3() end
+-- line
+--[ not long
+--[[ long ]] after --[=[ x ]] still ]=] done --[==[ a ]=] b
+--[[ unterminated
+x = 1
+]] y = 2
+[[ a [[ nested ]] b ]] [=[ x ]=] [==[ y ]] ]==] [ [ ] ] [=x[ ]=]
+'str' "str" 'esc \' x' "esc \" y" 'un
+terminated' x = "a
+b"
+1 1.5 .5 5. 0x1F 0xA.8p1 1e5 1E-5 -1 - 1 a-1 1..2 a1 1a 0x
+true false nil TRUE and or not _G _ENV self print type string.format math.pi os.time x.print print_x _print
+and.x x.and local global goto

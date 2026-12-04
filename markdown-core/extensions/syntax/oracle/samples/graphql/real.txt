@@ -1,0 +1,30 @@
+# Fetch a user. TODO: paginate
+query HeroNameAndFriends($episode: Episode = JEDI, $first: Int! = 10, $ids: [ID!]!) @cached(ttl: 60) {
+  hero(episode: $episode) {
+    name
+    ... on Droid { primaryFunction }
+    ...FriendFields
+    friends(first: $first, after: "abc\"def") @include(if: true) {
+      edges { node { id, height(unit: FOOT) } }
+    }
+  }
+  alias: user(id: 4, active: false, parent: null) { id }
+}
+
+mutation { createReview(episode: JEDI, review: {stars: 5, commentary: "Great!", score: 4.5}) { stars } }
+
+fragment FriendFields on Character { name appearsIn }
+
+type Starship implements Node & Vehicle @key(fields: "id") {
+  id: ID!
+  length(unit: LengthUnit = METER): Float
+  coordinates: [[Float!]!]!
+}
+union SearchResult = Human | Droid | Starship
+enum Episode { NEWHOPE EMPIRE JEDI }
+input ReviewInput { stars: Int! commentary: String }
+scalar DateTime
+directive @auth(requires: Role = ADMIN) on OBJECT | FIELD_DEFINITION
+schema { query: Query mutation: Mutation subscription: Subscription }
+interface Node { id: ID! }
+extend type Query { me: User }

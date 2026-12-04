@@ -1,0 +1,15 @@
+interface A {} interface A extends B {} interface
+A {} interfaceA {} xinterface A {} x.interface A { } interface.x interface A<T> { a: string } interface {
+interface A { b: number; c: Foo.Bar } interface any void number { }
+interface NoBrace extends string, MyType
+const x = 1;
+namespace A {} namespace  A.B {} namespace
+A {} namespaceA {} xnamespace A {} namespace 1 namespace $a namespace _a namespace a1_b namespace é
+@a @a.b @a() @a(1, 'x') @ a @1 @$x @_y a@b @@c
+a?: b a ?: b a? : b a ?
+: b a?:b a?.b a ?? b a ? b : c ab1?: c 1a?: b $a?: b f(a?: number, b ?: string, c: Foo, @Dec() d: T, e = 1)
+(a?: X) => 1; (a: X, @D b?: Y) => 2; function f(@D() a: T, b?: U) {}
+type any void number boolean string object never symbol bigint unknown public private protected implements declare abstract readonly enum override satisfies
+'use strict' "use asm" 'use asm'
+  'use strict'
+let x: Array<Foo<Bar>> = y as Baz; z = <T>(a: T) => a; w = a < b > c;

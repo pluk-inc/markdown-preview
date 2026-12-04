@@ -1,0 +1,15 @@
+x = /regex/g; y = a / b / c; z = (/re/).test(s); w = [/a/, /b/i]; v = { r: /c/y };
+a = /[/]\//; b = /a\/b/; c = /[\]]/u; d = / /; e = //; f = /=/; g = a /= 2; h = 4 / 2
+i = /unterminated
+j = 1 / 2 / 3; k = x++ / 2; l = ) / 2 /; m = !/x/.test(y); n = a ? /b/ : /c/;
+return /re/; throw /re/; case /re/: typeof /re/; returns /x/; xreturn /y/
+o = a => b; p = (a) => b; q = () => {}; r = ( ) => 1; s = (a,) => 1; t = _a1 => 1; u = (a, b) => (c, d) => 1;
+v = (a
+, b) => 1; w = a
+=> 1; x = (a, (b)) => 1; y = (((a))) => 1; z = ((((a)))) => 1;
+aa = (a, b); ab = (a) + 1; ac = a; ad = (a) = > 1; ae = async => 1
+af = ! x, % y, & z, * w; ag = a << b <<= c <= d < e; ah = a >>> b >>>= c >>= d >= e >> f > g
+ai = a === b == c = d; aj = a ? b : c; ak = [1, , 2]; al = {a, b}; am = a ^ b ^= c | d |= e || f ~ g
+an = (1,
+  /re/,  // comment
+  /* c */ x => x)

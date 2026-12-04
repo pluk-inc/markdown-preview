@@ -1,0 +1,33 @@
+def f(): pass
+def f(a, b=1, *args, c: int = 2, **kw) -> None: pass
+def f( ): pass
+def  spaced  (x): pass
+def
+newline(x): pass
+def f(a, (b, c), d=(1, 2), e="s", f=f'{x}', g=1.5): # comment
+    pass
+def f(a, # comment in params
+      b): pass
+def é(ü): pass
+def 日本語(引数): pass
+def _private(self): pass
+def __dunder__(self): pass
+def 1bad(): pass
+def: pass
+define f(): pass
+xdef f(): pass
+x.def f(): pass
+class A: pass
+class A(): pass
+class A(B): pass
+class A( B ): pass
+class A (B): pass
+class A(B, C): pass
+class A(B.C): pass
+class A(metaclass=M): pass
+class Ünï(Ωmega): pass
+class
+A(B): pass
+class A(B)x
+classy A: xclass B: class 1: class _a(b_1):
+lambda x: x; lambda: 0; lambda *a, **k: (a, k)

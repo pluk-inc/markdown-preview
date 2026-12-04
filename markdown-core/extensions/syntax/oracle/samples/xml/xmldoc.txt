@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone='yes'?>
+<?xml-stylesheet type="text/xsl" href="style.xsl"?>
+<?php echo "x"; ?>
+<? short ?>
+<!DOCTYPE note [
+  <!ENTITY nbsp "&#xA0;">
+  <!ELEMENT note (to,from,heading,body)>
+  <!ATTLIST note id ID #REQUIRED lang CDATA #IMPLIED>
+  <!ELEMENT to (#PCDATA)>
+]>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd'>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title><![CDATA[ A <b>bold</b> & raw title ]]></title>
+    <atom:link href="http://example.com/feed" rel="self"/>
+    <item><guid isPermaLink="false">abc-123</guid></item>
+    <![cdata[ lower ]]> <![CDATA[ unterminated
+  </channel>
+</rss>

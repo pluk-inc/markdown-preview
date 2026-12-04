@@ -1,0 +1,14 @@
+QUERY Query query queryx xquery on ON On type Type TRUE False NULL
+a: b a : c a
+: d a1: 1 1a: 2 _x: 3 a b: 4 é: 5 aé: 6
+$var $ $1 $a.b $a-b $a$b $é x$y $
+@dir @ @1 @a.b @@x a@b
+... .. .... . ..... 
+! ( ) : = [ ] { | } & , ?
+1 1.5 -1 1e5 .5 a1 1a 0x1F 1.2.3
+"str" "a\"b" "un
+terminated" """block "x" string""" ""
+# comment "x" 1 $a
+#no space
+; < ' BEGIN begin Begin beginning xBEGIN </a> 'apos'
+ſ K ſchema ſubſcription Kelvin: 1

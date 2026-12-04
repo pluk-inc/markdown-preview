@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sample page &amp; more</title>
+  <link rel=stylesheet href='main.css'>
+  <style media="screen">
+    body { margin: 0; font: 14px/1.4 "Helvetica Neue", sans-serif }
+    a:hover { color: #06c !important }
+  </style>
+  <script type="module" src="app.js"></script>
+  <script>
+    // TODO: remove
+    const el = document.querySelector('#app');
+    el.addEventListener("click", (event) => { console.log(`clicked ${event.target.id}`, 42); });
+    if (a < b && c > d) { render(<div class="x">hi</div>); }
+  </script>
+</head>
+<body class="home page" data-id=42 hidden>
+  <!-- a comment with a note. FIXME: later -->
+  <h1 id="top">Hello, <em>world</em>!</h1>
+  <p>Entities: &lt; &gt; &#169; &#x1F600; &nbsp; &bogus &amp</p>
+  <img src="a.png" alt="An &quot;image&quot;" width=100 />
+  <br/><input type="checkbox" checked disabled>
+  <svg:rect xlink:href="#a" x="1" y="2"/>
+  <my-element some.attr="1" _x="2">text</my-element>
+</body>
+</html>

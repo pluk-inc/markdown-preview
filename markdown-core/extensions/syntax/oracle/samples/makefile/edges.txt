@@ -1,0 +1,39 @@
+$(a) $(a_1) $(1a) $(a b) $(a-b c) $( a) $() $(a\)) $@ $% $< $? $^ $+ $* $$ $x ${a} $(a
+) $(subst a,b,c) $(filter-out x,y) $(error "msg $(x)") $(unterminated arg
+a=1
+a = 1
+a:=1
+a ?= 1
+a += 1
+a::=1
+a !=1
+ a = 1
+a
+= 1
+a :
+= 1
+1a = 2
+a-b = 3
+a.b = 4
+_x=5
+.PHONY: a b .PHONY c
+.PHONY : a
+.PHONY:
+ .PHONY: a
+.PHONYX: a
+target: dep
+target:dep
+a:b:c
+http://x.y: z
+t1 t2: d
+:
+::
+x:
+é: ü
+	indented: x
+define endef undefine ifdef ifndef ifeq ifneq else endif include -include sinclude override export unexport private vpath
+xdefine define-x -includes x-include --include define_x
+"string $(a) $@ \" end" 'apos'
+"unterminated
+# comment $(a) "x"
+x = 1 # trailing

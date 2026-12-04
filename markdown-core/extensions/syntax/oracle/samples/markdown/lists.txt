@@ -1,0 +1,19 @@
+* a
+- b
++ c
+1. d
+22. e
+   3. f
+	- tab
+*a
+-b
+1.c
+1) d
+*
+-
+ 
+* * *
+- - -
+1.
+ text - not * bullet 1. no
+- 	x

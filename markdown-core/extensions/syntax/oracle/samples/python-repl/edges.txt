@@ -1,0 +1,23 @@
+>>>
+>>> 
+>>>x = 1
+>>>  two spaces
+ >>> indented
+... continuation without start
+....
+... 
+...x
+>>> 'unterminated string
+output line that is inside the string? ' no
+>>> '''open triple
+output inside?
+... still '''
+>>> x
+>>> >>> nested
+>>> ... dots
+text >>> not prompt
+>>>	tab
+>>> def f(a,
+... b): pass
+>>> f"{1 +
+... 2}"

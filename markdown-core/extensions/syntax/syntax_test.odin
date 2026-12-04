@@ -413,14 +413,35 @@ test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
 // time: a regular expression with number signs that is a line of number
 // signs, and a value that is a line of signs before a number. The work
 // stays below the limit, so the text has its colors.
+//
+// The same for a word that is tried at each place of a line of the word
+// with nothing between and that read the rest of the line as its name
+// ("classclass"), for a pattern of keywords that read the rest of a word
+// from each "_" of it (the engine tries it at each place of a text with
+// no rule in it), and for a line of the starts of links with no end,
+// which each bracket went through.
 @(test)
 test_a_run_is_read_one_time :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	made := make([dynamic]extension.Run)
 	defer delete(made)
+	// A line of one piece, and a number or a heading after it, so that
+	// the text has a run.
+	line :: proc(piece: string, bytes: int, last: string) -> string {
+		return strings.concatenate({strings.repeat(piece, bytes / len(piece), context.temp_allocator), last}, context.temp_allocator)
+	}
 	sources := [?][2]string {
 		{"swift", strings.concatenate({"#/", strings.repeat("#", 200000, context.temp_allocator), "/#"}, context.temp_allocator)},
 		{"ini", strings.concatenate({"k = ", strings.repeat("+", 200000, context.temp_allocator), "1"}, context.temp_allocator)},
+		{"python", line("_1", 200000, " 1")},
+		{"python", line("__1_1", 200000, " 1")},
+		{"javascript", line("class", 200000, " 1")},
+		{"javascript", line("let", 200000, " 1")},
+		{"javascript", line("function", 200000, " 1")},
+		{"javascript", line("get", 200000, " 1")},
+		{"typescript", line("const", 200000, " 1")},
+		{"markdown", line("[x](", 200000, "\n# a")},
+		{"markdown", line("[", 200000, "](a\n# a")},
 	}
 	for entry in sources {
 		g := grammar_of(entry[0])

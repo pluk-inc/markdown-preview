@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Module docstring with "quotes" and a prompt:
+
+>>> add(1, 2)
+3
+"""
+from __future__ import annotations
+import os, sys as system
+from typing import Optional, List
+
+MAX_SIZE: int = 0x400
+RATIO = 1.5e-3 + 2j
+PATH = rb'C:\raw\bytes' + b"\x00" + u'unicode'
+
+
+@dataclass(frozen=True, order=False)
+class Point(Base):
+    """A point."""
+    x: float = 0.0
+    y: float = .5
+
+    @property
+    def norm(self) -> float:  # type: () -> float
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+    @staticmethod
+    def parse(text: str, sep=",", *args, **kwargs) -> "Point":
+        a, b = (float(p) for p in text.split(sep))
+        return Point(a, b)
+
+
+class Empty: pass
+class Multi(A, B): pass
+
+async def fetch(url: str, retries: int = 3, timeout=1_000) -> Optional[bytes]:
+    # TODO: use aiohttp
+    for attempt in range(retries):
+        try:
+            async with session.get(url) as resp:
+                return await resp.read()
+        except (IOError, ValueError) as err:
+            print(f"attempt {attempt!r} failed: {err} {{literal}} {resp.status:>10.2f}", file=sys.stderr)
+        finally:
+            pass
+    return None
+
+def main():
+    items = [x for x in range(10) if x % 2 == 0 or x is None and not x]
+    lam = lambda a, b=2: a + b
+    total = sum(items) if items else -1
+    print("total: %d" % total, 'single', f'{total=}', t"template {total}")
+    while True:
+        match total:
+            case 0 | 1: break
+            case _: total -= 1
+    global counter; nonlocal_like = True
+    assert isinstance(self, object), "self outside class"
+    raise NotImplementedError from None
+
+if __name__ == "__main__":
+    main()

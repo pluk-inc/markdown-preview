@@ -1,0 +1,4 @@
+// not a comment
+a { b: c } /* x */ /**/ /***/ /* * / */
+@media /* c */ screen {}
+[a /* c */] {}

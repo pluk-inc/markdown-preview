@@ -1,0 +1,19 @@
+'a' "b" 'esc \' q' "esc \" q" 'un
+terminated' "x" '''triple 'x' ''' """triple "y" """ ''''x'''' """"""
+r'raw\n' R"RAW" u'uni' U"UNI" b'bytes' B"B" br'x' bR"x" Br'x' BR"x" rb'x' rB"x" Rb'x' RB"x" ur'x' ru'x' bu'x' ub'x'
+f'{a}' F"{b}" fr'{c}' rf"{d}" Fr'x' fR'x' FR'x' rF'x' Rf'x' RF'x' t'{e}' T"{f}" tr'x' rt'x' tf'x' ft'x'
+f'{a + 1} {b!r} {c:>10} {d:{width}} {{literal}} {e["key"]} {f'nested {g}'} {1.5} {x if y else z}'
+f'''multi {a}
+>>> not prompt
+>>> prompt in f-string {b} # hash is illegal {c # d}
+'''
+r'''raw
+... prompt
+>>> x
+'''
+f"unterminated {a
+x = 1
+bar'x' xr'y' abr'z' _f'{w}' 1f'x' fr"""{a} {{b}}"""
+u'''x''' b"""y""" rb'''z''' ur'''w'''
+''' ' '' ''' """ " "" """ '\'' "\"" '\\' "\\"
+f'{}' f'{{}}' f'{' f'}' f'{a}}' f'{{a}' f'{a!s:{b}}' f'{#}' f'{a#b}'

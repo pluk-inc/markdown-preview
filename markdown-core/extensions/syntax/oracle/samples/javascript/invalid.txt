@@ -1,0 +1,8 @@
+# hash #! #x #_y #$z ## #1 # 
+@decorator @ a @ b
+"unterminated
+'unterminated
+)))) }}}} ]]]] ((((  {{{{ [[[[
+const = ; let 1x = 2; var = function
+=> => =>
+\ \\ \n ` 

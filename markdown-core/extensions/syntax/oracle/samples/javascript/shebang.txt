@@ -1,0 +1,3 @@
+#!/usr/bin/node
+x = 1
+#!/usr/bin/node

@@ -1,0 +1,4 @@
+<Ωmega атрибут="значение">текст 日本語 🎉</Ωmega>
+<a title="é ü &eacute; ſ K">café</a>
+<ſpan claſs="x">&ſ; &K;</ſpan> <!Kelvin ſ>
+<p>🎉<b>🎉</b></p>

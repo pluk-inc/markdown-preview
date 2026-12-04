@@ -1,0 +1,11 @@
+'single' "double" 'esc \' q' "esc \" q" 'multi \
+line' "un
+terminated" 'x'
+`template` `multi
+line` `with ${expr} and ${ nested + `inner ${deep} tpl` } end` `esc \` \${no}` `${ {a: 1}.a } ${ {b: {c: 2}} }`
+`${'str'} ${"str"} ${1.5} ${/* c */ x} ${fn(a, b)} ${a ? `b` : `c`}`
+html`<div class="${cls}">${content}</div>` css`a { color: ${color}; width: 10px }` gql`query { user(id: ${id}) { name } }`
+xhtml`<b>x</b>` .html`<i>y</i>` html `<u>z</u>` String.raw`\n${x}`
+html`<p>one` + html`</p><p>two</p>` html`<!-- open` html`closed -->`
+css`.a{` css`b:c}`
+`unterminated ${ x

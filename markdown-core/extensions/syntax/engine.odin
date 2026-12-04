@@ -412,6 +412,15 @@ process_keywords :: proc(st: ^State) {
 		}
 		word_end, ok := pattern.match(buffer, at, &st.m)
 		if !ok || word_end == at {
+			// A try that fails is work, as one of a rule is, and with it
+			// what the pattern says it read to no result: past the limit
+			// the rest of the buffer has no keyword, and the engine stops
+			// at its next turn.
+			st.work += 1
+			if over_the_limit(st) {
+				st.limit.over = true
+				break
+			}
 			at += 1
 			continue
 		}
@@ -558,7 +567,14 @@ end_of_mode :: proc(st: ^State, level: int, match: Found) -> int {
 	mode := st.stack[level]
 	matched := false
 	if mode.end.match != nil {
-		scratch: Match
+		// Only what a matcher reads before it writes is set, and not the
+		// groups: the answers that are kept have no owner and no text.
+		scratch: Match = ---
+		scratch.work = 0
+		scratch.oldest = 0
+		scratch.memos = {}
+		scratch.far = {}
+		scratch.places = {}
 		scratch.pattern = &mode.end
 		_, matched = mode.end.match(st.text[match.index:], 0, &scratch)
 		st.work += 1 + scratch.work

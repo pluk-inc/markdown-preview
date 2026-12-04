@@ -1,0 +1,8 @@
+0 1 12 1_000 1__0 1_ _1 00 0_0 00_0 01 007 0_1 08 1l 1L 1j 1J 0j 1_0j 0l 00l
+1.5 1. .5 1.5j 1.j .5J 1.5.5 1..2 0..hex() 1._5 1_0.0_1 a1.5 a.5 x1 1x 1.x 1.5x .5x
+1e5 1E5 1e+5 1e-5 1.e5 .5e5 1.5e5 1e 1e+ 1e5x 1e5_ 1_0e1_0 1e5j 1e5J 1e5jx 1.5e5j 0e0 08e1 a1e5 .e5
+0b101 0B1 0b2 0b_1 0b1_0 0b1__0 0b 0b1l 0b1L 0b1j 0o17 0O7 0o8 0o_7 0o 0o7l 0x1F 0XAB 0x 0xG 0x_1 0x1_F 0xFFl 0xdefx
+1if 1else 1and 2 1or 2 1in x 1is 1 1lambda 1jif 1lif 1.5if 1e5if 0x1if 0xaif 0xdelse 0xfor 0xdef 0xdefif 0b1if 0o7and 0xband
+1ifx 1elsewhere 1andy 1x 1_if 1ı 1é 0xé
+3.14j 10.j 10j .001j 1e100j 3.14e-10j 3.14_15_93j
+-1 +1 - 1 1-1 1+1 (1) [1,2] {1} 1,2

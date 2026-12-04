@@ -1,0 +1,5 @@
+.é { content: "日本語 🎉"; }
+a::before { content: 'ſ K'; }
+ſpan Kbd { color: red; widtK: 1px; }
+.класс #идент { font-family: "Ωmega"; }
+a { width: 1ſ; color: #ſſſ; background: url(é.png) }

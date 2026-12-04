@@ -1,0 +1,23 @@
+>>> import math
+>>> def area(r):
+...     """Area of a circle."""
+...     return math.pi * r ** 2
+...
+>>> area(2)
+12.566370614359172
+>>> for i in range(3):
+...     print(f"{i}: {i ** 2}")
+...
+0: 0
+1: 1
+2: 4
+>>> text = """multi
+... line string"""
+>>> text
+'multi\nline string'
+>>> 1 / 0
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+ZeroDivisionError: division by zero
+>>> # a comment
+>>> x = {"a": 1}; x["a"] += 0x1F

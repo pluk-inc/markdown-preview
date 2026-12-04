@@ -1,0 +1,1 @@
+&amp; &lt; &#1; &#1234567; &#12345678; &#x1; &#xABCDEF; &#xABCDEF1; &#X1f; &; &#; &#x; & amp; &amp &a1; &1a; &é; AT&T; a&b;c

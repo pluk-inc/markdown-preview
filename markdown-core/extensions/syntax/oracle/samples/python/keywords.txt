@@ -1,0 +1,9 @@
+if x: pass elif y: pass else: pass
+x.if y.or z.self self.x or_ _or xor orx a or b or(c) self selfish myself self.self
+and as assert async await break case class continue def del except finally for from global import in is lambda match nonlocal not or pass raise return try while with yield
+True False None true false none Ellipsis NotImplemented __debug__ 
+print len range int str list dict set tuple object type super isinstance open id map zip
+Any Callable Coroutine Dict List Literal Generic Optional Sequence Set Tuple Type Union
+__init__ __name__ __x __x_ _x_ __ ____ _____ __a__b __a__b__ a__b__ x _ a ab a1 1a 1ab __import__ __build_class__
+_if _print __print__ print_ if_ ifx xif i f
+if(x): if'x' if"x" if f'x' elif'x' x if'y' else'z'
