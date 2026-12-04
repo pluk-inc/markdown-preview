@@ -1066,7 +1066,14 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 			empty &&= !(pair.line && start >= pair.open && start < pair.open_end)
 		}
 	}
-	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, empty) or_return
+	// The word of a caret, in the text as the page shows it.
+	word: [2]int
+	if from == to {
+		if first, last, has := document.word_source(&ctx.doc, ctx.caret_places[:], ctx.caret_at); has {
+			word = {first, last}
+		}
+	}
+	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, word, empty) or_return
 	defer delete(edit.text)
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
@@ -1098,13 +1105,15 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || ctx.doc.count == 0 || level < 0 || level > 6 {
+	if ctx.caret < 0 || level < 0 || level > 6 {
 		return false
 	}
-	if ctx.caret_at.empty > 0 {
-		// An empty paragraph: the "#"s of a heading with no text yet,
-		// as text that is typed there.
-		if level == 0 {
+	if ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
+		// An empty paragraph, or a document with no block: the "#"s of
+		// a heading with no text yet, as text that is typed there. Not
+		// with text selected: the selection ends here, in another
+		// block than it starts in.
+		if _, _, selected := document.selection_range(ctx.selection); selected || level == 0 {
 			return false
 		}
 		history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
@@ -1134,6 +1143,8 @@ mdcore_format_state :: proc "c" (handle: rawptr, formats: ^c.uint, heading: ^c.i
 	// A look at the source, which the range is made from.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	context.temp_allocator = ctx.temp
+	hold(ctx)
 	if ctx.caret < 0 || ctx.doc.count == 0 {
 		return false
 	}

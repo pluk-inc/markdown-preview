@@ -1424,6 +1424,14 @@ The formatting bar (2026-12-04):
   text. The parser knows the three ranges; a note of them with
   `Text_Line` (a patch of the line analysis of the parser) takes the
   three scans out.
+- A heading command for a later line of a paragraph in a quote does
+  nothing when the line has not the ">" of each quote, and it does
+  nothing for a later line in a list item: the heading would leave its
+  container. To give such a line the marks of its container is open.
+- Body text for a heading whose text starts with what a line of
+  Markdown starts with ("# # abc", "# - abc", "# > abc") leaves a
+  heading, a list, or a quote. The same check as for the styles of
+  text (a parse of the result) is the fix.
 - The popover of the text style was not opened on the hidden display
   (it needs a click); the levels were set with the keys of the Format
   menu, and the title of the button was read from the screen.
@@ -1431,10 +1439,14 @@ The formatting bar (2026-12-04):
   marks alone can be a rule or a fence there). A style that waits for
   the next text that is typed, with no marks in the source before it,
   is the fix: the system's bar of a text view works so.
-- The word of a caret is the word of a move by a word (`word_at`,
-  `in_word`: letters, digits, "_"). Text of a script with no spaces
-  (Chinese, Japanese) is one word up to the next mark of punctuation;
-  the word rules of the system are not asked.
+- The word of a caret is the word of a move by a word, in the text as
+  the page shows it (`word_source`, `in_word`: letters, digits, "_").
+  Text of a script with no spaces (Chinese, Japanese) is one word up
+  to the next mark of punctuation; the word rules of the system are
+  not asked.
+- A caret in code that is in bold text takes the bold away from all of
+  that text (the button shows bold there, and the code is bold on the
+  page). To set a style in code is refused.
 - The marks of code that go with a style command are found in the
   range of the mark of the parser (`code_mark_range`: the backticks
   and one space), as `note_mark` finds them for the marks that show.

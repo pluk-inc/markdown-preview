@@ -325,7 +325,10 @@ for the word of the caret; text that has the style loses it, and the
 button of a style shows when the text at the caret has it. The text
 style is of the block of the caret: a paragraph gets the "#"s of a
 heading (in an empty paragraph too, for the text that is typed next),
-and a heading gets another level or is body text again. The other
+and a heading gets another level or is body text again. A command does
+nothing for a selection over two blocks or two cells of a table; a
+style command does nothing for text in code and for a caret in an
+empty paragraph. The other
 controls of the bar of the web editor (lists, a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does
