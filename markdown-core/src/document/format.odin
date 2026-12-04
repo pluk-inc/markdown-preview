@@ -1426,7 +1426,9 @@ indents_gone :: proc(pieces: ^[dynamic]Piece, source: []u8, start, end: int) {
 // that is code in a fence gets the language (`language_edit`). `ok` is
 // false with no edit: a name that the line of a fence cannot have, the
 // language that the code has, a block in a quote or in a list, a block
-// that is no paragraph, no heading, and no code, and lines that are not
+// that is no paragraph, no heading, and no code, a line between two of
+// the blocks that is no block (the definition of a link), and lines
+// that are not
 // one block of code after it or change a block at their side.
 code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
 	source := doc.source
@@ -1448,6 +1450,22 @@ code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: 
 		b := block_at(doc, i)
 		if b.quote_depth > 0 || b.list_depth > 0 || b.card || (b.kind != .Paragraph && b.kind != .Heading && b.kind != .Code) {
 			return
+		}
+		// Between two blocks are empty lines only. Another line there
+		// is no block (the definition of a link, raw HTML): as code
+		// it would not be what the rest of the document reads.
+		if i < last {
+			gap := block_start(doc, i) + int(b.lines)
+			for line := gap; line < block_start(doc, i + 1); {
+				stop, next := line_at(source, line)
+				if !blank(source[line:stop]) {
+					return
+				}
+				if next <= line {
+					break
+				}
+				line = next
+			}
 		}
 		// Code in a fence keeps its lines as they are, with its fence.
 		if b.kind == .Code && !b.fenced {

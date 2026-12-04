@@ -562,6 +562,8 @@ test_a_code_command_puts_blocks_in_a_fence :: proc(t: ^testing.T) {
 		{"ab\n\n    cd\n      ef\n", "", 9, -1, "ab\n\n```\nc|d\n  ef\n```\n"},
 		// Code in a fence in the selection keeps its indent.
 		{"ab\n\n```\n    cd\n```\n", "", 0, 12, "````\n[ab\n\n```\n    ]cd\n```\n````\n"},
+		// Not with the definition of a link between the blocks.
+		{"ab\n\n[id]: /t\n\ncd\n\n[x][id]\n", "", 0, 15, "refused"},
 		// Code in a fence gets the language.
 		{"```\nab\n```\n", "odin", 5, -1, "```odin\na|b\n```\n"},
 		{"~~~c\nab\n~~~\n", "", 6, -1, "~~~\na|b\n~~~\n"},
