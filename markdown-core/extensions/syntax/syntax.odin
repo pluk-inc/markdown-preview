@@ -75,8 +75,10 @@ grammars := [?]Grammar {
 	{names = {"sql"}, build = sql},
 	{names = {"css"}, build = css},
 	{names = {"graphql", "gql"}, build = graphql},
-	{names = {"xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
-	{names = {"javascript", "js", "jsx", "mjs", "cjs"}, build = javascript},
+	// "htm" and, for JavaScript, "node" are no names of the upstream: the
+	// list of languages of the app has them as other names.
+	{names = {"xml", "html", "htm", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
+	{names = {"javascript", "js", "jsx", "mjs", "cjs", "node"}, build = javascript},
 	{names = {"typescript", "ts", "tsx", "mts", "cts"}, build = typescript},
 	{names = {"markdown", "md", "mkdown", "mkd"}, build = markdown},
 	{names = {"python", "py", "gyp", "ipython"}, build = python},
