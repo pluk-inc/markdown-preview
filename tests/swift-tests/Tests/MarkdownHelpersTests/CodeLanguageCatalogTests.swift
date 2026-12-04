@@ -60,6 +60,7 @@ final class CodeLanguageCatalogTests: XCTestCase {
         XCTAssertEqual(CodeLanguageCatalog.best(for: "xml")?.id, "html")
         XCTAssertEqual(CodeLanguageCatalog.best(for: "javasc", in: list)?.id, "javascript")
         XCTAssertNil(CodeLanguageCatalog.best(for: "not-a-language", in: list))
+        XCTAssertNil(CodeLanguageCatalog.best(for: "  ", in: list))
         XCTAssertEqual(CodeLanguageCatalog.option(of: "xml", in: list)?.id, "xml")
         XCTAssertEqual(CodeLanguageCatalog.option(of: "sh", in: list)?.id, "bash")
     }

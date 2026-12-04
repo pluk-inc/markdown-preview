@@ -108,8 +108,10 @@ nonisolated enum CodeLanguageCatalog {
     /// in a list that has it, and not the HTML that has it as another
     /// name).
     static func best(for query: String, in languages: [CodeLanguageOption] = all) -> CodeLanguageOption? {
-        let matches = matching(query, in: languages)
         let exact = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // White space names no language (`matching` gives all for it).
+        guard !exact.isEmpty else { return nil }
+        let matches = matching(query, in: languages)
         return matches.first { $0.id == exact || $0.name.lowercased() == exact } ?? matches.first
     }
 

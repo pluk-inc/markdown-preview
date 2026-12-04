@@ -1615,7 +1615,12 @@ final class NativeRendererView: NSView {
     /// the other edits; in Read mode the owner saves it at once, as it
     /// does a click on a task.
     private func setCodeLanguage(_ id: Int, to name: String) {
-        guard name != codeLanguage(id) else { return }
+        guard let current = codeLanguage(id), name != current else { return }
+        // The language that the block has already, by another of its
+        // names ("js" for JavaScript, no word for Plain Text): the row
+        // with the check mark changes nothing in the document.
+        if let chosen = CodeLanguageCatalog.option(of: name, in: Self.codeLanguages),
+           chosen == CodeLanguageCatalog.option(of: current, in: Self.codeLanguages) { return }
         // All of the document, before the change: its text is what is
         // saved.
         finishLoading()

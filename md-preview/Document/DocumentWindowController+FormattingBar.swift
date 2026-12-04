@@ -750,7 +750,7 @@ struct CodeLanguagePopover: View {
                     .focused($filterFocused)
                     .accessibilityLabel("Filter code languages")
                     .onSubmit {
-                        if !query.isEmpty, let best = CodeLanguageCatalog.best(for: query, in: languages) { select(best.id) }
+                        if let best = CodeLanguageCatalog.best(for: query, in: languages) { select(best.id) }
                         else if let other = otherName { select(other) }
                     }
             }
