@@ -79,7 +79,7 @@ typescript :: proc(shared: ^Common) -> ^Mode {
 			contains = list(tsLanguage.CLASS_REFERENCE),
 		},
 	)
-	USE_STRICT := mode({scope = {.Meta}, begin = {match = use_strict, first = set("\\s'\""), words = one("strict")}})
+	USE_STRICT := mode({scope = {.Meta}, begin = {match = use_strict, before = .Line, first = set("\\s'\""), words = one("strict")}})
 
 	// namespace is a TS keyword but it's fine to use it as a variable name too.
 	// const message = 'foo';

@@ -96,7 +96,7 @@ shell :: proc(shared: ^Common) -> ^Mode {
 				mode(
 					{
 						scope = {.Meta, .Prompt_},
-						begin = {match = prompt, first = set("\\s./~\\w[\\]()@\\->%$#")},
+						begin = {match = prompt, before = .Line, first = set("\\s./~\\w[\\]()@\\->%$#")},
 						starts = mode({end = {match = command_end, first = ANY}, sub_language = "bash"}),
 					},
 				),

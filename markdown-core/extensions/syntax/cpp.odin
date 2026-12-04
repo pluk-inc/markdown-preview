@@ -366,7 +366,7 @@ class_match :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 
 cpp :: proc(shared: ^Common) -> ^Mode {
 	C_LINE_COMMENT_MODE := c_line_comment_mode()
-	CPP_PRIMITIVE_TYPES := mode({scope = {.Type}, begin = {match = c_primitive_type, first = set("a-z\\d_")}})
+	CPP_PRIMITIVE_TYPES := mode({scope = {.Type}, begin = {match = c_primitive_type, before = .Word, first = set("a-z\\d_")}})
 	STRINGS := c_strings(shared)
 	NUMBERS := mode(
 		{
@@ -400,7 +400,7 @@ cpp :: proc(shared: ^Common) -> ^Mode {
 	// The scope "function.dispatch" is "built_in" (`classNameAliases`).
 	// Its keywords (`_hint`: `FUNCTION_HINTS`) are only for relevance, not
 	// highlighting.
-	FUNCTION_DISPATCH := mode({scope = {.Built_In}, begin = {match = function_dispatch, first = set("a-zA-Z"), index = word_index(reserved), groups = 1}})
+	FUNCTION_DISPATCH := mode({scope = {.Built_In}, begin = {match = function_dispatch, before = .Word, first = set("a-zA-Z"), index = word_index(reserved), groups = 1}})
 
 	EXPRESSION_CONTAINS := concat(
 		list(FUNCTION_DISPATCH),
@@ -453,7 +453,7 @@ cpp :: proc(shared: ^Common) -> ^Mode {
 					// containers: ie, `vector <int> rooms (9);`
 					mode(
 						{
-							begin = {match = container_begin, first = first_of_words(CONTAINERS[:]), words = CONTAINERS[:], groups = 1},
+							begin = {match = container_begin, before = .Word, first = first_of_words(CONTAINERS[:]), words = CONTAINERS[:], groups = 1},
 							end = lit(">"),
 							keywords = CPP_KEYWORDS,
 							contains = list(SELF, CPP_PRIMITIVE_TYPES),

@@ -393,7 +393,9 @@ paragraph_natural_width :: proc(p: ^Paragraph) -> f32 {
 	if p.len == 0 {
 		return 0
 	}
-	line := CT.LineCreateWithAttributedString(CF.AttributedStringRef(p.astr))
+	// From the typesetter of the paragraph, which its lines come from
+	// too: the text is shaped one time for the two.
+	line := CT.TypesetterCreateLine(typesetter(p), CF.Range{0, CF.Index(p.len16)})
 	defer CF.Release(CF.TypeRef(line))
 	return f32(CT.LineGetTypographicBounds(line, nil, nil, nil))
 }

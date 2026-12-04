@@ -38,8 +38,8 @@ python_repl :: proc(shared: ^Common) -> ^Mode {
 							},
 						),
 						variants = variants(
-							{begin = {match = prompt, first = set(">"), words = one(">>>")}},
-							{begin = {match = prompt, first = set("."), words = one("...")}},
+							{begin = {match = prompt, before = .Line, first = set(">"), words = one(">>>")}},
+							{begin = {match = prompt, before = .Line, first = set("."), words = one("...")}},
 						),
 					},
 				),

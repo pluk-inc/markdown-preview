@@ -70,7 +70,7 @@ block_name :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 }
 
 terraform :: proc(shared: ^Common) -> ^Mode {
-	NUMBERS := mode({scope = {.Number}, begin = {match = number_re, first = set("\\d"), groups = 1}})
+	NUMBERS := mode({scope = {.Number}, begin = {match = number_re, before = .Word, first = set("\\d"), groups = 1}})
 	BOOLS := mode({scope = {.Literal}, begin = bounded(words("true", "false"))})
 	FUNCTION_SYMBOL_REGEX_BEGIN := Pattern{match = function_symbol_begin, first = set("\\w")}
 	FUNCTION_SYMBOL_REGEX_END := lit(")")
@@ -119,7 +119,7 @@ terraform :: proc(shared: ^Common) -> ^Mode {
 	// <BLOCK NAME> "name" "name" {}
 	// The mode has no start and no end of its own, so it starts at each
 	// place where no other mode of the language does.
-	BLOCKS := mode({contains = list(mode({scope = {.Keyword}, begin = {match = block_name, first = set("\\s\\w")}}))})
+	BLOCKS := mode({contains = list(mode({scope = {.Keyword}, begin = {match = block_name, before = .Line, first = set("\\s\\w")}}))})
 
 	return mode({contains = list(COMMENT(lit("#"), LINE_END), NUMBERS, BOOLS, STRINGS, FUNCTIONS, BLOCKS)})
 }

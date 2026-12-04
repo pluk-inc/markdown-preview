@@ -205,6 +205,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 
 | 2026-12-01 | diagrams of the flowchart type as figures, drawn by the core (see the section) | – (no app run) | – | – | 10.3 / 10.6 (the base 10.4 / 10.3; the same instructions) | none | 0.36 / 0.32 new glyphs (the base 0.22 / 0.33; the same instructions, the Mac had load) | 6.98 / 20.2 (the base 6.89 / 20.0), before the working memory of a draw of figures was made at its first use; then 5.35 at the first frame of `short` (the base 5.34) |
 | 2026-12-03 | the colors of code in the native page, and the header of a code card (see the section) | 477 / 479 to the drawn frame, 485 / 500 to the committed one (the base 470 / 480 and 479 / 501; not marked) | 63 / 83 (the base 64 / 83); highest 158 / 176 (the base too) | 425 / 464 (the base 425 / 463) | 10.7 / 11.0 (the base 10.7 / 10.9; the same instructions); the parse 0.10 / 7.08 (the base 0.11 / 7.06) | none | 0.069 / 0.052 (the base 0.070 / 0.051; both lower than the rows before, see the section) | 7.58 / 20.8 (the base 7.55 / 20.2) |
+| 2026-12-03 | a measured paragraph shaped one time, a pattern of a grammar tried only where it can match, a grammar built in less time (see the section) | 497 / 497 to the drawn frame, 506 / 519 to the committed one (the base 483 / 489 and 492 / 511; not marked, the Mac had load) | 72 / 86 (the base 66 / 86; `short` marked with a spread of 24 %, see the section); highest 167 / 181 (the base 166 / 181) | 445 / 490 (the base 446 / 493) | 11.2 / 11.2 (the base 11.2 / 11.5; the same instructions); the parse 0.11 / 7.19 (the base 0.12 / 7.31) | 4.15 / 370 (the base 3.42 / 380; instructions -1.2 % / -0.9 %) | 0.076 / 0.061 (the base 0.087 / 0.068; instructions -1.0 % / -2.4 %) | 7.52 / 20.8 (the base 7.54 / 20.8) |
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -3343,3 +3344,100 @@ this is the cause.
 Not measured: a scroll on the real screen (the fps harness), a
 document with all 37 languages (each grammar is built one time), a code
 block near the limit of 256 KB, and the label field of Edit Mode.
+
+## Less work for the colors of code, and one shaping of a measured paragraph (2026-12-03)
+
+Where the work of the section above is, found with builds that leave a
+part out (the document of 200 code blocks, instructions): of the 141
+million more of a full layout, 107 are the colors (the engine about 60,
+the fonts of bold and italic runs 26, the first use of the six
+grammars the rest) and 34 are the header rows. The runs of a block
+were already kept: only the block of a key is colored again. Four
+changes, base 94daaa59, the same Mac, seven processes for each build
+in turns, the median of the instructions (`bench.m`, the cases of the
+row):
+
+| | `origin/main` | Before | After |
+| --- | --- | --- | --- |
+| `code`: all of the document laid out (million instructions) | 506 | 646 (+27.8 %) | 628 (+24.1 %) |
+| `code`: layout of the first view and its frame | 96.0 | 105.5 (+9.8 %) | 101.9 (+6.1 %) |
+| `code`: the same in a later view of the process | 15.6 | 18.0 (+15.4 %) | 17.5 (+12.4 %) |
+| `code`: a typed character at the end of the text | 3.17 | 4.09 (+28.9 %) | 3.73 (+17.8 %) |
+| `code`: a typed character at a caret in the view | 3.68 | 4.60 (+25.0 %) | 4.24 (+15.0 %) |
+| `code`: Find, a step to the next match | 1.08 | 1.42 (+31.0 %) | 1.36 (+25.4 %) |
+| `prose`: a typed character at the end of the text | 2.76 | 3.06 (+10.8 %) | 2.99 (+8.2 %) |
+| `table`: layout of the first view and its frame | 2172 | 2175 | 1348 (-37.9 %) |
+| `table`: a typed character at a caret in the view | 2091 | 2091 | 1268 (-39.3 %) |
+
+- **A paragraph that is measured is shaped one time.**
+  `text.paragraph_natural_width` made a line of its own from the text,
+  and the line break after it shaped the text again. It now takes the
+  line from the typesetter of the paragraph, which the lines come from.
+  Each cell of a table is measured so (the two `table` rows: not a
+  change of the colors, and the base has the same cost), and the label
+  of a code card.
+- **A pattern is not tried where the byte before says no.** A pattern
+  says that its expression starts with `^` or `\b` (`Pattern.before`),
+  or what its second byte can be (`Pattern.second`, for the templates
+  of JavaScript, which start with `.?` and were tried at each byte,
+  1.2 tries for a byte with no match). 79 patterns have a mark: those
+  whose procedure gives "no" in its first statement for such a place.
+  The engine alone, the texts of `code`: JavaScript 27.2 to 15.6 ns for
+  a byte, all six languages 14.3 to 12.7.
+- **A grammar is built in less time.** The table of first bytes of a
+  mode is filled from the bytes of each set and not from 256 questions
+  to each set, it is memory of its own (a mode was 2 KB that the build
+  copied), and the index of a list of words is made in one pass.
+  Swift 0.154 to 0.102 ms, Python 0.064 to 0.045, CSS 0.149 to 0.046,
+  PHP 0.125 to 0.064, Ruby 0.096 to 0.059 (a later build of the
+  process; the first one also pays for memory that is new).
+
+`core.py --base 94daaa59 --documents all` (the short routine, four
+runs, a load of 2.4 to 3.2), the instructions of the change against the
+base, and the same command with the document of 200 code blocks:
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `table`: layout of the first view and its frame (ms) | 140 | 91.4 | -38.3 %, marked |
+| `table`: the same in a later view of the process (ms) | 130 | 81.4 | -40.2 %, marked |
+| `table`: a new width at the end (ms) | 127 | 78.3 | -40.2 %, marked |
+| `table`: a change of the text in its middle (ms) | 130 | 80.9 | -39.4 %, marked |
+| `table`: a typed character at a caret in the view (CPU ms) | 130 | 81.2 | -39.3 %, marked |
+| `prose`: layout of the first view and its frame (ms) | 10.9 | 10.1 | -11.4 %, marked |
+| `prose`: the same in a later view of the process (ms) | 3.29 | 2.59 | -28.0 %, marked |
+| `prose`: all of the document laid out (CPU ms) | 403 | 390 | -7.2 %, marked |
+| `prose`: to the end / a new width at the end (ms) | 8.46 / 8.43 | 9.08 / 8.36 | -4.1 % / -5.7 %, marked |
+| `code`: layout of the first view / in a later view (ms) | 6.95 / 1.35 | 6.77 / 1.35 | -2.3 % / -2.7 %, marked |
+| `code`: a typed character at the end of the text / at a caret (CPU ms) | 0.262 / 0.285 | 0.247 / 0.275 | -8.4 % / -7.5 %, marked |
+| `code`: to the end / a new width at the end (ms) | 9.11 / 7.95 | 9.00 / 8.35 | -4.1 % / -2.8 %, marked |
+| `code`: all of the document laid out (CPU ms) | 41.7 | 39.3 | -3.3 %, marked |
+| `short`, `long`, `front`, `paragraph`, `real`: the cases with a mark | – | – | -1.1 % to -2.2 % |
+| `diagrams`: a copy of all of the text (ms) | 14.5 | 15.4 | +1.3 %, marked |
+| `diagrams`: the frame after a jump, a mean scroll frame with glyphs ready, all laid out (CPU ms) | 0.647 / 0.047 / 25.7 | 0.710 / 0.062 / 29.0 | +1.2 % / +3.1 % / +1.0 %, the times marked and not the instructions |
+| `prose`: frame after a jump to the top (CPU ms) | 1.81 | 1.76 | +1.4 %, marked |
+| Each other case of the twelve documents | – | – | no mark |
+
+The times of `diagrams` went up with nearly the same instructions, and
+those of `short` too (all laid out 3.42 to 4.15 CPU ms with 1.2 % fewer
+instructions): the Mac, which was in use. The 1.3 % more for a copy of
+`diagrams` was not looked for.
+
+`app.py` with Release builds of the base (the stack before this
+change) and of the change, ten launches each in turns, a load of 3.6
+to 5.7: no difference of a launch is marked (`short` 483 to 497 ms to
+the drawn frame, `long` 489 to 497, `code` 475 to 470, each with a
+spread of 4 to 7 %); the instructions of the app process are 0.9 to
+1.1 % lower; the memory of `long` and `code` is the same (85.6 to
+86.1 MB, 60.4 to 60.4). The memory of `short` 6 s after the frame is
+marked, 65.9 to 72.2 MB, with a spread of 24 % in the base and the
+highest memory the same (166 to 167): not seen in the two other
+documents, and not measured again.
+
+`prose` ends with a code block of Swift, so its typed character at the
+end of the text is a key in that block: the +11.3 % of the section
+above, which had no cause there. The 0.2 to 0.3 MB more heap of
+`table` is there with the colors left out too; its cause is not found.
+What is left of the cost is the engine (about 240 instructions for a
+byte of these texts, most of it the steps of a token and not the tries
+of patterns), the bold and italic fonts, and the header rows. Not
+done: colors of only the lines of a block that changed.

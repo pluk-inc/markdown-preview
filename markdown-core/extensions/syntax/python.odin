@@ -479,7 +479,7 @@ python :: proc(shared: ^Common) -> ^Mode {
 		pattern = {match = keyword_pattern, first = set("A-Za-z_")},
 	)
 
-	PROMPT := mode({scope = {.Meta}, begin = {match = prompt, first = set(">."), groups = 1}})
+	PROMPT := mode({scope = {.Meta}, begin = {match = prompt, before = .Line, first = set(">."), groups = 1}})
 
 	SUBST := mode({scope = {.Subst}, begin = lit("{"), end = lit("}"), keywords = KEYWORDS, illegal = lit("#")})
 
@@ -530,11 +530,11 @@ python :: proc(shared: ^Common) -> ^Mode {
 			variants = variants(
 				{begin = {match = number_exponent, first = set("\\d.")}},
 				{begin = {match = number_pointfloat, first = set("\\d.")}},
-				{begin = {match = number_decimal, first = set("\\d")}},
+				{begin = {match = number_decimal, before = .Word, first = set("\\d")}},
 				{begin = {match = number_based, first = set("0"), words = one("b")}},
 				{begin = {match = number_based, first = set("0"), words = one("o")}},
 				{begin = {match = number_based, first = set("0"), words = one("x")}},
-				{begin = {match = number_imaginary, first = set("\\d")}},
+				{begin = {match = number_imaginary, before = .Word, first = set("\\d")}},
 			),
 		},
 	)
@@ -595,7 +595,7 @@ python :: proc(shared: ^Common) -> ^Mode {
 				mode(
 					{
 						scope = {.Meta},
-						begin = {match = decorator_begin, first = set("\t @")},
+						begin = {match = decorator_begin, before = .Line, first = set("\t @")},
 						end = {match = decorator_end, first = set("#\\n\\z")},
 						contains = list(NUMBER, PARAMS_EMPTY, PARAMS_LIST, STRING),
 					},

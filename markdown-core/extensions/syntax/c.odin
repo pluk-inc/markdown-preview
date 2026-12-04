@@ -256,8 +256,8 @@ c_grammar :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Type},
 			variants = variants(
-				{begin = {match = c_primitive_type, first = set("a-z\\d_")}},
-				{begin = {match = atomic_types, first = set("a"), index = word_index(ATOMIC_TYPE_NAMES[:])}},
+				{begin = {match = c_primitive_type, before = .Word, first = set("a-z\\d_")}},
+				{begin = {match = atomic_types, before = .Word, first = set("a"), index = word_index(ATOMIC_TYPE_NAMES[:])}},
 			),
 		},
 	)
@@ -266,7 +266,7 @@ c_grammar :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Number},
 			variants = variants(
-				{begin = {match = number_binary, first = set("0"), groups = 1}},
+				{begin = {match = number_binary, before = .Word, first = set("0"), groups = 1}},
 				{begin = {match = number_suffixed, first = set("\\-\\d'."), groups = 8}},
 				{begin = {match = number_hex, first = set("\\-0"), groups = 4}},
 				{begin = {match = number_decimal, first = set("\\-\\d"), groups = 1}},

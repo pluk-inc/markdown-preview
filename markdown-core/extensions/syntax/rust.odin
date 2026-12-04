@@ -368,7 +368,7 @@ keyword_pattern :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool
 }
 
 rust :: proc(shared: ^Common) -> ^Mode {
-	FUNCTION_INVOKE := mode({scope = {.Title, .Function_, .Invoke__}, begin = {match = function_invoke, first = set("a-zA-Z")}})
+	FUNCTION_INVOKE := mode({scope = {.Title, .Function_, .Invoke__}, begin = {match = function_invoke, before = .Word, first = set("a-zA-Z")}})
 	block_comment := COMMENT(lit("/*"), lit("*/"))
 	block_comment.contains = concat(list(SELF), block_comment.contains)
 	return mode(
@@ -416,11 +416,11 @@ rust :: proc(shared: ^Common) -> ^Mode {
 							{begin = {match = number_based, first = set("0"), words = one("b"), groups = 5}},
 							{begin = {match = number_based, first = set("0"), words = one("o"), groups = 5}},
 							{begin = {match = number_based, first = set("0"), words = one("x"), groups = 5}},
-							{begin = {match = number_decimal, first = set("\\d"), groups = 7}},
+							{begin = {match = number_decimal, before = .Word, first = set("\\d"), groups = 7}},
 						),
 					},
 				),
-				mode({begin = {match = safe_extern, first = set("s"), groups = 3}, begin_scopes = scopes({.Keyword}, {}, {.Keyword})}),
+				mode({begin = {match = safe_extern, before = .Word, first = set("s"), groups = 3}, begin_scopes = scopes({.Keyword}, {}, {.Keyword})}),
 				mode(
 					{
 						begin = {match = word_and_name, first = set("f"), words = one("fn"), groups = 3},

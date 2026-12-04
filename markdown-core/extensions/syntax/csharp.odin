@@ -480,7 +480,7 @@ csharp :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.Number},
 			variants = variants(
-				{begin = {match = number_binary, first = set("0"), groups = 2}},
+				{begin = {match = number_binary, before = .Word, first = set("0"), groups = 2}},
 				{begin = {match = number_hex, first = set("\\-0"), groups = 3}},
 				{begin = {match = number_decimal, first = set("\\-\\d."), groups = 10}},
 			),
@@ -619,7 +619,7 @@ csharp :: proc(shared: ^Common) -> ^Mode {
 				mode(
 					{
 						scope = {.Meta},
-						begin = {match = attribute_begin, first = set("\\s[")},
+						begin = {match = attribute_begin, before = .Line, first = set("\\s[")},
 						end = lit("]"),
 						flags = {.Exclude_Begin, .Exclude_End},
 						contains = list(mode({scope = {.String}, begin = lit(`"`), end = lit(`"`)})),
