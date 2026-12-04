@@ -55,15 +55,20 @@ Font_Kind :: enum {
 
 @(private)
 Sized_Font :: struct {
-	kind: Font_Kind,
-	size: f32,
-	font: base.Font,
+	kind:   Font_Kind,
+	size:   f32,
+	font:   base.Font,
+	// The widths of its text with no shaping, when a table asked for
+	// them (`font_widths`); the layout owns them (`Layout.widths`).
+	widths: ^text.Widths,
 }
 
 // One laid-out text: a paragraph, a heading, a line of a code block, a
 // table cell, or a list marker.
 Para :: struct {
-	handle:      ^text.Paragraph, // nil while it is released (window.odin), and for empty text
+	// nil while it is released (window.odin), for empty text, and for the
+	// text of a table cell that was never shaped (tables.odin).
+	handle:      ^text.Paragraph,
 	src:         ^document.Text, // nil for a list marker, which cannot be selected
 	// Of a text of no source (a list marker, a message), and of a line of
 	// code in a card: the place in the part of the block that has its
@@ -182,8 +187,13 @@ Part :: struct {
 	memory:      rawptr, // of the records, while the layout does not work on the part
 	// How far the layout of the part is.
 	complete:    bool, // each block has all its records
-	in_block:    bool, // the last box is of a block in progress (a long code block)
-	code_offset: int, // of that block: the byte offset of its next line
+	in_block:    bool, // the last box is of a block in progress (a long code block, a table of many rows)
+	// Of that block, where it goes on: the byte offset of the next line
+	// of a code block, or the next row of a table.
+	next:        int,
+	// Of that block, when it is a table: the widths of its columns
+	// (`table_widths`), which each of its steps has. The part owns them.
+	columns:     []f32,
 	figure:      Block_Figure, // of that block: the figure that failed, whose code it is
 	y:           f32, // the bottom of what is laid out
 	rest:        f32, // the estimated height of the blocks that have no box yet
@@ -227,7 +237,7 @@ Layout :: struct {
 	// Room for the records below a change, while the changed blocks are
 	// laid out (`remake_blocks`). Empty at each other time.
 	below:          Work,
-	code_offset:    int,
+	next:           int,
 	in_block:       bool,
 	figure:         Block_Figure,
 	y:              f32, // from the top of the open part
@@ -237,6 +247,14 @@ Layout :: struct {
 	column_x:       f32,
 	column:         f32,
 	fonts:          [dynamic]Sized_Font,
+	// The widths of text with no shaping, of the fonts that a table had
+	// text in (tables.odin). A new layout keeps them: the fonts of a new
+	// width are the same ones, and each pair of characters is shaped one
+	// time for them.
+	widths:         [dynamic]^text.Widths,
+	// Which tables measure their cells with no shaping (tables.odin). A
+	// test sets it, to compare the two ways for one table.
+	cells:          Cell_Shaping,
 	panel:          Panel, // of front matter, above the first part (panel.odin)
 	// What the owner knows of the pictures of the images (images.odin).
 	// Nil: no picture has a size.
@@ -270,6 +288,11 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 		text.font_release(f.font)
 	}
 	clear(&l.fonts)
+	// Not more than a document has fonts in: a reader who changes the
+	// font many times leaves the ones of before.
+	if len(l.widths) > WIDTHS_MOST {
+		widths_clear(l)
+	}
 	formulas_begin(&l.formulas)
 	l.doc = doc
 	l.style = style
@@ -456,7 +479,7 @@ open_for_work :: proc(l: ^Layout, index: int) {
 	free(part.memory)
 	part.memory = nil
 	show_work(l)
-	l.in_block, l.code_offset, l.figure, l.y = part.in_block, part.code_offset, part.figure, part.y
+	l.in_block, l.next, l.figure, l.y = part.in_block, part.next, part.figure, part.y
 }
 
 @(private)
@@ -487,6 +510,7 @@ part_destroy :: proc(part: ^Part) {
 		text.paragraph_destroy(para.handle)
 	}
 	free(part.memory)
+	delete(part.columns)
 }
 
 @(private)
@@ -509,6 +533,8 @@ destroy :: proc(l: ^Layout) {
 		text.font_release(f.font)
 	}
 	delete(l.fonts)
+	widths_clear(l)
+	delete(l.widths)
 	formulas_destroy(&l.formulas)
 	delete(l.shown)
 	delete(l.code_views)
@@ -549,8 +575,49 @@ font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> base.Font {
 	}
 	italic := kind == .Italic || kind == .Bold_Italic || kind == .Mono_Italic || kind == .Mono_Semibold_Italic
 	sized := text.font_sized(face, size, italic, kind == .Mono_Semibold || kind == .Mono_Semibold_Italic)
-	append(&l.fonts, Sized_Font{kind, size, sized})
+	append(&l.fonts, Sized_Font{kind = kind, size = size, font = sized})
 	return sized
+}
+
+// How many fonts a layout keeps the widths of (`Layout.widths`).
+@(private)
+WIDTHS_MOST :: 16
+
+@(private)
+widths_clear :: proc(l: ^Layout) {
+	for &f in l.fonts {
+		f.widths = nil
+	}
+	for widths in l.widths {
+		text.widths_destroy(widths)
+	}
+	clear(&l.widths)
+}
+
+// The widths of text in a font of the layout with no shaping
+// (`text.Widths`): the ones that a layout before this one made for the
+// same font, or new ones.
+@(private)
+font_widths :: proc(l: ^Layout, sized: base.Font) -> ^text.Widths {
+	for &f in l.fonts {
+		if f.font != sized {
+			continue
+		}
+		if f.widths == nil {
+			for widths in l.widths {
+				if text.font_equal(widths.font, sized) {
+					f.widths = widths
+					break
+				}
+			}
+		}
+		if f.widths == nil {
+			f.widths = text.widths_create(sized)
+			append(&l.widths, f.widths)
+		}
+		return f.widths
+	}
+	return nil
 }
 
 @(private)
@@ -650,13 +717,16 @@ TASK_BOX :: 1.0 // side of a task box, in body sizes
 TASK_GAP :: 0.4 // between the box and the text
 
 // Makes the paragraph of the bytes [from, to) of `src` in the open part
-// and returns its index in the paragraphs of that part.
+// and returns its index in the paragraphs of that part. `shaped`: its
+// shaped text, when the caller has it (a table cell that was shaped for
+// the width of its column).
 @(private)
-make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block := -1) -> int {
+make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block := -1, shaped: ^text.Paragraph = nil) -> int {
 	paras := &l.work.paras
 	append(
 		paras,
 		Para {
+			handle = shaped,
 			src = src,
 			block = block,
 			base = from,
@@ -664,7 +734,9 @@ make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Loo
 			look = look,
 		},
 	)
-	shape_para(l, l.open, &paras[len(paras) - 1])
+	if shaped == nil {
+		shape_para(l, l.open, &paras[len(paras) - 1])
+	}
 	return len(paras) - 1
 }
 
@@ -1004,8 +1076,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	case .Rule:
 		height = 1
 	case .Table:
-		rows := b.columns > 0 ? len(b.cells) / b.columns : 0
-		height = f32(rows) * (math.round(l.m.body * l.m.line_height) + 2 * CELL_PAD_Y)
+		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * CELL_PAD_Y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -1103,7 +1174,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			part.rest -= part.block_rest
 			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras)})
 			l.in_block = true
-			l.code_offset = 0
+			l.next = 0
 			l.figure = figure
 			// The marker of a list item stands at the first line of its
 			// first block, whatever the kind of the block.
@@ -1200,7 +1271,8 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			push_decor(l, x, l.y, width, 1, l.style.rule)
 			l.y += 1
 		case .Table:
-			l.y = place_table(l, b, x, l.y, width)
+			// All of a table that the caller wants to its end.
+			finished = place_table(l, b, x, width, slot <= until_slot ? max(f32) : until)
 		}
 
 		if finished {
@@ -1238,7 +1310,7 @@ end_work :: proc(l: ^Layout) {
 	part := open_part(l)
 	blocks := l.doc.parts[l.open]
 	work := &l.work
-	part.y, part.in_block, part.code_offset, part.figure = l.y, l.in_block, l.code_offset, l.figure
+	part.y, part.in_block, part.next, part.figure = l.y, l.in_block, l.next, l.figure
 	if !l.in_block && len(work.boxes) == blocks.count {
 		part.height = l.y
 		part.complete = true
@@ -1249,11 +1321,20 @@ end_work :: proc(l: ^Layout) {
 		part.complete = false
 		part.height = l.y + max(part.rest, 0)
 		if l.in_block {
-			// What is left of a code block: of its first estimate, the
-			// share of the bytes that have no line yet. No look at the
-			// bytes again: a long block is laid out in many calls.
-			bytes := len(blocks.blocks[len(work.boxes) - 1].text.bytes)
-			part.height += part.block_rest * f32(max(bytes - l.code_offset, 0)) / f32(max(bytes, 1))
+			box := work.boxes[len(work.boxes) - 1]
+			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
+				// What is left of a table: each row that has no records
+				// is as high as the rows above it are, which is its real
+				// height in a table with no cell of two lines.
+				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
+			} else {
+				// What is left of a code block: of its first estimate,
+				// the share of the bytes that have no line yet. No look
+				// at the bytes again: a long block is laid out in many
+				// calls.
+				bytes := len(b.text.bytes)
+				part.height += part.block_rest * f32(max(bytes - l.next, 0)) / f32(max(bytes, 1))
+			}
 		}
 	}
 }
@@ -1282,8 +1363,10 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	open_for_work(l, index)
 	part := open_part(l)
 	work, below := &l.work, &l.below
-	// The layout of the part as it was.
+	// The layout of the part as it was. The widths of the columns of a
+	// table in progress are not the ones of a changed block.
 	was := part^
+	part.columns = nil
 	a := work.boxes[first]
 	above := first > 0 ? work.boxes[first - 1].bottom : part_start(l, index)
 	// The records below the changed blocks stay when the layout of the
@@ -1321,11 +1404,13 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	resize(&work.paras, a.para_first)
 	resize(&work.tasks, tasks)
 	show_work(l)
-	l.y, l.in_block, l.code_offset, l.figure = above, false, 0, {}
+	l.y, l.in_block, l.next, l.figure = above, false, 0, {}
 	// The lines that can have shaped text: the ones above the change now,
 	// then the new ones, then the ones below.
 	part.live_first, part.live_end = min(was.live_first, a.line_first), min(was.live_end, a.line_first)
 	if !stays {
+		// The block in progress has no records now.
+		delete(was.columns)
 		part.rest = estimate(l, index, first)
 		end_work(l)
 		return
@@ -1340,7 +1425,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 		return
 	}
 	part = open_part(l)
-	part.rest, part.block_rest = was.rest, was.block_rest
+	part.rest, part.block_rest, part.columns = was.rest, was.block_rest, was.columns
 	// The records below again, after the new ones, each as much lower
 	// as the changed blocks are higher.
 	down := l.y - b.bottom
@@ -1377,7 +1462,7 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 		note_live(part, max(was.live_first, b.line_end) + lines - b.line_end, was.live_end + lines - b.line_end)
 	}
 	// The layout of the part is where it was, that much lower.
-	l.y, l.in_block, l.code_offset, l.figure = was.y + down, was.in_block, was.code_offset, was.figure
+	l.y, l.in_block, l.next, l.figure = was.y + down, was.in_block, was.next, was.figure
 	end_work(l)
 }
 
@@ -1492,7 +1577,7 @@ lay_out_block :: proc(l: ^Layout, block: int) -> bool {
 @(private)
 place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: Text_Look, pad, pad_top: f32, end: int, card: bool) -> bool {
 	bytes := b.text.bytes[:end]
-	if l.code_offset == 0 {
+	if l.next == 0 {
 		l.y += pad_top
 	}
 	// A line of code is one line, as wide as its text, unless the reader
@@ -1501,7 +1586,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	key := Code_Key{l.open, b.source}
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
-	if l.code_offset == 0 {
+	if l.next == 0 {
 		// A new block: the state that the reader gave it.
 		view = card ? l.code_views[key] : {wrapped = true}
 		box.widest = view.wrapped ? -1 : 0
@@ -1513,21 +1598,21 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	}
 	room := view.wrapped ? width - 2 * pad : UNWRAPPED
 	count := 0
-	for l.code_offset <= len(bytes) {
+	for l.next <= len(bytes) {
 		// Not past what the caller wants: a block can be many views long.
 		if count > 0 && l.y >= until {
 			code_settle(l, key, box, view.wrapped, width)
 			return false
 		}
 		count += 1
-		end := l.code_offset
+		end := l.next
 		for end < len(bytes) && bytes[end] != '\n' {
 			end += 1
 		}
-		if end > l.code_offset {
+		if end > l.next {
 			// A line of the card of a code block knows its block, for the
 			// fonts of its runs of color.
-			para := make_para(l, &b.text, l.code_offset, end, look, card ? len(l.work.boxes) - 1 : -1)
+			para := make_para(l, &b.text, l.next, end, look, card ? len(l.work.boxes) - 1 : -1)
 			l.y = place_para(l, para, x + pad - view.x, l.y, room)
 			if !view.wrapped {
 				box.widest = max(box.widest, l.work.lines[len(l.work.lines) - 1].line.width)
@@ -1536,7 +1621,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 			// An empty line has no paragraph, only its height.
 			l.y += look.line_height
 		}
-		l.code_offset = end + 1
+		l.next = end + 1
 	}
 	code_settle(l, key, box, view.wrapped, width)
 	return true
@@ -1565,85 +1650,4 @@ code_settle :: proc(l: ^Layout, key: Code_Key, box: ^Box, wrapped: bool, width: 
 		code_view_set(l, key, {wrapped = wrapped, x = x})
 		box.code_x = x
 	}
-}
-
-@(private)
-place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
-	columns := b.columns
-	rows := columns > 0 ? len(b.cells) / columns : 0
-	if rows == 0 {
-		return y
-	}
-	body_look := Text_Look {
-		size        = l.m.body,
-		line_height = math.round(l.m.body * l.m.line_height),
-		quote       = b.quote_depth > 0,
-		limit       = max(width - 2 * CELL_PAD_X, 20),
-	}
-	head_look := body_look
-	head_look.heading = true
-
-	// Column width = widest cell; shrink all columns evenly when too wide.
-	work := &l.work
-	first_para := len(work.paras)
-	widths := make([]f32, columns, context.temp_allocator)
-	for row in 0 ..< rows {
-		for col in 0 ..< columns {
-			cell := &b.cells[row * columns + col]
-			para := make_para(l, cell, 0, len(cell.bytes), row == 0 ? head_look : body_look)
-			if handle := work.paras[para].handle; handle != nil {
-				widths[col] = max(widths[col], text.paragraph_natural_width(handle) + 1)
-			}
-		}
-	}
-	total: f32
-	for &w in widths {
-		w = max(w, 24)
-		total += w + 2 * CELL_PAD_X
-	}
-	if total > width {
-		padding := f32(columns) * 2 * CELL_PAD_X
-		room := max(width - padding, f32(columns))
-		for &w in widths {
-			w = w / (total - padding) * room
-		}
-		total = room + padding
-	}
-
-	y := y
-	top := y
-	for row in 0 ..< rows {
-		row_bottom := y
-		row_decor := len(work.decor)
-		cx := x
-		for col in 0 ..< columns {
-			para := first_para + row * columns + col
-			// A picture is not wider than its cell, which has its width
-			// now: the text of a cell with one is shaped again for it.
-			if cell := &work.paras[para]; b.pictured && cell.handle != nil && cell.limit > widths[col] {
-				cell.limit = widths[col]
-				text.paragraph_destroy(cell.handle)
-				cell.handle = nil
-				shape_para(l, l.open, cell)
-			}
-			bottom := place_para(l, para, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
-			row_bottom = max(row_bottom, bottom + CELL_PAD_Y)
-			cx += widths[col] + 2 * CELL_PAD_X
-		}
-		if row == 0 {
-			// Under the decorations of the header cells.
-			inject_at(&work.decor, row_decor, Decor{x = x, y = y, w = total, h = row_bottom - y, color = l.style.code_background})
-		}
-		y = row_bottom
-		push_decor(l, x, y - 1, total, 1, l.style.rule)
-	}
-	push_decor(l, x, top, total, 1, l.style.rule)
-	cx := x
-	for col in 0 ..= columns {
-		push_decor(l, min(cx, x + total - 1), top, 1, y - top, l.style.rule)
-		if col < columns {
-			cx += widths[col] + 2 * CELL_PAD_X
-		}
-	}
-	return y
 }

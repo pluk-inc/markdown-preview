@@ -495,7 +495,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 	look := message_look(l, b, figure)
 	code := len(strings.trim_right_space(string(b.text.bytes)))
 	box := l.work.boxes[slot]
-	if l.code_offset == 0 {
+	if l.next == 0 {
 		l.y += pad_y
 		// The message is a text of no source, as the number of a list
 		// item is (`Para.src` nil): no caret and no selection is in it.
