@@ -961,8 +961,23 @@ link_around :: proc(source: []u8, pairs: []Pair, from, to: int) -> (link: Pair, 
 
 // The text of a link as a reader types it, from its source: with no
 // backslash before a byte that `link_source` puts one before
-// (`in_table`: before a "|" too).
-link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
+// (`in_table`: before a "|" too). `lines` are the lines of the block
+// for a text over more than one line (`block_lines`): the label has
+// one space for each line break, and no mark of a quote or of a list
+// item that a later line starts with.
+link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8, source: []u8 = nil, lines: []Text_Line = nil, from := 0) {
+	if len(lines) > 0 {
+		to := from + len(text)
+		for l in lines {
+			if a, b := max(from, l.start), min(to, l.end); a < b {
+				if len(out) > 0 {
+					append(out, ' ')
+				}
+				link_label(source[a:b], in_table, out)
+			}
+		}
+		return
+	}
 	for i := 0; i < len(text); i += 1 {
 		if text[i] == '\\' && i + 1 < len(text) && (text[i + 1] == '\\' || text[i + 1] == '[' || text[i + 1] == ']' || (in_table && text[i + 1] == '|')) {
 			i += 1
@@ -1069,6 +1084,15 @@ link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: 
 	if from > 0 && source[from - 1] == '!' && slashes % 2 == 0 {
 		start = from - 1
 		append(&text, "\\!")
+	}
+	// A backslash before the link that is text would make text of the
+	// "[" of the link: it gets a backslash, and is that text still.
+	slashes = 0
+	for from - 1 - slashes >= 0 && source[from - 1 - slashes] == '\\' {
+		slashes += 1
+	}
+	if slashes % 2 == 1 {
+		append(&text, '\\')
 	}
 	if !link_source(label, target, in_table, &text) {
 		delete(text)
