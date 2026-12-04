@@ -57,15 +57,9 @@ gives the palette of the app in `mdcore_style.code`
 (`NativeRendererStyle`). A bold or italic run has that face of the font
 of code, and a line that a diff adds or takes out has a tint behind it.
 
-A table of many rows shapes only the cells that it must
-(`layout/tables.odin`, Decisions, "A table shapes only the cells that
-it must"): the widths of its columns come from a sum for each cell with
-no shaping (`text.Widths`), a cell of plain text gets its lines with no
-shaping until the page shows them, and its rows are laid out down to
-the view, as the lines of a code block are. For the table of 2,000
-rows of the benchmark the first view is 13 ms (88 before), and a new
-width, a change of the text, and a typed character at a caret are 9 to
-12 ms (77 to 81 before).
+A table of many rows shapes only the cells that it must, and is laid
+out down to the view (`layout/tables.odin`; Decisions, "A table shapes
+only the cells that it must").
 
 The card of a code block has no header row, and the core draws no
 name of its language. The host shows the language of code in a fence
@@ -811,86 +805,40 @@ These came from the maintainer. Do not undo one without asking.
   the line shares its place with `to_baseline` (a mark has no line).
 - **A table shapes only the cells that it must** (2026-12-04,
   `layout/tables.odin`, `text.Widths` in `text/coretext_darwin.odin`).
-  A profile of the table of 2,000 rows showed the time in the shaping
-  of the text system (kerning of a variable font), about 110,000
-  instructions for a cell, and not in the code of the core: the way to
-  less time is fewer shaped cells. Three things, and each can be read
-  alone:
-  - **Widths with no shaping** (`text.Widths`). The text system shapes
-    each ASCII character and each pair of two one time for a font, and
-    the width of a text is the sum of its characters and its pairs.
-    That sum is the width of the shaped text (measured: below 0.001
-    points apart for each of the 857,375 texts of three ASCII
-    characters in three faces of the font of the system, and for
-    23,375 random texts in each of 25 fonts, where the text has a sum;
-    a measure and no proof, which is why the widest cells are shaped
-    and compared). The plain sum of the
-    advances of the glyphs is not (0.4 points for each character in
-    the font of the system: do not use it). A character that the font
-    gives another glyph beside other characters has no number, and its
-    text is shaped: a pair that is a ligature (found by the glyphs of
-    the shaped pair), and a character that is another glyph between
-    two (found by shaping it between capital letters, digits, and small
-    letters; the ":" of the font of the system is such a one, and it
-    made "V:V" 1.8 points wider than its pairs). The widths are kept
-    for a layout through a new width (`Layout.widths`).
-  - **The widths of the columns** (`table_widths`). Each cell is
-    measured with that sum, and of each column the four cells with the
-    largest widths that differ are shaped (`TABLE_CHECKED`): the width
-    of the column is the width of their shaped text, the same number
-    as with each cell shaped. A shaped cell that is more than 0.01
-    points from its sum takes the trust from its fonts
-    (`text.widths_distrust`: a font of hand writing shapes a letter by
-    more than its two neighbours), and their text is shaped from then
-    on. A cell that is not ASCII, a cell of more than 4,096 bytes (the
-    text system shapes a text of 20,000 characters in another way, 0.8
-    % wider), and each cell of a table with a picture is shaped as
-    before.
-  - **Lines with no shaping** (`place_unshaped`,
-    `text.line_unshaped`). A cell of plain text that fits in its column
-    is one line, and its record needs no shaped text: the width from
-    the sum, the heights of its fonts. A cell that does not fit has
-    the lines of its words (`text.widths_break`), when its text is
-    words with one space between them (`text.widths_breaks_known`:
-    the text system breaks such a text after spaces only; measured for
-    each sign of ASCII, and the signs that it breaks at in other ways,
-    as "-", "/", and "%", are not in the set). `shaped_line` shapes
-    such a line the first time it shows, gives it the numbers of its
-    shaped text, and puts it where its alignment has a line of that
-    width (`unshaped_settle`): the two widths differ in their last
-    digits, if at all. A cell with inline code or struck text is shaped
-    when its row is laid out (its decorations need the x of shaped
-    text).
-  - **Rows in steps** (`place_table`). The rows are laid out down to
-    `until`, and the table is the block in progress of its part
-    (`Part.in_block`, `Part.next` is its next row), as a long code
-    block is. The widths of the columns are made at the first row and
-    kept in the part (`Part.columns`). The line around the table, the
-    lines between its columns, and the bars of its quotes are its last
-    records: a step takes them out and makes them again for the rows
-    that are there, so the records of a table at its end are in the
-    order that they had before. The height of the rows with no records
-    is the mean of the rows above them (`end_work`), which is the real
-    height in a table with no cell of two lines.
-  - **Only for a table of many cells** (`TABLE_FEW`, 256). The widths
-    of a font cost the shaping of each pair that the cells have, one
-    time for a layout (5.5 microseconds for a pair, about 2 ms for the
-    pairs of some hundred cells of words). That is more than the
-    shaping of the cells of a small table: with no such limit the
-    first view of the documents of the benchmark with small tables
-    was 2 ms longer (the instructions 31 to 91 % up). A table of fewer
-    cells is laid out as each table was before: in one step, each cell
-    shaped one time, for its width and for its lines. A table of many
-    cells keeps the shaped text of the cells that it shapes for its
-    widths too, for the rows of the same step (`Shaped_Cell`, the first
-    1,024 cells at most), so a cell of a first view is not shaped two
-    times.
-  What it does not do, on purpose: an approximate width. A column is
-  never narrower than its widest cell by a hair (the text of a cell
-  would get a second line); where the sum is not known to be the shaped
-  width, the cell is shaped. `Layout.cells` says which tables measure
-  their cells (`.Shaped`: none, as before this; `.Measured`: each):
-  the tests compare the two for one table (`tables_test.odin`).
+  The time of a table is the shaping of its cells by the text system,
+  not code of the core, so the way to less time is fewer shaped cells.
+  The rules; the comments of the two files have the measures behind
+  each number, and the entry of 2026-12-04 has what was tried.
+  - A cell is measured with no shaping where that gives the width of
+    its shaped text: the sum of its ASCII characters and their pairs,
+    each shaped one time for a font (`text.Widths`). Not the sum of the
+    advances of its glyphs, which is another number. Text that the sum
+    is not known for is shaped: what is not ASCII, a character or a
+    pair that the font gives another glyph, a cell of more than
+    `TABLE_CELL_MOST` bytes, each cell of a table with a picture.
+  - No width is approximate. The widest cells of each column are
+    shaped (`TABLE_CHECKED`), the width of the column is of their
+    shaped text, and a shaped cell that is not as wide as its sum takes
+    the trust from its fonts (`text.widths_distrust`). A column that is
+    a hair too narrow gives a cell a second line.
+  - A cell of plain text has its line records with no shaping
+    (`place_unshaped`): one line when it fits in its column, the lines
+    of its words when not and its text is words with one space between
+    them (`text.widths_breaks_known`). `shaped_line` shapes such a line
+    the first time and puts it where the alignment of its text
+    (`Para.align`) has a line of that width.
+  - The rows are laid out in steps (`place_table`), and the table is
+    the block in progress of its part, as a long code block is
+    (`Part.next` is its next row). The part keeps what the next step
+    needs (`Part.table`: the widths of the columns, and the cells that
+    were shaped for them). The frame of the table is the first records
+    of its box and grows with its rows (`table_frame`), as the card of
+    a code block does.
+  - A table of fewer than `TABLE_FEW` cells measures nothing: it is
+    laid out in one step, each cell shaped one time, as each table was
+    before. The widths of a font cost more than its cells.
+  `Layout.cells` says which tables measure their cells; a test sets it
+  to compare the two ways for one table (`tables_test.odin`).
 
 ## Rules for the code
 
@@ -1480,28 +1428,35 @@ Copy (2026-12-01):
   the text of a heading leaves "# " and puts only the text on the
   pasteboard.
 
-Tables (2026-12-04, what the work on tables of many rows left):
+Tables (2026-12-04, what the work on tables of many rows left; the
+numbers are of an M3 Pro):
 
 - Text that is not ASCII is shaped for the width of its column, each
   time the widths are made: 4 % of the cells of the table of the
-  benchmark, and 3.3 ms of the 9 to 12 ms of a new width or a typed
-  character there. A table of 2,000 rows of Cyrillic text (6,000
-  cells) is 20 ms for its first view and 20 ms more to its end, 26 and
-  24 with each cell shaped: nearly what it cost before. The pairs of
-  `text.Widths` are the same idea for Latin letters with accents,
-  Greek, and Cyrillic (a table of pairs that is not an array of 95 by
-  95); text that another font shows (Chinese, emoji) needs the widths
-  of that font. A cell of such text that was shaped for its width and
-  is one line gets its record with no second shaping only in the step
-  that made the widths (what that step knows of the cells is its
-  working memory, `Shaped_Cell`).
+  benchmark, 3.3 ms of each new width and each typed character there.
+  A table of 2,000 rows of Cyrillic text is 20 to 24 ms for its first
+  view (0.4 ms more to its end). The pairs of `text.Widths` are the
+  same idea for Latin letters with accents, Greek, and Cyrillic (a
+  table of pairs that is not an array of 95 by 95); text that another
+  font shows (Chinese, emoji) needs the widths of that font.
 - The widths of the columns are made from each cell of the table in
   its first step, at each new width, and at each typed character in
-  the table: 0.03 microseconds for a cell of plain text (0.36 ms for
-  12,000 cells; 13 to 17 ms for the first view of a table of 100,000
-  rows of 6 cells, which took about 4 seconds before). The widths of
-  the cells do not depend on the width of the page (but for a
-  picture): a table could keep them for a new width.
+  the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
+  for the first view of a table of 100,000 rows of 6 cells). The
+  natural widths of the columns (before the table is made narrower)
+  do not depend on the width of the page, but for a picture: a new
+  width could keep them, and an edit too, when the layout knows which
+  cell changed (a change is a block at this level).
+- The widths of a font (`Layout.widths`) are kept for one layout. Kept
+  for the process, they cost nothing after the first table of the
+  app, and `TABLE_FEW` can go: a table of fewer than 256 cells shapes
+  each cell, also at each typed character in it (up to 1.8 ms).
+- The lines of a cell with no shaping (`text.widths_break`) are
+  measured against the text system in the tests, and have no check
+  when the app runs. A check: when a cell of two lines is shaped the
+  first time, compare the end of its first line with the one of the
+  text system, and shape the cells of the table when they differ, as
+  `widths_distrust` does for a width.
 - A view at the end of a table, a caret in its last rows
   (`lay_out_block`), and a change in the table give each row above
   its records: 0.2 ms for 2,000 rows of 3 plain cells, 19 to 40 ms and
@@ -1513,10 +1468,6 @@ Tables (2026-12-04, what the work on tables of many rows left):
   lines: one cell of 733 KB is 27 seconds, before and after, as one
   paragraph of that size is (the next list). No step of a table has a
   limit for the size of one cell.
-- A table of fewer than 256 cells shapes each cell (`TABLE_FEW`), also
-  at each typed character in it: up to 1.8 ms. The widths of the fonts
-  are kept for one layout; kept for the process, they would cost
-  nothing after the first table, and the limit could go.
 - The height of the rows with no records is the mean of the rows
   above: a table whose later rows have more lines gets higher while
   the reader goes down it (the table of the benchmark: 0.6 % below
@@ -1524,6 +1475,14 @@ Tables (2026-12-04, what the work on tables of many rows left):
 - The first frame after a change in a table shapes the lines that
   show (240 cells, 1.7 ms): before, the change itself shaped them
   with all other cells.
+- The block in progress has no helpers of its own: `caret_spot`,
+  `end_work`, and `check` each ask if it is a table or code. One
+  place for "how far is it", "what is left of its height", and "what
+  does the part keep for it" would take a third kind with no change
+  there.
+- The frame of a table is under what its cells have (it was over it):
+  the background of inline code that goes out of a column of less
+  than 11 points is over the line of the column now.
 
 Known limits, found in review and left on purpose:
 
@@ -4033,35 +3992,53 @@ in (Decisions, "Syntax colors"); what is open of them is above
   table of 2,000 rows of the benchmark took 88 ms for its first view,
   and the same for a new width, a change, and each typed character,
   where each other document takes 7 to 12). A profile showed the time
-  in the shaping of the text system, so the plan was to shape fewer
-  cells: widths from the advances of the glyphs with a margin, and
-  rows in steps. Measured first: the sum of the advances is up to 14
-  points from the shaped width of one cell (0.4 for a character), too
-  far for a margin; the sum of the characters and the pairs, each
-  shaped one time, is the shaped width (`text.Widths`). A second
-  measure found where it is not: "V:V" in the font of the system (the
-  ":" is another glyph between capital letters), which a check of each
-  character between others now finds. Rows in steps alone did not
-  reach the goal: the table of the benchmark is wider than its page,
-  a third of its cells have two lines, and a view at its end (a new
-  width there, a typed character) needs each row above it. So a cell
-  of plain text has its records with no shaping, also with two lines
-  (`place_unshaped`, `text.widths_break`), and is shaped when it
-  shows. A first run of all documents showed the price for the
-  documents with small tables (the pairs of a font cost more than the
-  shaping of some cells, and a cell was shaped for its width and again
-  for its lines: first view 2 ms longer), so a table of fewer than 256
-  cells is laid out as before, and the step that makes the widths
-  keeps the shaped text of its cells for their rows. Decisions, "A table shapes
-  only the cells that it must" has the rules; Open work, "Tables" has
-  what is left. The table of the
-  benchmark: first view 88 to 13 ms (a later view of the process 81 to
-  7), a new width at the end 77 to 9, a change 80 to 10, a typed
-  character at a caret 81 to 12; the instructions 86 to 91 % down;
-  heap at the first frame 13.0 to 7.6 MB. The C API did not change.
-  Tests: `tables_test.odin` (a table with no shaping against one with
-  each cell shaped, for varied and random cells and the documents of
-  the benchmark; steps against one step; a caret, a click, the
-  selection, and Find in rows laid out later; a new width; an edit
-  near the end), `widths_test.odin` (the sum against the shaped
-  width, the lines against the lines of the text system).
+  in the shaping of the text system (about 110,000 instructions for a
+  cell), so the plan was to shape fewer cells: widths from the
+  advances of the glyphs with a margin, and rows in steps. What the
+  measures said, in their order:
+  - The sum of the advances is up to 14 points from the shaped width
+    of one cell (0.4 for a character): too far for a margin. The sum
+    of the characters and the pairs, each shaped one time, is the
+    shaped width (`text.Widths`: below 0.001 points for each of the
+    857,375 texts of three ASCII characters in three faces of the font
+    of the system, and for 23,375 random texts in each of 25 fonts,
+    where a text has a sum). It is a measure and no proof, so the
+    widest cells are shaped and compared.
+  - Where it failed: "V:V" in the font of the system was 1.8 points
+    wider than its pairs (the ":" is another glyph between capital
+    letters and digits). Each character is now shaped between others
+    one time, and has no number when it is another glyph there. A
+    text of 20,000 characters is 0.8 % wider than its sum (the text
+    system shapes it in another way), one of 10,000 is not: a cell of
+    more than 4,096 bytes is shaped.
+  - Rows in steps alone did not reach the goal. The table of the
+    benchmark is wider than its page, a third of its cells have two
+    lines, and a view at its end (a new width there, a typed
+    character) needs each row above it. So a cell of plain text has
+    its records with no shaping, also with two lines, and is shaped
+    when it shows. The text system breaks a text of words after its
+    spaces only; with "-", "/", "%", "$", "+", "|", and with a mark
+    that closes at the start of a word, it breaks at other places, so
+    those are not in the set (`text.widths_breaks_known`).
+  - A first run of all documents showed the price for small tables:
+    the pairs of a font cost more than the shaping of some cells
+    (5.5 microseconds for a pair), and a cell was shaped for its width
+    and again for its lines. The first view of the document of prose
+    was 2 ms longer (instructions 31 to 91 % up). So a table of fewer
+    than 256 cells is laid out as before, and the step that makes the
+    widths keeps the shaped text of its first cells for their rows.
+  - A review (`/simplify`) then: the alignment of a text is on its
+    record, the frame of a table is the first records of its box, and
+    the cells that were shaped for their widths are a list that the
+    part keeps, so a later step shapes none of them again (a table of
+    Cyrillic text to its end: 20 ms to 0.4).
+  The table of the benchmark, before and after: first view 86 to 13 ms
+  (a later view of the process 78 to 7), a new width at the end 76 to
+  9, a change 79 to 10, a typed character at a caret 79 to 11; the
+  instructions 86 to 91 % down; heap at the first frame 13.0 to 7.6
+  MB. No other document has a row that counts. The parse row of the
+  table shows 14 to 21 % more instructions with the same time: work
+  of another thread that was in the long first view before (with a
+  pause of 200 ms before the parse, the maintainer measured 23.3
+  million, less than before). The C API did not change. Tests:
+  `tables_test.odin`, `widths_test.odin`.
