@@ -485,6 +485,10 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	clear(&again)
 	link_source("a [b](not a URL) c", "v", false, &again)
 	testing.expect_value(t, string(again[:]), "[a \\[b\\](not a URL) c](v)")
+	// An image with a title is an image.
+	clear(&again)
+	link_source("![badge](badge.svg \"Build\")", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[![badge](badge.svg \"Build\")](u)")
 	// An image in a cell of a table keeps the backslash of its "|".
 	clear(&label)
 	clear(&again)
