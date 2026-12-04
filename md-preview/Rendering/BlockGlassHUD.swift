@@ -30,12 +30,27 @@ final class BlockGlassHUD: NSView {
         var hasPopup = false
         /// Code blocks: whether the lines wrap.
         var wrapped = false
+        /// Code blocks of the native page: the name of the language as
+        /// the pill shows it, before its buttons; a press on it changes
+        /// the language. nil: the pill has no name.
+        var language: String?
     }
 
     /// Runs an action in the page on the block shown, named by its kind and
     /// id: for a diagram `out`, `reset`, `in`, `copy` or `popup`; for a code
-    /// block `wrap` or `copy`.
+    /// block `wrap`, `copy` or `language`.
     var perform: ((Block, String) -> Void)?
+    /// A popover of the owner on the name of the language, while it
+    /// shows: the pill stays on its block then, also with the pointer on
+    /// the popover and not on the block.
+    private weak var popover: NSPopover?
+    var isPinned: Bool { popover?.isShown == true }
+
+    /// Shows a popover of the owner below the name of the language.
+    func present(_ popover: NSPopover) {
+        self.popover = popover
+        popover.show(relativeTo: languageButton.bounds, of: languageButton, preferredEdge: .maxY)
+    }
     /// The web view under the pill, which scrolls when the wheel turns over it.
     weak var scrollTarget: NSView?
     /// The view that a pinch over the pill goes to; nil: the next
@@ -50,16 +65,17 @@ final class BlockGlassHUD: NSView {
     /// (`MarkdownHTML.controlPillCSS`).
     private static let inset: CGFloat = 6.5
 
-    private let zoomOut = HUDButton(act: "out", width: 24)
-    private let levelButton = HUDButton(act: "reset", width: 44)
-    private let zoomIn = HUDButton(act: "in", width: 24)
-    private let wrapButton = HUDButton(act: "wrap", width: 24)
-    private let copyButton = HUDButton(act: "copy", width: 24)
-    private let popupButton = HUDButton(act: "popup", width: 24)
+    private let zoomOut = HUDButton(act: "out", style: .fixed(24))
+    private let levelButton = HUDButton(act: "reset", style: .fixed(44))
+    private let zoomIn = HUDButton(act: "in", style: .fixed(24))
+    private let wrapButton = HUDButton(act: "wrap", style: .fixed(24))
+    private let copyButton = HUDButton(act: "copy", style: .fixed(24))
+    private let popupButton = HUDButton(act: "popup", style: .fixed(24))
+    private let languageButton = HUDButton(act: "language", style: .menu)
     private let zoomGlass = NSGlassEffectView()
     private let actionsGlass = NSGlassEffectView()
     private var current: Block?
-    private var laidOut: (Kind, String, Bool, Bool)?
+    private var laidOut: (Kind, String, Bool, Bool, String?)?
     private var pillSize: NSSize = .zero
     private var copiedReset: DispatchWorkItem?
 
@@ -72,7 +88,7 @@ final class BlockGlassHUD: NSView {
         showCopyIcon()
         popupButton.setSymbol("arrow.down.left.and.arrow.up.right",
                               label: NSLocalizedString("Open in Window", comment: "Mermaid diagram control"))
-        for button in [zoomOut, levelButton, zoomIn, wrapButton, copyButton, popupButton] {
+        for button in [zoomOut, levelButton, zoomIn, wrapButton, copyButton, popupButton, languageButton] {
             button.onPress = { [weak self] act in
                 guard let self, let block = self.current else { return }
                 self.perform?(block, act)
@@ -81,9 +97,10 @@ final class BlockGlassHUD: NSView {
         }
 
         // Zoom and the other actions are two pills side by side; a code
-        // block shows only the second.
+        // block shows only the second, with the name of its language
+        // first in it when it has one.
         Self.fill(zoomGlass, with: [zoomOut, levelButton, zoomIn])
-        Self.fill(actionsGlass, with: [wrapButton, copyButton, popupButton])
+        Self.fill(actionsGlass, with: [languageButton, wrapButton, copyButton, popupButton])
         let pills = NSStackView(views: [zoomGlass, actionsGlass])
         pills.orientation = .horizontal
         pills.alignment = .centerY
@@ -130,10 +147,15 @@ final class BlockGlassHUD: NSView {
         current = block
         // While the page scrolls only the frame changes: lay out again only
         // for new contents.
-        let content = (block.kind, block.level, block.hasPopup, block.wrapped)
+        let content = (block.kind, block.level, block.hasPopup, block.wrapped, block.language)
         if laidOut.map({ $0 != content }) ?? true {
             let isDiagram = block.kind == .diagram
             zoomGlass.isHidden = !isDiagram
+            languageButton.isHidden = isDiagram || block.language == nil
+            if let language = block.language, !isDiagram {
+                languageButton.setText(language, label: NSLocalizedString("Code block language",
+                                                                          comment: "Accessibility label of the control that shows and changes the language of a code block"))
+            }
             wrapButton.isHidden = isDiagram
             popupButton.isHidden = !(isDiagram && block.hasPopup)
             if isDiagram {
@@ -166,8 +188,8 @@ final class BlockGlassHUD: NSView {
         // The block moves under a still pointer while the page scrolls.
         let pointer = window.map { superview.convert($0.mouseLocationOutsideOfEventStream, from: nil) }
         let pointerOn = pointer.map { block.frame.contains($0) || frame.contains($0) } ?? true
-        isHidden = !(fits && pointerOn)
-        if isHidden { current = nil }
+        isHidden = !(fits && (pointerOn || isPinned))
+        if isHidden, !isPinned { current = nil }
     }
 
     /// The block whose pill shows, if one does.
@@ -177,13 +199,15 @@ final class BlockGlassHUD: NSView {
     /// moves onto this view, so the pill stays while the pointer is on it;
     /// a report for the other kind leaves the pill alone.
     func leave(_ kind: Kind) {
-        guard current?.kind == kind else { return }
+        guard current?.kind == kind, !isPinned else { return }
         guard let window else { return hide() }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         if isHidden || !bounds.contains(point) { hide() }
     }
 
     func hide() {
+        // A popover on a pill that is not there points at nothing.
+        popover?.close()
         isHidden = true
         current = nil
     }
@@ -256,7 +280,7 @@ final class BlockGlassHUD: NSView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        guard let superview, let current else { return }
+        guard let superview, let current, !isPinned else { return }
         let point = superview.convert(event.locationInWindow, from: nil)
         if !current.frame.contains(point) { hide() }
     }
@@ -285,10 +309,20 @@ private final class HUDButton: NSView {
 
     private let imageView = NSImageView()
     private let textField = NSTextField(labelWithString: "")
+    /// Of a `menu` button: the mark after the text that a press opens a
+    /// list.
+    private let chevron = NSImageView()
     private var isHovered = false { didSet { updateFill() } }
     private var isPressed = false { didSet { updateFill() } }
 
-    init(act: String, width: CGFloat) {
+    /// A button of a width with its icon or text in the middle, or one
+    /// as wide as its text with the mark of a list after it.
+    enum Style {
+        case fixed(CGFloat)
+        case menu
+    }
+
+    init(act: String, style: Style) {
         self.act = act
         super.init(frame: .zero)
         wantsLayer = true
@@ -300,18 +334,43 @@ private final class HUDButton: NSView {
         addSubview(imageView)
         addSubview(textField)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: width),
             heightAnchor.constraint(equalToConstant: 24),
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            textField.centerXAnchor.constraint(equalTo: centerXAnchor),
-            textField.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        switch style {
+        case .fixed(let width):
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: width),
+                textField.centerXAnchor.constraint(equalTo: centerXAnchor),
+                textField.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        case .menu:
+            textField.font = .systemFont(ofSize: 12)
+            textField.lineBreakMode = .byTruncatingTail
+            chevron.translatesAutoresizingMaskIntoConstraints = false
+            chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
+            chevron.contentTintColor = .secondaryLabelColor
+            addSubview(chevron)
+            NSLayoutConstraint.activate([
+                // A name is letters with a capital and few descenders: the
+                // middle of its line is a point below what the eye takes
+                // as its middle, and the frame of the mark after it has
+                // more room at its right than at its left.
+                textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
+                textField.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -1),
+                textField.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
+                chevron.leadingAnchor.constraint(equalTo: textField.trailingAnchor, constant: 4),
+                chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
+                chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            ])
+        }
         addTrackingArea(NSTrackingArea(rect: .zero,
                                        options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
+        if case .menu = style { setAccessibilityRole(.popUpButton) } else { setAccessibilityRole(.button) }
         imageView.contentTintColor = .labelColor
         textField.textColor = .labelColor
         updateFill()
@@ -336,6 +395,8 @@ private final class HUDButton: NSView {
         imageView.image = nil
         textField.isHidden = false
         setLabel(label)
+        // What a button of numbers or of a name shows, for VoiceOver.
+        setAccessibilityValue(text)
     }
 
     private func setLabel(_ label: String) {

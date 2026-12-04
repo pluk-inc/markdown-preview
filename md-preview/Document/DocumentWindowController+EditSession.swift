@@ -186,7 +186,6 @@ extension DocumentWindowController {
     /// later Save or close decision.
     func previewPendingEdits() {
         guard let split = mainSplit, let editor = split.documentEditor else { return }
-        editor.commitPendingEdits()
         editor.fetchMarkdown { [weak self] markdown in
             guard let self, let markdown else {
                 NSSound.beep()
@@ -266,10 +265,6 @@ extension DocumentWindowController {
             }
             completion?(success)
         }
-        // An edit that waits in the editor (a typed label of a code
-        // block) is in the text before the question of unsaved changes:
-        // it is a change of its own, and the reader decides on it too.
-        mainSplit?.documentEditor?.commitPendingEdits()
         resolveUnsavedEdits { [weak self] resolution in
             guard let self else {
                 finish(false)
@@ -393,7 +388,6 @@ extension DocumentWindowController {
             finishEditorCommit(success: !hasUnsavedEditorChanges)
             return
         }
-        editor.commitPendingEdits()
         let revision = editorChangeRevision
         isEditorCommitInFlight = true
         editor.fetchMarkdown { [weak self] body in
@@ -678,12 +672,21 @@ extension DocumentWindowController {
     }
 
     func toggleTaskCheckbox(onLine sourceLine: Int, checked: Bool) {
-        guard !isEditing,
-              let baseline = currentMarkdown,
+        guard let baseline = currentMarkdown,
               let updated = TaskCheckboxSource.settingChecked(
                 checked, onLine: sourceLine, in: baseline
-              ),
-              updated != baseline else {
+              ) else {
+            rerenderCurrentPreview()
+            return
+        }
+        saveReadModeChange(updated)
+    }
+
+    /// Saves the document after a control of the page changed it in Read
+    /// mode (a click on a task, another language of a code block):
+    /// `updated` is all of its text now.
+    func saveReadModeChange(_ updated: String) {
+        guard !isEditing, let baseline = currentMarkdown, updated != baseline else {
             rerenderCurrentPreview()
             return
         }

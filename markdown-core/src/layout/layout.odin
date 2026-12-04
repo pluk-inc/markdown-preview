@@ -32,19 +32,6 @@ CODE_PAD :: 16.0
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
-// The header of the card of a code block in a fence, as the card of the
-// web renderer has it (`.md-code-header`, `.md-code-language`), in points
-// of a page with no zoom: the room above its row, the row, the room
-// between the row and the first line of code, the size and the line of
-// the label, and the room at the right end of the row that the label
-// keeps free for the buttons of the host (their pill and the gap before
-// it).
-CODE_HEAD_ABOVE :: 8.0
-CODE_HEAD_ROW :: 28.0
-CODE_HEAD_BELOW :: 8.0
-CODE_LABEL_SIZE :: 11.0
-CODE_LABEL_LINE :: 14.0
-CODE_HEAD_END :: 68.0
 CELL_PAD_X :: 12.0
 CELL_PAD_Y :: 6.0
 
@@ -78,7 +65,7 @@ Sized_Font :: struct {
 Para :: struct {
 	handle:      ^text.Paragraph, // nil while it is released (window.odin), and for empty text
 	src:         ^document.Text, // nil for a list marker, which cannot be selected
-	// Of a text of no source (a list marker, a label), and of a line of
+	// Of a text of no source (a list marker, a message), and of a line of
 	// code in a card: the place in the part of the block that has its
 	// text. -1 for each other text of a source.
 	block:       int,
@@ -636,7 +623,6 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 Unsourced :: enum u8 {
 	Marker, // the number of a list item (`shape_marker`)
 	Message, // the message of a figure that failed (`shape_message`)
-	Label, // the label of the card of a code block (`shape_label`); `limit` is its room
 }
 
 Text_Look :: struct {
@@ -645,10 +631,8 @@ Text_Look :: struct {
 	heading:     bool, // the base weight is semibold
 	mono:        bool, // a line of a code block
 	quote:       bool,
-	// Of a text of no source: what it is, and that it is in the soft
-	// color of the page, as such a text in a quote is.
+	// Of a text of no source: what it is.
 	unsourced:   Unsourced,
-	soft:        bool,
 	// How wide a picture in the text can be at most, in points: the
 	// room of the text. 0: the column.
 	limit:       f32,
@@ -696,8 +680,6 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))
 		case .Message:
 			shape_message(l, part, para)
-		case .Label:
-			shape_label(l, para, &l.doc.parts[part].blocks[para.block])
 		}
 		return
 	}
@@ -1018,9 +1000,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 			}
 			rest = rest[end + 1:]
 		}
-		// A block that shows as a figure has no header; its height is
-		// the one of its drawing, which no estimate knows.
-		height = lines * line + (b.figure == 0 ? code_head(l, b) : CODE_PAD) + CODE_PAD
+		height = lines * line + 2 * CODE_PAD
 	case .Rule:
 		height = 1
 	case .Table:
@@ -1158,12 +1138,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				push_quote_bars(l, b, l.y, 0)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
-				place_marker(l, b, x, l.y + code_head(l, b), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
-				// After the marker: the lines of no source come first in
-				// a box (`text_first`), the marker before each other one.
-				if b.fenced {
-					place_label(l, b, x, l.y, width)
-				}
+				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
 				place_marker(l, b, x, l.y + CELL_PAD_Y, body_line, span_font(l, {}, l.m.body, true))
@@ -1212,7 +1187,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, code_head(l, b), len(b.text.bytes), true)
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {

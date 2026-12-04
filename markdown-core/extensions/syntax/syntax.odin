@@ -29,8 +29,8 @@ import "base:runtime"
 import "core:mem/virtual"
 import "core:sync"
 
-// `languages` is each name of `grammars`, which `list_languages` sets
-// when the program starts.
+// `languages` is each name of `grammars`, and `main` the first name of
+// each, which `list_languages` sets when the program starts.
 COLORS := extension.Colors {
 	name = "syntax",
 	runs = runs,
@@ -40,10 +40,13 @@ COLORS := extension.Colors {
 list_languages :: proc "contextless" () {
 	context = runtime.default_context()
 	names := make([dynamic]string)
+	main := make([dynamic]string, 0, len(grammars))
 	for g in grammars {
 		append(&names, ..g.names)
+		append(&main, g.names[0])
 	}
 	COLORS.languages = names[:]
+	COLORS.main = main[:]
 }
 
 // A language: its names, and the procedure that builds its grammar.
@@ -72,8 +75,10 @@ grammars := [?]Grammar {
 	{names = {"sql"}, build = sql},
 	{names = {"css"}, build = css},
 	{names = {"graphql", "gql"}, build = graphql},
-	{names = {"xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
-	{names = {"javascript", "js", "jsx", "mjs", "cjs"}, build = javascript},
+	// "htm" and, for JavaScript, "node" are no names of the upstream: the
+	// list of languages of the app has them as other names.
+	{names = {"xml", "html", "htm", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"}, build = xml},
+	{names = {"javascript", "js", "jsx", "mjs", "cjs", "node"}, build = javascript},
 	{names = {"typescript", "ts", "tsx", "mts", "cts"}, build = typescript},
 	{names = {"markdown", "md", "mkdown", "mkd"}, build = markdown},
 	{names = {"python", "py", "gyp", "ipython"}, build = python},
@@ -90,7 +95,9 @@ grammars := [?]Grammar {
 	{names = {"r"}, build = r},
 	{names = {"c", "h"}, build = c_grammar},
 	{names = {"cpp", "cc", "c++", "h++", "hpp", "hh", "hxx", "cxx"}, build = cpp},
-	{names = {"objectivec", "mm", "objc", "obj-c", "obj-c++", "objective-c++"}, build = objectivec},
+	// "objective-c" is no name of the grammar in the upstream; the list of
+	// the app writes it.
+	{names = {"objectivec", "mm", "objc", "obj-c", "objective-c", "obj-c++", "objective-c++"}, build = objectivec},
 	{names = {"java", "jsp"}, build = java},
 	{names = {"kotlin", "kt", "kts", "ktm", "ktx"}, build = kotlin},
 	{names = {"csharp", "cs", "c#"}, build = csharp},

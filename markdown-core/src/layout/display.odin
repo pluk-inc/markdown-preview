@@ -272,9 +272,7 @@ display_part :: proc(
 			// The number of a list item has the color of the text of
 			// the item, as the circle of a bullet has (softer in a
 			// quote); text with no span is soft.
-			// So is a text of no source that is soft (the label of a
-			// code card).
-			color := para.src == nil && !para.quote && !para.soft ? l.style.text : l.style.secondary
+			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
 			// Code with colors: the glyphs of a run of the code have the
 			// color of its role, and the text between two runs has the
 			// color of its span, `plain`.

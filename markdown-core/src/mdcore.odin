@@ -601,12 +601,19 @@ left_shown_part :: proc(ctx: ^Ctx) -> bool {
 	return (ctx.shown_y0 > ctx.page.origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
 }
 
-@(export)
-mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
-	context = runtime.default_context()
+// Starts the runtime of the core, one time for the process: each call
+// that a host can make with no renderer does it first.
+@(private)
+start_runtime :: proc() {
 	sync.once_do(&runtime_started, proc() {
 		runtime._startup_runtime()
 	})
+}
+
+@(export)
+mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
+	context = runtime.default_context()
+	start_runtime()
 	ctx := new(Ctx)
 	runtime.default_temp_allocator_init(&ctx.scratch, 64 * 1024, context.allocator)
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
@@ -966,8 +973,8 @@ command :: proc(ctx: ^Ctx, kind: history.Kind) {
 }
 
 // A change of the source that the host makes away from the caret, in a
-// control of its own on the page (the popover of an image, the field of
-// the label of a code card): `text` takes the place of a range of the
+// control of its own on the page (the popover of an image, the list of
+// the languages of a code block): `text` takes the place of a range of the
 // source. One step of Undo of its own, which no command before it and
 // none after it goes on in, and which puts the caret and the selection
 // back. Not a command of the keys (`command`): the caret is not where
@@ -3659,7 +3666,6 @@ Pointer_Shape :: enum c.int {
 	Note    = 4, // on the number of a footnote, which a click follows
 	Picture = 5, // on a picture that is in a link
 	Figure  = 6, // on the drawing of a figure, which a drag moves
-	Label   = 7, // on the label of a code card, which a click changes in Edit Mode
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -3703,9 +3709,6 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
 		}
-		if _, _, on_label := layout.code_label_at(&ctx.page, f32(x), y); on_label {
-			return .Label
-		}
 	}
 	return .Default
 }
@@ -3740,7 +3743,14 @@ Host_Code_Block :: struct {
 	x, y, width, height: f64,
 	id:                  c.long,
 	wrapped:             bool,
+	fenced:              bool,
+	language_length:     c.long,
+	language:            [HOST_LANGUAGE_MOST]u8,
 }
+
+// The most bytes of the language of a code block that
+// `mdcore_code_block_at` gives: a longer one is cut.
+HOST_LANGUAGE_MOST :: 64
 
 // The number of a code block for the host, and back: its part and its
 // start in the part.
@@ -3778,7 +3788,16 @@ mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Blo
 		height  = f64(found.height),
 		id      = code_id(found.key),
 		wrapped = found.wrapped,
+		fenced  = found.fenced,
 	}
+	// A copy, in the memory of the host: the document can be another
+	// one right after this call. A word that is cut ends with a whole
+	// character.
+	size := min(len(found.language), HOST_LANGUAGE_MOST)
+	for size > 0 && size < len(found.language) && found.language[size] & 0xc0 == 0x80 {
+		size -= 1
+	}
+	out.language_length = c.long(copy(out.language[:], found.language[:size]))
 	return 1
 }
 
@@ -3806,49 +3825,6 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 	return raw_data(ctx.source_out)
 }
 
-// The label of a code card, for the host: the same as
-// `mdcore_code_label` in the header, field by field.
-Host_Code_Label :: struct {
-	x, y, width, height: f64,
-	room:                f64,
-	id:                  c.long,
-}
-
-@(private)
-host_code_label :: proc(found: layout.Code_Label, id: c.long) -> Host_Code_Label {
-	return {x = f64(found.left), y = found.top, width = f64(found.width), height = f64(found.height), room = f64(found.room), id = id}
-}
-
-// See the header.
-@(export)
-mdcore_code_label_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Label) -> bool {
-	context = runtime.default_context()
-	ctx := cast(^Ctx)handle
-	context.temp_allocator = ctx.temp
-	hold(ctx)
-	if !ctx.layout_valid {
-		return false
-	}
-	found, key := layout.code_label_at(&ctx.page, f32(x), y) or_return
-	out^ = host_code_label(found, code_id(key))
-	return true
-}
-
-// See the header.
-@(export)
-mdcore_code_label_of :: proc "c" (handle: rawptr, id: c.long, out: ^Host_Code_Label) -> bool {
-	context = runtime.default_context()
-	ctx := cast(^Ctx)handle
-	context.temp_allocator = ctx.temp
-	hold(ctx)
-	if !ctx.layout_valid {
-		return false
-	}
-	found := layout.code_label_place(&ctx.page, code_key(id)) or_return
-	out^ = host_code_label(found, id)
-	return true
-}
-
 // The number in the document of the code block of a number of the host.
 // From the document only: for a caller that holds `source_lock` and not
 // the state of the view.
@@ -3864,6 +3840,22 @@ code_block_number :: proc(ctx: ^Ctx, id: c.long) -> (block: int, ok: bool) {
 		}
 	}
 	return
+}
+
+// See the header.
+@(export)
+mdcore_code_language_name :: proc "c" (index: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	// The extensions say their languages when the runtime starts: a
+	// host can ask before it has a renderer.
+	start_runtime()
+	name, ok := extension.color_language(int(index))
+	if !ok {
+		length^ = 0
+		return nil
+	}
+	length^ = c.long(len(name))
+	return raw_data(name)
 }
 
 // See the header.

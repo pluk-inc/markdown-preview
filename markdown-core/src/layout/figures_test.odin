@@ -338,9 +338,8 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	_, _, failed := figure_of(&f, 0)
 	testing.expect(t, !failed)
-	// The label of its card, and its line.
 	box := f.page.parts[0].boxes[0]
-	testing.expect_value(t, box.line_end - box.line_first, 2)
+	testing.expect_value(t, box.line_end - box.line_first, 1)
 	_, _, ok := figure_of(&f, 1)
 	testing.expect(t, ok)
 	made := len(f.pictures.addresses)
@@ -363,7 +362,7 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	_, _, ok = figure_of(&f, 1)
 	testing.expect(t, !ok)
 	box = f.page.parts[0].boxes[1]
-	testing.expect_value(t, box.line_end - box.line_first, 2)
+	testing.expect_value(t, box.line_end - box.line_first, 1)
 	// The space of a code block above it.
 	testing.expect_value(t, box.top, top - f.page.m.large_block + f.page.m.paragraph)
 	// And out of it: the figure again, with no new make.
@@ -1388,28 +1387,5 @@ test_the_code_of_a_message_is_plain_and_a_figure_as_code_has_colors :: proc(t: ^
 		testing.expect_value(t, shown[1], base.Color{10, 20, 30, 255})
 		testing.expect_value(t, shown[2], base.Color{0, 0, 200, 255})
 		testing.expect_value(t, shown[3], base.Color{0, 0, 200, 255})
-	}
-}
-
-// A figure and the message of one that failed have no header of code;
-// the code of a figure at the caret has one, as each code in a fence.
-@(test)
-test_a_figure_and_its_message_have_no_label :: proc(t: ^testing.T) {
-	f: Fixture
-	setup(&f, "```figure-test\n200 100\n```\n\n```figure-test\nerror 12\n```\n\n```figure-test\nnot a figure\n```\n", 600)
-	defer teardown(&f)
-	part := &f.page.parts[0]
-	testing.expect(t, is_figure(part, part.boxes[0]))
-	testing.expect(t, is_message(part, part.boxes[1]))
-	labels: [3]int
-	for box, slot in part.boxes {
-		for line in part.lines[box.line_first:box.line_end] {
-			labels[slot] += part.paras[line.para].unsourced == .Label ? 1 : 0
-		}
-	}
-	testing.expect_value(t, labels, [3]int{0, 0, 1})
-	for slot in 0 ..< 2 {
-		_, placed := code_label_place(&f.page, {0, f.doc.parts[0].blocks[slot].source})
-		testing.expect(t, !placed)
 	}
 }

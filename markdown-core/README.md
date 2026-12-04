@@ -366,9 +366,10 @@ after it makes the list item. Return in an item with no text ends the
 list, and a list that is started after empty lines below another list
 gets the other mark ("*" for "-", "1)" for "1."), so it stays a list of
 its own. The ">" of the later lines of a quote, a code fence, and the
-line under a heading do not show yet. The language of code in a fence
-shows as the label at the top of its card, and a click on the label
-changes it there.
+line under a heading do not show yet. The core draws no name of the
+language of code in a fence: on macOS 26 and later the app shows it in
+the pill at the top right of the card, while the pointer is on the
+block, and a press on it changes it, in Read mode too.
 
 Copy is not the same in the two modes. In Read mode it copies as the
 web reader does: a part of one block is the text that the page shows
