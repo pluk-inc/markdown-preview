@@ -1135,6 +1135,20 @@ bracket_end :: proc(label: string, at: int, open: u8 = '[', close: u8 = ']') -> 
 	return
 }
 
+// True for what is between the "(" and the ")" of a link or an image:
+// an address with no space in it, and after it a title in quotes or
+// nothing.
+@(private = "file")
+target_fits :: proc(inside: string) -> bool {
+	inside := strings.trim_space(inside)
+	space := strings.index_any(inside, " \t")
+	if space < 0 {
+		return true
+	}
+	title := strings.trim_space(inside[space:])
+	return len(title) >= 2 && (title[0] == '"' || title[0] == '\'') && title[len(title) - 1] == title[0]
+}
+
 // The text of a link as its source. Code, an image, and a backslash
 // with the character that it makes text of are as the text has them.
 // A link in the text is its text only (a link has no link in it). Each
@@ -1164,10 +1178,10 @@ link_label_source :: proc(label: string, in_table: bool, out: ^[dynamic]u8) {
 			}
 		case '[':
 			// An image or a link: "[", its text, "](", its target, ")".
-			// Not with a space in the target: that is text ("[b](not
-			// an address)").
+			// Not with words in the place of the target: that is
+			// text ("[b](not an address)").
 			if close, has := bracket_end(label, i); has && close + 1 < len(label) && label[close + 1] == '(' {
-				if end, whole := bracket_end(label, close + 1, '(', ')'); whole && !strings.contains_any(label[close + 1:end], " \t") {
+				if end, whole := bracket_end(label, close + 1, '(', ')'); whole && target_fits(label[close + 2:end]) {
 					if i > 0 && label[i - 1] == '!' {
 						for j in i ..= end {
 							if in_table && label[j] == '|' && label[j - 1] != '\\' {
