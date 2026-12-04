@@ -1073,6 +1073,13 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 	}
 	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, word, empty) or_return
 	defer delete(edit.text)
+	// The marks of the edit must be marks in the text as it is then:
+	// next to other marks that are text ("a**" before "__bc__"), a new
+	// mark is text too. Not for the two marks with nothing between
+	// them, which are text until a character is typed in them.
+	if edit.start < edit.end && !document.edit_keeps_blocks(&ctx.doc, ctx.caret_at.block, ctx.caret_at.block, edit, depths = false) {
+		return false
+	}
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
 }

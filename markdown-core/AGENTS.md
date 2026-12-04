@@ -1469,8 +1469,9 @@ The formatting bar (2026-12-04):
   after a quote is a line of that quote, and body text with a rule
   under it is a heading again. To make such an edit with an escape of
   the bytes, with the marks of the container for the line, or with an
-  empty line at the side, is open. The style commands do not ask the
-  check yet.
+  empty line at the side, is open. The style commands ask the check too
+  (`mdcore_format_toggle`), but for the two marks with nothing between
+  them.
 - The popover of the text style was not opened on the hidden display
   (it needs a click); the levels were set with the keys of the Format
   menu, and the title of the button was read from the screen.
