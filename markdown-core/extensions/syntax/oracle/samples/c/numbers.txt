@@ -1,0 +1,6 @@
+0 1 42 -7 3.14 -0.5 .5 1. 1e10 1E-5 1.5e+3 0x1F 0XAB -0x10 0b101 0B11 0b 017
+10u 10U 10l 10L 10ul 10UL 10lu 10ll 10LL 10ull 10llu 10f 10F 1.5f 1.5F .5f 2b 2B
+1'000'000 0x1'F 0b1'0 1'0.5'5 1'0u '1f a'1f a.5f x.5 1.2.3 1..2 1e 1e+ 0x 0xg 0x1p3 0x1.8p-2 0x.8p1 0x1.p1
+0x1Fl 0x1FL 0x1Fu 0x1FLu 0x1FUL 0x1Fll 123abc abc123 _1 1_ a-1 a - 1 a=-1 -a -.5 -.5f - 1
+1.5e3f 1.e5 1.5ee3 1.5.f 08 09 0'0 1'' 1'a 12lL 12Lu 12uLL 12lul
+x1 x_1 1x 3.f 0xFFp 0x1p+ 0x1'2'3 0x1.2'3 0x1'.2 5' 5'f

@@ -1,0 +1,77 @@
+# The pipeline of the shop service.
+# TODO: add the deploy stage.
+---
+version: 2.1
+name: shop-service
+description: "Builds, tests and ships the shop"
+released: 2024-03-18
+updated_at: 2024-03-18T09:30:00.5Z
+enabled: true
+legacy: no
+owner: ~
+retries: 3
+timeout: 1.5e3
+mask: 0x1F
+ratio: -0.75
+
+defaults: &defaults
+  image: ruby:3.3-alpine
+  environment:
+    RAILS_ENV: test
+    DATABASE_URL: postgres://shop:secret@db:5432/shop_test
+    GREETING: 'it''s a test'
+    BANNER: "line one\nline two \"quoted\""
+  tags: [docker, linux, "x86 64"]
+  limits: {cpu: 2, memory: 4G, swap: false}
+
+stages:
+  - lint
+  - test
+  - build
+
+lint:
+  <<: *defaults
+  stage: lint
+  script:
+    - bundle exec rubocop --parallel
+    - yamllint .
+  only:
+    - merge_requests
+
+test:
+  <<: *defaults
+  stage: test
+  services:
+    - name: postgres:16
+      alias: db
+  variables:
+    COVERAGE: "true"
+    WORKERS: 4
+  script: |
+    bundle install --jobs 4
+    bin/rails db:setup
+    bundle exec rspec --format progress
+
+  after_script: >-
+    echo "done with {{ job.name }}"
+    and %{count} examples
+  artifacts:
+    paths: [coverage/, tmp/screenshots/]
+    expire_in: 1 week
+    when: always
+
+build:
+  stage: build
+  script:
+    - docker build -t "$IMAGE:$TAG" .
+    - docker push "$IMAGE:$TAG"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+    - when: never
+  matrix: !!seq
+    - {os: linux, arch: amd64}
+    - {os: linux, arch: arm64}
+  binary: !!binary R0lGODlhDAAMAIQAAP
+  greeting: Hello <%= user.name %>, you have <%- count %> items
+...

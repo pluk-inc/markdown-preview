@@ -1,0 +1,27 @@
+x = foo(1, 2) + bar("s", 'c') * 3.5;
+y = (int)z; w = (size_t)(a + b);
+if (x == 1) { y = 2; }
+while (f(x) && g(y)) h(z);
+return some(1, "two");
+else if (cond(a)) b();
+new thing(1); throw err(2);
+int a[] = { 1, 2, f(3) };
+x = a ? b : c; int z2 = sizeof(int);
+p = (struct node *)malloc(sizeof(struct node));
+s = "unfinished ; string;
+t = ((a + (b * (c - d))) / e);
+u = (1, (2, (3)), 4
+v = 5;
+(void)x; (a)(b)(c);
+x == y; x <= y; x != y; x += 1;
+return;
+return
+x;
+a.else b; a.return(1); a . new x;
+else_ x; returning(1); newx(2);
+for (int i = 0; i < n; i++) { total += i; }
+f(#include <x>
+); g(// c
+1);
+x = y // c
+;

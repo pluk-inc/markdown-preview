@@ -1,0 +1,14 @@
+// line TODO: x
+/* block FIXME: y */ x /* a /* b */ c */
+/// <summary>doc <b>bold</b> </summary> <!-- c --> --> <!-- /// more
+/// <param name="x">the x</param> a < b > c </ d
+/// This is a real comment it's nice. NOTE: a
+///
+//// four
+ /// indented <see cref="Foo"/>
+x /// trailing <a
+/// unclosed <tag
+int a; // trailing
+/** doc block <b> */
+/* unterminated
+int b = 2;

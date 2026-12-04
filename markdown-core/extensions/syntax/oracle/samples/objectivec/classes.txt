@@ -1,0 +1,20 @@
+@interface Foo : NSObject <Bar, Baz>
+@interface Foo (Category)
+@interface Foo () {
+    int _x;
+}
+@implementation Foo { int y; }
+@implementation Foo
+@class Foo, Bar, _Baz;
+@protocol Proto <NSObject>
+@protocol A, B;
+@interface
+Foo
+@interfaces Foo
+@interface_x
+@class2 x
+x@class Foo; a.@class b
+@interface Foo : Bar // comment
+@interface Foo /* c */ "s" 1.5 @interface @class @end self id
+@implementation é Ünï : Über
+@protocol

@@ -1,0 +1,16 @@
+'a' "b" `c` 'it\'s' "q\"q $var @arr ${name} @{[ 1 + 2 ]} $h->{k} \$no \@no end" 'no $interp @here' `cmd $x \` y`
+q(a) q[b] q{c} q|d| q<e> qq(a $b) qq[b] qq{c ${d}} qq|d| qq<e> qw(a b c) qw[a] qw{b} qw|c| qw<d> qx(ls $dir) qr(re) qr[x] qr{y} qr|z| qr<w>
+q (a) q  [b] q
+{c} qq 	(d) qz(a) q!a! q/a/ q#a# seq (x) uniq(a) qqq(a) qwq(a) q(un
+closed) x
+qw q a b q qw  q c q qwq a q qw
+q d q
+{key} {key2} { key } {a-b} {} {é} $h{key} $h->{key} {1}
+key => 1, -key => 2, key=>3, key
+=> 4, 'k' => 5, k1 k2 => 6, a.b => 7, -=> 8, --k => 9, é => 10, x  =>y, foo =x> 1
+"multi
+line $x
+string" 'multi
+line' "esc \n \t \\ \x41 \$" "unclosed $x
+my $y = 1;
+"a" . 'b' . `c` "@{[ map { "$_" } @a ]}" "${\ ($x) }" "$h{"k"}" "@{$r}" "${$r}" "$$r[0]" "a${b}c@{d}e"

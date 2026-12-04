@@ -1,0 +1,13 @@
+"plain" "with \"escape\" and \\" "tab\t"
+u8"utf8" u"utf16" U"utf32" L"wide" u9"no" uu"x" LL"x"
+"unterminated
+"next" 'a' '\n' '\x41' 'é' '\U0001F600' '\101' '\'' '\\' 'ab' '' ' '
+u8'a' u'b' U'c' L'd' '\x4' '\u12' '\9'
+R"(raw \n "quoted" )" R"delim(text )" )x" )delim" after
+u8R"x(a)x" LR"(b)" UR"(c)" uR"(d)" R"0123456789abcdef(x)0123456789abcdef"
+R"0123456789abcdefg(too long)0123456789abcdefg"
+R"a b(no)a b" R"a\b(no)" R"a"b(no)"
+R"x(unterminated )y"
+"a\
+b" 'x
+' x'y' L 'z' "é" 'é' '日' '\é'

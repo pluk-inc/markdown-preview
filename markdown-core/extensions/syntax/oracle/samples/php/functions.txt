@@ -1,0 +1,19 @@
+function foo() {}
+function &bar(int $a, ?string $b = null, array ...$c): void {}
+function baz(#[Sensitive] $x, self $y, Foo::BAR $z, $w = Foo::class, $v = [1, 2], $u = 'a', $t = (1 + 2)) : ?Foo;
+fn($x) => $x * 2;
+fn(int $x): int => $x + $y;
+function () use ($a, &$b) { return $a; };
+function($x) use($y): int {}
+static fn() => 1;
+abstract protected function qux(): static|null;
+function % illegal $ here [ ok
+function name
+  on next line(
+  $a /* c */, // d
+  $b # e
+) {}
+$x->function; $x->fn; x.fn y.function
+function use use( use ) => x
+function __construct(private readonly int $x = 0x10, string $s = "a{$b}") {}
+functionx fnx function_ function1 fn_ function

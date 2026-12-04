@@ -1,0 +1,6 @@
+alignas alignof and and_eq asm atomic_cancel atomic_commit atomic_noexcept auto bitand bitor break case catch class co_await co_return co_yield compl concept const_cast consteval constexpr constinit continue decltype default delete do dynamic_cast else enum explicit export extern false final for friend goto if import inline module mutable namespace new noexcept not not_eq nullptr operator or or_eq override private protected public reflexpr register reinterpret_cast requires return sizeof static_assert static_cast struct switch synchronized template this thread_local throw transaction_safe transaction_safe_dynamic true try typedef typeid typename union using virtual volatile while xor xor_eq
+bool char char16_t char32_t char8_t double float int long short void wchar_t unsigned signed const static
+NULL false nullopt nullptr true _Pragma
+any auto_ptr barrier bitset complex deque future initializer_list map mutex optional pair queue set shared_ptr stack string string_view thread tuple unique_ptr vector weak_ptr wstring
+abort abs cout cin cerr endl exit free malloc memcpy move printf std stderr strlen swap forward
+x.if a->class b.new c . delete Return IF iffy xif if_ _if

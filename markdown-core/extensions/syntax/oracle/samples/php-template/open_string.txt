@@ -1,0 +1,2 @@
+<p><?php $x = 1; echo "open $x
+</p>

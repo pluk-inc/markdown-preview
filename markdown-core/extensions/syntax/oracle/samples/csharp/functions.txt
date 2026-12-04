@@ -1,0 +1,87 @@
+void F() {}
+int G(int a, string b) { return a; }
+public static async Task<int> H<T>(T x, int y = 1, string s = "a)", char c = ')', double d = 1.5e3 /* c */) where T : class {}
+private protected internal override unsafe virtual sealed partial extern abstract new void I();
+List<int> J() => new();
+Dictionary<string, int> K();
+Dictionary<string,int> K2();
+Dictionary<string , int> K3();
+Dictionary< string, int> K4();
+Dictionary<string, int > K5();
+List<List<int>> L();
+int[] M();
+int[][] M2();
+int[,] M3();
+int [] M4();
+List<int>[] N();
+int? O();
+(int, int) P();
+void Q<T>() {}
+void Q2 <T> () {}
+void Q3<T, U>(T a, U b) {}
+void Q4<List<int>>() {}
+void Q5<a = b>() {}
+void Q6<a>b = c>() {}
+void Q7<>() {}
+void Q8<
+T>() {}
+a b<c > (d) > (e) = f>(g);
+a b<c
+d>
+(e)
+void R () ;
+void S
+()
+{
+}
+void T() => x;
+void U(Action a = null) =
+void V(
+  int a, // line
+  int b
+)
+{
+}
+return W(1);
+new X(1);
+throw Y(1);
+await Z(1);
+else A1(1);
+x = B1(1);
+C1(1);
+a.b C2(1);
+var d = E1(1);
+if (x) F1();
+int G1() // c
+/* c */ { }
+int H1(int a)(int b) {}
+int I1()() {}
+int J1(() x, (()) y) {}
+int K1(string s = @"a)b", string t = $"c{d}e", string u = """f)g""", int n = 0x1F) {}
+a b c d e f g(h);
+a b c d e f g;
+a1 b2 c3(d4)
+1a b(c)
+_a b(c)
+a _b(c)
+a b_(c)
+aé b(c)
+a bé(c)
+a
+b(c)
+a	b (c)
+public Foo(int x) : base(x) { }
+public static implicit operator int(Foo f) => 1;
+public int this[int i] => i;
+public int P1 { get; set; }
+public event Action E2;
+static void Main(string[] args) { Console.WriteLine("hi"); }
+yield return a < b;
+x y < z;
+x y < z > (w);
+x y <= z > (w);
+x y < = z > (w);
+x y <z> w(v);
+public  static   void  Spaced  (  int  a  )  { }
+void F2(int a) where T : new() { }
+T F3<T>(T a) where T : IComparable<T> => a;

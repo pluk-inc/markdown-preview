@@ -1,0 +1,92 @@
+//
+//  PLKDocumentStore.m
+//  A store of the documents that are open.
+//  TODO: save the list when the app quits.
+//
+
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import "PLKDocumentStore.h"
+
+#define PLK_MAX_DOCUMENTS 32
+#ifndef NS_DESIGNATED_INITIALIZER
+#define NS_DESIGNATED_INITIALIZER
+#endif
+
+static NSString *const PLKStoreDidChangeNotification = @"PLKStoreDidChange";
+static const CGFloat kRowHeight = 44.0f;
+
+typedef NS_ENUM(NSInteger, PLKSortOrder) {
+    PLKSortOrderName = 0,
+    PLKSortOrderDate,
+};
+
+@protocol PLKDocumentStoreDelegate <NSObject>
+@optional
+- (void)store:(PLKDocumentStore *)store didAdd:(id)document;
+@end
+
+@interface PLKDocumentStore () <NSCoding, UITableViewDataSource>
+@property (nonatomic, strong) NSMutableArray<NSURL *> *urls;
+@property (nonatomic, weak, nullable) id<PLKDocumentStoreDelegate> delegate;
+@property (atomic, assign, readonly, getter=isLoaded) BOOL loaded;
+@end
+
+@implementation PLKDocumentStore {
+    dispatch_queue_t _queue;
+    NSUInteger _count;
+}
+
+@synthesize loaded = _loaded;
+
++ (instancetype)sharedStore {
+    static PLKDocumentStore *shared = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        shared = [[self alloc] init];
+    });
+    return shared;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _urls = [NSMutableArray arrayWithCapacity:PLK_MAX_DOCUMENTS];
+        _queue = dispatch_queue_create("app.store", DISPATCH_QUEUE_SERIAL);
+        _count = 0;
+    }
+    return self;
+}
+
+- (BOOL)addURL:(NSURL *)url error:(NSError **)error {
+    if (url == nil || self.urls.count >= PLK_MAX_DOCUMENTS) {
+        if (error != NULL) {
+            *error = [NSError errorWithDomain:@"PLKStore" code:-1 userInfo:@{@"url": url ?: [NSNull null]}];
+        }
+        return NO;
+    }
+    @synchronized (self) {
+        [self.urls addObject:url];
+        _count += 1;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [[NSNotificationCenter defaultCenter] postNotificationName:PLKStoreDidChangeNotification object:strongSelf];
+        NSLog(@"added %@ (%lu of %d, %.1f)", url.lastPathComponent, (unsigned long)strongSelf->_count, PLK_MAX_DOCUMENTS, 0.5);
+    });
+    return YES;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    @try {
+        return (NSInteger)self.urls.count;
+    } @catch (NSException *exception) {
+        return 0;
+    } @finally {
+        char c = 'x';
+        (void)c;
+    }
+}
+
+@end

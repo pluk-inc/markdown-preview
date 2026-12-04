@@ -1,0 +1,13 @@
+x = /re/ x =~ /a\/b/i if x =~ /#{interp}[a-z]/mx then end y = a / b / c puts(/x/) [/a/, /b/] { /c/ => 1 }
+x = %r{a/b}i %r(a(b))m %r!a!x %r[a]o %r<a> %r|a| x %r{a} = %r{b
+c} = /un
+closed/ unless /x/ unless%r{y} unless x unlessy unless
+/z/ ! /a/ != /b/ % /c/ & /d/ * /e/ + /f/ - /g/ : /h/ ; /i/ < /j/ > /k/ ? /l/ ^ /m/ | /n/ ~ /o/ ( /p/ ) /q/
+a /= /r/ a << /s/ a <<= /t/ a >>>= /u/ a === /v/ a == /w/
+= #<Obj x> = # comment after
+= #<Obj
+x> , # TODO: note
+=begin
+not a block here? @tag TODO: x
+=end
+x = [#<A b>, 1] /a/x /b/ /c/

@@ -1,0 +1,3 @@
+NSString NSObject UIView CGRect CGFloat CALayer AVPlayer CFStringRef CIImage CLLocation CMTime CNContact CTFont MKMapView MPMediaItem MTKView MTLDevice SCNNode SKScene WKWebView XCTestCase
+NS UI CG MTK MT MTKx NSx NS_ENUM NS1 xNSString _NSString NSString_ nsString Ns
+NSMutableArray<NSString *> *a; [NSArray array]; (NSInteger)x; NSé UIé XCTAssert(1); a.NSThing b->UIThing

@@ -1,0 +1,28 @@
+.a, #b, c > d + e ~ f, &g, &:hover, & + &, [x="y"], :not(.z), ::before, :before, ::selection {
+}
+all small .all #all :all all-x x all;
+div span p html body unknown-tag custom-el h1 h7 a abbr ab {
+}
+@{name}-suffix, .@{name}, #@{name}, .x-@{y}-z, #1, .1a, 1a, 10px, 50% {
+}
+a:hover, a::after, a:nth-child(2n+1), a:hoverx, a:x, a::, a:, a::x, x-y:first-line {
+}
+.mixin(@a; @b: 2) { }
+.mixin(#fff, "s", { color: red }) !important;
+.m() when (@a > 0) and not (@b) { }
+.m when (default()) { }
+when (x) { }
+when
+.n { .mixin(); .o; #ns > .mixin(); &-suffix { } &:extend(.p all); }
+> .child { } + .next { } ~ .sib { }
+[data-x='1'] [a
+b] { }
+.a < .b = 'c' $d "e" { }
+.a /* c */ .b // line
+.c { }
+:root { --x: 1; --y-z: { a: b } }
+.f:hover::before:focus { }
+foo:bar(baz) qux {
+}
+important !important x { }
+url(x) rgb(1) .a(b) { }

@@ -1,0 +1,27 @@
+my $x = 1;
+=pod
+
+Some documentation TODO: here.
+x = "not a string"
+
+=cut
+my $y = 2;
+ =pod not at line start
+=1 digit starts pod =cut inline ends it
+my $z = "after";
+= pod
+==
+=_
+=head1 NAME =cut
+print "${ \ do {
+=pod
+in subst } still pod
+=cut
+1 } }";
+$h->{
+=pod
+in method } ends
+};
+=begin
+unclosed pod
+my $w = 1;

@@ -1,0 +1,48 @@
+int main(void) { return 0; }
+static int add(int a, int b);
+void *alloc(size_t n), free_it(void *p);
+unsigned long long int big(void);
+const char *name(struct thing *t) { }
+int (*callback)(int, char);
+int f(int (*cb)(int x), char *s, float f[3]);
+void g(const char *s /* c */, int n // c
+);
+size_t count(uint8_t x, int y = 5);
+ns::type ns::func(int a);
+vector<int> make(vector<int> a);
+decltype(auto) f2(int x);
+int _under(int x);
+int a::_b(int x);
+int x1 (int);
+int f3 () ;
+int
+split(int a)
+{
+}
+a b c d e f g h i j k l m n(int x);
+a b c d e f g h i j k l m n o(int x);
+a b c d e f g h i j k l(int x);
+int * * & f4(int);
+int*f5(int);
+int& f6(int);
+foo(1); bar (2);
+x = f(1) + g(2);
+return f(x);
+else g(y);
+int f7(int a) = delete;
+int f8(void) { int y = h(3); return y; }
+struct s f9(void);
+int f10(char c = '(', char *s = ")");
+int f11(int a, ...) $ % ^ ! ~ ` @ # ? / \ | [ ] " ' - + ,
+;
+void f12(atomic_int x, my_t y, _Bool z) #define X
+;
+long f13 ( void ) ;
+map<a<b>> f14(int);
+map<a,b> f15(int);
+x<> f16(int);
+int f17(int) const;
+xint f18(void);
+1int f19(void);
+int é(void); int fé(void); é f20(void);
+int f21(void): 1 :: 2 . 3 < 4 > 5 * 6 & 7 {

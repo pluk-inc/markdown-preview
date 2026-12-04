@@ -1,0 +1,32 @@
+int main(int argc, char** argv) { return 0; }
+void Foo::bar(int x) const { }
+Foo::Foo(int a, int b) : a_(a), b_(b), s_("x"), n_(1.5) { }
+Foo::~Foo() { }
+std::string name() const noexcept;
+std::vector<int> make(std::vector<int> v);
+template <typename T> T max(T a, T b) { return a > b ? a : b; }
+auto f() -> int;
+decltype(auto) g(int x);
+static inline constexpr unsigned long long big(void) noexcept;
+struct thing f1(void); struct_x f2(void); int structf(void); xstruct f3(void); int f4(struct s x);
+virtual void draw() = 0;
+bool operator==(const A& a, const B& b);
+A& operator=(A&& other) = default;
+int (*fp)(int);
+void f5(int a = 1, char c = ')', std::string s = "(", double d = 1.5e3) { }
+void f6(std::function<void(int)> cb, int (*p)(int));
+void f7(uint8_t x, my_t y /* c */, int z // c
+);
+int f8(int a): 1 :: 2 . 3 < 4 > 5 * 6 & 7 "s" 'c' u8"x" R"(raw)" {
+int f9(void), f10(char);
+int f11() $ ^ % { }
+explicit Ctor(int x) : x_{x}, y_{"str"}, z_(0x1F) { body(); }
+int a::_b(int x); int _a::b(int x); int x1 (int); a b c d e f g h i j k l m n(int x);
+a b c d e f g h i j k l m n o(int x);
+T* ptr(void); T& ref(void); T && rv(void); const T *const cp(void);
+xdecltype(auto) h1(int); decltype(auto)h2(int); decltype (auto) h3(int);
+int é(void); long fé(void);
+void f12(int) #define X
+;
+void f13(int): a("x"
+"y") { }

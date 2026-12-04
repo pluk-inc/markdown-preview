@@ -1,0 +1,26 @@
+"a" "a\"b" "a\\" "unterminated
+"next" 'c' '\'' '\\' 'unterminated
+@"verbatim ""quoted"" \ no escape
+second line" @"" @"a""" x @ "not" @"unterminated ""
+" x
+$"interp {x} {x + 1} {{literal}} {x:F2} {(a ? "b" : "c")} \{ \" {"s"} {'c'} {1.5} {/* c */}" y
+$"unterminated {x
+" x
+$"{ never closed
+} x"
+$"a {b
+c} d"
+$@"verbatim interp {x} ""q"" {{l}} {"s"} {@"v ""w"""} {$"n {m}"} {$@"deep {1}"}
+second {y
+} line" z
+@$"other order {x}" x
+$"{$@"a
+b"}" x
+$"{@"a
+b"}" x
+$"{/* a
+b */}" x
+$"{{" $"}}" $"{{}}" $"{}" $"{{{x}}}"
+$@"{{ "" }}" x
+"" + "" + '' + @"" + $"" + $@""
+"illegal :: inside" :: x::y

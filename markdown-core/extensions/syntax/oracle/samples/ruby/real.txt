@@ -1,0 +1,137 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'json'
+require_relative 'lib/inventory'
+
+# Keeps the stock of a small shop.
+# TODO: write the totals to a file.
+module Shop
+  VERSION = '1.4.2'
+  MAX_ITEMS = 1_000
+  DEFAULT_TAX = 0.21
+
+  class OutOfStock < StandardError
+    def initialize(name, wanted = 1)
+      super("no #{wanted} of #{name} left")
+    end
+  end
+
+  # An item of the stock.
+  # @param name [String] the name
+  # @return [Item]
+  class Item
+    include Comparable
+    extend Forwardable
+
+    attr_reader :name, :price
+    attr_accessor :count
+
+    def_delegators :@tags, :each, :<<
+
+    def initialize(name, price, count: 0, tags: [])
+      @name = name
+      @price = price.to_f
+      @count = count
+      @tags = tags
+      @@made ||= 0
+      @@made += 1
+    end
+
+    def <=>(other)
+      price <=> other.price
+    end
+
+    def empty?
+      @count.zero?
+    end
+
+    def take!(n = 1)
+      raise OutOfStock.new(name, n) if n > @count
+      @count -= n
+      self
+    end
+
+    def to_s
+      format('%-12s %8.2f x %d', @name, @price, @count)
+    end
+
+    def self.made
+      @@made
+    end
+  end
+
+  class Inventory
+    include Enumerable
+
+    def initialize(path = nil)
+      @items = {}
+      load(path) unless path.nil?
+    end
+
+    def add(item)
+      raise ArgumentError, 'too many items' if @items.size >= MAX_ITEMS
+      @items[item.name.to_sym] = item
+    end
+
+    def [](name)
+      @items.fetch(name.to_sym) { |key| raise KeyError, "unknown item: #{key}" }
+    end
+
+    def each(&block)
+      @items.each_value(&block)
+    end
+
+    def total(tax: DEFAULT_TAX)
+      sum = @items.values.sum { |i| i.price * i.count }
+      (sum * (1 + tax)).round(2)
+    end
+
+    def cheap(limit = 10)
+      select { |item| item.price < limit && !item.empty? }.map(&:name)
+    end
+
+    def report
+      lines = map do |item|
+        mark = item.empty? ? '!' : ' '
+        "#{mark} #{item}"
+      end
+      <<~REPORT
+        Stock of #{Time.now.strftime('%Y-%m-%d')}
+        #{lines.join("\n")}
+        Total: #{total}
+      REPORT
+    end
+
+    private
+
+    def load(path)
+      data = JSON.parse(File.read(path), symbolize_names: true)
+      data.each do |row|
+        next if row[:name] =~ /\A\s*#/ || row[:price].nil?
+        add Item.new(row[:name], row[:price], count: row.fetch(:count, 0))
+      end
+    rescue Errno::ENOENT, JSON::ParserError => e
+      warn "cannot read #{path}: #{e.message}"
+    ensure
+      @loaded = true
+    end
+  end
+end
+
+if __FILE__ == $0
+  shop = Shop::Inventory.new(ARGV[0])
+  shop.add Shop::Item.new('tea', 4.5, count: 12, tags: %w[drink hot])
+  shop.add Shop::Item.new('mug', 0x0C, count: 3)
+  puts shop.report
+  puts shop.cheap(5).inspect
+  words = %w(one two three).map(&:upcase)
+  code = ?a.ord + 0b1010 + 0o17 + 1e3.to_i
+  puts "#{words.first} #{code}" unless words.empty?
+  case shop[:tea].count
+  when 0 then puts 'none'
+  when 1..5 then puts 'few'
+  else puts 'plenty'
+  end
+  shop.each { |i| printf("%s\n", i) if i.name.match?(/^t.a$/i) }
+end

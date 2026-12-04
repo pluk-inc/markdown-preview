@@ -1,0 +1,19 @@
+class Foo end class Foo < Bar end class Foo::Bar < Baz::Qux end class FooBAR < BaseCLASS end class FOO < BAR end
+class Foo<Bar class Foo <Bar class Foo< Bar class  Foo  <  Bar class foo < bar class Foo < bar class
+Foo < Bar
+module Foo end module Foo::Bar end module FooBAR::baz module foo subclass Foo < Bar xclass Foo xmodule Foo
+class << self; end class Foo::bar::Baz < A1b::c class F < G class Fo < Go class FooB < BarB
+include Foo extend Foo::Bar include FooBAR prepend Foo include foo include  Foo::bar::Baz xinclude Foo include
+Foo
+Foo.new Foo.new(1) Foo.new.bar Foo.new x Foo.newx Foo::Bar.new( FooBAR.new( Foo.new[ FOO.new( foo.new( Foo.new
+Foo Bar FooBar FooBAR FOoBar F FO FOO F1 Fo1 F_O FOO_BAR FOO1 A_ _A AbC1dE xFoo foo_Bar Foo_bar 1Foo é Éa FooÉ FOOé
+def foo end def foo() end def foo(a, b = 1, *c, d:, **e, &f) end def foo a, b end def foo? end def foo! end def foo=(v) end
+def self.foo end def Foo.bar end def + (o) end def +(o) end def <=>(o) end def [](i) end def []=(i, v) end def -@ end def ` end
+def == (o) end def =~(o) end def ===(o) end def <<(o) end def >=(o) end def **(o) end def !(o) end def =(o) end
+undef foo defx def  x def
+y def(z) def x(a, (b, c), d = (1 + 2)) body end def m(a) :sym end def x() ::y end def x()"s" end
+attr_accessor :a lambda { |x| x } proc do |a, b| end ->(x) { x } self super __FILE__ __LINE__ __ENCODING__ nil true false
+defined?(x) x.class x.self private_constant module_function BEGIN END begin end alias undef redo retry then yield not and or
+x.each do |a, (b, c)| end x.map { |a| a } a || b a ||= b |x| |= x | y a |b| c
+$stdout $1 $! $; $$ $é @iv @@cv @1 @@ @ $ $foo@ @foo$ @foo? @foo' @foo1? @a_b' @abc @ab1 $a12$ @foo.bar @foo
+@x

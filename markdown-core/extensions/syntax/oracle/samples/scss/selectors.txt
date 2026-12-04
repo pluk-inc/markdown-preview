@@ -1,0 +1,7 @@
+#id #1 #a-b_c # #- .cls .1 .a-b_c . .- #é .é
+a abbr div span p h1 h7 custom-el x-a a-x ab table td DIV Span
+a:hover a::after a:after a::before :not(.x) ::selection :: : :x ::x a:hoverx a:first-line a::first-line a:nth-child(2n+1)
+[x] [x="y"] [x='y' i] [a
+b] [
+(1 2px 3.5em) (a (b) c) ( ) ) (
+&:hover & + & > ~ * , &-x &__y

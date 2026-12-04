@@ -1,0 +1,89 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use v5.36;
+use List::Util qw(sum max first);
+use File::Basename;
+
+# Reads a log file and prints a summary.
+# TODO: add an option for the format.
+our $VERSION = '1.04';
+my %count;
+my @errors = ();
+my $limit = 1_000;
+my $ratio = 0.75;
+my $mask = 0x1F;
+
+=head1 NAME
+
+logsum - sums a log file
+
+=head2 Usage
+
+  logsum FILE
+
+=cut
+
+sub parse_line {
+    my ($line, $opts) = @_;
+    chomp $line;
+    return undef if $line =~ /^\s*(#|$)/;
+    my ($date, $level, $text) = split /\s+/, $line, 3;
+    $level = lc $level;
+    $text =~ s/\s+$//;
+    $text =~ tr/A-Z/a-z/ if $opts->{lower};
+    return { date => $date, level => $level, text => $text };
+}
+
+sub summarize($$) {
+    my ($file, $opts) = @_;
+    open(my $fh, '<', $file) or die "cannot open $file: $!";
+    while (my $line = <$fh>) {
+        my $rec = parse_line($line, $opts) // next;
+        $count{$rec->{level}}++;
+        if ($rec->{level} eq 'error' && @errors < $limit) {
+            push @errors, $rec;
+        }
+    }
+    close $fh;
+    return scalar keys %count;
+}
+
+sub report :prototype($) {
+    my $out = shift;
+    my $total = sum(values %count) || 0;
+    printf $out "%-8s %6s\n", 'level', 'count';
+    for my $level (sort { $count{$b} <=> $count{$a} } keys %count) {
+        printf $out "%-8s %6d (%.1f%%)\n", $level, $count{$level}, 100 * $count{$level} / $total;
+    }
+    print $out "first error: ${\ $errors[0]{text}}\n" if @errors;
+    print $out "last: @{[ $errors[-1]->{text} ]}\n" if @errors > 1;
+    print $out join(', ', map { "$_->{date}" } @errors[0 .. 2]), "\n";
+}
+
+my $opts = { lower => 1, -verbose => 0 };
+my $file = shift @ARGV or die "usage: $0 FILE\n";
+die "no such file: $file\n" unless -e $file && -r _;
+my $levels = summarize($file, $opts);
+report(\*STDOUT);
+my @words = qw(alpha beta gamma);
+my $re = qr{^(\w+)-(\d+)$}x;
+my $text = q{single 'quoted' text};
+my $cmd = `uname -a`;
+if ($file =~ m!/([^/]+)\.log$! and $1 ne "") {
+    print "base: $1, dir: @{[ dirname($file) ]}\n";
+}
+print "levels: $levels\n" if $levels > 0;
+exit(@errors ? 1 : 0);
+
+package Counter;
+
+sub new {
+    my ($class, %args) = @_;
+    my $self = bless { n => $args{start} // 0 }, $class;
+    return $self;
+}
+
+sub inc { my $self = shift; return ++$self->{n} }
+
+1;

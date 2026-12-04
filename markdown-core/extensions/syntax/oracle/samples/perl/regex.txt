@@ -1,0 +1,21 @@
+$x =~ /re/; $x =~ /a\/b/i; $x =~ m/re/gi; $x =~ m!re!; $x =~ m|a|x; $x =~ m?q?; $x =~ m'q'; $x =~ m"q"; $x =~ m#q#;
+$x =~ m(a(b)); $x =~ m[a]; $x =~ m{a}; $x =~ qr/re/msix; $x =~ qr!re!; $x =~ qr(a); $x =~ qr[a]; $x =~ qr{a}; = m// ; = qr// ; = // ;
+$x =~ s/a/b/; $x =~ s/a\/b/c\/d/ge; $x =~ s!a!b!; $x =~ s|a|b|g; $x =~ s?a?b?; $x =~ s'a'b'; $x =~ s"a"b"; $x =~ s#a#b#;
+$x =~ s(a)(b); $x =~ s[a][b]g; $x =~ s{a}{b}e; $x =~ tr/a-z/A-Z/; $x =~ tr!a!b!; $x =~ y/a/b/; $x =~ tr(a)(b); $x =~ y{a}{b};
+$x =~ s{a} {b}; $x =~ s(a)[b]; $x =~ s/a/b; $x =~ s!a/b!c!; $x =~ s!a\/b!c!; $x =~ s/a
+b/c
+d/; = /a
+b/ = m{a
+b}x
+split /,/, $s; split(/,/, $s); return /x/ ? 1 : 0; print /a/; reverse /b/; grep /c/, @l; grep { /d/ } @l; xsplit /e/; splits /f/; split.x /g/
+a / b / c; $a /= 2; $a // $b; $a //= 3; a // b; x = /=/; ( /p/ ) [ /q/ ] { /r/ } , /s/ ; /t/ ! /u/ ? /v/ : /w/ & /x/ | /y/ ^ /z/ ~ /A/
+= /unclosed
+= s/one/two
+= m{unclosed
+= /esc\
+aped/ = /a\\/ = /a\\\/b/ = s/\//\\/g = /[/]/ = m/a/dualxmsipngrx = m/a/dualxmsipngrdualx = m/a/z
+= # comment after operator
+= #not/a/regexp/
+, s,a,b, ; s;a;b; = s a b  = sa/b/c/ = trx/a/b/ = ya/b/c/ = y/a/b/ = mm/a/ = q/a/ = qr = m = s = tr = y
+= s(a)(b)(c) = s((a))(b) = s(a\)(b)(c) = s(a)
+(b) = s[[a]][b] = s{a{b}}{c}

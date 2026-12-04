@@ -1,0 +1,20 @@
+a { color: 'x' ~'y' "z" ~"w" 'un
+terminated; b: "a 'b' c" '' ""; c: ~x 'a\'b' }
+a { n: 1 1.5 .5 10px 1e3 5% 1.5em -2px 0x1 1px2 12pxx 3dppx 4HZ 5Px }
+a { u: url(a b) url("q") url('q' data-uri(x) URL(x
+y) url() data-uri(
+b: url(x)); }
+a { r: U+26 u+0-7F U+4?? u+0025-00ff x; h: #fff #FFFF #abcdef #abcdef12 #ab #abcde #ggg #fffx #fff-; }
+a { p: (1 + (2 * 3)) ((())) (and or not only width min-width AND) ( }
+a { v: @a @@b @a-b @1 @ @@ @-x @_ @{a} @{a-b} @{} @{a @{a b} a@b; }
+a { j: `js` ~`x
+y` ` ~ `a; }
+a { m: min-width: 1px width : 2 a-b
+  : c 9: d; e:f; }
+a { i: !important ! important !IMPORTANT !importantx; }
+a { k: and not or and.x x.and andy AND Not; }
+a { f: calc(1 + 2) rgb(1,2,3) a-b(c) f (x) -f( 9f( f(g(h()))); }
+a { c: 1 // line
+; d: /* block */ 2 }
+@x: { a: b; .c { d: e } } ;
+@y: 1; @z : 2 ; @w

@@ -1,0 +1,87 @@
+/*
+ * ring.c: a ring buffer of bytes.
+ * TODO: grow the buffer when it is full.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "ring.h"
+
+#define RING_SIZE 1024
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+
+#ifdef DEBUG
+#  define LOG(fmt, ...) fprintf(stderr, "ring: " fmt "\n", __VA_ARGS__)
+#else
+#  define LOG(fmt, ...)
+#endif
+
+typedef struct ring {
+    uint8_t *data;
+    size_t head, tail;
+    size_t capacity;
+    bool full;
+} ring_t;
+
+enum ring_error { RING_OK = 0, RING_FULL = -1, RING_EMPTY = -2 };
+
+static const char *const names[] = { "ok", "full", "empty" };
+
+static inline size_t ring_used(const ring_t *r)
+{
+    if (r->full)
+        return r->capacity;
+    return (r->head - r->tail + r->capacity) % r->capacity;
+}
+
+ring_t *ring_new(size_t capacity)
+{
+    ring_t *r = malloc(sizeof(*r));
+    if (r == NULL)
+        return NULL;
+    r->data = calloc(capacity, sizeof(uint8_t));
+    r->head = r->tail = 0;
+    r->capacity = capacity;
+    r->full = false;
+    return r;
+}
+
+int ring_put(ring_t *r, const uint8_t *bytes, size_t n)
+{
+    // The bytes that fit.
+    size_t room = r->capacity - ring_used(r);
+    if (n > room) {
+        LOG("no room for %zu bytes", n);
+        return RING_FULL;
+    }
+    for (size_t i = 0; i < n; i++) {
+        r->data[r->head] = bytes[i];
+        r->head = (r->head + 1) % r->capacity;
+    }
+    r->full = r->head == r->tail;
+    return RING_OK;
+}
+
+void ring_free(ring_t *r)
+{
+    free(r->data);
+    free(r);
+}
+
+int main(int argc, char **argv)
+{
+    ring_t *r = ring_new(RING_SIZE);
+    const char *text = argc > 1 ? argv[1] : "hello, world";
+    double ratio = 0.5e-3 * 0x1FUL;
+    unsigned long mask = 0xFFu << 8;
+    char c = '\n';
+    if (ring_put(r, (const uint8_t *)text, strlen(text)) != RING_OK) {
+        printf("error: %s\n", names[1]);
+        goto out;
+    }
+    printf("%zu of %zu used (%f, %lu, %c)\n", ring_used(r), r->capacity, ratio, mask, c);
+out:
+    ring_free(r);
+    return 0;
+}

@@ -1,0 +1,109 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Service\Billing;
+
+use App\Entity\Invoice;
+use App\Repository\InvoiceRepository as Repo;
+use function array_map;
+use const PHP_EOL;
+
+/**
+ * Builds the totals of an invoice.
+ *
+ * @param array<string, float> $rates
+ * @return float TODO: round to cents
+ */
+#[Service(name: "billing", lazy: true)]
+final class InvoiceCalculator extends BaseCalculator implements Countable
+{
+    public const DEFAULT_RATE = 0.19;
+    private const MAX = 1_000_000;
+
+    private static ?InvoiceCalculator $instance = null;
+
+    public function __construct(
+        private readonly Repo $repository,
+        protected array $rates = [],
+        private int $precision = 2,
+    ) {
+        parent::__construct();
+    }
+
+    public static function create(Repo $repo): static
+    {
+        return self::$instance ??= new InvoiceCalculator($repo);
+    }
+
+    // The sum of the lines, with tax.
+    public function total(Invoice $invoice, bool $withTax = true): float
+    {
+        $sum = 0.0;
+        foreach ($invoice->getLines() as $index => $line) {
+            if ($line->quantity <= 0 || $line === null) {
+                continue;
+            }
+            $rate = $this->rates[$line->category] ?? self::DEFAULT_RATE;
+            $sum += $line->quantity * $line->price * ($withTax ? 1 + $rate : 1);
+        }
+        # round at the end only
+        return round($sum, $this->precision);
+    }
+
+    public function describe(Invoice $invoice): string
+    {
+        $total = number_format($this->total($invoice), 2, '.', ',');
+        $label = match (true) {
+            $invoice->isPaid() => 'paid',
+            $invoice->dueDate < new DateTimeImmutable('now') => "overdue since {$invoice->dueDate->format('Y-m-d')}",
+            default => "open",
+        };
+        $names = array_map(fn(Line $l): string => strtoupper($l->name), $invoice->getLines());
+        return <<<TEXT
+            Invoice #{$invoice->id} for $invoice->customer
+            Total: $total EUR ($label)
+            Lines: {$names[0]} \t and more
+            TEXT;
+    }
+
+    public function count(): int
+    {
+        try {
+            return count($this->repository->findAll()) + 0x1F + 0b101 + 1.5e3;
+        } catch (RuntimeException | TypeError $e) {
+            throw new InvalidArgumentException('No count: ' . $e->getMessage(), previous: $e);
+        } finally {
+            echo "done", PHP_EOL;
+        }
+    }
+}
+
+interface HasTotal
+{
+    public function total(Invoice $invoice): float;
+}
+
+enum Status: string
+{
+    case Open = 'open';
+    case Paid = 'paid';
+
+    public function label(): string
+    {
+        return ucfirst($this->value);
+    }
+}
+
+function helper(array &$items, callable $fn = null, ...$rest): ?array
+{
+    static $calls = 0;
+    $calls++;
+    $result = array_filter($items, function ($item) use ($fn, $rest) {
+        return $fn ? $fn($item, ...$rest) : !empty($item);
+    });
+    return $result ?: null;
+}
+
+$calc = InvoiceCalculator::create(new Repo());
+echo $calc::class, Status::Open->label(), __DIR__ . '/x.php';
+?>

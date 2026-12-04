@@ -1,0 +1,15 @@
+#[Foo]
+#[\Foo\Bar]
+#[  Foo(1, 'a', "b", name: true, other: null, x::Y, Z::class, new Bar, new array, array(1), FALSE, false)]
+#[FOO] #[FOo] #[F] #[Fo] #[fOO] #[FOO_BAR] #[FOO9] #[FOO$] #[Foo$] #[Foo_$] #[FooBAR] #[\FOO]
+#[
+  Foo([1, [2, [3]]], [new Baz(), 'k' => Qux::A]),
+  Bar, BAZ, Qux\Quux, lower, lowerCase, mixedCASEName, A1, Ab1_c
+]
+#[Foo] #[Bar(a: 1)] function f() {}
+#[Foo // comment ]
+]
+#[Foo # comment ]
+]
+#[Foo /* comment ] */ ]
+#[Foo('unterminated

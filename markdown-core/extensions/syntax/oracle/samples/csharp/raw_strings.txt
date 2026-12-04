@@ -1,0 +1,13 @@
+var a = """one line""";
+var b = """
+    two "lines" ""here""
+    """;
+var c = """"
+    with """ three
+    """";
+var d = """""five""""" x """"" y;
+var e = """a"""" tail;
+var f = """"a""" still """" out;
+var g = """""" six;
+var h = """ unterminated
+int x = 1; "str"

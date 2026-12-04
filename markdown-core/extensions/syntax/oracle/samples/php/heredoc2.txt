@@ -1,0 +1,15 @@
+<<<A
+B A
+<<<A
+  word A
+<<<A
+        <div class="x">{$a}</div>
+        A_ A1 xA A
+<<<'A'
+        <div>
+ B A
+<<<"A B"
+<<<AB
+é AB
+<<<X
+aX

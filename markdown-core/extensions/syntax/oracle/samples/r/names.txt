@@ -1,0 +1,5 @@
+a1_foo A1_FOO .foo_ ._foo Bar.42 foo..1 . ._ .. ... ..1 c T F ._1 .1 .1a .a1 a.1 _a _ _. a_ 0abc .0abc
+function while repeat for if in else next break Function FOR for. .for for_ fora
+NULL NA TRUE FALSE Inf NaN NA_integer_ NA_real_ NA_character_ NA_complex_ NULLa NULL1 NULL. na_real_ NA_foo_
+LETTERS letters month.abb month.name pi T F abs is.na is.na. as.character seq_len seq.int on.exit UseMethod return switch sum stop try
+x.y.z x..y x._ x.1 .x.y é éa aé a.é .é

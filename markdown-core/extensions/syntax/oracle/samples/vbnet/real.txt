@@ -1,0 +1,98 @@
+Imports System
+Imports System.Collections.Generic
+Imports System.Linq
+Imports System.Threading.Tasks
+
+#Const TRACE_ENABLED = True
+
+Namespace Inventory
+
+    ''' <summary>
+    ''' A product of the store, with its <c>Price</c> and stock.
+    ''' </summary>
+    Public Class Product
+        Implements IComparable(Of Product)
+
+        Private ReadOnly _id As Integer
+        Private _stock As Long = 0L
+        Public Const MaxStock As Integer = &H7FFF
+        Public Shared ReadOnly Launch As Date = #2020-11-11 13:30:00#
+
+        Public Property Name As String
+        Public Property Price As Decimal = 9.99D
+        Public Property Tags As New List(Of String)
+
+        Public Sub New(id As Integer, name As String)
+            _id = id
+            Me.Name = name
+        End Sub
+
+        Public ReadOnly Property InStock As Boolean
+            Get
+                Return _stock > 0 AndAlso Not IsDiscontinued()
+            End Get
+        End Property
+
+        ' Adds units to the stock; the amount must be positive.
+        Public Sub Restock(ByVal amount As Long, Optional ByRef note As String = Nothing)
+            If amount <= 0 Then
+                Throw New ArgumentOutOfRangeException(NameOf(amount), "must be > 0")
+            ElseIf _stock + amount > MaxStock Then
+                amount = MaxStock - _stock
+            End If
+            _stock += amount
+#If TRACE_ENABLED Then
+            Console.WriteLine($"Restocked {Name}: +{amount} ""units""")
+#End If
+        End Sub
+
+        Public Function CompareTo(other As Product) As Integer Implements IComparable(Of Product).CompareTo
+            Return Price.CompareTo(other.Price)
+        End Function
+
+        Private Function IsDiscontinued() As Boolean
+            Return Tags.Contains("discontinued") OrElse Name Like "*(old)"
+        End Function
+    End Class
+
+    Module Program
+        Private Const Separator As Char = ","c
+
+        Async Function LoadAsync(path As String) As Task(Of List(Of Product))
+            Dim result = New List(Of Product)()
+            Dim lines = Await IO.File.ReadAllLinesAsync(path)
+            For Each line In lines.Skip(1)
+                Dim parts = line.Split(Separator)
+                Dim p = New Product(CInt(parts(0)), parts(1)) With {.Price = CDec(parts(2))}
+                result.Add(p)
+            Next
+            Return result
+        End Function
+
+        Sub Main(args As String())
+            Dim products = LoadAsync("products.csv").Result
+            Dim cheap = From p In products Where p.Price < 10.5 Order By p.Name Select p
+            Dim total As Double = 0.0R, count% = 0, mask = &B1010_0101US
+            For i As Integer = 0 To products.Count - 1 Step 2
+                total += CDbl(products(i).Price) * 1.2E+1
+                count += 1
+            Next
+            Select Case count
+                Case 0 : Console.WriteLine("none")
+                Case 1 To 9 : Console.WriteLine("few")
+                Case Else
+                    Console.WriteLine("many: " & count.ToString())
+            End Select
+            REM TODO: write the report
+            Try
+                Dim d = #5/5/2005 1:13:13 AM#
+            Catch ex As Exception When TypeOf ex Is IO.IOException
+                Console.Error.WriteLine(ex.Message)
+            Finally
+                Console.WriteLine("done")
+            End Try
+retry:
+            On Error GoTo retry
+        End Sub
+    End Module
+End Namespace

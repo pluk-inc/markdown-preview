@@ -1,0 +1,84 @@
+// cache.hpp: a small cache of the last values.
+// NOTE: not safe for more than one thread.
+#pragma once
+
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "config.h"
+
+#define CACHE_VERSION "1.2"
+
+namespace cache {
+
+enum class Policy : std::uint8_t { Lru, Fifo };
+
+template <typename K, typename V>
+class Cache final : public Base<K> {
+public:
+    explicit Cache(std::size_t capacity, Policy policy = Policy::Lru)
+        : capacity_(capacity), policy_(policy), hits_(0) {}
+
+    virtual ~Cache() noexcept = default;
+
+    /* Gives the value of a key, if the cache has it. */
+    std::optional<V> get(const K& key) const {
+        auto it = values_.find(key);
+        if (it == values_.end()) {
+            return std::nullopt;
+        }
+        ++hits_;
+        return it->second;
+    }
+
+    void put(K key, V value) {
+        if (values_.size() >= capacity_) {
+            evict();
+        }
+        values_.insert_or_assign(std::move(key), std::move(value));
+    }
+
+    [[nodiscard]] constexpr std::size_t size() const noexcept { return values_.size(); }
+
+private:
+    void evict();
+
+    std::size_t capacity_;
+    Policy policy_;
+    mutable std::uint64_t hits_;
+    std::unordered_map<K, V> values_;
+    std::vector<K> order_;
+};
+
+template <typename K, typename V>
+void Cache<K, V>::evict() {
+    if (order_.empty()) throw std::runtime_error("nothing to evict");
+    values_.erase(order_.front());
+    order_.erase(order_.begin());
+}
+
+} // namespace cache
+
+static const double kRatio = 1'000.5e-3;
+static const auto kMask = 0xFFull << 8, kBits = 0b1010'1010u;
+
+int main(int argc, char* argv[]) {
+    cache::Cache<std::string, int> c(16);
+    c.put("one", 1);
+    c.put(u8"two", 2);
+    auto text = R"json({"key": "value"})json";
+    for (const auto& name : {"one", "two", "three"}) {
+        if (auto v = c.get(name); v.has_value()) {
+            std::cout << name << " = " << *v << '\n';
+        } else {
+            std::cerr << "no " << name << std::endl;
+        }
+    }
+    std::unique_ptr<int[]> buffer = std::make_unique<int[]>(static_cast<std::size_t>(argc));
+    auto lambda = [&](int x) -> int { return x * 2; };
+    printf("%d %s %f\n", lambda(21), text, kRatio);
+    return c.size() > 0 ? 0 : 1;
+}

@@ -1,0 +1,21 @@
+i32 i64 f32 f64 i32x xi32 i32. i32.x i16 f16 I32 i32i64 f64.5 i32) (i32
+i32.abs i32.add i32.and f32.ceil i32.clz i32.const f32.convert_s/i32 f64.convert_u/i64 f32.convert_s/i16 f32.convert_x/i32 f32.convert_s f32.copysign i32.ctz f32.demote/f64 f32.demote
+i32.div i32.div_s i32.div_u i32.div_x i32.div_ i32.eq i32.eqz i32.eqx i64.extend_s/i32 i64.extend_u/i32 i64.extend_s/i64 f32.floor
+i32.ge i32.ge_s i32.ge_u i32.gt i32.gt_s i32.gt_u i32.le i32.le_s i32.le_u i32.lt i32.lt_s i32.lt_u
+i32.load i32.load8_s i32.load8_u i32.load16_s i32.load16_u i64.load32_s i64.load32_u i32.load8 i32.load64_s i32.load_s
+f32.max f32.min i32.mul f32.nearest f32.neg f32.ne f32.nex i32.or i32.popcnt f64.promote/f32 f64.promote
+i32.reinterpret/f32 i64.reinterpret/f64 f32.reinterpret/i32 f64.reinterpret/i64 f32.reinterpret/x32 f32.reinterpret
+i32.rem_s i32.rem_u i32.rem i32.rotl i32.rotr i32.rot i32.shl i32.shr_s i32.shr_u i32.shr
+i32.store i32.store8 i32.store16 i64.store32 i32.store64 f32.sqrt i32.sub i32.trunc i32.trunc_s/f32 i32.trunc_u/f64 i32.trunc_s i32.trunc_s/f16 i32.wrap/i64 i32.wrap i32.xor
+i32.add( i32.add) i32.add.x i32.add_x i32.adds xi32.add x.i32.add 1i32.add -i32.add i32.unknown i32..add
+offset=4 align=8 offset = 1 align	=2 offset
+= 3 offset align offsetx=1 xoffset=1 aligned=1 Offset=1 offset== offset
+func $f call $g call_indirect $h func  $a$b call	$c func
+$d func$e func $ func $) func $x) funcs $y xcall $z call_indirectx $w call_indirect
+$v func $é日本 call $a"b call $(x
+$a $_ $a1 $a.b $a-b $ $$ $a$b a$b $é
+( ) () (( )) (; ;) (;) ((; ;)) )( ( ; ) (x) ()()
+anyfunc block br br_if br_table call call_indirect data drop elem else end export func global.get global.set local.get local.set local.tee get_global get_local global if import local loop memory memory.grow memory.size module mut nop offset param result return select set_global set_local start table tee_local then type unreachable
+Module local.x x.local local. .local local.get.x global.gets funcref externref
+"str" "esc \" \\" "unterminated
+"next"

@@ -1,0 +1,4 @@
+(func $имя (param $引数 i32)) ;; комментарий é
+"строка" $é offset =1 func $a func $b call　$c
+(; 日本 ;) 1é é1 infé nané i32é i32.addé
+$a b $a b $😀 func $😀)

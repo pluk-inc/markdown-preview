@@ -1,0 +1,41 @@
+#import <Foundation/Foundation.h>
+#import "Local.h"
+#include <stdio.h>
+# import <a/b.h> // comment
+#import <x> <y> z
+#import <unterminated
+next line
+#import <a> trailing "s" 'c' text // c
+#import <a> /* c
+still */ after
+#define X 1
+#define STR @"a string" "c" 'c' <not> x
+#define MULTI(a, b) \
+    do { a = b; } \
+    while (0)
+#if defined(X) && !defined(Y)
+#elif X
+#else
+#endif
+#pragma mark - Section
+#line 10 "file.m"
+#error "bad"
+#warning text here
+#undef X
+#ifdef A
+#ifndef B
+#
+# 
+#Define X
+#define_x
+#x1 y
+#if /* a
+comment */ x
+#import <a> \
+  <b>
+#import <a\
+b> c
+#include "unterminated
+x
+#define A <b
+#define A <b>c "d

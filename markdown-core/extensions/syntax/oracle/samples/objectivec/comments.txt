@@ -1,0 +1,11 @@
+// a line comment
+// TODO: a note, FIXME: one more
+// one that does not go on \
+to the next line
+int x; // after code
+/* a block */ int y; /* two
+lines */
+/** doc @param x the value @end */
+/* /* no nesting */ */
+// it's a so is to at
+/* unterminated

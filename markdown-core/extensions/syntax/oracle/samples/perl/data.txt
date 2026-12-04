@@ -1,0 +1,17 @@
+my $x = 1;
+ __DATA__
+__DATA__ x
+__DATA__
+plain text "here" $x 123
+@@ index.html.ep
+<h1>title</h1>
+ @@ not a comment
+@@
+x @@ no
+__END__ no
+ __END__
+__END__
+my $y = "code again";
+__END__
+__DATA__
+@@ unclosed section

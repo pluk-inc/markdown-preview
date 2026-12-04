@@ -1,0 +1,11 @@
+'a' "b" `c` 'it\'s' "q\"q" `l\`s` 'un
+finished' "two
+lines #{1 + 1} x" "#{ "in #{ 'deep' } er" }" "#{ {a: 1} } }"
+%q(a (b) c) %Q(a #{b}) %w(a b) %W(a b) %x(ls) %(plain) %[b] %{c} %<d> %/e/ %%f% %-g- %|h| %q[a] %q{b} %q<c> %q/d/ %q%e% %q-f- %q|g|
+%i(a b) %s(sym) % (x) a % b x %= 2 a %-1 %z(a)
+?a ?\n ?\123 ?\x41 ?\u{41} ?A ?\M-a ?\C-a ?\M-\C-a ?\ca ?\c\M-a ?\C-\M-a ?\M-\ca ?é ?日 x?a f?4 ?  ?
+? a ?\ b ?\\ ?\1234 ?\x414 ?\uu ?ab foo? ? 1 : 2 x ? ?a : ?b
+"\#{no} #x #{yes} #@iv #$gv" 'no #{interp}' "a\\" "b"
+"esc \n \t é \
+cont" "#{unclosed
+x = 1

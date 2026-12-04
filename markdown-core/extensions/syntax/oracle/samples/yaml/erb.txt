@@ -1,0 +1,10 @@
+name: <%= @user.name %>
+count: <%- items.count { |i| i > 1 } -%>
+cond: <%% literal %%>
+<% if foo? %>
+key: "str <%= x %> in string"
+<% end %>
+multi: <%= [1, 2,
+  :sym, "s#{t}"].join %> after
+unclosed: <%= x
+y: 1

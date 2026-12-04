@@ -1,0 +1,39 @@
+resource "aws_instance" "web" {
+}
+variable "x" {}
+locals {
+  inner {
+    deeper "label" {
+    }
+  }
+  x = 1
+  y "z"
+}
+  indented "a" {
+	tabbed{
+a{ b { c"d" e  "f"
+9a { _b { a-b { a.b { é { aé {
+x
+{
+y
+
+  "z"
+
+w = {
+"q" {
+{ }
+ { "
+resource"x" resource   {   } resource
+"x"
+a b {
+a "b" c {
+a = "b" {
+true { false "x" 1 { 2.5 "y"
+f(x) { g (y) {
+# comment {
+key = value # {
+last {
+
+
+  after_blank_lines {
+}

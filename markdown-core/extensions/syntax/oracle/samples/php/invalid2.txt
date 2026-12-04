@@ -1,0 +1,3 @@
+"unterminated $x {$y
+function ( class { enum : new :: ::: -> => <<< <<<'
+foo( bar( baz( 'a

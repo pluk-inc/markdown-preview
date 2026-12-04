@@ -1,0 +1,85 @@
+// The buttons and the cards of the theme
+@use "sass:math";
+@use "config" as cfg with ($primary: #336699);
+@import "mixins/breakpoints", "mixins/typography";
+
+$font-stack: "Helvetica Neue", Helvetica, Arial, sans-serif !default;
+$gutter: 16px;
+$breakpoints: (small: 576px, medium: 768px, large: 992px);
+$accent: lighten(cfg.$primary, 20%);
+
+@function rem($px, $base: 16px) {
+  @return math.div($px, $base) * 1rem;
+}
+
+@mixin respond($name) {
+  @if map-has-key($breakpoints, $name) {
+    @media screen and (min-width: map-get($breakpoints, $name)) {
+      @content;
+    }
+  } @else {
+    @warn "Unknown breakpoint: #{$name}";
+  }
+}
+
+%card-base {
+  border: 1px solid rgba(0, 0, 0, .125);
+  border-radius: 4px;
+  background-color: #fff;
+}
+
+.card {
+  @extend %card-base;
+  display: flex;
+  padding: $gutter rem(24px);
+  font: 14px/1.5 $font-stack;
+
+  &__title {
+    margin: 0 0 ($gutter * 0.5);
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+
+  &:hover,
+  &.is-active {
+    box-shadow: 0 2px 8px rgba(#000, 0.2);
+  }
+
+  > a:not(.plain)::after {
+    content: "\2192";
+    color: $accent !important;
+  }
+
+  @include respond(medium) {
+    padding: $gutter * 2;
+  }
+}
+
+@each $name, $color in (primary: cfg.$primary, danger: #dc3545) {
+  .btn-#{$name} {
+    background: $color;
+    &:focus { outline: 2px dotted darken($color, 10%); }
+  }
+}
+
+@for $i from 1 through 3 {
+  .mt-#{$i} { margin-top: #{$i * 4}px; }
+}
+
+@font-face {
+  font-family: "Omega";
+  src: url("../fonts/omega.woff2") format("woff2");
+  unicode-range: U+0025-00FF;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@page :first { margin: 1in; }
+
+/* TODO: a dark theme */
+@media (prefers-color-scheme: dark) and (min-width: 768px) {
+  :root { --bg: #111; --fg: #eee; }
+}

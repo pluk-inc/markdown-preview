@@ -1,0 +1,22 @@
+var a = """
+  crlf raw
+  """;
+int x = 1;
+/* a
+b */
+"c
+d"
+// e
+/// <b>doc</b>
+@"v
+w"
+$"{x
+}"
+#if X
+void F()
+{
+}
+  [Attr]
+class A
+{
+}

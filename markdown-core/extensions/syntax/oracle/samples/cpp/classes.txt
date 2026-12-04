@@ -1,0 +1,20 @@
+class Foo { };
+class Foo : public Bar, private Baz { };
+struct Point { int x; int y; };
+union Value { int i; float f; };
+enum Color { Red, Green };
+enum class Scoped : int { A, B };
+enum struct Other { C };
+enum
+  class
+  Spread { };
+enum class; enum classy x; enum  classFoo y; enum class struct z;
+class
+  NextLine;
+struct _under; struct 1digit; class é; union Ünï;
+classy x; structure y; unions z; enumerate w; xclass Foo; a.class b;
+class Foo final : Base { }; struct A::B { };
+template <class T, typename U = int> struct Tmpl;
+class Derived : public Base<T> { public: Derived() : Base<T>() {} };
+friend class Other; typedef struct node node_t; struct node *next;
+class

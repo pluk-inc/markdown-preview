@@ -1,0 +1,63 @@
+;; A module with a memory, a table, and some functions
+(module $demo
+  (type $binop (func (param i32 i32) (result i32)))
+  (import "env" "log" (func $log (param i32)))
+  (import "env" "memory" (memory 1 16))
+  (table $ops 2 funcref)
+  (elem (i32.const 0) $add $mul)
+  (global $counter (mut i32) (i32.const 0))
+  (global $pi f64 (f64.const 3.141_592_653))
+  (data (i32.const 1024) "hello\00\n\"wasm\"")
+
+  (; a block comment (; with one inside ;) and
+     a second line ;)
+  (func $add (type $binop) (param $a i32) (param $b i32) (result i32)
+    local.get $a
+    local.get $b
+    i32.add)
+
+  (func $mul (param $a i32) (param $b i32) (result i32)
+    (i32.mul (local.get $a) (local.get $b)))
+
+  (func $fact (export "fact") (param $n i64) (result i64)
+    (local $acc i64)
+    (local.set $acc (i64.const 1))
+    (block $done
+      (loop $next
+        (br_if $done (i64.eqz (local.get $n)))
+        (local.set $acc (i64.mul (local.get $acc) (local.get $n)))
+        (local.set $n (i64.sub (local.get $n) (i64.const 1)))
+        (br $next)))
+    (local.get $acc))
+
+  (func $store_sum (param $ptr i32) (param $x f32) (param $y f32)
+    (f32.store offset=4 align=4
+      (local.get $ptr)
+      (f32.add (local.get $x) (local.get $y)))
+    (i32.store8 (local.get $ptr) (i32.const 0xFF))
+    (global.set $counter (i32.add (global.get $counter) (i32.const 1))))
+
+  (func $dispatch (param $which i32) (param $a i32) (param $b i32) (result i32)
+    (call_indirect (type $binop)
+      (local.get $a) (local.get $b) (local.get $which)))
+
+  (func $clamp (param $v f64) (result f64)
+    (if (result f64) (f64.lt (local.get $v) (f64.const 0))
+      (then (f64.const 0))
+      (else (f64.min (local.get $v) (f64.const 1e3)))))
+
+  (func $convert (param $v f32) (result i32)
+    (i32.trunc_s/f32 (f32.nearest (local.get $v))))
+
+  (func $main
+    (call $log (call $add (i32.const 40) (i32.const 2)))
+    (drop (call $fact (i64.const 10)))
+    (drop (memory.grow (i32.const 1)))
+    (if (i32.gt_u (memory.size) (i32.const 2)) (then unreachable))
+    (call $store_sum (i32.const 0) (f32.const -1.5) (f32.const +inf))
+    nop
+    return)
+
+  (start $main)
+  (export "memory" (memory 0))
+  (export "dispatch" (func $dispatch)))

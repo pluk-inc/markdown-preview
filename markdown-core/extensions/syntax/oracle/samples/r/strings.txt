@@ -1,0 +1,20 @@
+"test #" "a'b" 'a"b' "foo\"bar" 'foo\'bar' "\013x" "\u{abcd}x" "" ''
+r"(foo"bar)" r"{foo)"bar}" r"[foo)"bar]" r"-(foo)"bar)-" R"--(foo)-"bar)--" r'-(foo)'bar)-' # '
+R'(a)' R'{a}' R'[a]' r'--[a]-']--' r"(a\)" b)" r"(a\\)" r"[a)" ]" r"{a]" }"
+r"-(a)" )--" )-" r"(a)-" r"x(a)" rr"(a)" r "(a)" r"-" r"(" r"" Xr"(a)" xR'(b)'
+r"(
+xyz
+"
+\
+)
+)"
+"this is a quote that spans
+multiple lines
+\"
+# even still!
+"
+'same for
+single quotes #'
+`a 10 b` `for` `# x` `\`b` `\\` `%\`%` `+` `a
+b` `1` ``
+"unterminated

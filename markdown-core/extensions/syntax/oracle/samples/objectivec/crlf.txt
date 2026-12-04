@@ -1,0 +1,11 @@
+#import <Foundation/Foundation.h>
+#define X \
+  1
+@interface Foo : NSObject
+{
+    // comment
+    NSString *s = @"a\n";
+}
+@end
+@"a
+b"

@@ -1,0 +1,16 @@
+@import "a"; @IMPORT 'b'; @import (css, optional) url(c.css) screen and (orientation: landscape);
+@media screen and (min-width: 100px), not print { a { b: c } }
+@media (min-width:100px) and (max-width : 200px) {}
+@charset "utf-8"; @namespace svg url(http://x); @page :first { margin: 1in } @viewport { } @host { }
+@font-face { font-family: x } @font-facex { } @font-face-x { }
+@keyframes k { 0% { a: b } to { c: d } } @-webkit-keyframes k {} @-moz-keyframes k {} @-o-keyframes k { } @--keyframes @-a-b-keyframes @-keyframes @-1-keyframes @keyframesx
+@supports (display: grid) and (not (display: inline-grid)) { }
+@document url(http://x) { }
+@media
+@media;
+@media}
+@mediax @media-x @media_x @medi
+@imports @page2 @hosted
+@unknown x; @var: 1; @var2 : 2; @v
+@media screen { @media (min-width: 768px) { .a { b: c } } }
+@plugin "p"; @arguments; @rest...; @a: @b

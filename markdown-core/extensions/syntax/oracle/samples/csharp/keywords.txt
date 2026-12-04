@@ -1,0 +1,5 @@
+abstract as base break case catch class const continue do else event explicit extern finally fixed for foreach goto if implicit in interface internal is lock namespace new operator out override params private protected public readonly record ref return scoped sealed sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using virtual void volatile while
+add alias and ascending args async await by descending dynamic equals file from get global group init into join let nameof not notnull on or orderby partial record remove required scoped select set unmanaged value var when where with yield
+bool byte char decimal delegate double dynamic enum float int long nint nuint object sbyte short string ulong uint ushort default false null true
+String Object Int32 a.int b.new c.return new.x return.y newx xnew return_ _return
+x is not null and > 5 or < 3; var q = from a in b where a.c select a;

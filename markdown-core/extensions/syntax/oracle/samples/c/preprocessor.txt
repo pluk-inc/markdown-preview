@@ -1,0 +1,39 @@
+#include <stdio.h>
+#include "local.h"
+# include <a/b.h> // comment
+#  include   <x> <y> z
+#include <unterminated
+#include MACRO_NAME /* c */
+#includes <x>
+#include_next <x>
+#define X 1
+#define STR "a string" 'c' <not a header>
+#define MULTI(a, b) \
+    do { a = b; } \
+    while (0)
+#define what do { cout << ">"; } while (0)
+#if defined(X) && !defined(Y) || X > 2
+#elif X
+#elifdef X
+#elifndef Y
+#else
+#endif
+#pragma once
+#line 10 "file.c"
+#error "bad thing"
+#warning text here
+#undef X
+# 
+#
+#define
+#Define X
+#define_x
+#x1 y
+#if /* a
+comment */ x
+#include <a> \
+  <b>
+#
+define X
+_Pragma("omp parallel") #stringify a ## b
+#include u8"x" R"(raw)" L'c'

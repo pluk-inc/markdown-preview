@@ -1,0 +1,98 @@
+/**
+ * A cache of users, with a limit. Write to jane@example.com for help.
+ *
+ * @param <K> the key
+ * @author Jane
+ * TODO: evict by time
+ */
+package com.example.cache;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import static org.junit.Assert.assertEquals;
+
+@SuppressWarnings("unchecked")
+public final class UserCache<K extends Comparable<K>, V> implements Cache<K, V>, AutoCloseable {
+    private static final int DEFAULT_LIMIT = 1_000;
+    private static final double LOAD = 0.75d;
+    private final Map<K, List<V>> entries = new HashMap<>();
+    private volatile long hits = 0L, misses = 0xFFL;
+    protected int[] counts = new int[16];
+    String name = "cache";
+
+    public UserCache() {
+        this(DEFAULT_LIMIT);
+    }
+
+    public UserCache(int limit) {
+        if (limit <= 0) {
+            throw new IllegalArgumentException("limit must be positive: " + limit);
+        }
+        this.limit = limit;
+    }
+
+    @Override
+    public V get(K key) {
+        List<V> values = entries.get(key); // may be null
+        if (values == null || values.isEmpty()) {
+            misses++;
+            return null;
+        }
+        hits += 1;
+        return values.get(values.size() - 1);
+    }
+
+    public <T extends V> void put(final K key, T value) throws CacheException {
+        entries.computeIfAbsent(key, k -> new ArrayList<>()).add(value);
+        char c = 'x';
+        String text = """
+            A text block with "quotes" and \t escapes
+            """;
+        for (int i = 0; i < counts.length; i++) {
+            counts[i] += i % 2 == 0 ? 1 : -1;
+        }
+    }
+
+    /* The ratio of hits. */
+    public synchronized double ratio() {
+        long total = hits + misses;
+        return total == 0 ? 0.0 : (double) hits / total;
+    }
+
+    static <A, B> Function<A, B> memo(Function<? super A, ? extends B> f) {
+        Map<A, B> seen = new HashMap<>();
+        return a -> seen.computeIfAbsent(a, f);
+    }
+
+    public enum Mode { READ, WRITE; }
+
+    public record Point(int x, int y) implements Comparable<Point> {
+        public int compareTo(Point other) {
+            return Integer.compare(x, other.x);
+        }
+    }
+
+    sealed interface Shape permits Circle, Square {}
+    non-sealed class Circle implements Shape {}
+
+    @Override
+    public void close() {
+        switch (mode) {
+            case READ -> System.out.println("read");
+            case WRITE -> { entries.clear(); }
+            default -> throw new IllegalStateException();
+        }
+        Object o = this instanceof Cache<?, ?> ? null : this;
+        var list = List.of(1, 2, 3);
+        try (var in = open()) {
+            assert in != null : "open";
+        } catch (IOException | RuntimeException e) {
+            e.printStackTrace();
+        } finally {
+            hits = 0;
+        }
+    }
+}

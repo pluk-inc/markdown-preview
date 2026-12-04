@@ -1,0 +1,8 @@
+x = 1
+ __END__
+y = "s"
+__END__x
+z = :sym # TODO: a
+__END__
+everything "here" is a comment TODO: yes @tag
+def foo; end

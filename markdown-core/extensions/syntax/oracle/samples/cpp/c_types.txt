@@ -1,0 +1,6 @@
+size_t a; uint8_t b; int32_t c; my_type_t d; _t e; x_t_ f; x_ty g; X_t h; my_T_t i; 1_t j; a_t_t k;
+atomic_int a1; atomic_bool a2; atomic_uint_least8_t a3; atomic_size_t a4; atomic_init a5; atomic_store(&x, 1);
+atomic_intx a6; atomic_ a7; xatomic_int a8; atomic_llong a9; atomic_ullong b1; atomic_char16_t b2; atomic_flag b3;
+float double signed unsigned int short long char void _Bool _BitInt _Complex _Imaginary _Decimal32 _Float128x
+const static constexpr complex bool imaginary
+x.size_t y->size_t ptr_t* (wchar_t) -int_t

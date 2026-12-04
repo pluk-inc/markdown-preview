@@ -1,0 +1,44 @@
+#![allow(dead_code)]
+//! Crate docs. TODO: more
+use std::collections::HashMap;
+use std::{fmt, io::{self, Read}};
+
+/// A point in space.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct Point<T: Copy> {
+    pub x: T,
+    y: f64,
+}
+
+pub trait Shape { fn area(&self) -> f64; }
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+enum Color { Red, Rgb(u8, u8, u8), Named { name: &'static str } }
+const MAX: usize = 1_000; static mut COUNT: u32 = 0xFF_u32;
+
+impl<T: Copy> Point<T> {
+    pub fn new(x: T, y: f64) -> Self { Self { x, y } }
+    fn scale<'a>(&'a mut self, k: f64) -> &'a mut Self { self.y *= k; self }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Color::Red => write!(f, "red"),
+            Color::Rgb(r, g, b) => write!(f, "#{:02x}{:02x}{:02x}", r, g, b),
+            _ => Ok(()),
+        }
+    }
+}
+
+async fn fetch(url: &str) -> Result<String> {
+    let mut map: HashMap<String, Vec<u8>> = HashMap::new();
+    let bytes = b"raw \x00 bytes"; let ch = 'a'; let nl = '\n'; let raw = r#"a "quoted" string"#;
+    for i in 0..10u8 { if i % 2 == 0 { continue } else { println!("{i}: {}", i as f32 * 1.5e-3); } }
+    let closure = |a: i32, b| -> i32 { a + b };
+    let r#type = unsafe { COUNT += 1; COUNT };
+    while let Some(x) = map.get("k") { break; }
+    /* block /* nested */ still comment */
+    Ok(String::from_utf8(bytes.to_vec())?)
+}
+fn main() { let p = Point::new(1, 2.0); assert_eq!(p.y, 2.0); vec![1, 2, 3].iter().map(|x| x * 2).collect::<Vec<_>>(); }

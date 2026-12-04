@@ -1,0 +1,91 @@
+// Package cache keeps values for a time.
+package cache
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// ErrMissing is the error of a key that the cache does not have.
+var ErrMissing = errors.New("cache: no such key")
+
+const (
+	defaultSize = 1 << 10
+	maxAge      = 5 * time.Minute
+	ratio       = 0.75
+	mask        = 0xFF_FF
+)
+
+type entry[V any] struct {
+	value   V
+	expires time.Time
+}
+
+// Cache is safe for use by more than one goroutine.
+type Cache[K comparable, V any] struct {
+	mu      sync.RWMutex
+	entries map[K]entry[V]
+	onEvict func(key K, value V)
+}
+
+func New[K comparable, V any](size int) *Cache[K, V] {
+	if size <= 0 {
+		size = defaultSize
+	}
+	return &Cache[K, V]{entries: make(map[K]entry[V], size)}
+}
+
+func (c *Cache[K, V]) Get(key K) (V, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	e, ok := c.entries[key]
+	if !ok || time.Now().After(e.expires) {
+		var zero V
+		return zero, fmt.Errorf("get %v: %w", key, ErrMissing)
+	}
+	return e.value, nil
+}
+
+func (c *Cache[K, V]) Set(key K, value V) {
+	c.mu.Lock()
+	c.entries[key] = entry[V]{value: value, expires: time.Now().Add(maxAge)}
+	c.mu.Unlock()
+}
+
+// Sweep removes the old entries until the context is done.
+func (c *Cache[K, V]) Sweep(ctx context.Context, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			c.mu.Lock()
+			for k, e := range c.entries {
+				if now.After(e.expires) {
+					delete(c.entries, k)
+					if c.onEvict != nil {
+						go c.onEvict(k, e.value)
+					}
+				}
+			}
+			c.mu.Unlock()
+		}
+	}
+}
+
+func main() {
+	c := New[string, int](0)
+	c.Set("a", 1)
+	if v, err := c.Get("a"); err == nil {
+		fmt.Println(`value:`, v, len("x"), 'y', '\n', 1.5e3, 0b1010, 0o17, 2i)
+	}
+	/* TODO: more
+	   lines */
+	var r rune = 'é'
+	_ = uint8(r) + byte(iota)
+}

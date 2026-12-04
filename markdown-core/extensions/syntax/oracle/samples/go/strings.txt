@@ -1,0 +1,9 @@
+"plain" "esc \" \\ \n" "unterminated
+"next" 'c' '\'' '\\' 'ab
+`raw \n " '
+more` `` `a` + "b"
+"a // not" // comment "s"
+"a /* not */" /* "s" 'c' `r` */
+'"' "'" `"'`
+"multi\
+line"

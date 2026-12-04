@@ -1,0 +1,7 @@
+clé: "valeur é"
+名前: 日本語 # コメント
+emoji: 😀 x
+k: [é, 😀, "ü"]
+s:   x
+nbsp: x
+kelvin: Key: TRUE

@@ -1,0 +1,10 @@
+a <- b; a <<- b; a -> b; a ->> b; a = b; a == b; a != b; a <= b; a >= b; a := b
+a || b; a && b; a | b; a & b; !a; a::b; a:::b; a:b; a |> b; a ~ b; ?a; a$b; a@b; a^b; a**b; a*b; a/b; a+b; a-b
+a %% b; a %in% b; a %o% b; a %>% b; a %
+% b; % unclosed
+x <- y; x  <-  y; x<-y; x <-y; x<- y; x.y <- 1; .x <- 1; . <- 1; .. <- 1; .1 <- 1; _x <- 1; x_ <- 1; 1x <- 1
+x
+<-
+y; x	<-	y; x <- ; x <-
+x <- function(a, b = 2) { a[b]; a[[b]]; a[, 1]; \(z) z }
+()[]{}[[]],\ ; < > = : ::: :: <-<- <<<- ->>> -- ++ ** *** *

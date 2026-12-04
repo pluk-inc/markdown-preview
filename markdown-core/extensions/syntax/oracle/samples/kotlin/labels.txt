@@ -1,0 +1,11 @@
+loop@ for (i in 1..3) { break@loop; continue@loop }
+return@forEach x; return @x; return@ x; this@Outer.y; this @z
+break continue return this breaks areturn return1 a.return this.x
+a@b c@ @d 1a@ _a@ a1_@ a @ b
+@Ann @Ann.Foo @Ann() @Ann("s", 'c', """r""", x = 1, y = (2), z = ("(")) fun f() {}
+@file:JvmName("X") @get:Rule @set : Inject @setparam:Foo @param: Bar @field:  Baz @receiver:1 @delegate:
+@property:a.b @file @files:x @setx:y @set:x @sets:y @get @field : @Ann x
+@ @1 @é
+#!/usr/bin/env kotlin
+ #!/usr/bin/env kotlin
+x #!/usr/bin/env

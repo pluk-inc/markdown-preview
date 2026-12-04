@@ -1,0 +1,7 @@
+(module
+  ;; c
+  (; a
+ b ;)
+  (func $f)
+  "s
+)

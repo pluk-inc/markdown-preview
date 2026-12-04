@@ -1,0 +1,8 @@
+// line TODO: x
+/* block FIXME: y */ x /* a /* b */ c */ d /* a /* b /* c */ d */ e */ f
+/** doc @param x the x @ @1 a@b */
+/**/ x /***/ y /** */ /** a /* b */ c */
+/* This is a real comment it's nice. NOTE: a */
+/* /* */ still */ out
+/* unterminated /* x */
+val b = 2

@@ -1,0 +1,44 @@
+a: |
+  line one
+  line two
+    more indented
+  last
+b: >
+ folded
+ text
+c: |-
+  strip
+d: >+
+  keep
+
+e: |2-
+    two
+f: |2
+  no sign is no block
+g: |  
+  spaces after pipe
+h: | x
+  not a block
+i: |
+no indent
+j: |
+  first
+
+  after blank
+k: |
+   
+   x
+   y
+z
+l: a | b > c
+m: |
+  ends without newline
+n: >
+  x
+   deeper
+ shallower
+  back
+o: |
+  last line no newline
+p: |
+  no final newline

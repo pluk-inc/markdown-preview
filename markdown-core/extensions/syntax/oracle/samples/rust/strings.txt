@@ -1,0 +1,9 @@
+"plain" "esc \" q \\ \n" "multi
+line" b"bytes" bb"x" ab"y" "unterminated
+x = 1;" r"raw \ " r#"hash " inside"# r##"two "# inside"## br"byte raw" br#"x"# rb"no" r #"no"# r#"unterminated
+x = 2; r###"a"### r#"a"## r#"a"#b r#""# r"" r#"b"#"c" R"no"
+'a' 'ab' 'abc' '\n' '\'' '\\' '\x41' '\u{1F600}' b'a' b'\n' '' ' ' 'é' '日' '1' '_' '_a' 'a b' '"'
+'static 'a 'ab 'a1 '_ '1 &'a str <'a, 'b> 'a' 'ab' 'abc'd
+'unterminated char
+x'
+'\q' '\1' '\"' '\ ' '\é'

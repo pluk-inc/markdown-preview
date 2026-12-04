@@ -1,0 +1,99 @@
+#nullable enable
+#region Usings
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using static System.Math;
+#endregion
+
+namespace Example.Caching
+{
+    /// <summary>
+    /// A cache of users, with a limit. See <see cref="ICache{K,V}"/>.
+    /// </summary>
+    /// <typeparam name="TKey">The key.</typeparam>
+    [Serializable]
+    [Obsolete("Use the new cache", false)]
+    public sealed class UserCache<TKey, TValue> : ICache<TKey, TValue>, IDisposable
+        where TKey : notnull
+        where TValue : class, new()
+    {
+        private const int DefaultLimit = 1_000;
+        private static readonly double Load = 0.75d;
+        private readonly Dictionary<TKey, List<TValue>> _entries = new();
+        private long _hits = 0L, _misses = 0xFFUL;
+        public int Limit { get; init; } = DefaultLimit;
+        public event EventHandler<EventArgs>? Evicted;
+
+        public UserCache() : this(DefaultLimit) { }
+
+        public UserCache(int limit)
+        {
+            if (limit <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(limit), $"limit must be positive: {limit}");
+            }
+            Limit = limit;
+        }
+
+        // The last value of a key.
+        public TValue? Get(TKey key)
+        {
+            if (!_entries.TryGetValue(key, out var values) || values.Count == 0)
+            {
+                _misses++;
+                return null;
+            }
+            _hits += 1;
+            return values[^1];
+        }
+
+        public async Task<TValue> LoadAsync<T>(TKey key, Func<TKey, Task<T>> loader, bool force = false) where T : TValue
+        {
+            var value = await loader(key).ConfigureAwait(false);
+            _entries[key] = new List<TValue> { value };
+            char c = 'x';
+            string path = @"C:\temp\""quoted""\file.txt";
+            string text = $@"{key}: ""{value}"" at {DateTime.Now:HH:mm}";
+            string raw = """
+                A raw string with "quotes" and \ no escapes
+                """;
+            Console.WriteLine($"loaded {key} with {values.Count,5:N0} values, ratio={Ratio():P1} {{literal}}");
+            return value;
+        }
+
+        /* The ratio of hits. */
+        public double Ratio() => _hits + _misses == 0 ? 0.0 : (double)_hits / (_hits + _misses);
+
+        public IEnumerable<T> Only<T>(Func<T, bool>? keep = null) where T : TValue
+        {
+            foreach (var value in _entries.Values.SelectMany(v => v).OfType<T>())
+            {
+                if (keep?.Invoke(value) ?? true) yield return value;
+            }
+        }
+
+        public static implicit operator int(UserCache<TKey, TValue> cache) => cache._entries.Count;
+
+        public void Dispose()
+        {
+            switch (Limit)
+            {
+                case 0: break;
+                case > 100 when _hits is not 0: _entries.Clear(); break;
+                default: throw new InvalidOperationException();
+            }
+            var query = from e in _entries where e.Value.Count > 1 orderby e.Key descending select e.Key;
+            try { Evicted?.Invoke(this, EventArgs.Empty); }
+            catch (Exception e) when (e is not OutOfMemoryException) { Console.Error.WriteLine(e); }
+            finally { _hits = 0; }
+        }
+    }
+
+    public record Point(int X, int Y);
+    public record struct Size<T>(T Width, T Height) where T : struct;
+    public interface ICache<in TKey, out TValue> { TValue? Get(TKey key); }
+    public enum Mode : byte { Read = 1, Write = 2 }
+    internal delegate void Handler<in T>(T item);
+}

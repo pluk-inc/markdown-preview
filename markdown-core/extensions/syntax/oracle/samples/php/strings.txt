@@ -1,0 +1,29 @@
+'single \' quote \\ $x {$y}' "double \" quote \\ $x {$y} ${z} $x->y $x[0] {$x->y['k']} $ {x} { $x} \$x $1 $_"
+'multi
+line' "multi
+line $v
+{$w
+}"
+b'bytes' b"bytes $x" 'a''b' "a""b" '' ""
+$x = <<<EOT
+heredoc $x {$y} \n text EOT not end
+  EOT;
+$y = <<<"QUOTED"
+text $a
+QUOTED;
+$z = <<<'NOW'
+raw $a {$b} \n
+NOWX
+ NOW
+NOW;
+<<< EOT
+x
+EOT
+<<<	"EOT"
+x fooEOT bar
+EOT EOT
+<<<EOT x
+<<<"EOT'
+<<<'EOT"
+<<<EOT
+no end here $x ?> "

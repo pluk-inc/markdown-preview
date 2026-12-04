@@ -1,0 +1,33 @@
+key: value
+key with spaces: value
+key:with:colons: value
+key:novalue
+key:
+key:	tab
+"quoted key": 1
+'single key': 2
+"bad key" : 3
+"unterminated: 4
+*star: 5
+@at: 6
+a.b/c-d(e): 7
+url: http://example.com:8080/path
+time: 12:30:45
+x: y: z
+x:y: z
+- item: 1
+  nested: 2
+? complex
+: value
+é: accent
+key é: x
+:leading
+a b c d e f g h no colon here
+word: last: colon wins: yes
+"": empty
+"a b":
+'k':x
+k :
+1: one
+_: under
+a:b

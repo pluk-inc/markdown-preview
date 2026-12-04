@@ -1,0 +1,20 @@
+#Const A = 1
+#Disable Warning BC42356 ' why
+#Else
+#ElseIf A = 2 Then
+#Enable Warning
+#End If
+#End Region
+#ExternalSource("a.vb", 1)
+#If A = 1 Then
+#Region "Name"
+  #const lower
+	#IF tab THEN
+    #If x Then REM c
+#Constx #Elsex #Ifx #Regions #End_ #Unknown # Const #
+x #If mid Then
+x	 #Region "r"
+#If A Then : x = "s" : 1.5 : #1 AM# : If Then Else End Const
+#Region
+#End
+   #If x

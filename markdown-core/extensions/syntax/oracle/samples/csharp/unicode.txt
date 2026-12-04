@@ -1,0 +1,18 @@
+int größe = 1; // ünïcödé
+string s = "日本語 \u00e9"; /* 中文 TODO: x */
+void Ünï(int é) {}
+void 日本(int 語) {}
+class Ünï : É {}
+class A : B {}
+namespace Ñ.Ö;
+int F() {}
+int F () {}
+int F　<T> () {}
+ [Attr]
+ [Attr]
+  　[Attr]
+1é é1 @é
+/// <é> ünï
+class X 😀 Y {}
+namespace 😀;
+$"{é} {😀}"
