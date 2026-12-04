@@ -481,6 +481,21 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	clear(&again)
 	link_source("a [bc](u) d [e", "v", false, &again)
 	testing.expect_value(t, string(again[:]), "[a bc d \\[e](v)")
+	// Brackets and parentheses that are no link are text.
+	clear(&again)
+	link_source("a [b](not a URL) c", "v", false, &again)
+	testing.expect_value(t, string(again[:]), "[a \\[b\\](not a URL) c](v)")
+	// An image in a cell of a table keeps the backslash of its "|".
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("![a\\|b](i.svg)"), true, &label)
+	link_source(string(label[:]), "u", true, &again)
+	testing.expect_value(t, string(again[:]), "[![a\\|b](i.svg)](u)")
+	// Code over a line break in the text is code, with its backslash.
+	clear(&label)
+	doc = parse("[x `ab\\\ncd`](old)\n")
+	link_text(&doc, 0, 1, 11, true, &label)
+	testing.expect_value(t, string(label[:]), "x `ab\\ cd`")
 	// The backslash of a line break in the text is no text.
 	clear(&label)
 	doc = parse("[ab\\\ncd](old)\n")

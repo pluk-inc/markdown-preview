@@ -1154,24 +1154,44 @@ link_text :: proc(doc: ^Document, block, from, to: int, label: bool, out: ^[dyna
 		add(doc.source[from:to], label, in_table, out)
 		return
 	}
+	// The lines of the range with a line break between them, then one
+	// space for each line break. Code can go over a line break, so it
+	// is found in all of the text: a backslash at the end of a line
+	// is a line break only when it is not in code, and no text then.
 	lines := block_lines(doc, block)
 	defer delete(lines)
-	first := true
+	joined := make([dynamic]u8, context.temp_allocator)
 	for l in lines {
 		if a, b := max(from, l.start), min(to, l.end); a < b {
-			b := b
-			if !first {
-				append(out, ' ')
+			if len(joined) > 0 {
+				append(&joined, '\n')
 			}
-			first = false
-			// The backslash of a line break at the end of a line that
-			// another line comes after is no text.
-			if b == l.end && b < to && b - a >= 1 && doc.source[b - 1] == '\\' && (b - a < 2 || doc.source[b - 2] != '\\') {
-				b -= 1
-			}
-			add(doc.source[a:b], label, in_table, out)
+			append(&joined, ..doc.source[a:b])
 		}
 	}
+	text := make([dynamic]u8, context.temp_allocator)
+	for i := 0; i < len(joined); i += 1 {
+		switch c := joined[i]; c {
+		case '`':
+			end, _ := code_end(joined[:], i)
+			for ch in joined[i:end] {
+				append(&text, ch == '\n' ? ' ' : ch)
+			}
+			i = end - 1
+		case '\\':
+			if i + 1 < len(joined) && joined[i + 1] != '\n' {
+				append(&text, c, joined[i + 1])
+				i += 1
+			} else if i + 1 == len(joined) {
+				append(&text, c)
+			}
+		case '\n':
+			append(&text, ' ')
+		case:
+			append(&text, c)
+		}
+	}
+	add(text[:], label, in_table, out)
 }
 
 // The matching "]" of the "[" at `at` in the text of a link, with no
@@ -1229,10 +1249,17 @@ link_label_source :: proc(label: string, in_table: bool, out: ^[dynamic]u8) {
 			}
 		case '[':
 			// An image or a link: "[", its text, "](", its target, ")".
+			// Not with a space in the target: that is text ("[b](not
+			// an address)").
 			if close, has := bracket_end(label, i); has && close + 1 < len(label) && label[close + 1] == '(' {
-				if end, whole := bracket_end(label, close + 1, '(', ')'); whole {
+				if end, whole := bracket_end(label, close + 1, '(', ')'); whole && !strings.contains_any(label[close + 1:end], " \t") {
 					if i > 0 && label[i - 1] == '!' {
-						append(out, label[i:end + 1])
+						for j in i ..= end {
+							if in_table && label[j] == '|' && label[j - 1] != '\\' {
+								append(out, '\\')
+							}
+							append(out, label[j])
+						}
 					} else {
 						link_label_source(label[i + 1:close], in_table, out)
 					}
