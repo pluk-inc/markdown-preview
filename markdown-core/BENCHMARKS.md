@@ -206,6 +206,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-01 | diagrams of the flowchart type as figures, drawn by the core (see the section) | – (no app run) | – | – | 10.3 / 10.6 (the base 10.4 / 10.3; the same instructions) | none | 0.36 / 0.32 new glyphs (the base 0.22 / 0.33; the same instructions, the Mac had load) | 6.98 / 20.2 (the base 6.89 / 20.0), before the working memory of a draw of figures was made at its first use; then 5.35 at the first frame of `short` (the base 5.34) |
 | 2026-12-03 | the colors of code in the native page, and the header of a code card (see the section) | 477 / 479 to the drawn frame, 485 / 500 to the committed one (the base 470 / 480 and 479 / 501; not marked) | 63 / 83 (the base 64 / 83); highest 158 / 176 (the base too) | 425 / 464 (the base 425 / 463) | 10.7 / 11.0 (the base 10.7 / 10.9; the same instructions); the parse 0.10 / 7.08 (the base 0.11 / 7.06) | none | 0.069 / 0.052 (the base 0.070 / 0.051; both lower than the rows before, see the section) | 7.58 / 20.8 (the base 7.55 / 20.2) |
 | 2026-12-03 | a measured paragraph shaped one time, a pattern of a grammar tried only where it can match, a grammar built in less time (see the section) | 497 / 497 to the drawn frame, 506 / 519 to the committed one (the base 483 / 489 and 492 / 511; not marked, the Mac had load) | 72 / 86 (the base 66 / 86; `short` marked with a spread of 24 %, see the section); highest 167 / 181 (the base 166 / 181) | 445 / 490 (the base 446 / 493) | 11.2 / 11.2 (the base 11.2 / 11.5; the same instructions); the parse 0.11 / 7.19 (the base 0.12 / 7.31) | 4.15 / 370 (the base 3.42 / 380; instructions -1.2 % / -0.9 %) | 0.076 / 0.061 (the base 0.087 / 0.068; instructions -1.0 % / -2.4 %) | 7.52 / 20.8 (the base 7.54 / 20.8) |
+| 2026-12-04 | a code card with no header row; the language of a block in the pill of the host (see the section) | 522 / 520 to the drawn frame, 531 / 541 to the committed one (the base 515 / 523 and 524 / 544; not marked, the Mac had load) | 53 / 72 (the base 53 / 73); highest 145 / 165 (the base 146 / 165) | 476 / 499 (the base 472 / 485; not marked) | 11.0 / 11.7 (the base 11.6 / 11.2; instructions -0.5 % / -0.4 %); the parse 0.11 / 7.45 (the base 0.12 / 7.15; the same instructions) | 3.24 / 388 (the base 3.93 / 393; instructions -1.9 % / -0.2 %) | 0.095 / 0.067 (the base 0.104 / 0.067; instructions -1.7 % / +0.9 %) | 7.55 / 20.3 (the base 7.54 / 20.8) |
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -3441,6 +3442,55 @@ What is left of the cost is the engine (about 240 instructions for a
 byte of these texts, most of it the steps of a token and not the tries
 of patterns), the bold and italic fonts, and the header rows. Not
 done: colors of only the lines of a block that changed.
+
+## A code card with no header row, and the language in the pill of the host (2026-12-04)
+
+The header row of a code card and its label are out of the core (the
+maintainer's choice of this day); the host shows the language in the
+pill of the block and changes it with a popover. The core lays out one
+paragraph less for each code block in a fence, and the page has no new
+view: the pill is the one that was there, made one time and shown on
+the block under the pointer, and the popover is made at a press. The
+base is `origin/main` (169b27d4), the change is 63abddb0, the same
+Mac. The Mac was in use for all of it (a load of 4 to 11, and more
+while the two Release builds were made), so the times have noise and
+the instructions are what to read.
+
+`core.py --base origin/main --documents all`, the instructions of the
+change against the base, and the same command with the document of
+200 code blocks:
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `code`: layout of the first view and its frame (ms) | 7.07 | 6.93 | -1.3 %, marked |
+| `code`: to the end / a new width at the end (ms) | 9.08 / 8.06 | 9.00 / 7.96 | -3.3 % / -5.6 %, marked |
+| `code`: all of the document laid out (CPU ms) | 49.4 | 48.0 | -3.1 %, marked |
+| `code`: a typed character at the end of the text / at a caret (CPU ms) | 0.311 / 0.345 | 0.376 / 0.442 | -1.1 % / -1.1 %, not marked (the times with a spread of 12 to 28 %) |
+| `code`: Find, a step to the next match (ms) | 0.088 | 0.083 | -6.6 %, not marked |
+| `prose`: Find, a step to the next match (ms) | 0.128 | 0.120 | -6.1 %, marked |
+| `prose`: a typed character at a caret / a new width at the end | 0.407 / 8.42 | 0.347 / 8.34 | -2.2 % / -1.4 %, marked |
+| `diagrams`: a typed character at a caret / a step of the caret (CPU ms) | 0.288 / 0.319 | 0.270 / 0.265 | -5.3 % / -1.6 %, marked |
+| `short`, `long`, `real`, `front`: the layout cases with a mark | – | – | -1.0 % to -2.3 % |
+| Heap with all of the document laid out: `long` / `prose` / `table` (MB) | 20.8 / 18.5 / 14.2 | 20.3 / 18.1 / 13.9 | marked (lower) |
+| `paragraph`: all of the document laid out (CPU ms) | 3.22 | 3.32 | +1.2 %, marked |
+| `real`: heap after the scroll passes (MB) | 8.80 | 9.04 | marked |
+| `short`: a typed character at a caret (CPU ms) | 0.170 | 0.185 | +1.2 %, the time marked and not the instructions |
+| Each other case of the twelve documents | – | – | no mark |
+
+`paragraph` has no code block and `real` has few: the two rows that
+went up were not looked for, and not measured again. The heap of
+`code` is the same (8.57 to 8.64 MB with all laid out, not marked).
+
+`app.py` with Release builds of the base and of the change, ten
+launches each in turns: no difference is marked. To the drawn frame:
+`short` 515 to 522 ms, `long` 523 to 520, `code` 467 to 462, each with
+a spread of 3 to 8 %. The instructions of the app process are the
+same (-0.1 %, -0.1 %, +0.1 %), and so is its memory 6 s after the
+frame (53.1 to 52.9 MB, 72.6 to 71.9, 50.6 to 50.2).
+
+Not measured: the pill and the popover themselves (a view of the
+host on the block under the pointer, with no part in a frame of the
+page), and a scroll on the real screen.
 
 ## The formatting bar: style and heading commands (2026-12-04)
 

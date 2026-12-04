@@ -14,8 +14,7 @@ test_the_language_of_code_in_a_fence_is_the_first_word_of_its_line :: proc(t: ^t
 	}
 	cases := []Case {
 		{"```json\n{}\n```\n", 0, "bash", "```bash\n{}\n```\n"},
-		// As it is typed: the label shows small letters, the source
-		// keeps the name.
+		// As it is typed: the source keeps the letters of the name.
 		{"```json\n{}\n```\n", 0, "Swift", "```Swift\n{}\n```\n"},
 		// A fence with no language, also with spaces at its end.
 		{"```\n{}\n```\n", 0, "json", "```json\n{}\n```\n"},

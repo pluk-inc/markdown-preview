@@ -49,3 +49,23 @@ test_a_language_and_its_colors :: proc(t: ^testing.T) {
 	testing.expect(t, colors_of("") == nil && colors_of("swiftly") == nil)
 	testing.expect(t, colors_of("a name that is much longer than a name of a language") == nil)
 }
+
+@(test)
+test_the_names_of_the_languages_with_colors :: proc(t: ^testing.T) {
+	list := [?]Colors {
+		{name = "code", languages = {"swift", "javascript", "js"}, main = {"swift", "javascript"}, runs = no_runs},
+		{name = "more", languages = {"go", "golang"}, main = {"go"}, runs = no_runs},
+	}
+	use_colors(list[:])
+	defer use_colors(nil)
+	for want, index in ([?]string{"swift", "javascript", "go"}) {
+		name, ok := color_language(index)
+		testing.expect(t, ok)
+		testing.expect_value(t, name, want)
+	}
+	_, after := color_language(3)
+	testing.expect(t, !after)
+	_, before := color_language(-1)
+	testing.expect(t, !before)
+}
+
