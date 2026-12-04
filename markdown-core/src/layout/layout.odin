@@ -541,12 +541,13 @@ reset :: proc(l: ^Layout) {
 destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
+	// Before the fonts go: it takes the widths from each of them.
+	widths_clear(l)
+	delete(l.widths)
 	for f in l.fonts {
 		text.font_release(f.font)
 	}
 	delete(l.fonts)
-	widths_clear(l)
-	delete(l.widths)
 	formulas_destroy(&l.formulas)
 	delete(l.shown)
 	delete(l.code_views)
