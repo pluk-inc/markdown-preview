@@ -62,6 +62,11 @@ typedef struct {
     // A color with alpha 0 keeps the diagram library's own color.
     mdcore_color chart[8];
     mdcore_color critical;
+    // The colors of the roles of code, which a color extension gives the
+    // text of a code block: keyword, string, comment, doc keyword, number,
+    // type, builtin, declaration, function, variable, preprocessor,
+    // attribute, url. A color with alpha 0 means the color of the text.
+    mdcore_color code[13];
     // The zoom of the page: 1 (or 0) for none. The sizes above have it
     // already; a figure (a diagram) is made at the sizes of a page with no
     // zoom and is drawn this much larger, as a web page does it.
@@ -618,15 +623,17 @@ bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
 // alternative text goes in as text (a character that Markdown reads as
 // a mark gets a backslash), and the title of the image stays. The
 // address is a path or an address as a source has it, with its
-// characters encoded. One step for Undo. False, with no change, when no
-// image starts at the offset (the text changed since mdcore_image_at),
+// characters encoded. One step for Undo, of its own: it goes on in no
+// step before it, and none after it goes on in it. False, with no
+// change, when no image starts at the offset (the text changed since mdcore_image_at),
 // and for a new address of an image that has none of its own
 // (has_address).
 bool mdcore_set_image(void *ctx, long source_start, const char *alt, long alt_length,
                       const char *address, long address_length);
 
 // Takes the image whose source starts at an offset out of the text. One
-// step for Undo. False, with no change, when no image starts there.
+// step for Undo, of its own. False, with no change, when no image starts
+// there.
 bool mdcore_remove_image(void *ctx, long source_start);
 
 // Forgets each picture: for a document whose addresses are of other
@@ -667,6 +674,7 @@ typedef enum {
     MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
     MDCORE_POINTER_PICTURE = 5, // on a picture that is in a link: the host says what a click does
     MDCORE_POINTER_FIGURE = 6, // on the drawing of a figure: a drag moves it (mdcore_figure_pan)
+    MDCORE_POINTER_LABEL = 7, // on the label of a code card: in Edit Mode a click changes it (mdcore_code_label_at)
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that
@@ -701,9 +709,55 @@ typedef struct {
 long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out);
 // The text of a code block, with no fence lines (UTF-8, not ended by a
 // zero byte), for Copy. It is good until the next call of this, of
-// mdcore_link_at, of mdcore_note_text or of mdcore_source. NULL for no
-// such block.
+// mdcore_code_language, of mdcore_link_at, of mdcore_note_text or of
+// mdcore_source. NULL for no such block.
 const char *mdcore_code_text(void *ctx, long id, long *length);
+// The label of a code card. The card of code in a fence has a row at its
+// top with the language of the block as its label: the first word of
+// the line of the fence in small letters, or "code" for a fence with no
+// language. The core draws it. It is no text of the document: no caret
+// and no selection is in it, and mdcore_code_text, Copy and Find do not
+// have it. Code by its indent has no label, and a figure has none.
+//
+// The label that a point of the page is on, for a host that lets the
+// reader change the language there in Edit Mode (the lines of a fence do
+// not show, so the label is where the language is changed): the line of
+// the label (x and width in the view, y and height in document space),
+// the width that a label has room for in its card (`room`, from x), and
+// the number of its block. False for a point on no label. It waits for
+// the renderer, as mdcore_link_at does: for a click, not for each move of
+// the pointer (mdcore_pointer_shape says MDCORE_POINTER_LABEL there).
+typedef struct {
+    double x, y, width, height;
+    double room;
+    long id;
+} mdcore_code_label;
+bool mdcore_code_label_at(void *ctx, double x, double y, mdcore_code_label *out);
+// The label of a code block by its number, in the layout that is there
+// now: for a host whose field on the label follows it through a new
+// layout (a new width, a zoom). False for a block with no label, and for
+// one that is not laid out.
+bool mdcore_code_label_of(void *ctx, long id, mdcore_code_label *out);
+// The language of a code block as its source has it: the first word of
+// the line of its fence, in the letters of the source (UTF-8, not ended
+// by a zero byte; length 0 for a fence with no language). It is good
+// until the next call of this, of mdcore_code_text, of mdcore_link_at, of
+// mdcore_note_text or of mdcore_source. NULL for no such block, and for
+// code by its indent.
+const char *mdcore_code_language(void *ctx, long id, long *length);
+// Gives a code block another language: the first word of the line of
+// its fence becomes `utf8`, as it is given (the label shows it in small
+// letters). The characters of the fence, the marks before it (an indent,
+// a quote, a list item), and what comes after the word stay. Length 0
+// takes the word out; what came after it is then the first word of the
+// line. One change of the document and one step of Undo, of its own; the
+// colors of the code are made again for the new language.
+// False, with no change, for no such block, for code by its indent, for
+// the name that is there, and for a name that the line of a fence cannot
+// have: one with white space or a control character, one with "`"
+// after a fence of "`", and one that starts with the character of its
+// fence. The block keeps its number.
+bool mdcore_code_set_language(void *ctx, long id, const char *utf8, long length);
 // The code blocks between two heights of the page whose lines are wider
 // than their cards (and are not wrapped), down the page: for a host that
 // puts its own scroll view on each. The core draws no scroll bar. The

@@ -120,7 +120,7 @@ member :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 }
 
 objectivec :: proc(shared: ^Common) -> ^Mode {
-	API_CLASS := mode({scope = {.Built_In}, begin = {match = api_class, first = first_of_words(API_PREFIXES[:]), groups = 1}})
+	API_CLASS := mode({scope = {.Built_In}, begin = {match = api_class, before = .Word, first = first_of_words(API_PREFIXES[:]), groups = 1}})
 	IDENTIFIER_RE := Pattern{match = identifier_re, first = set("a-zA-Z@")}
 	KEYWORDS := keywords(
 		{scope = {.Variable, .Language_}, words = words("this", "super")},

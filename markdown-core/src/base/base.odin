@@ -91,6 +91,11 @@ Style :: struct {
 	// diagram marks as critical. Alpha 0: the diagram library's color.
 	chart:           [8]Color,
 	critical:        Color,
+	// The colors of the roles of code, in the order of `extension.Role`
+	// after `Plain`: keyword, string, comment, doc keyword, number, type,
+	// builtin, declaration, function, variable, preprocessor, attribute,
+	// url. A color with alpha 0 means the color of the text.
+	code:            [13]Color,
 	// The zoom of the page: 1 (or 0) for none. The sizes above have it
 	// already; a figure (a diagram) is made at the sizes of a page with
 	// no zoom and is drawn this much larger, as a web page does it.

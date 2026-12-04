@@ -245,11 +245,11 @@ sql :: proc(shared: ^Common) -> ^Mode {
 	OPERATOR := mode({scope = {.Operator}, begin = {match = operator_match, first = set("\\-+*/=%^~&|!<>")}})
 	FUNCTION_CALL := mode(
 		{
-			begin = {match = function_call, first = first_of_words(FUNCTIONS), index = word_index(FUNCTIONS, true)},
+			begin = {match = function_call, before = .Word, first = first_of_words(FUNCTIONS), index = word_index(FUNCTIONS, true)},
 			keywords = keywords({scope = {.Built_In}, words = FUNCTIONS}),
 		},
 	)
-	MULTI_WORD_KEYWORDS := mode({scope = {.Keyword}, begin = {match = two_words, first = first_of_words(COMBOS[:]), words = COMBOS[:]}})
+	MULTI_WORD_KEYWORDS := mode({scope = {.Keyword}, begin = {match = two_words, before = .Word, first = first_of_words(COMBOS[:]), words = COMBOS[:]}})
 
 	return mode(
 		{
@@ -264,7 +264,7 @@ sql :: proc(shared: ^Common) -> ^Mode {
 				pattern = {match = keyword_pattern, first = set("\\w.")},
 			),
 			contains = list(
-				mode({scope = {.Type}, begin = {match = two_words, first = first_of_words(MULTI_WORD_TYPES[:]), words = MULTI_WORD_TYPES[:]}}),
+				mode({scope = {.Type}, begin = {match = two_words, before = .Word, first = first_of_words(MULTI_WORD_TYPES[:]), words = MULTI_WORD_TYPES[:]}}),
 				MULTI_WORD_KEYWORDS,
 				FUNCTION_CALL,
 				VARIABLE,

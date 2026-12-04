@@ -361,3 +361,78 @@ code_below :: proc(doc: ^Document, at: Address, allocator := context.allocator) 
 	start, text, caret = paragraph_after(doc, at.block, allocator)
 	return start, text, caret, true
 }
+
+// The language of code in a fence, in the line of its fence: the first
+// word after the fence, from `start` to `end` in the source (the same
+// offset, where a name goes in, for a fence with no language). False for
+// a block that is no code in a fence.
+language_range :: proc(doc: ^Document, block: int) -> (start, end: int, fence: u8, ok: bool) {
+	if block < 0 || block >= doc.count {
+		return
+	}
+	if b := block_at(doc, block); b.kind != .Code || !b.fenced {
+		return
+	}
+	line := fence_start(doc, block)
+	line_end, _ := line_at(doc.source, line)
+	from, to := fence_run(doc.source, line, line_end) or_return
+	start = to
+	for start < line_end && (doc.source[start] == ' ' || doc.source[start] == '\t') {
+		start += 1
+	}
+	end = start
+	for end < line_end && doc.source[end] != ' ' && doc.source[end] != '\t' {
+		end += 1
+	}
+	if end == start {
+		// No word: a name comes right after the fence, before the
+		// spaces that the line ends with.
+		start, end = to, to
+	}
+	return start, end, doc.source[from], true
+}
+
+// True for a name that the line of a fence of `fence` characters can
+// have as its language: one word, with no white space and no control
+// character, with no "`" after a fence of "`" (such a line is no fence
+// for the parser), and with no character of the fence as its first one
+// (right after a fence of "~", a "~" makes the fence longer than the
+// one that closes the code). The empty name is for no language.
+language_fits :: proc(name: string, fence: u8) -> bool {
+	if len(name) > 0 && name[0] == fence {
+		return false
+	}
+	for ch in name {
+		if ch <= ' ' || ch == 0x7f || strings.is_space(ch) || (ch == '`' && fence == '`') {
+			return false
+		}
+	}
+	return true
+}
+
+// The edit that gives code in a fence another language: only the first
+// word of the line of its fence changes. The fence, the marks before it
+// (an indent, a quote, a list item), and what comes after the word stay.
+// The empty name takes the word out, with the spaces before it when
+// nothing comes after it; what comes after it is then the first word of
+// the line, as the parser reads it. False for a block that is no code in
+// a fence, for a name that the line cannot have (`language_fits`), and
+// for the name that is there. The text of the edit is `name`, not a copy.
+language_edit :: proc(doc: ^Document, block: int, name: string) -> (edit: Edit, ok: bool) {
+	start, end, fence := language_range(doc, block) or_return
+	if !language_fits(name, fence) || string(doc.source[start:end]) == name {
+		return
+	}
+	if name == "" {
+		// The spaces between the fence and a word that is the last one
+		// of its line go with it.
+		line_end, _ := line_at(doc.source, end)
+		if blank(doc.source[end:line_end]) {
+			end = line_end
+			for start > 0 && (doc.source[start - 1] == ' ' || doc.source[start - 1] == '\t') {
+				start -= 1
+			}
+		}
+	}
+	return {start, end, name}, true
+}

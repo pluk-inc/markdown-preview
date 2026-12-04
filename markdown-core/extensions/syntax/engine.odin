@@ -314,17 +314,34 @@ multi_exec :: proc(st: ^State, mode: ^Mode, first_rule: int, from: int, only_her
 		every = tried & (len(mode.rules) == 64 ? max(u64) : (1 << uint(len(mode.rules))) - 1)
 	}
 	m := &st.m
+	// The rules that ask something of the place before a match
+	// (`Before`), and the table of the second bytes, if the mode has one.
+	line_rules, word_rules := mode.line_rules, mode.word_rules
+	asks := line_rules | word_rules
+	table, second := mode.table, mode.second
 	for at := from; at <= len(text); at += 1 {
 		mask: u64
+		b: u8
 		if at < len(text) {
-			b := text[at]
+			b = text[at]
 			if b & 0xc0 == 0x80 {
 				// Inside a character: no match starts here.
 				continue
 			}
-			mask = mode.table[b] & tried
+			mask = table[b] & tried
 		} else {
-			mask = mode.table[256] & tried
+			mask = table[256] & tried
+		}
+		if mask & asks != 0 {
+			if !at_line_start(text, at) {
+				mask &~= line_rules
+			}
+			if at > 0 && at < len(text) && is_word(text[at - 1]) && is_word(b) {
+				mask &~= word_rules
+			}
+		}
+		if mask != 0 && second != nil && at + 1 < len(text) {
+			mask &= second.sure[b] | second.bytes[text[at + 1]]
 		}
 		mask |= every
 		for mask != 0 {

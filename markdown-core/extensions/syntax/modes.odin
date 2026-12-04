@@ -28,7 +28,7 @@ common :: proc() -> ^Common {
 	shared.C_LINE_COMMENT_MODE = COMMENT(lit("//"), LINE_END)
 	shared.C_BLOCK_COMMENT_MODE = COMMENT(lit("/*"), lit("*/"))
 	shared.HASH_COMMENT_MODE = COMMENT(lit("#"), LINE_END)
-	shared.NUMBER_MODE = mode({scope = {.Number}, begin = {match = number_re, first = set("\\d")}})
+	shared.NUMBER_MODE = mode({scope = {.Number}, begin = {match = number_re, before = .Word, first = set("\\d")}})
 	shared.C_NUMBER_MODE = mode({scope = {.Number}, begin = {match = c_number_re, first = set("\\-\\d.")}})
 	shared.REGEXP_MODE = mode(
 		{
@@ -478,7 +478,7 @@ shebang_binary_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok:
 // `SHEBANG`: the first line of a script, to its end. With `binary`, only
 // a line that names one of those programs. Only at the start of the text.
 SHEBANG :: proc(binary: []string) -> ^Mode {
-	begin := Pattern{match = shebang_begin, first = set("#")}
+	begin := Pattern{match = shebang_begin, before = .Line, first = set("#")}
 	if binary != nil {
 		begin = Pattern{match = shebang_binary_begin, first = set("#"), words = binary, groups = 1}
 	}

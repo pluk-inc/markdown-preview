@@ -369,7 +369,7 @@ java :: proc(shared: ^Common) -> ^Mode {
 				mode(
 					{
 						begin = {
-							match = class_begin,
+							match = class_begin, before = .Word,
 							first = set("cein"),
 							words = words("class", "interface", "enum", "extends", "implements", "new"),
 							groups = 3,

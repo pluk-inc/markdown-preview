@@ -65,13 +65,17 @@ font_has_color :: proc(font: base.Font) -> bool {
 	return .ColorGlyphs in CT.FontGetSymbolicTraits(ct_font(font))
 }
 
+// The font of a name of the system (a PostScript name). The caller owns
+// the result.
+font_named :: proc(name: cstring, size: f32) -> base.Font {
+	cf_name := CF.StringCreateWithCString(nil, name, UTF8)
+	defer CF.Release(CF.TypeRef(cf_name))
+	return base.Font(rawptr(CT.FontCreateWithName(cf_name, f64(size), nil)))
+}
+
 // A system font. The caller owns the result.
 font_system :: proc(kind: Font_Kind, size: f32) -> base.Font {
-	named :: proc(name: cstring, size: f32) -> base.Font {
-		cf_name := CF.StringCreateWithCString(nil, name, UTF8)
-		defer CF.Release(CF.TypeRef(cf_name))
-		return base.Font(rawptr(CT.FontCreateWithName(cf_name, f64(size), nil)))
-	}
+	named :: font_named
 	switch kind {
 	case .Regular:
 		return base.Font(rawptr(CT.FontCreateUIFontForLanguage(.System, f64(size), nil)))
@@ -85,10 +89,17 @@ font_system :: proc(kind: Font_Kind, size: f32) -> base.Font {
 	return nil
 }
 
-// The same face at another size, upright or italic. A face that has no
-// italic stays upright. The caller owns the result.
-font_sized :: proc(font: base.Font, size: f32, italic := false) -> base.Font {
+// The same face at another size, upright or italic, and at its own
+// weight or semibold. A face that has no italic stays upright, and one
+// that has no heavier face keeps its weight. The caller owns the result.
+font_sized :: proc(font: base.Font, size: f32, italic := false, semibold := false) -> base.Font {
 	sized := CT.FontCreateCopyWithAttributes(ct_font(font), f64(size), nil, nil)
+	if semibold {
+		if heavy := font_semibold(sized, size); heavy != nil {
+			CF.Release(CF.TypeRef(sized))
+			sized = heavy
+		}
+	}
 	if italic {
 		if slanted := CT.FontCreateCopyWithSymbolicTraits(sized, f64(size), nil, {.Italic}, {.Italic}); slanted != nil {
 			CF.Release(CF.TypeRef(sized))
@@ -96,6 +107,63 @@ font_sized :: proc(font: base.Font, size: f32, italic := false) -> base.Font {
 		}
 	}
 	return base.Font(rawptr(sized))
+}
+
+// The weight that the text system names semibold (weight 600 of a style
+// sheet).
+@(private)
+SEMIBOLD :: 0.3
+
+// The semibold face of the family of a font: the one of that weight for
+// a family that has it (the fonts of the system), or else the bold face
+// of the family. nil for a family with no heavier face.
+@(private)
+font_semibold :: proc(font: CT.FontRef, size: f32) -> CT.FontRef {
+	weight: f32 = SEMIBOLD
+	number := CF.NumberCreate(nil, .Float32Type, &weight)
+	defer CF.Release(CF.TypeRef(number))
+	key, value := rawptr(CT.kFontWeightTrait), rawptr(number)
+	traits := CF.DictionaryCreate(nil, &key, &value, 1, &CF.kTypeDictionaryKeyCallBacks, &CF.kTypeDictionaryValueCallBacks)
+	defer CF.Release(CF.TypeRef(traits))
+	key, value = rawptr(CT.kFontTraitsAttribute), rawptr(traits)
+	attributes := CF.DictionaryCreate(nil, &key, &value, 1, &CF.kTypeDictionaryKeyCallBacks, &CF.kTypeDictionaryValueCallBacks)
+	defer CF.Release(CF.TypeRef(attributes))
+	descriptor := CT.FontDescriptorCreateWithAttributes(attributes)
+	defer CF.Release(CF.TypeRef(descriptor))
+	heavy := CT.FontCreateCopyWithAttributes(font, f64(size), nil, descriptor)
+	if heavy != nil && font_weight(heavy) > font_weight(font) {
+		return heavy
+	}
+	if heavy != nil {
+		CF.Release(CF.TypeRef(heavy))
+	}
+	return CT.FontCreateCopyWithSymbolicTraits(font, f64(size), nil, {.Bold}, {.Bold})
+}
+
+// The weight of a font as the text system counts it: 0 for regular, 0.3
+// for semibold, 0.4 for bold.
+@(private)
+font_weight :: proc(font: CT.FontRef) -> f32 {
+	traits := CT.FontCopyTraits(font)
+	if traits == nil {
+		return 0
+	}
+	defer CF.Release(CF.TypeRef(traits))
+	weight: f32
+	if number := CF.NumberRef(CF.DictionaryGetValue(traits, rawptr(CT.kFontWeightTrait))); number != nil {
+		CF.NumberGetValue(number, .Float32Type, &weight)
+	}
+	return weight
+}
+
+// True for an italic face, and for a face that is heavier than regular:
+// what `font_sized` gave, for a test.
+font_is_italic :: proc(font: base.Font) -> bool {
+	return .Italic in CT.FontGetSymbolicTraits(ct_font(font))
+}
+
+font_is_heavy :: proc(font: base.Font) -> bool {
+	return font_weight(ct_font(font)) > 0.1
 }
 
 // The name of the family of a font, as a style sheet names it
@@ -325,7 +393,9 @@ paragraph_natural_width :: proc(p: ^Paragraph) -> f32 {
 	if p.len == 0 {
 		return 0
 	}
-	line := CT.LineCreateWithAttributedString(CF.AttributedStringRef(p.astr))
+	// From the typesetter of the paragraph, which its lines come from
+	// too: the text is shaped one time for the two.
+	line := CT.TypesetterCreateLine(typesetter(p), CF.Range{0, CF.Index(p.len16)})
 	defer CF.Release(CF.TypeRef(line))
 	return f32(CT.LineGetTypographicBounds(line, nil, nil, nil))
 }

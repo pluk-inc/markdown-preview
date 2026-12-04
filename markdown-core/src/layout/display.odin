@@ -2,6 +2,7 @@ package layout
 
 import "../base"
 import "../document"
+import "../extension"
 import "../text"
 import "core:math"
 
@@ -185,7 +186,29 @@ display_part :: proc(
 		if box.top >= to {
 			break
 		}
-		done := l.doc.parts[p].blocks[first + i].done
+		block := &l.doc.parts[p].blocks[first + i]
+		done := block.done
+		// The runs of color of a code block that shows as code
+		// (code_colors.odin). The text of a checked task is all in its
+		// soft color.
+		code_runs: []extension.Run
+		tinted := false // a run has a tint behind it (`code_tints`)
+		if block.kind == .Code && !done && !is_message(part, box) {
+			code_flags: extension.Run_Flags
+			code_runs, code_flags = code_colors_of(l.colors, l.doc.starts[p] + first + i, block)
+			tinted = code_flags & {.Added, .Deleted} != {}
+		}
+		// The place in the runs of the glyph that was shown last, for
+		// all of the lines of the box, which come in the order of the
+		// text. The bytes from `code_from` to `code_to` have the color
+		// that is there now (a run, or the text between two runs, in the
+		// color of the span), and `code_run` is the first run that ends
+		// after `code_from`: the run of a later byte is that run or one
+		// of the next ones, and the run of a byte before `code_from` is
+		// looked for in all of them. So is the run of the first glyph.
+		code_run, code_from, code_to := 0, max(int), max(int)
+		// How high the tints of the box are (`code_tint_height`).
+		tint_ascent, tint_descent: f32
 		for d in part.decor[box.decor_first:box.decor_end] {
 			edged := has_edge(d)
 			out := edged ? edge_out(scale, zoom) : 0
@@ -230,6 +253,16 @@ display_part :: proc(
 			}
 			line = shaped_line(l, p, i)^
 			baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
+			if tinted && para.src == &block.text {
+				if tint_ascent == 0 {
+					tint_ascent, tint_descent = code_tint_height(l, para.size)
+				}
+				tint_first := len(rects)
+				code_tints(l, code_runs, para, &line, baseline, tint_ascent, tint_descent, span_color(l, para, {}, false), scale, part.top, origin_y, rects)
+				if clipped {
+					clip_x(rects, tint_first, clip_x0, clip_x1)
+				}
+			}
 			text.line_glyphs(line.line, buffer)
 			// Glyphs come in runs of one span, so the color is looked up
 			// only when the span changes.
@@ -239,7 +272,14 @@ display_part :: proc(
 			// The number of a list item has the color of the text of
 			// the item, as the circle of a bullet has (softer in a
 			// quote); text with no span is soft.
-			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
+			// So is a text of no source that is soft (the label of a
+			// code card).
+			color := para.src == nil && !para.quote && !para.soft ? l.style.text : l.style.secondary
+			// Code with colors: the glyphs of a run of the code have the
+			// color of its role, and the text between two runs has the
+			// color of its span, `plain`.
+			colored := len(code_runs) > 0 && para.src == &block.text
+			plain := color
 			// The whole pixel of the line that the text stands on: most
 			// glyphs stand on it.
 			row := f32(page_pixel(part.top, baseline, scale) - origin_y)
@@ -261,6 +301,9 @@ display_part :: proc(
 						if span == nil || index < span.start || index >= span.end {
 							span = document.span_at(para.src, index)
 							color = span_color(l, para, span.style, done)
+							// The color of the code is taken again, over
+							// the color of the span: no bytes have it.
+							plain, code_to = color, code_from
 							// The number of a footnote stands above the line.
 							raise = .Note in span.style ? NOTE_RAISE * para.size : 0
 							// An image: its picture in the room of its
@@ -276,6 +319,24 @@ display_part :: proc(
 						}
 						if object {
 							continue
+						}
+						if colored && (index < code_from || index >= code_to) {
+							if index < code_from {
+								code_run = code_run_after(code_runs, index)
+							} else {
+								for code_run < len(code_runs) && int(code_runs[code_run].end) <= index {
+									code_run += 1
+								}
+							}
+							color = plain
+							if code_run < len(code_runs) && int(code_runs[code_run].start) <= index {
+								run := code_runs[code_run]
+								code_from, code_to = int(run.start), int(run.end)
+								color = code_role_color(l, run.role, plain)
+							} else {
+								code_from = code_run > 0 ? int(code_runs[code_run - 1].end) : 0
+								code_to = code_run < len(code_runs) ? int(code_runs[code_run].start) : max(int)
+							}
 						}
 					}
 					at := buffer.glyphs.at[k]

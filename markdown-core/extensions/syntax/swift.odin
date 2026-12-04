@@ -736,7 +736,7 @@ swift :: proc(shared: ^Common) -> ^Mode {
 	DOT_KEYWORD := mode({begin = {match = dot_keyword, first = set("."), groups = 2}, begin_scopes = scopes({}, {.Keyword})})
 	// Consume .keyword to prevent highlighting properties and methods as keywords.
 	KEYWORD_GUARD := mode({begin = {match = dot_words, first = set("."), words = SWIFT_KEYWORDS[:]}})
-	KEYWORD := mode({variants = variants({scope = {.Keyword}, begin = {match = keyword_match, first = set("afioptuAISs")}})})
+	KEYWORD := mode({variants = variants({scope = {.Keyword}, begin = {match = keyword_match, before = .Word, first = set("afioptuAISs")}})})
 	// find all the regular keywords
 	KEYWORDS := keywords(
 		{scope = {.Keyword}, words = SWIFT_PLAIN_KEYWORDS[:]},
@@ -749,7 +749,7 @@ swift :: proc(shared: ^Common) -> ^Mode {
 	// https://github.com/apple/swift/tree/main/stdlib/public/core
 	// Consume .built_in to prevent highlighting properties and methods.
 	BUILT_IN_GUARD := mode({begin = {match = dot_words, first = set("."), words = SWIFT_BUILT_INS[:]}})
-	BUILT_IN := mode({scope = {.Built_In}, begin = {match = built_in, first = first_of_words(SWIFT_BUILT_INS[:]), words = SWIFT_BUILT_INS[:]}})
+	BUILT_IN := mode({scope = {.Built_In}, begin = {match = built_in, before = .Word, first = first_of_words(SWIFT_BUILT_INS[:]), words = SWIFT_BUILT_INS[:]}})
 	BUILT_INS := list(BUILT_IN_GUARD, BUILT_IN)
 
 	// https://docs.swift.org/swift-book/ReferenceManual/LexicalStructure.html#ID418
@@ -775,13 +775,13 @@ swift :: proc(shared: ^Common) -> ^Mode {
 			scope = {.Number},
 			variants = variants(
 				// decimal floating-point-literal (subsumes decimal-literal)
-				{begin = {match = decimal_number, first = set("\\d"), groups = 8}},
+				{begin = {match = decimal_number, before = .Word, first = set("\\d"), groups = 8}},
 				// hexadecimal floating-point-literal (subsumes hexadecimal-literal)
-				{begin = {match = hexadecimal_number, first = set("0"), groups = 8}},
+				{begin = {match = hexadecimal_number, before = .Word, first = set("0"), groups = 8}},
 				// octal-literal
-				{begin = {match = octal_number, first = set("0"), groups = 1}},
+				{begin = {match = octal_number, before = .Word, first = set("0"), groups = 1}},
 				// binary-literal
-				{begin = {match = binary_number, first = set("0"), groups = 1}},
+				{begin = {match = binary_number, before = .Word, first = set("0"), groups = 1}},
 			),
 		},
 	)
@@ -969,7 +969,7 @@ swift :: proc(shared: ^Common) -> ^Mode {
 			begin = {match = function_parameter_name_begin, first = set(SWIFT_IDENTIFIER_FIRST)},
 			end = lit(":"),
 			contains = list(
-				mode({scope = {.Keyword}, begin = {match = underscore, first = set("_")}}),
+				mode({scope = {.Keyword}, begin = {match = underscore, before = .Word, first = set("_")}}),
 				mode({scope = {.Params}, begin = {match = identifier, first = set(SWIFT_IDENTIFIER_FIRST)}}),
 			),
 		},
@@ -999,7 +999,7 @@ swift :: proc(shared: ^Common) -> ^Mode {
 	// https://docs.swift.org/swift-book/ReferenceManual/Declarations.html#ID379
 	INIT_SUBSCRIPT := mode(
 		{
-			begin = {match = init_subscript, first = set("si"), groups = 2},
+			begin = {match = init_subscript, before = .Word, first = set("si"), groups = 2},
 			begin_scopes = scopes({.Keyword}, {}),
 			contains = list(GENERIC_PARAMETERS, FUNCTION_PARAMETERS, WHITESPACE),
 			illegal = one_of("[%"),

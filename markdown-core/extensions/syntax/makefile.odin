@@ -145,18 +145,18 @@ makefile :: proc(shared: ^Common) -> ^Mode {
 		},
 	)
 	// Variable assignment
-	ASSIGNMENT := mode({begin = {match = assignment, first = set("a-zA-Z_")}})
+	ASSIGNMENT := mode({begin = {match = assignment, before = .Line, first = set("a-zA-Z_")}})
 	// Meta targets (.PHONY)
 	META := mode(
 		{
 			scope = {.Meta},
-			begin = {match = phony, first = set(".")},
+			begin = {match = phony, before = .Line, first = set(".")},
 			end = LINE_END,
 			keywords = keywords({scope = {.Keyword}, words = words(".PHONY")}, pattern = {match = words_and_dots, first = set(".\\w")}),
 		},
 	)
 	// Targets
-	TARGET := mode({scope = {.Section}, begin = {match = target, first = ANY}, end = LINE_END, contains = list(VARIABLE)})
+	TARGET := mode({scope = {.Section}, begin = {match = target, before = .Line, first = ANY}, end = LINE_END, contains = list(VARIABLE)})
 	return mode(
 		{
 			keywords = keywords(

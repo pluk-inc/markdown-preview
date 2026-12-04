@@ -189,7 +189,7 @@ css_modes :: proc(shared: ^Common) -> ^Css_Modes {
 	modes.IMPORTANT = mode({scope = {.Meta}, begin = lit("!important")})
 	modes.BLOCK_COMMENT = shared.C_BLOCK_COMMENT_MODE
 	modes.HEXCOLOR = mode({scope = {.Number}, begin = {match = hexcolor, first = set("#")}})
-	modes.UNICODE_RANGE = mode({scope = {.Number}, begin = {match = unicode_range, first = set("Uu")}})
+	modes.UNICODE_RANGE = mode({scope = {.Number}, begin = {match = unicode_range, before = .Word, first = set("Uu")}})
 	modes.FUNCTION_DISPATCH = mode({scope = {.Built_In}, begin = {match = function_dispatch, first = set("\\w\\-")}})
 	modes.ATTRIBUTE_SELECTOR_MODE = mode(
 		{

@@ -414,6 +414,7 @@ final class NativeRendererView: NSView {
             // The block of the pills has another frame after a new size,
             // zoom, or theme.
             followPills()
+            followCodeLabelField()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
@@ -599,8 +600,14 @@ final class NativeRendererView: NSView {
     /// frame would read the empty page.
     private var styleIsStale = false
 
+    /// The style that the core has, for a control of the host on the
+    /// page that looks as the text under it (the field of a label).
+    private var coreStyle: NativeRendererStyle?
+
     private func giveStyleToCore() {
-        NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom).apply(to: ctx)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom)
+        style.apply(to: ctx)
+        coreStyle = style
         // The scroll view paints the page color. The system makes its edge
         // under the toolbar from that background: with none (the Metal
         // layer is transparent), the header is a plain color with no blur
@@ -724,6 +731,7 @@ final class NativeRendererView: NSView {
             guard isEditable != oldValue else { return }
             markedText = nil
             discardImagePopover()
+            endCodeLabelEdit(commits: false)
             if isEditable {
                 // An editor is of all of the document: its outline too,
                 // which the owner makes from the editor from here on.
@@ -1238,6 +1246,9 @@ final class NativeRendererView: NSView {
         }
         shownMarkdown = markdown
         discardImagePopover()
+        // The number of the block of the label field can be of another
+        // block now.
+        endCodeLabelEdit(commits: false)
         // The pills hold the number of their block, which can be another
         // block now: they go, also under the pointer, and the next move
         // of the pointer shows the ones of the new block. A drag of a
@@ -1295,6 +1306,7 @@ final class NativeRendererView: NSView {
         if firstPart != nil { loadRest(of: text) }
         #if DEBUG
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
+        debugCodeLabel()
         #endif
     }
 
@@ -1483,6 +1495,10 @@ final class NativeRendererView: NSView {
                 // A drag moves the drawing, as in the web page (Read mode:
                 // in Edit mode a click puts the caret there).
                 if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
+            case MDCORE_POINTER_LABEL:
+                // The label of a code card: in Edit mode a click changes
+                // the language of the block there.
+                if isEditable { cursor = .iBeam }
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -1521,6 +1537,141 @@ final class NativeRendererView: NSView {
         showPills(on: PillTarget(isDiagram: false, id: block.id,
                                  frame: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
                                  wrapped: block.wrapped, revision: layoutRevision))
+    }
+
+    // MARK: - The label of a code card
+
+    /// The field on the label of a code card, while the reader changes the
+    /// language of the block (Edit mode): the system's text field, in the
+    /// page, so it scrolls with its card. The lines of a fence do not
+    /// show, so the label is where the language is changed.
+    private var codeLabelField: NSTextField?
+    /// The number of the block of the field, while it shows.
+    private var codeLabelBlock: Int?
+
+    /// The label of a code card at a point of the page, in Edit mode.
+    fileprivate func codeLabel(at point: NSPoint) -> mdcore_code_label? {
+        guard isEditable, hasDocument else { return nil }
+        var label = mdcore_code_label()
+        return mdcore_code_label_at(ctx, point.x, point.y, &label) ? label : nil
+    }
+
+    /// The language of a code block as its source has it; nil for a block
+    /// with no fence.
+    private func codeLanguage(_ id: Int) -> String? {
+        var length = 0
+        guard let bytes = mdcore_code_language(ctx, id, &length) else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    /// Shows the field on a label, with the language of its block
+    /// selected. A fence with no language has an empty field; the label
+    /// of such a block ("code", as the page shows it) is its placeholder.
+    fileprivate func editCodeLabel(_ label: mdcore_code_label) {
+        endCodeLabelEdit(commits: true)
+        guard let language = codeLanguage(label.id) else { return }
+        let field = codeLabelField ?? {
+            let field = NSTextField(string: "")
+            field.isBordered = false
+            field.isBezeled = false
+            field.usesSingleLineMode = true
+            field.lineBreakMode = .byClipping
+            field.cell?.isScrollable = true
+            field.isAutomaticTextCompletionEnabled = false
+            field.placeholderString = "code"
+            field.setAccessibilityLabel(NSLocalizedString(
+                "Code block language",
+                comment: "Accessibility label of the field that edits the language of a code block"
+            ))
+            field.delegate = self
+            codeLabelField = field
+            return field
+        }()
+        field.stringValue = language
+        placeCodeLabelField(on: label)
+        page.addSubview(field)
+        // The field takes the keys with all of its text selected. Its
+        // block is known only after that: a field that starts its
+        // editing can say that an editing ended.
+        window?.makeFirstResponder(field)
+        codeLabelBlock = label.id
+        // A name of a language is no word of a dictionary.
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.isContinuousSpellCheckingEnabled = false
+            editor.isAutomaticSpellingCorrectionEnabled = false
+        }
+    }
+
+    /// The field at the place of its label, with the font and the colors
+    /// that the page has now. It covers the label that the core draws.
+    private func placeCodeLabelField(on label: mdcore_code_label) {
+        guard let field = codeLabelField, let style = coreStyle else { return }
+        field.font = style.codeLabelFont
+        field.textColor = style.secondaryColor
+        field.backgroundColor = style.codeBlockFill
+        field.drawsBackground = true
+        // The text of a field starts a little in from its left edge
+        // (the padding of its line fragment), and its line is as high as
+        // its font asks for: in the middle of the line of the label.
+        let inset: CGFloat = 2
+        let height = max(field.fittingSize.height, label.height)
+        field.frame = NSRect(x: label.x - inset, y: label.y + (label.height - height) / 2,
+                             width: label.room + inset, height: height)
+    }
+
+    /// After a new layout (a new width, a zoom, a theme): the field is
+    /// where the label of its block is now. With no label there any more,
+    /// the field goes with no change.
+    private func followCodeLabelField() {
+        guard let id = codeLabelBlock else { return }
+        var label = mdcore_code_label()
+        if mdcore_code_label_of(ctx, id, &label) {
+            placeCodeLabelField(on: label)
+        } else {
+            endCodeLabelEdit(commits: false)
+        }
+    }
+
+    /// Ends the field. `commits`: its text is the language of the block
+    /// from now on; if not, nothing changes. `fromField`: the field ended
+    /// its editing itself (Return, or the keys went to another view), and
+    /// this runs in its message of that.
+    fileprivate func endCodeLabelEdit(commits: Bool, fromField: Bool = false) {
+        guard let field = codeLabelField, let id = codeLabelBlock else { return }
+        codeLabelBlock = nil
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if fromField {
+            // Not in the message of the field: a view that goes out of
+            // its window gives the keys away, and the window is giving
+            // them to a view now.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.codeLabelBlock == nil else { return }
+                let hadKeys = field.currentEditor() != nil || self.window?.firstResponder === field
+                field.removeFromSuperview()
+                // After Return the page takes the keys again.
+                if hadKeys { self.window?.makeFirstResponder(self) }
+                // With no field, the core knows who has the keys.
+                self.updateCaretIndicator()
+            }
+        } else {
+            // The keys go back to the page when the field had them. Its
+            // message of the end of its editing finds no block then.
+            if field.currentEditor() != nil { window?.makeFirstResponder(self) }
+            field.removeFromSuperview()
+            updateCaretIndicator()
+        }
+        guard commits, isEditable, name != codeLanguage(id) else { return }
+        // One step of Undo, of its own.
+        if mdcore_code_set_language(ctx, id, name, name.utf8.count) {
+            // The caret can be far from the card, and the view stays at
+            // the card.
+            discardImagePopover()
+            didEditAwayFromCaret()
+        } else {
+            // A name that the line of a fence cannot have (white space
+            // in it, or the character of its fence).
+            NSSound.beep()
+        }
     }
 
     // MARK: - The pills of a block
@@ -2355,6 +2506,23 @@ private final class PageArea: NSView {
             if event.clickCount == 2 { owner.doubleClickFigure(figure.block, at: point) }
             return
         }
+        // In Edit mode a click on the label of a code card changes the
+        // language of its block there: no caret, and no selection.
+        downOnLabel = false
+        if let owner, event.clickCount == 1, !event.modifierFlags.contains(.command),
+           owner.codeLabel(at: point) != nil {
+            downOnLabel = true
+            downPoint = nil
+            owner.pointerLeftPage()
+            // A field that is open on another label takes its change
+            // first: a name of another length gives the blocks after it
+            // in its part other numbers, so the label is asked for after
+            // that. With no label at the point any more (the card moved
+            // with the change), the click only ends the field.
+            owner.endCodeLabelEdit(commits: true)
+            if let label = owner.codeLabel(at: point) { owner.editCodeLabel(label) }
+            return
+        }
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
@@ -2378,6 +2546,11 @@ private final class PageArea: NSView {
     /// not given to the core as the start of a selection.
     private var downOnImage = false
 
+    /// The button went down on the label of a code card in Edit mode: the
+    /// press started the field of the label, and is no start of a
+    /// selection and no click on the page.
+    private var downOnLabel = false
+
     /// Where the button went down, for a click (a mouse up at that place),
     /// and the footnote that was at that point then.
     private var downPoint: NSPoint?
@@ -2391,6 +2564,7 @@ private final class PageArea: NSView {
     private var dragTimer: Timer?
 
     override func mouseDragged(with event: NSEvent) {
+        guard !downOnLabel else { return }
         // A drag that comes back to where it started is no click.
         let point = convert(event.locationInWindow, from: nil)
         if let owner, let drag = owner.figureDrag {
@@ -2427,6 +2601,10 @@ private final class PageArea: NSView {
         if let owner, owner.figureDrag != nil {
             owner.figureDrag = nil
             owner.updatePointerShape()
+            return
+        }
+        if downOnLabel {
+            downOnLabel = false
             return
         }
         endDrag()
@@ -2801,9 +2979,12 @@ extension NativeRendererView: NSPopoverDelegate {
         editedImage = nil
     }
 
-    /// After the core changed the image of the popover.
-    private func imageDidChange() {
-        didEdit(fromImagePopover: true)
+    /// After the core changed text away from the caret, for a control
+    /// of the host on the page (the image of the popover, the language
+    /// in the label of a code card): the caret is where it was, and the
+    /// view stays where it is.
+    private func didEditAwayFromCaret() {
+        didEdit(awayFromCaret: true)
         setNeedsDraw()
         updatePageArea()
     }
@@ -2813,11 +2994,11 @@ extension NativeRendererView: NSPopoverDelegate {
     /// (the text changed under the popover), nothing changes.
     private func setImage(description: String? = nil, address: String? = nil) {
         guard let image = editedImage else { return }
-        mdcore_end_undo_group(ctx)
-        let changed = mdcore_set_image(ctx, image.start, description, description?.utf8.count ?? -1,
-                                       address, address?.utf8.count ?? -1)
-        mdcore_end_undo_group(ctx)
-        if changed { imageDidChange() }
+        // One step of Undo, of its own.
+        if mdcore_set_image(ctx, image.start, description, description?.utf8.count ?? -1,
+                            address, address?.utf8.count ?? -1) {
+            didEditAwayFromCaret()
+        }
     }
 
     private func setImageDescription(_ description: String) {
@@ -2828,10 +3009,7 @@ extension NativeRendererView: NSPopoverDelegate {
         // Not the description of the field: the image goes.
         (imagePopover?.contentViewController as? NativeImagePopoverController)?.discardDescription()
         if let image = editedImage {
-            mdcore_end_undo_group(ctx)
-            let removed = mdcore_remove_image(ctx, image.start)
-            mdcore_end_undo_group(ctx)
-            if removed { imageDidChange() }
+            if mdcore_remove_image(ctx, image.start) { didEditAwayFromCaret() }
         }
         closeImagePopover()
     }
@@ -2853,6 +3031,11 @@ extension NativeRendererView: NSPopoverDelegate {
 }
 
 extension NativeRendererView: DocumentEditor {
+    /// The text of the field of a label is the language of its block.
+    func commitPendingEdits() {
+        endCodeLabelEdit(commits: true)
+    }
+
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         // Never the first part of a document as its text: that would be
         // saved as the document.
@@ -2887,12 +3070,30 @@ extension NativeRendererView: DocumentEditor {
     }
 }
 
+extension NativeRendererView: NSTextFieldDelegate {
+    /// Escape in the field of a label: the language stays as it is.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard control === codeLabelField, commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        endCodeLabelEdit(commits: false)
+        return true
+    }
+
+    /// Return in the field of a label, or the keys went to another view (a
+    /// click on the page): its text is the language of its block.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard notification.object as AnyObject? === codeLabelField, codeLabelBlock != nil else { return }
+        endCodeLabelEdit(commits: true, fromField: true)
+    }
+}
+
 extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// After a change of the text by the reader.
-    fileprivate func didEdit(fromImagePopover: Bool = false) {
+    /// `awayFromCaret`: by a control of the host on the page
+    /// (`didEditAwayFromCaret`), not at the caret.
+    fileprivate func didEdit(awayFromCaret: Bool = false) {
         // A change from outside the popover of an image (a key, Undo): the
         // image is at another place of the text, or is none.
-        if !fromImagePopover { discardImagePopover() }
+        if !awayFromCaret { discardImagePopover() }
         // The pills of a diagram hold its block number, which an edit can
         // give another block (as a new text in `open`).
         hidePills()
@@ -2903,9 +3104,9 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // one now.
         shownMarkdown = nil
         let caretFrame = caretIndicator.frame
-        if fromImagePopover {
-            // The caret is where it was, which can be far from the image
-            // that changed: the view stays at the image.
+        if awayFromCaret {
+            // The caret is where it was, which can be far from the text
+            // that changed: the view stays where it is.
             updatePageArea()
             setNeedsDraw(soon: true)
         } else {
@@ -2937,9 +3138,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let takesKeys = isEditable && hasCaret && hasKeys
         // The marks of the source at the caret show only while the view
         // takes the keys; the text of a block changes with that.
-        if hasKeys != coreHasKeys {
-            coreHasKeys = hasKeys
-            mdcore_set_focused(ctx, hasKeys)
+        // The field of a label has the keys for the page: the code of a
+        // formula or a diagram shows only at the caret of a page with
+        // the keys, and with no code the block has no label for its
+        // field.
+        let coreKeys = hasKeys || codeLabelField?.superview != nil
+        if coreKeys != coreHasKeys {
+            coreHasKeys = coreKeys
+            mdcore_set_focused(ctx, coreKeys)
             setNeedsDraw()
         }
         // With text selected, the selection shows where the keys go.
@@ -3505,6 +3711,40 @@ extension NativeRendererView {
     }
 
     #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.debugCodeLabel
+    /// "seconds,..."` press on the first label of a code card that the
+    /// view shows, each time that long after the document opened, as a
+    /// click there does (in Edit mode it starts the field of the label):
+    /// for a check on a hidden display, which sends no pointer to the
+    /// app. The keys of the check go to the field then. A time with "u"
+    /// or "r" before it is Undo or Redo then ("u9"): the menu items are
+    /// off in an app that is not in front.
+    fileprivate func debugCodeLabel() {
+        guard let value = UserDefaults.standard.string(forKey: "MarkdownPreview.debugCodeLabel") else { return }
+        for word in value.split(separator: ",") {
+            let act = word.first.flatMap { "ur".contains($0) ? $0 : nil }
+            guard let wait = Double(act == nil ? word : word.dropFirst()) else { continue }
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                switch act {
+                case "u": self?.undo(nil)
+                case "r": self?.redo(nil)
+                default: self?.debugPressCodeLabel()
+                }
+            }
+        }
+    }
+
+    private func debugPressCodeLabel() {
+        let shown = visiblePageRange
+        for y in stride(from: shown.lowerBound, to: shown.upperBound, by: 4) {
+            for x in stride(from: CGFloat(0), to: bounds.width, by: 8) {
+                guard let label = codeLabel(at: NSPoint(x: x, y: y)) else { continue }
+                editCodeLabel(label)
+                return
+            }
+        }
+    }
+
     /// Debug builds launched with `-MarkdownPreview.debugFigureControls
     /// "block,act,..."` show the pills of the diagram of that block and
     /// run the actions ("in", "out", "reset", "pan:dx:dy", "wheel:dy",

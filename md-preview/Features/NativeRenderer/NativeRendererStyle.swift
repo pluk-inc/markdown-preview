@@ -85,6 +85,9 @@ nonisolated struct NativeRendererStyle {
         let s = [style.link] + MarkdownHTML.diagramSeriesCodeColors.map(codeColor)
         style.chart = (s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7])
         style.critical = codeColor(MarkdownHTML.diagramCriticalCodeColor)
+        // The colors of code, in the order of the core's roles.
+        let c = MarkdownHTML.nativeCodeRoles.map(codeColor)
+        style.code = (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12])
         let themeCode = theme.color(.codeBlockBackground, scheme)
         let codeBackground = themeCode ?? gray(0xf9, 0x26)
         style.code_background = resolved(codeBackground)
@@ -108,6 +111,25 @@ nonisolated struct NativeRendererStyle {
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
     }
+
+    /// The font of the label of a code card, as the core draws it: the
+    /// body font at 11 points of a page with no zoom.
+    var codeLabelFont: NSFont {
+        NSFontManager.shared.convert(body, toSize: 11 * style.zoom)
+    }
+
+    /// A color of the style, as the core has it.
+    private static func color(_ color: mdcore_color) -> NSColor {
+        NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255,
+                alpha: CGFloat(color.a) / 255)
+    }
+
+    /// The fill of the card of a code block, with nothing of the page
+    /// behind it.
+    var codeBlockFill: NSColor { Self.color(style.code_block).withAlphaComponent(1) }
+
+    /// The soft color of the page, which the label of a code card has.
+    var secondaryColor: NSColor { Self.color(style.secondary) }
 
     /// Gives the style to a renderer of the core.
     func apply(to renderer: UnsafeMutableRawPointer?) {

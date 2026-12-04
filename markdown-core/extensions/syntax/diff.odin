@@ -143,16 +143,16 @@ diff :: proc(shared: ^Common) -> ^Mode {
 	return mode(
 		{
 			contains = list(
-				mode({scope = {.Meta}, begin = {match = hunk, first = set("@*\\-")}}),
+				mode({scope = {.Meta}, begin = {match = hunk, before = .Line, first = set("@*\\-")}}),
 				mode(
 					{
 						scope = {.Comment},
-						variants = variants({begin = {match = header, first = set("Ii=\\-*+d")}, end = LINE_END}, {begin = {match = stars, first = set("*")}}),
+						variants = variants({begin = {match = header, first = set("Ii=\\-*+d")}, end = LINE_END}, {begin = {match = stars, before = .Line, first = set("*")}}),
 					},
 				),
-				mode({scope = {.Addition}, begin = {match = line_mark, first = set("+"), words = one("+")}, end = LINE_END}),
-				mode({scope = {.Deletion}, begin = {match = line_mark, first = set("\\-"), words = one("-")}, end = LINE_END}),
-				mode({scope = {.Addition}, begin = {match = line_mark, first = set("!"), words = one("!")}, end = LINE_END}),
+				mode({scope = {.Addition}, begin = {match = line_mark, before = .Line, first = set("+"), words = one("+")}, end = LINE_END}),
+				mode({scope = {.Deletion}, begin = {match = line_mark, before = .Line, first = set("\\-"), words = one("-")}, end = LINE_END}),
+				mode({scope = {.Addition}, begin = {match = line_mark, before = .Line, first = set("!"), words = one("!")}, end = LINE_END}),
 			),
 		},
 	)

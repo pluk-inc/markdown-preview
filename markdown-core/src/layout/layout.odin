@@ -32,6 +32,19 @@ CODE_PAD :: 16.0
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
+// The header of the card of a code block in a fence, as the card of the
+// web renderer has it (`.md-code-header`, `.md-code-language`), in points
+// of a page with no zoom: the room above its row, the row, the room
+// between the row and the first line of code, the size and the line of
+// the label, and the room at the right end of the row that the label
+// keeps free for the buttons of the host (their pill and the gap before
+// it).
+CODE_HEAD_ABOVE :: 8.0
+CODE_HEAD_ROW :: 28.0
+CODE_HEAD_BELOW :: 8.0
+CODE_LABEL_SIZE :: 11.0
+CODE_LABEL_LINE :: 14.0
+CODE_HEAD_END :: 68.0
 CELL_PAD_X :: 12.0
 CELL_PAD_Y :: 6.0
 
@@ -46,6 +59,11 @@ Font_Kind :: enum {
 	Bold_Italic,
 	Semibold,
 	Mono,
+	// The font of code in a run with a flag (`extension.Run_Flag`), as
+	// the web page shows it: semibold (weight 600), italic, or the two.
+	Mono_Semibold,
+	Mono_Italic,
+	Mono_Semibold_Italic,
 }
 
 @(private)
@@ -60,7 +78,10 @@ Sized_Font :: struct {
 Para :: struct {
 	handle:      ^text.Paragraph, // nil while it is released (window.odin), and for empty text
 	src:         ^document.Text, // nil for a list marker, which cannot be selected
-	block:       int, // of a list marker: the place in the part of the block that has its text
+	// Of a text of no source (a list marker, a label), and of a line of
+	// code in a card: the place in the part of the block that has its
+	// text. -1 for each other text of a source.
+	block:       int,
 	base:        int, // byte offset of the paragraph in src
 	len:         int, // bytes
 	using look:  Text_Look,
@@ -249,6 +270,9 @@ Layout :: struct {
 	code_views:     map[Code_Key]Code_View,
 	// The layouts of the formulas of math (formulas.odin).
 	formulas:       Formulas,
+	// The runs of color of the code blocks, the owner's
+	// (code_colors.odin). Nil: code has no colors.
+	colors:         ^Code_Colors,
 }
 
 // Starts a new layout of `doc` for a view of `width` points. The records of
@@ -533,10 +557,11 @@ font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> base.Font {
 		face = l.style.bold_font
 	case .Semibold:
 		face = l.style.heading_font
-	case .Mono:
+	case .Mono, .Mono_Semibold, .Mono_Italic, .Mono_Semibold_Italic:
 		face = l.style.code_font
 	}
-	sized := text.font_sized(face, size, kind == .Italic || kind == .Bold_Italic)
+	italic := kind == .Italic || kind == .Bold_Italic || kind == .Mono_Italic || kind == .Mono_Semibold_Italic
+	sized := text.font_sized(face, size, italic, kind == .Mono_Semibold || kind == .Mono_Semibold_Italic)
 	append(&l.fonts, Sized_Font{kind, size, sized})
 	return sized
 }
@@ -606,15 +631,24 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius, edge = edge})
 }
 
+// What a text of no source is (`Para.src` is nil): where its text comes
+// from when it is shaped (`shape_para`).
+Unsourced :: enum u8 {
+	Marker, // the number of a list item (`shape_marker`)
+	Message, // the message of a figure that failed (`shape_message`)
+	Label, // the label of the card of a code block (`shape_label`); `limit` is its room
+}
+
 Text_Look :: struct {
 	size:        f32,
 	line_height: f32,
 	heading:     bool, // the base weight is semibold
 	mono:        bool, // a line of a code block
 	quote:       bool,
-	// The message of a figure that failed, a text of no source
-	// (`shape_message`).
-	message:     bool,
+	// Of a text of no source: what it is, and that it is in the soft
+	// color of the page, as such a text in a quote is.
+	unsourced:   Unsourced,
+	soft:        bool,
 	// How wide a picture in the text can be at most, in points: the
 	// room of the text. 0: the column.
 	limit:       f32,
@@ -634,12 +668,13 @@ TASK_GAP :: 0.4 // between the box and the text
 // Makes the paragraph of the bytes [from, to) of `src` in the open part
 // and returns its index in the paragraphs of that part.
 @(private)
-make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look) -> int {
+make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block := -1) -> int {
 	paras := &l.work.paras
 	append(
 		paras,
 		Para {
 			src = src,
+			block = block,
 			base = from,
 			len = to - from,
 			look = look,
@@ -656,12 +691,13 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 		return
 	}
 	if para.src == nil {
-		// A text of no source: the number of a list item, or the message
-		// of a figure that failed.
-		if para.message {
-			shape_message(l, part, para)
-		} else {
+		switch para.unsourced {
+		case .Marker:
 			shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))
+		case .Message:
+			shape_message(l, part, para)
+		case .Label:
+			shape_label(l, para, &l.doc.parts[part].blocks[para.block])
 		}
 		return
 	}
@@ -669,6 +705,14 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	runs := make([dynamic]text.Run, 0, 8, context.temp_allocator)
 	if para.mono {
 		append(&runs, text.Run{start = 0, end = to - from, font = font(l, .Mono, para.size)})
+		// The runs of the code that are bold or italic have that font
+		// (code_colors.odin). Nearly no block has one.
+		if para.block >= 0 {
+			block := &l.doc.parts[part].blocks[para.block]
+			if code_runs, flags := code_colors_of(l.colors, l.doc.starts[part] + para.block, block); flags & {.Bold, .Italic} != {} {
+				code_font_runs(l, para, code_runs, &runs)
+			}
+		}
 	} else {
 		for span in para.src.spans {
 			if span.end <= from {
@@ -974,7 +1018,9 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 			}
 			rest = rest[end + 1:]
 		}
-		height = lines * line + 2 * CODE_PAD
+		// A block that shows as a figure has no header; its height is
+		// the one of its drawing, which no estimate knows.
+		height = lines * line + (b.figure == 0 ? code_head(l, b) : CODE_PAD) + CODE_PAD
 	case .Rule:
 		height = 1
 	case .Table:
@@ -1110,7 +1156,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// records of the box, so the marker comes after them.
 				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
 				push_quote_bars(l, b, l.y, 0)
-				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
+				// The colors of its code, for the display.
+				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
+				place_marker(l, b, x, l.y + code_head(l, b), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
+				// After the marker: the lines of no source come first in
+				// a box (`text_first`), the marker before each other one.
+				if b.fenced {
+					place_label(l, b, x, l.y, width)
+				}
 			case .Table:
 				// The first row of a table is its header.
 				place_marker(l, b, x, l.y + CELL_PAD_Y, body_line, span_font(l, {}, l.m.body, true))
@@ -1159,7 +1212,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, code_head(l, b), len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
@@ -1497,7 +1550,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 			end += 1
 		}
 		if end > l.code_offset {
-			para := make_para(l, &b.text, l.code_offset, end, look)
+			// A line of the card of a code block knows its block, for the
+			// fonts of its runs of color.
+			para := make_para(l, &b.text, l.code_offset, end, look, card ? len(l.work.boxes) - 1 : -1)
 			l.y = place_para(l, para, x + pad - view.x, l.y, room)
 			if !view.wrapped {
 				box.widest = max(box.widest, l.work.lines[len(l.work.lines) - 1].line.width)

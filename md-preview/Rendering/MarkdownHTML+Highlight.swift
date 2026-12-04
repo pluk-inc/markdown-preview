@@ -30,6 +30,13 @@ nonisolated extension MarkdownHTML {
         ("url", 0x0e0eff, 0x5482ff),
     ]
 
+    /// The colors of `codePalette` in the order of the roles of code in the
+    /// native core (`mdcore_style.code`).
+    static let nativeCodeRoles = [
+        "keyword", "string", "comment", "doc-keyword", "number", "type", "builtin",
+        "declaration", "function", "variable", "preprocessor", "attribute", "url",
+    ]
+
     /// The value of a color of `codePalette`; nil for a name it does not have.
     static func codeColor(_ name: String, dark: Bool) -> Int? {
         codePalette.first { $0.name == name }.map { dark ? $0.dark : $0.light }

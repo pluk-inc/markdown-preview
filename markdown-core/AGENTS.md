@@ -48,6 +48,22 @@ selected goes out with a delete, and typed text takes its place.
 The reader style from the app: font, text size and zoom, line spacing,
 bold text, margins, content width, theme colors, light and dark.
 
+The colors of code: the display gives each glyph of a code block the
+color of its role, from the runs that a color extension gives
+(`extension.Colors`) and the 13 colors of code of the style. One color
+extension is registered (`src/extensions.odin`: the package
+`extensions/syntax`, 37 languages with their other names), and the host
+gives the palette of the app in `mdcore_style.code`
+(`NativeRendererStyle`). A bold or italic run has that face of the font
+of code, and a line that a diff adds or takes out has a tint behind it.
+
+The card of a code block in a fence has a header as the card of the
+web page: its language at the top left, as the document has it in
+small letters, or "code" (Decisions, "The header of a code card"). In
+Edit Mode a click on the label changes the language of the block, in
+the system's text field on the label (Decisions, "The language of a
+code block is changed in the label of its card").
+
 What does not work yet is the list at the end of `README.md`.
 
 ## Decisions
@@ -402,10 +418,10 @@ These came from the maintainer. Do not undo one without asking.
   extension has no platform code and draws nothing itself (the first
   plan had a draw procedure in the contract; with SVG as the form of a
   figure the core does that, at each pixel size, off the main thread).
-  The contract is for block figures now, and for syntax colors later:
-  those through a list of their own of another kind of extension (runs
-  of color roles, no figure), never through `claims`, which says that a
-  block is a figure. The parser asks `claims` one time for each fenced
+  The contract is for block figures and for syntax colors: those
+  through a list of their own of another kind of extension (`Colors`:
+  runs of color roles, no figure; see "Syntax colors" below), never
+  through `claims`, which says that a block is a figure. The parser asks `claims` one time for each fenced
   code block, and the block keeps the answer (`Shape.figure`); no code
   after the parse asks the extensions. Math is not an extension and
   stays in the core: a formula is an object of the text (one character
@@ -466,6 +482,86 @@ These came from the maintainer. Do not undo one without asking.
   font (`svg.draw`), as the page text and the web page draw text: each
   SVG that the core draws has that, an SVG image of the host
   (`mdcore_svg_draw`) too.
+- **Syntax colors: runs kept beside the text, colors taken in the
+  display** (2026-12-03). A color extension (`extension.Colors`) gives
+  the text of a code block as runs of roles (`Run`: bytes of the text
+  of the block, a `Role`, flags). The layout asks for the runs of a
+  block one time, at the start of the records of a block that shows as
+  code (`layout.code_colors_want`, on the thread of the layout; the
+  parser never calls an extension of colors), and the owner of the
+  document keeps them in a list by the number of the block
+  (`layout.Code_Colors`, `Ctx.code_colors`). No record of the layout
+  holds a color of code, and a block has no array more: the display
+  (`display_part`) finds the run of the first glyph of a box that
+  shows with a binary search, goes on through the runs for the glyphs
+  and the lines after it (the lines of a box come in the order of the
+  text; a glyph before the run of the last one is looked for again),
+  with no call for a glyph, and takes the color of the role from the
+  style (`code_role_color`; `Style.code`, 13 colors in the order of
+  `Role` after `Plain`). So a
+  new layout (another width, another style, another theme) makes no
+  runs again, and the runs are the same for each theme.
+  The list is by the number of a block, not by the memory of its text
+  or by its text: a block beside an edit can get the same text again in
+  other memory with no new records (so the address of the text says
+  nothing), and a key of all of the text (as a figure has) is a copy of
+  the code for each lookup. The owner tells the list of each change of
+  the document (`code_colors_moved`), **before** the layout hears of
+  the change. One procedure of the owner has that order, and is the
+  only caller of `layout.apply_change` (`change_moved` in
+  `mdcore.odin`: the colors, the layout, the matches of Find, the
+  zooms, the place of the reader): the runs of
+  the blocks in the range of the change go, the ones after it get their
+  new numbers, and the layout then asks for the runs of the blocks that
+  it makes again. The cost of a change is the count of blocks with
+  colors, not the count of blocks. A list that is not told of a change
+  shows colors of the text of before; only runs of a text of another
+  length are found out and made again.
+  The rules of what has colors: only the text in the card of a code
+  block (also a block of a figure language that shows as code); not
+  the code under the message of a figure that failed, not a block of
+  HTML as its source, not a figure. A color of the style with alpha 0,
+  and the role `Plain`, are the color that the text has with no
+  colors. Code in a quote has its colors, as in the web page, and its
+  plain text is the soft text of a quote; the code of a checked task is
+  all in the soft color of a checked task, with no colors. A block
+  with more than 256 KB of text has no colors (`CODE_COLORS_MOST`): its
+  runs are made from all of the text in one step of a layout, and again
+  after each key in the block (Open work, "Syntax colors, what is not
+  done"). A block whose extension gives no run has an entry with no
+  runs, so its text is read one time.
+  The flags of a run (`Run_Flags`), as the web page shows them
+  (2026-12-03): a bold run is the font of code in semibold (weight
+  600), an italic run its italic face, and a run that a diff adds or
+  takes out has a tint behind its text, 12 % of the color of its role.
+  **The font is chosen in the layout, the tint in the display.** A
+  bold or italic face can have other glyphs and other widths, which
+  the breaks of a wrapped line, the widest line of a block, and the
+  place of a caret come from: so `shape_para` gives the text system
+  the fonts of the runs of a line of code (`code_font_runs`, over the
+  one font of the line), at the first shape and at each later one of
+  a line that was released, from the same runs. The display already
+  takes the font of each run of glyphs from the shaped line, so it
+  has no step for a font. The tint is a color, so the display makes
+  it (`code_tints`) from the runs and the style, for the lines that
+  show, with no record: behind the text of the run only (not to the
+  edge of the card), on each line of a wrapped run, as high as the
+  font of code goes above and below its line (each in whole points,
+  as a web page counts the box of inline text; 2 points less than the
+  line at the sizes of now, so a gap shows between two lines, as in
+  the web page). It is in the quads of the page under the text, so
+  the highlight of the selection and of Find are over it and under
+  the glyphs, and it is cut at the card as the text is (`clip_x`).
+  A block keeps the flags that its runs have (`Code_Runs.flags`): a
+  block with no flag costs one test when a line of it is shaped and
+  one when its box is shown, and nothing in the loop over the glyphs.
+  The code of a checked task has no tint (it has no colors) and keeps
+  its bold and italic fonts: the state of a task is read when the
+  page is drawn, and a font is of the layout. The web page keeps the
+  colors and the tints in a checked task; the core does not, by the
+  rule above. A run in a run (a color inside a line of a diff) would
+  have the tint of its own color, where the web page has the tint of
+  the outer one; no grammar gives such runs now.
 - **Colors of the page are sRGB, as the web page's** (2026-12-01). The
   Metal layer says that its values are sRGB (`renderer.init`,
   `setColorspace`), so the system matches them to the display as it
@@ -621,6 +717,88 @@ These came from the maintainer. Do not undo one without asking.
   #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
   over the alert card. EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
+- **The header of a code card** (2026-12-03, as the web page:
+  `.md-code-header`, `.md-code-language`). The card of code in a fence
+  has a row at its top with a label: the first word of the line of the
+  fence in small letters, or "code" for a fence with no language (the
+  web page finds a language for such a block and shows its name; the
+  native page does not guess). Code by its indent has no header, and a
+  block that shows as its figure or as the message of one has no card
+  of code. A block of a figure language that shows as code (its code at
+  the caret, a type that is not drawn) is a code card with its header;
+  the web page shows no label for that language.
+  The numbers, in points of a page with no zoom (`CODE_HEAD_*`,
+  `CODE_LABEL_*` in `layout.odin`): 8 above the row, the row 28 high,
+  8 between the row and the first line of code, so the first line is
+  44 below the top of the card (16 before); the label is the body font
+  at 11 with a line of 14, in the middle of the row (15 below the top
+  of the card), 16 from the left edge as the code is, in the soft
+  color. It is one line, cut with "…" at the width of the card less
+  16 and less 68 for the buttons of the host (their pill of 58, less
+  the 4 that it hangs into the 10 of the end padding, and the gap of 4:
+  the numbers of the web page). The heights and the size of the font
+  have the zoom of the page, in whole points; the paddings at the
+  sides do not, as `CODE_PAD` does not.
+  The label is a paragraph of no source (`Para.src` nil,
+  `Text_Look.unsourced` is `.Label`), as the number of a list item is: no caret and
+  no selection is in it, Copy and Find do not see it, and it is shaped
+  again from the block when its shaped text was released
+  (`shape_label`). Its line comes after the marker of a list item and
+  before the lines of the code (the lines of no source are the first
+  ones of a box, `text_first`). The lines of a block that moves
+  sideways move by `code_lines_shift`, which leaves lines of no source:
+  the label stays, as the sticky label of the web page. Read mode and
+  Edit Mode have the same header. `estimate_block` has the header of
+  code in a fence, so the height of a page with no layout is right.
+- **The language of a code block is changed in the label of its card**
+  (2026-12-03, the maintainer's choice). The lines of a fence do not
+  show in Edit Mode (the entry of 2026-11-26 in the Timeline), so the
+  language had no place where a reader could change it. In Edit Mode a
+  click on the label puts the system's text field on it
+  (`NSTextField`, a subview of the page so it scrolls with its card; no
+  drawn field and no key code of the app), at the place of the label,
+  in its font and color, over the fill of the card, with the language
+  of the source selected. A fence with no language has an empty field
+  with the placeholder "code". Return, and the keys going to another
+  view (a click on the page), take the text; Escape does not. In Read
+  mode the label does nothing, and code by its indent has no label.
+  The change is one edit of the source through the entry point of
+  each change (`change_source_held`), and one step of Undo
+  (`mdcore_code_set_language`, `document.language_edit`): only the
+  first word of the line of the fence changes. The characters of the
+  fence and their number, the indent, the marks of a quote and of a
+  list item, and what comes after the word stay. The source keeps the
+  name as it was typed; the label shows small letters. The empty name
+  takes the word out (with the spaces before it when the line ends
+  there). When more words come after it, the first of them is the
+  language then, because that is how the parser reads the line: the
+  label shows it. A name with white space or a control character is
+  refused, one with "`" after a fence of "`" (the parser reads
+  such a line as no fence), and one that starts with the character of
+  its fence ("~json" right after "~~~" is a fence of four, which the
+  three that close the code do not close); the host beeps. The call is not a command
+  of the keys (`command`): the caret is not where the text goes, and
+  the rules of a fence that was typed (`typed_fence`) are not for a
+  fence that was there. It is the change of a control of the host
+  away from the caret, as the ones of the popover of an image
+  (`edit_away` in `mdcore.odin`, for `mdcore_set_image`,
+  `mdcore_remove_image`, and this call): a step of Undo of its own,
+  with the caret and the selection kept, and the host puts no
+  `mdcore_end_undo_group` around it.
+  The block is another one for a layout after it (`layout_equal`
+  compares the language), so the change has it in its range,
+  `code_colors_moved` takes its runs out, and the layout asks for the
+  runs of the new language
+  (`test_another_language_of_the_same_code_gives_new_runs`). The block keeps its number for the host (its part
+  and its start in the part), so the field and the pills hold a number
+  that is still true.
+  For the host: `mdcore_code_label_at` (the label at a point, for the
+  click; it waits), `mdcore_code_label_of` (by the number of the
+  block, for a field that follows its label through a new layout),
+  `mdcore_code_language` (the word of the source),
+  `MDCORE_POINTER_LABEL` (the pointer on a label: the text cursor in
+  Edit Mode, the arrow in Read mode). A label is hit in the row of
+  the header, at its text and 8 points beside it (`code_label_at`).
 - **The line around a card is made from the card on the pixels**
   (2026-12-01). The card of a code block, the card of the source of a
   block of HTML, and inline code are one record each, with the color
@@ -1207,6 +1385,30 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 - A slot of the glyph table is 20 bytes; with the color flag of the
   glyph read from its font it is 16.
 
+The label of a code card (2026-12-03):
+
+- The click on the label was not tried with a pointer: the hidden
+  display gets no pointer. The field was started by a launch argument
+  of Debug builds (`-MarkdownPreview.debugCodeLabel "6,u10,r13"`:
+  a press on the first label of the view after 6 s, Undo after 10 s,
+  Redo after 13 s) and driven with keys. A check with a real click and
+  a look at the cursor over the label is open.
+- The placeholder of the field is the "code" of the page, which no
+  language file has (the field has an accessibility label, "Code block
+  language", in each language).
+- A name that the line of a fence cannot have (white space in it) is
+  not applied: the field closes with a beep and the old language stays,
+  also when a save or the end of Edit Mode applied the field. To keep
+  the field open for a correction, and to hold the save or the close
+  for it, is not done.
+- The empty name on a line with more words ("```swift title=a") makes
+  the next word the language. A rule for such lines (keep them, or take
+  all of the info string out) is the maintainer's to choose.
+- The field does not offer the names of the languages that have
+  colors. A list of them (a combo box of the system) is a later step.
+- A language with a backslash or an entity shows in the label as the
+  source has it; the web page shows the same.
+
 Copy (2026-12-01):
 
 - Copy (both modes) and Cut were not tried in a window: the menu items
@@ -1335,7 +1537,49 @@ Design, before the features that need it:
   field by field in three places. A change of colors alone (light, dark, a
   theme) throws the layout away. Form: color roles in the records,
   resolved in `display`; the style compares its geometry and clears only
-  the display list for a color change. Before code colors.
+  the display list for a color change. The colors of code did not wait
+  for this: no record holds one, the display takes them from the runs
+  of the block and the style (Decisions, "Syntax colors"). It stays
+  open for the decorations and the colors of the other text.
+- **Syntax colors, what is not done** (2026-12-03). The colors show:
+  37 languages are registered (`src/extensions.odin`), the host fills
+  `mdcore_style.code`, and the flags of a run are drawn (Decisions,
+  "Syntax colors"). A font of code of the host that is not the font of
+  the system has its bold face for a bold run when its family has no
+  semibold (`text.font_semibold`), and a family with no italic face
+  stays upright (no slant is made by hand).
+  **A key in a block colors all of the block again, in the step of the
+  key.** The runs of a block are made from all of its text at the first
+  line of it that is laid out, also for a block that is many views
+  long, and an edit in a block makes all of its runs again
+  (`code_colors_moved` takes them out, `code_colors_want` makes them
+  in the layout of the change). Measured: 10 to 40 ns for a byte, by
+  the grammar; a usual block of 1.5 to 3.5 KB is 12 to 69 µs; a block of
+  2 MB was about 87 ms for each key, so the limit of a block with
+  colors went from 2 MB to 256 KB (`CODE_COLORS_MOST`, 3 to 10 ms at
+  the limit, which is still a part of a frame at 120 Hz and more than
+  one for some grammars). A grammar is built at the first text of its
+  language, 27 to 402 µs each, and keeps 51 to 507 KB of memory for
+  the life of the process; a document with all 37 pays each one time.
+  The real fix, one of two: keep the runs of before for the frame of
+  the key (moved by the bytes of the edit) and make the new ones off
+  the path of the key, with a frame when they are there; or keep the
+  stack of the modes of the grammar at the start of some lines, and
+  start again from the last one before the edit, to the first line
+  whose stack is the one of before. The limit can go up again then.
+  The call that looks for the extension of a language makes its name
+  small letters, and the package makes them again (`colors_of`): one
+  of the two can go when the contract says who does it. The two flags
+  of a diff (`Run_Flag.Added`, `Deleted`) are one thing for the core
+  (one tint of the color of the role); they stay two because the
+  expected runs of the package have them as two bits
+  (`oracle/lib.mjs`). The frame loop has one branch more for each
+  glyph: a frame of a page of code with its glyphs ready has the same
+  instructions in `bench.m` (+0.8 %; `BENCHMARKS.md`, "The colors of
+  code, and the header of a code card"). Not measured: a scroll on the
+  real screen (the fps harness).
+  `bench.m` gives no style, so its code has the color of the text: the
+  style of the core with no host has no palette of code.
 - **The host must call `mdcore_resize` after a new style or document**, or
   the next draw shows nothing. Form: one private `ensure_layout` in the
   core that every entry calls.
@@ -1452,9 +1696,10 @@ Speed and memory (the 1.1 MB document):
 - All quads of five view heights are made again when the view moves one
   and a half, with a new GPU buffer each time. Strips of one view height
   would keep 70 % of them.
-- A table cell is shaped two times (natural width, then lines), and each
-  number of a list item and each code line makes a paragraph object that is released at
-  once outside the window: 6 to 7 % of the layout.
+- Each number of a list item and each code line makes a paragraph
+  object that is released at once outside the window. (A table cell was
+  shaped two times, for its natural width and then for its lines; since
+  2026-12-03 the width comes from the typesetter of the paragraph.)
 - Layout records are 64 bytes for a paragraph and for a line; 40 would do.
 
 The window around the page, left on purpose:
@@ -2095,8 +2340,9 @@ Diagrams (2026-12-01), left in the first form:
   page's, from a line that is placed another way. Not of diagrams.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): code colors, alerts, VoiceOver, print and
-export.
+the maintainer): alerts, VoiceOver, print and export. Code colors are
+in (Decisions, "Syntax colors"); what is open of them is above
+("Syntax colors, what is not done").
 
 ## Timeline
 
@@ -3535,3 +3781,125 @@ export.
   only figures of the oracle that it still refuses are math as HTML
   (`<foreignObject>`), which the app does not make
   (`test_the_drawings_of_diagrams_open` counts them for each file).
+- **2026-12-03** — The core side of syntax colors. The style has 13
+  colors of code (`mdcore_style.code`, `base.Style.code`, after
+  `find_active` and before `zoom`; the light palette of the app in
+  `default_style`). The runs of a code block come from a color
+  extension one time and are kept by the owner by the number of the
+  block (`layout/code_colors.odin`: `Code_Colors`, `code_colors_want`
+  in the layout of a code card, `code_colors_moved` at each change of
+  the document before `apply_change`, `code_colors_destroy`); the
+  display gives each glyph the color of its run (`display_part`,
+  `code_run_after`). A first form kept the address of the text with the
+  runs to know a text that changed; the tests showed that a block
+  beside an edit gets its text in other memory with no change for a
+  layout, so its colors went. The list is by the number of the block
+  only (Decisions, "Syntax colors"). Tests: `code_colors_test.odin`
+  (a test extension: digits are numbers, "let" a keyword), and one in
+  `figures_test.odin` for the message of a figure. Nothing shows in the
+  app yet: no color extension is registered, and the host gives no
+  colors of code (Open work).
+- **2026-12-03** — The header of a code card. Code in a fence has the
+  row of the web page at the top of its card, with its language as the
+  label ("code" for none): `place_label`, `shape_label`, `code_head`
+  in `layout/code_blocks.odin`, the numbers in `layout.odin`
+  (Decisions, "The header of a code card"). The first line of code is
+  44 points below the top of its card, not 16. Two places that count
+  the lines of code with no record from the top of the card
+  (`caret_spot`, the hit test of a point in empty lines) take the
+  header from the same procedure (`code_head_of`). Tests:
+  `code_header_test.odin`, one in `figures_test.odin`; the tests of the
+  colors leave the glyphs of the labels out (`shown_colors`).
+- **2026-12-03** — Less work for the colors. A pattern of a grammar
+  can say what its expression asks of the place before a match
+  (`Pattern.before`: `.Line` for `^`, `.Word` for `\b`) and of its
+  second byte (`Pattern.second`); the engine then does not call it
+  where the answer is no (`multi_exec`, `Mode.line_rules`,
+  `word_rules`, `second`). A mark is right only when the procedure of
+  the pattern gives "no" for each such place: give one to a pattern
+  whose first statement is that test, and to no other. A test asks the procedure of each
+  marked pattern at each such place of each text of the oracle
+  (`test_a_pattern_does_not_match_where_its_marks_say_so`), and the
+  test that tries each rule at each place (`all_rules`) goes around
+  the marks. The table of first bytes of a mode is
+  memory of its own (`Mode.table`), and `text.paragraph_natural_width`
+  takes its line from the typesetter of the paragraph (one shaping for
+  the measure and the lines: the cells of a table, the label of a code
+  card). Numbers: BENCHMARKS.md, the section of that name.
+- **2026-12-03** — The language of a code block is changed in the
+  label of its card (Decisions, the entry of that name; the maintainer
+  asked for it the same day, in place of "later"). Core:
+  `document.language_range`, `language_fits`, `language_edit`
+  (`document/code.odin`, `language_test.odin`), `layout.code_label_at`,
+  and the exports `mdcore_code_label_at`, `mdcore_code_label_of`,
+  `mdcore_code_language`, `mdcore_code_set_language`, with the pointer
+  shape `MDCORE_POINTER_LABEL`. Host: the field and its delegate in
+  `NativeRendererView.swift` ("The label of a code card"). A first
+  form selected the text of the field after it took the keys; the
+  field then said that an editing ended, and the host took that for
+  Return: the block of the field is known only after the field has the
+  keys. Checked on the hidden display with the launch argument of
+  Open work: the field over the label with "Swift" selected, "go" and
+  Return (the label and the source change), Escape (no change), an
+  empty field (the word goes), a change to "json" (the code gets the
+  colors of JSON), Undo (the label and the colors of before), Redo.
+- **2026-12-03** — The flags of a run of code are drawn: bold
+  (semibold), italic, and the tint behind a line that a diff adds or
+  takes out (Decisions, "Syntax colors"). The fonts:
+  `text.font_sized` has a semibold (`font_semibold`: the weight 0.3 of
+  the family, or its bold face), three kinds of font of code in the
+  layout (`Font_Kind.Mono_Semibold`, `Mono_Italic`,
+  `Mono_Semibold_Italic`), `code_font_runs` in `shape_para`; a line of
+  code in a card knows its block (`Para.block`, from `place_code`).
+  The tint: `code_tints` in `display_part`, `CODE_TINT`. The loop over
+  the glyphs has no change. Tests: `code_colors_test.odin` (the fonts
+  of the glyphs of a line, also after a release and after typing in a
+  run; the place and the size of a tint, wrapped, moved sideways, in a
+  quote, in a checked task), `text/font_test.odin`. Checked on the
+  hidden display beside the web page of the same build, light and
+  dark: the same faces, and the tints on the same pixels; Find and the
+  selection over a tint; typing in a bold run and at the end of an
+  added line in Edit Mode. Not checked on the screen: a wrapped block
+  (its button needs the pointer). Not measured: the time of a frame.
+- **2026-12-03** — The review of the colors of code and the header of a
+  code card (`/simplify`), the owner's side, with no change of what
+  shows. One owner of the order of a change in `mdcore.odin`
+  (`change_moved`, the only caller of `layout.apply_change`). One
+  procedure for a change of the host away from the caret (`edit_away`:
+  the language of a label, the image of the popover; the host's
+  `mdcore_end_undo_group` around them went, and the rules of typed
+  text are not asked for an image any more). `default_style` has no
+  third copy of the palette of code. Host: the style that the core has
+  is kept (`coreStyle`) for the field of a label, and
+  `didEditAwayFromCaret` is the one function after such a change.
+- **2026-12-03** — The same review, the layout's side, with no change
+  of what shows. The limit of a block with colors is 256 KB (Open work
+  has the numbers and the real fix). A block with no runs keeps an
+  empty entry. The label of a card is typeset one time when it fits
+  (`shape_label`, `code_label_cut`), and `code_label` copies no name
+  that is in small letters. The display keeps its place in the runs
+  for all of the lines of a box, takes the height of a tint one time
+  for a box (`code_tint_height`), and asks the text system for no
+  offset for a run of all of a line with no white space at its end.
+  One rule from a role to a color (`code_role_color`);
+  `code_colors_of` has the test for no colors; the three kinds of a
+  text of no source are one enum (`Unsourced`) with `Text_Look.soft`
+  for the color. The tests of the two files of code blocks share a
+  fixture (`Code_Fixture`).
+- **2026-12-03** — Faults that a review of the colors of code and the
+  header found. The cut of a label that is too wide is found in halves
+  (`code_label_cut`): a step for each character made a copy of the
+  label for each one, about 5 GB for a name of 100 KB in the line of a
+  fence. A name that starts with the character of its fence is refused
+  (`language_fits`): "~json" after "~~~" made a fence of four, and the
+  rest of the document was code. A change away from the caret keeps the
+  selection (`edit_away`), as the text here said and the code did not:
+  the other end moves with the text as the caret does. Host: the block
+  of the field of a label keeps showing as code while the field has
+  the keys (the core is told that the page has the keys while the
+  field shows), so the label of a formula or a diagram can be changed;
+  the text of the field is the language before a save and before Read
+  mode (`commitPendingEdits` of `DocumentEditor`). `font_test.odin`
+  names no CoreText type (`text.font_named`). Not checked on the
+  screen: the selection after a change of a label (the hidden display
+  sends no pointer for a selection).
