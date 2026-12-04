@@ -1108,18 +1108,8 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	if ctx.caret < 0 || level < 0 || level > 6 {
 		return false
 	}
-	if ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
-		// An empty paragraph, or a document with no block: the "#"s of
-		// a heading with no text yet, as text that is typed there. Not
-		// with text selected: the selection ends here, in another
-		// block than it starts in.
-		if _, _, selected := document.selection_range(ctx.selection); selected || level == 0 {
-			return false
-		}
-		history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
-		typed(ctx, document.heading_mark(int(level)), ctx.caret, ctx.caret)
-		history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
-		return true
+	if format_in_empty(ctx) {
+		return format_type(ctx, document.heading_mark(int(level)))
 	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
@@ -1133,13 +1123,114 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	return true
 }
 
+// The caret is in an empty paragraph, or the document has no block: a
+// command for blocks types its mark there (`format_type`).
+format_in_empty :: proc(ctx: ^Ctx) -> bool {
+	return ctx.caret >= 0 && (ctx.doc.count == 0 || ctx.caret_at.empty > 0)
+}
+
+// The mark of a command for blocks as text that is typed at the caret:
+// the "#"s of a heading with no text yet, the mark of a list item. Not
+// with text selected (the selection ends here, in another block than it
+// starts in), and not for a command with no mark.
+format_type :: proc(ctx: ^Ctx, mark: string) -> bool {
+	if _, _, selected := document.selection_range(ctx.selection); selected || mark == "" {
+		return false
+	}
+	history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
+	typed(ctx, mark, ctx.caret, ctx.caret)
+	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+	return true
+}
+
+// The blocks of a command for blocks (a list, a quote): the ones that
+// the selection has text of, or the block of the caret. Not for a caret
+// in an empty paragraph.
+format_blocks :: proc(ctx: ^Ctx) -> (first, last: int, ok: bool) {
+	if ctx.caret < 0 || ctx.doc.count == 0 {
+		return
+	}
+	if a, b, active := document.selection_range(ctx.selection); active {
+		// From an empty paragraph after a block: no text of that block.
+		first = a.empty > 0 && a.block < b.block ? a.block + 1 : a.block
+		// To the start of a block: no text of that block.
+		last = b.block > first && b.cell == 0 && b.byte == 0 && b.empty == 0 ? b.block - 1 : b.block
+		return first, last, true
+	}
+	if ctx.caret_at.empty > 0 {
+		return
+	}
+	return ctx.caret_at.block, ctx.caret_at.block, true
+}
+
+// The range of the selection in the source, or the caret two times.
+format_offsets :: proc(ctx: ^Ctx) -> (from, to: int) {
+	if a, b, ok := selection_offsets(ctx); ok {
+		return a, b
+	}
+	return ctx.caret, ctx.caret
+}
+
+@(export)
+mdcore_format_list :: proc "c" (handle: rawptr, style: c.int) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || style < 0 || style > c.int(max(document.List_Style)) {
+		return false
+	}
+	// The edit is made with working memory of this call.
+	defer free_all(context.temp_allocator)
+	list := document.List_Style(style)
+	if _, _, selected := document.selection_range(ctx.selection); !selected && format_in_empty(ctx) {
+		return format_type(ctx, document.list_mark(list))
+	}
+	first, last := format_blocks(ctx) or_return
+	from, to := format_offsets(ctx)
+	edit, from_after, to_after := document.list_edit(&ctx.doc, first, last, list, from, to) or_return
+	defer delete(edit.text)
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
+}
+
+@(export)
+mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
+	defer free_all(context.temp_allocator)
+	if _, _, selected := document.selection_range(ctx.selection); !selected && format_in_empty(ctx) {
+		return format_type(ctx, "> ")
+	}
+	first, last := format_blocks(ctx) or_return
+	from, to := format_offsets(ctx)
+	on := document.block_at(&ctx.doc, first).quote_depth == 0
+	edit, from_after, to_after := document.quote_edit(&ctx.doc, first, last, on, from, to) or_return
+	defer delete(edit.text)
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
+}
+
+// What mdcore_format_state says: see `mdcore_formatting` of the header.
+Formatting :: struct {
+	formats: c.uint,
+	heading: c.int,
+	list:    c.int,
+	quote:   bool,
+}
+
 // The styles of the text at the caret and the level of its heading.
 // See the header.
 @(export)
-mdcore_format_state :: proc "c" (handle: rawptr, formats: ^c.uint, heading: ^c.int) -> bool {
+mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
-	formats^, heading^ = 0, 0
+	state^ = {}
 	// A look at the source, which the range is made from.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1149,10 +1240,15 @@ mdcore_format_state :: proc "c" (handle: rawptr, formats: ^c.uint, heading: ^c.i
 		return false
 	}
 	if b := document.block_at(&ctx.doc, ctx.caret_at.block); b.kind == .Heading && ctx.caret_at.empty == 0 {
-		heading^ = c.int(b.level)
+		state.heading = c.int(b.level)
+	}
+	if first, _, ok := format_blocks(ctx); ok {
+		b := document.block_at(&ctx.doc, first)
+		state.list = c.int(document.list_style(b))
+		state.quote = b.quote_depth > 0
 	}
 	from, to := format_range(ctx) or_return
-	formats^ = c.uint(transmute(u8)document.formats_at(ctx.caret_pairs[:], from, to))
+	state.formats = c.uint(transmute(u8)document.formats_at(ctx.caret_pairs[:], from, to))
 	return true
 }
 

@@ -185,3 +185,126 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 	// Not the line that the selection ends at the start of.
 	testing.expect_value(t, headed("ab\ncd\nef\n", 2, 1, 3), "## a|b\ncd\nef\n")
 }
+
+// The source after a list command for the blocks of a range.
+@(private = "file")
+listed :: proc(source: string, style: List_Style, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	edit, a, b, ok := list_edit(&doc, block_at_offset(&doc, from), block_at_offset(&doc, to), style, from, to)
+	if !ok {
+		return "refused"
+	}
+	out := string(edited(doc.source, edit))
+	if a == b {
+		return fmt.tprintf("%s|%s", out[:a], out[a:])
+	}
+	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+}
+
+@(test)
+test_a_list_command_changes_the_marks_of_blocks :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		style:  List_Style,
+		from:   int,
+		to:     int,
+		after:  string,
+	}
+	cases := []Case {
+		// A paragraph: the mark before its text.
+		{"abc\n", .Bullet, 1, -1, "- a|bc\n"},
+		{"abc\n", .Ordered, 0, -1, "1. |abc\n"},
+		{"abc\n", .Task, 3, -1, "- [ ] abc|\n"},
+		{"abc\n", .None, 1, -1, "refused"},
+		{"abc\ndef\n", .Bullet, 5, -1, "- abc\nd|ef\n"},
+		// An item: the other mark, or none.
+		{"- abc\n", .Bullet, 3, -1, "refused"},
+		{"- abc\n", .None, 3, -1, "a|bc\n"},
+		{"* abc\n", .Ordered, 3, -1, "1. a|bc\n"},
+		{"1. abc\n", .Bullet, 4, -1, "- a|bc\n"},
+		{"12) abc\n", .Task, 5, -1, "- [ ] a|bc\n"},
+		{"- [x] abc\n", .Bullet, 7, -1, "- a|bc\n"},
+		{"- [ ] abc\n", .None, 7, -1, "a|bc\n"},
+		{"1. [ ] abc\n", .Ordered, 8, -1, "1. a|bc\n"},
+		// The marks before the item stay.
+		{"> - abc\n", .Ordered, 5, -1, "> 1. a|bc\n"},
+		{"> abc\n", .Bullet, 3, -1, "> - a|bc\n"},
+		{"- a\n  - bc\n", .None, 9, -1, "- a\n  b|c\n"},
+		{"- a\n\n  bc\n", .Bullet, 8, -1, "- a\n\n  - b|c\n"},
+		// A heading: the mark before its "#"s.
+		{"## abc\n", .Bullet, 4, -1, "- ## a|bc\n"},
+		{"- ## abc\n", .None, 6, -1, "## a|bc\n"},
+		// Some blocks, and the numbers of a numbered list.
+		{"ab\n\ncd\n\nef\n", .Ordered, 1, 9, "1. a[b\n\n2. cd\n\n3. e]f\n"},
+		{"- ab\n- cd\n", .Task, 2, 8, "- [ ] [ab\n- [ ] c]d\n"},
+		{"3. ab\n\ncd\n", .Ordered, 4, 8, "3. a[b\n\n4. c]d\n"},
+		{"ab\n\n```\nx\n```\n\ncd\n", .Bullet, 0, 16, "- [ab\n\n```\nx\n```\n\n- c]d\n"},
+		{"- ab\n\ncd\n", .Bullet, 2, 7, "- [ab\n\n- c]d\n"},
+		// A code block only: no block changes.
+		{"```\nx\n```\n", .Bullet, 4, -1, "refused"},
+	}
+	for c in cases {
+		testing.expect_value(t, listed(c.source, c.style, c.from, c.to), c.after)
+	}
+}
+
+// The source after a quote command for the blocks of a range.
+@(private = "file")
+quoted :: proc(source: string, on: bool, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	edit, a, b, ok := quote_edit(&doc, block_at_offset(&doc, from), block_at_offset(&doc, to), on, from, to)
+	if !ok {
+		return "refused"
+	}
+	out := string(edited(doc.source, edit))
+	if a == b {
+		return fmt.tprintf("%s|%s", out[:a], out[a:])
+	}
+	return fmt.tprintf("%s[%s]%s", out[:a], out[a:b], out[b:])
+}
+
+@(test)
+test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		on:     bool,
+		from:   int,
+		to:     int,
+		after:  string,
+	}
+	cases := []Case {
+		{"abc\n", true, 1, -1, "> a|bc\n"},
+		{"abc\ndef\n", true, 5, -1, "> abc\n> d|ef\n"},
+		{"abc", true, 3, -1, "> abc|"},
+		{"> abc\n", false, 3, -1, "a|bc\n"},
+		{">abc\n> def\n", false, 2, -1, "a|bc\ndef\n"},
+		{"> abc\ndef\n", false, 3, -1, "a|bc\ndef\n"},
+		{"> > abc\n", false, 5, -1, "> a|bc\n"},
+		{"abc\n", false, 1, -1, "refused"},
+		// Some blocks are one quote: the empty lines between them too.
+		{"ab\n\ncd\n", true, 1, 5, "> a[b\n>\n> c]d\n"},
+		{"> ab\n>\n> cd\n", false, 3, 10, "a[b\n\nc]d\n"},
+		{"ab\r\n\r\ncd\r\n", true, 1, 7, "> a[b\r\n>\r\n> c]d\r\n"},
+		// A code block and a list: each of their lines.
+		{"```\nx\n```\n", true, 4, -1, "> ```\n> |x\n> ```\n"},
+		{"> ```\n> x\n> ```\n", false, 8, -1, "```\n|x\n```\n"},
+		{"ab\n\n- cd\n\nef\n", true, 0, 11, "> [ab\n>\n> - cd\n>\n> e]f\n"},
+		// In a list item: a paragraph of one line, before its text.
+		{"- abc\n", true, 3, -1, "- > a|bc\n"},
+		{"- > abc\n", false, 5, -1, "- a|bc\n"},
+		{"- [ ] abc\n", true, 7, -1, "refused"},
+		{"- abc\ndef\n", true, 3, -1, "refused"},
+		{"- ab\n- cd\n", true, 2, 8, "> - [ab\n> - c]d\n"},
+		{"- ab\n\n  cd\n\nef\n", true, 8, 13, "refused"},
+		{"- ab\n  - cd\n  - ef\n", true, 9, 16, "refused"},
+		// A list in a quote: out of the quote with the list.
+		{"> - abc\n", false, 5, -1, "- a|bc\n"},
+	}
+	for c in cases {
+		testing.expect_value(t, quoted(c.source, c.on, c.from, c.to), c.after)
+	}
+}

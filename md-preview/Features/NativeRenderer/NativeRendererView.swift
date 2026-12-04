@@ -823,7 +823,7 @@ final class NativeRendererView: NSView {
         }
     }
     /// What `formattingDidChange` said last.
-    fileprivate var shownFormatting: FormattingState?
+    fileprivate var shownFormatting: mdcore_formatting?
     /// The reader pressed Escape in Edit mode (`DocumentEditor`).
     var cancelRequested: (() -> Void)?
     /// The view has a caret: from the start of Edit mode
@@ -3086,9 +3086,10 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// The text style of the block and the styles of text. The other
-    /// controls of the bar come with their commands of the core.
-    var formattingControls: FormattingControls { [.heading, .emphasis] }
+    /// The text style of the block, the styles of text, and the lists.
+    /// The other controls of the bar come with their commands of the
+    /// core.
+    var formattingControls: FormattingControls { [.heading, .emphasis, .lists] }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -3098,17 +3099,36 @@ extension NativeRendererView: FormattingEditor {
         "code": MDCORE_FORMAT_CODE,
     ]
 
+    /// The lists of the core by the names of the commands of the bar,
+    /// and by the names of the rows of its list popover.
+    private static let lists: [String: Int32] = [
+        "bulletList": Int32(MDCORE_LIST_BULLET.rawValue),
+        "orderedList": Int32(MDCORE_LIST_ORDERED.rawValue),
+        "taskList": Int32(MDCORE_LIST_TASK.rawValue),
+    ]
+    private static let listStyles: [String: Int32] = [
+        "none": Int32(MDCORE_LIST_NONE.rawValue),
+        "bullet": Int32(MDCORE_LIST_BULLET.rawValue),
+        "ordered": Int32(MDCORE_LIST_ORDERED.rawValue),
+        "task": Int32(MDCORE_LIST_TASK.rawValue),
+    ]
+
     /// What a command of the bar or of the Format menu is for the core.
     private enum FormatCommand {
         case style(mdcore_format)
         /// 0: body text.
         case heading(Int32)
+        /// On for blocks in no such list, off for an item of it.
+        case list(Int32)
+        case quote
     }
 
     /// The command of a name ("bold", "h0" to "h6"), nil for one that
     /// the core does not have.
     private static func formatCommand(_ name: String) -> FormatCommand? {
         if let format = formats[name] { return .style(format) }
+        if let list = lists[name] { return .list(list) }
+        if name == "quote" { return .quote }
         guard name.count == 2, name.first == "h", let level = Int32(name.dropFirst()),
               (0...6).contains(level) else { return nil }
         return .heading(level)
@@ -3125,18 +3145,32 @@ extension NativeRendererView: FormattingEditor {
         let changed = switch command {
         case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
         case .heading(let level): mdcore_format_heading(ctx, level)
+        case .list(let list):
+            mdcore_format_list(ctx, formattingState.list == list ? Int32(MDCORE_LIST_NONE.rawValue) : list)
+        case .quote: mdcore_format_quote(ctx)
         }
         if changed { didEdit() }
+    }
+
+    func fetchListStyle(_ completion: @escaping (String) -> Void) {
+        let list = formattingState.list
+        completion(Self.listStyles.first { $0.value == list }?.key ?? "none")
+    }
+
+    func setListStyle(_ style: String) {
+        guard isEditable, hasCaret, markedText == nil, let list = Self.listStyles[style] else { return }
+        if mdcore_format_list(ctx, list) { didEdit() }
     }
 
     func fetchHeadingLevel(_ completion: @escaping (Int) -> Void) {
         completion(Int(formattingState.heading))
     }
 
-    /// The styles of the text at the caret and the level of its heading.
-    private var formattingState: FormattingState {
-        var state = FormattingState(heading: 0, formats: 0)
-        mdcore_format_state(ctx, &state.formats, &state.heading)
+    /// The styles of the text at the caret, the level of its heading,
+    /// its list, and its quote.
+    private var formattingState: mdcore_formatting {
+        var state = mdcore_formatting()
+        mdcore_format_state(ctx, &state)
         return state
     }
 
@@ -3151,15 +3185,18 @@ extension NativeRendererView: FormattingEditor {
         let state = formattingState
         guard state != shownFormatting else { return }
         shownFormatting = state
-        let commands = Self.formats.filter { state.formats & (1 << $0.value.rawValue) != 0 }.map(\.key)
-        formattingDidChange(Int(state.heading), Set(commands), nil)
+        var commands = Set(Self.formats.filter { state.formats & (1 << $0.value.rawValue) != 0 }.map(\.key))
+        if let list = Self.lists.first(where: { $0.value == state.list }) { commands.insert(list.key) }
+        if state.quote { commands.insert("quote") }
+        formattingDidChange(Int(state.heading), commands, nil)
     }
 }
 
 /// What the bar shows of the text at the caret (`noteFormatting`).
-struct FormattingState: Equatable {
-    var heading: Int32
-    var formats: UInt32
+extension mdcore_formatting: @retroactive Equatable {
+    public static func == (a: mdcore_formatting, b: mdcore_formatting) -> Bool {
+        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote
+    }
 }
 
 extension NativeRendererView: NSTextFieldDelegate {

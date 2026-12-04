@@ -318,9 +318,9 @@ Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. The formatting bar shows
 with the controls that the core has commands for: the text style of
-the block (body text, or a heading of a level), and the styles of
-text, which are bold, italic, and struck text (all also in the Format
-menu, with code). A style command is for the text that is selected, or
+the block (body text, or a heading of a level), the styles of text,
+which are bold, italic, and struck text, and the lists (all also in
+the Format menu, with code and the block quote). A style command is for the text that is selected, or
 for the word of the caret; text that has the style loses it, and the
 button of a style shows when the text at the caret has it. The text
 style is of the block of the caret: a paragraph gets the "#"s of a
@@ -328,8 +328,14 @@ heading (in an empty paragraph too, for the text that is typed next),
 and a heading gets another level or is body text again. A command does
 nothing for a selection over two blocks or two cells of a table; a
 style command does nothing for text in code and for a caret in an
-empty paragraph. The other
-controls of the bar of the web editor (lists, a link, quote, code
+empty paragraph. A list command and the quote command are for each
+block that the selection has text of, or for the block of the caret.
+A list command gives a paragraph or a heading the mark of a list item
+(a bullet, a number, or a check box), gives an item the other mark, or
+makes body text of it; the numbers count from 1. The quote command
+puts the blocks in one quote, or takes them out of their quote; it
+does nothing for blocks that start or end inside a list in a list.
+The other controls of the bar of the web editor (a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with
