@@ -434,6 +434,10 @@ static const char *word_click_check(void) {
         mdcore_select_none(ctx);
         if (!mdcore_select_word(ctx, before - 4, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button did not select the word";
         else if (!mdcore_select_word(ctx, before - 2, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button in the selection changed it";
+        else {
+            mdcore_select_none(ctx);
+            if (mdcore_select_word(ctx, after + 80, line) || mdcore_has_selection(ctx)) wrong = "the right button after the end of a line selected a word";
+        }
     }
     mdcore_destroy(ctx);
     return wrong;

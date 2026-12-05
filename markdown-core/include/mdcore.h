@@ -1041,7 +1041,8 @@ const char *mdcore_note_text(void *ctx, long number, long *length);
 // whole words or lines.
 void mdcore_mouse(void *ctx, double x, double y, int phase);
 // The click of the right button: selects the word at the point, as a
-// double click, unless the selection has the point. True when text is
+// double click, unless the selection has the point. A point that is on
+// no word (after the end of a line) selects nothing. True when text is
 // selected after it.
 bool mdcore_select_word(void *ctx, double x, double y);
 // A view with a caret has it at the end of the selection after this.

@@ -4760,9 +4760,18 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 			return true
 		}
 	}
-	select_unit_at(ctx, at, false)
-	_, _, selected := document.selection_range(ctx.selection)
-	return selected
+	from, to := document.select_unit(&ctx.doc, at, false) or_return
+	// Only a point on the word: the place nearest to a point after the
+	// end of a line, or below a short last line, is at a word too.
+	fx, fy, fh, tx, ty, th: f64
+	if !ctx.layout_valid || !bar_rect(ctx, from, false, &fx, &fy, &fh) || !bar_rect(ctx, to, true, &tx, &ty, &th) {
+		return false
+	}
+	if fy == ty && (x < fx || x > tx || y < fy || y > fy + fh) {
+		return false
+	}
+	select_between(ctx, from, to)
+	return true
 }
 
 // See the header.
