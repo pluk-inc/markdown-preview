@@ -278,6 +278,13 @@ to_byte :: proc(p: ^Paragraph, index16: CF.Index) -> int {
 	return len(p.u16_to_byte) == 0 ? i : int(p.u16_to_byte[i])
 }
 
+// The byte where the last character of s[start:end] starts.
+@(private)
+last_char_start :: proc(s: string, start, end: int) -> int {
+	_, size := utf8.decode_last_rune_in_string(s[start:end])
+	return end - max(size, 1)
+}
+
 // Makes a paragraph from UTF-8 text and the fonts of its parts. Bytes that
 // are not valid UTF-8 show as "?".
 paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
@@ -363,6 +370,15 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		start, end := to_16(p, run.start), to_16(p, run.end)
 		if end > start && run.font != nil {
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kFontAttributeName, CF.TypeRef(rawptr(run.font)))
+		}
+		if run.after != 0 && end > start {
+			// The room after a character is its kerning: the one of the
+			// last character of the run (both units of a pair).
+			last := to_16(p, last_char_start(s, run.start, run.end))
+			after := run.after
+			number := CF.NumberCreate(nil, .Float32Type, &after)
+			CF.AttributedStringSetAttribute(p.astr, CF.Range{last, end - last}, CT.kKernAttributeName, CF.TypeRef(rawptr(number)))
+			CF.Release(CF.TypeRef(rawptr(number)))
 		}
 		if object, is_object := run.object.?; is_object && end > start {
 			p.objects[objects] = object

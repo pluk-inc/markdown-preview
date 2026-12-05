@@ -29,11 +29,17 @@ import "core:mem"
 HEADING_LINE_HEIGHT :: 1.25
 CODE_LINE_HEIGHT :: 1.3
 CODE_PAD :: 16.0
-// The background of inline code: how far it goes above and below the
-// baseline, in parts of the size of the code font. The top of a
-// backtick is at 0.8.
-CODE_SPAN_ABOVE :: 0.86
-CODE_SPAN_BELOW :: 0.3
+// The background of inline code: the same space above the tall letters
+// as below the baseline, so that the text is in its middle; the low
+// letters (to 0.2) stay in it. In parts of the size of the code font:
+// the tall letters of the monospaced system font go up to 0.74.
+CODE_SPAN_PAD :: 0.24
+CODE_SPAN_ABOVE :: 0.74 + CODE_SPAN_PAD
+CODE_SPAN_BELOW :: CODE_SPAN_PAD
+// The room at each side of the text of inline code, in body sizes.
+CODE_SPAN_SIDE :: 0.2
+// The gap between that background and the text beside it, in body sizes.
+CODE_SPAN_GAP :: 0.15
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
@@ -794,7 +800,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 		}
 	} else {
-		for span in para.src.spans {
+		for span, i in para.src.spans {
 			if span.end <= from {
 				continue
 			}
@@ -804,6 +810,9 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
 			if document.is_object(span) {
 				run.object = object_room(l, para.look, span)
+			}
+			if span.end <= to {
+				run.after = code_room_after(para.src.spans, i, para.size)
 			}
 			append(&runs, run)
 		}
@@ -868,6 +877,44 @@ aligned :: proc(align: base.Align, room: f32) -> f32 {
 	return 0
 }
 
+// The room at each side of inline code, between its text and the edge
+// of its background, in points.
+@(private)
+code_side :: proc(size: f32) -> f32 {
+	return math.round(size * CODE_SPAN_SIDE)
+}
+
+// The room between the background of inline code and the text beside
+// it, in points.
+@(private)
+code_gap :: proc(size: f32) -> f32 {
+	return math.round(size * CODE_SPAN_GAP)
+}
+
+// The room that the line keeps after the text of a span: at the end of
+// inline code, and at the end of the text before it, so that the
+// background of the code covers no letter beside it.
+@(private)
+code_room_after :: proc(spans: []document.Span, i: int, size: f32) -> f32 {
+	is_code :: proc(s: document.Span) -> bool {
+		return .Code in s.style && .Mark not_in s.style
+	}
+	room: f32
+	if is_code(spans[i]) {
+		room += code_side(size) + code_gap(size)
+	}
+	// The next span with text.
+	for next in spans[i + 1:] {
+		if next.end > next.start {
+			if is_code(next) {
+				room += code_side(size) + code_gap(size)
+			}
+			break
+		}
+	}
+	return room
+}
+
 // The backgrounds of inline code and the lines through struck text.
 // `baseline`: the one the text of the line is drawn on.
 @(private)
@@ -888,13 +935,21 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
 		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
 		if .Code in span.style {
-			// From a little above the tall letters (and the backticks
-			// round the code in Edit Mode) to a little below the low
-			// ones: not the full height of the line.
+			// Round the text, not the full height of the line.
 			code_size := span_sized_font(l, span.style, para.size, false).size
 			y := baseline - code_size * CODE_SPAN_ABOVE
 			h := code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
-			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5, l.style.code_border)
+			// The room at its sides (`code_room_after`) is in the line:
+			// the box takes its inner part and leaves the gap to the text
+			// beside it. The text system gives the place of a caret in
+			// the middle of the room after a character: of the room
+			// before the code where text comes before it in the line,
+			// and of the room after the code.
+			side := code_side(para.size)
+			half := (side + code_gap(para.size)) / 2
+			left := span.start > line_start ? x1 + half - side : x1 - side
+			right := span.end <= line_end ? x2 - half + side : x2 + side
+			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
 			thickness := max(1, math.round(para.size / 14))

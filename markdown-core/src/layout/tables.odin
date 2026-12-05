@@ -200,6 +200,8 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 		start := spans[n].start
 		for ; n < len(spans) && (spans[n].end <= spans[n].start || span_sized_font(l, spans[n].style, look.size, look.heading).font == font); n += 1 {
 			decorated ||= span_decorated(spans[n])
+			// The room at the sides of inline code (`shape_para`).
+			width += f64(code_room_after(spans, n, look.size))
 		}
 		end := spans[n - 1].end
 		width += text.widths_measure(widths, string(cell.bytes[start:end]), each == nil ? nil : each[start:end]) or_return
