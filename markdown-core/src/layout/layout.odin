@@ -29,6 +29,11 @@ import "core:mem"
 HEADING_LINE_HEIGHT :: 1.25
 CODE_LINE_HEIGHT :: 1.3
 CODE_PAD :: 16.0
+// The background of inline code: how far it goes above and below the
+// baseline, in parts of the size of the code font. The top of a
+// backtick is at 0.8.
+CODE_SPAN_ABOVE :: 0.86
+CODE_SPAN_BELOW :: 0.3
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
@@ -841,7 +846,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		if para.src != nil {
 			// The decorations of the text are where they are in a line
 			// with no picture whose text stands on the same line.
-			decorate_line(l, para, line, lx, text_top(l, para, line, y, height))
+			decorate_line(l, para, line, lx, text_top(l, para, line, y, height), line_baseline(y, height, line.ascent, line.descent))
 		}
 		y += height
 		start = line.end
@@ -864,8 +869,9 @@ aligned :: proc(align: base.Align, room: f32) -> f32 {
 }
 
 // The backgrounds of inline code and the lines through struck text.
+// `baseline`: the one the text of the line is drawn on.
 @(private)
-decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
+decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline: f32) {
 	src := para.src
 	if len(src.spans) == 0 {
 		return
@@ -882,8 +888,12 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
 		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
 		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
 		if .Code in span.style {
-			h := para.size * 1.3
-			y := top + (para.line_height - h) / 2
+			// From a little above the tall letters (and the backticks
+			// round the code in Edit Mode) to a little below the low
+			// ones: not the full height of the line.
+			code_size := span_sized_font(l, span.style, para.size, false).size
+			y := baseline - code_size * CODE_SPAN_ABOVE
+			h := code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
 			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
