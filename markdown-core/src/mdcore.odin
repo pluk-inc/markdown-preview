@@ -958,6 +958,9 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 // the command did.
 @(private)
 command :: proc(ctx: ^Ctx, kind: history.Kind) {
+	// An edit makes the range that a tool got old (`mdcore_replace_part`
+	// keeps it through its own edits).
+	ctx.tool_range = nil
 	kind, anchor := kind, -1
 	if from, to, selected := selection_offsets(ctx); selected {
 		kind, anchor = .Other, ctx.caret == from ? to : from
@@ -2784,7 +2787,7 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	}
 	// Only a part of the range that the tool got, with the text that the
 	// host read there: a change of that text since then refuses it.
-	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
+	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || int(to) > len(ctx.doc.source) || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
 		return false
 	}
 	// The part is the selection, as for a paste over a selection: the
@@ -2793,7 +2796,11 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	command(ctx, .Other)
 	defer command_end(ctx)
 	text := length > 0 ? string(utf8[:length]) : ""
-	replace_between(ctx, int(from), int(to), text) or_return
+	if !replace_between(ctx, int(from), int(to), text) {
+		// No edit: the range stays as it was.
+		ctx.tool_range = range
+		return false
+	}
 	// The range of the tool keeps its end after the edit.
 	ctx.tool_range = [2]int{range[0], range[1] + len(text) - int(to - from)}
 	return true
