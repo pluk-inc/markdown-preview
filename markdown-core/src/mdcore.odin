@@ -1057,6 +1057,12 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
+	return format_toggle(ctx, document.Format(format))
+}
+
+// `mdcore_format_toggle` for a caller that holds `source_lock`.
+@(private)
+format_toggle :: proc(ctx: ^Ctx, format: document.Format) -> bool {
 	from, to := format_range(ctx) or_return
 	// The two marks with nothing in them only after text of the line:
 	// at its start they can be a rule or a fence. The character before
@@ -1078,7 +1084,7 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 			word = {first, last}
 		}
 	}
-	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, word, empty) or_return
+	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], format, from, to, word, empty) or_return
 	defer delete(edit.text)
 	// The marks of the edit must be marks in the text as it is then:
 	// next to other marks that are text ("a**" before "__bc__"), a new
@@ -1145,15 +1151,17 @@ format_in_empty :: proc(ctx: ^Ctx) -> bool {
 }
 
 // The mark of a command for blocks as text that is typed at the caret:
-// the "#"s of a heading with no text yet, the mark of a list item. Not
-// for a command with no mark.
+// the "#"s of a heading with no text yet, the mark of a list item, the
+// fence of code. Not for a command with no mark.
 format_type :: proc(ctx: ^Ctx, mark: string) -> bool {
 	if mark == "" {
 		return false
 	}
-	history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
+	// As a command of the keys: a fence that is typed gets its closing
+	// fence, with the caret in its code (`typed_fence`).
+	command(ctx, .Other)
 	typed(ctx, mark, ctx.caret, ctx.caret)
-	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+	command_end(ctx)
 	return true
 }
 
@@ -1228,16 +1236,144 @@ mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
 		return false
 	}
 	defer free_all(context.temp_allocator)
+	return format_quote(ctx)
+}
+
+// `mdcore_format_quote` for a caller that holds `source_lock`. With
+// `on_only`, nothing for blocks that are in a quote.
+@(private)
+format_quote :: proc(ctx: ^Ctx, on_only := false) -> bool {
 	if format_in_empty(ctx) {
 		return format_type(ctx, "> ")
 	}
 	first, last := format_blocks(ctx) or_return
 	from, to := format_offsets(ctx)
 	on := document.block_at(&ctx.doc, first).quote_depth == 0
+	if on_only && !on {
+		return false
+	}
 	edit, from_after, to_after := document.quote_edit(&ctx.doc, first, last, on, from, to) or_return
 	defer delete(edit.text)
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
+}
+
+// The styles of a block that mdcore_format_block makes: see
+// `mdcore_block` of the header.
+Block_Style :: enum c.int {
+	None,
+	Quote,
+	Code,
+	Plain,
+	Fenced,
+	Table,
+}
+
+// The style of the block of the caret, as mdcore_format_state says it;
+// `formats` are the styles of the text there (`caret_formats`). The
+// caller holds `source_lock`.
+@(private)
+block_style :: proc(ctx: ^Ctx, formats: document.Formats) -> Block_Style {
+	if ctx.caret < 0 || ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
+		return .None
+	}
+	first, last, has := format_blocks(ctx)
+	if !has {
+		return .None
+	}
+	b := document.block_at(&ctx.doc, first)
+	if first == last && b.kind == .Table {
+		return .Table
+	}
+	if first == last && b.kind == .Code && !b.card {
+		if start, end, _, fenced := document.language_range(&ctx.doc, first); fenced && end > start {
+			return .Fenced
+		}
+		return .Plain
+	}
+	if .Code in formats {
+		return .Code
+	}
+	return b.quote_depth > 0 ? .Quote : .None
+}
+
+// The styles that all of the text of the selection has, or the text at
+// the caret; none where no style command is (`format_range`).
+@(private)
+caret_formats :: proc(ctx: ^Ctx) -> document.Formats {
+	from, to, ok := format_range(ctx)
+	return ok ? document.formats_at(ctx.caret_pairs[:], from, to) : {}
+}
+
+// Gives the blocks of the selection a style. See the header.
+@(export)
+mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || style < 0 || style > c.int(max(Block_Style)) || length < 0 {
+		return false
+	}
+	// The edit is made with working memory of this call.
+	defer free_all(context.temp_allocator)
+	name := length > 0 ? string(language[:length]) : ""
+	empty := format_in_empty(ctx)
+	// The block that an empty paragraph is after; the document can
+	// have none.
+	block := ctx.doc.count == 0 ? 0 : ctx.caret_at.block
+	switch Block_Style(style) {
+	case .None:
+		#partial switch block_style(ctx, caret_formats(ctx)) {
+		case .Quote:
+			return format_quote(ctx)
+		case .Code:
+			return format_toggle(ctx, .Code)
+		case .Plain, .Fenced:
+			// The one block of the selection (`block_style`).
+			code, _ := format_blocks(ctx) or_return
+			from, to := format_offsets(ctx)
+			edit, from_after, to_after := document.uncode_edit(&ctx.doc, code, from, to) or_return
+			defer delete(edit.text)
+			format_apply(ctx, edit, from, to, from_after, to_after)
+			return true
+		}
+		return false
+	case .Quote:
+		return format_quote(ctx, true)
+	case .Code:
+		return .Code not_in caret_formats(ctx) && format_toggle(ctx, .Code)
+	case .Plain, .Fenced:
+		if Block_Style(style) == .Plain {
+			name = ""
+		}
+		if empty {
+			// Code with no line, with the caret in it.
+			return document.language_fits(name, '`') && format_type(ctx, strings.concatenate({"```", name}, context.temp_allocator))
+		}
+		first, last := format_blocks(ctx) or_return
+		from, to := format_offsets(ctx)
+		edit, from_after, to_after := document.code_edit(&ctx.doc, first, last, name, from, to) or_return
+		defer delete(edit.text)
+		format_apply(ctx, edit, from, to, from_after, to_after)
+		return true
+	case .Table:
+		at := ctx.caret
+		if !empty {
+			_, last := format_blocks(ctx) or_return
+			block = last
+			at = document.content_end(&ctx.doc, last)
+		}
+		edit, from_after, to_after := document.table_edit(&ctx.doc, block, at) or_return
+		defer delete(edit.text)
+		// The text of the first cell is selected: text that is typed
+		// next takes its place.
+		// Undo selects the text of before again.
+		from, to := format_offsets(ctx)
+		format_apply(ctx, edit, from, to, from_after, to_after)
+		return true
+	}
+	return false
 }
 
 // The range of a link command, and the text that it shows: see
@@ -1317,6 +1453,7 @@ Formatting :: struct {
 	list:    c.int,
 	quote:   bool,
 	link:    bool,
+	block:   c.int,
 }
 
 // The styles of the text at the caret and the level of its heading.
@@ -1342,8 +1479,13 @@ mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
 		state.list = c.int(document.list_style(b))
 		state.quote = b.quote_depth > 0
 	}
-	from, to := format_range(ctx) or_return
-	state.formats = c.uint(transmute(u8)document.formats_at(ctx.caret_pairs[:], from, to))
+	from, to, ok := format_range(ctx)
+	formats := ok ? document.formats_at(ctx.caret_pairs[:], from, to) : {}
+	state.formats = c.uint(transmute(u8)formats)
+	state.block = c.int(block_style(ctx, formats))
+	if !ok {
+		return false
+	}
 	_, state.link = document.link_around(ctx.doc.source, ctx.caret_pairs[:], from, to)
 	return true
 }

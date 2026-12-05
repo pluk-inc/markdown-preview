@@ -3046,10 +3046,9 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// The text style of the block, the styles of text, and the lists.
-    /// The other controls of the bar come with their commands of the
-    /// core.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists] }
+    /// All the controls of the bar but the switch to the Markdown
+    /// source, which the native view has no form of.
+    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists, .styling] }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -3062,6 +3061,17 @@ extension NativeRendererView: FormattingEditor {
     /// The names of the lists in the popover of the bar, in the order
     /// of `mdcore_list`. The command of a list is its name and "List".
     private static let listStyles = ["none", "bullet", "ordered", "task"]
+
+    /// The styles of a block of the core by their names in the popover
+    /// of the bar.
+    private static let blockStyles: [String: mdcore_block] = [
+        "none": MDCORE_BLOCK_NONE,
+        "quote": MDCORE_BLOCK_QUOTE,
+        "code": MDCORE_BLOCK_CODE,
+        "plain": MDCORE_BLOCK_PLAIN,
+        "fenced": MDCORE_BLOCK_FENCED,
+        "table": MDCORE_BLOCK_TABLE,
+    ]
 
     /// What a command of the bar or of the Format menu is for the core.
     private enum FormatCommand {
@@ -3167,6 +3177,21 @@ extension NativeRendererView: FormattingEditor {
 
     func fetchHeadingLevel(_ completion: @escaping (Int) -> Void) {
         completion(Int(formattingState.heading))
+    }
+
+    func fetchBlockStyle(_ completion: @escaping (String) -> Void) {
+        let block = formattingState.block
+        completion(Self.blockStyles.first { Int32($0.value.rawValue) == block }?.key ?? "none")
+    }
+
+    func setBlockStyle(_ style: String, language: String) {
+        guard let block = Self.blockStyles[style] else { return }
+        let language = Array(language.utf8)
+        format {
+            language.withUnsafeBufferPointer {
+                mdcore_format_block(ctx, Int32(block.rawValue), $0.baseAddress, $0.count)
+            }
+        }
     }
 
     /// The styles of the text at the caret, the level of its heading,

@@ -319,8 +319,9 @@ that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. The formatting bar shows
 with the controls that the core has commands for: the text style of
 the block (body text, or a heading of a level), the styles of text,
-which are bold, italic, and struck text, a link, and the lists (all
-also in the Format menu, with code and the block quote). A style command is for the text that is selected, or
+which are bold, italic, and struck text, a link, the lists, and the
+styles of a block (all but the last also in the Format menu, with
+code and the block quote). A style command is for the text that is selected, or
 for the word of the caret; text that has the style loses it, and the
 button of a style shows when the text at the caret has it. The text
 style is of the block of the caret: a paragraph gets the "#"s of a
@@ -347,8 +348,15 @@ link, and puts the link in the place of the selection; in a link, it
 is for all of that link, which gets the new text and address (the
 popover does not show the address that the link has). It does
 nothing for a selection that has only a part of a link.
-The other controls of the bar of the web editor (quote, code
-block, table, and the source mode) are not there yet. It does not have
+The popover of the block styles gives the blocks a quote, makes code
+in a line of the selection, makes one block of code in a fence of
+paragraphs and headings (with a language from a list, or with none;
+their lines with their marks are the lines of the code), gives code
+in a fence another language, puts a new table of two columns after
+the block, and with "None" takes the quote or the code away. Code and
+a table are made only where they are a block of the page, not in a
+quote or in a list. The switch to the Markdown source of the bar of
+the web editor is not there. The native view does not have
 images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with
 no text. Some selections have no edit yet, so typed text, a paste,

@@ -650,7 +650,7 @@ extension DocumentWindowController {
     @available(macOS 26.0, *)
     private func showStylingPopover(_ sender: NSButton) {
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard let editor = mainSplit?.formattingEditor else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover

@@ -527,3 +527,177 @@ test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
 	a, b, c, d := link_bounds(doc.source, link)
 	testing.expect(t, has && a == 2 && b == 15 && c == 3 && d == 14)
 }
+
+// The source after a code command for the blocks of a range.
+@(private = "file")
+coded :: proc(source, language: string, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	edit, a, b, ok := code_edit(&doc, block_at_offset(&doc, from), block_at_offset(&doc, to), language, from, to)
+	if !ok {
+		return "refused"
+	}
+	return marked(string(edited(doc.source, edit)), a, b)
+}
+
+@(test)
+test_a_code_command_puts_blocks_in_a_fence :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:   string,
+		language: string,
+		from:     int,
+		to:       int,
+		after:    string,
+	}
+	cases := []Case {
+		{"abc\n", "", 1, -1, "```\na|bc\n```\n"},
+		{"abc\n", "swift", 0, -1, "```swift\n|abc\n```\n"},
+		{"abc", "c", 3, -1, "```c\nabc|\n```"},
+		{"ab\r\ncd\r\n", "", 1, 5, "```\r\na[b\r\nc]d\r\n```\r\n"},
+		// The marks of the lines are code too.
+		{"# ab\n\n**cd**\n", "", 2, 9, "```\n# [ab\n\n**c]d**\n```\n"},
+		{"ab\n==\n\ncd\n", "", 1, -1, "```\na|b\n==\n```\n\ncd\n"},
+		// A fence that is longer than each run in the text.
+		{"a ``` b\n", "", 0, -1, "````\n|a ``` b\n````\n"},
+		// Between other blocks, with no empty line.
+		{"# a\nbc\n# d\n", "", 5, -1, "# a\n```\nb|c\n```\n# d\n"},
+		// Code by its indent loses the indent.
+		{"ab\n\n    cd\n      ef\n", "", 9, -1, "ab\n\n```\nc|d\n  ef\n```\n"},
+		// Code in a fence in the selection keeps its indent.
+		{"ab\n\n```\n    cd\n```\n", "", 0, 12, "````\n[ab\n\n```\n    ]cd\n```\n````\n"},
+		// Not with the definition of a link between the blocks.
+		{"ab\n\n[id]: /t\n\ncd\n\n[x][id]\n", "", 0, 15, "refused"},
+		// Code in a fence gets the language.
+		{"```\nab\n```\n", "odin", 5, -1, "```odin\na|b\n```\n"},
+		{"~~~c\nab\n~~~\n", "", 6, -1, "~~~\na|b\n~~~\n"},
+		{"```c\nab\n```\n", "c", 6, -1, "refused"},
+		// Not in a quote or a list, and no table.
+		{"> abc\n", "", 3, -1, "refused"},
+		{"- abc\n", "", 3, -1, "refused"},
+		{"| a |\n| - |\n", "", 2, -1, "refused"},
+		{"abc\n", "a b", 1, -1, "refused"},
+		{"abc\n", "a`b", 1, -1, "refused"},
+	}
+	for c in cases {
+		testing.expect_value(t, coded(c.source, c.language, c.from, c.to), c.after)
+	}
+	// A selection to the start of the next block, which is no block of
+	// the command: its end is in the code.
+	context.allocator = context.temp_allocator
+	doc := parse("abc\n\n# def\n")
+	edit, a, b, ok := code_edit(&doc, 0, 0, "", 0, 5)
+	testing.expect(t, ok)
+	testing.expect_value(t, marked(string(edited(doc.source, edit)), a, b), "```\n[abc]\n```\n\n# def\n")
+}
+
+// The source after the command that makes text of the code at an offset.
+@(private = "file")
+uncoded :: proc(source: string, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	edit, a, b, ok := uncode_edit(&doc, block_at_offset(&doc, from), from, to)
+	if !ok {
+		return "refused"
+	}
+	return marked(string(edited(doc.source, edit)), a, b)
+}
+
+@(test)
+test_a_command_makes_text_of_code :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		from:   int,
+		to:     int,
+		after:  string,
+	}
+	cases := []Case {
+		{"```\nabc\n```\n", 5, -1, "a|bc\n"},
+		{"```swift\nab\ncd\n```\n\nef\n", 10, 13, "a[b\nc]d\n\nef\n"},
+		{"# ab\n```\ncd\n```\n# ef\n", 10, -1, "# ab\nc|d\n# ef\n"},
+		// Not where the lines would be lines of the paragraph before.
+		{"ab\n```\ncd\n```\nef\n", 8, -1, "refused"},
+		{"```\r\nab\r\n```\r\n", 6, -1, "a|b\r\n"},
+		// With no closing fence.
+		{"```\nabc\n", 5, -1, "a|bc\n"},
+		// With no line of code: an empty line.
+		{"ab\n\n```\n```\n\ncd\n", 7, -1, "ab\n\n|\n\ncd\n"},
+		// Code by its indent.
+		{"ab\n\n    cd\n    ef\n", 9, -1, "ab\n\nc|d\nef\n"},
+		// Not in a quote or a list, and no other block.
+		{"> ```\n> ab\n> ```\n", 8, -1, "refused"},
+		{"abc\n", 1, -1, "refused"},
+		// A line that opens a fence with no end takes the next block.
+		{"````\n```\n````\n\nab\n", 5, -1, "refused"},
+	}
+	for c in cases {
+		testing.expect_value(t, uncoded(c.source, c.from, c.to), c.after)
+	}
+}
+
+// The source after the command that puts a table in after the block of
+// an offset; `empty`: at the offset, which is an empty line.
+@(private = "file")
+tabled :: proc(source: string, at: int, empty := false) -> string {
+	context.allocator = context.temp_allocator
+	doc := parse(source)
+	block := doc.count == 0 ? 0 : block_at_offset(&doc, at)
+	edit, a, b, ok := table_edit(&doc, block, empty ? at : content_end(&doc, block))
+	if !ok {
+		return "refused"
+	}
+	return marked(string(edited(doc.source, edit)), a, b)
+}
+
+@(test)
+test_a_table_command_puts_a_table_after_a_block :: proc(t: ^testing.T) {
+	TABLE :: "| [Column 1] | Column 2 |\n| --- | --- |\n|  |  |"
+	Case :: struct {
+		source: string,
+		at:     int,
+		empty:  bool,
+		after:  string,
+	}
+	cases := []Case {
+		{"abc\n", 1, false, "abc\n\n" + TABLE + "\n"},
+		{"abc", 1, false, "abc\n\n" + TABLE},
+		{"abc\n\ndef\n", 1, false, "abc\n\n" + TABLE + "\n\ndef\n"},
+		{"# a\nbc\n", 1, false, "# a\n\n" + TABLE + "\n\nbc\n"},
+		{"```\nab\n```\n", 5, false, "```\nab\n```\n\n" + TABLE + "\n"},
+		// In an empty paragraph.
+		{"", 0, true, TABLE},
+		{"abc\n\n\ndef\n", 5, true, "abc\n\n" + TABLE + "\n\ndef\n"},
+		{"abc\n\ndef\n", 4, true, "abc\n\n" + TABLE + "\n\ndef\n"},
+		// After a list of the page; not in a list in a list.
+		{"- ab\n- cd\n", 7, false, "- ab\n- cd\n\n" + TABLE + "\n"},
+		{"- ab\n  - cd\n  - ef\n", 9, false, "refused"},
+	}
+	for c in cases {
+		testing.expect_value(t, tabled(c.source, c.at, c.empty), c.after)
+	}
+}
+
+@(test)
+test_the_longest_run_of_backticks_is_the_one_of_a_simple_loop :: proc(t: ^testing.T) {
+	simple :: proc(text: []u8) -> (longest: int) {
+		run := 0
+		for c in text {
+			run = c == '`' ? run + 1 : 0
+			longest = max(longest, run)
+		}
+		return
+	}
+	texts := []string{"", "abc", "`", "a`b``c```", "```` a ``", "`a`a`a`", "no ` at ```the``` end ``````", "\n```\ncode\n```\n"}
+	for text in texts {
+		testing.expect_value(t, backticks_in(transmute([]u8)text), simple(transmute([]u8)text))
+	}
+	// A long text, with runs at each place of a step of the search.
+	long := make([]u8, 300, context.temp_allocator)
+	for at in 0 ..< 40 {
+		for &c, i in long {
+			c = (i >= at * 7 && i < at * 7 + at % 9) ? '`' : 'x'
+		}
+		testing.expect_value(t, backticks_in(long), simple(long))
+	}
+}
