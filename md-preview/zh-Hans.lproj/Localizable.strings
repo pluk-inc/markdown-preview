@@ -547,6 +547,8 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "拷贝为纯文本";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "查询「%@」";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "更新 md-preview 命令？";

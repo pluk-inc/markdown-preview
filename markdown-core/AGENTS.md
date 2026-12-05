@@ -692,6 +692,17 @@ These came from the maintainer. Do not undo one without asking.
   The web reader also writes HTML with the Markdown; the native page has
   no HTML of a selection, so it writes the plain text only. Copy as Plain
   Text stays the text of the page.
+- **The menu of the right button is the system's** (2026-12-05, the
+  maintainer asked for the items that a text view of the system has).
+  Each item is the system's own: Look Up (`showDefinition(for:at:)`),
+  Share (`NSSharingServicePicker.standardShareMenuItem`), Writing Tools
+  (`NSMenuItem.writingToolsItems`), Speech (the Edit menu's submenu, with
+  `startSpeaking:` / `stopSpeaking:` on the view), and the edit items
+  with the titles of the Edit menu. The view is an
+  `NSServicesMenuRequestor`: with that, the system adds Ask Siri and
+  Services by itself; a text protocol alone (`NSTextInputClient`) gives
+  no item (tried in a test program). Edit Mode keeps the short menu of
+  the web editor (#660): Cut, Copy, Paste.
 - **A code block has the fill of a diagram's group box** (2026-12-01,
   both renderers). The maintainer chose it: #F5F5F5 on the light
   default page. It is the text 5% into the code background, at half
@@ -2447,6 +2458,17 @@ Diagrams (2026-12-01), left in the first form:
   block): the gaps around a figure are the same numbers as the web
   page's, from a line that is placed another way. Not of diagrams.
 
+The menu of the right button (2026-12-05):
+
+- A press of the right button selects nothing. A text view selects the
+  word under the pointer; the core has no call that selects a word
+  (a double click does not select one either).
+- No Translate: AppKit has no public item for it.
+- Edit Mode has Cut, Copy, and Paste only; the web editor's own items
+  (Format, the code blocks, Insert Table) are not in it yet.
+- Writing Tools and Services that give text back go through
+  `readSelection(from:)` as a paste; not tried with a real service.
+
 Next features after that, in the order that seems best (not agreed with
 the maintainer): alerts, VoiceOver, print and export. Code colors are
 in (Decisions, "Syntax colors"); what is open of them is above
@@ -4098,3 +4120,10 @@ in (Decisions, "Syntax colors"); what is open of them is above
   Checked on the hidden display with the keys of the Format menu: a
   bullet, a number, a check box, and no list for a paragraph; a quote
   on and off; a numbered list and a quote of three selected blocks.
+- **2026-12-05** — The menu of the right button on the native page:
+  the system's items for selected text in Read mode (Look Up, Copy,
+  Copy as Plain Text, Share, Writing Tools, Speech; the system adds Ask
+  Siri and Services), Cut, Copy, and Paste in Edit Mode.
+  `mdcore_selection_rect` gives Look Up the place of the selected text.
+  Checked on the screen with a right-click in both modes and with Look
+  Up.

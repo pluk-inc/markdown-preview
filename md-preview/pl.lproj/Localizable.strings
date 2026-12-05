@@ -547,6 +547,8 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "Kopiuj jako zwykły tekst";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "Sprawdź „%@”";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "Zaktualizować polecenie md-preview?";

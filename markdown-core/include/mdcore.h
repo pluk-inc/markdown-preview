@@ -155,6 +155,12 @@ void mdcore_set_focused(void *ctx, bool focused);
 // document with no text, it is where the first line starts. False for no
 // caret, and when the block of the caret has no layout.
 bool mdcore_caret_rect(void *ctx, double *x, double *y, double *height);
+// The start of the selection, as mdcore_caret_rect gives a caret there:
+// the bar before the first selected character, in the space of the
+// page, as high as the text of its line. For a host that shows a panel
+// for the selected text at its place (Look Up). False for no selection,
+// and when that block has no layout.
+bool mdcore_selection_rect(void *ctx, double *x, double *y, double *height);
 
 // The moves of a caret. Left and right are against the reading order
 // and in it.

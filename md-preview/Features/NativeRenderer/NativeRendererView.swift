@@ -26,6 +26,7 @@
 //
 
 import AppKit
+import AVFAudio
 import SwiftUI
 import MDCore
 import QuartzCore
@@ -2206,9 +2207,10 @@ final class NativeRendererView: NSView {
         putOnPasteboard(text)
     }
 
-    private func putOnPasteboard(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    @discardableResult
+    private func putOnPasteboard(_ text: String, _ pasteboard: NSPasteboard = .general) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
     }
 
     /// Find in the native page: the core finds the matches in the text
@@ -2663,12 +2665,16 @@ private final class PageArea: NSView {
                     at: convert(event.locationInWindow, from: nil))
     }
 
-    /// The menu of the link under the pointer (the right button, or
-    /// Control and a click).
+    /// The menu of the link under the pointer, else the menu of the
+    /// text (the right button, or Control and a click).
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
         if let link = owner?.link(at: point), let menu = owner?.linkMenu?(link) { return menu }
-        return super.menu(for: event)
+        // The view takes the keys, as for each other press: the system's
+        // items of the menu (Writing Tools, Services) ask the first
+        // responder for the selection.
+        if let owner { window?.makeFirstResponder(owner) }
+        return owner?.textMenu(at: point) ?? super.menu(for: event)
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.
@@ -2708,6 +2714,10 @@ extension NativeRendererView: NSMenuItemValidation {
             return !(isEditable && hasCaret)
         case #selector(cut(_:)):
             return isEditable && hasCaret && mdcore_has_selection(ctx)
+        case #selector(copy(_:)), #selector(startSpeaking(_:)):
+            return mdcore_has_selection(ctx)
+        case #selector(stopSpeaking(_:)):
+            return Self.speech?.isSpeaking == true
         case #selector(copyAsPlainText(_:)):
             return !isEditable && mdcore_has_selection(ctx)
         case #selector(paste(_:)):
@@ -2720,6 +2730,119 @@ extension NativeRendererView: NSMenuItemValidation {
         default:
             return true
         }
+    }
+}
+
+// MARK: - The menu of the text: the system's items for selected text
+
+extension NativeRendererView: NSServicesMenuRequestor {
+    /// The menu of the right button on text, with the items of the system
+    /// that a text view has, each with the system's own action. Read mode
+    /// has the items for selected text: Look Up, Copy, Copy as Plain
+    /// Text, Share, Writing Tools, Speech, and the Services that the
+    /// system adds. Edit Mode has Cut, Copy, and Paste, as the menu of the
+    /// web editor. `point` is in page coordinates. Nil for a menu with no
+    /// item.
+    fileprivate func textMenu(at point: NSPoint) -> NSMenu? {
+        let appDelegate = NSApp.delegate as? AppDelegate
+        // The edit commands of the Edit menu; only those that do
+        // something here, as the menu of a text view has them.
+        let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
+            .compactMap { appDelegate?.makeContextMenuItem(action: $0) }
+            .filter { validateMenuItem($0) }
+        let menu = NSMenu()
+        if isEditable {
+            guard !edits.isEmpty else { return nil }
+            menu.allowsContextMenuPlugIns = false
+            menu.items = edits
+            return menu
+        }
+        guard mdcore_has_selection(ctx) else { return nil }
+        finishLoading()
+        guard let selected = selectedText else { return nil }
+        let lookUp = NSMenuItem(
+            title: String(format: NSLocalizedString("Look Up “%@”", comment: "Context menu of the native page: show the dictionary for the selected text"),
+                          Self.shortTitle(selected)),
+            action: #selector(lookUpSelection(_:)), keyEquivalent: "")
+        lookUp.target = self
+        lookUp.representedObject = NSValue(point: point)
+        var groups: [[NSMenuItem]] = [[lookUp], edits, [NSSharingServicePicker(items: [selected]).standardShareMenuItem]]
+        if #available(macOS 15.2, *) { groups.append(NSMenuItem.writingToolsItems) }
+        if let speech = appDelegate?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
+        for group in groups where !group.isEmpty {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            group.forEach { menu.addItem($0) }
+        }
+        return menu
+    }
+
+    /// The selected text in a title, as a text view shows it: one line,
+    /// at most about 30 characters.
+    private static func shortTitle(_ text: String) -> String {
+        let line = text.drop { $0.isWhitespace }.prefix { !$0.isNewline }
+        let short = line.prefix(30)
+        return short.count < line.count ? short.dropLast() + "…" : String(short).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The system's dictionary panel for the selected text. The system
+    /// draws the text again over the page as the panel opens, at a
+    /// baseline: the one of the first selected character, in a system
+    /// font as high as the text of that line. Else at the click.
+    @objc private func lookUpSelection(_ sender: NSMenuItem) {
+        guard let text = selectedText, let click = (sender.representedObject as? NSValue)?.pointValue else { return }
+        var x = 0.0, y = 0.0, height = 0.0
+        var font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        var baseline = click
+        if mdcore_selection_rect(ctx, &x, &y, &height) {
+            let unit = NSFont.systemFont(ofSize: 1)
+            font = .systemFont(ofSize: height / (unit.ascender - unit.descender))
+            // The page goes down: the baseline is below the top of the bar.
+            baseline = NSPoint(x: x, y: y + font.ascender)
+        }
+        showDefinition(for: NSAttributedString(string: text, attributes: [.font: font]), at: convert(baseline, from: page))
+    }
+
+    /// Edit > Speech > Start Speaking, as in a text view: the selected
+    /// text, with the voice and the rate of Spoken Content.
+    @objc func startSpeaking(_ sender: Any?) {
+        guard let text = selectedText else { return }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.prefersAssistiveTechnologySettings = true
+        let speech = Self.speech ?? AVSpeechSynthesizer()
+        Self.speech = speech
+        speech.stopSpeaking(at: .immediate)
+        speech.speak(utterance)
+    }
+
+    @objc func stopSpeaking(_ sender: Any?) {
+        Self.speech?.stopSpeaking(at: .immediate)
+    }
+
+    /// One voice for the app, as the system's text views have; made when
+    /// it first speaks.
+    fileprivate static var speech: AVSpeechSynthesizer?
+
+    // The selected text for the system: Services, Writing Tools, Share.
+    // Read mode gives the text that the page shows; Edit Mode gives the
+    // Markdown source and takes text back in its place.
+
+    override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
+                                 returnType: NSPasteboard.PasteboardType?) -> Any? {
+        let sends = sendType == nil || (sendType == .string && mdcore_has_selection(ctx))
+        let takes = returnType == nil || (returnType == .string && isEditable && hasCaret)
+        if sends, takes, sendType != nil || returnType != nil { return self }
+        return super.validRequestor(forSendType: sendType, returnType: returnType)
+    }
+
+    func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        finishLoading()
+        guard types.contains(.string), let text = isEditable ? selectedSource : selectedText else { return false }
+        return putOnPasteboard(text, pboard)
+    }
+
+    func readSelection(from pboard: NSPasteboard) -> Bool {
+        guard let text = pboard.string(forType: .string) else { return false }
+        return putPasted(text)
     }
 }
 
@@ -3634,10 +3757,18 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
+        guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        _ = putPasted(text)
+    }
+
+    /// Puts a text at the caret, in the place of the selection, as one
+    /// step of Undo: a paste, or the text that a service gives back.
+    fileprivate func putPasted(_ text: String) -> Bool {
         finishLoading()
-        guard isEditable, hasCaret, let text = NSPasteboard.general.string(forType: .string) else { return }
+        guard isEditable, hasCaret else { return false }
         put(text, typed: false)
         didEdit()
+        return true
     }
 
     // The core keeps the changes of the reader (`mdcore_undo`): the

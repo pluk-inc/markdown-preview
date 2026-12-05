@@ -2556,6 +2556,26 @@ mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 	return true
 }
 
+// See the header.
+@(export)
+mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	from, _, selected := document.selection_range(ctx.selection)
+	if !selected {
+		return false
+	}
+	// Where a caret at the first selected character would be.
+	cx, cy, h := layout.caret_bar_y(&ctx.page, from, false) or_return
+	x^, y^, height^ = f64(cx), cy, f64(h)
+	return true
+}
+
 // The offset in the source of an end of the selection: the caret's, or
 // the place of its address, or of the first one from there to the
 // inside of the selection.

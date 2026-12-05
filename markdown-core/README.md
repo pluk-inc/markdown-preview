@@ -407,3 +407,13 @@ the document on the pasteboard; where a delete keeps marks or the kind
 of a block, that is less than what Copy gives (Cut of all of the text
 of a heading keeps the "#" in the document and puts the text only on
 the pasteboard). A selection cannot be dragged out of the page yet.
+
+The right button (or Control and a click) on text gives the menu of a
+text view of the system, made of the system's own items. In Read mode,
+for selected text: Look Up, Copy, Copy as Plain Text, Share, Writing
+Tools, Speech, and what the system adds itself because the page gives
+it the selected text (Ask Siri, Services). In Edit Mode: Cut, Copy, and
+Paste, as the menu of the web editor. Look Up shows the dictionary
+panel at the first selected character (`mdcore_selection_rect`). A
+press of the right button selects nothing: with no text selected,
+Read mode has no menu.
