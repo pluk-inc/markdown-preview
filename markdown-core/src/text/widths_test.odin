@@ -111,7 +111,7 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	// digits: it is contextual, and "V:V" and a time are sums with it,
 	// with no word that is kept.
 	for s in ([]string{"V:V", "12:30:07", "To: 10:45", ":", "a : b", "x:"}) {
-		sum, _, summed := widths_sum(w, s, -1, -1, nil)
+		sum, _, summed := widths_sum(w, s, {last = -1}, -1, nil)
 		testing.expect(t, summed, s)
 		testing.expect(t, abs(sum - f64(text_width(s, font))) < 0.001, s)
 	}
@@ -119,7 +119,7 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(w.words), 0)
 	// Two of them side by side have no sum: a word that is shaped one
 	// time.
-	_, _, ok = widths_sum(w, "a::b", -1, -1, nil)
+	_, _, ok = widths_sum(w, "a::b", {last = -1}, -1, nil)
 	testing.expect(t, !ok)
 	shaped: f64
 	shaped, ok = widths_measure(w, "x a::b y a::b")
@@ -132,14 +132,14 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	sum: f64
 	for one in each {
 		sum += one.single + one.kern
-		testing.expect(t, !one.shaped)
+		testing.expect(t, !one.fixed)
 	}
 	testing.expect(t, abs(sum - whole) < 1e-9)
 	testing.expect_value(t, each[0].kern, 0)
 	// Each byte of a word that was shaped as a whole says so.
 	marked: [7]Advance
 	widths_measure(w, "a é b", marked[:])
-	testing.expect(t, !marked[0].shaped && !marked[1].shaped && marked[2].shaped && marked[3].shaped && !marked[4].shaped)
+	testing.expect(t, !marked[0].fixed && !marked[1].fixed && marked[2].fixed && marked[3].fixed && !marked[4].fixed)
 	// A text of some thousand characters. (A much longer one is shaped
 	// in another way by the text system, and is wider than its sum.)
 	long := strings.builder_make()
@@ -226,7 +226,7 @@ test_a_contextual_character_has_a_number_between_each_two_characters :: proc(t: 
 				for c in 0 ..< len(around) {
 					for d in 0 ..< len(around) {
 						s := string([]u8{around[a], around[b], ':', around[c], around[d]})
-						sum, _, summed := widths_sum(w, s, -1, -1, nil)
+						sum, _, summed := widths_sum(w, s, {last = -1}, -1, nil)
 						if !summed {
 							refused += 1
 							continue
@@ -262,7 +262,7 @@ test_a_contextual_character_has_a_number_between_each_two_characters :: proc(t: 
 				b = rand.int_max(4) == 0 ? marks[rand.int_max(len(marks))] : u8(0x20 + rand.int_max(0x7f - 0x20))
 			}
 			s := string(buffer[:count])
-			if sum, _, summed := widths_sum(w, s, -1, -1, nil); summed {
+			if sum, _, summed := widths_sum(w, s, {last = -1}, -1, nil); summed {
 				shaped := f64(text_width(s, font))
 				testing.expect(t, abs(sum - shaped) < 0.001, fmt.tprintf("%q is %v as a sum and %v shaped, in font %v", s, sum, shaped, font_family(font, context.temp_allocator)))
 			}
@@ -295,7 +295,7 @@ test_the_words_of_a_font_start_again_when_it_has_its_number :: proc(t: ^testing.
 // text system breaks it into: the same ends and the same widths.
 @(test)
 test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^testing.T) {
-	LETTERS :: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZTVAWY0123456789'\"#&*@=_<>~^`"
+	LETTERS :: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZTVAWY01234567890123456789012345678901234567890123456789'\"#&*@=_<>~^`"
 	OPEN :: "([{"
 	CLOSE :: ".,;:!?)]}"
 	fonts := widths_fonts()
@@ -325,9 +325,9 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 					if letter > 0 && rand.int_max(8) == 0 {
 						inner := ".,:--"
 						mark := inner[rand.int_max(len(inner))]
-						// A "-" only between two letters.
+						// A "-" only between two letters or two digits.
 						before := b.buf[len(b.buf) - 1]
-						if mark != '-' || ((before | 0x20) >= 'a' && (before | 0x20) <= 'z' && (next | 0x20) >= 'a' && (next | 0x20) <= 'z') {
+						if mark != '-' || (is_letter(before) && is_letter(next)) || (is_digit(before) && is_digit(next)) {
 							strings.write_byte(&b, mark)
 						}
 					}
@@ -359,7 +359,7 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 					break
 				}
 				lines += 1
-				where_ := fmt.tprintf("%q from %d in %v points, font %v", s, start, width, font_family(font, context.temp_allocator))
+				where_ := fmt.tprintf("%q from %d in %v points, font %v: end %d and %v wide, the text system %d and %v", s, start, width, font_family(font, context.temp_allocator), end, line_width, line.end, line.width)
 				testing.expect(t, end == line.end, where_)
 				testing.expect(t, abs(f32(line_width) - line.width) < 0.001, where_)
 				// A line with no shaping has the numbers of the shaped line
@@ -386,10 +386,10 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 // the text has other signs: such a text has no lines with no shaping.
 @(test)
 test_which_texts_have_lines_with_no_shaping :: proc(t: ^testing.T) {
-	for s in ([]string{"word", "two words", "A sentence, with marks. And (brackets) too!", "it's 100 \"quoted\" #tags", "[x] {y}", "at 12:30 and 10:45:07", "1,234.50 of a.b", "file.md", "a well-known file-name.md"}) {
+	for s in ([]string{"word", "two words", "A sentence, with marks. And (brackets) too!", "it's 100 \"quoted\" #tags", "[x] {y}", "at 12:30 and 10:45:07", "1,234.50 of a.b", "file.md", "a well-known file-name.md", "2026-12-05 10:22:43", "1-2"}) {
 		testing.expect(t, widths_breaks_known(s), s)
 	}
-	for s in ([]string{"", " lead", "trail ", "two  spaces", "-5", "a--b", "end-", "a-(b)", "1-2", "a-1", "a/b", "50%", "$5", "a+b", "x . y", "( open", "a..b", "a.)b", "a!b", "(a)(b)", "a|b", "back\\slash", "é", "tab\there"}) {
+	for s in ([]string{"", " lead", "trail ", "two  spaces", "-5", "a--b", "end-", "a-(b)", "a-1", "1-a", "a/b", "50%", "$5", "a+b", "x . y", "( open", "a..b", "a.)b", "a!b", "(a)(b)", "a|b", "back\\slash", "é", "tab\there"}) {
 		testing.expect(t, !widths_breaks_known(s), s)
 	}
 }

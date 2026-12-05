@@ -424,24 +424,34 @@ WIDTH_NONE :: 1e300
 // long as the font shapes each character to its own glyph and only
 // moves it for the one beside it (kerning).
 //
-// So a character has no number here when the font gives it another
-// glyph beside other characters: as a pair (a ligature), or between two
-// (the ":" of the font of the system is another glyph between capital
-// letters and digits, with other kerning). A word with such a character
-// or pair, and a word that is not ASCII, has no sum: it is shaped one
-// time as a whole and kept (`Word`), so the text system shapes each
-// word that is new, not each text that has it. Measured: where a text
-// has a width here, it is the width of the shaped text below 0.001
-// points, for each of the 857,375 texts of three ASCII characters in
-// three faces of the font of the system, for 23,375 texts of 2 to 14
-// random characters in each of 25 fonts of the system, and for 300
-// texts of words of 14 scripts (Latin with accents, Cyrillic, Greek,
-// Chinese, Japanese, Korean, Thai, emoji) in each of 17 fonts. That is
-// a measure and no proof: a font can shape a character by more than
-// the two beside it in a way that this does not find (before the check
-// between two characters, one text of a font of hand writing was 4.8
-// points off). A caller that needs the exact width shapes some of its
-// texts and looks (`widths_distrust`).
+// What is not such a sum, in three steps:
+//
+// - A pair that the font shapes to other glyphs (a ligature) has no
+//   number.
+// - A character that is its own glyph alone and another one between
+//   other characters is contextual (the ":" of the font of the system
+//   between capital letters and digits, with other kerning: "V:V" was
+//   1.8 points wider than its pairs). It has a number for each two
+//   characters that it stands between (`widths_between`), shaped one
+//   time for the two, so "12:30:07" is a sum.
+// - A word with a pair that has no number, with two contextual
+//   characters side by side, or that is not ASCII has no sum: it is
+//   shaped one time as a whole and kept (`Word`).
+//
+// So the text system shapes what is new in the characters and the
+// words of a text, not each text. Measured: where a text has a width
+// here, it is the width of the shaped text below 0.001 points, for
+// each of the 857,375 texts of three ASCII characters in three faces
+// of the font of the system, for the 28,561 texts of five characters
+// with a ":" in the middle, from 13 characters, in four of its faces,
+// for 23,375 texts of 2 to 14 random characters in each of 25 fonts of
+// the system, and for 300 texts of words of 14 scripts (Latin with
+// accents, Cyrillic, Greek, Chinese, Japanese, Korean, Thai, emoji) in
+// each of 17 fonts. That is a measure and no proof: a font can shape a
+// character by more than the two beside it in a way that this does
+// not find (before the check between two characters, one text of a
+// font of hand writing was 4.8 points off). A caller that needs the
+// exact width shapes some of its texts and looks (`widths_distrust`).
 //
 // Shaping a table cell costs about 7 microseconds, and this sum about
 // 0.1: a table of many rows is measured with this, and only the cells
@@ -465,9 +475,8 @@ Widths :: struct {
 	// each of the two.
 	contextual:      bit_set[0 ..< WIDTHS_COUNT;u128],
 	// For a contextual character and the characters before and after
-	// it (`between_key`): what the three are wider than the two around
-	// it alone, or `WIDTH_NONE`.
-	between:         map[u32]f64,
+	// it (`widths_between`): the numbers of the character there.
+	between:         map[u32]Between,
 	// The words that have no sum (`Word`), by their bytes. The keys are
 	// memory of their own.
 	words:           map[string]Word,
@@ -507,13 +516,30 @@ WORD_BYTES_MOST :: 128
 @(private)
 BETWEEN_MOST :: 32768
 
+// The numbers of a contextual character between two characters, from
+// the three shaped as one text: what the glyph before it is wider
+// than alone, how wide its own glyph is there, and what the glyph
+// after it is wider than alone. A width of `WIDTH_NONE`: no numbers.
+@(private)
+Between :: struct {
+	kern, single, after: f64,
+}
+
 // One byte of a text: the width of its character alone, and what the
 // pair of it and the character before it is wider than the two alone.
-// `shaped`: the byte is of a word that was shaped as a whole (`Word`),
-// whose width is all at its first byte: no line breaks in such a word.
+// A contextual character has the width of its glyph between the two
+// characters beside it, and the character after it has no pair with
+// it: that one is as wide as its glyph after the character (`Between`).
+// `fixed`: no line ends before or after the byte in its word with no
+// shaping. A byte of a word that was shaped as a whole (`Word`), whose
+// width is all at its first byte; and a contextual character: a line
+// of the text system that starts or ends beside one has another width
+// than its bytes have in the text (measured: 0.15 points for "1g"
+// after a ":", and not the width of "1g" as a text of its own in each
+// case).
 Advance :: struct {
 	single, kern: f64,
-	shaped:       bool,
+	fixed:        bool,
 }
 
 widths_create :: proc(font: base.Font) -> ^Widths {
@@ -575,11 +601,12 @@ widths_measure :: proc(w: ^Widths, s: string, each: []Advance = nil) -> (width: 
 	if w.distrusted {
 		return 0, false
 	}
-	if sum, _, summed := widths_sum(w, s, -1, -1, each); summed {
+	if sum, _, summed := widths_sum(w, s, {last = -1}, -1, each); summed {
 		return sum, true
 	}
-	// The character before the place, for its pair; below 0 for none.
-	last := -1
+	at := Sum_Place {
+		last = -1,
+	}
 	// What the space after a word that was shaped as a whole is wider
 	// for that word (`Word.right`): it has no pair with it.
 	right: f64
@@ -591,47 +618,56 @@ widths_measure :: proc(w: ^Widths, s: string, each: []Advance = nil) -> (width: 
 			}
 		}
 		piece := each == nil ? nil : each[i:end]
-		sum, after, summed := widths_sum(w, s[i:end], last, end < len(s) ? SPACE : -1, piece)
+		sum, after, summed := widths_sum(w, s[i:end], at, end < len(s) ? SPACE : -1, piece)
 		if summed {
 			// A space, or a word with a sum.
 			width += sum + right
 			if piece != nil {
 				piece[0].kern += right
 			}
-			last, right = after, 0
+			at, right = after, 0
 		} else {
-			word := widths_word(w, s[i:end], left = last == SPACE, right = end < len(s)) or_return
-			left := last == SPACE ? word.left : 0
+			word := widths_word(w, s[i:end], left = at.last == SPACE, right = end < len(s)) or_return
+			left := at.last == SPACE ? word.left : 0
 			width += word.width + left
 			for &byte in piece {
-				byte = {shaped = true}
+				byte = {fixed = true}
 			}
 			if piece != nil {
 				piece[0].single, piece[0].kern = word.width, left
 			}
-			last, right = -1, word.right
+			at, right = {last = -1}, word.right
 		}
 		i = end
 	}
 	return width, true
 }
 
-// The sum of the characters and the pairs of some ASCII characters,
-// between the characters `last` and `next` (below 0 for none). Returns
-// the character that the one after them has a pair with, below 0 for
-// none. False for a text with a character or a pair that has no number.
+// What a sum goes on from: the character before the place, for its
+// pair (below 0 for none), and what the character at the place is
+// wider after a contextual character (`Between.after`).
 @(private)
-widths_sum :: proc(w: ^Widths, s: string, last, next: int, each: []Advance) -> (width: f64, after: int, ok: bool) {
-	last := last
+Sum_Place :: struct {
+	last:  int,
+	extra: f64,
+}
+
+// The sum of the characters and the pairs of some ASCII characters,
+// from `at` on, with the character `next` after them (below 0 for
+// none). Returns what the text after them goes on from. False for a
+// text with a character or a pair that has no number.
+@(private)
+widths_sum :: proc(w: ^Widths, s: string, at: Sum_Place, next: int, each: []Advance) -> (width: f64, after: Sum_Place, ok: bool) {
+	at := at
 	#no_bounds_check for i in 0 ..< len(s) {
 		c := int(s[i]) - WIDTHS_FIRST
 		if c < 0 || c >= WIDTHS_COUNT {
 			return
 		}
-		single := widths_single(w, c)
+		single := widths_single(w, c) + at.extra
 		pair: f64
 		if c in w.contextual {
-			// Its number is of it and the two characters beside it: no
+			// Its numbers are of it and the two characters beside it: no
 			// pair with the one before it, and the one after it has
 			// none with it.
 			following := next
@@ -641,13 +677,16 @@ widths_sum :: proc(w: ^Widths, s: string, last, next: int, each: []Advance) -> (
 					return
 				}
 			}
-			single = widths_between(w, last, c, following)
-			last = -1
+			between := widths_between(w, at.last, c, following)
+			// Not after another one: that one is no neighbour with
+			// numbers.
+			single, pair = between.single + at.extra, between.kern
+			at = {-1, between.after}
 		} else {
-			if last >= 0 {
-				pair = widths_pair(w, last, c)
+			if at.last >= 0 {
+				pair = widths_pair(w, at.last, c)
 			}
-			last = c
+			at = {c, 0}
 		}
 		// A character or a pair with no number is larger than each sum.
 		if single + pair >= WIDTH_NONE / 2 {
@@ -655,10 +694,10 @@ widths_sum :: proc(w: ^Widths, s: string, last, next: int, each: []Advance) -> (
 		}
 		width += single + pair
 		if each != nil {
-			each[i] = {single = single, kern = pair}
+			each[i] = {single = single, kern = pair, fixed = c in w.contextual}
 		}
 	}
-	return width, last, true
+	return width, at, true
 }
 
 // The width of a character alone, or `WIDTH_NONE`.
@@ -687,23 +726,24 @@ widths_pair :: #force_inline proc(w: ^Widths, first, second: int) -> f64 {
 	}
 }
 
-// What a contextual character adds to a text between the characters
-// `before` and `after` (below 0 for none: the edge of its run): the
-// width of the three shaped as one text, less the two around it alone.
-// So "12:30:07" is a sum, with one shaping for each two characters
-// that a ":" stands between, not one for each time. `WIDTH_NONE` when
-// one of the two is contextual too ("::"), has no number, or is
-// another glyph beside the character; the word is then shaped as a
-// whole (`Word`).
+// The numbers of a contextual character between the characters `before`
+// and `after` (below 0 for none: the edge of its run), shaped one time
+// for the two. So "12:30:07" is a sum, with one shaping for each two
+// characters that a ":" stands between, not one for each time. No
+// numbers when one of the two is contextual too ("::"), has no number,
+// or is another glyph beside the character; the word is then shaped as
+// a whole (`Word`).
 @(private)
-widths_between :: proc(w: ^Widths, before, char, after: int) -> f64 {
+widths_between :: proc(w: ^Widths, before, char, after: int) -> Between {
+	NONE :: Between {
+		single = WIDTH_NONE,
+	}
 	key := u32(char) << 16 | u32(before + 1) << 8 | u32(after + 1)
 	if found, has := w.between[key]; has {
 		return found
 	}
 	text: [3]u8
 	count, at := 0, 0
-	around: f64
 	for n, side in ([2]int{before, after}) {
 		if side == 1 {
 			at = count
@@ -713,16 +753,24 @@ widths_between :: proc(w: ^Widths, before, char, after: int) -> f64 {
 		if n < 0 {
 			continue
 		}
-		single := widths_single(w, n)
-		if single == WIDTH_NONE || n in w.contextual {
-			return WIDTH_NONE
+		if widths_single(w, n) == WIDTH_NONE || n in w.contextual {
+			return NONE
 		}
-		around += single
 		text[count] = u8(n + WIDTHS_FIRST)
 		count += 1
 	}
-	width, own := widths_shaped(w, string(text[:count]), skip = at)
-	number := own ? width - around : WIDTH_NONE
+	// Where each of the glyphs starts, and where the last one ends.
+	starts: [4]f64
+	width, own := widths_shaped(w, string(text[:count]), skip = at, starts = &starts)
+	starts[count] = width
+	number := NONE
+	if own {
+		number = {
+			kern   = before >= 0 ? starts[1] - w.single[before] : 0,
+			single = starts[at + 1] - starts[at],
+			after  = after >= 0 ? width - starts[at + 1] - w.single[after] : 0,
+		}
+	}
 	if len(w.between) < BETWEEN_MOST {
 		w.between[key] = number
 	}
@@ -803,9 +851,11 @@ WIDTHS_BETWEEN :: "H?H0?0n?n???"
 // characters, in that font (no other font took its place, no glyph
 // stands for two characters or is another form). `only`: the test is
 // for that character alone; `skip`: not for the character at that
-// place.
+// place. `starts`, when it is given: where the glyph of each character
+// starts, for a text that has one glyph for each character, in their
+// order (false if not).
 @(private)
-widths_shaped :: proc(w: ^Widths, s: string, only: u8 = 0, skip := -1) -> (width: f64, own: bool) {
+widths_shaped :: proc(w: ^Widths, s: string, only: u8 = 0, skip := -1, starts: ^[4]f64 = nil) -> (width: f64, own: bool) {
 	runs := [1]Run{{start = 0, end = len(s), font = w.font}}
 	p := paragraph_create(s, runs[:])
 	defer paragraph_destroy(p)
@@ -825,7 +875,20 @@ widths_shaped :: proc(w: ^Widths, s: string, only: u8 = 0, skip := -1) -> (width
 		}
 		CT.RunGetGlyphs(run, CF.Range{0, 0}, &glyphs[found])
 		CT.RunGetStringIndices(run, CF.Range{0, 0}, &indices[found])
+		if starts != nil {
+			places: [len(WIDTHS_BETWEEN)]CG.Point
+			CT.RunGetPositions(run, CF.Range{0, 0}, &places[0])
+			for k in 0 ..< count {
+				if found + k >= len(s) || int(indices[found + k]) != found + k {
+					return width, false
+				}
+				starts[found + k] = f64(places[k].x)
+			}
+		}
 		found += count
+	}
+	if starts != nil && found != len(s) {
+		return width, false
 	}
 	for i in 0 ..< len(s) {
 		if (only != 0 && s[i] != only) || i == skip {
@@ -930,7 +993,8 @@ BREAK_CLASSES := [WIDTHS_COUNT]Break_Class {
 // that no line breaks at, with brackets that open before them and
 // brackets that close and marks of a sentence after them. A word can
 // have one "." or "," or ":" between two of its letters or digits
-// ("12:30", "name.md"), and a "-" between two letters ("well-known").
+// ("12:30", "name.md"), and a "-" between two letters ("well-known") or two
+// digits ("2026-12-05").
 // The text system breaks such a text after its spaces and after such a
 // "-", and in a word that is wider than the room (measured: the same
 // lines as `paragraph_next_line` for the lines of random words in 17
@@ -978,9 +1042,12 @@ widths_breaks_known :: proc(s: string) -> bool {
 			}
 			part = .Close
 		case .Hyphen:
-			// Between two letters of a word ("well-known"). Beside a
-			// digit or a sign, the text system breaks at other places.
-			if part != .Word || i + 1 >= len(s) || !is_letter(s[i - 1]) || !is_letter(s[i + 1]) {
+			// Between two letters of a word ("well-known"), where a
+			// line can end after it, or between two digits
+			// ("2026-12-05"), where none can. Beside a sign, or between
+			// a letter and a digit, the text system breaks at other
+			// places.
+			if part != .Word || i + 1 >= len(s) || !((is_letter(s[i - 1]) && is_letter(s[i + 1])) || (is_digit(s[i - 1]) && is_digit(s[i + 1]))) {
 				return false
 			}
 		}
@@ -988,10 +1055,15 @@ widths_breaks_known :: proc(s: string) -> bool {
 	return part == .Word || part == .Close
 }
 
-// True for a letter of ASCII.
+// True for a letter of ASCII, and for a digit.
 @(private)
 is_letter :: proc(c: u8) -> bool {
 	return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'
+}
+
+@(private)
+is_digit :: proc(c: u8) -> bool {
+	return c >= '0' && c <= '9'
 }
 
 // How near to the width of its room a line can be in `widths_break`, in
@@ -1021,10 +1093,12 @@ widths_break :: proc(s: string, each: []Advance, start: int, width: f64) -> (end
 		hyphen := false
 		for ; j < len(s) && s[j] != ' '; j += 1 {
 			word += each[j].single + (j > start ? each[j].kern : 0)
-			// A "-" is between two letters (`widths_breaks_known`).
-			if s[j] == '-' {
+			// A "-" is between two letters or two digits
+			// (`widths_breaks_known`); a line ends after it only
+			// before a letter.
+			if s[j] == '-' && is_letter(s[j + 1]) {
 				// Not in a word that was shaped as a whole.
-				if each[j].shaped {
+				if each[j].fixed || each[j + 1].fixed {
 					return 0, 0, false
 				}
 				hyphen = true
@@ -1048,11 +1122,7 @@ widths_break :: proc(s: string, each: []Advance, start: int, width: f64) -> (end
 		return end, line_width, true
 	}
 	// The first word is wider than the room: the line is as many of its
-	// characters as fit, one at least. Not of a word that was shaped as
-	// a whole (`Word`), which has all of its width at its first byte.
-	if each[start].shaped {
-		return 0, 0, false
-	}
+	// characters as fit, one at least.
 	x = 0
 	#no_bounds_check for end < len(s) && s[end] != ' ' {
 		to := x + each[end].single + (end > start ? each[end].kern : 0)
@@ -1065,6 +1135,16 @@ widths_break :: proc(s: string, each: []Advance, start: int, width: f64) -> (end
 		}
 		x, line_width = to, with
 		end += 1
+	}
+	// Not with an end in the word beside a byte that no line ends
+	// beside (`Advance.fixed`), and not after such an end.
+	#no_bounds_check {
+		in_word :: proc(s: string, each: []Advance, at: int) -> bool {
+			return at > 0 && at < len(s) && s[at] != ' ' && s[at - 1] != ' ' && (each[at].fixed || each[at - 1].fixed)
+		}
+		if each[start].fixed || in_word(s, each, start) || in_word(s, each, end) {
+			return 0, 0, false
+		}
 	}
 	return end, line_width, true
 }
