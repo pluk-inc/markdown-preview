@@ -1421,6 +1421,7 @@ final class NativeRendererView: NSView {
             endScrollAnimation()
             endPinch()
             endPinchLink()
+            if Self.speaker === self { stopSpeaking(nil) }
         }
         // Scrolls over a code block go one way or the other only while the
         // view is in a window.
@@ -2779,7 +2780,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// The selected text in a title, as a text view shows it: one line,
     /// at most about 30 characters.
     private static func shortTitle(_ text: String) -> String {
-        let line = text.drop { $0.isWhitespace }.prefix { !$0.isNewline }
+        let line = text.drop { $0.isWhitespace }.prefix(31).prefix { !$0.isNewline }
         let short = line.prefix(30)
         return short.count < line.count ? short.dropLast() + "…" : String(short).trimmingCharacters(in: .whitespaces)
     }
@@ -2812,6 +2813,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
         Self.speech = speech
         speech.stopSpeaking(at: .immediate)
         speech.speak(utterance)
+        Self.speaker = self
     }
 
     @objc func stopSpeaking(_ sender: Any?) {
@@ -2821,6 +2823,9 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// One voice for the app, as the system's text views have; made when
     /// it first speaks.
     fileprivate static var speech: AVSpeechSynthesizer?
+    /// The page that speaks: it stops when it leaves its window, which
+    /// takes its Stop Speaking away (`viewDidMoveToWindow`).
+    fileprivate static weak var speaker: NativeRendererView?
 
     // The selected text for the system: Services, Writing Tools, Share.
     // Read mode gives the text that the page shows; Edit Mode gives the
@@ -2842,7 +2847,12 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     func readSelection(from pboard: NSPasteboard) -> Bool {
         guard let text = pboard.string(forType: .string) else { return false }
-        return putPasted(text)
+        guard text.isEmpty else { return putPasted(text) }
+        // No text back: the selection goes, as with Delete.
+        finishLoading()
+        guard isEditable, hasCaret, mdcore_has_selection(ctx), mdcore_delete(ctx, MDCORE_MOVE_LEFT) else { return false }
+        didEdit()
+        return true
     }
 }
 
@@ -3765,8 +3775,9 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// step of Undo: a paste, or the text that a service gives back.
     fileprivate func putPasted(_ text: String) -> Bool {
         finishLoading()
-        guard isEditable, hasCaret else { return false }
-        put(text, typed: false)
+        // The core can have no edit for the selection (one over two
+        // cells of a table): the document did not change.
+        guard isEditable, hasCaret, put(text, typed: false).start >= 0 else { return false }
         didEdit()
         return true
     }

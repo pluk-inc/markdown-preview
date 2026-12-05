@@ -416,4 +416,4 @@ it the selected text (Ask Siri, Services). In Edit Mode: Cut, Copy, and
 Paste, as the menu of the web editor. Look Up shows the dictionary
 panel at the first selected character (`mdcore_selection_rect`). A
 press of the right button selects nothing: with no text selected,
-Read mode has no menu.
+Read mode has no text menu (a link still has its menu).
