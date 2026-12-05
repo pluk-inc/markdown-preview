@@ -31,6 +31,22 @@ block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, image
 	return
 }
 
+// The lines of the text of a heading or a paragraph in the source, from
+// a parse of the lines around the block, as `block_map` makes. The
+// caller deletes the result.
+block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
+	places: [dynamic]Place
+	defer delete(places)
+	fresh, _, _, base := block_parse(doc, block, &places, nil, false, lines = &lines)
+	for &line in lines {
+		line.line += base
+		line.start += base
+		line.end += base
+	}
+	destroy(&fresh)
+	return
+}
+
 // Makes the text of a block again with the marks of another offset as
 // text, or with none (`Document.reveal`): the source is as it was, and
 // so is each other block. Gives the map of the new text, as `block_map`
@@ -290,7 +306,7 @@ images_in :: proc(b: ^Block) -> (count: int) {
 // `base` of the source. With `retext`, the block of the document can
 // have another text than the parse gives (`reveal_block`).
 @(private)
-block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool, images: ^[dynamic]Image_Source = nil) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
+block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
 	// From a block where a parse can start to the next such block.
 	first := block
 	for !starts_piece(doc, first) {
@@ -308,7 +324,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 	// The references of the piece have the numbers that the document
 	// has for them (`Piece_Notes`): the source is the one of the document.
 	had := piece_notes(doc, start, end)
-	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = images)
+	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = images, lines = lines)
 	// The piece must give the block as the document has it. It does not
 	// when the limit of the parser for the uses of definitions cuts a
 	// use in the piece that a parse of all keeps: then the places are
@@ -348,9 +364,12 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 			}
 			clear(images)
 		}
+		if lines != nil {
+			clear(lines)
+		}
 		text = make([dynamic]u8, len(doc.source))
 		copy(text[:], doc.source)
-		fresh = parse_piece(text[:], 0, len(doc.source), places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true, images = images)
+		fresh = parse_piece(text[:], 0, len(doc.source), places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true, images = images, lines = lines)
 		base, index = 0, block
 	}
 	return

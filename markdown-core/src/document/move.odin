@@ -60,7 +60,7 @@ char_step :: proc(text: []u8, at: int, forward: bool) -> int {
 // UTF-8 are one character for each run of them that the reader of
 // characters cuts, so no start is in the middle of what a source has
 // as a cut character. The caller deletes the result.
-@(private = "file")
+@(private)
 line_characters :: proc(text: []u8, at: int) -> (bounds: [dynamic]int) {
 	start, end := paragraph_end(text, at, false), paragraph_end(text, at, true)
 	// At the start of the line for a byte that is the line break.
@@ -80,7 +80,7 @@ line_characters :: proc(text: []u8, at: int) -> (bounds: [dynamic]int) {
 
 // True for a character that is a part of a word: one that starts with a letter, a
 // digit, or "_".
-@(private = "file")
+@(private)
 in_word :: proc(text: []u8, at: int) -> bool {
 	r, _ := utf8.decode_rune(text[at:])
 	return unicode.is_letter(r) || unicode.is_number(r) || r == '_'

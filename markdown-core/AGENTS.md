@@ -720,6 +720,24 @@ These came from the maintainer. Do not undo one without asking.
   #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
   over the alert card. EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
+- **A command of the formatting bar is one edit that the core makes
+  from the marks of the parser** (2026-12-04). The bar is the bar of
+  the app that the web editor has (`DocumentWindowController+FormattingBar`):
+  it asks a protocol (`FormattingEditor`: the controls that the editor
+  has, `exec`, the state at the caret), which the web editor and the
+  native view are, and shows only the groups of controls that the
+  editor names. The core has one call for a style
+  (`mdcore_format_toggle`) and one for the state
+  (`mdcore_format_state`). The edit (`document.format_edit`) reads no
+  Markdown: each pair of marks of the block has its style from the
+  parser (`Pair.style`), so "the text has the style" is "a pair of the
+  style has the range in its text", for a caret anywhere in bold text
+  too (the web editor looks only at the characters beside the
+  selection). To set a style, the marks of the same style in the range
+  go, so one text has one pair. A range that has a part of an element
+  of another style is refused, and so is text in code. The change is a
+  step of Undo of its own, with the rules of typed text off (as
+  `edit_away`), and the text stays selected (`select_to`).
 - **The card of code has no header, and the host shows the language**
   (2026-12-04, the maintainer's choice, in place of the header row of
   2026-12-03). The card of a code block has no header row and the core
@@ -1420,6 +1438,131 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
   choice of memory again.
 - A slot of the glyph table is 20 bytes; with the color flag of the
   glyph read from its font it is 16.
+
+The formatting bar (2026-12-04):
+
+- The bar has each control of the web editor's bar but the switch to
+  the Markdown source, which has no native form (`formattingControls`
+  of the native view).
+- The popover of the block styles (`mdcore_format_block`): code in a
+  fence is made only of paragraphs, headings, and code by its indent
+  that are in no quote and no list, and the text of code is made only
+  of code that is in none. A new table comes only where it is a block
+  of the page (not in a quote, not between items of a list in a list).
+  To make them with the marks of the container on each line is open.
+  "Plain Text Block" makes a fence with no language, not code by its
+  indent as the web editor does: a fence needs no empty line before
+  it and is the code that the page shows with a pill. "None" does
+  nothing for a table (the web editor makes lines with tabs of it),
+  and nothing for code right after the last line of a paragraph with
+  no empty line between them (its lines would be lines of that
+  paragraph). The two cells of the first row of a new table say
+  "Column 1" and "Column 2" in each language.
+- The popovers of the bar are checked on the hidden display by the
+  accessibility actions of their buttons (`AXPress`), which need no
+  pointer.
+- The popover of a link in a link shows its text and an empty address:
+  the core does not give the target of the link (`mdcore_link_selection`
+  gives the text only, as the web editor does), and a link by a
+  definition ("[text][id]") becomes a link with its address in it. The
+  target and the title of the link for the popover are open.
+- The Link command of the Format menu opens the popover at the link
+  button of the bar (`linkUsesPopover`); the native view has no link
+  command with no popover. A caret in a word gets a link with the
+  address as its text at the caret, not a link of the word.
+- The quote command has no control in the bar yet: the bar has it in
+  the popover of the block styles, which comes with the code block.
+  It is in the Format menu.
+- A style command and a heading command do nothing for a selection
+  over two blocks or two cells of a table. A list command and the
+  quote command are for each block of the selection.
+- `list_edit` finds the mark of the item of a block with the helpers
+  that Return uses (`list_mark_at`, `skip_quote_marks`), in the bytes
+  that the parser gives as the marks of the first line; the box of a
+  task goes with the mark. It parses each block of the selection for
+  its first line (`block_lines`): for a selection of all of a long
+  document that is one parse of a block for each block. A note of the
+  range of the item mark with the block is the fix for both.
+- A list command and the quote command ask the same check as the
+  heading command (`edit_keeps_blocks`): no edit when the blocks would
+  say another text, or when a block at a side would be another block
+  (the text of an item in an item, as body text, is a line of the text
+  before it). A list command moves the lines of the later blocks of an
+  item with the width of its mark, so they stay in the item; not in a
+  quote, where the indent is after the ">" of each line, and the
+  command does nothing there for an item with later blocks.
+- A new item of a numbered list has the number 1 (or counts on from an
+  item of the selection); it does not read the number of the item
+  before the selection. A list command does nothing for a code block
+  and a table that are not in an item.
+- The quote command puts ">" at the start of each line of the blocks,
+  so it is for blocks of the page and for whole items of a list of the
+  page. For one block in a list item it is only for a paragraph of one
+  line with no check box (the ">" goes before its text); blocks that
+  start or end in a list in a list have no edit. Out of a quote, a
+  line loses its first ">": in a quote in a quote that is the outer
+  one. A line of code with an indent that starts with ">" in such a
+  selection loses it too.
+- The popover of the lists was not opened on the hidden display (it
+  needs a click); the lists were set with the keys of the Format menu.
+- A heading command for a paragraph of some lines makes a heading of
+  the line of the caret, and the lines before and after it stay
+  paragraphs, as the web editor does. A heading with a line under it
+  and more than one line of text gets its "#"s at the first line only.
+- `heading_edit` finds the "#"s of a heading in the bytes that the
+  parser gives as the marks of its line (from the start of the line to
+  the start of its text), the "#"s that close the line after the end
+  of its text, and the line under a heading after its last line of
+  text. The parser knows the three ranges; a note of them with
+  `Text_Line` (a patch of the line analysis of the parser) takes the
+  three scans out.
+- A heading command for a later line of a paragraph in a quote does
+  nothing when the line has not the ">" of each quote, and it does
+  nothing for a later line in a list item: the heading would leave its
+  container. To give such a line the marks of its container is open.
+- A heading command makes no edit that changes what the lines say, or
+  what the block before and the block after are (`edit_keeps_blocks`:
+  a parse of the blocks with those two, before and after the edit):
+  "abc ###" as a heading loses its "###", body text of "# # abc" is a
+  heading again, a style over two lines is cut by a heading of one of
+  them, a later line with no ">" leaves its quote, body text right
+  after a quote is a line of that quote, and body text with a rule
+  under it is a heading again. To make such an edit with an escape of
+  the bytes, with the marks of the container for the line, or with an
+  empty line at the side, is open. The style commands ask the check too
+  (`mdcore_format_toggle`), but for the two marks with nothing between
+  them.
+- The popover of the text style was not opened on the hidden display
+  (it needs a click); the levels were set with the keys of the Format
+  menu, and the title of the button was read from the screen.
+- A caret in no word at the start of a line gets no marks (the two
+  marks alone can be a rule or a fence there). A style that waits for
+  the next text that is typed, with no marks in the source before it,
+  is the fix: the system's bar of a text view works so.
+- The word of a caret is the word of a move by a word, in the text as
+  the page shows it (`word_source`, `in_word`: letters, digits, "_").
+  Text of a script with no spaces (Chinese, Japanese) is one word up
+  to the next mark of punctuation; the word rules of the system are
+  not asked.
+- A caret in code that is in bold text takes the bold away from all of
+  that text (the button shows bold there, and the code is bold on the
+  page). To set a style in code is refused.
+- The marks of code that go with a style command are found in the
+  range of the mark of the parser (`code_mark_range`: the backticks
+  and one space), as `note_mark` finds them for the marks that show.
+  One place for the two (the end of the backticks in `Pair`) is open.
+- The marks are "**", "*", and "~~". Italic text that touches a letter
+  on its outer side and the "*" of another style ("*a*bc" with "bc"
+  selected) can read as another style; no parse checks the result.
+- Not tried in a window: a click on a button of the bar (the hidden
+  display sends no pointer; the commands were sent as the keys of the
+  Format menu), the bar of macOS 15 (a row of all of the width: the
+  native page has no room for it at its top there), and a command in a
+  cell of a table.
+- Redo of a style command puts the caret after the text; it does not
+  select the text again (Undo does).
+- The view gives the inspector no text of the selection
+  (`formattingDidChange` with nil), as before.
 
 The language of a code block (2026-12-04):
 
@@ -4036,6 +4179,75 @@ in (Decisions, "Syntax colors"); what is open of them is above
   again (`typed_code_check`). The entries of 2026-12-03 above name
   what was there then. Not measured again: the numbers of
   `BENCHMARKS.md` for 2026-12-03 have the header rows in them.
+- **2026-12-04** — The formatting bar in the native view's Edit Mode,
+  its first step: bold, italic, and struck text in the bar, and code
+  too in the Format menu (Decisions, "A command of the formatting bar
+  is one edit"; Open work, "The formatting bar"). `Pair.style` from the
+  parser, `document/format.odin` (`format_edit`, `formats_at`),
+  `mdcore_format_toggle`, `mdcore_format_state`, `select_to` (the end
+  of `edit_away`, now shared). Host: `FormattingEditor` and
+  `FormattingControls` (`DocumentEditor.swift`), `formattingEditor` of
+  the split view, `canFormatMarkdown(_:)` for each item of the Format
+  menu, `noteFormatting` in the view (after each change of the caret,
+  only when the state is another one). Checked on the hidden display
+  with the keys of the Format menu: a word at a caret, a selection, a
+  style that goes, the state of the buttons, Undo and Redo (by the
+  launch argument of the label of a code card), and the bar that goes
+  with Edit Mode.
+- **2026-12-04** — The text style of the block in the formatting bar
+  of the native view: body text or a heading of a level
+  (`mdcore_format_heading`, `document.heading_edit`). The parser gives
+  the lines of the text of one block for it (`block_lines`,
+  `Text_Line`, from the `line_offset` callback that was there for the
+  first line): the "#"s of a heading are what the line has right
+  before its text, after the marks of a quote or a list item, so no
+  code reads those marks. In an empty paragraph the "#"s come as text
+  that is typed there (`typed`). Host: `fetchHeadingLevel` is of
+  `FormattingEditor`, and the popover of the text style asks it.
+  Checked on the hidden display with the keys of the Format menu: a
+  paragraph to a heading and back, another level, and an empty
+  paragraph with text typed after the command.
+- **2026-12-04** — The link of the formatting bar in the native view
+  (`mdcore_link_selection`, `mdcore_format_link`, `document.link_edit`,
+  `link_source`). A pair of the parser says that it is a link
+  (`Pair_Style.Link`), so the command finds the link of the caret with
+  no read of Markdown. The host gives the range back that it got, and
+  the core takes it only for the block of the caret and with all of
+  the selection in it. Host: `fetchLinkSelection` and `insertLink` are
+  of `FormattingEditor`, and the popover is on each macOS for the
+  native view. Checked on the hidden display with Command-K: a link
+  of a selected word, and the popover for a caret in that link.
+- **2026-12-04** — The block styles of the formatting bar in the
+  native view (`mdcore_format_block`, `document.code_edit`,
+  `uncode_edit`, `table_edit`): a quote, code in a line,
+  code in a fence with a language or with none, a new table, and no
+  style. The check of an edit by a parse of its blocks is in parts now
+  (`edit_parse`, `sides_same`): a command that makes another block
+  asks that the blocks at the sides stay and that the result is the
+  block that it wants (`edit_makes`), and `edit_keeps_blocks` is the
+  check of text that stays. Code in an empty paragraph is a fence that
+  the command types (`format_type`, which ends as a command of the
+  keys does now, with the rules of a typed fence). `mdcore_formatting.block` is the style of
+  the block for the check mark of the popover. Host: `fetchBlockStyle`
+  and `setBlockStyle` are of `FormattingEditor`. Checked on the hidden
+  display with the accessibility actions of the popover: code with no
+  language and back, a language, a table after a block and in an empty
+  paragraph (its first cell selected, then typed over), a quote of the
+  table, and code in an empty paragraph with text typed in it.
+- **2026-12-04** — The lists of the formatting bar and the block quote
+  of the Format menu in the native view (`mdcore_format_list`,
+  `mdcore_format_quote`, `document.list_edit`, `document.quote_edit`).
+  The two are the first commands for each block of a selection
+  (`format_blocks`: a block that the selection only touches at its
+  start is not one of them). `mdcore_format_state` gives one structure
+  (`mdcore_formatting`) with the list and the quote of the block too.
+  The mark of a command in an empty paragraph is typed there by one
+  function for the three commands (`format_type`). Host:
+  `fetchListStyle` and `setListStyle` are of `FormattingEditor`.
+  Checked on the hidden display with the keys of the Format menu: a
+  bullet, a number, a check box, and no list for a paragraph; a quote
+  on and off; a numbered list and a quote of three selected blocks.
+
 - **2026-12-04** — A table of many rows (the maintainer's task: the
   table of 2,000 rows of the benchmark took 88 ms for its first view,
   and the same for a new width, a change, and each typed character,

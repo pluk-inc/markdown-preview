@@ -117,6 +117,8 @@ Parser :: struct {
 	// have no end yet, and the mark that the parser is at: its range,
 	// and how much of it the spans so far took.
 	pairs:        ^[dynamic]Pair,
+	// The lines of the text of the block that `block_lines` asks for.
+	lines:        ^[dynamic]Text_Line,
 	// And where the parts of the source of each of its images are
 	// (`Image_Source`). Nil for a parse that does not ask.
 	images:       ^[dynamic]Image_Source,
@@ -171,7 +173,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -200,6 +202,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		places       = places,
 		places_block = places_block,
 		pairs        = pairs,
+		lines        = lines,
 		images       = images,
 		reveal       = reveal,
 		bytes        = bytes,
@@ -221,7 +224,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 		// Also for a parse that notes places: the place of an image is
 		// the range of its element.
 		mark_offset = pairs != nil || reveal != nil || places != nil ? on_mark_offset : nil,
-		line_offset = pairs != nil || reveal != nil ? on_line_offset : nil,
+		line_offset = pairs != nil || reveal != nil || lines != nil ? on_line_offset : nil,
 		footnote_known = piece != nil ? on_footnote_known : nil,
 	}
 	// md4c takes a 32-bit size; a larger source is cut there.
@@ -803,6 +806,49 @@ Pair :: struct {
 	// to a footnote, which is a number with them hidden): a selection
 	// in it keeps the marks, as a selection of the bytes of a mark does.
 	whole:            bool,
+	// The style that the two marks give their text, for a command that
+	// sets a style or takes it away (`format_edit`). `.None` for the
+	// mark of a line and for a reference to a footnote.
+	style:            Pair_Style,
+}
+
+// A line of the text of a heading or a paragraph, as the parser gives
+// it: the start of the line in the source, and the range of its text.
+// Between the two starts are the marks of the line (of a quote, of a
+// list item, the "#"s of a heading).
+Text_Line :: struct {
+	line, start, end: int,
+}
+
+// See `Pair.style`.
+Pair_Style :: enum u8 {
+	None,
+	Bold,
+	Italic,
+	Strike,
+	Code,
+	// An image, a formula, and each other element with two marks that
+	// is none of the styles before and no link.
+	Other,
+	// A link: the text between its marks is the text that shows.
+	Link,
+}
+
+@(private)
+pair_style :: proc(type: Md_Span) -> Pair_Style {
+	#partial switch type {
+	case .Strong:
+		return .Bold
+	case .Em:
+		return .Italic
+	case .Del:
+		return .Strike
+	case .Code:
+		return .Code
+	case .A:
+		return .Link
+	}
+	return .Other
 }
 
 @(private)
@@ -842,6 +888,9 @@ mark_part :: proc(p: ^Parser, type: Md_Span) -> (start, end: int) {
 on_line_offset :: proc "c" (line, start, end: c.uint, userdata: rawptr) {
 	p := cast(^Parser)userdata
 	context = p.ctx
+	if p.lines != nil && p.doc.count == p.places_block && int(end) <= len(p.bytes) {
+		append(p.lines, Text_Line{int(line), int(start), int(end)})
+	}
 	// The first line of the block only: each line comes before the text.
 	if !p.first_line || int(start) > len(p.bytes) {
 		return
@@ -886,7 +935,7 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 		if shown >= text && !bare_mark_line(p.bytes, line, text) {
 			from, to = block_end + 1, block_end
 		}
-		append(p.pairs, Pair{mark, text, -1, block_end, false, from, to, true, false})
+		append(p.pairs, Pair{mark, text, -1, block_end, false, from, to, true, false, .None})
 	}
 	if shown >= text {
 		return
@@ -955,7 +1004,7 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 	mark := skip_quote_marks(p.bytes, line, end)
 	mark_end, char, _ := list_mark_at(p.bytes, mark, end)
 	if p.pairs != nil && p.doc.count == p.places_block {
-		append(p.pairs, Pair{mark, end, -1, end, false, mark, end, true, false})
+		append(p.pairs, Pair{mark, end, -1, end, false, mark, end, true, false, .None})
 	}
 	p.doc.reveal = reveal
 	if p.block.marker == .Task_Open || p.block.marker == .Task_Done {
@@ -1036,7 +1085,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 	}
 	if opens {
 		append(&p.pairs_open, len(p.pairs))
-		append(p.pairs, Pair{start, end, -1, -1, type == .Em || type == .Strong || type == .Del, p.element[0], p.element[1], false, false})
+		append(p.pairs, Pair{start, end, -1, -1, type == .Em || type == .Strong || type == .Del, p.element[0], p.element[1], false, false, pair_style(type)})
 	} else if len(p.pairs_open) > 0 {
 		pair := &p.pairs[pop(&p.pairs_open)]
 		pair.close, pair.close_end = start, end
@@ -1471,7 +1520,7 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 	// two marks are the "[^" (or "^[") and the "]", around its label or
 	// its text, and a selection in it keeps them (`Pair.whole`).
 	if p.pairs != nil && p.doc.count == p.places_block {
-		append(p.pairs, Pair{start, start + 2, end - 1, end, false, start, end, false, true})
+		append(p.pairs, Pair{start, start + 2, end - 1, end, false, start, end, false, true, .None})
 	}
 	if reveal, shows := p.reveal.?; shows && reveal >= start && reveal <= end {
 		p.marking = true

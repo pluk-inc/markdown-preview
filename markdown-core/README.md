@@ -316,8 +316,48 @@ Control-T changes the places of two characters, and Command-Shift-K
 takes the line of the source out. Undo and Redo (Command-Z and
 Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
-over a selection selects that text again. It does not have the
-formatting bar, images that are pasted (the paste of a picture does
+over a selection selects that text again. The formatting bar shows
+with the controls that the core has commands for: the text style of
+the block (body text, or a heading of a level), the styles of text,
+which are bold, italic, and struck text, a link, the lists, and the
+styles of a block (all but the last also in the Format menu, with
+code and the block quote). A style command is for the text that is selected, or
+for the word of the caret; text that has the style loses it, and the
+button of a style shows when the text at the caret has it. The text
+style is of the block of the caret: a paragraph gets the "#"s of a
+heading (in an empty paragraph too, for the text that is typed next),
+and a heading gets another level or is body text again; the command
+does nothing when the lines would say another text after it ("abc ###"
+as a heading shows no "###"). A style command
+and the text style do
+nothing for a selection over two blocks or two cells of a table; a
+style command does nothing for text in code and for a caret in an
+empty paragraph. A list command and the quote command are for each
+block that the selection has text of, or for the block of the caret.
+A list command gives a paragraph or a heading the mark of a list item
+(a bullet, a number, or a check box), gives an item the other mark, or
+makes body text of it; the numbers count from 1, or on from an item
+of the selection that has a number. A heading with a line under it
+gets no mark. The quote command
+puts the blocks in one quote, or takes them out of their quote; it
+does nothing for blocks that start or end inside a list in a list,
+and it puts no quote around one block in a list item that has a check
+box or more than one line.
+The link command opens a popover for the text and the address of a
+link, and puts the link in the place of the selection; in a link, it
+is for all of that link, which gets the new text and address (the
+popover does not show the address that the link has). It does
+nothing for a selection that has only a part of a link.
+The popover of the block styles gives the blocks a quote, makes code
+in a line of the selection, makes one block of code in a fence of
+paragraphs and headings (with a language from a list, or with none;
+their lines with their marks are the lines of the code), gives code
+in a fence another language, puts a new table of two columns after
+the block, and with "None" takes the quote or the code away. Code and
+a table are made only where they are a block of the page, not in a
+quote or in a list. The switch to the Markdown source of the bar of
+the web editor is not there. The native view does not have
+images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with
 no text. Some selections have no edit yet, so typed text, a paste,
 Return, Delete, and Cut do nothing with them: one with an end in code

@@ -53,10 +53,15 @@ extension DocumentWindowController {
         guard let web = editor as? EditorViewController else {
             // The view takes the keys, so Escape leaves Edit mode also
             // before a click, and it has a caret at the top of what
-            // shows, so the reader types with no click first. No
-            // formatting bar: its commands are of the web editor.
+            // shows, so the reader types with no click first.
             documentWindow.makeFirstResponder(native)
             native?.placeCaretInView()
+            // The bar has the controls that the native view has commands
+            // for. Its view gives no text of the selection.
+            showEditAccessory()
+            native?.formattingDidChange = { [weak self] heading, commands, _ in
+                self?.updateFormattingSelection(heading: heading, commands: commands)
+            }
             updateEditToolbarItem()
             return
         }
@@ -579,7 +584,7 @@ extension DocumentWindowController {
         split.updateInspectorSelection(nil)
         split.documentEditor?.contentDidChange = nil
         split.documentEditor?.cancelRequested = nil
-        split.editorViewController?.formattingDidChange = nil
+        split.formattingEditor?.formattingDidChange = nil
         split.editorViewController?.pasteImageRequested = nil
         split.editorViewController?.imageClicked = nil
         invalidateInspectorRefresh()

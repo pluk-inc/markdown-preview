@@ -38,6 +38,12 @@ import { mathSyntax } from "./math.js"
 import { stexMath } from "@codemirror/legacy-modes/mode/stex"
 import { hclLanguage } from "codemirror-lang-hcl"
 
+// WebKit (Safari / WKWebView) may fire compositionend before the confirming
+// keydown, leaving event.isComposing false while keyCode is still 229.
+function isIMEKeyEvent(event) {
+  return Boolean(event.isComposing || event.keyCode === 229 || event.key === "Process")
+}
+
 // ---------------------------------------------------------------------------
 // Fenced-code languages
 // ---------------------------------------------------------------------------
@@ -528,6 +534,7 @@ class CodeLanguageWidget extends WidgetType {
     input.addEventListener("change", commit)
     input.addEventListener("keydown", (event) => {
       event.stopPropagation()
+      if (isIMEKeyEvent(event)) return
       if (event.key === "Enter") {
         event.preventDefault()
         commit()
@@ -1201,6 +1208,7 @@ class TableEditorWidget extends WidgetType {
           if (changed) applyModel(null, true)
         })
         editor.addEventListener("keydown", (event) => {
+          if (isIMEKeyEvent(event)) return
           if ((event.metaKey || event.ctrlKey) && ['b', 'i'].includes(event.key.toLowerCase())) {
             event.preventDefault()
             const target = prepareTableFormatting(view)
@@ -1334,7 +1342,7 @@ class TableEditorWidget extends WidgetType {
       event.stopPropagation()
     }, true)
     root.addEventListener("keydown", (event) => {
-      if (!selectedPart) return
+      if (!selectedPart || isIMEKeyEvent(event)) return
       if (event.key === "Escape") {
         event.preventDefault()
         clearPartSelection()

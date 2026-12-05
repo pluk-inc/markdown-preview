@@ -3492,6 +3492,76 @@ Not measured: the pill and the popover themselves (a view of the
 host on the block under the pointer, with no part in a frame of the
 page), and a scroll on the real screen.
 
+## The formatting bar: style and heading commands (2026-12-04)
+
+The commands of the formatting bar add no work to a path that the
+programs measure: a mark pair of the parser has a style (a byte in the
+padding of `Pair`, 64 bytes as before), and the lines of the text of a
+block are noted only for a heading command. `core.py --base
+origin/main` (169b27d4), the short run (four runs in turns) on a busy
+Mac (load 14), with the heading command in the checkout: no difference
+that counts.
+
+| | `origin/main` | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, short (ms) | 0.111 | 0.103 | +0.3 % |
+| Parse, long (ms) | 7.09 | 7.10 | +0.1 % |
+| A typed character at a caret that a click put in the view, short (CPU ms) | 0.174 | 0.172 | −0.8 % |
+| The same, long (CPU ms) | 0.174 | 0.185 (±88 %) | +1.0 % |
+| Heap with all of the document laid out, long (MB) | 20.8 | 20.8 | – |
+
+`app.py`, the base (169b27d4) and the change in turns, ten launches of
+each document, the native renderer. The change is the top of the stack
+of the formatting bar (the styles, the heading, the lists and the
+quote), so the one run is for its three pull requests: no difference
+that counts.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, committed, short (ms) | 541 ±4% | 545 ±9% | +0.7 % |
+| The same, long (ms) | 576 ±3% | 566 ±6% | −1.8 % |
+| Instructions of the app process 6 s after the frame, short (millions) | 3129 ±14% | 3129 ±23% | 0.0 % |
+| The same, long (millions) | 3815 | 3819 | +0.1 % |
+| Memory of the app process then, long (MB) | 75.8 | 75.8 | 0.0 % |
+| Highest memory until then, long (MB) | 169 | 169 | +0.1 % |
+
+The view asks the core for the styles at the caret after a change of
+the caret in Edit Mode only, when the bar listens. No program measures
+a format command itself; it is one edit of the source, as a paste is.
+
+## The formatting bar: link and block style commands (2026-12-04)
+
+The commands for a link and for the style of a block (code in a fence,
+a table, a quote) are one edit of the source each, with one or two
+parses of the blocks around it for its check; no program measures a
+command. The state that the bar asks for after a change of the caret
+has the style of the block too, from the record of the block and the
+pairs that the caret has. `core.py --base origin/main` (05bb7f5d), the
+short run on a busy Mac (load 8), with all of the stack in the
+checkout: no difference that counts.
+
+| | `origin/main` | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, short (ms) | 0.106 | 0.106 | +0.4 % |
+| Parse, long (ms) | 7.04 | 7.09 | +0.1 % |
+| A step of the caret to the left or to the right, short (CPU ms) | 0.042 | 0.040 | −0.7 % |
+| The same, long (CPU ms) | 0.041 | 0.041 | −0.6 % |
+| A typed character at a caret that a click put in the view, long (CPU ms) | 0.172 | 0.172 | −0.3 % |
+| Heap with all of the document laid out, long (MB) | 20.1 | 20.1 | – |
+
+`app.py`, Release builds of the base (05bb7f5d) and of the top of the
+stack in turns, ten launches of each document, the native renderer: no
+difference that counts.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, committed, short (ms) | 518 ±3% | 518 ±8% | −0.1 % |
+| The same, long (ms) | 541 ±5% | 538 ±3% | −0.6 % |
+| Instructions of the app process 6 s after the frame, short (millions) | 3129 | 3127 | −0.1 % |
+| The same, long (millions) | 3520 | 3518 | 0.0 % |
+| Memory of the app process then, long (MB) | 72.5 | 72.7 | +0.2 % |
+| Highest memory until then, long (MB) | 165 | 165 | 0.0 % |
+
 ## A table of many rows shapes only the cells that it must (2026-12-04)
 
 A table shaped each of its cells with the text system at each layout

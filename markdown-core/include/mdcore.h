@@ -268,6 +268,160 @@ bool mdcore_delete_lines(void *ctx);
 // with no caret.
 bool mdcore_transpose(void *ctx);
 
+// The styles of text that a command of the formatting bar sets or takes
+// away. The bit of a style in the `formats` of mdcore_format_state is
+// 1 << its number.
+typedef enum {
+    MDCORE_FORMAT_BOLD = 0,
+    MDCORE_FORMAT_ITALIC = 1,
+    MDCORE_FORMAT_STRIKE = 2,
+    MDCORE_FORMAT_CODE = 3,
+} mdcore_format;
+
+// Sets a style for the text that is selected, or takes it away when
+// all of that text has it. With no text selected it is for the word of
+// the caret; a caret in no word gets the two marks of the style with
+// nothing between them, and text that is typed next has the style. The
+// text stays selected, and the change is one step of Undo. False, with
+// no change: no caret, a selection over two blocks or two cells of a
+// table, text in a code block, a selection that has only a part of a
+// link or of another style, and a caret in no word at the start of a
+// line (the marks alone would be a rule or a fence there).
+bool mdcore_format_toggle(void *ctx, int format);
+
+// Makes a heading of `level` (1 to 6) of the block of the caret, or
+// body text with level 0. A heading gets the other number of "#"s, or
+// loses them; a heading with a line under it loses that line. In a
+// paragraph of some lines, each line that the selection has a part of
+// (the line of the caret) is a heading then, and the other lines stay
+// a paragraph. In an empty paragraph the "#"s of a heading with no text
+// come. One step of Undo. False, with no change: no caret, a block that
+// has the level, a block that is no paragraph and no heading, and a
+// selection over two blocks.
+bool mdcore_format_heading(void *ctx, int level);
+
+// The lists that mdcore_format_list makes.
+typedef enum {
+    MDCORE_LIST_NONE = 0,
+    MDCORE_LIST_BULLET = 1,
+    MDCORE_LIST_ORDERED = 2,
+    MDCORE_LIST_TASK = 3,
+} mdcore_list;
+
+// Makes list items of a style of the paragraphs and the headings that
+// the selection has text of, or of the block of the caret; body text
+// of them with MDCORE_LIST_NONE. The first block of a list item gets
+// the other mark, and a block in no list gets a mark before its text.
+// The items of a numbered list count from 1, or on from an item of
+// the selection that has a number. Blocks of another kind stay as they
+// are. In an empty paragraph the mark of an item with no text comes.
+// With `toggle`, the blocks are body text when the first of them is an
+// item of the style: a command that is on and off. One step of Undo.
+// False, with no change: no caret, and no block that gets another mark.
+bool mdcore_format_list(void *ctx, int style, bool toggle);
+
+// Puts the blocks that the selection has text of, or the block of the
+// caret, in one quote: ">" at the start of each of their lines and of
+// the empty lines between them. When the first of them is in a quote,
+// each of those lines loses its first ">" instead. A paragraph of one
+// line in a list item gets the ">" before its text, in its item; some
+// blocks from the start of an item of a list of the page go into the
+// quote with their list. In an empty paragraph the ">" of a quote with
+// no text comes. One step of Undo. False, with no change: no caret, one
+// block in a list item that is no such paragraph (or its item has a
+// check box), and blocks that start or end in a list in a list, or
+// start in an item after its first block.
+bool mdcore_format_quote(void *ctx);
+
+// The styles of a block that mdcore_format_block makes.
+typedef enum {
+    MDCORE_BLOCK_NONE = 0,
+    MDCORE_BLOCK_QUOTE = 1,
+    // Code in a line of text: the style of mdcore_format_toggle.
+    MDCORE_BLOCK_CODE = 2,
+    // Code in a fence with no language.
+    MDCORE_BLOCK_PLAIN = 3,
+    // Code in a fence with the language of the call.
+    MDCORE_BLOCK_FENCED = 4,
+    MDCORE_BLOCK_TABLE = 5,
+} mdcore_block;
+
+// Gives the blocks that the selection has text of, or the block of the
+// caret, a style. One step of Undo. `language` is UTF-8, `length`
+// bytes: the language of MDCORE_BLOCK_FENCED.
+//
+// - MDCORE_BLOCK_QUOTE puts them in a quote, as mdcore_format_quote
+//   does for blocks that are in none.
+// - MDCORE_BLOCK_CODE makes code of the selection or of the word of the
+//   caret, as mdcore_format_toggle does for text that is none.
+// - MDCORE_BLOCK_PLAIN and MDCORE_BLOCK_FENCED make one block of code
+//   in a fence of the paragraphs, the headings, and the code by its
+//   indent: the lines of the source, with their marks, are the lines of
+//   the code. Code in a fence gets the language. In an empty paragraph,
+//   code with no line comes, with the caret in it.
+// - MDCORE_BLOCK_TABLE puts a new table after the last of the blocks,
+//   or in the empty paragraph of the caret: two columns, a first row
+//   with a text and one row with none. The text of its first cell is
+//   selected.
+// - MDCORE_BLOCK_NONE takes the style of the block of the caret away
+//   (`mdcore_formatting.block`): the quote, the code in a line, or the
+//   fence or the indent of code, whose lines are read as Markdown then.
+//
+// False, with no change: no caret, a block that has the style, code or
+// a new table in a quote or in a list, a language that the line of a
+// fence cannot have, MDCORE_BLOCK_NONE for a table or for a block with
+// no style, and a change that makes another block of a block at its
+// side.
+bool mdcore_format_block(void *ctx, int style, const char *language, long length);
+
+// The range of the source that a link command is for, and its text:
+// the selection in one block, or the caret (an empty text). With
+// `expand`, a selection or a caret in a link gives all of the link, and
+// the text between its marks. The text is UTF-8 with no NUL at its end,
+// `length` bytes, in memory of the core that stays until the next call
+// of this or of a function that gives the text of the selection; it
+// can be NULL for an empty text. `from` and `to` are -1 for no range:
+// no caret, a selection over two blocks or two
+// cells, and a block that is no paragraph, heading, or table.
+const char *mdcore_link_selection(void *ctx, bool expand, long *from, long *to, long *length);
+
+// Puts the link "[text](target)" in the place of the range `from` to
+// `to` of the source, which mdcore_link_selection gave, and puts the
+// caret after it. A text with nothing in it is the target. The bytes
+// that would end the text or the target are escaped. One step of Undo.
+// False, with no change: a target with nothing in it or with a line
+// break, a range that is not of the block of the caret or has not all
+// of the selection, a range that has a part of a link or is in one, a
+// range that cuts another element, and a range in code.
+bool mdcore_format_link(void *ctx, const char *text, long text_length,
+                        const char *target, long target_length, long from, long to);
+
+// What mdcore_format_state says of the text at the caret.
+typedef struct {
+    // The styles that all of the text of the selection has, or the
+    // text at the caret: the ones that mdcore_format_toggle takes away.
+    unsigned int formats;
+    // The level of the heading that the caret is in, 0 for no heading.
+    int heading;
+    // The list (`mdcore_list`) of the item that the first block of the
+    // selection, or the block of the caret, is the first block of.
+    int list;
+    // That block is in a quote: mdcore_format_quote takes it out.
+    bool quote;
+    // All of the selection, or the caret, is in a link.
+    bool link;
+    // The style (`mdcore_block`) of the block of the caret: the one
+    // that mdcore_format_block with MDCORE_BLOCK_NONE takes away.
+    // MDCORE_BLOCK_PLAIN is code with no language, in a fence or by its
+    // indent.
+    int block;
+} mdcore_formatting;
+
+// Says the styles of the text at the caret. False where
+// mdcore_format_toggle does nothing for each style, with no style in
+// `formats`; the other values are right also then.
+bool mdcore_format_state(void *ctx, mdcore_formatting *state);
+
 // Undo and Redo. The core keeps each change that a call made at the
 // caret (text that came, text that went, a task that was set), in the
 // order that they came. mdcore_undo takes the last one back, and
