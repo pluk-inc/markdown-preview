@@ -3049,7 +3049,7 @@ extension NativeRendererView: FormattingEditor {
     /// The text style of the block, the styles of text, and the lists.
     /// The other controls of the bar come with their commands of the
     /// core.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .lists] }
+    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists] }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -3071,6 +3071,8 @@ extension NativeRendererView: FormattingEditor {
         /// On for blocks in no such list, off for an item of it.
         case list(Int32)
         case quote
+        /// The popover of the bar makes the link (`insertLink`).
+        case link
     }
 
     /// The command of a name ("bold", "h0" to "h6"), nil for one that
@@ -3081,6 +3083,7 @@ extension NativeRendererView: FormattingEditor {
             return .list(Int32(list))
         }
         if name == "quote" { return .quote }
+        if name == "link" { return .link }
         guard name.count == 2, name.first == "h", let level = Int32(name.dropFirst()),
               (0...6).contains(level) else { return nil }
         return .heading(level)
@@ -3094,28 +3097,67 @@ extension NativeRendererView: FormattingEditor {
         // The text of an input method that is not final is no text of
         // the document yet: the command is for the text that is there.
         guard let command = Self.formatCommand(command) else { return }
-        let runs = isEditable && hasCaret && markedText == nil
-        let changed = runs && {
+        format {
             switch command {
             case .style(let format): mdcore_format_toggle(ctx, Int32(format.rawValue))
             case .heading(let level): mdcore_format_heading(ctx, level)
             case .list(let list): mdcore_format_list(ctx, list, true)
             case .quote: mdcore_format_quote(ctx)
+            case .link: false
             }
-        }()
-        if changed {
+        }
+    }
+
+    /// Runs a command of the core for the text at the caret, and tells
+    /// the session of the change. With no change, the bar gets what
+    /// the text has: a control of it can show the command as done
+    /// before it runs (the title of the text style).
+    private func format(_ command: () -> Bool) {
+        if isEditable && hasCaret && markedText == nil && command() {
             didEdit()
         } else {
-            // A control of the bar can show the command as done before
-            // it runs (the title of the text style): the bar gets what
-            // the text has.
-            shownFormatting = nil
-            noteFormatting()
+            formattingControlClosed()
         }
     }
 
     func fetchListStyle(_ completion: @escaping (String) -> Void) {
         completion(Self.listStyles[Int(formattingState.list)])
+    }
+
+    var linkUsesPopover: Bool { true }
+
+    func formattingControlClosed() {
+        shownFormatting = nil
+        noteFormatting()
+    }
+
+    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorViewController.LinkSelection?) -> Void) {
+        guard isEditable, hasCaret, markedText == nil else {
+            completion(nil)
+            return
+        }
+        var to = 0, length = 0
+        // The text can be nil for an empty one: the range says if
+        // there is a place for a link.
+        var from = -1
+        let text = mdcore_link_selection(ctx, expandingLink, &from, &to, &length)
+        guard from >= 0 else {
+            completion(nil)
+            return
+        }
+        let label = String(decoding: UnsafeRawBufferPointer(start: text, count: text == nil ? 0 : length), as: UTF8.self)
+        completion(.init(text: label, from: from, to: to))
+    }
+
+    func insertLink(text: String, url: String, from: Int, to: Int) {
+        let text = Array(text.utf8), url = Array(url.utf8)
+        format {
+            text.withUnsafeBufferPointer { text in
+                url.withUnsafeBufferPointer { url in
+                    mdcore_format_link(ctx, text.baseAddress, text.count, url.baseAddress, url.count, from, to)
+                }
+            }
+        }
     }
 
     func setListStyle(_ style: String) {
@@ -3149,6 +3191,7 @@ extension NativeRendererView: FormattingEditor {
         var commands = Set(Self.formats.filter { state.formats & (1 << $0.value.rawValue) != 0 }.map(\.key))
         if state.list > 0 { commands.insert(Self.listStyles[Int(state.list)] + "List") }
         if state.quote { commands.insert("quote") }
+        if state.link { commands.insert("link") }
         formattingDidChange(Int(state.heading), commands, nil)
     }
 }
@@ -3156,7 +3199,7 @@ extension NativeRendererView: FormattingEditor {
 /// What the bar shows of the text at the caret (`noteFormatting`).
 extension mdcore_formatting: @retroactive Equatable {
     public static func == (a: mdcore_formatting, b: mdcore_formatting) -> Bool {
-        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote
+        a.formats == b.formats && a.heading == b.heading && a.list == b.list && a.quote == b.quote && a.link == b.link
     }
 }
 

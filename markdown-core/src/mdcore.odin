@@ -1240,12 +1240,83 @@ mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
 	return true
 }
 
+// The range of a link command, and the text that it shows: see
+// `mdcore_link_selection` of the header.
+@(export)
+mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	from^, to^, length^ = -1, -1, 0
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear(&ctx.clipboard)
+	if format_in_empty(ctx) {
+		from^, to^ = c.long(ctx.caret), c.long(ctx.caret)
+		return raw_data(ctx.clipboard)
+	}
+	a, b, ok := format_range(ctx)
+	if !ok {
+		return nil
+	}
+	if link, has := document.link_around(ctx.doc.source, ctx.caret_pairs[:], a, b); has && expand {
+		text_from, text_to: int
+		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
+		// As a reader types it: the command puts the backslashes back.
+		document.link_text(&ctx.doc, ctx.caret_at.block, text_from, text_to, true, &ctx.clipboard)
+	} else {
+		document.link_text(&ctx.doc, ctx.caret_at.block, a, b, false, &ctx.clipboard)
+	}
+	from^, to^, length^ = c.long(a), c.long(b), c.long(len(ctx.clipboard))
+	return raw_data(ctx.clipboard)
+}
+
+@(export)
+mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long, target: [^]u8, target_length: c.long, from, to: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || text_length < 0 || target_length < 0 {
+		return false
+	}
+	defer free_all(context.temp_allocator)
+	label, address := string(text[:text_length]), string(target[:target_length])
+	if format_in_empty(ctx) {
+		// The range that the host got is the caret here.
+		if int(from) != ctx.caret || int(to) != ctx.caret {
+			return false
+		}
+		link := make([dynamic]u8, context.temp_allocator)
+		document.link_source(label, address, false, &link) or_return
+		return format_type(ctx, string(link[:]))
+	}
+	// The range is of the block of the caret, as mdcore_link_selection
+	// gave it: the text can be another one since then.
+	range_from, range_to := format_range(ctx) or_return
+	block := ctx.caret_at.block
+	start, end := document.block_start(&ctx.doc, block), document.content_end(&ctx.doc, block)
+	a, b := int(from), int(to)
+	if a < start || b > end || a > range_from || b < range_to {
+		return false
+	}
+	in_table := document.block_at(&ctx.doc, block).kind == .Table
+	edit, after := document.link_edit(ctx.doc.source, ctx.caret_pairs[:], label, address, a, b, in_table) or_return
+	defer delete(edit.text)
+	// Undo selects what was selected, not all of a link that the
+	// range has.
+	format_apply(ctx, edit, range_from, range_to, after, after)
+	return true
+}
+
 // What mdcore_format_state says: see `mdcore_formatting` of the header.
 Formatting :: struct {
 	formats: c.uint,
 	heading: c.int,
 	list:    c.int,
 	quote:   bool,
+	link:    bool,
 }
 
 // The styles of the text at the caret and the level of its heading.
@@ -1273,6 +1344,7 @@ mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
 	}
 	from, to := format_range(ctx) or_return
 	state.formats = c.uint(transmute(u8)document.formats_at(ctx.caret_pairs[:], from, to))
+	_, state.link = document.link_around(ctx.doc.source, ctx.caret_pairs[:], from, to)
 	return true
 }
 

@@ -314,15 +314,8 @@ extension DocumentWindowController {
     }
 
     func updateSourceModeButton() {
-        guard let editBar else { return }
-        func update(_ view: NSView) {
-            if let button = view as? NSButton, button.identifier?.rawValue == Self.sourceModeButtonID {
-                showActive(EditorSourceModeSetting.current, on: button, symbol: Self.sourceModeSymbol)
-                return
-            }
-            view.subviews.forEach(update)
-        }
-        update(editBar)
+        guard let button = barButton(withID: Self.sourceModeButtonID) else { return }
+        showActive(EditorSourceModeSetting.current, on: button, symbol: Self.sourceModeSymbol)
     }
 
     /// The bar's "on" look for a symbol button.
@@ -441,26 +434,55 @@ extension DocumentWindowController {
 
     @objc private func formatCommand(_ sender: NSButton) {
         guard let command = sender.identifier?.rawValue else { return }
-        if #available(macOS 26.0, *), command == "link" {
-            showLinkPopover(sender)
-            return
+        if command == "link" {
+            // An editor with no link command of its own has the popover
+            // on each macOS.
+            var popover = mainSplit?.formattingEditor?.linkUsesPopover ?? false
+            if #available(macOS 26.0, *) { popover = true }
+            if popover {
+                showLinkPopover(sender)
+                return
+            }
         }
         formatMarkdown(command)
     }
 
-    @available(macOS 26.0, *)
+    /// The Link command of the Format menu, for an editor whose links
+    /// come from the popover: at the link button of the bar. False
+    /// when the bar has no such button.
+    func showLinkPopoverFromMenu() -> Bool {
+        guard let button = barButton(withID: "link") else { return false }
+        showLinkPopover(button)
+        return true
+    }
+
+    /// The button of the bar with an identifier.
+    private func barButton(withID id: String) -> NSButton? {
+        func find(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.identifier?.rawValue == id { return button }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return editBar.flatMap(find)
+    }
+
     private func showLinkPopover(_ sender: NSButton) {
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard let editor = mainSplit?.formattingEditor else { return }
         let popover = NSPopover()
         popover.behavior = .transient
+        // The link button is on while the popover shows: each way that
+        // the popover closes gives the button its state again
+        // (`popoverDidClose`).
+        popover.delegate = self
         formattingPopover = popover
-        editor.fetchLinkSelection { [weak self, weak sender, weak editor] selection in
+        editor.fetchLinkSelection(expandingLink: true) { [weak self, weak sender, weak editor] selection in
             guard let self, let sender, let editor, let selection, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
+                  self.isEditing, self.formattingPopover === popover else {
+                editor?.formattingControlClosed()
+                return
+            }
             let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, cancel: { [weak self] in
                 self?.formattingPopover?.close()
-                self?.formattingPopover = nil
             }, save: { [weak self, weak editor] text, url in
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil

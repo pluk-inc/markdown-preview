@@ -827,9 +827,11 @@ Pair_Style :: enum u8 {
 	Italic,
 	Strike,
 	Code,
-	// A link, an image, a formula, and each other element with two
-	// marks that is none of the styles before.
+	// An image, a formula, and each other element with two marks that
+	// is none of the styles before and no link.
 	Other,
+	// A link: the text between its marks is the text that shows.
+	Link,
 }
 
 @(private)
@@ -843,6 +845,8 @@ pair_style :: proc(type: Md_Span) -> Pair_Style {
 		return .Strike
 	case .Code:
 		return .Code
+	case .A:
+		return .Link
 	}
 	return .Other
 }

@@ -319,8 +319,8 @@ that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. The formatting bar shows
 with the controls that the core has commands for: the text style of
 the block (body text, or a heading of a level), the styles of text,
-which are bold, italic, and struck text, and the lists (all also in
-the Format menu, with code and the block quote). A style command is for the text that is selected, or
+which are bold, italic, and struck text, a link, and the lists (all
+also in the Format menu, with code and the block quote). A style command is for the text that is selected, or
 for the word of the caret; text that has the style loses it, and the
 button of a style shows when the text at the caret has it. The text
 style is of the block of the caret: a paragraph gets the "#"s of a
@@ -342,7 +342,12 @@ puts the blocks in one quote, or takes them out of their quote; it
 does nothing for blocks that start or end inside a list in a list,
 and it puts no quote around one block in a list item that has a check
 box or more than one line.
-The other controls of the bar of the web editor (a link, quote, code
+The link command opens a popover for the text and the address of a
+link, and puts the link in the place of the selection; in a link, it
+is for all of that link, which gets the new text and address (the
+popover does not show the address that the link has). It does
+nothing for a selection that has only a part of a link.
+The other controls of the bar of the web editor (quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with

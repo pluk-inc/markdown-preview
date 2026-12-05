@@ -1386,10 +1386,19 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 The formatting bar (2026-12-04):
 
 - The bar has the text style of the block, the styles of text, and
-  the lists (`formattingControls` of the native view). The next steps,
-  each with a command of the core and its control: the popover of a
-  link, the popover of a code block and a table. The source mode has
+  a link, and the lists (`formattingControls` of the native view). The
+  next step, with its commands of the core: the popover of a code
+  block and a table. The source mode has
   no native form.
+- The popover of a link in a link shows its text and an empty address:
+  the core does not give the target of the link (`mdcore_link_selection`
+  gives the text only, as the web editor does), and a link by a
+  definition ("[text][id]") becomes a link with its address in it. The
+  target and the title of the link for the popover are open.
+- The Link command of the Format menu opens the popover at the link
+  button of the bar (`linkUsesPopover`); the native view has no link
+  command with no popover. A caret in a word gets a link with the
+  address as its text at the caret, not a link of the word.
 - The quote command has no control in the bar yet: the bar has it in
   the popover of the block styles, which comes with the code block.
   It is in the Format menu.
@@ -4034,6 +4043,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   Checked on the hidden display with the keys of the Format menu: a
   paragraph to a heading and back, another level, and an empty
   paragraph with text typed after the command.
+- **2026-12-04** — The link of the formatting bar in the native view
+  (`mdcore_link_selection`, `mdcore_format_link`, `document.link_edit`,
+  `link_source`). A pair of the parser says that it is a link
+  (`Pair_Style.Link`), so the command finds the link of the caret with
+  no read of Markdown. The host gives the range back that it got, and
+  the core takes it only for the block of the caret and with all of
+  the selection in it. Host: `fetchLinkSelection` and `insertLink` are
+  of `FormattingEditor`, and the popover is on each macOS for the
+  native view. Checked on the hidden display with Command-K: a link
+  of a selected word, and the popover for a caret in that link.
 - **2026-12-04** — The lists of the formatting bar and the block quote
   of the Format menu in the native view (`mdcore_format_list`,
   `mdcore_format_quote`, `document.list_edit`, `document.quote_edit`).

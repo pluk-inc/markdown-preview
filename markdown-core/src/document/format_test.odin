@@ -372,3 +372,158 @@ test_a_quote_command_puts_blocks_in_a_quote_and_takes_them_out :: proc(t: ^testi
 		testing.expect_value(t, quoted(c.source, c.on, c.from, c.to), c.after)
 	}
 }
+
+// The source after a link command for a range of the first block.
+@(private = "file")
+linked :: proc(source, label, target: string, from, to: int) -> string {
+	context.allocator = context.temp_allocator
+	doc := parse(source)
+	pairs: [dynamic]Pair
+	block_map(&doc, 0, &pairs)
+	edit, after, ok := link_edit(doc.source, pairs[:], label, target, from, to, block_at(&doc, 0).kind == .Table)
+	if !ok {
+		return "refused"
+	}
+	return marked(string(edited(doc.source, edit)), after, after)
+}
+
+@(test)
+test_a_link_command_puts_a_link_in_the_place_of_a_range :: proc(t: ^testing.T) {
+	Case :: struct {
+		source, label, target: string,
+		from, to:              int,
+		after:                 string,
+	}
+	cases := []Case {
+		{"a bc d\n", "bc", "https://x.y", 2, 4, "a [bc](https://x.y)| d\n"},
+		{"a d\n", "", "https://x.y", 2, 2, "a [https://x.y](https://x.y)|d\n"},
+		// What would end the text or the target is escaped.
+		{"a\n", "b[c]\\", " x y(z) ", 1, 1, "a[b\\[c\\]\\\\](x%20y%28z%29)|\n"},
+		{"a\n", "b\nc", "x", 1, 1, "a[b c](x)|\n"},
+		{"a\n", "b", "", 1, 1, "refused"},
+		{"a\n", "b", "x\ny", 1, 1, "refused"},
+		// All of a link gets another text and target; a part of one, and
+		// a place in one, get no link.
+		{"a [bc](u) d\n", "ef", "v", 2, 9, "a [ef](v)| d\n"},
+		{"a [bc](u) d\n", "c", "v", 4, 5, "refused"},
+		{"a [bc](u) d\n", "x", "v", 0, 4, "refused"},
+		// Text with a style in it, and text in a style.
+		{"a **bc** d\n", "bc", "v", 2, 8, "a [bc](v)| d\n"},
+		{"a **bc** d\n", "b", "v", 4, 5, "a **[b](v)|c** d\n"},
+		{"a **bc** d\n", "x", "v", 0, 5, "refused"},
+		{"a `bc` d\n", "b", "v", 3, 4, "refused"},
+		{"# abc\n", "x", "v", 1, 1, "refused"},
+		// An address in "<" and ">", and a "!" before the link.
+		{"a <https://x.y> d\n", "ef", "v", 2, 15, "a [ef](v)| d\n"},
+		{"a <https://x.y> d\n", "ef", "v", 5, 8, "refused"},
+		{"Look !here\n", "here", "v", 6, 10, "Look \\![here](v)|\n"},
+		{"Look \\!here\n", "here", "v", 7, 11, "Look \\![here](v)|\n"},
+		// A backslash before the link is text still.
+		{"path\\name\n", "name", "v", 5, 9, "path\\\\[name](v)|\n"},
+		// In a cell of a table.
+		{"| a |\n| - |\n| b |\n", "x|y", "u|v", 2, 3, "| [x\\|y](u%7Cv)| |\n| - |\n| b |\n"},
+	}
+	for c in cases {
+		testing.expect_value(t, linked(c.source, c.label, c.target, c.from, c.to), c.after)
+	}
+	context.allocator = context.temp_allocator
+	pairs: [dynamic]Pair
+	doc := parse("a [bc](u) d\n")
+	block_map(&doc, 0, &pairs)
+	link, has := link_around(doc.source, pairs[:], 4, 4)
+	testing.expect(t, has && link.open == 2 && link.close_end == 9)
+	_, has = link_around(doc.source, pairs[:], 1, 4)
+	testing.expect(t, !has)
+	// The text of a link for the popover gives the same source again.
+	label, again: [dynamic]u8
+	link_label(transmute([]u8)string("a\\[b\\] \\\\ c"), false, &label)
+	testing.expect_value(t, string(label[:]), "a\\[b\\] \\\\ c")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\[b\\] \\\\ c](u)")
+	clear(&label)
+	link_label(transmute([]u8)string("x\\|y"), true, &label)
+	testing.expect_value(t, string(label[:]), "x|y")
+	// A text over two lines of a quote has no ">" of the second line.
+	clear(&pairs)
+	clear(&label)
+	doc = parse("> [ab\n> cd](old)\n")
+	block_map(&doc, 0, &pairs)
+	link, has = link_around(doc.source, pairs[:], 4, 4)
+	_, _, text_from, text_to := link_bounds(doc.source, link)
+	link_text(&doc, 0, text_from, text_to, true, &label)
+	testing.expect_value(t, string(label[:]), "ab cd")
+	clear(&label)
+	doc = parse("> ab\n> cd\n")
+	link_text(&doc, 0, 2, 9, false, &label)
+	testing.expect_value(t, string(label[:]), "ab cd")
+	// Code in the text of a link is as it is, to the popover and back.
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("`[x]` \\[y\\]"), false, &label)
+	testing.expect_value(t, string(label[:]), "`[x]` \\[y\\]")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[`[x]` \\[y\\]](u)")
+	// A backslash before a mark is in the text as it is; a "`" with
+	// no end is text.
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("a\\*b"), false, &label)
+	testing.expect_value(t, string(label[:]), "a\\*b")
+	link_source(string(label[:]), "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\*b](u)")
+	clear(&again)
+	link_source("a`b", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[a\\`b](u)")
+	// An image in the text is as it is, and a link in it is its text.
+	clear(&again)
+	link_source("![build](badge.svg) ok", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[![build](badge.svg) ok](u)")
+	clear(&again)
+	link_source("a [bc](u) d [e", "v", false, &again)
+	testing.expect_value(t, string(again[:]), "[a bc d \\[e](v)")
+	// Brackets and parentheses that are no link are text.
+	clear(&again)
+	link_source("a [b](not a URL) c", "v", false, &again)
+	testing.expect_value(t, string(again[:]), "[a \\[b\\](not a URL) c](v)")
+	// An image with a title is an image.
+	clear(&again)
+	link_source("![badge](badge.svg \"Build\")", "u", false, &again)
+	testing.expect_value(t, string(again[:]), "[![badge](badge.svg \"Build\")](u)")
+	// An image in a cell of a table keeps the backslash of its "|".
+	clear(&label)
+	clear(&again)
+	link_label(transmute([]u8)string("![a\\|b](i.svg)"), true, &label)
+	link_source(string(label[:]), "u", true, &again)
+	testing.expect_value(t, string(again[:]), "[![a\\|b](i.svg)](u)")
+	// Code over a line break in the text is code, with its backslash.
+	clear(&label)
+	doc = parse("[x `ab\\\ncd`](old)\n")
+	link_text(&doc, 0, 1, 11, true, &label)
+	testing.expect_value(t, string(label[:]), "x `ab\\ cd`")
+	// The backslash of a line break in the text is no text.
+	clear(&label)
+	doc = parse("[ab\\\ncd](old)\n")
+	link_text(&doc, 0, 1, 7, true, &label)
+	testing.expect_value(t, string(label[:]), "ab cd")
+	// A caret at an end of a link is beside it.
+	clear(&pairs)
+	doc = parse("a [bc](u) d\n")
+	block_map(&doc, 0, &pairs)
+	_, has = link_around(doc.source, pairs[:], 2, 2)
+	testing.expect(t, !has)
+	_, has = link_around(doc.source, pairs[:], 9, 9)
+	testing.expect(t, !has)
+	_, has = link_around(doc.source, pairs[:], 2, 9)
+	testing.expect(t, has)
+	// The "&" of an entity in an address; not the one of a query.
+	clear(&again)
+	link_source("a", "x?q=&amp;&b=1", false, &again)
+	testing.expect_value(t, string(again[:]), "[a](x?q=\\&amp;&b=1)")
+	// An address in "<" and ">": all of it, and the address as its text.
+	clear(&pairs)
+	doc = parse("a <https://x.y> d\n")
+	block_map(&doc, 0, &pairs)
+	link, has = link_around(doc.source, pairs[:], 6, 6)
+	a, b, c, d := link_bounds(doc.source, link)
+	testing.expect(t, has && a == 2 && b == 15 && c == 3 && d == 14)
+}

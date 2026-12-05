@@ -2,6 +2,7 @@ package document
 
 import "core:fmt"
 import "core:slice"
+import "core:strings"
 import "core:unicode/utf8"
 
 // The commands of the formatting bar for a style of text: bold, italic,
@@ -961,4 +962,364 @@ quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, al
 		return {}, 0, 0, false
 	}
 	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+}
+
+// All of a link in the source, and its text between the marks. An
+// address that is a link with no marks of a text ("<https://x.y>",
+// and an address alone) has no marks in its pair: all of it is the
+// element of the parser, and its text is the address.
+link_bounds :: proc(source: []u8, p: Pair) -> (from, to, text_from, text_to: int) {
+	if p.open < p.open_end || p.close < p.close_end {
+		return p.open, p.close_end, p.open_end, p.close
+	}
+	from, to = p.from, p.to
+	text_from, text_to = from, to
+	if to - from >= 2 && source[from] == '<' && source[to - 1] == '>' {
+		text_from, text_to = from + 1, to - 1
+	}
+	return
+}
+
+// The link that all of a range of the source is in. A caret is in a
+// link only between its two ends: at an end, it is beside the link.
+link_around :: proc(source: []u8, pairs: []Pair, from, to: int) -> (link: Pair, ok: bool) {
+	for p in pairs {
+		if p.style != .Link || p.close < 0 {
+			continue
+		}
+		if a, b, _, _ := link_bounds(source, p); a <= from && to <= b && (from < to || (a < from && to < b)) {
+			return p, true
+		}
+	}
+	return
+}
+
+// The end of the code in a text whose first run of backticks is at
+// `at`: after the next run of as many. With no such run, the end of
+// the first run, which is text then; `code` says which.
+@(private = "file")
+code_end :: proc(text: []u8, at: int) -> (end: int, code: bool) {
+	run := at
+	for run < len(text) && text[run] == '`' {
+		run += 1
+	}
+	for i := run; i < len(text); {
+		if text[i] != '`' {
+			i += 1
+			continue
+		}
+		j := i
+		for j < len(text) && text[j] == '`' {
+			j += 1
+		}
+		if j - i == run - at {
+			return j, true
+		}
+		i = j
+	}
+	return run, false
+}
+
+// True for a character that a backslash before it makes text of.
+@(private = "file")
+escapable :: proc(c: u8) -> bool {
+	return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
+}
+
+// The text of a link for the popover, from its source. It is Markdown
+// still: the marks of a style, code, an image, and each backslash that
+// makes text of a mark stay, so `link_source` gives the same source
+// again. Only the backslash before a "|" in a table goes, which
+// `link_source` puts back.
+link_label :: proc(text: []u8, in_table: bool, out: ^[dynamic]u8) {
+	for i := 0; i < len(text); i += 1 {
+		if text[i] == '`' {
+			end, _ := code_end(text, i)
+			append(out, ..text[i:end])
+			i = end - 1
+			continue
+		}
+		if text[i] == '\\' && i + 1 < len(text) && escapable(text[i + 1]) {
+			// The two are one character of the text.
+			i += 1
+			if !(in_table && text[i] == '|') {
+				append(out, '\\')
+			}
+		}
+		append(out, text[i])
+	}
+}
+
+// The text that the popover of a link shows for a range of a block:
+// the source of the range, or with `label` the text of a link as a
+// reader types it (`link_label`). A range over more than one line has
+// one space for each line break, and no mark of a quote or of a list
+// item that a later line starts with: the text is made from the lines
+// of the block as the parser gives them.
+link_text :: proc(doc: ^Document, block, from, to: int, label: bool, out: ^[dynamic]u8) {
+	in_table := block_at(doc, block).kind == .Table
+	add :: proc(text: []u8, label, in_table: bool, out: ^[dynamic]u8) {
+		if label {
+			link_label(text, in_table, out)
+		} else {
+			append(out, ..text)
+		}
+	}
+	if in_table || !strings.contains_any(string(doc.source[from:to]), "\r\n") {
+		add(doc.source[from:to], label, in_table, out)
+		return
+	}
+	// The lines of the range with a line break between them, then one
+	// space for each line break. Code can go over a line break, so it
+	// is found in all of the text: a backslash at the end of a line
+	// is a line break only when it is not in code, and no text then.
+	lines := block_lines(doc, block)
+	defer delete(lines)
+	joined := make([dynamic]u8, context.temp_allocator)
+	for l in lines {
+		if a, b := max(from, l.start), min(to, l.end); a < b {
+			if len(joined) > 0 {
+				append(&joined, '\n')
+			}
+			append(&joined, ..doc.source[a:b])
+		}
+	}
+	text := make([dynamic]u8, context.temp_allocator)
+	for i := 0; i < len(joined); i += 1 {
+		switch c := joined[i]; c {
+		case '`':
+			end, _ := code_end(joined[:], i)
+			for ch in joined[i:end] {
+				append(&text, ch == '\n' ? ' ' : ch)
+			}
+			i = end - 1
+		case '\\':
+			if i + 1 < len(joined) && joined[i + 1] != '\n' {
+				append(&text, c, joined[i + 1])
+				i += 1
+			} else if i + 1 == len(joined) {
+				append(&text, c)
+			}
+		case '\n':
+			append(&text, ' ')
+		case:
+			append(&text, c)
+		}
+	}
+	add(text[:], label, in_table, out)
+}
+
+// The matching "]" of the "[" at `at` in the text of a link, with no
+// look into code and at a character after a backslash.
+@(private = "file")
+bracket_end :: proc(label: string, at: int, open: u8 = '[', close: u8 = ']') -> (end: int, ok: bool) {
+	depth := 0
+	for i := at; i < len(label); i += 1 {
+		switch label[i] {
+		case '\\':
+			i += 1
+		case '`':
+			run, _ := code_end(transmute([]u8)label, i)
+			i = run - 1
+		case '\n', '\r':
+			return
+		case open:
+			depth += 1
+		case close:
+			depth -= 1
+			if depth == 0 {
+				return i, true
+			}
+		}
+	}
+	return
+}
+
+// True for what is between the "(" and the ")" of a link or an image:
+// an address with no space in it, and after it a title in quotes or
+// nothing.
+@(private = "file")
+target_fits :: proc(inside: string) -> bool {
+	inside := strings.trim_space(inside)
+	space := strings.index_any(inside, " \t")
+	if space < 0 {
+		return true
+	}
+	title := strings.trim_space(inside[space:])
+	return len(title) >= 2 && (title[0] == '"' || title[0] == '\'') && title[len(title) - 1] == title[0]
+}
+
+// The text of a link as its source. Code, an image, and a backslash
+// with the character that it makes text of are as the text has them.
+// A link in the text is its text only (a link has no link in it). Each
+// other "[" and "]" gets a backslash, and so do a backslash at the end
+// and a "`" with no end, which would end the text or start code that
+// ends after the link. `in_table`: a "|" would end the cell.
+@(private = "file")
+link_label_source :: proc(label: string, in_table: bool, out: ^[dynamic]u8) {
+	for i := 0; i < len(label); i += 1 {
+		switch c := label[i]; c {
+		case '`':
+			end, code := code_end(transmute([]u8)label, i)
+			for j in i ..< end {
+				if !code || (in_table && label[j] == '|' && label[j - 1] != '\\') {
+					append(out, '\\')
+				}
+				append(out, label[j])
+			}
+			i = end - 1
+		case '\\':
+			append(out, c)
+			if i + 1 == len(label) {
+				append(out, c)
+			} else if escapable(label[i + 1]) {
+				i += 1
+				append(out, label[i])
+			}
+		case '[':
+			// An image or a link: "[", its text, "](", its target, ")".
+			// Not with words in the place of the target: that is
+			// text ("[b](not an address)").
+			if close, has := bracket_end(label, i); has && close + 1 < len(label) && label[close + 1] == '(' {
+				if end, whole := bracket_end(label, close + 1, '(', ')'); whole && target_fits(label[close + 2:end]) {
+					if i > 0 && label[i - 1] == '!' {
+						for j in i ..= end {
+							if in_table && label[j] == '|' && label[j - 1] != '\\' {
+								append(out, '\\')
+							}
+							append(out, label[j])
+						}
+					} else {
+						link_label_source(label[i + 1:close], in_table, out)
+					}
+					i = end
+					continue
+				}
+			}
+			append(out, '\\', c)
+		case ']':
+			append(out, '\\', c)
+		case '|':
+			if in_table {
+				append(out, '\\')
+			}
+			append(out, c)
+		case '\r', '\n':
+			// One space for a line break.
+			if i == 0 || (label[i - 1] != '\r' && label[i - 1] != '\n') {
+				append(out, ' ')
+			}
+		case:
+			append(out, c)
+		}
+	}
+}
+
+// The source of a link with a text and a target, as the link command
+// writes it. A text with nothing in it is the target. The text is
+// Markdown (`link_label_source`). The bytes that would end the target
+// are escaped: a space, "<", ">", "\\", "(", and ")" in the
+// target, as the numbers of an address, and the "&" of an entity gets
+// a backslash. `in_table`: a "|" would end the cell.
+// False for a target with nothing in it or with a line break.
+link_source :: proc(label, target: string, in_table: bool, out: ^[dynamic]u8) -> bool {
+	target := strings.trim_space(target)
+	if target == "" || strings.contains_any(target, "\r\n") {
+		return false
+	}
+	append(out, '[')
+	link_label_source(label == "" ? target : label, in_table, out)
+	append(out, "](")
+	hex := "0123456789ABCDEF"
+	for i := 0; i < len(target); i += 1 {
+		switch c := target[i]; c {
+		case ' ', '\t', '<', '>', '\\', '(', ')':
+			append(out, '%', hex[c >> 4], hex[c & 15])
+		case '|':
+			if in_table {
+				append(out, "%7C")
+			} else {
+				append(out, c)
+			}
+		case '&':
+			// Not the start of an entity ("&amp;"), which the parser
+			// would make another character of.
+			end := i + 1
+			for end < len(target) && (target[end] == '#' || (target[end] >= '0' && target[end] <= '9') || (target[end] | 0x20 >= 'a' && target[end] | 0x20 <= 'z')) {
+				end += 1
+			}
+			if end > i + 1 && end < len(target) && target[end] == ';' {
+				append(out, '\\')
+			}
+			append(out, c)
+		case:
+			append(out, c)
+		}
+	}
+	append(out, ')')
+	return true
+}
+
+// The edit that puts a link in the place of a range of a block: the
+// range is the text that was selected, a caret, or all of a link that
+// gets another text and target. `pairs` are the marks of the block.
+// `after` is the end of the link. `ok` is false with no edit: a target
+// that `link_source` does not take, a range that has a part of a link
+// or is in one (a link has no link in it), a range that cuts another
+// element or a mark, and a range in code.
+link_edit :: proc(source: []u8, pairs: []Pair, label, target: string, from, to: int, in_table: bool, allocator := context.allocator) -> (edit: Edit, after: int, ok: bool) {
+	if from < 0 || to < from || to > len(source) {
+		return
+	}
+	for p in pairs {
+		if p.line {
+			// The mark of a line is no text of it.
+			if from < p.open_end && (to > p.open || from >= p.open) {
+				return
+			}
+			continue
+		}
+		if p.close < 0 {
+			continue
+		}
+		open, close_end, open_end, close := p.open, p.close_end, p.open_end, p.close
+		if p.style == .Link {
+			open, close_end, open_end, close = link_bounds(source, p)
+		}
+		around := from <= open && to >= close_end
+		apart := to <= open || from >= close_end
+		inside := from >= open_end && to <= close
+		if !around && !apart && (p.style == .Link || !inside) {
+			return
+		}
+		if inside && (p.whole || p.style == .Code) {
+			return
+		}
+	}
+	text := make([dynamic]u8, allocator)
+	// A "!" before the link would make an image of it: it gets a
+	// backslash, when it has none.
+	start := from
+	slashes := 0
+	for from - 2 - slashes >= 0 && source[from - 2 - slashes] == '\\' {
+		slashes += 1
+	}
+	if from > 0 && source[from - 1] == '!' && slashes % 2 == 0 {
+		start = from - 1
+		append(&text, "\\!")
+	}
+	// A backslash before the link that is text would make text of the
+	// "[" of the link: it gets a backslash, and is that text still.
+	slashes = 0
+	for from - 1 - slashes >= 0 && source[from - 1 - slashes] == '\\' {
+		slashes += 1
+	}
+	if slashes % 2 == 1 {
+		append(&text, '\\')
+	}
+	if !link_source(label, target, in_table, &text) {
+		delete(text)
+		return
+	}
+	return {start, to, string(text[:])}, start + len(text), true
 }

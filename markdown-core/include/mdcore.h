@@ -333,6 +333,28 @@ bool mdcore_format_list(void *ctx, int style, bool toggle);
 // start in an item after its first block.
 bool mdcore_format_quote(void *ctx);
 
+// The range of the source that a link command is for, and its text:
+// the selection in one block, or the caret (an empty text). With
+// `expand`, a selection or a caret in a link gives all of the link, and
+// the text between its marks. The text is UTF-8 with no NUL at its end,
+// `length` bytes, in memory of the core that stays until the next call
+// of this or of a function that gives the text of the selection; it
+// can be NULL for an empty text. `from` and `to` are -1 for no range:
+// no caret, a selection over two blocks or two
+// cells, and a block that is no paragraph, heading, or table.
+const char *mdcore_link_selection(void *ctx, bool expand, long *from, long *to, long *length);
+
+// Puts the link "[text](target)" in the place of the range `from` to
+// `to` of the source, which mdcore_link_selection gave, and puts the
+// caret after it. A text with nothing in it is the target. The bytes
+// that would end the text or the target are escaped. One step of Undo.
+// False, with no change: a target with nothing in it or with a line
+// break, a range that is not of the block of the caret or has not all
+// of the selection, a range that has a part of a link or is in one, a
+// range that cuts another element, and a range in code.
+bool mdcore_format_link(void *ctx, const char *text, long text_length,
+                        const char *target, long target_length, long from, long to);
+
 // What mdcore_format_state says of the text at the caret.
 typedef struct {
     // The styles that all of the text of the selection has, or the
@@ -345,6 +367,8 @@ typedef struct {
     int list;
     // That block is in a quote: mdcore_format_quote takes it out.
     bool quote;
+    // All of the selection, or the caret, is in a link.
+    bool link;
 } mdcore_formatting;
 
 // Says the styles of the text at the caret. False where

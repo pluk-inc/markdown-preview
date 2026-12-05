@@ -60,6 +60,10 @@ extension DocumentWindowController {
 
     func formatMarkdown(_ command: String) {
         guard isEditing else { return }
+        if command == "link", mainSplit?.formattingEditor?.linkUsesPopover == true {
+            _ = showLinkPopoverFromMenu()
+            return
+        }
         mainSplit?.formattingEditor?.exec(command)
     }
 
