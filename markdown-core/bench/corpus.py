@@ -150,6 +150,37 @@ def table(rows: int) -> str:
     return "# " + text.words(2, 4) + "\n\n" + lines + "\n"
 
 
+MIXED_WORDS = ("alpha beta gamma delta value total Query Wide AVA WAVE office fi "
+               "12:30 To: (note) file-name.md cost, done.").split()
+
+
+def table_mixed(rows: int) -> str:
+    """One table with the cells of a real document: words with a ":" (a
+    time, "To:"), which a font can give another glyph beside digits and
+    capital letters, marks, a "-" in a word, bold rows, rows with code,
+    rows that start with Cyrillic words, empty cells, and a last column
+    of many words. The table of `table` has only words of small letters."""
+    pick = random.Random(5)
+
+    def words(low: int, high: int) -> str:
+        return " ".join(pick.choice(MIXED_WORDS) for _ in range(pick.randint(low, high)))
+
+    lines = ["| Id | Name | Left | Center | Right | Notes |", "| --- | --- | :--- | :---: | ---: | --- |"]
+    for row in range(rows):
+        if row % 17 == 0:
+            notes = ""
+        elif row % 7 == 0:
+            notes = f"**{words(2, 3)}**"
+        elif row % 11 == 0:
+            notes = f"`{words(3, 9)}`"
+        elif row % 13 == 0:
+            notes = "Привет мир " + words(2, 6)
+        else:
+            notes = words(2, 15)
+        lines.append(f"| {row} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {notes} |")
+    return "# Tables\n\n" + "\n".join(lines) + "\n\nThe end of the document.\n"
+
+
 def paragraph(target_bytes: int) -> str:
     """One paragraph with no empty line: the core lays a paragraph out in
     one step."""
@@ -298,11 +329,14 @@ MAKERS = {
     "notes": lambda: notes(300_000),
     "pictures": pictures,
     "diagrams": diagrams,
+    "table-mixed": lambda: table_mixed(2000),
+    "table-mixed20": lambda: table_mixed(20000),
     "prose5": lambda: prose(5_000_000),
     "prose10": lambda: prose(10_000_000),
 }
-# The two largest take minutes for a run of all cases: only by name.
-LARGE = ("prose5", "prose10")
+# Only by name: the two largest take minutes for a run of all cases, and
+# the two tables of mixed cells are a second and a third table.
+LARGE = ("table-mixed", "table-mixed20", "prose5", "prose10")
 NAMES = tuple(name for name in MAKERS if name not in LARGE)
 
 
@@ -331,9 +365,10 @@ def add_argument(parser) -> None:
     """The --documents option of a benchmark program."""
     parser.add_argument("--documents", default="short,long",
                         help=f"a list of {', '.join(NAMES)}, or all (default short,long); "
-                        f"also {' and '.join(LARGE)} (5 and 10 MB), which all does not include")
+                        f"also {', '.join(LARGE)} (two tables of mixed cells, of 2,000 and 20,000 rows, "
+                        "and prose of 5 and 10 MB), which all does not include")
 
 
 if __name__ == "__main__":
     for name, path in documents(",".join(MAKERS)):
-        print(f"{name:10} {path.stat().st_size / 1024:8.0f} KB  {path}")
+        print(f"{name:13} {path.stat().st_size / 1024:8.0f} KB  {path}")
