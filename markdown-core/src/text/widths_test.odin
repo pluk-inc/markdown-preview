@@ -101,15 +101,29 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	defer font_release(font)
 	w := widths_create(font)
 	defer widths_destroy(w)
-	for s in ([]string{"é", "a\tb", "a\nb", "日本", "ok 🙂", "\x7f"}) {
+	for s in ([]string{"a\tb", "a\nb", "one two\u2028three", "\x7f", "bad \xff byte", "a עברית", "عربي"}) {
 		_, ok := widths_measure(w, s)
 		testing.expect(t, !ok, s)
 	}
 	width, ok := widths_measure(w, "")
 	testing.expect(t, ok && width == 0)
-	// The ":" of this font is another glyph between capital letters.
-	_, ok = widths_measure(w, "V:V")
+	// The ":" of this font is another glyph between capital letters:
+	// "V:V" has no sum, and is a word that is shaped one time.
+	_, ok = widths_sum(w, "V:V", -1, nil)
 	testing.expect(t, !ok)
+	shaped: f64
+	shaped, ok = widths_measure(w, "V:V")
+	testing.expect(t, ok && abs(shaped - f64(text_width("V:V", font))) < 0.001)
+	testing.expect_value(t, len(w.words), 1)
+	widths_measure(w, "a V:V and V:V")
+	testing.expect_value(t, len(w.words), 1)
+	// Not beside a character of another span of the same run.
+	_, ok = widths_measure(w, "V:V", 'a')
+	testing.expect(t, !ok)
+	_, ok = widths_measure(w, "x V:V", 0, nil, 'a')
+	testing.expect(t, !ok)
+	_, ok = widths_measure(w, "x V:V y", 'a', nil, 'a')
+	testing.expect(t, ok)
 	// A text in two pieces: the pair at the border has its kerning.
 	whole, _ := widths_measure(w, "AVA")
 	first, _ := widths_measure(w, "A")
@@ -143,6 +157,77 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	testing.expect(t, !ok)
 }
 
+// A text with words that have no sum (not ASCII, another font for a
+// character, a glyph that changes beside others) has the width of its
+// shaped text: each such word is shaped one time, and its spaces are
+// placed by the glyphs beside them.
+@(test)
+test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t: ^testing.T) {
+	WORDS := []string{"a", "To", "Wave", "AV", "12:30", "To:", "V:V", "10:45:07", "über", "señor", "naïve", "Привет", "мир", "ТОЛСТОЙ", "βήτα", "日本語", "中文", "한국어", "🙂", "✅", "👨‍👩‍👧‍👦", "é", "x²", "→", "“quoted”", "…", "—", "office", "fi", "ﬁ", "ไทย", "1,234.50", "a/b"}
+	fonts := widths_fonts()
+	defer release(fonts)
+	state := rand.create(23)
+	context.random_generator = rand.default_random_generator(&state)
+	texts, words, most := 0, 0, f64(0)
+	for font in fonts {
+		if hand_writing(font) {
+			continue
+		}
+		w := widths_create(font)
+		defer widths_destroy(w)
+		for _ in 0 ..< 300 {
+			b := strings.builder_make(context.temp_allocator)
+			for word in 0 ..< 1 + rand.int_max(7) {
+				if word > 0 {
+					strings.write_byte(&b, ' ')
+				}
+				strings.write_string(&b, WORDS[rand.int_max(len(WORDS))])
+			}
+			s := strings.to_string(b)
+			each := make([]Advance, len(s), context.temp_allocator)
+			width, ok := widths_measure(w, s, 0, each)
+			testing.expect(t, ok, s)
+			shaped := f64(text_width(s, font))
+			texts += 1
+			most = max(most, abs(width - shaped))
+			testing.expect(t, abs(width - shaped) < 0.001, fmt.tprintf("%q is %v wide from its words and %v shaped, in font %v", s, width, shaped, font_family(font, context.temp_allocator)))
+			sum: f64
+			for one in each {
+				sum += one.single + one.kern
+			}
+			testing.expect(t, abs(sum - width) < 1e-6)
+		}
+		words += len(w.words)
+		// Not more words than the list has, for 300 texts.
+		testing.expect(t, len(w.words) <= len(WORDS))
+	}
+	testing.expect(t, texts > 4000 && words > 300, fmt.tprintf("%d texts, %d words, %v points at most", texts, words, most))
+}
+
+// A font keeps a number of words and no more: a text with a word that
+// has no room has no width.
+@(test)
+test_a_font_keeps_a_number_of_words_and_no_more :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	w := widths_create(font)
+	defer widths_destroy(w)
+	refused := 0
+	for i in 0 ..< WORDS_MOST + 50 {
+		_, ok := widths_measure(w, fmt.tprintf("é%d", i))
+		refused += int(!ok)
+	}
+	testing.expect_value(t, len(w.words), WORDS_MOST)
+	testing.expect_value(t, refused, 50)
+	testing.expect(t, w.words_bytes <= WORDS_BYTES_MOST)
+	// A word that is there has its width, a long one has none.
+	_, ok := widths_measure(w, "é7")
+	testing.expect(t, ok)
+	long := strings.repeat("é", WORD_BYTES_MOST, context.temp_allocator)
+	_, ok = widths_measure(w, long)
+	testing.expect(t, !ok)
+}
+
 // The lines of a text of words with no shaping are the lines that the
 // text system breaks it into: the same ends and the same widths.
 @(test)
@@ -171,8 +256,19 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 				for _ in 0 ..< rand.int_max(4) / 3 {
 					strings.write_byte(&b, open[rand.int_max(len(open))])
 				}
-				for _ in 0 ..< 1 + rand.int_max(9) {
-					strings.write_byte(&b, letters[rand.int_max(len(letters))])
+				for letter in 0 ..< 1 + rand.int_max(9) {
+					// A mark in the word, between two of its letters.
+					next := letters[rand.int_max(len(letters))]
+					if letter > 0 && rand.int_max(8) == 0 {
+						inner := ".,:--"
+						mark := inner[rand.int_max(len(inner))]
+						// A "-" only between two letters.
+						before := b.buf[len(b.buf) - 1]
+						if mark != '-' || ((before | 0x20) >= 'a' && (before | 0x20) <= 'z' && (next | 0x20) >= 'a' && (next | 0x20) <= 'z') {
+							strings.write_byte(&b, mark)
+						}
+					}
+					strings.write_byte(&b, next)
 				}
 				for _ in 0 ..< rand.int_max(5) / 3 {
 					strings.write_byte(&b, close[rand.int_max(len(close))])
@@ -194,7 +290,8 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 				defer line_destroy(line)
 				end, line_width, known := widths_break(s, each, start, f64(width))
 				if !known {
-					// A word wider than the room, or a line as wide as it.
+					// A line as wide as its room, or a break in a word that
+					// was shaped as a whole.
 					shaped_lines += 1
 					break
 				}
@@ -226,10 +323,10 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 // the text has other signs: such a text has no lines with no shaping.
 @(test)
 test_which_texts_have_lines_with_no_shaping :: proc(t: ^testing.T) {
-	for s in ([]string{"word", "two words", "A sentence, with marks. And (brackets) too!", "it's 100 \"quoted\" #tags", "[x] {y}"}) {
+	for s in ([]string{"word", "two words", "A sentence, with marks. And (brackets) too!", "it's 100 \"quoted\" #tags", "[x] {y}", "at 12:30 and 10:45:07", "1,234.50 of a.b", "file.md", "a well-known file-name.md"}) {
 		testing.expect(t, widths_breaks_known(s), s)
 	}
-	for s in ([]string{"", " lead", "trail ", "two  spaces", "well-known", "a/b", "50%", "$5", "a+b", "x . y", "( open", "a.b", "(a)(b)", "a|b", "back\\slash", "é", "tab\there"}) {
+	for s in ([]string{"", " lead", "trail ", "two  spaces", "-5", "a--b", "end-", "a-(b)", "1-2", "a-1", "a/b", "50%", "$5", "a+b", "x . y", "( open", "a..b", "a.)b", "a!b", "(a)(b)", "a|b", "back\\slash", "é", "tab\there"}) {
 		testing.expect(t, !widths_breaks_known(s), s)
 	}
 }
