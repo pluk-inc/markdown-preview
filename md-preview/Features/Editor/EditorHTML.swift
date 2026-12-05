@@ -908,7 +908,11 @@ nonisolated enum EditorHTML {
                 };
                 requestAnimationFrame(function () { post("ready"); });
             };
+            function isIMEKeyEvent(e) {
+                return Boolean(e.isComposing || e.keyCode === 229 || e.key === "Process");
+            }
             document.addEventListener("keydown", function (e) {
+                if (isIMEKeyEvent(e)) return;
                 if (e.key === "Escape" && !e.defaultPrevented) post("cancel");
             });
             window.__mdLoadEditor(\(jsStringLiteral(markdown)), \(jsStringLiteral(assetBaseURL.map { MarkdownAssetResolution.baseHref(forFolder: $0) } ?? "")));
