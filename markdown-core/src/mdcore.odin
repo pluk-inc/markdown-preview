@@ -147,10 +147,10 @@ Ctx :: struct {
 	// up at the same point selects nothing.
 	mouse_down:      [2]f64,
 	mouse_dragged:   bool,
-	// The offset of the source under the pointer at the first press of
-	// a click: a double or a triple click selects there. The first click
-	// can make the marks at the caret show, and they move the text.
-	press:           Maybe(int),
+	// The place under the pointer at the first press of a click: a
+	// double or a triple click selects there. The first click can make
+	// the marks at the caret show, and they move the text.
+	press:           Maybe(Press),
 	// What a double or a triple click selected: a drag after it selects
 	// by words or lines, and keeps it. Nil after a press of one click.
 	unit:            Maybe(Unit),
@@ -2012,6 +2012,14 @@ set_caret :: proc(ctx: ^Ctx, stop: Stop, upstream: bool, anchor: document.Addres
 	caret_placed(ctx)
 }
 
+// The place of the press of a click, and its offset of the source when
+// the caret went there (-1 before that): the address of a text that
+// marks change is of no use after the change.
+Press :: struct {
+	at:     document.Address,
+	offset: int,
+}
+
 // The word or the line that a double or a triple click selected, and
 // where the pointer was at the last drag after it.
 Unit :: struct {
@@ -2405,6 +2413,11 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	at, upstream, placed := layout.caret_hit(&ctx.page, f32(x), y)
 	if placed {
 		stop, placed = stop_at(ctx, at)
+	}
+	// The press of this click: its place in the source, before the marks
+	// at the caret show (`mdcore_mouse` reads it for a double click).
+	if press, held := ctx.press.?; held && placed && press.at == at && press.offset < 0 {
+		ctx.press = Press{at, stop.offset}
 	}
 	if !placed {
 		if ctx.caret >= 0 {
@@ -4613,8 +4626,10 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		ctx.unit = nil
 		if !again {
 			ctx.press = nil
-			if offset, found := press_offset(ctx, x, y); found {
-				ctx.press = offset
+			// As a caret finds it: the empty line of a code block is that
+			// line, not the nearest text (`layout.hit_test`).
+			if at, _, found := layout.caret_hit(&ctx.page, f32(x), y); found {
+				ctx.press = Press{at, -1}
 			}
 		}
 		if phase >= 2 {
@@ -4702,22 +4717,14 @@ select_unit_at :: proc(ctx: ^Ctx, at: document.Address, lines: bool) -> (first, 
 	return document.selection_range(ctx.selection)
 }
 
-// The offset of the source under a point, for the press of a click. The
-// place of a caret there: unlike the selection's own `layout.hit_test`,
-// it is the empty line of a code block on that line, not the nearest
-// text.
-@(private)
-press_offset :: proc(ctx: ^Ctx, x, y: f64) -> (offset: int, ok: bool) {
-	at, _ := layout.caret_hit(&ctx.page, f32(x), y) or_return
-	stop := stop_at(ctx, at) or_return
-	stop_delete(stop)
-	return stop.offset, true
-}
-
-// The address of the text now at the offset of the press of a click.
+// The address of the text now at the press of a click.
 @(private)
 press_address :: proc(ctx: ^Ctx) -> (at: document.Address, ok: bool) {
-	offset := ctx.press.? or_return
+	press := ctx.press.? or_return
+	offset := press.offset
+	if offset < 0 {
+		return press.at, true
+	}
 	if offset > len(ctx.doc.source) {
 		return
 	}
@@ -4821,14 +4828,18 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
-	all := document.select_all(&ctx.doc)
+	ctx.selection = document.select_all(&ctx.doc)
+	// Its highlight is made with the next frame (`select_between` makes
+	// it now: for all of a long document that is 0.7 ms more).
 	ctx.display_valid = false
-	if all.active {
-		select_between(ctx, all.anchor, all.focus)
-	} else {
-		ctx.selection = all
-		reveal_update(ctx)
+	if ctx.caret >= 0 && ctx.selection.active {
+		// The caret of an editor is the end of the selection, so the
+		// next key with the selection goes on from there.
+		if stop, ok := stop_from(ctx, ctx.selection.focus, false); ok {
+			set_caret(ctx, stop, false, ctx.selection.anchor)
+		}
 	}
+	reveal_update(ctx)
 }
 
 // The selected text as UTF-8. The pointer is valid until the next call.
