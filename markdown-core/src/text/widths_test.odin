@@ -107,39 +107,39 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 	}
 	width, ok := widths_measure(w, "")
 	testing.expect(t, ok && width == 0)
-	// The ":" of this font is another glyph between capital letters:
-	// "V:V" has no sum, and is a word that is shaped one time.
-	_, ok = widths_sum(w, "V:V", -1, nil)
+	// The ":" of this font is another glyph between capital letters and
+	// digits: it is contextual, and "V:V" and a time are sums with it,
+	// with no word that is kept.
+	for s in ([]string{"V:V", "12:30:07", "To: 10:45", ":", "a : b", "x:"}) {
+		sum, _, summed := widths_sum(w, s, -1, -1, nil)
+		testing.expect(t, summed, s)
+		testing.expect(t, abs(sum - f64(text_width(s, font))) < 0.001, s)
+	}
+	testing.expect(t, int(':' - WIDTHS_FIRST) in w.contextual)
+	testing.expect_value(t, len(w.words), 0)
+	// Two of them side by side have no sum: a word that is shaped one
+	// time.
+	_, _, ok = widths_sum(w, "a::b", -1, -1, nil)
 	testing.expect(t, !ok)
 	shaped: f64
-	shaped, ok = widths_measure(w, "V:V")
-	testing.expect(t, ok && abs(shaped - f64(text_width("V:V", font))) < 0.001)
+	shaped, ok = widths_measure(w, "x a::b y a::b")
+	testing.expect(t, ok && abs(shaped - f64(text_width("x a::b y a::b", font))) < 0.001)
 	testing.expect_value(t, len(w.words), 1)
-	widths_measure(w, "a V:V and V:V")
-	testing.expect_value(t, len(w.words), 1)
-	// Not beside a character of another span of the same run.
-	_, ok = widths_measure(w, "V:V", 'a')
-	testing.expect(t, !ok)
-	_, ok = widths_measure(w, "x V:V", 0, nil, 'a')
-	testing.expect(t, !ok)
-	_, ok = widths_measure(w, "x V:V y", 'a', nil, 'a')
-	testing.expect(t, ok)
-	// A text in two pieces: the pair at the border has its kerning.
-	whole, _ := widths_measure(w, "AVA")
-	first, _ := widths_measure(w, "A")
-	second, _ := widths_measure(w, "VA", 'A')
-	alone, _ := widths_measure(w, "VA")
-	testing.expect(t, abs(first + second - whole) < 1e-9)
-	testing.expect(t, alone != second)
 	// The numbers of each byte give the same sum.
+	whole, _ := widths_measure(w, "AVA")
 	each: [3]Advance
-	widths_measure(w, "AVA", 0, each[:])
+	widths_measure(w, "AVA", each[:])
 	sum: f64
 	for one in each {
 		sum += one.single + one.kern
+		testing.expect(t, !one.shaped)
 	}
 	testing.expect(t, abs(sum - whole) < 1e-9)
 	testing.expect_value(t, each[0].kern, 0)
+	// Each byte of a word that was shaped as a whole says so.
+	marked: [7]Advance
+	widths_measure(w, "a é b", marked[:])
+	testing.expect(t, !marked[0].shaped && !marked[1].shaped && marked[2].shaped && marked[3].shaped && !marked[4].shaped)
 	// A text of some thousand characters. (A much longer one is shaped
 	// in another way by the text system, and is wider than its sum.)
 	long := strings.builder_make()
@@ -185,7 +185,7 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 			}
 			s := strings.to_string(b)
 			each := make([]Advance, len(s), context.temp_allocator)
-			width, ok := widths_measure(w, s, 0, each)
+			width, ok := widths_measure(w, s, each)
 			testing.expect(t, ok, s)
 			shaped := f64(text_width(s, font))
 			texts += 1
@@ -204,25 +204,88 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 	testing.expect(t, texts > 4000 && words > 300, fmt.tprintf("%d texts, %d words, %v points at most", texts, words, most))
 }
 
-// A font keeps a number of words and no more: a text with a word that
-// has no room has no width.
+// A contextual character (the ":" of the font of the system) between
+// each two characters, with characters around the three: the sum is
+// the width of the shaped text. All texts of five characters with a
+// ":" in the middle, from a list of characters of each kind, in four
+// faces; and random texts with some ":" in the other fonts.
 @(test)
-test_a_font_keeps_a_number_of_words_and_no_more :: proc(t: ^testing.T) {
+test_a_contextual_character_has_a_number_between_each_two_characters :: proc(t: ^testing.T) {
+	AROUND :: "07T VAao.-:(n"
+	system := font_system(.Regular, 15)
+	defer font_release(system)
+	faces := [4]base.Font{font_sized(system, 15), font_sized(system, 15, true), font_system(.Bold, 15), font_sized(system, 22)}
+	texts, refused := 0, 0
+	for face in faces {
+		defer font_release(face)
+		w := widths_create(face)
+		defer widths_destroy(w)
+		around := AROUND
+		for a in 0 ..< len(around) {
+			for b in 0 ..< len(around) {
+				for c in 0 ..< len(around) {
+					for d in 0 ..< len(around) {
+						s := string([]u8{around[a], around[b], ':', around[c], around[d]})
+						sum, _, summed := widths_sum(w, s, -1, -1, nil)
+						if !summed {
+							refused += 1
+							continue
+						}
+						texts += 1
+						shaped := f64(text_width(s, face))
+						testing.expect(t, abs(sum - shaped) < 0.001, fmt.tprintf("%q is %v as a sum and %v shaped", s, sum, shaped))
+					}
+				}
+			}
+		}
+		// Only a text with two of them side by side has no sum.
+		testing.expect(t, len(w.between) > 100 && len(w.between) <= 14 * 14 + 400)
+	}
+	// 13 by 13 texts of a face have a ":" beside the one in the middle
+	// at one side or at the two.
+	testing.expect(t, texts > 4 * 24000 && refused < 4 * 5000, fmt.tprintf("%d sums, %d with no sum", texts, refused))
+	fonts := widths_fonts()
+	defer release(fonts)
+	state := rand.create(41)
+	context.random_generator = rand.default_random_generator(&state)
+	for font in fonts {
+		if hand_writing(font) {
+			continue
+		}
+		w := widths_create(font)
+		defer widths_destroy(w)
+		for _ in 0 ..< 300 {
+			buffer: [12]u8
+			count := 3 + rand.int_max(9)
+			for &b in buffer[:count] {
+				marks := ":;.,-/"
+				b = rand.int_max(4) == 0 ? marks[rand.int_max(len(marks))] : u8(0x20 + rand.int_max(0x7f - 0x20))
+			}
+			s := string(buffer[:count])
+			if sum, _, summed := widths_sum(w, s, -1, -1, nil); summed {
+				shaped := f64(text_width(s, font))
+				testing.expect(t, abs(sum - shaped) < 0.001, fmt.tprintf("%q is %v as a sum and %v shaped, in font %v", s, sum, shaped, font_family(font, context.temp_allocator)))
+			}
+		}
+	}
+}
+
+// A font keeps a number of words and no more: when it has them, the
+// list starts again, and each word has its width all the same.
+@(test)
+test_the_words_of_a_font_start_again_when_it_has_its_number :: proc(t: ^testing.T) {
 	font := font_system(.Regular, 15)
 	defer font_release(font)
 	w := widths_create(font)
 	defer widths_destroy(w)
-	refused := 0
 	for i in 0 ..< WORDS_MOST + 50 {
 		_, ok := widths_measure(w, fmt.tprintf("é%d", i))
-		refused += int(!ok)
+		testing.expect(t, ok)
 	}
-	testing.expect_value(t, len(w.words), WORDS_MOST)
-	testing.expect_value(t, refused, 50)
-	testing.expect(t, w.words_bytes <= WORDS_BYTES_MOST)
-	// A word that is there has its width, a long one has none.
-	_, ok := widths_measure(w, "é7")
-	testing.expect(t, ok)
+	testing.expect_value(t, len(w.words), 50)
+	// A word that went has its width again, a long one has none.
+	width, ok := widths_measure(w, "x é7 y")
+	testing.expect(t, ok && abs(width - f64(text_width("x é7 y", font))) < 0.001)
 	long := strings.repeat("é", WORD_BYTES_MOST, context.temp_allocator)
 	_, ok = widths_measure(w, long)
 	testing.expect(t, !ok)
@@ -277,7 +340,7 @@ test_the_lines_with_no_shaping_are_the_lines_of_the_text_system :: proc(t: ^test
 			s := strings.to_string(b)
 			testing.expect(t, widths_breaks_known(s), s)
 			each := make([]Advance, len(s), context.temp_allocator)
-			if _, ok := widths_measure(w, s, 0, each); !ok {
+			if _, ok := widths_measure(w, s, each); !ok {
 				continue
 			}
 			width := f32(20 + rand.int_max(220))
