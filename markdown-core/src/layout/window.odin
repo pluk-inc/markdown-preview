@@ -13,9 +13,11 @@ import "../text"
 //
 // So a procedure that reads glyphs takes its line from `shaped_line`,
 // which shapes the line again when it was released: the same text and
-// fonts give the same glyphs. `keep` and the layout release what is
-// outside the window. They work on a paragraph at a time, and a line of a
-// code block is its own paragraph, so a long code block is not one unit.
+// fonts give the same glyphs. The line of a table cell can be one that
+// was never shaped (tables.odin): `shaped_line` shapes it the first time.
+// `keep` and the layout release what is outside the window. They work on
+// a paragraph at a time, and a line of a code block is its own paragraph,
+// so a long code block is not one unit.
 
 // Sets the range of the page that keeps its shaped text, y0 to y1 in
 // points, and releases the shaped text outside it.
@@ -28,7 +30,9 @@ keep :: proc(l: ^Layout, y0, y1: f64) {
 	}
 }
 
-// The line of a part with its shaped text.
+// The line of a part with its shaped text. A line that was made with no
+// shaping gets the width of its shaped text here, and the place that the
+// alignment of its text gives a line of that width (`Para.align`).
 @(private)
 shaped_line :: proc(l: ^Layout, part_index, index: int) -> ^Line {
 	part := &l.parts[part_index]
@@ -38,7 +42,13 @@ shaped_line :: proc(l: ^Layout, part_index, index: int) -> ^Line {
 		if para.handle == nil {
 			shape_para(l, part_index, para)
 		}
+		unshaped, width := line.line.unshaped, line.line.width
 		text.line_restore(&line.line, para.handle)
+		if unshaped {
+			// The width of its shaped text now, which is the other one
+			// but for its last digits.
+			line.x += aligned(para.align, width - line.line.width)
+		}
 		note_live(part, index, index + 1)
 	}
 	return line

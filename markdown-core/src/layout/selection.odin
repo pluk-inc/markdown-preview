@@ -599,9 +599,10 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	if slot >= len(part.boxes) || src == nil {
 		return
 	}
-	// A long code block can have its first lines only: the caret has a
-	// place when its line is one of them.
-	if slot >= blocks_done(part) && at.byte >= part.code_offset {
+	// A long code block can have its first lines only, and a table of
+	// many rows its first rows: the caret has a place when its line is
+	// one of them.
+	if slot >= blocks_done(part) && (b.kind == .Table ? at.cell >= part.next * b.columns : at.byte >= part.next) {
 		return
 	}
 	box := part.boxes[slot]

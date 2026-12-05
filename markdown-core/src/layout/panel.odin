@@ -96,11 +96,11 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 	pad := PANEL_PAD * size
 	keys := PANEL_KEYS * l.column
 	value_x := l.column_x + keys
-	value_w := max(l.column - keys, 20)
+	value_w := max(l.column - keys, ROOM_LEAST)
 	y := l.m.page_pad * TOP_PAD
 	for entry in entries {
 		row := y + pad
-		bottom := panel_text(l, entry.key, size, line, l.style.secondary, l.column_x, row, max(keys - PANEL_GAP * size, 20))
+		bottom := panel_text(l, entry.key, size, line, l.style.secondary, l.column_x, row, max(keys - PANEL_GAP * size, ROOM_LEAST))
 		switch {
 		case len(entry.items) > 0:
 			bottom = max(bottom, panel_pills(l, entry.items, value_x, row, value_w))
@@ -149,7 +149,7 @@ panel_text :: proc(l: ^Layout, label: string, size, line_height: f32, color: bas
 	append(&panel.texts, Panel_Text{shaped, color, line_height})
 	bottom := y
 	for start := 0; true; {
-		broken := text.paragraph_next_line(shaped, start, max(width, 20)) or_break
+		broken := text.paragraph_next_line(shaped, start, max(width, ROOM_LEAST)) or_break
 		append(&panel.lines, Panel_Line{len(panel.texts) - 1, broken, x, bottom})
 		start = broken.end
 		bottom += line_height
@@ -173,7 +173,7 @@ panel_pills :: proc(l: ^Layout, items: []string, x, y, width: f32) -> f32 {
 		// The text first, at the left edge of the row: its width says if
 		// the pill is in this row, and it moves there.
 		first := len(panel.lines)
-		bottom := panel_text(l, item, size, line, l.style.link, x + pad, at_y + PILL_PAD_Y * size, max(width - 2 * pad, 20))
+		bottom := panel_text(l, item, size, line, l.style.link, x + pad, at_y + PILL_PAD_Y * size, max(width - 2 * pad, ROOM_LEAST))
 		inner: f32
 		for placed in panel.lines[first:] {
 			inner = max(inner, placed.line.width)
