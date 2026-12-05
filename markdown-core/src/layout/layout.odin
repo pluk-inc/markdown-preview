@@ -918,6 +918,35 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 	return
 }
 
+// The empty room of the glyphs at the two edges of the group [start,
+// end): of a backtick that shows at the caret, else none (a letter of
+// the code keeps its room).
+@(private)
+code_group_glyph_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (left, right: f32) {
+	if end <= start {
+		return
+	}
+	font := span_sized_font(l, {.Code}, look.size, look.heading).font
+	if t.bytes[start] == '`' {
+		left, _ = text.glyph_side_room(font, '`')
+	}
+	if t.bytes[end - 1] == '`' {
+		_, right = text.glyph_side_room(font, '`')
+	}
+	return
+}
+
+// The room that the line keeps before the group [start, end) (after the
+// character before it) and after it: the room of the box at its side
+// and the gap to the text beside it, less the empty room of a backtick
+// glyph at that edge, which is in the line already.
+@(private)
+code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (before, after: f32) {
+	room := code_side(look.size) + code_gap(look.size)
+	left, right := code_group_glyph_room(l, t, start, end, look)
+	return room - left, room - right
+}
+
 @(private)
 is_code_span :: proc(span: document.Span) -> bool {
 	return .Code in span.style && .Mark not_in span.style && span.end > span.start
@@ -944,7 +973,6 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			append(&groups, [2]int{start, end})
 		}
 	}
-	room := code_side(look.size) + code_gap(look.size)
 	for span in t.spans {
 		if span.end <= from {
 			continue
@@ -979,8 +1007,12 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			// The room after a group, and before one where text comes
 			// before it.
 			for g in groups {
-				if next == g[1] || (next == g[0] && next > at && next < to) {
-					r.after += room
+				before, after := code_group_room(l, t, g[0], g[1], look)
+				if next == g[1] {
+					r.after += after
+				}
+				if next == g[0] && next > at && next < to {
+					r.after += before
 				}
 			}
 			// In a group, a backtick stands against the code: no empty
@@ -1039,10 +1071,13 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			// the middle of the room after a character: of the room
 			// before the group where text comes before it in the line,
 			// and of the room after the group.
+			// A backtick at an edge of the group: the box is at the
+			// distance `side` from its glyph, not from its advance.
 			side := code_side(para.size)
-			half := (side + code_gap(para.size)) / 2
-			left := start > line_start ? gx1 + half - side : gx1 - side
-			right := end <= line_end ? gx2 - half + side : gx2 + side
+			before, after := code_group_room(l, src, start, end, para.look)
+			left_room, right_room := code_group_glyph_room(l, src, start, end, para.look)
+			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
+			right := end <= line_end ? gx2 - after / 2 - right_room + side : gx2 + side
 			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
