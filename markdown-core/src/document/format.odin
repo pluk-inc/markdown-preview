@@ -1,5 +1,6 @@
 package document
 
+import "core:fmt"
 import "core:slice"
 import "core:unicode/utf8"
 
@@ -654,6 +655,308 @@ heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int,
 	}
 	edit = pieces_edit(source, pieces[:], allocator)
 	if !edit_keeps_blocks(doc, block, block, edit) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
+	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+}
+
+// The lists that a command of the formatting bar makes of blocks.
+List_Style :: enum {
+	None,
+	Bullet,
+	Ordered,
+	Task,
+}
+
+// The list of the item that a block is the first block of.
+list_style :: proc(b: ^Block) -> List_Style {
+	switch b.marker {
+	case .Bullet:
+		return .Bullet
+	case .Number:
+		return .Ordered
+	case .Task_Open, .Task_Done:
+		return .Task
+	case .None, .Note:
+	}
+	return .None
+}
+
+// The mark of a list item that a command makes, with the space after
+// it. `number`: of an item of a numbered list.
+list_mark :: proc(style: List_Style, number := 1) -> string {
+	switch style {
+	case .Bullet:
+		return "- "
+	case .Task:
+		return "- [ ] "
+	case .Ordered:
+		return fmt.tprintf("%d. ", number)
+	case .None:
+	}
+	return ""
+}
+
+// The edit that makes list items of a style of the paragraphs and the
+// headings from the block `first` to the block `last`, or body text of
+// them (`.None`), and the offsets `from` and `to` after it. The first
+// block of a list item gets the other mark (a task loses its box), and
+// a block with no mark gets one before its text: all of the lines of a
+// paragraph are the item then. The numbers of a numbered list count
+// from 1, or from the number of an item of the range that is numbered
+// already. A block that has the style, and a block of another kind,
+// stay as they are; `ok` is false when no block changes.
+list_edit :: proc(doc: ^Document, first, last: int, style: List_Style, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source := doc.source
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	// How far the lines of the later blocks of an item go to a side, by
+	// the start of each line.
+	shifts := make(map[int]int, allocator = context.temp_allocator)
+	number := 1
+	for block in first ..= last {
+		b := block_at(doc, block)
+		if (b.kind != .Paragraph && b.kind != .Heading) || b.card || b.marker == .Note {
+			continue
+		}
+		has := list_style(b)
+		if has == style {
+			if style == .Ordered {
+				number = b.number + 1
+			}
+			continue
+		}
+		lines := block_lines(doc, block)
+		defer delete(lines)
+		if len(lines) == 0 {
+			continue
+		}
+		line, content := lines[0].line, lines[0].start
+		if has == .None {
+			if b.kind == .Heading {
+				// The "#"s of a heading are after the mark of its item.
+				hashes := content
+				for hashes > line && (source[hashes - 1] == ' ' || source[hashes - 1] == '\t') {
+					hashes -= 1
+				}
+				if hashes > line && source[hashes - 1] == '#' {
+					for hashes > line && source[hashes - 1] == '#' {
+						hashes -= 1
+					}
+					content = hashes
+				}
+			}
+			append(&pieces, Piece{content, 0, list_mark(style, number)})
+			number += 1
+			continue
+		}
+		// The mark of the item of the block is the last list mark
+		// before its text. It goes with the spaces after it and the
+		// box of a task; a quote in the item ("- > abc") stays.
+		start, end, found := 0, 0, false
+		at := line
+		for {
+			next := skip_quote_marks(source, at, content)
+			mark_end, _, is_mark := list_mark_at(source, next, content)
+			if !is_mark || (mark_end < content && source[mark_end] != ' ' && source[mark_end] != '\t') {
+				break
+			}
+			start, end, found, at = next, mark_end, true, mark_end
+		}
+		if !found {
+			continue
+		}
+		spaces :: proc(source: []u8, at, limit: int) -> int {
+			at := at
+			for at < limit && (source[at] == ' ' || source[at] == '\t') {
+				at += 1
+			}
+			return at
+		}
+		end = spaces(source, end, content)
+		// The text of the item starts after its mark; the box of a
+		// task is of that text.
+		indent := end - start
+		if b.task_mark != 0 && end + 2 < content && source[end] == '[' && source[end + 2] == ']' {
+			end = spaces(source, end + 3, content)
+		}
+		mark := list_mark(style, number)
+		number += 1
+		append(&pieces, Piece{start, end - start, mark})
+		// The later blocks of the item stand under its text: their
+		// lines go as far to a side as the mark is wider or narrower.
+		// In a quote the indent is after the ">" of each line, and
+		// there is no such edit: the check after this says no then.
+		shift := (style == .Task ? len(list_mark(.Bullet)) : len(mark)) - indent
+		// Body text of an item of a list of the page: the indent
+		// before its mark was of the list too.
+		if style == .None && b.list_depth == 1 && blank(source[line:start]) {
+			shift -= start - line
+		}
+		if shift == 0 || b.quote_depth > 0 {
+			continue
+		}
+		// A tab after the mark goes to its next stop: the text of the
+		// item is not as far in as the count of the bytes says.
+		tabbed := false
+		for c in source[start:start + indent] {
+			tabbed ||= c == '\t'
+		}
+		for later := block + 1; later < doc.count; later += 1 {
+			lb := block_at(doc, later)
+			if lb.list_depth < b.list_depth || (lb.list_depth == b.list_depth && lb.marker != .None) {
+				break
+			}
+			stop := content_end(doc, later)
+			for l := block_start(doc, later); l < stop; {
+				text_end, next := line_at(source, l)
+				if text_end > l {
+					if tabbed {
+						return
+					}
+					shifts[l] += shift
+				}
+				// A tab in the indent goes to its next stop, not by
+				// the count of the spaces: the text after it would
+				// stand at another place in its item (a line of code
+				// would get or lose a space).
+				for at := l; at < text_end && (source[at] == ' ' || source[at] == '\t'); at += 1 {
+					if source[at] == '\t' {
+						return
+					}
+				}
+				if next <= l {
+					break
+				}
+				l = next
+			}
+		}
+	}
+	indent := "                "
+	for l, shift in shifts {
+		if shift > 0 {
+			append(&pieces, Piece{l, 0, indent[:min(shift, len(indent))]})
+		} else if shift < 0 {
+			gone := 0
+			for gone < -shift && l + gone < len(source) && source[l + gone] == ' ' {
+				gone += 1
+			}
+			if gone > 0 {
+				append(&pieces, Piece{l, gone, ""})
+			}
+		}
+	}
+	slice.stable_sort_by(pieces[:], proc(a, b: Piece) -> bool {
+		return a.at < b.at
+	})
+	if len(pieces) == 0 {
+		return
+	}
+	edit = pieces_edit(source, pieces[:], allocator)
+	// The blocks say what they said, and the blocks at their sides are
+	// what they were; body text takes the later blocks of an item out
+	// of the list with it.
+	if !edit_keeps_blocks(doc, first, last, edit, depths = false, lists = style == .None) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
+	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+}
+
+// The edit that puts the blocks from `first` to `last` in a quote
+// (`on`), or takes them out of one, and the offsets `from` and `to`
+// after it. Into a quote: each line from the first line of the first
+// block to the last line of the last one gets ">" at its start, the
+// empty lines between the blocks too, so the blocks are one quote. A
+// paragraph of one line in a list item gets the ">" before its text,
+// in its item; some blocks from the start of an item of a list of the
+// page go into the quote with their list. Out of a quote: each of those
+// lines loses its first ">". `ok` is false with no edit: one block in a
+// list item that is no such paragraph (or its item has a check box),
+// blocks that start or end in a list in a list, blocks that start in an
+// item after its first block, and lines with no ">".
+quote_edit :: proc(doc: ^Document, first, last: int, on: bool, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source := doc.source
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	start, end := block_start(doc, first), content_end(doc, last)
+	fb, lb := block_at(doc, first), block_at(doc, last)
+	// The lines of some blocks are whole items of a list of the page
+	// when the first of them starts such an item: the list goes into
+	// the quote. Other blocks of a list have their marks before the
+	// place of the ">".
+	whole_items := first < last && fb.list_depth <= 1 && lb.list_depth <= 1 && (fb.list_depth == 0 || fb.marker != .None)
+	in_item := (fb.list_depth > 0 || lb.list_depth > 0) && !whole_items
+	// The ">" at `mark` goes, with one space after it, and with what
+	// is before it from `lead`.
+	unquote :: proc(pieces: ^[dynamic]Piece, source: []u8, lead, mark, limit: int) {
+		space := mark + 1 < limit && source[mark + 1] == ' '
+		append(pieces, Piece{lead, mark - lead + (space ? 2 : 1), ""})
+	}
+	if !on || !in_item {
+		for line := start; line <= end; {
+			stop, next := line_at(source, line)
+			stop = min(stop, end)
+			if on {
+				append(&pieces, Piece{line, 0, stop > line ? "> " : ">"})
+			} else {
+				// The ">" can be after the marks of list items: a quote
+				// in an item ("- > abc").
+				mark := line
+				for {
+					for mark < stop && (source[mark] == ' ' || source[mark] == '\t') {
+						mark += 1
+					}
+					item_end, _, is_mark := list_mark_at(source, mark, stop)
+					if !is_mark || item_end >= stop || (source[item_end] != ' ' && source[item_end] != '\t') {
+						break
+					}
+					mark = item_end
+				}
+				if mark < stop && source[mark] == '>' {
+					// The spaces before the ">" of a quote of the page
+					// are of the quote: with them left, code in the
+					// quote would have more spaces.
+					lead := mark
+					if fb.list_depth == 0 && lb.list_depth == 0 && mark - line <= 3 && blank(source[line:mark]) {
+						lead = line
+					}
+					unquote(&pieces, source, lead, mark, stop)
+				}
+			}
+			if stop >= end || next <= line {
+				break
+			}
+			line = next
+		}
+	}
+	if len(pieces) == 0 && first == last && fb.kind == .Paragraph {
+		// The quote is in a list item: its mark is in what the line has
+		// before the text.
+		lines := block_lines(doc, first)
+		defer delete(lines)
+		if len(lines) != 1 {
+			return
+		}
+		line, text := lines[0].line, lines[0].start
+		if on {
+			if fb.task_mark != 0 {
+				return
+			}
+			append(&pieces, Piece{text, 0, "> "})
+		} else {
+			for mark := text - 1; mark >= line; mark -= 1 {
+				if source[mark] == '>' {
+					unquote(&pieces, source, mark, mark, text)
+					break
+				}
+			}
+		}
+	}
+	if len(pieces) == 0 {
+		return
+	}
+	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_keeps_blocks(doc, first, last, edit, depths = false) {
 		delete(edit.text, allocator)
 		return {}, 0, 0, false
 	}

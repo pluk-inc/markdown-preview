@@ -63,6 +63,12 @@ protocol FormattingEditor: AnyObject {
     /// The level of the heading at the caret, 0 for body text: for the
     /// popover of the text style.
     func fetchHeadingLevel(_ completion: @escaping (Int) -> Void)
+    /// The list of the item at the caret ("none", "bullet", "ordered",
+    /// "task"): for the popover of the lists.
+    func fetchListStyle(_ completion: @escaping (String) -> Void)
+    /// Makes list items of a style of the blocks of the selection, or
+    /// body text of them with "none".
+    func setListStyle(_ style: String)
 }
 
 extension EditorViewController: FormattingEditor {

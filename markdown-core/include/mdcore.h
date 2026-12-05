@@ -300,12 +300,57 @@ bool mdcore_format_toggle(void *ctx, int format);
 // selection over two blocks.
 bool mdcore_format_heading(void *ctx, int level);
 
-// The styles that all of the text of the selection has, or the text at
-// the caret (the ones that mdcore_format_toggle takes away), and the
-// level of the heading that the caret is in, 0 for no heading. False,
-// with no style, where mdcore_format_toggle does nothing for each
-// style; `heading` is right also then.
-bool mdcore_format_state(void *ctx, unsigned int *formats, int *heading);
+// The lists that mdcore_format_list makes.
+typedef enum {
+    MDCORE_LIST_NONE = 0,
+    MDCORE_LIST_BULLET = 1,
+    MDCORE_LIST_ORDERED = 2,
+    MDCORE_LIST_TASK = 3,
+} mdcore_list;
+
+// Makes list items of a style of the paragraphs and the headings that
+// the selection has text of, or of the block of the caret; body text
+// of them with MDCORE_LIST_NONE. The first block of a list item gets
+// the other mark, and a block in no list gets a mark before its text.
+// The items of a numbered list count from 1, or on from an item of
+// the selection that has a number. Blocks of another kind stay as they
+// are. In an empty paragraph the mark of an item with no text comes.
+// With `toggle`, the blocks are body text when the first of them is an
+// item of the style: a command that is on and off. One step of Undo.
+// False, with no change: no caret, and no block that gets another mark.
+bool mdcore_format_list(void *ctx, int style, bool toggle);
+
+// Puts the blocks that the selection has text of, or the block of the
+// caret, in one quote: ">" at the start of each of their lines and of
+// the empty lines between them. When the first of them is in a quote,
+// each of those lines loses its first ">" instead. A paragraph of one
+// line in a list item gets the ">" before its text, in its item; some
+// blocks from the start of an item of a list of the page go into the
+// quote with their list. In an empty paragraph the ">" of a quote with
+// no text comes. One step of Undo. False, with no change: no caret, one
+// block in a list item that is no such paragraph (or its item has a
+// check box), and blocks that start or end in a list in a list, or
+// start in an item after its first block.
+bool mdcore_format_quote(void *ctx);
+
+// What mdcore_format_state says of the text at the caret.
+typedef struct {
+    // The styles that all of the text of the selection has, or the
+    // text at the caret: the ones that mdcore_format_toggle takes away.
+    unsigned int formats;
+    // The level of the heading that the caret is in, 0 for no heading.
+    int heading;
+    // The list (`mdcore_list`) of the item that the first block of the
+    // selection, or the block of the caret, is the first block of.
+    int list;
+    // That block is in a quote: mdcore_format_quote takes it out.
+    bool quote;
+} mdcore_formatting;
+
+// Says the styles of the text at the caret. False where
+// mdcore_format_toggle does nothing for each style, with no style in
+// `formats`; the other values are right also then.
+bool mdcore_format_state(void *ctx, mdcore_formatting *state);
 
 // Undo and Redo. The core keeps each change that a call made at the
 // caret (text that came, text that went, a task that was set), in the

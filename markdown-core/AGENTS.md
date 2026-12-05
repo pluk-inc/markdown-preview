@@ -1385,14 +1385,46 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 The formatting bar (2026-12-04):
 
-- The bar has the text style of the block and the styles of text
-  (`formattingControls` of the native view). The next steps, each with
-  a command of the core and its control: lists and a quote, the
-  popover of a link, the popover of a code block and a table. The
-  source mode has no native form.
+- The bar has the text style of the block, the styles of text, and
+  the lists (`formattingControls` of the native view). The next steps,
+  each with a command of the core and its control: the popover of a
+  link, the popover of a code block and a table. The source mode has
+  no native form.
+- The quote command has no control in the bar yet: the bar has it in
+  the popover of the block styles, which comes with the code block.
+  It is in the Format menu.
 - A style command and a heading command do nothing for a selection
-  over two blocks or two cells of a table. A command for each block of
-  the selection is not done.
+  over two blocks or two cells of a table. A list command and the
+  quote command are for each block of the selection.
+- `list_edit` finds the mark of the item of a block with the helpers
+  that Return uses (`list_mark_at`, `skip_quote_marks`), in the bytes
+  that the parser gives as the marks of the first line; the box of a
+  task goes with the mark. It parses each block of the selection for
+  its first line (`block_lines`): for a selection of all of a long
+  document that is one parse of a block for each block. A note of the
+  range of the item mark with the block is the fix for both.
+- A list command and the quote command ask the same check as the
+  heading command (`edit_keeps_blocks`): no edit when the blocks would
+  say another text, or when a block at a side would be another block
+  (the text of an item in an item, as body text, is a line of the text
+  before it). A list command moves the lines of the later blocks of an
+  item with the width of its mark, so they stay in the item; not in a
+  quote, where the indent is after the ">" of each line, and the
+  command does nothing there for an item with later blocks.
+- A new item of a numbered list has the number 1 (or counts on from an
+  item of the selection); it does not read the number of the item
+  before the selection. A list command does nothing for a code block
+  and a table that are not in an item.
+- The quote command puts ">" at the start of each line of the blocks,
+  so it is for blocks of the page and for whole items of a list of the
+  page. For one block in a list item it is only for a paragraph of one
+  line with no check box (the ">" goes before its text); blocks that
+  start or end in a list in a list have no edit. Out of a quote, a
+  line loses its first ">": in a quote in a quote that is the outer
+  one. A line of code with an indent that starts with ">" in such a
+  selection loses it too.
+- The popover of the lists was not opened on the hidden display (it
+  needs a click); the lists were set with the keys of the Format menu.
 - A heading command for a paragraph of some lines makes a heading of
   the line of the caret, and the lines before and after it stay
   paragraphs, as the web editor does. A heading with a line under it
@@ -4002,3 +4034,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   Checked on the hidden display with the keys of the Format menu: a
   paragraph to a heading and back, another level, and an empty
   paragraph with text typed after the command.
+- **2026-12-04** — The lists of the formatting bar and the block quote
+  of the Format menu in the native view (`mdcore_format_list`,
+  `mdcore_format_quote`, `document.list_edit`, `document.quote_edit`).
+  The two are the first commands for each block of a selection
+  (`format_blocks`: a block that the selection only touches at its
+  start is not one of them). `mdcore_format_state` gives one structure
+  (`mdcore_formatting`) with the list and the quote of the block too.
+  The mark of a command in an empty paragraph is typed there by one
+  function for the three commands (`format_type`). Host:
+  `fetchListStyle` and `setListStyle` are of `FormattingEditor`.
+  Checked on the hidden display with the keys of the Format menu: a
+  bullet, a number, a check box, and no list for a paragraph; a quote
+  on and off; a numbered list and a quote of three selected blocks.
