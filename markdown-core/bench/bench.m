@@ -378,6 +378,67 @@ static double page_moved(void *ctx, double *end) {
     return moved;
 }
 
+// The selected text, or "" with nothing selected.
+static NSString *selected_text(void *ctx) {
+    if (!mdcore_has_selection(ctx)) return @"";
+    long length = 0;
+    const char *text = mdcore_selection_text(ctx, &length);
+    return [[NSString alloc] initWithBytes:text length:(NSUInteger)length encoding:NSUTF8StringEncoding];
+}
+
+// A double click selects a word, a triple click the paragraph, a drag
+// after a double click whole words, and the right button the word at
+// the point. In Edit mode the first click made the marks of "bold"
+// show, and the text moved under the pointer: the second click selects
+// the word that the first one was in all the same.
+static const char *word_click_check(void) {
+    const char *start = "x **bold** y\n";
+    void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    mdcore_set_markdown(ctx, start, (long)strlen(start));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    // The places after "x" and before "y", where no marks show.
+    double before = 0, after = 0, y = 0, height = 0;
+    const char *wrong = NULL;
+    mdcore_caret_set(ctx, 0, 0);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false);
+    mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
+    if (mdcore_caret_offset(ctx) != 1 || !mdcore_caret_rect(ctx, &before, &y, &height)) wrong = "no caret after \"x\"";
+    mdcore_caret_move(ctx, MDCORE_MOVE_LINE_END, false);
+    mdcore_caret_move(ctx, MDCORE_MOVE_LEFT, false);
+    if (wrong == NULL && (mdcore_caret_offset(ctx) != 11 || !mdcore_caret_rect(ctx, &after, &y, &height))) wrong = "no caret before \"y\"";
+    double middle = (before + after) / 2, line = y + height / 2;
+    struct { bool edit; int phase; double drag; const char *selected; } cases[] = {
+        {false, 2, 0, "bold"},
+        {true, 2, 0, "bold"},
+        {false, 3, 0, "x bold y"},
+        {true, 3, 0, "x bold y"},
+        {false, 2, after + 4, "bold y"},
+        {true, 2, before - 4, "x bold"},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0] && wrong == NULL; i++) {
+        mdcore_caret_clear(ctx);
+        mdcore_select_none(ctx);
+        mdcore_mouse(ctx, middle, line, 0);
+        if (cases[i].edit) mdcore_caret_set(ctx, middle, line);
+        if (cases[i].phase == 3) mdcore_mouse(ctx, middle, line, 2);
+        mdcore_mouse(ctx, middle, line, cases[i].phase);
+        if (cases[i].drag > 0) mdcore_mouse(ctx, cases[i].drag, line, 1);
+        if (![selected_text(ctx) isEqualToString:@(cases[i].selected)]) {
+            fprintf(stderr, "case %zu: \"%s\"\n", i, selected_text(ctx).UTF8String);
+            wrong = "a double or a triple click did not select the word or the line";
+        }
+    }
+    if (wrong == NULL) {
+        mdcore_caret_clear(ctx);
+        mdcore_select_none(ctx);
+        if (!mdcore_select_word(ctx, before - 4, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button did not select the word";
+        else if (!mdcore_select_word(ctx, before - 2, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button in the selection changed it";
+    }
+    mdcore_destroy(ctx);
+    return wrong;
+}
+
 static const char *caret_walk(void *ctx, long length) {
     const char *list_wrong = list_caret_check();
     if (list_wrong != NULL) return list_wrong;
@@ -387,6 +448,8 @@ static const char *caret_walk(void *ctx, long length) {
     if (first_wrong != NULL) return first_wrong;
     const char *selection_wrong = selection_line_check();
     if (selection_wrong != NULL) return selection_wrong;
+    const char *word_wrong = word_click_check();
+    if (word_wrong != NULL) return word_wrong;
     // The source before the first change, for Undo at the end.
     long first_size = 0;
     const char *first_bytes = mdcore_source(ctx, &first_size);

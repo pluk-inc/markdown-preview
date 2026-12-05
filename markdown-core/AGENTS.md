@@ -2626,9 +2626,6 @@ Diagrams (2026-12-01), left in the first form:
 
 The menu of the right button (2026-12-05):
 
-- A press of the right button selects nothing, and a double click
-  selects no word: the core has no call that selects a word (the next
-  step, asked by the maintainer).
 - Writing Tools has the limited behavior: no change of the text in the
   page with an animation (that needs previews of ranges of text from the
   renderer), no Writing Tools for all of the document with no selection.
@@ -4415,3 +4412,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `mdcore_selection_part`, `mdcore_replace_part`. Checked on the screen
   with a right-click in both modes and with Look Up; the panels of
   Writing Tools, Translate, and Search were not driven by a test.
+- **2026-12-05** — A double click selects a word, a triple click the
+  paragraph (a line in code), a drag after them whole words or lines,
+  and the right button the word at the pointer (`mdcore_mouse` phases 2
+  and 3, `mdcore_select_word`). The rule of a word is the one of the
+  Option and arrow keys (`document.word_bytes`, which `word_source` of
+  the formatting bar uses too). The second click selects at the offset
+  of the source under the first one, not at its own point: in Edit Mode
+  the first click made the marks at the caret show, and "**bold**"
+  moved under the pointer. Checked in
+  the caret walk of `bench.m` (both modes, a drag, the right button).

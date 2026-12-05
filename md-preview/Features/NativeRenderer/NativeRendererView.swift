@@ -2184,9 +2184,10 @@ final class NativeRendererView: NSView {
     private static let noteRoom: CGFloat = 24
 
     /// A pointer event on the page. `point` is in page coordinates, which
-    /// are the core's document space. phase: 0 = down, 1 = drag.
+    /// are the core's document space. phase: 0 = down, 1 = drag, 2 and 3 =
+    /// the down of a double and of a triple click (`mdcore_mouse`).
     fileprivate func pointer(at point: NSPoint, phase: Int32) {
-        if phase == 0 { window?.makeFirstResponder(self) }
+        if phase != 1 { window?.makeFirstResponder(self) }
         mdcore_mouse(ctx, point.x, point.y, phase)
         if isEditable, phase == 0 {
             _ = takeCaret(at: point)
@@ -2196,6 +2197,16 @@ final class NativeRendererView: NSView {
             // the caret does not show while text is selected.
             updateCaretIndicator()
         }
+        noteFormatting()
+        setNeedsDraw()
+    }
+
+    /// The press of the right button selects the word at the point, as in
+    /// a text view, unless the selection has the point.
+    fileprivate func selectWord(at point: NSPoint) {
+        finishLoading()
+        mdcore_select_word(ctx, point.x, point.y)
+        if isEditable, hasCaret { updateCaretIndicator() }
         noteFormatting()
         setNeedsDraw()
     }
@@ -2538,7 +2549,9 @@ private final class PageArea: NSView {
             // The view takes the keys, as for each other press.
             window?.makeFirstResponder(owner)
         } else {
-            owner?.pointer(at: point, phase: 0)
+            // The second click of a double click selects a word, the
+            // third one a paragraph.
+            owner?.pointer(at: point, phase: event.clickCount >= 2 ? Int32(min(event.clickCount, 3)) : 0)
         }
     }
 
@@ -2685,6 +2698,9 @@ private final class PageArea: NSView {
         // items of the menu (Writing Tools, Services) ask the first
         // responder for the selection.
         if let owner { window?.makeFirstResponder(owner) }
+        // As in a text view: the word under the pointer is what the
+        // menu is for, unless the selection has the point.
+        owner?.selectWord(at: point)
         return owner?.textMenu(at: point) ?? super.menu(for: event)
     }
 
