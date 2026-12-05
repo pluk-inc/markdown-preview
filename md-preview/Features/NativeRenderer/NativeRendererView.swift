@@ -28,6 +28,7 @@
 import AppKit
 import AVFAudio
 import SwiftUI
+import Translation
 import MDCore
 import QuartzCore
 import QuickLookUI
@@ -834,6 +835,12 @@ final class NativeRendererView: NSView {
     /// The view has a caret: from the start of Edit mode
     /// (`placeCaretInView`) or from a click.
     private var hasCaret = false
+    /// The view that shows the system's Translate panel while it is open.
+    fileprivate var translationHost: NSView?
+    /// The source that Writing Tools works on in Edit Mode: the
+    /// identifier of its context, the text, and the offset where it
+    /// starts (`mdcore_selection_part`).
+    fileprivate var writingToolsSource: (id: UUID, text: String, start: Int)?
     /// What the core knows of the keys (`mdcore_set_focused`); it starts
     /// with true.
     fileprivate var coreHasKeys = true
@@ -2737,44 +2744,84 @@ extension NativeRendererView: NSMenuItemValidation {
 // MARK: - The menu of the text: the system's items for selected text
 
 extension NativeRendererView: NSServicesMenuRequestor {
-    /// The menu of the right button on text, with the items of the system
-    /// that a text view has, each with the system's own action. Read mode
-    /// has the items for selected text: Look Up, Copy, Copy as Plain
-    /// Text, Share, Writing Tools, Speech, and the Services that the
-    /// system adds. Edit Mode has Cut, Copy, and Paste, as the menu of the
-    /// web editor. `point` is in page coordinates. Nil for a menu with no
-    /// item.
+    /// The menu of the right button on text, made of the items of the
+    /// system that a text view has, each with the system's own action.
+    /// For selected text: Look Up, Translate, Search With (the engine of
+    /// the system), Share, Writing Tools, Speech, and what the system adds
+    /// itself (Ask Siri, Services). Read mode has Copy and Copy as Plain
+    /// Text; Edit Mode has Cut, Copy, and Paste, and the groups of the web
+    /// editor's menu: the Format menu, the inline styles, the code blocks,
+    /// and Insert Table. `point` is in page coordinates. Nil for a menu
+    /// with no item.
     fileprivate func textMenu(at point: NSPoint) -> NSMenu? {
+        var selected: String?
+        if mdcore_has_selection(ctx) {
+            finishLoading()
+            selected = selectedText
+        }
+        guard isEditable || selected != nil else { return nil }
         let appDelegate = NSApp.delegate as? AppDelegate
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
             .compactMap { appDelegate?.makeContextMenuItem(action: $0) }
             .filter { validateMenuItem($0) }
-        let menu = NSMenu()
+        var groups: [[NSMenuItem]] = []
+        if let selected { groups += lookUpGroups(selected, at: point) }
         if isEditable {
-            guard !edits.isEmpty else { return nil }
-            menu.allowsContextMenuPlugIns = false
-            menu.items = edits
-            return menu
+            let setBlockStyle: (String, String) -> Void = { [weak self] in self?.setBlockStyle($0, language: $1) }
+            groups += [
+                [appDelegate?.makeFormatContextMenuItem()].compactMap { $0 },
+                edits,
+                appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
+                EditorBlockStyleItem.codeItems(setBlockStyle),
+                [EditorBlockStyleItem.tableItem(setBlockStyle)],
+            ]
+        } else {
+            groups.append(edits)
         }
-        guard mdcore_has_selection(ctx) else { return nil }
-        finishLoading()
-        guard let selected = selectedText else { return nil }
-        let lookUp = NSMenuItem(
-            title: String(format: NSLocalizedString("Look Up “%@”", comment: "Context menu of the native page: show the dictionary for the selected text"),
-                          Self.shortTitle(selected)),
-            action: #selector(lookUpSelection(_:)), keyEquivalent: "")
-        lookUp.target = self
-        lookUp.representedObject = NSValue(point: point)
-        var groups: [[NSMenuItem]] = [[lookUp], edits, [NSSharingServicePicker(items: [selected]).standardShareMenuItem]]
-        if #available(macOS 15.2, *) { groups.append(NSMenuItem.writingToolsItems) }
-        if let speech = appDelegate?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
+        if let selected {
+            groups.append([NSSharingServicePicker(items: [selected]).standardShareMenuItem])
+            if #available(macOS 15.2, *) { groups.append(NSMenuItem.writingToolsItems) }
+            if let speech = appDelegate?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
+        }
+        let menu = NSMenu()
+        // The items of Writing Tools are in their group above.
+        if #available(macOS 15.2, *) { menu.automaticallyInsertsWritingToolsItems = false }
         for group in groups where !group.isEmpty {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             group.forEach { menu.addItem($0) }
         }
-        return menu
+        return menu.items.isEmpty ? nil : menu
+    }
+
+    /// Look Up and Translate of the selected text, and the search of the
+    /// web with the engine that the reader chose for the system, as the
+    /// menu of a text view names it.
+    private func lookUpGroups(_ selected: String, at point: NSPoint) -> [[NSMenuItem]] {
+        func item(_ title: String, _ action: Selector) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            return item
+        }
+        let short = Self.shortTitle(selected)
+        let lookUp = item(String(format: NSLocalizedString("Look Up “%@”", comment: "Context menu of the native page: show the dictionary for the selected text"), short),
+                          #selector(lookUpSelection(_:)))
+        lookUp.representedObject = NSValue(point: point)
+        let translate = item(String(format: NSLocalizedString("Translate “%@”", comment: "Context menu of the native page: translate the selected text"), short),
+                             #selector(translateSelection(_:)))
+        translate.representedObject = NSValue(point: point)
+        guard let engine = (UserDefaults.standard.dictionary(forKey: "NSPreferredWebServices")?["NSWebServicesProviderWebSearch"]
+                            as? [String: Any])?["NSDefaultDisplayName"] as? String else { return [[lookUp, translate]] }
+        let search = item(String(format: NSLocalizedString("Search With %@", comment: "Context menu of the native page: search the web for the selected text; %@ is the search engine"), engine),
+                          #selector(searchSelection(_:)))
+        return [[lookUp, translate], [search]]
+    }
+
+    /// The rectangle of the selected text in the space of the page.
+    fileprivate var selectionBounds: NSRect? {
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        return mdcore_selection_bounds(ctx, &x, &y, &width, &height) ? NSRect(x: x, y: y, width: width, height: height) : nil
     }
 
     /// The selected text in a title, as a text view shows it: one line,
@@ -2801,6 +2848,33 @@ extension NativeRendererView: NSServicesMenuRequestor {
             baseline = NSPoint(x: x, y: y + font.ascender)
         }
         showDefinition(for: NSAttributedString(string: text, attributes: [.font: font]), at: convert(baseline, from: page))
+    }
+
+    /// The system's Translate panel for the selected text, at its place.
+    /// The panel is of SwiftUI: a view with no content at the start of
+    /// the selection shows it, and goes when it closes.
+    @objc private func translateSelection(_ sender: NSMenuItem) {
+        guard let text = selectedText, let click = (sender.representedObject as? NSValue)?.pointValue else { return }
+        let anchor = convert(selectionBounds ?? NSRect(origin: click, size: NSSize(width: 1, height: 1)), from: page)
+        translationHost?.removeFromSuperview()
+        let host = NSHostingView(rootView: TranslationAnchor(text: text) { [weak self] in
+            self?.translationHost?.removeFromSuperview()
+            self?.translationHost = nil
+        })
+        host.frame = anchor
+        addSubview(host)
+        translationHost = host
+    }
+
+    /// The search of the web for the selected text, with the engine that
+    /// the reader chose: the service of the system that a text view and
+    /// the web view use.
+    @objc private func searchSelection(_ sender: NSMenuItem) {
+        guard let text = selectedText else { return }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(rawValue: UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        putOnPasteboard(text, pasteboard)
+        NSPerformService("Search With %WebSearchProvider@", pasteboard)
     }
 
     /// Edit > Speech > Start Speaking, as in a text view: the selected
@@ -2841,7 +2915,9 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         finishLoading()
-        guard types.contains(.string), let text = isEditable ? selectedSource : selectedText else { return false }
+        // Edit Mode: the source of the selection, which a service that
+        // gives text back replaces.
+        guard types.contains(.string), let text = isEditable ? selectionPart?.text : selectedText else { return false }
         return putOnPasteboard(text, pboard)
     }
 
@@ -3442,6 +3518,16 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 
     override func becomeFirstResponder() -> Bool {
         defer { updateCaretIndicator() }
+        // Writing Tools asks the first responder; made here, not at the
+        // first frame.
+        if #available(macOS 15.2, *), writingToolsCoordinator == nil, NSWritingToolsCoordinator.isWritingToolsAvailable {
+            // Its results in the system's panel
+            // (`NativeRendererView: NSWritingToolsCoordinator.Delegate`).
+            let coordinator = NSWritingToolsCoordinator(delegate: self)
+            coordinator.preferredBehavior = .limited
+            coordinator.preferredResultOptions = .plainText
+            writingToolsCoordinator = coordinator
+        }
         return super.becomeFirstResponder()
     }
 
@@ -3461,18 +3547,20 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 
     /// Puts text in at the caret, or in the place of the text of an input
     /// method that is not final. Returns where the text starts in the
-    /// source, and how many bytes the core has before it for it.
+    /// source, how many bytes the core has before it for it, and if the
+    /// core made the edit (the start alone does not say it: the core can
+    /// move the caret after the text).
     /// `typed`: text of a key or of an input method, which goes on in
     /// one step of Undo with the text typed before it; a paste is a step
     /// of its own.
     @discardableResult
-    private func put(_ text: String, typed: Bool = true) -> (start: Int, lead: Int) {
+    private func put(_ text: String, typed: Bool = true) -> (start: Int, lead: Int, applied: Bool) {
         var text = text
         let marked = markedText
         var start = marked?.start ?? mdcore_caret_offset(ctx)
         let end = start + (marked?.length ?? 0)
         markedText = nil
-        guard hasCaret, start >= 0 else { return (start, 0) }
+        guard hasCaret, start >= 0 else { return (start, 0, false) }
         // With all of the text of the input method taken back, the line
         // break that came with it goes too: the line is empty again.
         if text.isEmpty { start -= marked?.lead ?? 0 }
@@ -3496,11 +3584,11 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         }
         // The core put nothing in (a selection that it has no edit for):
         // no text of an input method is in the document.
-        guard applied else { return (-1, 0) }
+        guard applied else { return (-1, 0, false) }
         // The text ends at the caret. In an empty line the core put a
         // line break before it, so it starts later than `start`.
         let placed = mdcore_caret_offset(ctx) - text.utf8.count
-        return (placed, marked?.lead ?? max(placed - start, 0))
+        return (placed, marked?.lead ?? max(placed - start, 0), true)
     }
 
     /// Scrolls so that the line of the caret shows, with a little room.
@@ -3549,7 +3637,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let units = text.utf16.count
         selection.location = min(max(selection.location, 0), units)
         selection.length = min(max(selection.length, 0), units - selection.location)
-        let (start, lead) = put(text)
+        let (start, lead, _) = put(text)
         markedText = text.isEmpty || start < 0 ? nil : (start, text.utf8.count, text, selection, lead)
         didEdit()
     }
@@ -3698,6 +3786,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// What a copy in Read mode gives, as the web reader copies.
     private var readerCopy: String? { coreText(mdcore_selection_reader_copy) }
 
+    /// The source between the two ends of the selection (Edit Mode), and
+    /// the offset where it starts: what a tool gets and gives back.
+    fileprivate var selectionPart: (text: String, start: Int)? {
+        var from = 0, to = 0
+        guard let text = coreText({ mdcore_selection_part($0, &from, &to, $1) }) else { return nil }
+        return (text, from)
+    }
+
     /// The bytes of the source that the last delete took out.
     private var deletedText: String? { coreText(mdcore_deleted_text) }
 
@@ -3777,7 +3873,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         finishLoading()
         // The core can have no edit for the selection (one over two
         // cells of a table): the document did not change.
-        guard isEditable, hasCaret, put(text, typed: false).start >= 0 else { return false }
+        guard isEditable, hasCaret, put(text, typed: false).applied else { return false }
         didEdit()
         return true
     }
@@ -4192,3 +4288,132 @@ extension NativeRendererView {
     func pinchCheckIsOnFigure(_ point: NSPoint) -> Bool { figure(at: point) != nil }
 }
 #endif
+
+/// No content of its own: it shows the system's Translate panel for a
+/// text, at its frame, and says when the panel closed.
+private struct TranslationAnchor: View {
+    let text: String
+    let closed: () -> Void
+    @State private var shows = false
+
+    var body: some View {
+        Color.clear
+            .translationPresentation(isPresented: $shows, text: text)
+            .onAppear { shows = true }
+            .onChange(of: shows) { _, now in if !now { closed() } }
+    }
+}
+
+// MARK: - Writing Tools
+
+/// Writing Tools for the selected text, with the system's coordinator for
+/// a view that draws its own text. The limited behavior: the results
+/// show in the system's panel, with no animation of the page; in Edit
+/// Mode the panel's Replace puts its text in the place of the selected
+/// source, as one step of Undo. Read mode gives the text that the page
+/// shows and takes nothing back.
+@available(macOS 15.2, *)
+extension NativeRendererView: @preconcurrency NSWritingToolsCoordinator.Delegate {
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 requestsContextsFor scope: NSWritingToolsCoordinator.ContextScope,
+                                 completion: @escaping @Sendable ([NSWritingToolsCoordinator.Context]) -> Void) {
+        finishLoading()
+        writingToolsSource = nil
+        // Edit Mode: the source of the selection, which a Replace takes
+        // back. Read mode: the text that the page shows.
+        let part = isEditable ? selectionPart : nil
+        guard let text = part?.text ?? (isEditable ? nil : selectedText) else { return completion([]) }
+        let context = NSWritingToolsCoordinator.Context(attributedString: NSAttributedString(string: text),
+                                                        range: NSRange(location: 0, length: text.utf16.count))
+        if let part { writingToolsSource = (context.identifier, part.text, part.start) }
+        completion([context])
+    }
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 replace range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 proposedText replacementText: NSAttributedString,
+                                 reason: NSWritingToolsCoordinator.TextReplacementReason,
+                                 animationParameters: NSWritingToolsCoordinator.AnimationParameters?,
+                                 completion: @escaping @Sendable (NSAttributedString?) -> Void) {
+        guard isEditable, hasCaret, var held = writingToolsSource, held.id == context.identifier,
+              let part = Range(range, in: held.text) else { return completion(nil) }
+        let from = held.start + held.text[..<part.lowerBound].utf8.count
+        let to = held.start + held.text[..<part.upperBound].utf8.count
+        // The source that was there: the core refuses the edit when the
+        // text changed since Writing Tools read it.
+        var was = String(held.text[part]), text = replacementText.string
+        let replaced = was.withUTF8 { old in
+            text.withUTF8 { new in
+                old.withMemoryRebound(to: CChar.self) { old in
+                    new.withMemoryRebound(to: CChar.self) { new in
+                        mdcore_replace_part(ctx, from, to, old.baseAddress, old.count, new.baseAddress, new.count)
+                    }
+                }
+            }
+        }
+        guard replaced else { return completion(nil) }
+        held.text.replaceSubrange(part, with: replacementText.string)
+        writingToolsSource = held
+        markedText = nil
+        didEdit()
+        completion(replacementText)
+    }
+
+    // The selection stays as it is: the panel shows the results.
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 select ranges: [NSValue],
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable () -> Void) {
+        completion()
+    }
+
+    /// Where the panel goes: at the selected text.
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 requestsBoundingBezierPathsFor range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable ([NSBezierPath]) -> Void) {
+        completion(selectionBounds.map { [NSBezierPath(rect: convert($0, from: page))] } ?? [])
+    }
+
+    // No animation of the page in the limited behavior: no underline, no
+    // preview, and the steps of an animation end at once.
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 requestsUnderlinePathsFor range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable ([NSBezierPath]) -> Void) {
+        completion([])
+    }
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 prepareFor textAnimation: NSWritingToolsCoordinator.TextAnimation,
+                                 for range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable () -> Void) {
+        completion()
+    }
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 requestsPreviewFor textAnimation: NSWritingToolsCoordinator.TextAnimation,
+                                 of range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable ([NSTextPreview]?) -> Void) {
+        completion(nil)
+    }
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 requestsPreviewFor rect: NSRect,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable (NSTextPreview?) -> Void) {
+        completion(nil)
+    }
+
+    func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
+                                 finish textAnimation: NSWritingToolsCoordinator.TextAnimation,
+                                 for range: NSRange,
+                                 in context: NSWritingToolsCoordinator.Context,
+                                 completion: @escaping @Sendable () -> Void) {
+        completion()
+    }
+}

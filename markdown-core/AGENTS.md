@@ -693,16 +693,30 @@ These came from the maintainer. Do not undo one without asking.
   no HTML of a selection, so it writes the plain text only. Copy as Plain
   Text stays the text of the page.
 - **The menu of the right button is the system's** (2026-12-05, the
-  maintainer asked for the items that a text view of the system has).
-  Each item is the system's own: Look Up (`showDefinition(for:at:)`),
-  Share (`NSSharingServicePicker.standardShareMenuItem`), Writing Tools
-  (`NSMenuItem.writingToolsItems`), Speech (the Edit menu's submenu, with
-  `startSpeaking:` / `stopSpeaking:` on the view), and the edit items
-  with the titles of the Edit menu. The view is an
-  `NSServicesMenuRequestor`: with that, the system adds Ask Siri and
+  maintainer asked for the items that a text view of the system has, in
+  both modes). Each item is the system's own: Look Up
+  (`showDefinition(for:at:)`), Translate (the Translation framework's
+  `translationPresentation`, in a view of SwiftUI at the selection),
+  Search With (the search service of the system, as WebKit calls it,
+  named for the engine of the `NSPreferredWebServices` default), Share
+  (`NSSharingServicePicker.standardShareMenuItem`), Writing Tools, Speech
+  (the Edit menu's submenu, with `startSpeaking:` / `stopSpeaking:` on
+  the view), and the edit and Format items of the main menu. The view is
+  an `NSServicesMenuRequestor`: with that the system adds Ask Siri and
   Services by itself; a text protocol alone (`NSTextInputClient`) gives
-  no item (tried in a test program). Edit Mode keeps the short menu of
-  the web editor (#660): Cut, Copy, Paste.
+  no item (tried in a test program), and `NSTextView` makes its Look Up,
+  Translate, and Search items in its own code. Edit Mode also has the
+  web editor's items (Format, the inline styles, the code blocks, Insert
+  Table; `EditorBlockStyleItem` for both editors). Writing Tools needs
+  an `NSWritingToolsCoordinator`: with none, AppKit shows its items off.
+  The coordinator has the limited behavior (results in the system's
+  panel, no animation of the page), plain-text results; Edit Mode gives
+  it the source of the selection (`mdcore_selection_part`, the same text
+  that Services get) and Replace goes through `mdcore_replace_part`,
+  which refuses a source that changed since. The two frameworks that
+  this links (AVFAudio for Speech, the Translation part of SwiftUI) add
+  41 images and about 0.7 ms to a warm process start (a test program,
+  mean of 15 runs).
 - **A code block has the fill of a diagram's group box** (2026-12-01,
   both renderers). The maintainer chose it: #F5F5F5 on the light
   default page. It is the text 5% into the code background, at half
@@ -2460,14 +2474,14 @@ Diagrams (2026-12-01), left in the first form:
 
 The menu of the right button (2026-12-05):
 
-- A press of the right button selects nothing. A text view selects the
-  word under the pointer; the core has no call that selects a word
-  (a double click does not select one either).
-- No Translate: AppKit has no public item for it.
-- Edit Mode has Cut, Copy, and Paste only; the web editor's own items
-  (Format, the code blocks, Insert Table) are not in it yet.
-- Writing Tools and Services that give text back go through
-  `readSelection(from:)` as a paste; not tried with a real service.
+- A press of the right button selects nothing, and a double click
+  selects no word: the core has no call that selects a word (the next
+  step, asked by the maintainer).
+- Writing Tools has the limited behavior: no change of the text in the
+  page with an animation (that needs previews of ranges of text from the
+  renderer), no Writing Tools for all of the document with no selection.
+- Look Up draws its highlight in a system font of the height of the
+  line, not in the page's font.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): alerts, VoiceOver, print and export. Code colors are
@@ -4121,9 +4135,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   bullet, a number, a check box, and no list for a paragraph; a quote
   on and off; a numbered list and a quote of three selected blocks.
 - **2026-12-05** — The menu of the right button on the native page:
-  the system's items for selected text in Read mode (Look Up, Copy,
-  Copy as Plain Text, Share, Writing Tools, Speech; the system adds Ask
-  Siri and Services), Cut, Copy, and Paste in Edit Mode.
-  `mdcore_selection_rect` gives Look Up the place of the selected text.
-  Checked on the screen with a right-click in both modes and with Look
-  Up.
+  the system's items for selected text in both modes (Look Up,
+  Translate, Search With, Share, Writing Tools, Speech; the system adds
+  Ask Siri and Services), Copy and Copy as Plain Text in Read mode, the
+  web editor's items in Edit Mode. Writing Tools through a coordinator.
+  Core: `mdcore_selection_rect`, `mdcore_selection_bounds`,
+  `mdcore_selection_part`, `mdcore_replace_part`. Checked on the screen
+  with a right-click in both modes and with Look Up; the panels of
+  Writing Tools, Translate, and Search were not driven by a test.

@@ -2551,7 +2551,13 @@ mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 		x^, y^, height^ = f64(cx), ctx.page.origin + f64(top), f64(h)
 		return true
 	}
-	cx, cy, h := layout.caret_bar_y(&ctx.page, ctx.caret_at, ctx.caret_upstream) or_return
+	return bar_rect(ctx, ctx.caret_at, ctx.caret_upstream, x, y, height)
+}
+
+// The bar of a caret at an address, in the space of the page.
+@(private)
+bar_rect :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, x, y, height: ^f64) -> bool {
+	cx, cy, h := layout.caret_bar_y(&ctx.page, at, upstream) or_return
 	x^, y^, height^ = f64(cx), cy, f64(h)
 	return true
 }
@@ -2566,13 +2572,36 @@ mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 	if !ctx.layout_valid {
 		return false
 	}
-	from, _, selected := document.selection_range(ctx.selection)
-	if !selected {
+	// Where a caret at the first selected character would be.
+	from, _ := document.selection_range(ctx.selection) or_return
+	return bar_rect(ctx, from, false, x, y, height)
+}
+
+// See the header.
+@(export)
+mdcore_selection_bounds :: proc "c" (handle: rawptr, x, y, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
 		return false
 	}
-	// Where a caret at the first selected character would be.
-	cx, cy, h := layout.caret_bar_y(&ctx.page, from, false) or_return
-	x^, y^, height^ = f64(cx), cy, f64(h)
+	from, to := document.selection_range(ctx.selection) or_return
+	x0, y0, h0 := layout.caret_bar_y(&ctx.page, from, false) or_return
+	// An end that has no layout: the line of the start.
+	x1, y1, h1, laid := layout.caret_bar_y(&ctx.page, to, true)
+	if !laid {
+		x1, y1, h1 = x0, y0, h0
+	}
+	left, right := min(x0, x1), max(x0, x1)
+	// Over more lines: the width of the column, where those lines are.
+	if y1 != y0 {
+		left, right = ctx.page.column_x, ctx.page.column_x + ctx.page.column
+	}
+	top := min(y0, y1)
+	x^, y^ = f64(left), top
+	width^, height^ = f64(max(right - left, 1)), max(y0 + f64(h0), y1 + f64(h1)) - top
 	return true
 }
 
@@ -2715,6 +2744,47 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 		}
 	}
 	return true
+}
+
+// See the header.
+@(export)
+mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	first, last, selected := selection_offsets(ctx)
+	if !selected {
+		from^, to^, length^ = -1, -1, 0
+		return nil
+	}
+	clear(&ctx.clipboard)
+	append(&ctx.clipboard, ..ctx.doc.source[first:last])
+	from^, to^, length^ = c.long(first), c.long(last), c.long(len(ctx.clipboard))
+	return raw_data(ctx.clipboard)
+}
+
+// See the header.
+@(export)
+mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, was_length: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
+	// Only a part of the selection that has the text that the host read
+	// there: a change or another selection since then refuses it.
+	first, last := selection_offsets(ctx) or_return
+	if from < c.long(first) || to > c.long(last) || from > to || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
+		return false
+	}
+	command(ctx, .Other)
+	defer command_end(ctx)
+	return replace_between(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "")
 }
 
 // Return at the caret. See the header.

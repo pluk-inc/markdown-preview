@@ -549,6 +549,10 @@
 "Copy as Plain Text" = "Copier en texte brut";
 /* Context menu of the native page: show the dictionary for the selected text */
 "Look Up “%@”" = "Rechercher « %@ »";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "Traduire « %@ »";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "Rechercher avec %@";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "Mettre à jour la commande md-preview ?";

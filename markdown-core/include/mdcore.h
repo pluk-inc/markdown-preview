@@ -161,6 +161,12 @@ bool mdcore_caret_rect(void *ctx, double *x, double *y, double *height);
 // for the selected text at its place (Look Up). False for no selection,
 // and when that block has no layout.
 bool mdcore_selection_rect(void *ctx, double *x, double *y, double *height);
+// The rectangle of the selected text in the space of the page: from the
+// start to the end of one line, and the width of the column for more
+// lines. For a host that puts a panel at the selected text (Writing
+// Tools, Translate). False for no selection, and when the block of its
+// start has no layout.
+bool mdcore_selection_bounds(void *ctx, double *x, double *y, double *width, double *height);
 
 // The moves of a caret. Left and right are against the reading order
 // and in it.
@@ -221,6 +227,22 @@ bool mdcore_insert(void *ctx, const char *utf8, long length);
 // mdcore_insert for text that the reader did not type (a paste, Control-Y):
 // it is one step of Undo of its own, and typed text after it is another.
 bool mdcore_paste(void *ctx, const char *utf8, long length);
+// The source between the two ends of the selection, as UTF-8, with the
+// offsets of the two ends, read at one time: for a host that gives the
+// selected source to a tool and puts what comes back in a part of it
+// (Writing Tools, Services). Not the text of Copy, which can have more
+// (see mdcore_selection_source). The pointer is valid until the next
+// call of a function that gives the text of the selection. NULL, with -1
+// offsets, with no caret or no text selected.
+const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length);
+// mdcore_paste for a part of what mdcore_selection_part gave: the text
+// between two offsets of the source goes, the new text comes there, and
+// the marks of the styles stay right as with a paste (see
+// mdcore_delete). One step of Undo. `was` is the source between the two
+// offsets as the host read it. False, with no change, with no caret, for
+// a range that is not in the selection, for a source that has other
+// text there now, and for a range that has no edit.
+bool mdcore_replace_part(void *ctx, long from, long to, const char *was, long was_length, const char *utf8, long length);
 
 // Return at the caret: what the block of the caret needs for it. In
 // code, a new line. At the end of the text of a list item, a new item
