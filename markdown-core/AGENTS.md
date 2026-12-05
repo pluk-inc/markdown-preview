@@ -812,9 +812,17 @@ These came from the maintainer. Do not undo one without asking.
   - A cell is measured with no shaping where that gives the width of
     its shaped text: the sum of its ASCII characters and their pairs,
     each shaped one time for a font (`text.Widths`). Not the sum of the
-    advances of its glyphs, which is another number. Text that the sum
-    is not known for is shaped: what is not ASCII, a character or a
-    pair that the font gives another glyph, a cell of more than
+    advances of its glyphs, which is another number. A word that has
+    no sum (not ASCII, or with a character or a pair that the font
+    gives another glyph: "12:30" in the font of the system) is shaped
+    one time for a font as a whole and kept (`text.Word`), with what
+    a space before it and after it adds: the text system shapes each
+    word that is new, not each cell. The number of shaped texts of the
+    widths step must grow with the words that differ, not with the
+    rows: a real table has a ":" or a word that is not ASCII in a fifth
+    of its cells. Shaped as a cell: text from right to left (a space
+    beside it is placed by another glyph), a word that has no room in
+    the list of its font (`WORDS_MOST`), a cell of more than
     `TABLE_CELL_MOST` bytes, each cell of a table with a picture.
   - The width of a column is of shaped text, and the sums are checked
     by a sample: the widest cells of each column that were measured
@@ -1437,14 +1445,25 @@ Copy (2026-12-01):
 Tables (2026-12-04, what the work on tables of many rows left; the
 numbers are of an M3 Pro):
 
-- Text that is not ASCII is shaped for the width of its column, each
-  time the widths are made: 4 % of the cells of the table of the
-  benchmark, 3.3 ms of each new width and each typed character there.
-  A table of 2,000 rows of Cyrillic text is 20 to 24 ms for its first
-  view (0.4 ms more to its end). The pairs of `text.Widths` are the
-  same idea for Latin letters with accents, Greek, and Cyrillic (a
-  table of pairs that is not an array of 95 by 95); text that another
-  font shows (Chinese, emoji) needs the widths of that font.
+- Shaped for the width of its column at each layout: text from right
+  to left, and a word that is new when the font has its 32,768 words
+  (a column of a million names that all differ and are not ASCII costs
+  what it cost before, 7 microseconds for a cell, and no more memory
+  than 1 MB of words for a font). A word that is new costs up to three
+  shapings, one time: a column of times that all differ ("12:30:07")
+  is shaped three times at its first layout, and no more after it. A
+  number for the ":" between two characters, shaped one time for the
+  three, would take that away.
+- Shaped when its row is laid out, so a view at the end of a table and
+  a typed character there pay for each such row above: a cell with
+  inline code or struck text, and a cell of two lines or more whose
+  line breaks are not known (text that is not ASCII, a sign that is
+  not in `text.widths_breaks_known`). The table of 20,000 rows of
+  mixed cells: 77 ms to its end, 117 ms for a typed character at its
+  end (the first view is 18 ms).
+- A caret that goes into a cell with marks to show (bold text) makes
+  its block again, and the block is all of the table: its rows are
+  laid out again from the first one down to the view.
 - The widths of the columns are made from each cell of the table in
   its first step, at each new width, and at each typed character in
   the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
@@ -4051,3 +4070,44 @@ in (Decisions, "Syntax colors"); what is open of them is above
   pause of 200 ms before the parse, the maintainer measured 23.3
   million, less than before). The C API did not change. Tests:
   `tables_test.odin`, `widths_test.odin`.
+- **2026-12-04** — The first load of a real table (the maintainer
+  opened a table of 20,000 rows in the app and waited some seconds;
+  the documents: six columns, words such as "12:30", "To:", "(note)",
+  "file-name.md", bold rows, rows with code, rows with Cyrillic words).
+  The table of the benchmark has only words of small letters, and hid
+  three things:
+  - A fifth of the cells had no sum. The ":" of the font of the
+    system has no number at all (it is another glyph between capital
+    letters and digits), so each cell with a ":" was shaped in the
+    widths step, at each layout, with the cells that are not ASCII:
+    26,800 of 120,000 cells. Now a word with no sum is shaped one time
+    for a font and kept (`text.Word`), with what a space before and
+    after it adds. Measured against shaped text for words of 14
+    scripts in 17 fonts; it failed for Hebrew and Arabic (0.2 to 1.9
+    points: the space beside such a word stands at its other side),
+    which are shaped as before.
+  - The list of the shaped cells grew by one element each time
+    (`inject_at`), a copy of all of it into new working memory for
+    each cell: 2.8 GB for that table, 17 % of the step in memmove, and
+    a process of 5 GB (228 MB now). This came in with the list, on
+    this branch.
+  - The widths step does not run four times in the first frame of the
+    app, as a sample of the app made it look: with the calls of the
+    host in their order (`mdcore_set_style`, `mdcore_set_top_inset`,
+    `mdcore_set_markdown`, `mdcore_note_scroll`,
+    `mdcore_set_page_width`, `mdcore_resize`,
+    `mdcore_draw_with_window`, then a caret) and the core of that app
+    build, the first frame is one widths step and 565 ms, as in the
+    benchmark of the core, for each font of the app's settings. No
+    cause was found for the rest of the 3.2 seconds of the sample.
+  With them, the lines of a cell with no shaping know more texts: one
+  "." or "," or ":" in a word, a "-" between two letters (a line can
+  end after it), and a word that is wider than its column, which is
+  cut at its characters (all three the same lines as the text system
+  for random texts in 17 fonts). The table of 20,000 rows, core alone:
+  first view 594 to 17 ms (7,648 to 250 million instructions), to its
+  end 523 to 77, a new width there 955 to 78, a typed character at a
+  caret there 929 to 116; the one of 2,000 rows: 44.5 to 11.4, 48 to
+  10, 77 to 10, 78 to 13. The corpus has two such tables by name
+  (`table-mixed`, `table-mixed20`), and a test counts the shaped texts
+  of one (`test_a_table_of_real_cells_shapes_its_words_one_time`).
