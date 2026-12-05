@@ -841,6 +841,9 @@ final class NativeRendererView: NSView {
     /// identifier of its context, the text, and the offset where it
     /// starts (`mdcore_selection_part`).
     fileprivate var writingToolsSource: (id: UUID, text: String, start: Int)?
+    /// The source that a service got in Edit Mode, which its text takes
+    /// the place of.
+    fileprivate var servicePart: (text: String, start: Int)?
     /// What the core knows of the keys (`mdcore_set_focused`); it starts
     /// with true.
     fileprivate var coreHasKeys = true
@@ -2915,18 +2918,40 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         finishLoading()
+        guard types.contains(.string) else { return false }
         // Edit Mode: the source of the selection, which a service that
-        // gives text back replaces.
-        guard types.contains(.string), let text = isEditable ? selectionPart?.text : selectedText else { return false }
+        // gives text back replaces (`readSelection`).
+        servicePart = isEditable ? selectionPart : nil
+        guard let text = isEditable ? servicePart?.text : selectedText else { return false }
         return putOnPasteboard(text, pboard)
     }
 
     func readSelection(from pboard: NSPasteboard) -> Bool {
-        guard let text = pboard.string(forType: .string) else { return false }
-        guard text.isEmpty else { return putPasted(text) }
-        // No text back: the selection goes, as with Delete.
+        // In the place of the text that was sent, while it is still there:
+        // the reader can move the caret while the service runs.
+        guard let text = pboard.string(forType: .string), let part = servicePart else { return false }
+        servicePart = nil
+        return replacePart(at: part.start, was: part.text, with: text)
+    }
+
+    /// Puts a text in the place of a part of the source that a tool read,
+    /// as one step of Undo. False, with no change, when the source there
+    /// is another one now (`mdcore_replace_part`).
+    fileprivate func replacePart(at start: Int, was: String, with text: String) -> Bool {
         finishLoading()
-        guard isEditable, hasCaret, mdcore_has_selection(ctx), mdcore_delete(ctx, MDCORE_MOVE_LEFT) else { return false }
+        guard isEditable, hasCaret else { return false }
+        var was = was, text = text
+        let replaced = was.withUTF8 { old in
+            text.withUTF8 { new in
+                old.withMemoryRebound(to: CChar.self) { old in
+                    new.withMemoryRebound(to: CChar.self) { new in
+                        mdcore_replace_part(ctx, start, start + old.count, old.baseAddress, old.count, new.baseAddress, new.count)
+                    }
+                }
+            }
+        }
+        guard replaced else { return false }
+        markedText = nil
         didEdit()
         return true
     }
@@ -3863,19 +3888,12 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        _ = putPasted(text)
-    }
-
-    /// Puts a text at the caret, in the place of the selection, as one
-    /// step of Undo: a paste, or the text that a service gives back.
-    fileprivate func putPasted(_ text: String) -> Bool {
         finishLoading()
-        // The core can have no edit for the selection (one over two
-        // cells of a table): the document did not change.
-        guard isEditable, hasCaret, put(text, typed: false).applied else { return false }
+        // The core can have no edit for the selection (one over two cells
+        // of a table): the document did not change.
+        guard isEditable, hasCaret, let text = NSPasteboard.general.string(forType: .string),
+              put(text, typed: false).applied else { return }
         didEdit()
-        return true
     }
 
     // The core keeps the changes of the reader (`mdcore_undo`): the
@@ -4336,27 +4354,14 @@ extension NativeRendererView: @preconcurrency NSWritingToolsCoordinator.Delegate
                                  reason: NSWritingToolsCoordinator.TextReplacementReason,
                                  animationParameters: NSWritingToolsCoordinator.AnimationParameters?,
                                  completion: @escaping @Sendable (NSAttributedString?) -> Void) {
-        guard isEditable, hasCaret, var held = writingToolsSource, held.id == context.identifier,
-              let part = Range(range, in: held.text) else { return completion(nil) }
-        let from = held.start + held.text[..<part.lowerBound].utf8.count
-        let to = held.start + held.text[..<part.upperBound].utf8.count
-        // The source that was there: the core refuses the edit when the
-        // text changed since Writing Tools read it.
-        var was = String(held.text[part]), text = replacementText.string
-        let replaced = was.withUTF8 { old in
-            text.withUTF8 { new in
-                old.withMemoryRebound(to: CChar.self) { old in
-                    new.withMemoryRebound(to: CChar.self) { new in
-                        mdcore_replace_part(ctx, from, to, old.baseAddress, old.count, new.baseAddress, new.count)
-                    }
-                }
-            }
-        }
-        guard replaced else { return completion(nil) }
+        guard var held = writingToolsSource, held.id == context.identifier,
+              let part = Range(range, in: held.text),
+              // The core refuses the edit when the source there changed
+              // since Writing Tools read it.
+              replacePart(at: held.start + held.text[..<part.lowerBound].utf8.count,
+                          was: String(held.text[part]), with: replacementText.string) else { return completion(nil) }
         held.text.replaceSubrange(part, with: replacementText.string)
         writingToolsSource = held
-        markedText = nil
-        didEdit()
         completion(replacementText)
     }
 

@@ -875,6 +875,9 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	if document.edit_is_empty(edit) {
 		return
 	}
+	// The range that a tool got is of the source before this change
+	// (`mdcore_replace_part` gives it again after its own edit).
+	ctx.tool_range = nil
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -958,9 +961,6 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 // the command did.
 @(private)
 command :: proc(ctx: ^Ctx, kind: history.Kind) {
-	// An edit makes the range that a tool got old (`mdcore_replace_part`
-	// keeps it through its own edits).
-	ctx.tool_range = nil
 	kind, anchor := kind, -1
 	if from, to, selected := selection_offsets(ctx); selected {
 		kind, anchor = .Other, ctx.caret == from ? to : from
@@ -2791,18 +2791,28 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 		return false
 	}
 	// The part is the selection, as for a paste over a selection: the
-	// edit reads the marks of the block of the caret.
+	// edit reads the marks of the block of the caret. A refused edit
+	// gives the reader's selection back.
+	caret, anchor := ctx.caret, ctx.caret
+	if first, last, selected := selection_offsets(ctx); selected {
+		anchor = caret == first ? last : first
+	}
 	select_to(ctx, int(from), int(to))
 	command(ctx, .Other)
 	defer command_end(ctx)
 	text := length > 0 ? string(utf8[:length]) : ""
+	before := len(ctx.doc.source)
 	if !replace_between(ctx, int(from), int(to), text) {
-		// No edit: the range stays as it was.
+		select_to(ctx, anchor, caret)
 		ctx.tool_range = range
 		return false
 	}
-	// The range of the tool keeps its end after the edit.
-	ctx.tool_range = [2]int{range[0], range[1] + len(text) - int(to - from)}
+	// The range keeps its end when the source changed only by the text:
+	// an edit that also took marks away (all of the text of a style)
+	// moved the source under the offsets that the tool has.
+	if grew := len(text) - int(to - from); len(ctx.doc.source) - before == grew {
+		ctx.tool_range = [2]int{range[0], range[1] + grew}
+	}
 	return true
 }
 
@@ -3350,6 +3360,8 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	if !document.set_task_done(&ctx.doc, int(line), checked, &mark, &was) {
 		return false
 	}
+	// A change of the source in its place: the range of a tool is old.
+	ctx.tool_range = nil
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.

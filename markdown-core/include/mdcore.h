@@ -239,8 +239,10 @@ const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length)
 // last: the part is selected, its text goes, the new text comes there,
 // and the marks of the styles stay right as with a paste (see
 // mdcore_delete). One step of Undo. The range keeps its end through
-// these edits, so a tool can make more than one; each other edit of
-// the document ends it. `was` is the source
+// these edits, so a tool can make more than one; each other change of
+// the source ends it, and so does an edit that also took marks away
+// (the tool's offsets are of the text before). A refused edit leaves the
+// selection as it was. `was` is the source
 // between the two offsets as the host read it. False, with no change,
 // with no caret, for a part that is not in the range, for a source that
 // has other text there now, and for a part that has no edit.
