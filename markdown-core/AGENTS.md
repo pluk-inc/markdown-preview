@@ -1385,14 +1385,44 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 The formatting bar (2026-12-04):
 
-- The bar has the styles of text only (`FormattingControls.emphasis`
-  of the native view). The next steps, each with a command of the core
-  and its control: the level of a heading, lists and a quote, the
+- The bar has the text style of the block and the styles of text
+  (`formattingControls` of the native view). The next steps, each with
+  a command of the core and its control: lists and a quote, the
   popover of a link, the popover of a code block and a table. The
   source mode has no native form.
-- A style command does nothing for a selection over two blocks or two
-  cells of a table. A command for each block of the selection is not
-  done.
+- A style command and a heading command do nothing for a selection
+  over two blocks or two cells of a table. A command for each block of
+  the selection is not done.
+- A heading command for a paragraph of some lines makes a heading of
+  the line of the caret, and the lines before and after it stay
+  paragraphs, as the web editor does. A heading with a line under it
+  and more than one line of text gets its "#"s at the first line only.
+- `heading_edit` finds the "#"s of a heading in the bytes that the
+  parser gives as the marks of its line (from the start of the line to
+  the start of its text), the "#"s that close the line after the end
+  of its text, and the line under a heading after its last line of
+  text. The parser knows the three ranges; a note of them with
+  `Text_Line` (a patch of the line analysis of the parser) takes the
+  three scans out.
+- A heading command for a later line of a paragraph in a quote does
+  nothing when the line has not the ">" of each quote, and it does
+  nothing for a later line in a list item: the heading would leave its
+  container. To give such a line the marks of its container is open.
+- A heading command makes no edit that changes what the lines say, or
+  what the block before and the block after are (`edit_keeps_blocks`:
+  a parse of the blocks with those two, before and after the edit):
+  "abc ###" as a heading loses its "###", body text of "# # abc" is a
+  heading again, a style over two lines is cut by a heading of one of
+  them, a later line with no ">" leaves its quote, body text right
+  after a quote is a line of that quote, and body text with a rule
+  under it is a heading again. To make such an edit with an escape of
+  the bytes, with the marks of the container for the line, or with an
+  empty line at the side, is open. The style commands ask the check too
+  (`mdcore_format_toggle`), but for the two marks with nothing between
+  them.
+- The popover of the text style was not opened on the hidden display
+  (it needs a click); the levels were set with the keys of the Format
+  menu, and the title of the button was read from the screen.
 - A caret in no word at the start of a line gets no marks (the two
   marks alone can be a rule or a fence there). A style that waits for
   the next text that is typed, with no marks in the source before it,
@@ -3959,3 +3989,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   style that goes, the state of the buttons, Undo and Redo (by the
   launch argument of the label of a code card), and the bar that goes
   with Edit Mode.
+- **2026-12-04** — The text style of the block in the formatting bar
+  of the native view: body text or a heading of a level
+  (`mdcore_format_heading`, `document.heading_edit`). The parser gives
+  the lines of the text of one block for it (`block_lines`,
+  `Text_Line`, from the `line_offset` callback that was there for the
+  first line): the "#"s of a heading are what the line has right
+  before its text, after the marks of a quote or a list item, so no
+  code reads those marks. In an empty paragraph the "#"s come as text
+  that is typed there (`typed`). Host: `fetchHeadingLevel` is of
+  `FormattingEditor`, and the popover of the text style asks it.
+  Checked on the hidden display with the keys of the Format menu: a
+  paragraph to a heading and back, another level, and an empty
+  paragraph with text typed after the command.

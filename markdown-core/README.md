@@ -317,14 +317,21 @@ takes the line of the source out. Undo and Redo (Command-Z and
 Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. The formatting bar shows
-with the controls that the core has commands for, which are the styles
-of text now: bold, italic, and struck text (also in the Format menu,
-with code). A command is for the text that is selected, or for the
-word of the caret; text that has the style loses it, and the button of
-a style shows when the text at the caret has it. A command does
-nothing for a selection over two blocks or two cells of a table, for
-text in code, and for a caret in an empty paragraph. The other controls of
-the bar of the web editor (the heading, lists, a link, quote, code
+with the controls that the core has commands for: the text style of
+the block (body text, or a heading of a level), and the styles of
+text, which are bold, italic, and struck text (all also in the Format
+menu, with code). A style command is for the text that is selected, or
+for the word of the caret; text that has the style loses it, and the
+button of a style shows when the text at the caret has it. The text
+style is of the block of the caret: a paragraph gets the "#"s of a
+heading (in an empty paragraph too, for the text that is typed next),
+and a heading gets another level or is body text again; the command
+does nothing when the lines would say another text after it ("abc ###"
+as a heading shows no "###"). A command does
+nothing for a selection over two blocks or two cells of a table; a
+style command does nothing for text in code and for a caret in an
+empty paragraph. The other
+controls of the bar of the web editor (lists, a link, quote, code
 block, table, and the source mode) are not there yet. It does not have
 images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with

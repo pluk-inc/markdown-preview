@@ -1082,6 +1082,13 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 	}
 	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], document.Format(format), from, to, word, empty) or_return
 	defer delete(edit.text)
+	// The marks of the edit must be marks in the text as it is then:
+	// next to other marks that are text ("a**" before "__bc__"), a new
+	// mark is text too. Not for the two marks with nothing between
+	// them, which are text until a character is typed in them.
+	if edit.start < edit.end && !document.edit_keeps_blocks(&ctx.doc, ctx.caret_at.block, ctx.caret_at.block, edit, depths = false) {
+		return false
+	}
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
 }
@@ -1102,6 +1109,42 @@ format_apply :: proc(ctx: ^Ctx, edit: document.Edit, from, to, from_after, to_af
 	if from_after < to_after {
 		select_to(ctx, backward ? to_after : from_after, backward ? from_after : to_after)
 	}
+}
+
+// Makes a heading of a level of the block of the caret, or body text.
+// See the header.
+@(export)
+mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || level < 0 || level > 6 {
+		return false
+	}
+	if ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
+		// An empty paragraph, or a document with no block: the "#"s of
+		// a heading with no text yet, as text that is typed there. Not
+		// with text selected: the selection ends here, in another
+		// block than it starts in.
+		if _, _, selected := document.selection_range(ctx.selection); selected || level == 0 {
+			return false
+		}
+		history.begin(&ctx.history, .Other, ctx.caret, -1, ctx.caret_upstream)
+		typed(ctx, document.heading_mark(int(level)), ctx.caret, ctx.caret)
+		history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
+		return true
+	}
+	// The edit is made with working memory of this call.
+	defer free_all(context.temp_allocator)
+	from, to := format_range(ctx) or_return
+	block := ctx.caret_at.block
+	lines := document.block_lines(&ctx.doc, block)
+	defer delete(lines)
+	edit, from_after, to_after := document.heading_edit(&ctx.doc, block, lines[:], int(level), from, to) or_return
+	defer delete(edit.text)
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
 }
 
 // The styles of the text at the caret and the level of its heading.

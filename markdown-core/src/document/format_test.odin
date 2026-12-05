@@ -121,3 +121,104 @@ test_the_styles_at_a_caret :: proc(t: ^testing.T) {
 	// Before the first mark: text that is typed there has no style.
 	testing.expect_value(t, formats_at(pairs[:], 2, 2), Formats{})
 }
+
+@(test)
+test_a_style_edit_whose_marks_would_be_text_is_no_edit :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	kept :: proc(source: string, from, to: int) -> bool {
+		doc := parse(source)
+		pairs: [dynamic]Pair
+		block_map(&doc, 0, &pairs)
+		edit, _, _, ok := format_edit(doc.source, pairs[:], .Bold, from, to, {}, false)
+		return ok && edit_keeps_blocks(&doc, 0, 0, edit, depths = false)
+	}
+	testing.expect(t, kept("a bc d\n", 2, 4))
+	testing.expect(t, kept("__ab__ c **de**f\n", 3, 12))
+	// The new mark is next to two stars that are text.
+	testing.expect(t, !kept("a**__bc__ d\n", 6, 11))
+}
+
+// The source after a heading command for a caret in a block.
+@(private = "file")
+headed :: proc(source: string, level: int, from: int, to := -1) -> string {
+	context.allocator = context.temp_allocator
+	to := to < 0 ? from : to
+	doc := parse(source)
+	block := block_at_offset(&doc, from)
+	lines := block_lines(&doc, block)
+	edit, a, _, ok := heading_edit(&doc, block, lines[:], level, from, to)
+	if !ok {
+		return "refused"
+	}
+	out := string(edited(doc.source, edit))
+	return fmt.tprintf("%s|%s", out[:a], out[a:])
+}
+
+@(test)
+test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		level:  int,
+		from:   int,
+		after:  string,
+	}
+	cases := []Case {
+		// A paragraph, with the caret at its character.
+		{"abc\n", 2, 1, "## a|bc\n"},
+		{"abc\n", 1, 0, "# |abc\n"},
+		{"abc\n", 0, 1, "refused"},
+		// Another level, and body text.
+		{"## abc\n", 3, 4, "### a|bc\n"},
+		{"### abc\n", 1, 5, "# a|bc\n"},
+		{"## abc\n", 0, 4, "a|bc\n"},
+		{"## abc\n", 2, 4, "refused"},
+		{"## abc ##\n", 0, 4, "a|bc\n"},
+		// No edit that changes what the lines say, or takes a line out
+		// of its quote.
+		{"abc ###\n", 1, 1, "refused"},
+		{"**ab\ncd**\n", 1, 3, "refused"},
+		{"# # abc\n", 0, 5, "refused"},
+		{"> ab\ncd\n", 1, 3, "refused"},
+		{"- a\n  - b\n\n    cd\n", 2, 16, "- a\n  - b\n\n    ## c|d\n"},
+		{"Title\n===", 2, 1, "## T|itle"},
+		// And none that changes the block before or the block after.
+		{"# Title\n---\n", 0, 3, "refused"},
+		{"> ab\n# cd\n", 0, 8, "refused"},
+		{"> ab\n\n# cd\n", 0, 9, "> ab\n\nc|d\n"},
+		{"ab\n# cd\n", 0, 6, "refused"},
+		// A line that would be code, and a link by a definition that
+		// the edit cuts.
+		{"alpha\n    beta\n", 1, 2, "refused"},
+		{"[ab\ncd][id]\n\nMiddle\n\nLast\n\n[id]: /target\n", 1, 2, "refused"},
+		{"[ab][id] cd\n\nMiddle\n\nLast\n\n[id]: /target\n", 1, 2, "# [a|b][id] cd\n\nMiddle\n\nLast\n\n[id]: /target\n"},
+		{"## abc ##\n", 1, 4, "# a|bc ##\n"},
+		{"#\tabc\n", 2, 3, "##\ta|bc\n"},
+		// In a quote and in a list item: after their marks.
+		{"> abc\n", 1, 3, "> # a|bc\n"},
+		{"> # abc\n", 0, 5, "> a|bc\n"},
+		{"- abc\n", 2, 3, "- ## a|bc\n"},
+		{"- ## abc\n", 3, 6, "- ### a|bc\n"},
+		// A heading with a line under it.
+		{"abc\n===\n", 0, 1, "a|bc\n"},
+		{"abc\n---\n", 3, 1, "### a|bc\n"},
+		{"abc\n===\n\nx\n", 2, 1, "## a|bc\n\nx\n"},
+		// The line of the caret in a paragraph of some lines.
+		{"ab\ncd\nef\n", 1, 4, "ab\n# c|d\nef\n"},
+		{"> ab\n> cd\n", 1, 8, "> ab\n> # c|d\n"},
+		// A later line that would leave its quote or its list item.
+		{"> ab\ncd\n", 1, 6, "refused"},
+		{"- ab\n  cd\n", 1, 8, "refused"},
+		{"- ab\ncd\n", 1, 6, "refused"},
+		{"- ab\n  cd\n", 1, 3, "- # a|b\n  cd\n"},
+		// Other blocks.
+		{"```\nabc\n```\n", 1, 5, "refused"},
+	}
+	for c in cases {
+		got := headed(c.source, c.level, c.from)
+		testing.expectf(t, got == c.after, "%q level %d at %d: got %q, want %q", c.source, c.level, c.from, got, c.after)
+	}
+	// Each line that a selection has a part of.
+	testing.expect_value(t, headed("ab\ncd\nef\n", 2, 1, 4), "## a|b\n## cd\nef\n")
+	// Not the line that the selection ends at the start of.
+	testing.expect_value(t, headed("ab\ncd\nef\n", 2, 1, 3), "## a|b\ncd\nef\n")
+}

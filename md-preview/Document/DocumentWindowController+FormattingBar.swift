@@ -550,7 +550,7 @@ extension DocumentWindowController {
             self.formattingPopover = nil
             return
         }
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard let editor = mainSplit?.formattingEditor else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover

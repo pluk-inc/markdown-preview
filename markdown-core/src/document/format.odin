@@ -1,5 +1,6 @@
 package document
 
+import "core:slice"
 import "core:unicode/utf8"
 
 // The commands of the formatting bar for a style of text: bold, italic,
@@ -450,4 +451,211 @@ format_edit :: proc(source: []u8, pairs: []Pair, format: Format, from, to: int, 
 	// The caret stays at its character of the word.
 	at := pieces_moved(pieces[:], caret, caret == from)
 	return edit, at, at, true
+}
+
+// True when an edit in the lines of the blocks `first` to `last` changes
+// their marks only: those blocks say the same text after it, and the
+// block before them and the block after them are what they were. A
+// command that gives a line another mark asks, because a new mark can
+// make marks of bytes that were text ("abc ###" as a heading has no
+// "###"), can cut a style over two lines, and can change the blocks at
+// its two sides (a heading that is body text is a line of the quote
+// before it, and with a rule after it, it is a heading again). The
+// lines are parsed with those two blocks, before and after the edit,
+// from a block where a parse can start. `depths`: each block of the
+// result is also in as many quotes and lists as the first block was.
+// `lists`: a block at a side can be in another list after the edit,
+// when the command takes the mark of its item away.
+edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths := true, lists := false) -> bool {
+	from := max(first - 1, 0)
+	for from > 0 && !starts_piece(doc, from) {
+		from -= 1
+	}
+	to := min(last + 2, doc.count)
+	for to < doc.count && !starts_piece(doc, to) {
+		to += 1
+	}
+	start := from == 0 ? 0 : block_start(doc, from)
+	end := to < doc.count ? block_start(doc, to) : len(doc.source)
+	if edit.start < start || edit.end > end {
+		return false
+	}
+	// Each parse has the definitions of links of the rest of the
+	// document that its lines can use (`piece_text`): a link by a
+	// definition that the edit cuts is text after it.
+	parsed :: proc(doc: ^Document, lines: []u8, start, end: int) -> Document {
+		text, _, _, _, _, lead := piece_text(doc, lines, start, end)
+		return parse_piece(text[:], 0, len(doc.source), at_start = start == lead)
+	}
+	before := parsed(doc, doc.source[start:end], start, end)
+	defer destroy(&before)
+	changed := edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text})
+	defer delete(changed)
+	after := parsed(doc, changed, start, end)
+	defer destroy(&after)
+	lead := first - from
+	tail := before.count - lead - (last - first + 1)
+	if tail < 0 || after.count < lead + tail {
+		return false
+	}
+	// What a block says, with no space and no line break.
+	said :: proc(b: ^Block, out: ^[dynamic]u8) {
+		for &t in block_texts(b) {
+			for c in t.bytes {
+				if c != ' ' && c != '\n' && c != '\t' {
+					append(out, c)
+				}
+			}
+		}
+	}
+	same :: proc(a, b: ^Block, lists: bool) -> bool {
+		if a.kind != b.kind || a.level != b.level || a.quote_depth != b.quote_depth {
+			return false
+		}
+		if !lists && (a.list_depth != b.list_depth || a.marker != b.marker) {
+			return false
+		}
+		x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+		said(a, &x)
+		said(b, &y)
+		return string(x[:]) == string(y[:])
+	}
+	for i in 0 ..< lead {
+		same(block_at(&before, i), block_at(&after, i), lists) or_return
+	}
+	for i in 1 ..= tail {
+		same(block_at(&before, before.count - i), block_at(&after, after.count - i), lists) or_return
+	}
+	x, y := make([dynamic]u8, context.temp_allocator), make([dynamic]u8, context.temp_allocator)
+	links := 0
+	for i in lead ..< before.count - tail {
+		said(block_at(&before, i), &x)
+		links += links_in(block_at(&before, i))
+	}
+	was := block_at(&before, lead)
+	for i in lead ..< after.count - tail {
+		b := block_at(&after, i)
+		// A line of the text is no code after the edit ("alpha" as a
+		// heading, with "    beta" under it), and no other block.
+		if b.kind != .Paragraph && b.kind != .Heading && (depths || i >= before.count - tail || block_at(&before, i).kind != b.kind) {
+			return false
+		}
+		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
+			return false
+		}
+		said(b, &y)
+		links -= links_in(b)
+	}
+	return links == 0 && string(x[:]) == string(y[:])
+}
+
+// The "#"s of a heading of a level with the space after them; empty for
+// level 0.
+heading_mark :: proc(level: int) -> string {
+	marks := "###### "
+	return level > 0 ? marks[6 - level:] : ""
+}
+
+// The edit of a command that makes a heading of a level of a block, or
+// body text with level 0, and the range after it. `lines` are the lines
+// of the text of the block (`block_lines`), `block_end` is the end of
+// its last line before the line break.
+//
+// A heading with "#"s gets another number of them, or loses them with
+// the "#"s at the end of its line. A heading with a line under it loses
+// that line, and gets "#"s for a level. A paragraph gets the "#"s at
+// the start of the text of each line that the range has a part of: the
+// other lines stay a paragraph.
+//
+// False, with no edit: a block that is no heading and no paragraph, a
+// block that has the level, and a later line of a paragraph that would
+// leave its quote or its list item as a heading.
+heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+	source, b, block_end := doc.source, block_at(doc, block), content_end(doc, block)
+	if len(lines) == 0 || level < 0 || level > 6 || (b.kind != .Heading && b.kind != .Paragraph) {
+		return
+	}
+	mark := heading_mark(level)
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	first := lines[0]
+	switch {
+	case b.kind == .Paragraph:
+		if level == 0 {
+			return
+		}
+		for line, i in lines {
+			next := i + 1 < len(lines) ? lines[i + 1].line : block_end + 1
+			// A selection that ends at the start of a line has no part
+			// of that line.
+			if from >= next || (from < to ? to <= line.line : to < line.line) {
+				continue
+			}
+			if i > 0 {
+				// A heading is in a quote or a list item only with their
+				// marks on its line, and a later line of a paragraph can
+				// have none of them. With a line that has not as many
+				// ">" as the block has quotes, and in a list item (its
+				// mark is the room before the line), there is no edit.
+				quotes := 0
+				for c in source[line.line:line.start] {
+					quotes += c == '>' ? 1 : 0
+				}
+				if b.list_depth > 0 || quotes != b.quote_depth {
+					return
+				}
+			}
+			append(&pieces, Piece{line.start, 0, mark})
+		}
+	case b.level == level:
+		return
+	case:
+		// The "#"s of the heading are right before its text, with the
+		// spaces after them.
+		hashes_end := first.start
+		for hashes_end > first.line && (source[hashes_end - 1] == ' ' || source[hashes_end - 1] == '\t') {
+			hashes_end -= 1
+		}
+		hashes := hashes_end - b.level
+		with_hashes := hashes >= first.line
+		for i := hashes; with_hashes && i < hashes_end; i += 1 {
+			with_hashes = source[i] == '#'
+		}
+		if with_hashes {
+			if level > 0 {
+				append(&pieces, Piece{hashes, b.level, mark[:level]})
+			} else {
+				append(&pieces, Piece{hashes, first.start - hashes, ""})
+				// The "#"s that close the line would be text.
+				closes := false
+				for c in source[first.end:block_end] {
+					closes ||= c == '#'
+				}
+				if closes {
+					append(&pieces, Piece{first.end, block_end - first.end, ""})
+				}
+			}
+		} else {
+			// The line under the text makes the heading.
+			under := lines[len(lines) - 1].end
+			for under < block_end && source[under] != '\n' && source[under] != '\r' {
+				under += 1
+			}
+			if under >= block_end {
+				return
+			}
+			if level > 0 {
+				append(&pieces, Piece{first.start, 0, mark})
+			}
+			append(&pieces, Piece{under, block_end - under, ""})
+		}
+	}
+	if len(pieces) == 0 {
+		return
+	}
+	edit = pieces_edit(source, pieces[:], allocator)
+	if !edit_keeps_blocks(doc, block, block, edit) {
+		delete(edit.text, allocator)
+		return {}, 0, 0, false
+	}
+	return edit, pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
 }

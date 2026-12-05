@@ -289,6 +289,17 @@ typedef enum {
 // line (the marks alone would be a rule or a fence there).
 bool mdcore_format_toggle(void *ctx, int format);
 
+// Makes a heading of `level` (1 to 6) of the block of the caret, or
+// body text with level 0. A heading gets the other number of "#"s, or
+// loses them; a heading with a line under it loses that line. In a
+// paragraph of some lines, each line that the selection has a part of
+// (the line of the caret) is a heading then, and the other lines stay
+// a paragraph. In an empty paragraph the "#"s of a heading with no text
+// come. One step of Undo. False, with no change: no caret, a block that
+// has the level, a block that is no paragraph and no heading, and a
+// selection over two blocks.
+bool mdcore_format_heading(void *ctx, int level);
+
 // The styles that all of the text of the selection has, or the text at
 // the caret (the ones that mdcore_format_toggle takes away), and the
 // level of the heading that the caret is in, 0 for no heading. False,
