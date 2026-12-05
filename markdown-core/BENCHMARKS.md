@@ -207,6 +207,8 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-03 | the colors of code in the native page, and the header of a code card (see the section) | 477 / 479 to the drawn frame, 485 / 500 to the committed one (the base 470 / 480 and 479 / 501; not marked) | 63 / 83 (the base 64 / 83); highest 158 / 176 (the base too) | 425 / 464 (the base 425 / 463) | 10.7 / 11.0 (the base 10.7 / 10.9; the same instructions); the parse 0.10 / 7.08 (the base 0.11 / 7.06) | none | 0.069 / 0.052 (the base 0.070 / 0.051; both lower than the rows before, see the section) | 7.58 / 20.8 (the base 7.55 / 20.2) |
 | 2026-12-03 | a measured paragraph shaped one time, a pattern of a grammar tried only where it can match, a grammar built in less time (see the section) | 497 / 497 to the drawn frame, 506 / 519 to the committed one (the base 483 / 489 and 492 / 511; not marked, the Mac had load) | 72 / 86 (the base 66 / 86; `short` marked with a spread of 24 %, see the section); highest 167 / 181 (the base 166 / 181) | 445 / 490 (the base 446 / 493) | 11.2 / 11.2 (the base 11.2 / 11.5; the same instructions); the parse 0.11 / 7.19 (the base 0.12 / 7.31) | 4.15 / 370 (the base 3.42 / 380; instructions -1.2 % / -0.9 %) | 0.076 / 0.061 (the base 0.087 / 0.068; instructions -1.0 % / -2.4 %) | 7.52 / 20.8 (the base 7.54 / 20.8) |
 | 2026-12-04 | a code card with no header row; the language of a block in the pill of the host (see the section) | 522 / 520 to the drawn frame, 531 / 541 to the committed one (the base 515 / 523 and 524 / 544; not marked, the Mac had load) | 53 / 72 (the base 53 / 73); highest 145 / 165 (the base 146 / 165) | 476 / 499 (the base 472 / 485; not marked) | 11.0 / 11.7 (the base 11.6 / 11.2; instructions -0.5 % / -0.4 %); the parse 0.11 / 7.45 (the base 0.12 / 7.15; the same instructions) | 3.24 / 388 (the base 3.93 / 393; instructions -1.9 % / -0.2 %) | 0.095 / 0.067 (the base 0.104 / 0.067; instructions -1.7 % / +0.9 %) | 7.55 / 20.3 (the base 7.54 / 20.8) |
+| 2026-12-05 | a table of many rows shapes only the cells that it must, and is laid out in steps (see the section) | 556 / 562 to the drawn frame, 564 / 583 to the committed one (the base 589 / 594 and 597 / 615; not marked, the Mac had load) | 59 / 79 (the base 59 / 79); highest 159 / 175 (the base too) | 465 / 503 (the base 460 / 505; not marked) | 10.3 / 11.1 (the base 10.4 / 11.0; instructions +0.0 % / -0.7 %); the parse 0.11 / 7.08 (the base 0.11 / 7.12; the same instructions) | 3.15 / 377 (the base 3.23 / 374; the same instructions) | 0.088 / 0.060 (the base 0.089 / 0.074; instructions +0.6 % / -0.4 %) | 7.43 / 20.3 (the base 7.50 / 20.2) |
+
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -3591,8 +3593,10 @@ for all rows, and a list that grew by one element copied 2.8 GB for
 each row, bold, code, and Cyrillic rows) and `table-mixed20` (20,000
 such rows).
 
-`core.py --base origin/main` with the eleven documents of `all` and
-the two new ones:
+`core.py --base origin/main --documents
+short,long,prose,cjk,table,paragraph,real,front,notes,pictures,diagrams,table-mixed,table-mixed20`
+(the eleven documents of `all` and the two new ones, which `all` does
+not have):
 
 | | Base | Change | Instructions |
 | --- | --- | --- | --- |
@@ -3633,8 +3637,9 @@ in the first frame after it.
 
 The instructions of the parse are those of all threads of the
 process. With a pause of 200 ms before the parse the count of the
-change is below the one of the base (23.3 to 24.7 million, measured
-with the first version): the rise is work of another thread that
+change is below the one of the base (the base 24.7 million, the
+change 23.3, measured with the first version): the rise is work of
+another thread that
 fell into the long first view before, and no work of the parser,
 which did not change. The estimate of the page height is not exact
 now while rows have no records (0.6 % off for `table`): a row with
