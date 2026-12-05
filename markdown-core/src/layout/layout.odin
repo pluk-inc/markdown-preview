@@ -651,6 +651,20 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 	return span_sized_font(l, style, size, heading).font
 }
 
+// The record of the font of span i of a text: as `span_sized_font`, and
+// the backticks of inline code that show at the caret have the font of
+// the code, so that they stand beside it as its letters do.
+@(private)
+text_span_font :: proc(l: ^Layout, t: ^document.Text, i: int, size: f32, heading: bool) -> ^Sized_Font {
+	style := t.spans[i].style
+	if .Mark in style {
+		if first, last := code_group_edges(t, i); first || last {
+			style = {.Code}
+		}
+	}
+	return span_sized_font(l, style, size, heading)
+}
+
 // The record of the font of a span (`sized_font`).
 @(private)
 span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
@@ -807,7 +821,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			if span.start >= to {
 				break
 			}
-			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
+			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = text_span_font(l, para.src, i, para.size, para.heading).font}
 			if document.is_object(span) {
 				run.object = object_room(l, para.look, span)
 			}

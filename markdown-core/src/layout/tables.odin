@@ -194,11 +194,11 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 		// The spans of a text come one after the other in its bytes.
 		// The ones with one font are one run of the shaped text: they
 		// are measured as one text, with the kerning at their borders.
-		sized := span_sized_font(l, spans[n].style, look.size, look.heading)
+		sized := text_span_font(l, cell, n, look.size, look.heading)
 		font := sized.font
 		widths := font_widths(l, sized)
 		start := spans[n].start
-		for ; n < len(spans) && (spans[n].end <= spans[n].start || span_sized_font(l, spans[n].style, look.size, look.heading).font == font); n += 1 {
+		for ; n < len(spans) && (spans[n].end <= spans[n].start || text_span_font(l, cell, n, look.size, look.heading).font == font); n += 1 {
 			decorated ||= span_decorated(spans[n])
 			// The room at the sides of inline code (`shape_para`).
 			width += f64(code_room_after(cell, n, look.size))
