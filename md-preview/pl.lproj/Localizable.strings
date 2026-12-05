@@ -547,6 +547,12 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "Kopiuj jako zwykły tekst";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "Sprawdź „%@”";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "Przetłumacz „%@”";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "Szukaj w %@";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "Zaktualizować polecenie md-preview?";

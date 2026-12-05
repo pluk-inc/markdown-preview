@@ -547,6 +547,12 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "拷貝為純文字";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "查詢「%@」";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "翻譯「%@」";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "以 %@ 搜尋";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "要更新 md-preview 指令嗎？";

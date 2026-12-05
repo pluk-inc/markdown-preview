@@ -547,6 +547,12 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "プレーンテキストとしてコピー";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "“%@”を調べる";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "“%@”を翻訳";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "%@で検索";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "md-preview コマンドをアップデートしますか？";
