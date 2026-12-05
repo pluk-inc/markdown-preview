@@ -651,19 +651,6 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 	return span_sized_font(l, style, size, heading).font
 }
 
-// The record of the font of span i of a text: as `span_sized_font`, and
-// the backticks of inline code that show at the caret have the font of
-// the code, so that they stand beside it as its letters do.
-@(private)
-text_span_font :: proc(l: ^Layout, t: ^document.Text, i: int, size: f32, heading: bool) -> ^Sized_Font {
-	style := t.spans[i].style
-	if .Mark in style {
-		if first, last := code_group_edges(t, i); first || last {
-			style = {.Code}
-		}
-	}
-	return span_sized_font(l, style, size, heading)
-}
 
 // The record of the font of a span (`sized_font`).
 @(private)
@@ -814,21 +801,10 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 		}
 	} else {
-		for span, i in para.src.spans {
-			if span.end <= from {
-				continue
-			}
-			if span.start >= to {
-				break
-			}
-			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = text_span_font(l, para.src, i, para.size, para.heading).font}
-			if document.is_object(span) {
-				run.object = object_room(l, para.look, span)
-			}
-			if span.end <= to {
-				run.after = code_room_after(para.src, i, para.size)
-			}
-			append(&runs, run)
+		text_runs_list := make([dynamic]Text_Run, 0, 8, context.temp_allocator)
+		text_runs(l, para.src, from, to, para.look, &text_runs_list)
+		for r in text_runs_list {
+			append(&runs, r.run)
 		}
 	}
 	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
@@ -905,75 +881,113 @@ code_gap :: proc(size: f32) -> f32 {
 	return size * CODE_SPAN_GAP
 }
 
-@(private)
-code_group_edges_first :: proc(t: ^document.Text, i: int) -> bool {
-	first, _ := code_group_edges(t, i)
-	return first
-}
 
-@(private)
-code_group_edges_last :: proc(t: ^document.Text, i: int) -> bool {
-	_, last := code_group_edges(t, i)
-	return last
-}
 
-// The room that the line keeps after the text of a span: at the end of
-// inline code, and at the end of the text before it, so that the
-// background of the code covers no letter beside it.
+
+
+
+// Inline code and the backticks right beside it that show at the caret
+// (the end of a mark before it, the start of a mark after it, `.Mark`)
+// are one group: one background covers it, the backticks have the font
+// of the code, and the line keeps room at its sides. The bytes of the
+// group of code span i.
 @(private)
-code_room_after :: proc(t: ^document.Text, i: int, size: f32) -> f32 {
-	room: f32
-	if _, last := code_group_edges(t, i); last {
-		room += code_side(size) + code_gap(size)
-	}
-	if next, ok := next_with_text(t.spans, i, 1); ok {
-		if first, _ := code_group_edges(t, next); first {
-			room += code_side(size) + code_gap(size)
+code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
+	span := t.spans[i]
+	start, end = span.start, span.end
+	for j := i - 1; j >= 0; j -= 1 {
+		if t.spans[j].end > t.spans[j].start {
+			if mark := t.spans[j]; .Mark in mark.style && mark.end == start {
+				for start > mark.start && t.bytes[start - 1] == '`' {
+					start -= 1
+				}
+			}
+			break
 		}
 	}
-	return room
-}
-
-// The next span with text before (`step` -1) or after (+1) span i.
-@(private)
-next_with_text :: proc(spans: []document.Span, i, step: int) -> (int, bool) {
-	for j := i + step; j >= 0 && j < len(spans); j += step {
-		if spans[j].end > spans[j].start {
-			return j, true
+	for j := i + 1; j < len(t.spans); j += 1 {
+		if t.spans[j].end > t.spans[j].start {
+			if mark := t.spans[j]; .Mark in mark.style && mark.start == end {
+				for end < mark.end && t.bytes[end] == '`' {
+					end += 1
+				}
+			}
+			break
 		}
 	}
-	return -1, false
+	return
 }
 
-// Inline code is one group with the marks of backticks round it that
-// show at the caret (`.Mark`): one background covers them all. Whether
-// span i starts such a group, and whether it ends one; false for a span
-// in no group.
 @(private)
-code_group_edges :: proc(t: ^document.Text, i: int) -> (first, last: bool) {
-	is_code :: proc(s: document.Span) -> bool {
-		return .Code in s.style && .Mark not_in s.style
-	}
-	is_ticks :: proc(t: ^document.Text, j: int, ok: bool) -> bool {
-		if !ok || .Mark not_in t.spans[j].style {
-			return false
+is_code_span :: proc(span: document.Span) -> bool {
+	return .Code in span.style && .Mark not_in span.style && span.end > span.start
+}
+
+// A run of the text of a paragraph, with the record of its font.
+@(private)
+Text_Run :: struct {
+	using run: text.Run,
+	sized:     ^Sized_Font,
+}
+
+// The runs of the bytes [from, to) of a text, from `from`: one for each
+// span, cut where a group of inline code starts or ends (`code_group`).
+@(private)
+text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look, runs: ^[dynamic]Text_Run) {
+	groups := make([dynamic][2]int, 0, 4, context.temp_allocator)
+	for span, i in t.spans {
+		if span.start >= to {
+			break
 		}
-		for b in t.bytes[t.spans[j].start:t.spans[j].end] {
-			if b != '`' {
-				return false
+		if span.end > from && is_code_span(span) {
+			start, end := code_group(t, i)
+			append(&groups, [2]int{start, end})
+		}
+	}
+	room := code_side(look.size) + code_gap(look.size)
+	for span in t.spans {
+		if span.end <= from {
+			continue
+		}
+		if span.start >= to {
+			break
+		}
+		lo, hi := max(span.start, from), min(span.end, to)
+		at := lo
+		for {
+			next := hi
+			in_group := false
+			for g in groups {
+				for b in g {
+					if b > at && b < next {
+						next = b
+					}
+				}
+				in_group ||= at >= g[0] && at < g[1]
+			}
+			style := span.style
+			if in_group && .Mark in style {
+				style = {.Code}
+			}
+			r := Text_Run{sized = span_sized_font(l, style, look.size, look.heading)}
+			r.run = text.Run{start = at - from, end = next - from, font = r.sized.font}
+			if document.is_object(span) {
+				r.object = object_room(l, look, span)
+			}
+			// The room after a group, and before one where text comes
+			// before it.
+			for g in groups {
+				if next == g[1] || (next == g[0] && next > at && next < to) {
+					r.after += room
+				}
+			}
+			append(runs, r)
+			at = next
+			if at >= hi {
+				break
 			}
 		}
-		return true
 	}
-	prev, has_prev := next_with_text(t.spans, i, -1)
-	next, has_next := next_with_text(t.spans, i, 1)
-	switch {
-	case is_code(t.spans[i]):
-		return !is_ticks(t, prev, has_prev), !is_ticks(t, next, has_next)
-	case is_ticks(t, i, true):
-		return has_next && is_code(t.spans[next]), has_prev && is_code(t.spans[prev])
-	}
-	return false, false
 }
 
 // The backgrounds of inline code and the lines through struck text.
@@ -1002,18 +1016,11 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			y := baseline - code_size * CODE_SPAN_ABOVE
 			h := code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
 			// The box covers the backticks round the code that show at
-			// the caret (`code_group_edges`).
-			start, end := span.start, span.end
-			i := first_span + k
-			if prev, ok := next_with_text(src.spans, i, -1); ok && !code_group_edges_first(src, i) {
-				start = src.spans[prev].start
-			}
-			if next, ok := next_with_text(src.spans, i, 1); ok && !code_group_edges_last(src, i) {
-				end = src.spans[next].end
-			}
+			// the caret (`code_group`).
+			start, end := code_group(src, first_span + k)
 			gx1 := x + text.line_x_for_index(line, max(start, line_start) - para.base)
 			gx2 := x + text.line_x_for_index(line, min(end, line_end) - para.base)
-			// The room at its sides (`code_room_after`) is in the line:
+			// The room at its sides (`text_runs`) is in the line:
 			// the box takes its inner part and leaves the gap to the text
 			// beside it. The text system gives the place of a caret in
 			// the middle of the room after a character: of the room
