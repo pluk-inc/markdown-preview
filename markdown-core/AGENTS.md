@@ -810,20 +810,18 @@ These came from the maintainer. Do not undo one without asking.
   The rules; the comments of the two files have the measures behind
   each number, and the entry of 2026-12-04 has what was tried.
   - A cell is measured with no shaping where that gives the width of
-    its shaped text: the sum of its ASCII characters and their pairs,
-    each shaped one time for a font (`text.Widths`). Not the sum of the
-    advances of its glyphs, which is another number. A word that has
-    no sum (not ASCII, or with a character or a pair that the font
-    gives another glyph: "12:30" in the font of the system) is shaped
-    one time for a font as a whole and kept (`text.Word`), with what
-    a space before it and after it adds: the text system shapes each
-    word that is new, not each cell. The number of shaped texts of the
-    widths step must grow with the words that differ, not with the
-    rows: a real table has a ":" or a word that is not ASCII in a fifth
-    of its cells. Shaped as a cell: text from right to left (a space
-    beside it is placed by another glyph), a word that has no room in
-    the list of its font (`WORDS_MOST`), a cell of more than
-    `TABLE_CELL_MOST` bytes, each cell of a table with a picture.
+    its shaped text (`text.Widths`; its comment has the measures and
+    where each rule failed). Three kinds of numbers, each shaped one
+    time for a font: a character and a pair of two; a contextual
+    character (one that is another glyph between two others) between
+    each two characters; a word that has no sum of these, as a whole
+    (`text.Word`). The number of shaped texts of the widths step must
+    grow with what differs in the characters and the words, not with
+    the rows (`tables_test.odin` counts them, `text.shaped_texts`).
+    Not the sum of the advances of the glyphs, which is another
+    number. Shaped as a cell: what `widths_measure` refuses, a cell of
+    more than `TABLE_CELL_MOST` bytes, each cell of a table with a
+    picture.
   - The width of a column is of shaped text, and the sums are checked
     by a sample: the widest cells of each column that were measured
     (`TABLE_CHECKED`, the ones with the largest sums that differ) are
@@ -1446,21 +1444,45 @@ Tables (2026-12-04, what the work on tables of many rows left; the
 numbers are of an M3 Pro):
 
 - Shaped for the width of its column at each layout: text from right
-  to left, and a word that is new when the font has its 32,768 words
-  (a column of a million names that all differ and are not ASCII costs
-  what it cost before, 7 microseconds for a cell, and no more memory
-  than 1 MB of words for a font). A word that is new costs up to three
-  shapings, one time: a column of times that all differ ("12:30:07")
-  is shaped three times at its first layout, and no more after it. A
-  number for the ":" between two characters, shaped one time for the
-  three, would take that away.
+  to left, and a word of more than `WORD_BYTES_MOST` bytes with no
+  sum. A table with more words with no sum than `WORDS_MOST` shapes
+  them again each time the list of the font starts again: what it
+  cost before, and no more memory.
 - Shaped when its row is laid out, so a view at the end of a table and
   a typed character there pay for each such row above: a cell with
   inline code or struck text, and a cell of two lines or more whose
-  line breaks are not known (text that is not ASCII, a sign that is
-  not in `text.widths_breaks_known`). The table of 20,000 rows of
-  mixed cells: 77 ms to its end, 117 ms for a typed character at its
-  end (the first view is 18 ms).
+  line breaks are not known (`text.widths_breaks_known`).
+- A line with no shaping does not end in a word beside a contextual
+  character (`Advance.fixed`): the text system gives such a line
+  another width than its bytes have in the text, and it is not the
+  width of that piece as a text of its own in each case. So a time in
+  a column that is narrower than the time is shaped when its row is
+  laid out: the table of mixed cells of the corpus, whose column of
+  times is 50 points wide in a page of 900, is 35 ms to its end for
+  2,000 rows where its first view is 11.
+- From the review of 2026-12-05, each with the reviewer's estimate:
+  - A cell of two lines or more that is not ASCII could get its lines
+    with no shaping for the scripts that break at spaces (Latin with
+    accents, Greek, Cyrillic): the rule of `widths_breaks_known` for a
+    letter, and the same check against shaped text. About 1 % of the
+    cells of the mixed table.
+  - A cell with a code span on one line needs only the x-range of the
+    span for its background, which the numbers of its bytes have
+    (`Cell.each`): no shaped text. One row in eleven of the mixed
+    table, most of the 75 ms to the end of 20,000 rows.
+  - The heights of the rows of a table could be kept, so an edit does
+    not make the records of all rows above the view again: a typed
+    character at a caret at the end of 20,000 rows is 113 ms, and
+    would be the cost of the rows that show.
+  - Each cell is measured two times in a layout (for the width of its
+    column, and for its row): a width for each cell kept from the
+    first one is 4 bytes for a cell and half of the 0.03 microseconds.
+  - Text from right to left is found by a table of ranges of
+    characters (`widths_word`); the direction of the runs of the
+    shaped word says the same with no table.
+  - A wrong width of a word that was shaped as a whole takes the
+    trust from all of its font (`widths_distrust`); a flag for the
+    list of words alone would keep the sums.
 - A caret that goes into a cell with marks to show (bold text) makes
   its block again, and the block is all of the table: its rows are
   laid out again from the first one down to the view.
@@ -4076,16 +4098,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   "file-name.md", bold rows, rows with code, rows with Cyrillic words).
   The table of the benchmark has only words of small letters, and hid
   three things:
-  - A fifth of the cells had no sum. The ":" of the font of the
-    system has no number at all (it is another glyph between capital
-    letters and digits), so each cell with a ":" was shaped in the
-    widths step, at each layout, with the cells that are not ASCII:
-    26,800 of 120,000 cells. Now a word with no sum is shaped one time
-    for a font and kept (`text.Word`), with what a space before and
-    after it adds. Measured against shaped text for words of 14
-    scripts in 17 fonts; it failed for Hebrew and Arabic (0.2 to 1.9
-    points: the space beside such a word stands at its other side),
-    which are shaped as before.
+  - A fifth of the cells had no sum: each cell with a ":", which had
+    no number at all, and the cells that are not ASCII, 26,800 of
+    120,000, shaped in the widths step at each layout. A word with no
+    sum was then shaped one time and kept (`text.Word`; measured for
+    words of 14 scripts in 17 fonts, and wrong by 0.2 to 1.9 points
+    for Hebrew and Arabic, where the space beside a word stands at its
+    other side).
   - The list of the shaped cells grew by one element each time
     (`inject_at`), a copy of all of it into new working memory for
     each cell: 2.8 GB for that table, 17 % of the step in memmove, and
@@ -4111,3 +4130,27 @@ in (Decisions, "Syntax colors"); what is open of them is above
   10, 77 to 10, 78 to 13. The corpus has two such tables by name
   (`table-mixed`, `table-mixed20`), and a test counts the shaped texts
   of one (`test_a_table_of_real_cells_shapes_its_words_one_time`).
+- **2026-12-05** — The root for the ":" (a second review of the
+  branch). With the words of 2026-12-04, each time and each ratio was
+  a word of its own: a column with another time in each row, as a
+  table of a log has it, was shaped for each row, up to three times.
+  The ":" is now a contextual character with a number between each two
+  characters (`widths_between`), and a time is a sum. Measured: the
+  28,561 texts of five characters with a ":" in the middle, from 13
+  characters of each kind, in four faces of the font of the system
+  (the ones with two ":" side by side have no sum and are words), and
+  random texts in 17 fonts; none was off. Where it failed: a line
+  that the text system cuts in a word beside the ":" (a time in a
+  column that is narrower than it) has another width than its bytes,
+  0.15 to 0.6 points, and the sum of the piece as a text of its own
+  was wrong too for three of 6,000 lines: such a line is shaped. Tried and left: one shaping
+  for the two sides of a word, from the places of a caret, which was
+  0.28 points off for "…". The list of words of a font starts again
+  when it is full. The lines with no shaping have a check when a table
+  is laid out (`TABLE_WRAPS_CHECKED`, `Layout.breaks_shaped`), as the
+  widths have. Tests for the property: two times the rows shape the
+  same number of texts, a column of times shapes none of its cells, a
+  table with more words than a font keeps is the shaped one. The two
+  tables of mixed cells of the corpus have a column of times now
+  (`corpus.py` VERSION 3: the files of all documents have a new name
+  and the same bytes, but for those two).
