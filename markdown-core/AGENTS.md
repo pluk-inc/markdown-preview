@@ -1499,11 +1499,12 @@ numbers are of an M3 Pro):
   app, and `TABLE_FEW` can go: a table of fewer than 256 cells shapes
   each cell, also at each typed character in it (up to 1.8 ms).
 - The lines of a cell with no shaping (`text.widths_break`) are
-  measured against the text system in the tests, and have no check
-  when the app runs. A check: when a cell of two lines is shaped the
-  first time, compare the end of its first line with the one of the
-  text system, and shape the cells of the table when they differ, as
-  `widths_distrust` does for a width.
+  measured against the text system in the tests, and by a sample when
+  the app lays out a table: the first cells of two lines or more
+  (`TABLE_WRAPS_CHECKED`) are also shaped, and a difference makes that
+  cell and each later wrapped cell use shaped text for the life of
+  the layout (`Layout.breaks_shaped`). A wrapped cell after the sample
+  is not checked.
 - A view at the end of a table, a caret in its last rows
   (`lay_out_block`), and a change in the table give each row above
   its records: 0.2 ms for 2,000 rows of 3 plain cells, 19 to 40 ms and
