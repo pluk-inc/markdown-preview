@@ -1071,6 +1071,13 @@ is_digit :: proc(c: u8) -> bool {
 @(private)
 BREAK_NEAR :: 0.001
 
+// The longest word, in bytes, that `widths_break` cuts at its
+// characters when it is wider than its room. Each line of such a word
+// reads the rest of the word, which is the square of its length for a
+// narrow room: a longer word is shaped.
+@(private)
+BREAK_WORD_MOST :: 256
+
 // The line of a text that starts at byte `start` and fits in `width`,
 // as `paragraph_next_line` gives it, with no shaping: its end, and its
 // width without the space at its end. `s` is a text that
@@ -1111,6 +1118,11 @@ widths_break :: proc(s: string, each: []Advance, start: int, width: f64) -> (end
 			return 0, 0, false
 		}
 		if with > width {
+			// A very long word that is cut at its characters is read
+			// to its end for each of its lines: it is shaped.
+			if end == start && j - start > BREAK_WORD_MOST {
+				return 0, 0, false
+			}
 			break
 		}
 		line_width = with

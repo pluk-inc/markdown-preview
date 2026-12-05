@@ -593,7 +593,10 @@ lines_as_shaped :: proc(shaped: ^text.Paragraph, lines: []Line, width: f32) -> b
 		}
 		start = broken.end
 	}
-	_, more := text.paragraph_next_line(shaped, start, width)
+	extra, more := text.paragraph_next_line(shaped, start, width)
+	if more {
+		text.line_destroy(extra)
+	}
 	return !more
 }
 

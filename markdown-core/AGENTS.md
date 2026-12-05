@@ -835,7 +835,10 @@ These came from the maintainer. Do not undo one without asking.
     each two characters; a word that has no sum of these, as a whole
     (`text.Word`). The number of shaped texts of the widths step must
     grow with what differs in the characters and the words, not with
-    the rows (`tables_test.odin` counts them, `text.shaped_texts`).
+    the rows (`tables_test.odin` counts them, `text.shaped_texts`), up
+    to the words that a font keeps: a table with more words of the
+    third kind than `WORDS_MOST` shapes a word again after the words
+    of the font were cleared.
     Not the sum of the advances of the glyphs, which is another
     number. Shaped as a cell: what `widths_measure` refuses, a cell of
     more than `TABLE_CELL_MOST` bytes, each cell of a table with a
