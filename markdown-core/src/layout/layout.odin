@@ -956,17 +956,19 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 		at := lo
 		for {
 			next := hi
-			in_group := false
-			for g in groups {
+			group := -1
+			for g, k in groups {
 				for b in g {
 					if b > at && b < next {
 						next = b
 					}
 				}
-				in_group ||= at >= g[0] && at < g[1]
+				if at >= g[0] && at < g[1] {
+					group = k
+				}
 			}
 			style := span.style
-			if in_group && .Mark in style {
+			if group >= 0 && .Mark in style {
 				style = {.Code}
 			}
 			r := Text_Run{sized = span_sized_font(l, style, look.size, look.heading)}
@@ -980,6 +982,17 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 				if next == g[1] || (next == g[0] && next > at && next < to) {
 					r.after += room
 				}
+			}
+			// In a group, a backtick stands against the code: no empty
+			// room of its glyph between them (a backtick is a narrow glyph
+			// in the middle of a wide advance).
+			if group >= 0 && next > at && next < groups[group][1] && t.bytes[next] != '`' && t.bytes[next - 1] == '`' {
+				_, right := text.glyph_side_room(r.sized.font, '`')
+				r.after -= right
+			} else if group >= 0 && next > at && next < groups[group][1] && t.bytes[next] == '`' && t.bytes[next - 1] != '`' {
+				tick := span_sized_font(l, {.Code}, look.size, look.heading)
+				left, _ := text.glyph_side_room(tick.font, '`')
+				r.after -= left
 			}
 			append(runs, r)
 			at = next

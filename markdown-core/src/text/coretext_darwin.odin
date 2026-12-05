@@ -236,6 +236,20 @@ font_glyph :: proc(font: base.Font, char: rune) -> u16 {
 	return u16(glyphs[0])
 }
 
+// The empty room at the left and at the right of the glyph of a
+// character, in its advance, in points; zero for a character that the
+// font has no glyph for.
+glyph_side_room :: proc(font: base.Font, char: rune) -> (left, right: f32) {
+	g := CG.Glyph(font_glyph(font, char))
+	if g == 0 {
+		return
+	}
+	rect := CT.FontGetBoundingRectsForGlyphs(ct_font(font), .Default, &g, nil, 1)
+	advance: CG.Size
+	CT.FontGetAdvancesForGlyphs(ct_font(font), .Default, &g, &advance, 1)
+	return f32(rect.origin.x), f32(advance.width - rect.origin.x - rect.size.width)
+}
+
 // ---- Paragraphs -------------------------------------------------------------
 
 Paragraph :: struct {
