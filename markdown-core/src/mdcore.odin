@@ -210,6 +210,9 @@ Ctx :: struct {
 	selection_quads: [dynamic]base.Quad,
 	glyph_buffer:    text.Glyph_Buffer,
 	clipboard:       [dynamic]u8,
+	// The range of the source that `mdcore_selection_part` gave a tool,
+	// which its edits keep (`mdcore_replace_part`).
+	tool_range:      Maybe([2]int),
 	// Find: what the reader looks for (as `document.find_needle` gives
 	// it), each place of it in the text of the document, and the one
 	// that the reader is at (-1 for none). A change of the text makes
@@ -2757,11 +2760,13 @@ mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) ->
 	hold(ctx)
 	first, last, selected := selection_offsets(ctx)
 	if !selected {
+		ctx.tool_range = nil
 		from^, to^, length^ = -1, -1, 0
 		return nil
 	}
 	clear(&ctx.clipboard)
 	append(&ctx.clipboard, ..ctx.doc.source[first:last])
+	ctx.tool_range = [2]int{first, last}
 	from^, to^, length^ = c.long(first), c.long(last), c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }
@@ -2773,18 +2778,25 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 {
+	range, held := ctx.tool_range.?
+	if ctx.caret < 0 || !held {
 		return false
 	}
-	// Only a part of the selection that has the text that the host read
-	// there: a change or another selection since then refuses it.
-	first, last := selection_offsets(ctx) or_return
-	if from < c.long(first) || to > c.long(last) || from > to || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
+	// Only a part of the range that the tool got, with the text that the
+	// host read there: a change of that text since then refuses it.
+	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
 		return false
 	}
+	// The part is the selection, as for a paste over a selection: the
+	// edit reads the marks of the block of the caret.
+	select_to(ctx, int(from), int(to))
 	command(ctx, .Other)
 	defer command_end(ctx)
-	return replace_between(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "")
+	text := length > 0 ? string(utf8[:length]) : ""
+	replace_between(ctx, int(from), int(to), text) or_return
+	// The range of the tool keeps its end after the edit.
+	ctx.tool_range = [2]int{range[0], range[1] + len(text) - int(to - from)}
+	return true
 }
 
 // Return at the caret. See the header.

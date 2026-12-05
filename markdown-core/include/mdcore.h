@@ -235,13 +235,14 @@ bool mdcore_paste(void *ctx, const char *utf8, long length);
 // call of a function that gives the text of the selection. NULL, with -1
 // offsets, with no caret or no text selected.
 const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length);
-// mdcore_paste for a part of what mdcore_selection_part gave: the text
-// between two offsets of the source goes, the new text comes there, and
-// the marks of the styles stay right as with a paste (see
-// mdcore_delete). One step of Undo. `was` is the source between the two
-// offsets as the host read it. False, with no change, with no caret, for
-// a range that is not in the selection, for a source that has other
-// text there now, and for a range that has no edit.
+// mdcore_paste for a part of the range that mdcore_selection_part gave
+// last: the part is selected, its text goes, the new text comes there,
+// and the marks of the styles stay right as with a paste (see
+// mdcore_delete). One step of Undo. The range keeps its end through
+// these edits, so a tool can make more than one. `was` is the source
+// between the two offsets as the host read it. False, with no change,
+// with no caret, for a part that is not in the range, for a source that
+// has other text there now, and for a part that has no edit.
 bool mdcore_replace_part(void *ctx, long from, long to, const char *was, long was_length, const char *utf8, long length);
 
 // Return at the caret: what the block of the caret needs for it. In
