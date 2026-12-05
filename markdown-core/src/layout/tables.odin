@@ -26,10 +26,14 @@ import "core:unicode/utf8"
 //   lines of a code block are (`place_table`): a table of 100,000 rows
 //   has the records of the rows that the reader went to.
 //
-// A cell that is not plain text is shaped as each other text: text that
-// is not ASCII, a picture or a formula, text that a font shapes to
-// other glyphs than the ones of its characters, and text that does not
-// fit in its column and has more than words (`text.widths_breaks_known`).
+// A cell that is not plain text is shaped as each other text: a
+// picture or a formula, text from right to left, text with a
+// decoration (when its row is laid out), and text that does not fit in
+// its column and has more than words (`text.widths_breaks_known`: not
+// ASCII, or signs that a line can break at). A word that is not ASCII,
+// or that a font shapes to other glyphs than the ones of its
+// characters, is shaped one time for a font, not one time for each
+// cell that has it (`text.Word`).
 // So is each cell of a table of few cells (`TABLE_FEW`), which is laid
 // out as each table was before this.
 
@@ -179,31 +183,62 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 		return
 	}
 	width: f64
-	run_font: base.Font
-	last: u8
 	decorated := false
 	ascent, descent: f32
-	for span in cell.spans {
+	// The font of the span before, and the last character of that span:
+	// two spans with one font are one run of the shaped text, and the
+	// pair at their border has its kerning.
+	run_font: base.Font
+	last: u8
+	spans := cell.spans
+	sized: ^Sized_Font
+	for span, n in spans {
 		if span.end <= span.start {
 			continue
 		}
-		sized := span_sized_font(l, span.style, look.size, look.heading)
+		// The font of this span was found for the span before, when
+		// there is one.
+		if sized == nil {
+			sized = span_sized_font(l, span.style, look.size, look.heading)
+		}
+		font := sized.font
 		widths := font_widths(l, sized)
-		// Two spans with one font are one run of the shaped text: the
-		// pair at their border has its kerning.
-		width += text.widths_measure(widths, string(cell.bytes[span.start:span.end]), sized.font == run_font ? last : 0, each == nil ? nil : each[span.start:span.end]) or_return
+		// The first character of the next span, when that is of the
+		// same font.
+		after: u8
+		sized = nil
+		for next in spans[n + 1:] {
+			if next.end > next.start {
+				sized = span_sized_font(l, next.style, look.size, look.heading)
+				if sized.font == font {
+					after = cell.bytes[next.start]
+				}
+				break
+			}
+		}
+		width += text.widths_measure(widths, string(cell.bytes[span.start:span.end]), font == run_font ? last : 0, each == nil ? nil : each[span.start:span.end], after) or_return
 		ascent, descent = max(ascent, widths.ascent), max(descent, widths.descent)
 		decorated ||= span_decorated(span)
-		run_font, last = sized.font, cell.bytes[span.end - 1]
+		run_font, last = font, cell.bytes[span.end - 1]
 	}
 	m = {
 		width   = f32(width),
 		ascent  = ascent,
 		descent = descent,
-		plain   = !decorated && len(cell.bytes) > 0 && cell.bytes[len(cell.bytes) - 1] != ' ',
+		plain   = !decorated && len(cell.bytes) > 0 && !ends_with_space(cell.bytes),
 		each    = each == nil ? nil : each[:len(cell.bytes)],
 	}
 	return m, true
+}
+
+// True for a text with white space at its end, of ASCII or not.
+@(private)
+ends_with_space :: proc(bytes: []u8) -> bool {
+	if len(bytes) == 0 || bytes[len(bytes) - 1] < 0x80 {
+		return len(bytes) > 0 && bytes[len(bytes) - 1] == ' '
+	}
+	char, _ := utf8.decode_last_rune(bytes)
+	return unicode.is_white_space(char)
 }
 
 // True for a cell whose text is one line when its width fits in its

@@ -147,6 +147,8 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 // layout of a source at a width, laid out in one step.
 @(private = "file")
 expect_fresh :: proc(t: ^testing.T, l: ^Layout, source: string, width: f32, what: string, loc := #caller_location) {
+	what := strings.clone(what)
+	defer delete(what)
 	fresh: Fixture
 	setup(&fresh, source, width)
 	defer teardown(&fresh)
@@ -160,6 +162,9 @@ expect_fresh :: proc(t: ^testing.T, l: ^Layout, source: string, width: f32, what
 // of its lines shaped. Returns how many of its lines were never shaped.
 @(private = "file")
 compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: string, body: cstring = nil, loc := #caller_location) -> (unshaped: int) {
+	// A layout frees the working memory, which a caller made the name in.
+	what := strings.clone(what)
+	defer delete(what)
 	cheap, shaped: Fixture
 	setup(&cheap, source, width, .Measured, body)
 	defer teardown(&cheap)
@@ -468,18 +473,18 @@ test_only_a_table_of_many_cells_measures_its_cells :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(g.page.widths), 2)
 }
 
-// A cell of text that is not ASCII is shaped for the width of its
-// column. When it is one line, its row needs no second shaping, also
-// in a step after the one that made the widths: the part keeps the
-// widths of such cells (`Table_Progress.shaped`). The table is the one
-// of one step.
+// A cell that has no width with no shaping (text from right to left)
+// is shaped for the width of its column. When it is one line, its row
+// needs no second shaping, also in a step after the one that made the
+// widths: the part keeps the widths of such cells
+// (`Table_Progress.shaped`). The table is the one of one step.
 @(test)
 test_a_later_step_shapes_no_cell_that_was_shaped_for_its_width :: proc(t: ^testing.T) {
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)
-	strings.write_string(&b, "| Name | Wort | Число |\n|---|:-:|--:|\n")
+	strings.write_string(&b, "| Name | Word | מספר |\n|---|:-:|--:|\n")
 	for row in 0 ..< 700 {
-		fmt.sbprintf(&b, "| row %d | über %d | текст %d |\n", row, row, row * 37 % 1000)
+		fmt.sbprintf(&b, "| row %d | עברית %d | عربي %d |\n", row, row, row * 37 % 1000)
 	}
 	source := strings.to_string(b)
 	f: Fixture
@@ -510,9 +515,133 @@ test_a_later_step_shapes_no_cell_that_was_shaped_for_its_width :: proc(t: ^testi
 	}
 	all_of(&f.page)
 	testing.expect(t, f.page.parts[0].table.shaped == nil)
-	expect_fresh(t, &f.page, source, 900, "steps of a table that is not ASCII")
+	expect_fresh(t, &f.page, source, 900, "steps of a table from right to left")
 	// And shaped, the lines are the ones of a table with each cell shaped.
-	compare_with_shaped(t, source, 900, "a table that is not ASCII")
+	compare_with_shaped(t, source, 900, "a table from right to left")
+}
+
+// A table as a real document has it: words with a ":" ("12:30", "To:"),
+// which the font of the system gives another glyph beside digits and
+// capital letters, marks, a "-" in a word, bold rows, rows with code,
+// rows that start with Cyrillic words, and empty cells. The caller owns
+// the result.
+@(private = "file")
+mixed_source :: proc(rows: int) -> string {
+	WORDS := []string{"alpha", "beta", "gamma", "delta", "value", "total", "Query", "Wide", "AVA", "WAVE", "office", "fi", "12:30", "To:", "(note)", "file-name.md", "cost,", "done."}
+	b := strings.builder_make()
+	strings.write_string(&b, "| Id | Name | Left | Center | Right | Notes |\n| --- | --- | :--- | :---: | ---: | --- |\n")
+	words :: proc(b: ^strings.Builder, list: []string, count: int) {
+		for word in 0 ..< count {
+			if word > 0 {
+				strings.write_byte(b, ' ')
+			}
+			strings.write_string(b, list[rand.int_max(len(list))])
+		}
+	}
+	for row in 0 ..< rows {
+		fmt.sbprintf(&b, "| %d |", row)
+		for _ in 0 ..< 4 {
+			strings.write_byte(&b, ' ')
+			words(&b, WORDS, 1 + rand.int_max(3))
+			strings.write_string(&b, " |")
+		}
+		strings.write_byte(&b, ' ')
+		switch {
+		case row % 17 == 0:
+		case row % 7 == 0:
+			strings.write_string(&b, "**")
+			words(&b, WORDS, 2 + rand.int_max(2))
+			strings.write_string(&b, "**")
+		case row % 11 == 0:
+			strings.write_byte(&b, '`')
+			words(&b, WORDS, 3 + rand.int_max(6))
+			strings.write_byte(&b, '`')
+		case row % 13 == 0:
+			strings.write_string(&b, "Привет мир ")
+			words(&b, WORDS, 2 + rand.int_max(5))
+		case:
+			words(&b, WORDS, 2 + rand.int_max(14))
+		}
+		strings.write_string(&b, " |\n")
+	}
+	return strings.to_string(b)
+}
+
+// The first view of such a table shapes a number of texts that does not
+// grow with its rows: each word with no sum one time, the widest cells
+// of each column, and the cells with a decoration that show. And with
+// all of it laid out, only the cells that must be shaped are: the ones
+// with code, and the ones of two lines whose line breaks are not known.
+@(test)
+test_a_table_of_real_cells_shapes_its_words_one_time :: proc(t: ^testing.T) {
+	state := rand.create(0x7ea1)
+	context.random_generator = rand.default_random_generator(&state)
+	source := mixed_source(3000)
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 900, .Many)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 800, 0)
+	expect_ok(t, &f.page)
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block)
+	// No cell was shaped for the width of its column but the widest
+	// ones of the first rows: each other cell has a width from its
+	// words.
+	testing.expect(t, len(part.table.shaped) <= 6 * TABLE_CHECKED, fmt.tprintf("%d cells shaped for their widths", len(part.table.shaped)))
+	shaped := 0
+	for para in part.paras {
+		shaped += int(para.handle != nil)
+	}
+	testing.expect(t, shaped < 60, fmt.tprintf("%d shaped texts after the first view", shaped))
+	// The words with no sum, in the three fonts of the cells: "12:30",
+	// "To:", the two Cyrillic words, and no word for each row.
+	kept := 0
+	for widths in f.page.widths {
+		kept += len(widths.words)
+	}
+	testing.expect(t, kept >= 4 && kept <= 16, fmt.tprintf("%d words", kept))
+	all_of(&f.page)
+	expect_ok(t, &f.page)
+	decorated := 0
+	shaped = 0
+	for para in f.page.parts[0].paras {
+		shaped += int(para.handle != nil)
+		if para.src != nil {
+			for span in para.src.spans {
+				if span_decorated(span) {
+					decorated += 1
+					break
+				}
+			}
+		}
+	}
+	// The rows with code (one in eleven, less the ones that are bold or
+	// empty), and the cells of two lines with Cyrillic words.
+	testing.expect(t, decorated > 150 && shaped < decorated + 400, fmt.tprintf("%d shaped texts with all rows laid out, %d with a decoration", shaped, decorated))
+	// The same words are there after a new width: no word is shaped
+	// again.
+	begin(&f.page, &f.doc, f.style, 700)
+	lay_out(&f.page, 0, 800, 0)
+	again := 0
+	for widths in f.page.widths {
+		again += len(widths.words)
+	}
+	testing.expect_value(t, again, kept)
+}
+
+// And it has the records of the table with each cell shaped.
+@(test)
+test_a_table_of_real_cells_has_the_records_of_a_shaped_one :: proc(t: ^testing.T) {
+	state := rand.create(0x7ea2)
+	context.random_generator = rand.default_random_generator(&state)
+	source := mixed_source(400)
+	defer delete(source)
+	unshaped := 0
+	for width in ([]f32{1400, 900, 520}) {
+		unshaped += compare_with_shaped(t, source, width, "real cells")
+	}
+	testing.expect(t, unshaped > 6000, fmt.tprintf("%d lines with no shaping", unshaped))
 }
 
 // One cell of very much text: the table is laid out, and the cell is
