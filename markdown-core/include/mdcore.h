@@ -1025,14 +1025,27 @@ void mdcore_find_count(void *ctx, long *index, long *total);
 // such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
-// Selection. phase: 0 = mouse down, 1 = drag. x, y are in document space.
+// Selection. phase: 0 = mouse down, 1 = drag, 2 = the mouse down of a
+// double click, 3 = of a triple click. x, y are in document space.
 // The pointer is in a drag when it is some points away from where the
 // button went down: before that, a call with phase 1 does nothing, so a
 // click selects nothing (the text under the pointer can be another one
 // after a click that made marks show).
 // A view with a caret has it at the end of the selection that a drag
 // moves, where the source has room for text there.
+// A double click selects the word at the point, or the character there
+// (a space, a sign); a triple click the text of the paragraph, the
+// heading, or the table cell, and the line of a code block. Both select
+// at the source under the first click: that click can make marks show
+// at the caret, and they move the text. A drag after either selects by
+// whole words or lines.
 void mdcore_mouse(void *ctx, double x, double y, int phase);
+// The click of the right button: selects the word at the point, as a
+// double click, unless the selection has the point. A point on no word
+// (a space, a sign, after the end of a line) ends the selection, as a
+// click there: a view with a caret gets it there. True when text is
+// selected after it.
+bool mdcore_select_word(void *ctx, double x, double y);
 // A view with a caret has it at the end of the selection after this.
 void mdcore_select_all(void *ctx);
 // Ends the selection. mdcore_set_markdown keeps a selection through a
