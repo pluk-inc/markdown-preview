@@ -25,6 +25,8 @@ import "core:bytes"
 import "core:fmt"
 import "core:math"
 import "core:mem"
+import "core:unicode"
+import "core:unicode/utf8"
 
 HEADING_LINE_HEIGHT :: 1.25
 CODE_LINE_HEIGHT :: 1.3
@@ -919,19 +921,22 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 }
 
 // The empty room of the glyphs at the two edges of the group [start,
-// end): of a backtick that shows at the caret, else none (a letter of
-// the code keeps its room).
+// end) in their advances, in the font of the code (which the backticks
+// at the caret have too): the box is at its distance from the ink of the
+// text, the same at its two sides. None for white space at an edge.
 @(private)
 code_group_glyph_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (left, right: f32) {
 	if end <= start {
 		return
 	}
 	font := span_sized_font(l, {.Code}, look.size, look.heading).font
-	if t.bytes[start] == '`' {
-		left, _ = text.glyph_side_room(font, '`')
+	first, _ := utf8.decode_rune(t.bytes[start:end])
+	last, _ := utf8.decode_last_rune(t.bytes[start:end])
+	if !unicode.is_white_space(first) {
+		left, _ = text.glyph_side_room(font, first)
 	}
-	if t.bytes[end - 1] == '`' {
-		_, right = text.glyph_side_room(font, '`')
+	if !unicode.is_white_space(last) {
+		_, right = text.glyph_side_room(font, last)
 	}
 	return
 }
@@ -1077,7 +1082,17 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			before, after := code_group_room(l, src, start, end, para.look)
 			left_room, right_room := code_group_glyph_room(l, src, start, end, para.look)
 			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
-			right := end <= line_end ? gx2 - after / 2 - right_room + side : gx2 + side
+			// At the end of a line the place of the caret is before the
+			// room after its last character, not in its middle.
+			right: f32
+			switch {
+			case end < line_end:
+				right = gx2 - after / 2 - right_room + side
+			case end == line_end:
+				right = gx2 - right_room + side
+			case:
+				right = gx2 + side
+			}
 			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.code_border)
 		}
 		if .Strike in span.style {
