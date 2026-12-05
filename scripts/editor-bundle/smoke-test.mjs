@@ -1040,6 +1040,139 @@ check("Tab saves the cell and appends a row from the final cell",
     && tableEditor.getMarkdown().split("\n").length === 4)
 tableEditor.destroy()
 
+const imeTableHost = dom.window.document.createElement("div")
+dom.window.document.body.appendChild(imeTableHost)
+const imeTableEditor = dom.window.MDEditor.create(
+  imeTableHost,
+  "| Name | Status |\n| --- | --- |\n| Ada | Active |",
+  {},
+)
+const imeCell = imeTableHost.querySelector(
+  '[data-table-row="1"][data-table-column="1"]'
+)
+imeCell?.dispatchEvent(new dom.window.FocusEvent("focus"))
+if (imeCell) imeCell.innerText = "確認中"
+const imeEnterComposing = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  isComposing: true,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeEnterComposing)
+const imeEnterKeyCode229 = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  keyCode: 229,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeEnterKeyCode229)
+const imeTabComposing = new dom.window.KeyboardEvent("keydown", {
+  key: "Tab",
+  isComposing: true,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeTabComposing)
+const imeTabKeyCode229 = new dom.window.KeyboardEvent("keydown", {
+  key: "Tab",
+  keyCode: 229,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeTabKeyCode229)
+const imeEscapeComposing = new dom.window.KeyboardEvent("keydown", {
+  key: "Escape",
+  isComposing: true,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeEscapeComposing)
+const imeEscapeKeyCode229 = new dom.window.KeyboardEvent("keydown", {
+  key: "Escape",
+  keyCode: 229,
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(imeEscapeKeyCode229)
+await new Promise((resolve) => setTimeout(resolve, 30))
+check("IME Enter/Tab/Escape does not navigate, append a row, or exit table cell editing",
+  !imeEnterComposing.defaultPrevented
+    && !imeEnterKeyCode229.defaultPrevented
+    && !imeTabComposing.defaultPrevented
+    && !imeTabKeyCode229.defaultPrevented
+    && !imeEscapeComposing.defaultPrevented
+    && !imeEscapeKeyCode229.defaultPrevented
+    && imeCell?.dataset.tableEditing === "true"
+    && imeTableEditor.getMarkdown().split("\n").length === 3
+    && !imeTableEditor.getMarkdown().includes("確認中"))
+const committedEnter = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  bubbles: true,
+  cancelable: true,
+})
+imeCell?.dispatchEvent(committedEnter)
+await new Promise((resolve) => setTimeout(resolve, 30))
+check("non-IME Enter still saves the cell and appends a row from the final cell",
+  committedEnter.defaultPrevented
+    && imeTableEditor.getMarkdown().includes("確認中")
+    && imeTableEditor.getMarkdown().split("\n").length === 4)
+imeTableEditor.destroy()
+
+const imeCodeHost = dom.window.document.createElement("div")
+dom.window.document.body.appendChild(imeCodeHost)
+const imeCodeEditor = dom.window.MDEditor.create(
+  imeCodeHost,
+  "```js\nconst x = 1\n```",
+  {},
+)
+const imeLangInput = imeCodeHost.querySelector(".cm-md-code-language-input")
+if (imeLangInput) imeLangInput.value = "python"
+const imeLangEnterComposing = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  isComposing: true,
+  bubbles: true,
+  cancelable: true,
+})
+imeLangInput?.dispatchEvent(imeLangEnterComposing)
+const imeLangEnter229 = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  keyCode: 229,
+  bubbles: true,
+  cancelable: true,
+})
+imeLangInput?.dispatchEvent(imeLangEnter229)
+const imeLangEscComposing = new dom.window.KeyboardEvent("keydown", {
+  key: "Escape",
+  isComposing: true,
+  bubbles: true,
+  cancelable: true,
+})
+imeLangInput?.dispatchEvent(imeLangEscComposing)
+const imeLangEsc229 = new dom.window.KeyboardEvent("keydown", {
+  key: "Escape",
+  keyCode: 229,
+  bubbles: true,
+  cancelable: true,
+})
+imeLangInput?.dispatchEvent(imeLangEsc229)
+check("IME Enter/Escape in code language input does not commit or cancel",
+  !imeLangEnterComposing.defaultPrevented
+    && !imeLangEnter229.defaultPrevented
+    && !imeLangEscComposing.defaultPrevented
+    && !imeLangEsc229.defaultPrevented
+    && imeLangInput?.value === "python"
+    && imeCodeEditor.getMarkdown().startsWith("```js\n"))
+const normalLangEnter = new dom.window.KeyboardEvent("keydown", {
+  key: "Enter",
+  bubbles: true,
+  cancelable: true,
+})
+imeLangInput?.dispatchEvent(normalLangEnter)
+check("non-IME Enter in code language input still commits the language",
+  normalLangEnter.defaultPrevented
+    && imeCodeEditor.getMarkdown().startsWith("```python\n"))
+imeCodeEditor.destroy()
+
 const obsidianTableHost = dom.window.document.createElement("div")
 dom.window.document.body.appendChild(obsidianTableHost)
 const obsidianTableEditor = dom.window.MDEditor.create(
