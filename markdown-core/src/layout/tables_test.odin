@@ -301,8 +301,9 @@ test_the_tables_of_the_benchmark_documents_have_the_records_of_shaped_ones :: pr
 	testing.expect(t, short_err == nil, "bench/short.md is not there")
 	compare_with_shaped(t, string(short), 900, "short")
 	compare_with_shaped(t, string(short), 420, "short, narrow")
-	for name in ([]string{"table", "real", "notes"}) {
-		path := fmt.aprintf("%s/../../build/bench/corpus/%s-v2.md", #directory, name)
+	for name in ([]string{"table", "real", "notes", "table-mixed"}) {
+		// The number is `VERSION` of `corpus.py`.
+		path := fmt.aprintf("%s/../../build/bench/corpus/%s-v3.md", #directory, name)
 		defer delete(path)
 		data, err := os.read_entire_file_from_path(path, context.allocator)
 		if err != nil {
@@ -524,7 +525,10 @@ test_a_later_step_shapes_no_cell_that_was_shaped_for_its_width :: proc(t: ^testi
 // which the font of the system gives another glyph beside digits and
 // capital letters, marks, a "-" in a word, bold rows, rows with code,
 // rows that start with Cyrillic words, and empty cells. The caller owns
-// the result.
+// the result. `bench/corpus.py` has such a table too (`table_mixed`),
+// for the benchmark and for
+// `test_the_tables_of_the_benchmark_documents_have_the_records_of_shaped_ones`;
+// this one is for the tests that need a source of their own size.
 @(private = "file")
 mixed_source :: proc(rows: int) -> string {
 	WORDS := []string{"alpha", "beta", "gamma", "delta", "value", "total", "Query", "Wide", "AVA", "WAVE", "office", "fi", "12:30", "To:", "(note)", "file-name.md", "cost,", "done."}
@@ -594,13 +598,13 @@ test_a_table_of_real_cells_shapes_its_words_one_time :: proc(t: ^testing.T) {
 		shaped += int(para.handle != nil)
 	}
 	testing.expect(t, shaped < 60, fmt.tprintf("%d shaped texts after the first view", shaped))
-	// The words with no sum, in the three fonts of the cells: "12:30",
-	// "To:", the two Cyrillic words, and no word for each row.
+	// The words with no sum: the two Cyrillic words. "12:30" and "To:"
+	// are sums.
 	kept := 0
 	for widths in f.page.widths {
 		kept += len(widths.words)
 	}
-	testing.expect(t, kept >= 4 && kept <= 16, fmt.tprintf("%d words", kept))
+	testing.expect_value(t, kept, 2)
 	all_of(&f.page)
 	expect_ok(t, &f.page)
 	decorated := 0
@@ -628,6 +632,127 @@ test_a_table_of_real_cells_shapes_its_words_one_time :: proc(t: ^testing.T) {
 		again += len(widths.words)
 	}
 	testing.expect_value(t, again, kept)
+}
+
+// The property, with a count of the texts that the text system shapes
+// (`text.shaped_texts`): a table of two times the rows, with the same
+// cells, shapes the same number of texts for its first view.
+@(test)
+test_the_first_view_of_a_table_shapes_as_many_texts_for_two_times_the_rows :: proc(t: ^testing.T) {
+	state := rand.create(0x7ea3)
+	context.random_generator = rand.default_random_generator(&state)
+	once := mixed_source(1500)
+	defer delete(once)
+	// The same rows two times, after the two lines of the header.
+	header := strings.index(once, "\n") + 1
+	header += strings.index(once[header:], "\n") + 1
+	twice := strings.concatenate({once, once[header:]})
+	defer delete(twice)
+	counts: [2]int
+	for source, n in ([2]string{once, twice}) {
+		f: Fixture
+		setup(&f, source, 900, .Many)
+		defer teardown(&f)
+		before := text.shaped_texts
+		lay_out(&f.page, 0, 800, 0)
+		counts[n] = text.shaped_texts - before
+		testing.expect(t, f.page.parts[0].in_block)
+	}
+	testing.expect_value(t, counts[1], counts[0])
+	// The pairs of the characters of the cells, some hundred, and not
+	// the 9,000 or 18,000 cells.
+	testing.expect(t, counts[0] > 50 && counts[0] < 1500, fmt.tprintf("%d shaped texts", counts[0]))
+}
+
+// A column with another time in each row, as a table of a log has it:
+// the ":" is a number between each two digits, so the times are sums,
+// and no time is a word that the font keeps.
+@(test)
+test_a_column_of_times_that_all_differ_is_not_shaped :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| Time | Level | Message |\n|---|---|---|\n")
+	for row in 0 ..< 6000 {
+		fmt.sbprintf(&b, "| 2026-12-05 %02d:%02d:%02d | INFO | request %d done |\n", row / 3600 % 24, row / 60 % 60, row % 60, row)
+	}
+	source := strings.to_string(b)
+	f: Fixture
+	setup(&f, source, 900, .Many)
+	defer teardown(&f)
+	before := text.shaped_texts
+	lay_out(&f.page, 0, 800, 0)
+	first := text.shaped_texts - before
+	// The pairs and the places of the ":" between two digits, one time.
+	testing.expect(t, first < 700, fmt.tprintf("%d shaped texts for the first view", first))
+	for widths in f.page.widths {
+		testing.expect_value(t, len(widths.words), 0)
+	}
+	testing.expect(t, len(f.page.parts[0].table.shaped) <= 3 * TABLE_CHECKED)
+	// To its end: no cell is shaped (the table is not too wide here).
+	before = text.shaped_texts
+	all_of(&f.page)
+	testing.expect(t, text.shaped_texts - before < 20, fmt.tprintf("%d shaped texts to the end", text.shaped_texts - before))
+	// A new width: nothing is new.
+	begin(&f.page, &f.doc, f.style, 800)
+	before = text.shaped_texts
+	lay_out(&f.page, 0, 800, 0)
+	testing.expect(t, text.shaped_texts - before < 3 * TABLE_CHECKED + 20, fmt.tprintf("%d shaped texts at a new width", text.shaped_texts - before))
+	compare_with_shaped(t, source[:20000], 900, "times")
+}
+
+// More words with no sum than a font keeps: the list of the font starts
+// again, and the table has the records of the one with each cell
+// shaped.
+@(test)
+test_a_table_with_more_words_than_a_font_keeps :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| Name | Wort |\n|---|---|\n")
+	for row in 0 ..< 33300 {
+		fmt.sbprintf(&b, "| n%d | é%d über |\n", row, row)
+	}
+	compare_with_shaped(t, strings.to_string(b), 900, "more words than a font keeps")
+}
+
+// The lines of the first cells of two lines or more are compared with
+// the lines of their shaped text when a table is laid out, and they are
+// the same. A layout that found other lines shapes each such cell.
+@(test)
+test_the_lines_with_no_shaping_are_checked_when_a_table_is_laid_out :: proc(t: ^testing.T) {
+	state := rand.create(0x7ea4)
+	context.random_generator = rand.default_random_generator(&state)
+	source := mixed_source(600)
+	defer delete(source)
+	// How many texts with no shaped text have two lines or more.
+	wrapped :: proc(l: ^Layout) -> (count: int) {
+		part := &l.parts[0]
+		for line, i in part.lines {
+			count += int(i > 0 && part.lines[i - 1].para == line.para && part.paras[line.para].handle == nil && line.line.unshaped)
+		}
+		return
+	}
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 800, 0)
+	testing.expect_value(t, f.page.parts[0].table.wraps, TABLE_WRAPS_CHECKED)
+	all_of(&f.page)
+	testing.expect(t, !f.page.breaks_shaped)
+	testing.expect(t, wrapped(&f.page) > 300, fmt.tprintf("%d lines", wrapped(&f.page)))
+	// As after a difference: no cell of two lines has lines with no
+	// shaping, and the table is the one with each cell shaped.
+	f.page.breaks_shaped = true
+	begin(&f.page, &f.doc, f.style, 600)
+	all_of(&f.page)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, wrapped(&f.page), 0)
+	reference: Fixture
+	setup(&reference, source, 600, .Shaped)
+	defer teardown(&reference)
+	all_of(&reference.page)
+	shape_all(&f.page)
+	shape_all(&reference.page)
+	expect_same(t, &f.page, &reference.page, 0.001, true, "lines that are shaped")
 }
 
 // And it has the records of the table with each cell shaped.

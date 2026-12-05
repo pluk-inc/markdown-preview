@@ -267,6 +267,10 @@ Layout :: struct {
 	// Which tables measure their cells with no shaping (tables.odin). A
 	// test sets it, to compare the two ways for one table.
 	cells:          Cell_Shaping,
+	// A cell of two lines or more had other lines with no shaping than
+	// its shaped text has (`place_table`): each such cell is shaped,
+	// for the life of the layout.
+	breaks_shaped:  bool,
 	panel:          Panel, // of front matter, above the first part (panel.odin)
 	// What the owner knows of the pictures of the images (images.odin).
 	// Nil: no picture has a size.

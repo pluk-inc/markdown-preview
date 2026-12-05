@@ -66,22 +66,21 @@ TABLE_FEW :: 256
 TABLE_KEPT :: 1024
 
 // A cell that was shaped for the width of its column (`table_widths`):
-// which one, and the width of its shaped text on one line.
+// which one, the width of its shaped text on one line, and that text
+// while the step that shaped it runs, for one of the first cells
+// (`TABLE_KEPT`); whoever takes the text sets nil.
 @(private)
 Shaped_Cell :: struct {
 	cell:  i32,
 	width: f32,
+	text:  ^text.Paragraph,
 }
 
-// The cells that the step that makes the widths of the columns shaped,
-// in the order of the table: working memory of that step. `texts` has
-// the shaped text of the first of them, the ones below `TABLE_KEPT`,
-// for the rows of that step; whoever takes one sets nil.
+// How many cells of two lines or more of a table get their lines two
+// times, with no shaping and from their shaped text, to compare the
+// two (`place_table`): the first ones of each layout of the table.
 @(private)
-Shaped_Cells :: struct {
-	cells: [dynamic]Shaped_Cell,
-	texts: [dynamic]^text.Paragraph,
-}
+TABLE_WRAPS_CHECKED :: 8
 
 // What a part keeps of its table in progress, for the next step.
 @(private)
@@ -93,9 +92,14 @@ Table_Progress :: struct {
 	// their widest cells: a cell can have two lines.
 	narrow:  bool,
 	// Its cells that were shaped for their widths, in the order of the
-	// table (text that is not ASCII, mostly): such a cell that is one
-	// line gets its record with no second shaping in a later step too.
+	// table (text from right to left, mostly), with no shaped text:
+	// such a cell that is one line gets its record with no second
+	// shaping in a later step too.
 	shaped:  []Shaped_Cell,
+	// How many of its cells of two lines or more had their lines
+	// compared with the ones of their shaped text
+	// (`TABLE_WRAPS_CHECKED`).
+	wraps:   int,
 }
 
 @(private)
@@ -185,60 +189,38 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 	width: f64
 	decorated := false
 	ascent, descent: f32
-	// The font of the span before, and the last character of that span:
-	// two spans with one font are one run of the shaped text, and the
-	// pair at their border has its kerning.
-	run_font: base.Font
-	last: u8
 	spans := cell.spans
-	sized: ^Sized_Font
-	for span, n in spans {
-		if span.end <= span.start {
-			continue
-		}
-		// The font of this span was found for the span before, when
-		// there is one.
-		if sized == nil {
-			sized = span_sized_font(l, span.style, look.size, look.heading)
-		}
+	for n := 0; n < len(spans); {
+		// The spans of a text come one after the other in its bytes.
+		// The ones with one font are one run of the shaped text: they
+		// are measured as one text, with the kerning at their borders.
+		sized := span_sized_font(l, spans[n].style, look.size, look.heading)
 		font := sized.font
 		widths := font_widths(l, sized)
-		// The first character of the next span, when that is of the
-		// same font.
-		after: u8
-		sized = nil
-		for next in spans[n + 1:] {
-			if next.end > next.start {
-				sized = span_sized_font(l, next.style, look.size, look.heading)
-				if sized.font == font {
-					after = cell.bytes[next.start]
-				}
-				break
-			}
+		start := spans[n].start
+		for ; n < len(spans) && (spans[n].end <= spans[n].start || span_sized_font(l, spans[n].style, look.size, look.heading).font == font); n += 1 {
+			decorated ||= span_decorated(spans[n])
 		}
-		width += text.widths_measure(widths, string(cell.bytes[span.start:span.end]), font == run_font ? last : 0, each == nil ? nil : each[span.start:span.end], after) or_return
+		end := spans[n - 1].end
+		width += text.widths_measure(widths, string(cell.bytes[start:end]), each == nil ? nil : each[start:end]) or_return
 		ascent, descent = max(ascent, widths.ascent), max(descent, widths.descent)
-		decorated ||= span_decorated(span)
-		run_font, last = font, cell.bytes[span.end - 1]
 	}
 	m = {
 		width   = f32(width),
 		ascent  = ascent,
 		descent = descent,
-		plain   = !decorated && len(cell.bytes) > 0 && !ends_with_space(cell.bytes),
+		plain   = !decorated && !ends_with_space(cell.bytes),
 		each    = each == nil ? nil : each[:len(cell.bytes)],
 	}
 	return m, true
 }
 
-// True for a text with white space at its end, of ASCII or not.
+// True for a text with no character, or with white space at its end
+// (which is no part of the width of a line), of ASCII or not.
 @(private)
 ends_with_space :: proc(bytes: []u8) -> bool {
-	if len(bytes) == 0 || bytes[len(bytes) - 1] < 0x80 {
-		return len(bytes) > 0 && bytes[len(bytes) - 1] == ' '
-	}
-	char, _ := utf8.decode_last_rune(bytes)
-	return unicode.is_white_space(char)
+	char, size := utf8.decode_last_rune(bytes)
+	return size == 0 || unicode.is_white_space(char)
 }
 
 // True for a cell whose text is one line when its width fits in its
@@ -259,8 +241,7 @@ cell_is_one_line :: proc(b: ^document.Block, cell: ^document.Text) -> bool {
 	last: rune
 	for i := 0; i < len(cell.bytes); {
 		char, size := utf8.decode_rune(cell.bytes[i:])
-		// A line break of each kind.
-		if char < 0x20 || char == 0x85 || char == 0x2028 || char == 0x2029 {
+		if text.is_line_break(char) {
 			return false
 		}
 		last = char
@@ -286,36 +267,23 @@ shaped_from :: proc(cells: []Shaped_Cell, index: int) -> int {
 }
 
 // The width of the shaped text of the cell `index` on one line. With
-// `shaped`, the cell goes into that list, and its shaped text too when
-// it is one of the first cells (`TABLE_KEPT`). The cells come in the
-// order of the table; one that does not (a widest cell of a column,
-// which is shaped after the others) goes in only for its shaped text.
+// `shaped`, the cell goes to the end of that list, with its shaped text
+// when it is one of the first cells (`TABLE_KEPT`). Returns false in
+// `in_order` for a cell that is before the last one of the list.
 @(private)
-cell_width :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, shaped: ^Shaped_Cells = nil, index := 0) -> (width: f32) {
+cell_width :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, shaped: ^[dynamic]Shaped_Cell = nil, index := 0) -> (width: f32, in_order: bool) {
 	para := cell_para(cell, look)
 	shape_para(l, l.open, &para)
 	if para.handle != nil {
 		width = text.paragraph_natural_width(para.handle)
 	}
+	in_order = true
 	if shaped != nil {
-		at := len(shaped.cells)
-		in_order := at == 0 || int(shaped.cells[at - 1].cell) < index
-		if in_order || index < TABLE_KEPT {
-			// Room that grows in doubles (`append`), and then to its
-			// place: `inject_at` makes room for one more each time, a
-			// copy of all of the list for each cell.
-			append(&shaped.cells, Shaped_Cell{i32(index), width})
-			if !in_order {
-				at = shaped_from(shaped.cells[:at], index)
-				copy(shaped.cells[at + 1:], shaped.cells[at:len(shaped.cells) - 1])
-				shaped.cells[at] = {i32(index), width}
-			}
-			if index < TABLE_KEPT {
-				append(&shaped.texts, para.handle)
-				copy(shaped.texts[at + 1:], shaped.texts[at:len(shaped.texts) - 1])
-				shaped.texts[at] = para.handle
-				return
-			}
+		in_order = len(shaped) == 0 || int(shaped[len(shaped) - 1].cell) < index
+		kept := index < TABLE_KEPT ? para.handle : nil
+		append(shaped, Shaped_Cell{i32(index), width, kept})
+		if kept != nil {
+			return
 		}
 	}
 	text.paragraph_destroy(para.handle)
@@ -324,11 +292,11 @@ cell_width :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, shaped: ^S
 
 // Frees the shaped texts that the rows of a step did not take.
 @(private)
-shaped_texts_free :: proc(shaped: ^Shaped_Cells) {
-	for shaped_text in shaped.texts {
-		text.paragraph_destroy(shaped_text)
+shaped_texts_free :: proc(shaped: []Shaped_Cell) {
+	for &cell in shaped {
+		text.paragraph_destroy(cell.text)
+		cell.text = nil
 	}
-	clear(&shaped.texts)
 }
 
 // The looks of the text of the cells of a table in a room of `width`:
@@ -359,10 +327,11 @@ table_looks :: proc(l: ^Layout, b: ^document.Block, width: f32) -> (head, body: 
 // (`text.widths_distrust`), and the widths are made again with the text
 // of those fonts shaped.
 //
-// `shaped`, when it is given, gets the cells that were shaped here. The
-// caller frees the shaped texts in it (`shaped_texts_free`).
+// `shaped`, when it is given, gets the cells that were shaped here, in
+// the order of the table. The caller frees the shaped texts in it
+// (`shaped_texts_free`).
 @(private)
-table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^Shaped_Cells = nil) -> (widths: []f32, narrow: bool) {
+table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynamic]Shaped_Cell = nil) -> (widths: []f32, narrow: bool) {
 	Top :: struct {
 		width: f32,
 		cell:  int,
@@ -401,8 +370,11 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^Shaped
 			}
 			continue
 		}
-		widths[col] = max(widths[col], cell_width(l, &cell, look, shaped, index) + 1)
+		natural, _ := cell_width(l, &cell, look, shaped, index)
+		widths[col] = max(widths[col], natural + 1)
 	}
+	// A widest cell of a column is shaped after the cells before it.
+	sorted := true
 	for top, col in tops {
 		for checked in top {
 			if checked.cell < 0 {
@@ -410,7 +382,8 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^Shaped
 			}
 			cell := &cells[checked.cell]
 			look := checked.cell < columns ? head : body
-			natural := cell_width(l, cell, look, shaped, checked.cell)
+			natural, in_order := cell_width(l, cell, look, shaped, checked.cell)
+			sorted &&= in_order
 			// Or its last digits, for a very wide cell.
 			if abs(natural - checked.width) > TABLE_TOLERANCE + natural * 1e-6 {
 				for span in cell.spans {
@@ -418,13 +391,16 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^Shaped
 				}
 				delete(widths)
 				if shaped != nil {
-					shaped_texts_free(shaped)
-					clear(&shaped.cells)
+					shaped_texts_free(shaped[:])
+					clear(shaped)
 				}
 				return table_widths(l, b, width, shaped)
 			}
 			widths[col] = max(widths[col], natural + 1)
 		}
+	}
+	if shaped != nil && !sorted {
+		slice.sort_by(shaped[:], proc(a, b: Shaped_Cell) -> bool {return a.cell < b.cell})
 	}
 	total: f32
 	for &w in widths[:columns] {
@@ -469,15 +445,17 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	// The cells that were shaped for the widths of the columns: such a
 	// cell that is one line is not shaped again for its row, and the
 	// rows of the step that made the widths have its shaped text.
-	shaped := Shaped_Cells{make([dynamic]Shaped_Cell, context.temp_allocator), make([dynamic]^text.Paragraph, context.temp_allocator)}
-	defer shaped_texts_free(&shaped)
+	shaped := make([dynamic]Shaped_Cell, context.temp_allocator)
 	known := part.table.shaped
 	if l.next == 0 {
 		table_progress_delete(&part.table)
 		part.table.columns, part.table.narrow = table_widths(l, b, width, &shaped)
 		table_frame(l, b, x, part.table.columns)
-		known = shaped.cells[:]
+		known = shaped[:]
 	}
+	// The shaped texts are of the first cells, which are the first of
+	// the list.
+	defer shaped_texts_free(shaped[:min(len(shaped), TABLE_KEPT)])
 	widths, total := part.table.columns[:columns], part.table.columns[columns]
 	box := work.boxes[len(work.boxes) - 1]
 	top := box.top
@@ -513,8 +491,8 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 			}
 			was_shaped := at < len(known) && int(known[at].cell) == index
 			shaped_text: ^text.Paragraph
-			if was_shaped && at < len(shaped.texts) {
-				shaped_text, shaped.texts[at] = shaped.texts[at], nil
+			if was_shaped {
+				shaped_text, known[at].text = known[at].text, nil
 			}
 			m, ok := cell_measure(l, b, cell, look, each)
 			// The width first: a cell that is too wide for one line is
@@ -528,15 +506,37 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 			}
 			bottom: f32
 			placed := false
+			lines := len(work.lines)
 			if m.plain {
 				bottom, placed = place_unshaped(l, cell, look, m, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
 			}
 			if placed {
 				// Its shaped text, if the step has it: the lines of the
 				// cell are shaped from it when they show.
-				work.paras[len(work.paras) - 1].handle = shaped_text
-			} else {
-				para := make_para(l, cell, 0, len(cell.bytes), look, -1, shaped_text)
+				para := &work.paras[len(work.paras) - 1]
+				para.handle = shaped_text
+				// The first cells of two lines or more are shaped all
+				// the same, and their lines must end where the lines of
+				// their shaped text end. If not, the text system breaks
+				// lines in a way that is not known here: this cell and
+				// each later one of two lines is shaped, for this
+				// layout.
+				if len(work.lines) - lines > 1 && part.table.wraps < TABLE_WRAPS_CHECKED {
+					part.table.wraps += 1
+					if para.handle == nil {
+						shape_para(l, l.open, para)
+					}
+					if !lines_as_shaped(para.handle, work.lines[lines:], max(widths[col], ROOM_LEAST)) {
+						l.breaks_shaped = true
+						shaped_text = para.handle
+						resize(&work.lines, lines)
+						pop(&work.paras)
+						placed = false
+					}
+				}
+			}
+			if !placed {
+				para := make_para(l, cell, 0, len(cell.bytes), look, shaped = shaped_text)
 				// A picture is not wider than its cell, which has its width
 				// now: the text of a cell with one is shaped again for it.
 				if pictured := &work.paras[para]; b.pictured && pictured.handle != nil && pictured.limit > widths[col] {
@@ -567,10 +567,34 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	}
 	// For the next step. A table that does not measure its cells has
 	// none.
-	if part.table.shaped == nil && len(shaped.cells) > 0 {
-		part.table.shaped = slice.clone(shaped.cells[:])
+	if part.table.shaped == nil && len(shaped) > 0 {
+		part.table.shaped = slice.clone(shaped[:])
+		// The shaped texts are of this step.
+		for &cell in part.table.shaped[:min(len(shaped), TABLE_KEPT)] {
+			cell.text = nil
+		}
 	}
 	return false
+}
+
+// True when some lines of one text, made with no shaping, end where
+// the lines of its shaped text end in a room of `width`.
+@(private)
+lines_as_shaped :: proc(shaped: ^text.Paragraph, lines: []Line, width: f32) -> bool {
+	start := 0
+	for line in lines {
+		broken, has := text.paragraph_next_line(shaped, start, width)
+		if !has {
+			return false
+		}
+		text.line_destroy(broken)
+		if broken.end != line.line.end {
+			return false
+		}
+		start = broken.end
+	}
+	_, more := text.paragraph_next_line(shaped, start, width)
+	return !more
 }
 
 // The records of a cell of plain text (`Cell.plain`), with no shaping:
@@ -603,7 +627,7 @@ place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cel
 		bottom += look.line_height
 	} else {
 		s := string(cell.bytes)
-		if m.each == nil || !text.widths_breaks_known(s) {
+		if m.each == nil || l.breaks_shaped || !text.widths_breaks_known(s) {
 			return 0, false
 		}
 		for start := 0; start < len(s); {

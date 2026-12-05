@@ -20,7 +20,7 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parents[1]
 SHORT = CORE / "bench" / "short.md"
 FOLDER = CORE / "build" / "bench" / "corpus"
-VERSION = 2
+VERSION = 3
 # The long document: the short one this many times, about 1 MB.
 LONG_COPIES = 128
 # The commit that the real documents are read from, so they never change.
@@ -158,14 +158,17 @@ def table_mixed(rows: int) -> str:
     """One table with the cells of a real document: words with a ":" (a
     time, "To:"), which a font can give another glyph beside digits and
     capital letters, marks, a "-" in a word, bold rows, rows with code,
-    rows that start with Cyrillic words, empty cells, and a last column
-    of many words. The table of `table` has only words of small letters."""
+    rows that start with Cyrillic words, empty cells, a column with
+    another time in each row (a table of a log has one), and a last
+    column of many words. The table of `table` has only words of small
+    letters. The tests of the layout have such a table of their own
+    (`mixed_source` in `tables_test.odin`)."""
     pick = random.Random(5)
 
     def words(low: int, high: int) -> str:
         return " ".join(pick.choice(MIXED_WORDS) for _ in range(pick.randint(low, high)))
 
-    lines = ["| Id | Name | Left | Center | Right | Notes |", "| --- | --- | :--- | :---: | ---: | --- |"]
+    lines = ["| Id | Time | Name | Left | Center | Right | Notes |", "| --- | --- | --- | :--- | :---: | ---: | --- |"]
     for row in range(rows):
         if row % 17 == 0:
             notes = ""
@@ -177,7 +180,8 @@ def table_mixed(rows: int) -> str:
             notes = "Привет мир " + words(2, 6)
         else:
             notes = words(2, 15)
-        lines.append(f"| {row} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {notes} |")
+        time = f"2026-12-{row // 86400 % 28 + 1:02} {row // 3600 % 24:02}:{row // 60 % 60:02}:{row % 60:02}"
+        lines.append(f"| {row} | {time} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {words(1, 3)} | {notes} |")
     return "# Tables\n\n" + "\n".join(lines) + "\n\nThe end of the document.\n"
 
 
