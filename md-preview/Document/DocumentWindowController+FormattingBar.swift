@@ -73,23 +73,44 @@ extension DocumentWindowController {
         headings.widthAnchor.constraint(equalToConstant: 44).isActive = true
 
         let sourceModeTitle = NSLocalizedString("Show Markdown Source", comment: "Formatting toolbar tooltip")
-        let views: [NSView] = [
-            headings,
-            separatorView(),
-            formatButton("bold", "bold", NSLocalizedString("Bold", comment: "Formatting toolbar tooltip")),
-            formatButton("italic", "italic", NSLocalizedString("Italic", comment: "Formatting toolbar tooltip")),
-            formatButton("strikethrough", "strikethrough", NSLocalizedString("Strikethrough", comment: "Formatting toolbar tooltip")),
-            separatorView(),
-            formatButton("list.bullet", "bulletList", NSLocalizedString("Bulleted List", comment: "Formatting toolbar tooltip")),
-            formatButton("list.number", "orderedList", NSLocalizedString("Numbered List", comment: "Formatting toolbar tooltip")),
-            formatButton("checklist", "taskList", NSLocalizedString("Task List", comment: "Formatting toolbar tooltip")),
-            formatButton("text.quote", "quote", NSLocalizedString("Block Quote", comment: "Formatting toolbar tooltip")),
-            separatorView(),
-            formatButton("chevron.left.forwardslash.chevron.right", "code", NSLocalizedString("Inline Code", comment: "Formatting toolbar tooltip")),
-            formatButton("link", "link", NSLocalizedString("Link", comment: "Formatting toolbar tooltip")),
-            separatorView(),
-            sourceModeButton(formatButton(Self.sourceModeSymbol, Self.sourceModeButtonID, sourceModeTitle)),
-        ]
+        // Only the groups that the editor has commands for, with a
+        // separator between two of them.
+        let controls = mainSplit?.formattingEditor?.formattingControls ?? .all
+        var groups: [[NSView]] = []
+        if controls.contains(.heading) { groups.append([headings]) }
+        if controls.contains(.emphasis) {
+            groups.append([
+                formatButton("bold", "bold", NSLocalizedString("Bold", comment: "Formatting toolbar tooltip")),
+                formatButton("italic", "italic", NSLocalizedString("Italic", comment: "Formatting toolbar tooltip")),
+                formatButton("strikethrough", "strikethrough", NSLocalizedString("Strikethrough", comment: "Formatting toolbar tooltip")),
+            ])
+        }
+        var blocks: [NSView] = []
+        if controls.contains(.lists) {
+            blocks += [
+                formatButton("list.bullet", "bulletList", NSLocalizedString("Bulleted List", comment: "Formatting toolbar tooltip")),
+                formatButton("list.number", "orderedList", NSLocalizedString("Numbered List", comment: "Formatting toolbar tooltip")),
+                formatButton("checklist", "taskList", NSLocalizedString("Task List", comment: "Formatting toolbar tooltip")),
+            ]
+        }
+        if controls.contains(.styling) {
+            blocks.append(formatButton("text.quote", "quote", NSLocalizedString("Block Quote", comment: "Formatting toolbar tooltip")))
+        }
+        if !blocks.isEmpty { groups.append(blocks) }
+        var inline: [NSView] = []
+        if controls.contains(.styling) {
+            inline.append(formatButton("chevron.left.forwardslash.chevron.right", "code", NSLocalizedString("Inline Code", comment: "Formatting toolbar tooltip")))
+        }
+        if controls.contains(.link) {
+            inline.append(formatButton("link", "link", NSLocalizedString("Link", comment: "Formatting toolbar tooltip")))
+        }
+        if !inline.isEmpty { groups.append(inline) }
+        if controls.contains(.sourceMode) {
+            groups.append([sourceModeButton(formatButton(Self.sourceModeSymbol, Self.sourceModeButtonID, sourceModeTitle))])
+        }
+        let views: [NSView] = groups.enumerated().flatMap { index, group in
+            index == 0 ? group : [separatorView()] + group
+        }
         let stack = NSStackView(views: views)
         stack.orientation = .horizontal
         stack.spacing = 2
@@ -214,14 +235,17 @@ extension DocumentWindowController {
             Self.sourceModeSymbol, command: Self.sourceModeButtonID,
             tip: NSLocalizedString("Show Markdown Source", comment: "Formatting toolbar tooltip")))
 
-        let groupStack = NSStackView(views: [
-            glassButtonGroup([headings]),
-            emphasis,
-            link,
-            glassButtonGroup([lists]),
-            glassButtonGroup([add]),
-            glassButtonGroup([source]),
-        ])
+        // Only the groups that the editor has commands for.
+        let controls = mainSplit?.formattingEditor?.formattingControls ?? .all
+        let shownGroups: [(FormattingControls, NSView)] = [
+            (.heading, glassButtonGroup([headings])),
+            (.emphasis, emphasis),
+            (.link, link),
+            (.lists, glassButtonGroup([lists])),
+            (.styling, glassButtonGroup([add])),
+            (.sourceMode, glassButtonGroup([source])),
+        ]
+        let groupStack = NSStackView(views: shownGroups.filter { controls.contains($0.0) }.map(\.1))
         groupStack.orientation = .horizontal
         groupStack.alignment = .centerY
         groupStack.spacing = 8

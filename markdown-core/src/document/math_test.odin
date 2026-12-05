@@ -129,7 +129,7 @@ test_a_formula_is_all_of_its_source :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, found)
 	testing.expect_value(t, len(pairs), 1)
-	testing.expect_value(t, pairs[0], Pair{open = 2, open_end = 3, close = 6, close_end = 7, from = 2, to = 7, whole = true})
+	testing.expect_value(t, pairs[0], Pair{open = 2, open_end = 3, close = 6, close_end = 7, from = 2, to = 7, whole = true, style = .Other})
 	out: [dynamic]u8
 	defer delete(out)
 	b := block_at(&doc, 0)

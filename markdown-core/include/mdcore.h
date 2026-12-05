@@ -268,6 +268,34 @@ bool mdcore_delete_lines(void *ctx);
 // with no caret.
 bool mdcore_transpose(void *ctx);
 
+// The styles of text that a command of the formatting bar sets or takes
+// away. The bit of a style in the `formats` of mdcore_format_state is
+// 1 << its number.
+typedef enum {
+    MDCORE_FORMAT_BOLD = 0,
+    MDCORE_FORMAT_ITALIC = 1,
+    MDCORE_FORMAT_STRIKE = 2,
+    MDCORE_FORMAT_CODE = 3,
+} mdcore_format;
+
+// Sets a style for the text that is selected, or takes it away when
+// all of that text has it. With no text selected it is for the word of
+// the caret; a caret in no word gets the two marks of the style with
+// nothing between them, and text that is typed next has the style. The
+// text stays selected, and the change is one step of Undo. False, with
+// no change: no caret, a selection over two blocks or two cells of a
+// table, text in a code block, a selection that has only a part of a
+// link or of another style, and a caret in no word at the start of a
+// line (the marks alone would be a rule or a fence there).
+bool mdcore_format_toggle(void *ctx, int format);
+
+// The styles that all of the text of the selection has, or the text at
+// the caret (the ones that mdcore_format_toggle takes away), and the
+// level of the heading that the caret is in, 0 for no heading. False,
+// with no style, where mdcore_format_toggle does nothing for each
+// style; `heading` is right also then.
+bool mdcore_format_state(void *ctx, unsigned int *formats, int *heading);
+
 // Undo and Redo. The core keeps each change that a call made at the
 // caret (text that came, text that went, a task that was set), in the
 // order that they came. mdcore_undo takes the last one back, and

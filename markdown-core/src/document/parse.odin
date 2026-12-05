@@ -803,6 +803,37 @@ Pair :: struct {
 	// to a footnote, which is a number with them hidden): a selection
 	// in it keeps the marks, as a selection of the bytes of a mark does.
 	whole:            bool,
+	// The style that the two marks give their text, for a command that
+	// sets a style or takes it away (`format_edit`). `.None` for the
+	// mark of a line and for a reference to a footnote.
+	style:            Pair_Style,
+}
+
+// See `Pair.style`.
+Pair_Style :: enum u8 {
+	None,
+	Bold,
+	Italic,
+	Strike,
+	Code,
+	// A link, an image, a formula, and each other element with two
+	// marks that is none of the styles before.
+	Other,
+}
+
+@(private)
+pair_style :: proc(type: Md_Span) -> Pair_Style {
+	#partial switch type {
+	case .Strong:
+		return .Bold
+	case .Em:
+		return .Italic
+	case .Del:
+		return .Strike
+	case .Code:
+		return .Code
+	}
+	return .Other
 }
 
 @(private)
@@ -886,7 +917,7 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 		if shown >= text && !bare_mark_line(p.bytes, line, text) {
 			from, to = block_end + 1, block_end
 		}
-		append(p.pairs, Pair{mark, text, -1, block_end, false, from, to, true, false})
+		append(p.pairs, Pair{mark, text, -1, block_end, false, from, to, true, false, .None})
 	}
 	if shown >= text {
 		return
@@ -955,7 +986,7 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 	mark := skip_quote_marks(p.bytes, line, end)
 	mark_end, char, _ := list_mark_at(p.bytes, mark, end)
 	if p.pairs != nil && p.doc.count == p.places_block {
-		append(p.pairs, Pair{mark, end, -1, end, false, mark, end, true, false})
+		append(p.pairs, Pair{mark, end, -1, end, false, mark, end, true, false, .None})
 	}
 	p.doc.reveal = reveal
 	if p.block.marker == .Task_Open || p.block.marker == .Task_Done {
@@ -1036,7 +1067,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 	}
 	if opens {
 		append(&p.pairs_open, len(p.pairs))
-		append(p.pairs, Pair{start, end, -1, -1, type == .Em || type == .Strong || type == .Del, p.element[0], p.element[1], false, false})
+		append(p.pairs, Pair{start, end, -1, -1, type == .Em || type == .Strong || type == .Del, p.element[0], p.element[1], false, false, pair_style(type)})
 	} else if len(p.pairs_open) > 0 {
 		pair := &p.pairs[pop(&p.pairs_open)]
 		pair.close, pair.close_end = start, end
@@ -1471,7 +1502,7 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 	// two marks are the "[^" (or "^[") and the "]", around its label or
 	// its text, and a selection in it keeps them (`Pair.whole`).
 	if p.pairs != nil && p.doc.count == p.places_block {
-		append(p.pairs, Pair{start, start + 2, end - 1, end, false, start, end, false, true})
+		append(p.pairs, Pair{start, start + 2, end - 1, end, false, start, end, false, true, .None})
 	}
 	if reveal, shows := p.reveal.?; shows && reveal >= start && reveal <= end {
 		p.marking = true

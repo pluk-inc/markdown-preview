@@ -622,6 +622,11 @@ final class MainSplitViewController: NSSplitViewController {
         isNativeEditing ? contentViewController?.nativeRenderer : editorViewController
     }
 
+    /// The same view, for the formatting bar and the Format menu.
+    var formattingEditor: (any FormattingEditor)? {
+        isNativeEditing ? contentViewController?.nativeRenderer : editorViewController
+    }
+
     /// Edit mode with the native renderer: the view that shows the
     /// document takes the keys. No second view comes in, so nothing is
     /// swapped and the reader stays at their place. Nil when the native

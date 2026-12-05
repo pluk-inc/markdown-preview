@@ -316,8 +316,17 @@ Control-T changes the places of two characters, and Command-Shift-K
 takes the line of the source out. Undo and Redo (Command-Z and
 Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
-over a selection selects that text again. It does not have the
-formatting bar, images that are pasted (the paste of a picture does
+over a selection selects that text again. The formatting bar shows
+with the controls that the core has commands for, which are the styles
+of text now: bold, italic, and struck text (also in the Format menu,
+with code). A command is for the text that is selected, or for the
+word of the caret; text that has the style loses it, and the button of
+a style shows when the text at the caret has it. A command does
+nothing for a selection over two blocks or two cells of a table, for
+text in code, and for a caret in an empty paragraph. The other controls of
+the bar of the web editor (the heading, lists, a link, quote, code
+block, table, and the source mode) are not there yet. It does not have
+images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell with
 no text. Some selections have no edit yet, so typed text, a paste,
 Return, Delete, and Cut do nothing with them: one with an end in code

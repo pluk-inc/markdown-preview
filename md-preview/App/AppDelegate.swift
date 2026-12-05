@@ -871,9 +871,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return activeDocumentWindowController?.canToggleEditMode ?? false
         case #selector(toggleEditorSourceModeFromMenu(_:)):
             menuItem.state = EditorSourceModeSetting.current ? .on : .off
-            return activeDocumentWindowController?.canFormatMarkdown ?? false
+            return activeDocumentWindowController?.canToggleSourceMode ?? false
         case #selector(formatMarkdownFromMenu(_:)):
-            return activeDocumentWindowController?.canFormatMarkdown ?? false
+            guard let command = menuItem.representedObject as? String else { return false }
+            return activeDocumentWindowController?.canFormatMarkdown(command) ?? false
         case #selector(selectTabFromMenu(_:)):
             return tabWindow(forShortcut: menuItem.tag) != nil
         default:

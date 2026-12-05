@@ -748,6 +748,7 @@ final class NativeRendererView: NSView {
                 setNeedsDraw()
             }
             updateCaretIndicator()
+            noteFormatting()
         }
     }
 
@@ -807,6 +808,7 @@ final class NativeRendererView: NSView {
         hasCaret = true
         markedText = nil
         inputContext?.discardMarkedText()
+        noteFormatting()
     }
 
     private func clearCaret() {
@@ -817,6 +819,15 @@ final class NativeRendererView: NSView {
 
     /// The reader changed the text (`DocumentEditor`).
     var contentDidChange: (() -> Void)?
+    /// The style of the text at the caret changed (`FormattingEditor`).
+    var formattingDidChange: ((Int, Set<String>, String?) -> Void)? {
+        didSet {
+            shownFormatting = nil
+            noteFormatting()
+        }
+    }
+    /// What `formattingDidChange` said last.
+    fileprivate var shownFormatting: FormattingState?
     /// The reader pressed Escape in Edit mode (`DocumentEditor`).
     var cancelRequested: (() -> Void)?
     /// The view has a caret: from the start of Edit mode
@@ -2173,6 +2184,7 @@ final class NativeRendererView: NSView {
             // the caret does not show while text is selected.
             updateCaretIndicator()
         }
+        noteFormatting()
         setNeedsDraw()
     }
 
@@ -2256,6 +2268,7 @@ final class NativeRendererView: NSView {
         finishLoading()
         mdcore_select_all(ctx)
         updatePageArea()
+        noteFormatting()
         setNeedsDraw()
     }
 
@@ -3009,6 +3022,8 @@ extension NativeRendererView: DocumentEditor {
     func load(markdown: String, assetBaseURL: URL?) {
         self.assetBaseURL = assetBaseURL
         open(markdown, keepsScroll: true)
+        // The text at the caret can have other styles in the new text.
+        noteFormatting()
     }
 
     /// The core has the headings after each change, with no parse.
@@ -3028,6 +3043,62 @@ extension NativeRendererView: DocumentEditor {
             return MarkdownTOC.RawHeading(level: heading.level, title: title, sourceLine: heading.line)
         }
     }
+}
+
+extension NativeRendererView: FormattingEditor {
+    /// The styles of text only. The other controls of the bar come with
+    /// their commands of the core.
+    var formattingControls: FormattingControls { .emphasis }
+
+    /// The styles of the core by the names of the commands of the bar.
+    private static let formats: [String: mdcore_format] = [
+        "bold": MDCORE_FORMAT_BOLD,
+        "italic": MDCORE_FORMAT_ITALIC,
+        "strikethrough": MDCORE_FORMAT_STRIKE,
+        "code": MDCORE_FORMAT_CODE,
+    ]
+
+    func canExec(_ command: String) -> Bool {
+        Self.formats[command] != nil
+    }
+
+    func exec(_ command: String) {
+        guard isEditable, hasCaret, let format = Self.formats[command] else { return }
+        // The text of an input method that is not final is no text of
+        // the document yet: the command is for the text that is there.
+        guard markedText == nil else { return }
+        if mdcore_format_toggle(ctx, Int32(format.rawValue)) {
+            didEdit()
+        }
+    }
+
+    /// The styles of the text at the caret and the level of its heading.
+    private var formattingState: FormattingState {
+        var state = FormattingState(heading: 0, formats: 0)
+        mdcore_format_state(ctx, &state.formats, &state.heading)
+        return state
+    }
+
+    /// Tells the bar the styles of the text at the caret, when they are
+    /// other ones than it has: after each change of the caret, of the
+    /// selection, or of the text, and not with each step of a scroll.
+    fileprivate func noteFormatting() {
+        guard isEditable, let formattingDidChange else {
+            shownFormatting = nil
+            return
+        }
+        let state = formattingState
+        guard state != shownFormatting else { return }
+        shownFormatting = state
+        let commands = Self.formats.filter { state.formats & (1 << $0.value.rawValue) != 0 }.map(\.key)
+        formattingDidChange(Int(state.heading), Set(commands), nil)
+    }
+}
+
+/// What the bar shows of the text at the caret (`noteFormatting`).
+struct FormattingState: Equatable {
+    var heading: Int32
+    var formats: UInt32
 }
 
 extension NativeRendererView: @preconcurrency NSTextInputClient {
@@ -3052,6 +3123,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
             // The caret is where it was, which can be far from the text
             // that changed: the view stays where it is.
             updatePageArea()
+            noteFormatting()
             setNeedsDraw(soon: true)
         } else {
             caretDidMove()
@@ -3071,6 +3143,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The caret's own view gets its place with the page area.
         updatePageArea()
         keepCaretInView()
+        noteFormatting()
         setNeedsDraw(soon: true)
     }
 
