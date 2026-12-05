@@ -465,6 +465,26 @@ static const char *word_click_check(void) {
     mdcore_mouse(ctx, ax, empty, 2);
     if (wrong == NULL && mdcore_has_selection(ctx)) wrong = "a double click on an empty line of code selected text";
     mdcore_destroy(ctx);
+    if (wrong != NULL) return wrong;
+    // A word longer than a line goes on over lines: the right button on
+    // it selects it, and after the end of its last line selects nothing.
+    NSString *long_word = [@"" stringByPaddingToLength:600 withString:@"a" startingAtIndex:0];
+    const char *wrapped = [long_word stringByAppendingString:@"\n"].UTF8String;
+    ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    mdcore_set_markdown(ctx, wrapped, (long)strlen(wrapped));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    double sx = 0, sy = 0, ex = 0, ey = 0;
+    mdcore_caret_set(ctx, 0, 0);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false);
+    mdcore_caret_rect(ctx, &sx, &sy, &height);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_END, false);
+    mdcore_caret_rect(ctx, &ex, &ey, &height);
+    mdcore_caret_clear(ctx);
+    if (ey <= sy) wrong = "the long word of the word check is on one line";
+    else if (mdcore_select_word(ctx, ex + 40, ey + height / 2) || mdcore_has_selection(ctx)) wrong = "the right button after the end of a long word selected it";
+    else if (!mdcore_select_word(ctx, sx + 20, sy + height / 2) || selected_text(ctx).length != 600) wrong = "the right button on a long word did not select all of it";
+    mdcore_destroy(ctx);
     return wrong;
 }
 

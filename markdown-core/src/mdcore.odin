@@ -4796,16 +4796,29 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 word_under :: proc(ctx: ^Ctx, at: document.Address, x, y: f64) -> (from, to: document.Address, ok: bool) {
 	from, to = document.select_unit(&ctx.doc, at, false) or_return
 	_, _, word := document.word_bytes(document.text_at(&ctx.doc, at).bytes[:], at.byte)
-	fx, fy, fh, tx, ty, th: f64
-	if !word || !ctx.layout_valid || !bar_rect(ctx, from, false, &fx, &fy, &fh) || !bar_rect(ctx, to, true, &tx, &ty, &th) {
+	if !word || !ctx.layout_valid {
 		return
 	}
-	// The two ends on one line; in a word of right-to-left text the
-	// start is the right end.
-	if fy == ty && (x < min(fx, tx) || x > max(fx, tx) || y < fy || y > fy + fh) {
-		return
+	// The point is on a character of the word beside the place: on its
+	// line, between its two ends. A word can go on over two lines.
+	if next, more := document.step(&ctx.doc, at, .Character, true); more && !document.before(to, next) && on_character(ctx, at, next, x, y) {
+		return from, to, true
 	}
-	return from, to, true
+	if back, more := document.step(&ctx.doc, at, .Character, false); more && !document.before(back, from) && on_character(ctx, back, at, x, y) {
+		return from, to, true
+	}
+	return
+}
+
+// True when a point is on the character between two places of a line;
+// in right-to-left text its start is its right end.
+@(private)
+on_character :: proc(ctx: ^Ctx, start, end: document.Address, x, y: f64) -> bool {
+	sx, sy, sh, ex, ey, eh: f64
+	if !bar_rect(ctx, start, false, &sx, &sy, &sh) || !bar_rect(ctx, end, true, &ex, &ey, &eh) || sy != ey {
+		return false
+	}
+	return x >= min(sx, ex) && x <= max(sx, ex) && y >= sy && y <= sy + sh
 }
 
 // See the header.
