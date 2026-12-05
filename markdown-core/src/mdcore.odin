@@ -2801,17 +2801,22 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	command(ctx, .Other)
 	defer command_end(ctx)
 	text := length > 0 ? string(utf8[:length]) : ""
-	before := len(ctx.doc.source)
+	// What the range must read after the edit for the tool's copy of it
+	// to be right: its text with only this part changed.
+	context.temp_allocator = ctx.temp
+	old := string(ctx.doc.source[range[0]:range[1]])
+	expected := strings.concatenate({old[:int(from) - range[0]], text, old[int(to) - range[0]:]}, context.temp_allocator)
 	if !replace_between(ctx, int(from), int(to), text) {
 		select_to(ctx, anchor, caret)
 		ctx.tool_range = range
 		return false
 	}
-	// The range keeps its end when the source changed only by the text:
-	// an edit that also took marks away (all of the text of a style)
-	// moved the source under the offsets that the tool has.
-	if grew := len(text) - int(to - from); len(ctx.doc.source) - before == grew {
-		ctx.tool_range = [2]int{range[0], range[1] + grew}
+	// The range keeps its end only when the edit made just that change:
+	// one that also moved or took away marks (the core keeps a style's
+	// marks right) changed the source under the offsets that the tool has.
+	end := range[0] + len(expected)
+	if end <= len(ctx.doc.source) && string(ctx.doc.source[range[0]:end]) == expected {
+		ctx.tool_range = [2]int{range[0], end}
 	}
 	return true
 }

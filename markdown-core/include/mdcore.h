@@ -240,8 +240,9 @@ const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length)
 // and the marks of the styles stay right as with a paste (see
 // mdcore_delete). One step of Undo. The range keeps its end through
 // these edits, so a tool can make more than one; each other change of
-// the source ends it, and so does an edit that also took marks away
-// (the tool's offsets are of the text before). A refused edit leaves the
+// the source ends it, and so does an edit that changed more than the
+// part (marks that the core moved or took away): the tool's copy of the
+// range would not be the source any more. A refused edit leaves the
 // selection as it was. `was` is the source
 // between the two offsets as the host read it. False, with no change,
 // with no caret, for a part that is not in the range, for a source that
