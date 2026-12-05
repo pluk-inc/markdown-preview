@@ -883,8 +883,10 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 		return
 	}
 	// The range that a tool got is of the source before this change
-	// (`mdcore_replace_part` gives it again after its own edit).
+	// (`mdcore_replace_part` gives it again after its own edit), and so
+	// are the press of a click and the word of a double click.
 	ctx.tool_range = nil
+	ctx.press, ctx.unit = nil, nil
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -3380,8 +3382,10 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	if !document.set_task_done(&ctx.doc, int(line), checked, &mark, &was) {
 		return false
 	}
-	// A change of the source in its place: the range of a tool is old.
+	// A change of the source in its place: the range of a tool is old,
+	// and so are the press of a click and the word of a double click.
 	ctx.tool_range = nil
+	ctx.press, ctx.unit = nil, nil
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.
@@ -4616,7 +4620,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		if phase >= 2 {
 			at, found := press_address(ctx)
 			if !found {
-				at, found = layout.hit_test(&ctx.page, f32(x), y)
+				at, _, found = layout.caret_hit(&ctx.page, f32(x), y)
 			}
 			if found {
 				if first, last, selected := select_unit_at(ctx, at, phase == 3); selected {
@@ -4635,7 +4639,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		// A drag after a double or a triple click: whole words or lines
 		// from the first one to the one at the pointer. Nothing to do
 		// while the pointer is at the same place (the timer of a drag).
-		at, hit := layout.hit_test(&ctx.page, f32(x), y)
+		at, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
 		if !hit || at == unit.last {
 			return
 		}
@@ -4698,10 +4702,13 @@ select_unit_at :: proc(ctx: ^Ctx, at: document.Address, lines: bool) -> (first, 
 	return document.selection_range(ctx.selection)
 }
 
-// The offset of the source under a point, for the press of a click.
+// The offset of the source under a point, for the press of a click. The
+// place of a caret there: unlike the selection's own `layout.hit_test`,
+// it is the empty line of a code block on that line, not the nearest
+// text.
 @(private)
 press_offset :: proc(ctx: ^Ctx, x, y: f64) -> (offset: int, ok: bool) {
-	at := layout.hit_test(&ctx.page, f32(x), y) or_return
+	at, _ := layout.caret_hit(&ctx.page, f32(x), y) or_return
 	stop := stop_at(ctx, at) or_return
 	stop_delete(stop)
 	return stop.offset, true
@@ -4750,28 +4757,48 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
-	at, hit := layout.hit_test(&ctx.page, f32(x), y)
-	if !hit {
-		return false
-	}
-	// A selection that has the place stays.
-	if from, to, selected := document.selection_range(ctx.selection); selected {
-		if !document.before(at, from) && !document.before(to, at) {
+	at, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
+	if hit {
+		// A selection that has the place stays.
+		if from, to, selected := document.selection_range(ctx.selection); selected && !document.before(at, from) && !document.before(to, at) {
+			return true
+		}
+		if from, to, on := word_under(ctx, at, x, y); on {
+			select_between(ctx, from, to)
 			return true
 		}
 	}
-	from, to := document.select_unit(&ctx.doc, at, false) or_return
-	// Only a point on the word: the place nearest to a point after the
-	// end of a line, or below a short last line, is at a word too.
+	// At no word and outside the selection: the selection ends, as with
+	// a click there, so the menu is not for text away from the point.
+	if ctx.caret < 0 {
+		ctx.selection = {}
+		show_selection(ctx)
+	} else if hit {
+		if stop, placed := stop_at(ctx, at); placed {
+			caret_put(ctx, stop, at, upstream)
+		}
+	}
+	_, _, selected := document.selection_range(ctx.selection)
+	return selected
+}
+
+// The word at a place, when the point is on it: the place nearest to a
+// point after the end of a line, or below a short last line, is at a
+// word too. Only a word: no space and no sign alone.
+@(private)
+word_under :: proc(ctx: ^Ctx, at: document.Address, x, y: f64) -> (from, to: document.Address, ok: bool) {
+	from, to = document.select_unit(&ctx.doc, at, false) or_return
+	_, _, word := document.word_bytes(document.text_at(&ctx.doc, at).bytes[:], at.byte)
 	fx, fy, fh, tx, ty, th: f64
-	if !ctx.layout_valid || !bar_rect(ctx, from, false, &fx, &fy, &fh) || !bar_rect(ctx, to, true, &tx, &ty, &th) {
-		return false
+	if !word || !ctx.layout_valid || !bar_rect(ctx, from, false, &fx, &fy, &fh) || !bar_rect(ctx, to, true, &tx, &ty, &th) {
+		return
 	}
-	if fy == ty && (x < fx || x > tx || y < fy || y > fy + fh) {
-		return false
+	// The two ends on one line; in a word of right-to-left text the
+	// start is the right end.
+	if fy == ty && (x < min(fx, tx) || x > max(fx, tx) || y < fy || y > fy + fh) {
+		return
 	}
-	select_between(ctx, from, to)
-	return true
+	return from, to, true
 }
 
 // See the header.

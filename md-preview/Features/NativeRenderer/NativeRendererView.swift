@@ -2205,6 +2205,9 @@ final class NativeRendererView: NSView {
     /// a text view, unless the selection has the point.
     fileprivate func selectWord(at point: NSPoint) {
         finishLoading()
+        // Text that an input method did not make final ends, as with a
+        // press of the left button: the selection can go to another place.
+        if isEditable, hasCaret { caretWasSet() }
         mdcore_select_word(ctx, point.x, point.y)
         if isEditable, hasCaret { updateCaretIndicator() }
         noteFormatting()

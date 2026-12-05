@@ -386,12 +386,17 @@ static NSString *selected_text(void *ctx) {
     return [[NSString alloc] initWithBytes:text length:(NSUInteger)length encoding:NSUTF8StringEncoding];
 }
 
+// A base from before word selection has no such call, and no double
+// click (see core.py).
+extern bool mdcore_select_word(void *ctx, double x, double y) __attribute__((weak_import));
+
 // A double click selects a word, a triple click the paragraph, a drag
 // after a double click whole words, and the right button the word at
 // the point. In Edit mode the first click made the marks of "bold"
 // show, and the text moved under the pointer: the second click selects
 // the word that the first one was in all the same.
 static const char *word_click_check(void) {
+    if (mdcore_select_word == NULL) return NULL;
     const char *start = "x **bold** y\n";
     void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
     mdcore_set_markdown(ctx, start, (long)strlen(start));
@@ -434,11 +439,31 @@ static const char *word_click_check(void) {
         mdcore_select_none(ctx);
         if (!mdcore_select_word(ctx, before - 4, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button did not select the word";
         else if (!mdcore_select_word(ctx, before - 2, line) || ![selected_text(ctx) isEqualToString:@"x"]) wrong = "the right button in the selection changed it";
-        else {
-            mdcore_select_none(ctx);
-            if (mdcore_select_word(ctx, after + 80, line) || mdcore_has_selection(ctx)) wrong = "the right button after the end of a line selected a word";
-        }
+        // After the end of the line, outside the selection: no word, and
+        // the selection ends.
+        else if (mdcore_select_word(ctx, after + 80, line) || mdcore_has_selection(ctx)) wrong = "the right button after the end of a line selected text";
     }
+    mdcore_destroy(ctx);
+    if (wrong != NULL) return wrong;
+    // A double click on the empty line of a code block selects nothing:
+    // not a word of the line above or below it.
+    const char *code = "```\na\n\nb\n```\n";
+    ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    mdcore_set_markdown(ctx, code, (long)strlen(code));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    double ax = 0, ay = 0, bx = 0, by = 0;
+    mdcore_caret_set(ctx, 0, 0);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false);
+    mdcore_caret_rect(ctx, &ax, &ay, &height);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_END, false);
+    mdcore_caret_rect(ctx, &bx, &by, &height);
+    mdcore_caret_clear(ctx);
+    double empty = (ay + by) / 2 + height / 2;
+    if (by - ay < height * 1.5) wrong = "the code of the word check has no empty line";
+    mdcore_mouse(ctx, ax, empty, 0);
+    mdcore_mouse(ctx, ax, empty, 2);
+    if (wrong == NULL && mdcore_has_selection(ctx)) wrong = "a double click on an empty line of code selected text";
     mdcore_destroy(ctx);
     return wrong;
 }

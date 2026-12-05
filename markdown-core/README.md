@@ -423,8 +423,10 @@ panel; in Edit Mode it gets the source of the selection
 (`mdcore_selection_part`), and its Replace is one step of Undo that the
 core refuses when that source changed meanwhile (`mdcore_replace_part`).
 A press of the right button selects the word under the pointer, as in a
-text view, unless the selection has the point (`mdcore_select_word`);
-at no word, Read mode has no text menu (a link still has its menu).
+text view, unless the selection has the point (`mdcore_select_word`).
+At no word (a space, a sign, after the end of a line) the selection
+ends as with a click there, so Read mode has no text menu (a link still
+has its menu).
 
 A double click selects a word (or the space or the sign at the point),
 a triple click the text of the paragraph, the heading, or the table
