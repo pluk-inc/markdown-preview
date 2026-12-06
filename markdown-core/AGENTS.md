@@ -872,6 +872,21 @@ These came from the maintainer. Do not undo one without asking.
     before. The widths of a font cost more than its cells.
   `Layout.cells` says which tables measure their cells; a test sets it
   to compare the two ways for one table (`tables_test.odin`).
+- **An edit in a table touches its rows, not the table** (2026-12-06,
+  `layout.remake_rows`, `document.compare_rows`). A table can be one
+  block of 20,000 rows, so "a change is a block" made each key in it
+  cost the whole table. A change of one table to a table of the same
+  shape says how many rows are the same at its start and at its end
+  (`Change.rows_head`, `rows_tail`), and the layout keeps the records
+  of those rows and lays out the rows between, as the rows of a table
+  in progress are laid out; the records below move, as the blocks
+  below a changed block do (`cut_work`, `put_below`, shared with
+  `remake_blocks`). Only where the result is the records of a new
+  layout: the widths of the columns are the same (the frame says
+  what they were), the header did not change, and the table measures
+  its cells. Each other change lays out the block again. The tests
+  compare the records after random edits with a new layout of the
+  same text (`tables_test.odin`).
 
 ## Rules for the code
 
@@ -1619,7 +1634,8 @@ numbers are of an M3 Pro):
   - The heights of the rows of a table could be kept, so an edit does
     not make the records of all rows above the view again: a typed
     character at a caret at the end of 20,000 rows is 113 ms, and
-    would be the cost of the rows that show.
+    would be the cost of the rows that show. Done for a table that is
+    laid out to its end, 2026-12-06 (`remake_rows`).
   - Each cell is measured two times in a layout (for the width of its
     column, and for its row): a width for each cell kept from the
     first one is 4 bytes for a cell and half of the 0.03 microseconds.
@@ -1630,8 +1646,29 @@ numbers are of an M3 Pro):
     trust from all of its font (`widths_distrust`); a flag for the
     list of words alone would keep the sums.
 - A caret that goes into a cell with marks to show (bold text) makes
-  its block again, and the block is all of the table: its rows are
-  laid out again from the first one down to the view.
+  its block again, and the block is all of the table: a parse of all
+  of the table (`reveal_block`); the layout keeps the other rows since
+  2026-12-06.
+- Left by the edit of rows of a table (2026-12-06, `remake_rows`):
+  - Each key measures each cell for the widths of the columns
+    (`table_widths`): a cache of the widths of the columns, with the
+    widest cells of each, would measure only the changed cells.
+  - Each key copies the records of the part two times
+    (`open_for_work`, `end_work`), and the records below the changed
+    rows go to `below` and back, also when the rows kept their
+    height and their number of records: about 17 MB for a key at the
+    top of a table of 20,000 rows.
+  - `row_start` and `frame_has_widths` read the records of the table
+    back to find a row and the widths of its columns: a full-width
+    line of 1 point in a cell would be read as the rule of a row. The
+    layout state of the block (`Part.table`) could keep where each
+    row starts and the widths.
+  - A change of the header row, or of the widths of the columns, lays
+    out all of the table, as before.
+  - `Change.rows_head`/`rows_tail`/`rows_was` say for rows what
+    `text_head`/`text_tail`/`text_was` say for bytes of one text: one
+    field of "what is the same in the one changed block" with a unit
+    would be one concept.
 - The widths of the columns are made from each cell of the table in
   its first step, at each new width, and at each typed character in
   the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
@@ -1651,9 +1688,10 @@ numbers are of an M3 Pro):
   cell and each later wrapped cell use shaped text for the life of
   the layout (`Layout.breaks_shaped`). A wrapped cell after the sample
   is not checked.
-- A view at the end of a table, a caret in its last rows
-  (`lay_out_block`), and a change in the table give each row above
-  its records: 0.2 ms for 2,000 rows of 3 plain cells, 19 to 40 ms and
+- A view at the end of a table and a caret in its last rows
+  (`lay_out_block`) give each row above its records (a change in the
+  table keeps the records of the rows that it did not change, since
+  2026-12-06): 0.2 ms for 2,000 rows of 3 plain cells, 19 to 40 ms and
   about 70 MB for 100,000 rows of 6, and the old cost for the cells
   that are shaped (text that is not plain words and does not fit in
   its column, inline code). Rows with records only around the view
@@ -4370,3 +4408,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   tables of mixed cells of the corpus have a column of times now
   (`corpus.py` VERSION 3: the files of all documents have a new name
   and the same bytes, but for those two).
+- **2026-12-06** — An edit in a large table lays out only its rows
+  (the maintainer's task after #787). The first profile: 385 ms for a
+  typed character in a table of 20,000 rows, from `advance` laying out
+  each row of the table again after a change of its block. A change
+  of one table to one of the same shape now says the rows that are the
+  same at its start and its end (`compare_rows`, from the commit of an
+  edit and from `reveal_block`), and `remake_rows` keeps their
+  records. The idea of the start and end that stay comes from how an
+  editor keeps the lines of a wrapped text around an edit. Core alone,
+  a typed character at a caret: 372 to 57.9 ms for 20,000 rows
+  (instructions -85 %). What
+  is left of that is the parse of the table and the map of the caret
+  (the next two pull requests of the stack).
