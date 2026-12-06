@@ -831,7 +831,7 @@ row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 		case source[at] == ' ' || source[at] == '\t' || source[at] == '>':
 			at += 1
 			continue
-		case first && (source[at] == '-' || source[at] == '+' || source[at] == '*') && at + 1 < line_end && source[at + 1] == ' ':
+		case first && (source[at] == '-' || source[at] == '+' || source[at] == '*') && at + 1 < line_end && (source[at + 1] == ' ' || source[at + 1] == '\t'):
 			at += 2
 			continue
 		case first && source[at] >= '0' && source[at] <= '9':
@@ -839,7 +839,7 @@ row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 			for digits < line_end && source[digits] >= '0' && source[digits] <= '9' {
 				digits += 1
 			}
-			if digits + 1 < line_end && (source[digits] == '.' || source[digits] == ')') && source[digits + 1] == ' ' {
+			if digits + 1 < line_end && (source[digits] == '.' || source[digits] == ')') && (source[digits + 1] == ' ' || source[digits + 1] == '\t') {
 				at = digits + 2
 				continue
 			}
@@ -928,7 +928,11 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 	for last < len(source) && (source[last] == ' ' || source[last] == '\t') {
 		last += 1
 	}
-	if first == 0 || !cell_pipe(source, first - 1) || last >= len(source) || !cell_pipe(source, last) {
+	// The last cell of a row with no pipe at its end has spaces to the
+	// end of the line (`line_cell`); with none, the cell is not in the
+	// source (a row with fewer cells).
+	line_ends := last >= len(source) || source[last] == '\n' || source[last] == '\r'
+	if first == 0 || !cell_pipe(source, first - 1) || !(line_ends ? last > first : cell_pipe(source, last)) {
 		return
 	}
 	// The row: the line of the offset in the table.

@@ -360,7 +360,7 @@ the web editor is not there. The native view does not have
 images that are pasted (the paste of a picture does
 nothing), or a caret in a table cell that the line of its row does
 not have (a row with fewer cells than the table). Return in a table
-cell puts "<br>" at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
+cell puts `<br>` at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
 line below it. Delete in a table goes in steps: Backspace in a cell
 with no text selects its row, a delete over selected cells takes
 their text out, and one over whole rows with no text takes the rows
@@ -368,7 +368,9 @@ out. Some selections have no edit yet, so typed text, a
 paste, Return (but in a table), Delete, and Cut do nothing with them: one with an end in code
 or in a table and the other end in another block (but when all of the
 text of those blocks is selected, as with Select All), and typed text,
-a paste and Return do nothing with one over two cells of a table. The marks of
+a paste and Return do nothing with one over two cells of a table (but
+when all of the text of the table is selected: the new text takes the
+place of the table). The marks of
 bold, italic, and struck text, of code, and of a link (with its
 target) show in gray while the caret is in their text or at an end of
 it, so the caret has a place on each side of a mark and a delete can

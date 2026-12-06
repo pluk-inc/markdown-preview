@@ -374,7 +374,9 @@ CELLS_TINT :: 0.1
 @(private)
 table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := context.temp_allocator) -> (xs, ys: []f32, ok: bool) {
 	xs = make([]f32, columns + 1, allocator)
-	tops := make([dynamic]f32, 0, rows + 1, allocator)
+	// A table of many rows has the records of the rows that are laid
+	// out: room for as many tops as there are records.
+	tops := make([dynamic]f32, 0, min(rows, box.decor_end - box.decor_first) + 1, allocator)
 	bottom: f32
 	down, frames := 0, 0
 	for d in part.decor[box.decor_first:box.decor_end] {
@@ -395,10 +397,15 @@ table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := conte
 			}
 		}
 	}
-	if frames != 1 || down != columns - 1 || len(tops) > rows {
+	if frames != 1 || down != columns - 1 || len(tops) > rows || len(tops) == 0 {
 		return
 	}
-	append(&tops, bottom)
+	// The bottom of the last row that is laid out. In a table that is
+	// laid out in part, that row has its line under it already, whose
+	// top is the bottom of the frame.
+	if tops[len(tops) - 1] < bottom {
+		append(&tops, bottom)
+	}
 	return xs, tops[:], true
 }
 

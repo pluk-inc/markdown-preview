@@ -1078,7 +1078,7 @@ test_a_selection_needs_no_layout :: proc(t: ^testing.T) {
 	a, _ := hit_test(&whole.page, 120, whole.page.parts[1].top + 40)
 	b, _ := hit_test(&whole.page, 300, whole.page.parts[3].top + 200)
 	testing.expect(t, document.before(a, b))
-	selection := document.Selection{true, b, a}
+	selection := document.Selection{active = true, anchor = b, focus = a}
 	want, got: [dynamic]u8
 	defer delete(want)
 	defer delete(got)
@@ -2649,6 +2649,7 @@ test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
 	f.page.style.selection = {9, 9, 9, 255}
 	f.page.style.selection_edge = {8, 8, 8, 255}
 	testing.expect(t, step(&f.page, 1e30))
+	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
 	xs, ys, ok := table_grid(part, box, 3, 3)
@@ -2706,6 +2707,7 @@ test_a_cell_that_ends_with_a_break_has_an_empty_line_after_it :: proc(t: ^testin
 	setup(&f, "| a | b |\n|---|---|\n| c<br> | d |\n", 600)
 	defer teardown(&f)
 	testing.expect(t, step(&f.page, 1e30))
+	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
 	// The header, the line of "c", and the empty line after the break.
@@ -2723,6 +2725,7 @@ test_a_click_in_a_cell_with_no_text_is_in_that_cell :: proc(t: ^testing.T) {
 	setup(&f, "| a | |\n|---|---|\n|  | d |\n", 600)
 	defer teardown(&f)
 	testing.expect(t, step(&f.page, 1e30))
+	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
 	xs, ys, ok := table_grid(part, box, 2, 2)

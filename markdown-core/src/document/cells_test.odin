@@ -197,3 +197,44 @@ test_select_all_in_a_document_of_one_table_copies_all_of_the_source :: proc(t: ^
 	_, _, ok = selected_cells(&doc, select_all(&doc))
 	testing.expect(t, ok)
 }
+
+@(test)
+test_select_all_has_all_of_the_cells_and_a_drag_its_own :: proc(t: ^testing.T) {
+	// The first and the last text are not at the corners: Select All
+	// still has all of the cells.
+	source := "| | H | |\n|---|---|---|\n| left | mid | right |\n| | end | |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	defer delete(out)
+	all := select_all(&doc)
+	selection_text(&doc, all, &out)
+	testing.expect_value(t, string(out[:]), "\tH\t\nleft\tmid\tright\n\tend\t\n")
+	// A drag with the same two ends: the column between them, for a copy
+	// and an edit.
+	drag := Selection{active = true, anchor = all.anchor, focus = all.focus}
+	_, cells, ok := copied_cells(&doc, drag)
+	testing.expect(t, ok)
+	testing.expect_value(t, cells, Cells{{0, 2}, {1, 1}})
+}
+
+@(test)
+test_a_clear_leaves_out_cells_that_a_row_does_not_have :: proc(t: ^testing.T) {
+	source := "| a | b | c |\n|---|---|---|\n| d | e |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	start, end, text, ok := cells_clear_edit(&doc, 0, {{1, 1}, {0, 2}})
+	defer delete(text)
+	testing.expect(t, ok)
+	testing.expect_value(t, apply(source, start, end, text), "| a | b | c |\n|---|---|---|\n|  |  |\n")
+	// A tab after the mark of a list item is a mark too.
+	listed := "-\t| H | I |\n\t|---|---|\n\t| a | b |\n"
+	doc2 := parse(listed)
+	defer destroy(&doc2)
+	if block_at(&doc2, 0).kind == .Table {
+		start2, end2, text2, ok2 := cells_clear_edit(&doc2, 0, {{0, 0}, {0, 0}})
+		defer delete(text2)
+		testing.expect(t, ok2)
+		testing.expect_value(t, apply(listed, start2, end2, text2), "-\t|  | I |\n\t|---|---|\n\t| a | b |\n")
+	}
+}

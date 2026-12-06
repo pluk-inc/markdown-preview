@@ -841,7 +841,7 @@ test_a_caret_a_click_the_selection_and_find_in_rows_laid_out_later :: proc(t: ^t
 	document.find_all(&f.doc, document.find_needle(transmute([]u8)string("row 6"), context.temp_allocator), false, &matches)
 	testing.expect_value(t, len(matches), 111)
 	// From a cell to a cell of one table: the cells of the column.
-	selection := document.Selection{true, cell_at(700, 0), cell_at(702, 0)}
+	selection := document.Selection{active = true, anchor = cell_at(700, 0), focus = cell_at(702, 0)}
 	copied: [dynamic]u8
 	defer delete(copied)
 	document.selection_text(&f.doc, selection, &copied)

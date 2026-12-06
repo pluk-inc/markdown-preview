@@ -1,5 +1,7 @@
 package document
 
+import "core:slice"
+
 // The selection of cells of a table. A selection whose two ends are in
 // two cells of one table selects cells, not text: all of the cells of
 // the rectangle that the two cells are the corners of, as a spreadsheet
@@ -48,6 +50,12 @@ selected_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cell
 	if s.anchor.empty > 0 || s.focus.empty > 0 {
 		return
 	}
+	// Select All: all of the cells, also when the first or the last one
+	// with text is not at a corner (the ends of `select_all` are of
+	// text, and a cell with no text has none).
+	if s.all {
+		return s.anchor.block, {{0, table_rows(b) - 1}, {0, b.columns - 1}}, true
+	}
 	r0, c0 := cell_place(b, s.anchor.cell)
 	r1, c1 := cell_place(b, s.focus.cell)
 	return s.anchor.block, {{min(r0, r1), max(r0, r1)}, {min(c0, c1), max(c0, c1)}}, true
@@ -59,13 +67,10 @@ selected_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cell
 // around the table (front matter, the definitions of links). Copy as
 // Plain Text takes the cells for it (`selection_text`).
 copied_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cells, ok: bool) {
-	block, cells = selected_cells(doc, s) or_return
-	if first, last, any := text_ends(doc); any {
-		if from, to, has := selection_range(s); has && from == first && to == last {
-			return
-		}
+	if s.all {
+		return
 	}
-	return block, cells, true
+	return selected_cells(doc, s)
 }
 
 // The cells of the table `block` that the selection between `from` and
@@ -139,13 +144,35 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 	defer delete(pairs)
 	places := block_map(doc, block, &pairs)
 	defer delete(places)
-	row_source :: proc(doc: ^Document, b: ^Block, block, row: int, columns: [2]int, places: []Place, pairs: []Pair, out: ^[dynamic]u8) {
+	// The pieces of each cell, which are in the order of the cells: a
+	// copy of a cell looks at its own pieces only, not at all of the map
+	// of the table.
+	pieces := make([]int, len(b.cells) + 1, context.temp_allocator)
+	sorted := true
+	for &place, i in places {
+		if i > 0 && place.cell < places[i - 1].cell {
+			sorted = false
+		}
+	}
+	at := 0
+	for cell in 0 ..< len(b.cells) {
+		pieces[cell] = at
+		for at < len(places) && places[at].cell == cell {
+			at += 1
+		}
+	}
+	pieces[len(b.cells)] = len(places)
+	// The pairs of each row are the ones in its line: in the order of
+	// their first marks, found by a search.
+	slice.sort_by(pairs[:], proc(a, b: Pair) -> bool {return a.open < b.open})
+	row_source :: proc(doc: ^Document, b: ^Block, block, row: int, columns: [2]int, places: []Place, cell_places: []int, pairs: []Pair, out: ^[dynamic]u8) {
 		append(out, '|')
 		for column in columns[0] ..= columns[1] {
 			cell := row * b.columns + column
 			append(out, ' ')
 			if n := len(b.cells[cell].bytes); n > 0 {
-				if start, end, ok := copy_range_in(doc, places, places, pairs, nil, {block = block, cell = cell}, {block = block, cell = cell, byte = n}, blocks = false); ok {
+				own := cell_places == nil ? places : places[cell_places[cell]:cell_places[cell + 1]]
+				if start, end, ok := copy_range_in(doc, own, own, pairs, nil, {block = block, cell = cell}, {block = block, cell = cell, byte = n}, blocks = false); ok {
 					append(out, ..doc.source[start:end])
 				}
 			}
@@ -153,21 +180,38 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 		}
 		append(out, '\n')
 	}
-	row_source(doc, b, block, cells.rows[0], cells.columns, places[:], pairs[:], out)
-	append(out, '|')
-	for column in cells.columns[0] ..= cells.columns[1] {
-		switch b.aligns[column] {
-		case .Left:
-			append(out, " --- |")
-		case .Center:
-			append(out, " :---: |")
-		case .Right:
-			append(out, " ---: |")
+	line, line_end, next, has_line := row_line(doc, block, cells.rows[0])
+	for row in cells.rows[0] ..= cells.rows[1] {
+		if row > cells.rows[0] && has_line {
+			// The next row is the next line, but after the header, whose
+			// next line is the one of the alignments.
+			for _ in 0 ..< (row == 1 ? 2 : 1) {
+				line = next
+				line_end, next = line_at(doc.source, line)
+			}
 		}
-	}
-	append(out, '\n')
-	for row in cells.rows[0] + 1 ..= cells.rows[1] {
-		row_source(doc, b, block, row, cells.columns, places[:], pairs[:], out)
+		row_pairs := pairs[:]
+		if has_line {
+			first, _ := slice.binary_search_by(pairs[:], line, proc(p: Pair, at: int) -> slice.Ordering {return p.open < at ? .Less : .Greater})
+			last, _ := slice.binary_search_by(pairs[:], line_end, proc(p: Pair, at: int) -> slice.Ordering {return p.open <= at ? .Less : .Greater})
+			row_pairs = pairs[first:last]
+		}
+		row_source(doc, b, block, row, cells.columns, places[:], sorted ? pieces : nil, row_pairs, out)
+		if row == cells.rows[0] {
+			// The line of the alignments, under the first row.
+			append(out, '|')
+			for column in cells.columns[0] ..= cells.columns[1] {
+				switch b.aligns[column] {
+				case .Left:
+					append(out, " --- |")
+				case .Center:
+					append(out, " :---: |")
+				case .Right:
+					append(out, " ---: |")
+				}
+			}
+			append(out, '\n')
+		}
 	}
 }
 
@@ -186,9 +230,9 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 
 // The edit that takes the text out of cells of a table: the source
 // between the pipes of each cell becomes two spaces, the source of an
-// empty cell (`cell_source`). The pipes and the rows stay. `text` is
-// made with `allocator`. False for a table whose source has not each
-// of the cells.
+// empty cell (`cell_source`). The pipes and the rows stay; a cell that
+// the line of its row does not have is left out. `text` is made with
+// `allocator`. False when the source has none of the cells.
 cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := context.allocator) -> (start, end: int, text: string, ok: bool) {
 	line, line_end, next := row_line(doc, block, cells.rows[0]) or_return
 	out := make([dynamic]u8, allocator)
@@ -205,8 +249,9 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 		for column in cells.columns[0] ..= cells.columns[1] {
 			from, to, found := line_cell(doc.source, line, line_end, column, row == 0)
 			if !found {
-				delete(out)
-				return 0, 0, "", false
+				// A cell that the line of its row does not have (a row
+				// with fewer cells): no text to take out.
+				continue
 			}
 			if start < 0 {
 				start = from
@@ -216,6 +261,10 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 			append(&out, "  ")
 			end = to
 		}
+	}
+	if start < 0 {
+		delete(out)
+		return 0, 0, "", false
 	}
 	return start, end, string(out[:]), true
 }

@@ -1851,8 +1851,10 @@ reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
 		first := from == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, from)
 		last := to == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, to)
 		ctx.selection.anchor, ctx.selection.focus = forward ? first : last, forward ? last : first
+		ctx.selection.all = false
 	} else if ctx.selection.active && ctx.caret >= 0 {
 		ctx.selection.anchor, ctx.selection.focus = ctx.caret_at, ctx.caret_at
+		ctx.selection.all = false
 	}
 	if ctx.display_valid {
 		show_selection(ctx)
@@ -2704,14 +2706,27 @@ CELL_BREAK :: "<br>"
 // Puts "<br>" at the caret in a cell of a table. In inline code it would
 // be code that shows as text: the break goes before the code at its
 // start, after it at its end, and in the middle between two pieces of
-// it, each with the marks of the code. The caller holds `source_lock`,
-// in the command.
+// it, each with the marks of the code. A piece that would start or end
+// with a backtick would join it to its marks: then the break goes after
+// the code. A caret in a mark of the code is at that end of the code.
+// The caller holds `source_lock`, in the command.
 @(private)
 cell_break :: proc(ctx: ^Ctx) {
 	at := ctx.caret
 	for pair in ctx.caret_pairs {
-		if pair.style != .Code || pair.close < 0 || at < pair.open_end || at > pair.close {
+		if pair.style != .Code || pair.close < 0 || at <= pair.open || at >= pair.close_end {
 			continue
+		}
+		// In a mark of the code (its marks show at the caret): at the
+		// start or the end of the code.
+		if at < pair.open_end {
+			at = pair.open_end
+		} else if at > pair.close {
+			at = pair.close
+		}
+		source := ctx.doc.source
+		if at != pair.open_end && at != pair.close && (source[at - 1] == '`' || source[at] == '`') {
+			at = pair.close
 		}
 		switch at {
 		case pair.open_end:
@@ -2746,9 +2761,19 @@ mdcore_insert_break :: proc "c" (handle: rawptr) {
 	if ctx.doc.count > 0 && ctx.caret_at.empty == 0 && document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table {
 		command(ctx, .Other)
 		defer command_end(ctx)
-		if selected, _ := replace_selection(ctx, CELL_BREAK); !selected {
-			cell_break(ctx)
+		// Text selected in one cell goes first, and the break comes at
+		// its place as at a caret (not in inline code). Each other
+		// selection is as for typed text.
+		if from, to, selected := document.selection_range(ctx.selection); selected {
+			if from.block != to.block || from.cell != to.cell {
+				replace_selection(ctx, CELL_BREAK)
+				return
+			}
+			if _, changed := replace_selection(ctx, ""); !changed {
+				return
+			}
 		}
+		cell_break(ctx)
 		return
 	}
 	command(ctx, .Other)
@@ -2954,19 +2979,27 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 }
 
 // Selects cells of a table: from the first one of the rectangle to the
-// end of its last one.
+// end of its last one. The caret is at the end of the last one, or of
+// the cell before it in its row that the source has, for a row with
+// fewer cells in its line than the table has columns: the selection
+// keeps all of the rectangle.
 @(private)
 select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
 	b := document.block_at(&ctx.doc, block)
 	first := document.Address{block = block, cell = cells.rows[0] * b.columns + cells.columns[0]}
-	last_cell := cells.rows[1] * b.columns + cells.columns[1]
+	row_start := cells.rows[1] * b.columns
+	last_cell := row_start + cells.columns[1]
 	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	if stop, ok := stop_at(ctx, last); ok {
-		ctx.select_from = nil
-		set_caret(ctx, stop, false, first)
-		reveal_update(ctx)
+	for cell := last_cell; cell >= row_start; cell -= 1 {
+		if stop, ok := stop_at(ctx, {block = block, cell = cell, byte = len(b.cells[cell].bytes)}); ok {
+			ctx.select_from = nil
+			set_caret(ctx, stop, false, first)
+			ctx.selection.focus = last
+			reveal_update(ctx)
+			return
+		}
 	}
 }
 
@@ -4635,6 +4668,12 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		return
 	}
 	pos, ok := layout.hit_test(&ctx.page, f32(x), y)
+	if phase == 0 && ctx.caret >= 0 {
+		// In Edit Mode the start of a drag is where a click puts the
+		// caret, also in a cell of a table with no text, which has no
+		// line for `hit_test`.
+		pos, _, ok = layout.caret_hit(&ctx.page, f32(x), y)
+	}
 	if !ok {
 		return
 	}
@@ -4643,6 +4682,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	}
 	ctx.selection.focus = pos
 	ctx.selection.active = true
+	ctx.selection.all = false
 	show_selection(ctx)
 }
 
@@ -4673,6 +4713,7 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 		// next key with the selection goes on from there.
 		if stop, ok := stop_from(ctx, ctx.selection.focus, false); ok {
 			set_caret(ctx, stop, false, ctx.selection.anchor)
+			ctx.selection.all = true
 		}
 	}
 	reveal_update(ctx)

@@ -269,6 +269,11 @@ test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: p
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 2}), 18)
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 3}), 22)
 	testing.expect_value(t, address_of(&doc, 22), Address{block = 0, cell = 3})
+	// The last cell of a row with no pipe at its end, with a space.
+	open_end := "| a | b |\n|-|-|\n| c | \n"
+	doc2 := parse(open_end)
+	defer destroy(&doc2)
+	testing.expect_value(t, address_of(&doc2, len(open_end) - 1), Address{block = 0, cell = 3})
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 5}), -1)
 	// A block with no text has a place when its line ends with the
 	// space after its mark. A list item that is only its mark has its

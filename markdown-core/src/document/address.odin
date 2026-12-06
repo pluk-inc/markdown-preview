@@ -69,6 +69,11 @@ cell_of :: proc(b: ^Block, text: ^Text) -> int {
 Selection :: struct {
 	active:        bool,
 	anchor, focus: Address,
+	// It is the selection of Select All (`select_all`), not one that a
+	// drag or a key made with the same two ends: a copy and an edit of
+	// it are of all of the source, also in a document whose text is all
+	// in one table, whose cells it selects all of (`selected_cells`).
+	all:           bool,
 }
 
 // The two ends of a selection in reading order. False when nothing is
@@ -88,6 +93,7 @@ selection_range :: proc(s: Selection) -> (from, to: Address, ok: bool) {
 // document with no text.
 select_all :: proc(doc: ^Document) -> (s: Selection) {
 	s.anchor, s.focus, s.active = text_ends(doc)
+	s.all = s.active
 	return
 }
 
