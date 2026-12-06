@@ -1331,8 +1331,8 @@ nonisolated extension MarkdownHTML {
        point size to a temporary copy before printing.
 
        The on-screen palette is dark-mode aware; paper is not, so regular
-       printing restores the light values unconditionally. PDF export adds
-       `previewPrintClass` before entering WebKit's print pipeline, which
+       printing restores the light values unconditionally. Preview-style PDF
+       export adds `previewPrintClass` before entering WebKit's print pipeline, which
        excludes these paper-only changes and preserves the read-only page.
        --------------------------------------------------------------------- */
     @media print {

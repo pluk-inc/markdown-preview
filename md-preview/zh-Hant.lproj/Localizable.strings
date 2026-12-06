@@ -88,6 +88,7 @@
 "Export" = "輸出";
 "Format:" = "格式：";
 "PDF Document" = "PDF 文件";
+"PDF Document (A4 Serif)" = "PDF 文件（A4 襯線）";
 "HTML Document" = "HTML 文件";
 "EPUB Book" = "EPUB 電子書";
 "The document could not be prepared for export." = "無法準備要輸出的文件。";
