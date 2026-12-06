@@ -64,3 +64,36 @@ image_alt :: proc(doc: ^Document, block: int) -> string {
 	return ""
 }
 
+
+// A document of many parts, after an edit that makes its parts other
+// sizes than the ones of a parse of all of it: each block takes the
+// texts of the block of the same number.
+@(test)
+test_another_line_break_rule_in_a_document_of_many_parts :: proc(t: ^testing.T) {
+	b := strings.builder_make(context.temp_allocator)
+	for i in 0 ..< 3000 {
+		strings.write_string(&b, i % 2 == 0 ? "One\ntwo\n\n" : "Three\nfour\n\n")
+	}
+	source := strings.to_string(b)
+	doc := parse_owned(slice.clone(transmute([]u8)source), nil, false)
+	defer destroy(&doc)
+	// Some blocks more in the middle: its parts are not the ones of a
+	// parse of all of the source now.
+	at := len(source) / 2
+	at = strings.index(source[at:], "\n\n") + at + 2
+	p := prepare(&doc, {at, at, "Five\nsix\n\nSeven\neight\n\n"})
+	commit(&doc, &p)
+	discard(&p)
+	fresh := parse_owned(slice.clone(doc.source), nil, true)
+	defer destroy(&fresh)
+	testing.expect(t, len(doc.parts) > 1)
+	testing.expect(t, take_line_breaks(&doc, &fresh))
+	for i in 0 ..< doc.count {
+		got, want := string(block_at(&doc, i).text.bytes), string(block_at(&fresh, i).text.bytes)
+		if got != want {
+			testing.expectf(t, false, "block %d: %q, not %q", i, got, want)
+			break
+		}
+	}
+	testing.expect_value(t, string(block_at(&doc, 0).text.bytes), "One\ntwo")
+}
