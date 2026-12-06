@@ -499,8 +499,11 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		if run.after != 0 && end > start {
 			// The room after the last character of the run (both units of
 			// a pair), with its own spacing.
+			// An object (an image) has none of the reader's spacing, as
+			// above.
 			last_byte := last_char_start(s, run.start, run.end)
-			set_kern(p, to_16(p, last_byte), end, run.after + run.letter + (space_at(s, last_byte) > 0 ? run.word : 0), &kerns)
+			spacing := run.object == nil ? run.letter + (space_at(s, last_byte) > 0 ? run.word : 0) : 0
+			set_kern(p, to_16(p, last_byte), end, run.after + spacing, &kerns)
 		}
 		if object, is_object := run.object.?; is_object && end > start {
 			p.objects[objects] = object

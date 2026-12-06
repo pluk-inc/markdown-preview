@@ -56,3 +56,37 @@ test_spacing_widens_text_but_not_code :: proc(t: ^testing.T) {
 	heading := widths[1][2] - widths[0][2]
 	testing.expect(t, abs(heading - more) < 0.01, fmt.tprintf("heading %v wider, text %v", heading, more))
 }
+
+// An image has none of the reader's spacing, also in the room after it
+// before inline code: a line of an image and code is as wide as with
+// none.
+@(test)
+test_spacing_adds_nothing_after_an_image :: proc(t: ^testing.T) {
+	widths: [2]f32
+	for spaced in 0 ..< 2 {
+		doc := document.parse("![a](p.png)`code`\n")
+		style := base.Style {
+			body_font    = text.font_system(.Regular, 15),
+			bold_font    = text.font_system(.Bold, 15),
+			heading_font = text.font_system(.Semibold, 15),
+			code_font    = text.font_system(.Mono, 15),
+			body_size    = 15,
+			line_height  = 1.6,
+			page_padding = 40,
+		}
+		if spaced == 1 {
+			style.letter_spacing = 0.1
+		}
+		l: Layout
+		begin(&l, &doc, style, 600)
+		lay_out(&l, -1e30, 1e9, 0)
+		testing.expect_value(t, check(&l), "")
+		widths[spaced] = l.parts[0].lines[0].line.width
+		destroy(&l)
+		document.destroy(&doc)
+		for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
+			text.font_release(font)
+		}
+	}
+	testing.expect_value(t, widths[1], widths[0])
+}
