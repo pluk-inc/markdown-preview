@@ -1726,6 +1726,28 @@ Tab and Shift-Tab (2026-12-06, `document/indent.odin`):
   Accessibility (Edit > Undo) reaches no key window. Undo of Tab is
   checked in the caret walk of `bench.m` and in the tests.
 
+Text alignment (2026-12-06, `layout.block_align`):
+
+- A justified line is made when its line is laid out (`text.line_justify`),
+  for each full line of a justified paragraph, and again when a released
+  line is shaped again: a second CoreText line for each. Made only for
+  the lines that show, the decorations of its text (inline code, links)
+  would need their places after the justification too.
+- `Block.aligned` is in the room of the block, not in `Shape` (a
+  `Part` has no room for more): `layout_equal` does not see a change
+  of it alone (an `align="left"` that comes or goes with no other
+  change), as it does not see `inside`.
+
+Strict line breaks (2026-12-06, `Document.line_breaks`):
+
+- The parser makes a soft break "\n" itself, not with md4c's
+  `MD_FLAG_HARD_SOFT_BREAKS`: after a line break of HTML (`<br>` at the
+  end of a line) the flag would give a second one, which the parser
+  leaves out for a soft break (`Html_State.broke`).
+- The style (`strict_line_breaks`) and the document (`line_breaks`)
+  name the rule from two sides: the style as the setting of the app, the
+  document as what its text has.
+
 The language of a code block (2026-12-04):
 
 - The empty name on a line with more words ("```swift title=a") makes
