@@ -858,7 +858,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		line := text.paragraph_next_line(para.handle, start, max(width, ROOM_LEAST)) or_break
 		// Justified: each line but the last one, and one that ends with
 		// a line break, is as wide as the room.
-		if align == .Justified && line.end < para.len && para.src != nil && para.src.bytes[para.base + line.end - 1] != '\n' {
+		if align == .Justified && line.end < para.len && para.src != nil && !break_before(para, line.end) {
 			text.line_justify(&line, width)
 		}
 		lx := x + aligned(align, width - line.width)
@@ -880,7 +880,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	// A text that ends with a line break ("<br>" at the end of a cell of
 	// a table) has an empty line after it, as in an editor: the caret
 	// after the break is there.
-	if para.src != nil && !para.mono && len(l.work.lines) > 0 && para.base + para.len <= len(para.src.bytes) && para.src.bytes[para.base + para.len - 1] == '\n' {
+	if !para.mono && len(l.work.lines) > 0 && break_before(para, para.len) {
 		last := l.work.lines[len(l.work.lines) - 1]
 		if int(last.para) == index {
 			if line, ok := text.paragraph_end_line(para.handle, last.line); ok {
@@ -897,26 +897,42 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 @(private)
 aligned :: proc(align: base.Align, room: f32) -> f32 {
 	switch align {
-	case .Left:
+	case .Left, .Justified:
 	case .Center:
 		return room / 2
 	case .Right:
 		return room
-	case .Justified:
 	}
 	return 0
 }
 
 // Where the lines of a paragraph or a heading stand: the reader's
-// alignment (`Style.text_align`), or the block's own where HTML says it
-// (a tag around it, `Block.inside`, or its own tag, a block of HTML
-// with an alignment) or where it shows as its source.
+// alignment (`Style.text_align`), or the block's own where a tag of HTML
+// says it (`Block.aligned`) or where it shows as its source.
 @(private)
 block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
-	if l.style.text_align <= 0 || l.style.text_align > 4 || b.inside || b.html_source || (b.two_shapes && b.align != .Left) {
+	if b.aligned || b.html_source {
 		return b.align
 	}
-	return base.Align(l.style.text_align - 1)
+	switch l.style.text_align {
+	case .Document:
+	case .Left:
+		return .Left
+	case .Center:
+		return .Center
+	case .Right:
+		return .Right
+	case .Justified:
+		return .Justified
+	}
+	return b.align
+}
+
+// True when the text of a paragraph has a line break right before
+// `end`, a byte offset of the paragraph.
+@(private)
+break_before :: proc(para: ^Para, end: int) -> bool {
+	return para.src != nil && end > 0 && para.base + end <= len(para.src.bytes) && para.src.bytes[para.base + end - 1] == '\n'
 }
 
 // The room at each side of inline code, between its text and the edge

@@ -228,6 +228,11 @@ Block :: struct {
 	// block. The parser says: a line of the block after the fence that
 	// is no line of the code.
 	closed:      bool,
+	// A tag of raw HTML says where the lines stand (`Shape.align`, also
+	// `left`): the reader's text alignment does not change it
+	// (`layout.block_align`). In the room that the block has before
+	// `end_spaces`.
+	aligned:     bool,
 	// How many spaces and tabs the source has after the end of the text
 	// of a paragraph or a heading, on its last line: Markdown leaves
 	// them out of the text, and a caret has a place after each of them
