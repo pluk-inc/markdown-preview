@@ -103,11 +103,13 @@ leading_space :: proc(line: []u8) -> (count: int) {
 // (`can_nest`); a tab character at a caret in the
 // code of a fenced block, and at a caret after the spaces at the start
 // of other text (before them it would make the line code); nothing in a
-// table, where a tab would be text of the cell. Shift-Tab: each line
+// table, where a tab would be text of the cell. `character`: no edit,
+// the caller types a tab character at the caret (in a fenced block with
+// no line of code yet, typed text makes the line). Shift-Tab: each line
 // gets one level (4 columns, a tab to its next stop) less of the spaces
 // and tabs at its start, as spaces, and keeps the ones that stay the
 // same. The edit has the lines that change, from the first to the last.
-tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, character, ok: bool) {
 	source := doc.source
 	start, end := lines_range(source, from, to)
 	if !outdent {
@@ -119,7 +121,9 @@ tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := cont
 				return
 			}
 			if (b.kind == .Code && b.fenced) || (!item && from > start + leading_space(source[start:first_end])) {
-				return {from, from, strings.clone("\t", allocator)}, from + 1, from + 1, true
+				// The caller types it, as a typed character.
+				character, ok = true, true
+				return
 			}
 		}
 		if !item || !can_nest(source, start, first_end) {
@@ -148,5 +152,5 @@ tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := cont
 	if len(pieces) == 0 {
 		return
 	}
-	return pieces_edit(source, pieces[:], allocator), pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), true
+	return pieces_edit(source, pieces[:], allocator), pieces_moved(pieces[:], from, true), pieces_moved(pieces[:], to, true), false, true
 }
