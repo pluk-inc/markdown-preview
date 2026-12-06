@@ -352,6 +352,12 @@ Part :: struct {
 #assert(size_of(Part) <= PART_ROOM)
 
 Document :: struct {
+	// A line break of the source in a paragraph (a soft break) is a line
+	// break of its text, as the web page shows it when Settings → Reading
+	// → Strict line breaks is off; false: a space, so the lines flow into
+	// one. The same number of bytes in the text either way. Each parse of
+	// a piece of the document takes it from the document.
+	line_breaks: bool,
 	// An offset of the source whose marks show as text: each element
 	// that has the offset in it or at one of its ends (bold text, code,
 	// a link) has its two marks in the text of its block, as text of

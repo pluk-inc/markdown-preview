@@ -114,6 +114,10 @@ Style :: struct {
 	// left, 2 center, 3 right, 4 justified. Text that HTML aligns keeps
 	// its alignment, and code and tables keep theirs.
 	text_align:      i32,
+	// Settings → Reading → Strict line breaks: a line break of the
+	// source in a paragraph is a space, and its lines flow into one.
+	// Off, as the web page: each such line break is a line break.
+	strict_line_breaks: bool,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

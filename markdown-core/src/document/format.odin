@@ -577,7 +577,7 @@ edit_parse :: proc(doc: ^Document, first, last: int, edit: Edit) -> (p: Edit_Par
 	// definition that the edit cuts is text after it.
 	parsed :: proc(doc: ^Document, lines: []u8, start, end: int) -> Document {
 		text, _, _, _, _, lead := piece_text(doc, lines, start, end)
-		return parse_piece(text[:], 0, len(doc.source), at_start = start == lead)
+		return parse_piece(text[:], 0, len(doc.source), at_start = start == lead, line_breaks = doc.line_breaks)
 	}
 	p.before = parsed(doc, doc.source[start:end], start, end)
 	changed := edited(doc.source[start:end], Edit{edit.start - start, edit.end - start, edit.text})

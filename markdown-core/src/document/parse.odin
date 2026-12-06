@@ -160,8 +160,8 @@ parse :: proc(source: string) -> Document {
 
 // Parses a Markdown source that the document keeps: memory of the
 // allocator of the context, which goes with the document.
-parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
-	return parse_piece(bytes, 0, len(bytes), reveal = reveal, at_start = true, whole = true)
+parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false) -> Document {
+	return parse_piece(bytes, 0, len(bytes), reveal = reveal, at_start = true, whole = true, line_breaks = line_breaks)
 }
 
 // Parses a piece of the source of a document that starts where a block
@@ -175,7 +175,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil) -> Document {
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, line_breaks := false) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -196,6 +196,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 	bytes := masked != nil ? masked : bytes
 	source := string(bytes)
 	doc: Document
+	doc.line_breaks = line_breaks
 	p := Parser {
 		ctx          = context,
 		doc          = &doc,
@@ -1455,7 +1456,7 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 		append_text(p, "\n", line_break = true)
 	case .Softbr:
 		if !broke {
-			append_text(p, " ", line_break = true)
+			append_text(p, p.doc.line_breaks ? "\n" : " ", line_break = true)
 		}
 	case .Entity:
 		append_entity(p, s, at)

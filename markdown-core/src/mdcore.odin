@@ -635,6 +635,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.caret = -1
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
+	ctx.doc.line_breaks = !ctx.style.strict_line_breaks
 	ctx.page.pictures = &ctx.pictures
 	ctx.words = extension.MESSAGES
 	ctx.page.words = &ctx.words
@@ -713,6 +714,10 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
+	// Another rule for line breaks parses the document again (below):
+	// the lock of the source first, as for each change of it.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	fresh := style^
@@ -747,6 +752,14 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
+	// Another rule for the line breaks of the source: the document again,
+	// from all of its source. Each address stays: a soft break is one
+	// byte of its text either way, a space or a line break.
+	if breaks := !fresh.strict_line_breaks; breaks != ctx.doc.line_breaks {
+		reparsed := document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks)
+		document.destroy(&ctx.doc)
+		ctx.doc = reparsed
+	}
 }
 
 // Takes a new text of the document. See the header.

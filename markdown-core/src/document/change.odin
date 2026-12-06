@@ -437,7 +437,7 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 			return
 		}
 	}
-	p.fresh = parse_owned(p.source, reveal)
+	p.fresh = parse_owned(p.source, reveal, doc.line_breaks)
 	// The document takes the source from `p`.
 	p.fresh.source = nil
 	p.first, p.count, p.added, p.base, p.all = 0, doc.count, p.fresh.count, 0, true
@@ -598,7 +598,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	had := piece_notes(doc, start, old_end)
 	found: Found_Notes
 	defer found_destroy(&found)
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)), line_breaks = doc.line_breaks)
 	fresh := &p.fresh
 	// A tag whose text does not show came with the edit: its end tag
 	// can be after the piece.
