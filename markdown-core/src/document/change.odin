@@ -1082,28 +1082,46 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 // has soft breaks too, and goes with it. False, with no change, where
 // the two have other blocks or texts of other sizes.
 take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
-	if doc.count != fresh.count {
+	if doc.count != fresh.count || !blocks_pair(doc, fresh, false) {
 		return false
 	}
-	for i in 0 ..< doc.count {
-		a, b := block_at(doc, i), block_at(fresh, i)
-		if a.kind != b.kind || !texts_match(doc, fresh, &a.text, &b.text) || len(a.cells) != len(b.cells) {
-			return false
-		}
-		for &cell, c in a.cells {
-			if !texts_match(doc, fresh, &cell, &b.cells[c]) {
+	blocks_pair(doc, fresh, true)
+	doc.line_breaks = fresh.line_breaks
+	return true
+}
+
+// Each block of `doc` with the block of the same number of `fresh`, part
+// by part (the parts of the two can have other sizes). With `take`, the
+// block of `doc` takes the texts of the other one (`text_take`); with
+// none, false where a pair does not match (`texts_match`). The two have
+// the same count of blocks.
+@(private)
+blocks_pair :: proc(doc, fresh: ^Document, take: bool) -> bool {
+	fp, fs := 0, 0
+	for part in doc.parts {
+		for &a in part_blocks(part) {
+			for fs >= fresh.parts[fp].count {
+				fp, fs = fp + 1, 0
+			}
+			b := &fresh.parts[fp].blocks[fs]
+			fs += 1
+			if take {
+				text_take(doc, fresh, &a.text, &b.text)
+				for &cell, c in a.cells {
+					text_take(doc, fresh, &cell, &b.cells[c])
+				}
+				continue
+			}
+			if a.kind != b.kind || !texts_match(doc, fresh, &a.text, &b.text) || len(a.cells) != len(b.cells) {
 				return false
+			}
+			for &cell, c in a.cells {
+				if !texts_match(doc, fresh, &cell, &b.cells[c]) {
+					return false
+				}
 			}
 		}
 	}
-	for i in 0 ..< doc.count {
-		a, b := block_at(doc, i), block_at(fresh, i)
-		text_take(doc, fresh, &a.text, &b.text)
-		for &cell, c in a.cells {
-			text_take(doc, fresh, &cell, &b.cells[c])
-		}
-	}
-	doc.line_breaks = fresh.line_breaks
 	return true
 }
 
