@@ -2,6 +2,7 @@ package document
 
 import "core:fmt"
 import "core:math/rand"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 
@@ -100,6 +101,98 @@ test_an_edit_of_a_row_after_open_html_keeps_it :: proc(t: ^testing.T) {
 	after := strings.concatenate({source[:at], "x", source[at:]})
 	defer delete(after)
 	expect_document(t, &doc, after)
+}
+
+// The map of the row of the caret in a table has, for each offset of the
+// row, the address that the map of all of the table has, and each such
+// address has the same offset in the two; and it has the marks of the
+// row. Also with the marks of a cell shown.
+@(test)
+test_the_map_of_a_row_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
+	state := rand.create(0x7ab1e7)
+	context.random_generator = rand.default_random_generator(&state)
+	source := rows_table(60)
+	doc := parse(source)
+	defer destroy(&doc)
+	delete(source)
+	block := block_at_offset(&doc, strings.index(string(doc.source), "| A |"))
+	_, _, ok := table_lines(&doc, block)
+	testing.expect(t, ok)
+	rows_mapped := 0
+	for row in 1 ..< 61 {
+		line, end, _, has := row_line(&doc, block, row)
+		testing.expect(t, has)
+		for shown in ([]bool{false, true}) {
+			if shown {
+				// The marks of the middle of the row show, as for a caret
+				// there.
+				places, _ := reveal_block(&doc, block, (line + end) / 2)
+				delete(places)
+			}
+			full_pairs, row_pairs: [dynamic]Pair
+			full := block_map(&doc, block, &full_pairs)
+			places, cover := caret_map(&doc, block, line, &row_pairs)
+			cells, _ := cell_map(&doc, block, row * 3)
+			rows_mapped += int(cover != MAP_ALL)
+			testing.expect_value(t, len(cells), len(places))
+			for o in line ..= end {
+				a := address_for(&doc, full[:], block, o)
+				b := address_for(&doc, places[:], block, o)
+				testing.expect(t, a == b, fmt.tprintf("row %d, offset %d: %v, not %v", row, o - line, b, a))
+				testing.expect(t, map_has_cell(cover, a.cell) && map_has_offset(cover, o))
+				one, one_ok := place_of(&doc, full[:], a)
+				two, two_ok := place_of(&doc, places[:], a)
+				testing.expect(t, one == two && one_ok == two_ok, fmt.tprintf("row %d, %v: %d, not %d", row, a, two, one))
+			}
+			for pair in row_pairs {
+				testing.expect(t, slice.contains(full_pairs[:], pair), fmt.tprintf("row %d: a pair of marks that the table does not have", row))
+			}
+			for pair in full_pairs {
+				if pair.open >= line && pair.open <= end {
+					testing.expect(t, slice.contains(row_pairs[:], pair), fmt.tprintf("row %d: a pair of marks of the row is not in its map", row))
+				}
+			}
+			delete(full)
+			delete(full_pairs)
+			delete(places)
+			delete(row_pairs)
+			delete(cells)
+			if shown {
+				places, _ := reveal_block(&doc, block, nil)
+				delete(places)
+			}
+			if t.error_count > 0 {
+				return
+			}
+		}
+	}
+	testing.expect(t, rows_mapped > 60, fmt.tprintf("%d maps of a row", rows_mapped))
+}
+
+// A caret in a row whose cells are empty, after a row with empty cells
+// too: the map of the rows has no place there, and the address is the
+// one of the map of all of the table (the end of the last cell before).
+@(test)
+test_the_map_of_empty_rows_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
+	for source in ([]string{"| H |\n|---|\n| a |\n|  |\n|  |\n\nafter\n", "| H | I |\n|---|---|\n| a | b |\n|  |  |\n|  |  |\n"}) {
+		doc := parse(source)
+		defer destroy(&doc)
+		block := 0
+		_, body, ok := table_lines(&doc, block)
+		testing.expect(t, ok)
+		full := block_map(&doc, block)
+		defer delete(full)
+		for o in body ..< len(source) {
+			if block_at_offset(&doc, o) != block {
+				break
+			}
+			places, _ := caret_map(&doc, block, o)
+			defer delete(places)
+			a := address_for(&doc, full[:], block, o)
+			b := address_for(&doc, places[:], block, o)
+			testing.expect(t, a == b, fmt.tprintf("%q, offset %d: %v, not %v", source, o, b, a))
+		}
+	}
 }
 
 // A table in HTML that a tag before it opened (a link, an alignment):

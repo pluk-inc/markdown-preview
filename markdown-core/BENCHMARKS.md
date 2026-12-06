@@ -210,6 +210,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-05 | a table of many rows shapes only the cells that it must, and is laid out in steps (see the section) | 556 / 562 to the drawn frame, 564 / 583 to the committed one (the base 589 / 594 and 597 / 615; not marked, the Mac had load) | 59 / 79 (the base 59 / 79); highest 159 / 175 (the base too) | 465 / 503 (the base 460 / 505; not marked) | 10.3 / 11.1 (the base 10.4 / 11.0; instructions +0.0 % / -0.7 %); the parse 0.11 / 7.08 (the base 0.11 / 7.12; the same instructions) | 3.15 / 377 (the base 3.23 / 374; the same instructions) | 0.088 / 0.060 (the base 0.089 / 0.074; instructions +0.6 % / -0.4 %) | 7.43 / 20.3 (the base 7.50 / 20.2) |
 | 2026-12-06 | an edit in a large table lays out only its changed rows (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 11.5 / 11.5 (the base 12.2 / 11.5; instructions -0.2 % / -0.3 %); the parse 0.12 / 7.33 (the base 0.13 / 7.38) | none | 0.54 / 0.53 (the base 0.64 / 0.52; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 | 2026-12-06 | a key in a row of a large table parses only that row (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 10.4 / 11.1 (the base 10.4 / 11.6; instructions -0.0 % / +0.1 %); the parse 0.11 / 6.89 (the base 0.10 / 7.22) | none | 0.40 / 0.36 (the base 0.36 / 0.46; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
+| 2026-12-06 | the map of the caret in a large table is of its row; with the two rows above, a typed character in a table of 20,000 rows is 11.3 ms of the core, from 368 (see the section) | 534 / 531 to the drawn frame, 543 / 552 to the committed one (the base 531 / 523 and 539 / 545; not marked, the Mac had load) | 72 / 80 (the base 72 / 81); highest 167 / 174 (the base 167 / 181, marked) | 503 / 512 (the base 462 / 567; not marked) | 11.3 / 13.5 (the base 11.4 / 11.4; instructions -0.1 % / +0.2 %); the parse 0.12 / 7.93 (the base 0.11 / 7.36; the same instructions) | none | 0.58 / 0.51 (the base 0.62 / 0.54; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3857,4 +3858,51 @@ instructions, from 959 with the first pull request alone: what is
 left is mostly the map of the caret, a parse of all of the table after
 each key (the next pull request). The heap did not change: the cells
 of the rows are in their place.
+
+## The map of the caret in a large table is of its row (2026-12-06)
+
+The third of the three pull requests, with the two before it. The
+same five documents against origin/main, four runs each, the Mac at a
+load of 13 to 50.
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `table-mixed20`: a typed character at a caret that a click put in the view (CPU ms) | 368 | 11.3 | -96.8 %, marked |
+| `table-mixed20`: a step of the caret (CPU ms) | 1.73 | 1.39 | -26.8 %, marked |
+| `table-mixed20`: CPU for the full run (ms) | 20,521 | 13,337 | -52.2 %, marked |
+| `table-mixed`: a typed character at a caret (CPU ms) | 36.6 | 3.41 | -95.3 %, marked |
+| `table-mixed`: a step of the caret (CPU ms) | 0.349 | 0.438 | -36.6 %, marked (the time is up, ±32 %) |
+| `table`: a typed character at a caret (CPU ms) | 9.28 | 2.59 | -84.4 %, marked |
+| `table`: a step of the caret (CPU ms) | 0.415 | 0.549 | -47.1 %, marked (the time is up, ±25 %) |
+| `table`: all of the document laid out, by frames (CPU ms) | 302 | 303 | +1.1 %, marked |
+| `table`: a copy of all of the text (ms) | 0.195 | 0.321 | -3.4 %, marked for the time only |
+| `long`: scroll frame, glyphs ready, mean (CPU ms) | 0.486 | 0.426 | +0.5 %, marked for the time only |
+| `table-mixed20`: Find, a common word (ms) | 3.92 | 4.44 | -0.0 %, marked for the time only |
+| Each other case of the five documents | – | – | no mark |
+
+The typed character in the table of 20,000 rows is 208 million
+instructions, of 6,400 on main (959 with the first pull request,
+579 with the second). The times of a step of the caret that went up
+have fewer instructions, by a third and by half: the time of such a
+short case is the Mac at that load. The 1.1 % of the layout of all of
+`table` by frames is not in the first two pull requests and has no
+code of this one in its path (a layout of frames moves no caret): to
+measure again.
+
+`app.py` with Release builds of the base of the stack (6dea6456) and
+of this pull request (the three together), ten launches of each in
+turns, load 37:
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `short`: launch to the first document frame, drawn (ms) | 531 | 534 | not marked |
+| `short`: CPU / instructions / memory 6 s after the frame | 462 ms / 2,961 M / 72.1 MB | 503 ms / 2,991 M / 72.2 MB | not marked |
+| `long`: launch to the first document frame, drawn (ms) | 523 | 531 | not marked |
+| `long`: CPU / instructions / memory 6 s after the frame | 567 ms / 3,434 M / 81.0 MB | 512 ms / 3,378 M / 80.1 MB | not marked |
+| `long`: highest memory until then (MB) | 181 | 174 | marked (lower) |
+| `table-mixed20`: launch to the first document frame, drawn (ms) | 582 | 580 | not marked |
+| `table-mixed20`: CPU / instructions / memory 6 s after the frame | 527 ms / 3,558 M / 87.4 MB | 524 ms / 3,557 M / 87.1 MB | not marked |
+
+The launch does not edit a table, so the app shows the same work. The
+lower highest memory of `long` has no cause in these changes.
 
