@@ -997,7 +997,9 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 		start, end:    int,
 		before, after: f32, // `code_group_room`
 	}
-	groups := make([dynamic]Group, 0, 4, context.temp_allocator)
+	// Made when the text has inline code.
+	groups: [dynamic]Group
+	groups.allocator = context.temp_allocator
 	first := document.span_index(t, from)
 	for span, i in t.spans[first:] {
 		if span.start >= to {
@@ -1014,6 +1016,9 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 	// the code; found when a group has a backtick.
 	tick_left, tick_right: f32
 	tick_known := false
+	// The groups are in text order, as the runs: the first one that does
+	// not end before the run.
+	gi := 0
 	for span in t.spans[first:] {
 		if span.end <= from {
 			continue
@@ -1024,16 +1029,18 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 		lo, hi := max(span.start, from), min(span.end, to)
 		at := lo
 		for {
+			for gi < len(groups) && groups[gi].end <= at {
+				gi += 1
+			}
 			next := hi
 			group := -1
-			for g, k in groups {
-				for b in ([2]int{g.start, g.end}) {
-					if b > at && b < next {
-						next = b
-					}
-				}
-				if at >= g.start && at < g.end {
-					group = k
+			if gi < len(groups) {
+				g := groups[gi]
+				if at >= g.start {
+					group = gi
+					next = min(next, g.end)
+				} else {
+					next = min(next, g.start)
 				}
 			}
 			style := span.style
@@ -1047,7 +1054,8 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			}
 			// The room after a group, and before one where text comes
 			// before it.
-			for g in groups {
+			for k in gi ..< min(gi + 2, len(groups)) {
+				g := groups[k]
 				if next == g.end {
 					r.after += g.after
 				}
@@ -1118,6 +1126,17 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			// distance `side` from its glyph, not from its advance.
 			side := code_side(para.size)
 			before, after, left_room, right_room := code_group_room(l, src, start, end, para.look)
+			// On a line that a group goes on from, or on to: the glyph
+			// at that edge of the line, not of the group.
+			if start < line_start || end > line_end {
+				line_left, line_right := code_group_glyph_room(l, src, max(start, line_start), min(end, line_end), para.look)
+				if start < line_start {
+					left_room = line_left
+				}
+				if end > line_end {
+					right_room = line_right
+				}
+			}
 			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
 			// At the end of a line the place of the caret is before the
 			// room after its last character, not in its middle.
@@ -1128,7 +1147,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			case end == line_end:
 				right = gx2 - right_room + side
 			case:
-				right = gx2 + side
+				right = gx2 - right_room + side
 			}
 			// The border has the color of the lines of a table.
 			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)

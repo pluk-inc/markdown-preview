@@ -2643,3 +2643,53 @@ test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
 	_, _, clipped := code_clip(&f.page, &f.page.parts[0], 0, 1)
 	testing.expect(t, !clipped)
 }
+
+// Inline code that goes on over lines: on each line its background is
+// as far from the ink of the first character there as from the ink of
+// the first character of the code, whatever character starts the line.
+@(test)
+test_wrapped_inline_code_has_the_same_room_on_each_line :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "`iiiiiii WWWWWWW iiiiiii WWWWWWW`\n", 120)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	part := &f.page.parts[0]
+	side := code_side(f.page.m.body)
+	code_font := span_font(&f.page, {.Code}, f.page.m.body, false)
+	buf: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buf)
+	lines := 0
+	for ln in part.lines {
+		para := &part.paras[ln.para]
+		text.line_glyphs(ln.line, &buf)
+		// The ink of the first character of the line that is not a space.
+		ink: f32
+		found := false
+		for run in buf.runs {
+			for k in run.first ..< run.end {
+				char := rune(para.src.bytes[para.base + buf.glyphs.index[k]])
+				if char == ' ' || char == '`' {
+					continue
+				}
+				left, _ := text.glyph_side_room(code_font, char)
+				ink = ln.x + f32(buf.glyphs.at[k].x) + left
+				found = true
+				break
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			continue
+		}
+		for d in part.decor {
+			if d.color == f.style.code_background && abs(d.y - (ln.top + ln.height / 2)) < ln.height / 2 {
+				testing.expectf(t, abs(ink - d.x - side) < 0.01, "line %d: room %v, not %v", lines, ink - d.x, side)
+				lines += 1
+			}
+		}
+	}
+	testing.expect(t, lines >= 2)
+}

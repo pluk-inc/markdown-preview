@@ -192,7 +192,9 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 	for span in cell.spans {
 		decorated ||= span_decorated(span)
 	}
-	runs := make([dynamic]Text_Run, 0, 8, context.temp_allocator)
+	// Freed with each cell: a large table measures each of its cells.
+	runs := make([dynamic]Text_Run, 0, 8)
+	defer delete(runs)
 	text_runs(l, cell, 0, len(cell.bytes), look, &runs)
 	for n := 0; n < len(runs); {
 		// The runs with one font are one run of the shaped text: they
