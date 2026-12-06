@@ -245,7 +245,7 @@ void mdcore_insert_break(void *ctx);
 // one block goes on in the first block, and the blocks between go.
 // Nothing changes for a range with one end in code or in a table and
 // the other end in another block (but when it has all of the text of
-// its blocks), and for one from a cell of a table to another cell.
+// its blocks).
 //
 // In a table, in steps, so that no row goes at once: MDCORE_MOVE_LEFT at
 // the start of a cell with no text selects its row (false: the source

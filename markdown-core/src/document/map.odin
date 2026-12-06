@@ -781,14 +781,8 @@ address_for :: proc(doc: ^Document, places: []Place, block, offset: int) -> Addr
 	}
 	// An offset between the two pipes of a cell of a table with no
 	// text: that cell, which has no piece of text in the map.
-	if b := block_at(doc, block); b.kind == .Table {
-		for &cell, i in b.cells {
-			if len(cell.bytes) == 0 {
-				if start, end, ok := cell_source(doc, block, i); ok && offset >= start && offset <= end {
-					return {block = block, cell = i}
-				}
-			}
-		}
+	if cell, ok := empty_cell_at(doc, block, offset); ok {
+		return {block = block, cell = cell}
 	}
 	at := address_in(places, block, offset)
 	// An offset in the spaces at the end of the text, or after them:
@@ -801,30 +795,36 @@ address_for :: proc(doc: ^Document, places: []Place, block, offset: int) -> Addr
 	return at
 }
 
-// The range of the source of a cell of a table: what is between the
-// pipes around it in the line of its row. Each row of a table is one
-// line, and the line under the header is the second one. A pipe after a
-// backslash is text. False for a cell that its line does not have (a
-// row with fewer cells than the table has columns).
+// A source line of a table: its start, its end (before the line break)
+// and the start of the next line. Each row of a table is one line: line
+// 0 is the header row, line 1 the line of the alignments, and line r + 1
+// row r (`row_line`).
 @(private)
-cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
-	b := block_at(doc, block)
-	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
-		return
-	}
+table_line :: proc(doc: ^Document, block, line: int) -> (start, end, next: int, ok: bool) {
 	source := doc.source
-	row, column := cell / b.columns, cell % b.columns
-	line := line_start(source, block_start(doc, block))
-	for _ in 0 ..< (row == 0 ? 0 : row + 1) {
-		_, next := line_at(source, line)
-		if next == line || next >= len(source) {
+	start = line_start(source, block_start(doc, block))
+	for _ in 0 ..< line {
+		_, after := line_at(source, start)
+		if after == start || after >= len(source) {
 			return
 		}
-		line = next
+		start = after
 	}
-	line_end, _ := line_at(source, line)
-	// After the marks of quotes and the indent, and the pipe that starts
-	// the row, when there is one.
+	end, next = line_at(source, start)
+	return start, end, next, true
+}
+
+// The source line of a row of a table (`table_line`).
+@(private)
+row_line :: proc(doc: ^Document, block, row: int) -> (start, end, next: int, ok: bool) {
+	return table_line(doc, block, row == 0 ? 0 : row + 1)
+}
+
+// Where the first cell of a line of a table starts: after the marks of
+// quotes and the indent, and the pipe that starts the row, when there is
+// one.
+@(private = "file")
+cells_start :: proc(source: []u8, line, line_end: int) -> int {
 	at := line
 	for at < line_end && (source[at] == ' ' || source[at] == '\t' || source[at] == '>') {
 		at += 1
@@ -832,9 +832,25 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 	if at < line_end && source[at] == '|' {
 		at += 1
 	}
+	return at
+}
+
+// True for a pipe of a line of a table that ends a cell: one after a
+// backslash is text.
+@(private = "file")
+cell_pipe :: proc(source: []u8, at: int) -> bool {
+	return source[at] == '|' && (at == 0 || source[at - 1] != '\\')
+}
+
+// The range of the source of a cell in a line of a table (`table_line`):
+// what is between the pipes around it. False for a cell that the line
+// does not have (a row with fewer cells than the table has columns).
+@(private)
+line_cell :: proc(source: []u8, line, line_end, column: int) -> (start, end: int, ok: bool) {
+	at := cells_start(source, line, line_end)
 	for n := 0;; n += 1 {
 		end = at
-		for end < line_end && !(source[end] == '|' && (end == 0 || source[end - 1] != '\\')) {
+		for end < line_end && !cell_pipe(source, end) {
 			end += 1
 		}
 		if n == column {
@@ -845,6 +861,66 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 		}
 		at = end + 1
 	}
+}
+
+// The range of the source of a cell of a table: what is between the
+// pipes around it in the line of its row (`line_cell`).
+@(private)
+cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
+	b := block_at(doc, block)
+	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
+		return
+	}
+	row, column := cell_place(b, cell)
+	line, line_end, _ := row_line(doc, block, row) or_return
+	return line_cell(doc.source, line, line_end, column)
+}
+
+// The cell of a table with no text whose source (`cell_source`) has an
+// offset: there are only spaces between the pipes around the offset.
+// False for each other offset, which is quick to see for one in text.
+@(private = "file")
+empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: bool) {
+	b := block_at(doc, block)
+	source := doc.source
+	if b.kind != .Table || b.columns <= 0 || offset <= 0 || offset >= len(source) {
+		return
+	}
+	first, last := offset, offset
+	for first > 0 && (source[first - 1] == ' ' || source[first - 1] == '\t') {
+		first -= 1
+	}
+	for last < len(source) && (source[last] == ' ' || source[last] == '\t') {
+		last += 1
+	}
+	if first == 0 || !cell_pipe(source, first - 1) || last >= len(source) || !cell_pipe(source, last) {
+		return
+	}
+	// The row: the line of the offset in the table.
+	line := line_start(source, offset)
+	index := 0
+	for at := line_start(source, block_start(doc, block)); at < line; index += 1 {
+		_, next := line_at(source, at)
+		if next == at {
+			return
+		}
+		at = next
+	}
+	if index == 1 {
+		// The line of the alignments.
+		return
+	}
+	// The column: the pipes before it in its line.
+	line_end, _ := line_at(source, line)
+	column := 0
+	for at in cells_start(source, line, line_end) ..< first {
+		column += int(cell_pipe(source, at))
+	}
+	cell = (index == 0 ? 0 : index - 1) * b.columns + column
+	if column >= b.columns || cell >= len(b.cells) || len(b.cells[cell].bytes) > 0 {
+		return
+	}
+	return cell, true
 }
 
 // `place_of` with a map that is made for the call.

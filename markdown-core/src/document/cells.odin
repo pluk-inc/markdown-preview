@@ -18,13 +18,13 @@ Cells :: struct {
 }
 
 // The row and the column of a cell of a table.
-@(private = "file")
+@(private)
 cell_place :: proc(b: ^Block, cell: int) -> (row, column: int) {
 	return cell / b.columns, cell % b.columns
 }
 
 // The rows of a table.
-@(private = "file")
+@(private)
 table_rows :: proc(b: ^Block) -> int {
 	return b.columns > 0 ? len(b.cells) / b.columns : 0
 }
@@ -117,13 +117,18 @@ cells_reader_copy :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynam
 // select it.
 cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8) {
 	b := block_at(doc, block)
-	row_source :: proc(doc: ^Document, b: ^Block, block, row: int, columns: [2]int, out: ^[dynamic]u8) {
+	// One map of the table for the copies of all of its cells.
+	pairs: [dynamic]Pair
+	defer delete(pairs)
+	places := block_map(doc, block, &pairs)
+	defer delete(places)
+	row_source :: proc(doc: ^Document, b: ^Block, block, row: int, columns: [2]int, places: []Place, pairs: []Pair, out: ^[dynamic]u8) {
 		append(out, '|')
 		for column in columns[0] ..= columns[1] {
 			cell := row * b.columns + column
 			append(out, ' ')
 			if n := len(b.cells[cell].bytes); n > 0 {
-				if start, end, ok := copy_range(doc, {block = block, cell = cell}, {block = block, cell = cell, byte = n}, blocks = false); ok {
+				if start, end, ok := copy_range_in(doc, places, places, pairs, nil, {block = block, cell = cell}, {block = block, cell = cell, byte = n}, blocks = false); ok {
 					append(out, ..doc.source[start:end])
 				}
 			}
@@ -131,7 +136,7 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 		}
 		append(out, '\n')
 	}
-	row_source(doc, b, block, cells.rows[0], cells.columns, out)
+	row_source(doc, b, block, cells.rows[0], cells.columns, places[:], pairs[:], out)
 	append(out, '|')
 	for column in cells.columns[0] ..= cells.columns[1] {
 		switch b.aligns[column] {
@@ -145,7 +150,7 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 	}
 	append(out, '\n')
 	for row in cells.rows[0] + 1 ..= cells.rows[1] {
-		row_source(doc, b, block, row, cells.columns, out)
+		row_source(doc, b, block, row, cells.columns, places[:], pairs[:], out)
 	}
 }
 
@@ -154,7 +159,7 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 	b := block_at(doc, block)
 	for row in cells.rows[0] ..= cells.rows[1] {
 		for column in cells.columns[0] ..= cells.columns[1] {
-			if cell := row * b.columns + column; cell < len(b.cells) && len(b.cells[cell].bytes) > 0 {
+			if len(b.cells[row * b.columns + column].bytes) > 0 {
 				return false
 			}
 		}
@@ -168,12 +173,20 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 // made with `allocator`. False for a table whose source has not each
 // of the cells.
 cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := context.allocator) -> (start, end: int, text: string, ok: bool) {
-	b := block_at(doc, block)
+	line, line_end, next := row_line(doc, block, cells.rows[0]) or_return
 	out := make([dynamic]u8, allocator)
 	start = -1
 	for row in cells.rows[0] ..= cells.rows[1] {
+		if row > cells.rows[0] {
+			// The next row is the next line, but after the header, whose
+			// next line is the one of the alignments.
+			for _ in 0 ..< (row == 1 ? 2 : 1) {
+				line = next
+				line_end, next = line_at(doc.source, line)
+			}
+		}
 		for column in cells.columns[0] ..= cells.columns[1] {
-			from, to, found := cell_source(doc, block, row * b.columns + column)
+			from, to, found := line_cell(doc.source, line, line_end, column)
 			if !found {
 				delete(out)
 				return 0, 0, "", false
@@ -187,31 +200,7 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 			end = to
 		}
 	}
-	return start, end, string(out[:]), start >= 0
-}
-
-// A source line of a table: its start, its end (before the line break)
-// and the start of the next line. Line 0 is the header row, line 1 the
-// line of the alignments, and line r + 1 row r.
-@(private = "file")
-table_line :: proc(doc: ^Document, block, line: int) -> (start, end, next: int, ok: bool) {
-	source := doc.source
-	start = line_start(source, block_start(doc, block))
-	for _ in 0 ..< line {
-		_, after := line_at(source, start)
-		if after == start || after >= len(source) {
-			return
-		}
-		start = after
-	}
-	end, next = line_at(source, start)
-	return start, end, next, true
-}
-
-// The source line of a row of a table (`table_line`).
-@(private = "file")
-row_line :: proc(doc: ^Document, block, row: int) -> (start, end, next: int, ok: bool) {
-	return table_line(doc, block, row == 0 ? 0 : row + 1)
+	return start, end, string(out[:]), true
 }
 
 // The edit that takes rows of a table out of the source. The rows after
@@ -222,7 +211,7 @@ row_line :: proc(doc: ^Document, block, row: int) -> (start, end, next: int, ok:
 // one), -1 when the table went.
 rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := context.allocator) -> (start, end: int, text: string, row: int, ok: bool) {
 	b := block_at(doc, block)
-	count := b.columns > 0 ? len(b.cells) / b.columns : 0
+	count := table_rows(b)
 	if b.kind != .Table || rows[0] < 0 || rows[1] >= count || rows[0] > rows[1] {
 		return
 	}
@@ -237,7 +226,7 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 		// Rows that end the source with no line break of their own go
 		// with the line break before them.
 		if last_next == last_end {
-			return line_start_before(doc.source, first), last_end, "", rows[0] - 1, true
+			return break_before(doc.source, first), last_end, "", rows[0] - 1, true
 		}
 		return first, last_next, "", min(rows[0], left - 1), true
 	}
@@ -251,18 +240,4 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	append(&out, ..doc.source[align:align_end])
 	append(&out, ..doc.source[header_end:header_next])
 	return first, header_next, string(out[:]), 0, true
-}
-
-// The start of the line break that ends the line before `at`, a line
-// start: `at` itself at the start of the source.
-@(private = "file")
-line_start_before :: proc(source: []u8, at: int) -> int {
-	start := at
-	if start > 0 && source[start - 1] == '\n' {
-		start -= 1
-	}
-	if start > 0 && source[start - 1] == '\r' {
-		start -= 1
-	}
-	return start
 }

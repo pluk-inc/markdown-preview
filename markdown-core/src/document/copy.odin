@@ -53,8 +53,18 @@ copy_range :: proc(doc: ^Document, from, to: Address, blocks := true) -> (start,
 	defer if to.block != from.block {
 		delete(to_places)
 	}
-	start = copy_start(doc, from_places[:], from, to) or_return
-	end = copy_end(doc, to_places[:], to) or_return
+	return copy_range_in(doc, from_places[:], to_places[:], from_pairs[:], to_pairs[:], from, to, blocks)
+}
+
+// `copy_range` with the maps of the two blocks and their pairs, made by
+// the caller (`block_map`): for many copies in one block, the cells of a
+// table, with one map.
+copy_range_in :: proc(doc: ^Document, from_places, to_places: []Place, from_pairs, to_pairs: []Pair, from, to: Address, blocks := true) -> (start, end: int, ok: bool) {
+	if doc.count == 0 || !before(from, to) || from.block < 0 || to.block >= doc.count {
+		return
+	}
+	start = copy_start(doc, from_places, from, to) or_return
+	end = copy_end(doc, to_places, to) or_return
 
 	// 3. A block whose text is all selected.
 	holds_start := blocks && at_text_start(doc, from)
@@ -75,7 +85,7 @@ copy_range :: proc(doc: ^Document, from, to: Address, blocks := true) -> (start,
 	// all selected once that one is.
 	for grew := true; grew; {
 		grew = false
-		for pairs in ([2][]Pair{from_pairs[:], to_pairs[:]}) {
+		for pairs in ([2][]Pair{from_pairs, to_pairs}) {
 			for pair in pairs {
 				if pair.line || pair.close <= pair.open_end {
 					continue

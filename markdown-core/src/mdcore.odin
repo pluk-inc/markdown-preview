@@ -2936,7 +2936,9 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	if stop, ok := stop_at(ctx, last); ok {
+		ctx.select_from = nil
 		set_caret(ctx, stop, false, first)
+		reveal_update(ctx)
 	}
 }
 
@@ -2962,7 +2964,7 @@ delete_rows :: proc(ctx: ^Ctx, block: int, cells: document.Cells) -> bool {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	if stop, placed := stop_at(ctx, {block = block, cell = row * columns}); placed {
-		set_caret(ctx, stop, false, stop.at)
+		caret_put(ctx, stop, stop.at, false)
 	}
 	return true
 }
