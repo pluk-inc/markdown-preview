@@ -207,6 +207,8 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-03 | the colors of code in the native page, and the header of a code card (see the section) | 477 / 479 to the drawn frame, 485 / 500 to the committed one (the base 470 / 480 and 479 / 501; not marked) | 63 / 83 (the base 64 / 83); highest 158 / 176 (the base too) | 425 / 464 (the base 425 / 463) | 10.7 / 11.0 (the base 10.7 / 10.9; the same instructions); the parse 0.10 / 7.08 (the base 0.11 / 7.06) | none | 0.069 / 0.052 (the base 0.070 / 0.051; both lower than the rows before, see the section) | 7.58 / 20.8 (the base 7.55 / 20.2) |
 | 2026-12-03 | a measured paragraph shaped one time, a pattern of a grammar tried only where it can match, a grammar built in less time (see the section) | 497 / 497 to the drawn frame, 506 / 519 to the committed one (the base 483 / 489 and 492 / 511; not marked, the Mac had load) | 72 / 86 (the base 66 / 86; `short` marked with a spread of 24 %, see the section); highest 167 / 181 (the base 166 / 181) | 445 / 490 (the base 446 / 493) | 11.2 / 11.2 (the base 11.2 / 11.5; the same instructions); the parse 0.11 / 7.19 (the base 0.12 / 7.31) | 4.15 / 370 (the base 3.42 / 380; instructions -1.2 % / -0.9 %) | 0.076 / 0.061 (the base 0.087 / 0.068; instructions -1.0 % / -2.4 %) | 7.52 / 20.8 (the base 7.54 / 20.8) |
 | 2026-12-04 | a code card with no header row; the language of a block in the pill of the host (see the section) | 522 / 520 to the drawn frame, 531 / 541 to the committed one (the base 515 / 523 and 524 / 544; not marked, the Mac had load) | 53 / 72 (the base 53 / 73); highest 145 / 165 (the base 146 / 165) | 476 / 499 (the base 472 / 485; not marked) | 11.0 / 11.7 (the base 11.6 / 11.2; instructions -0.5 % / -0.4 %); the parse 0.11 / 7.45 (the base 0.12 / 7.15; the same instructions) | 3.24 / 388 (the base 3.93 / 393; instructions -1.9 % / -0.2 %) | 0.095 / 0.067 (the base 0.104 / 0.067; instructions -1.7 % / +0.9 %) | 7.55 / 20.3 (the base 7.54 / 20.8) |
+| 2026-12-05 | a table of many rows shapes only the cells that it must, and is laid out in steps (see the section) | 556 / 562 to the drawn frame, 564 / 583 to the committed one (the base 589 / 594 and 597 / 615; not marked, the Mac had load) | 59 / 79 (the base 59 / 79); highest 159 / 175 (the base too) | 465 / 503 (the base 460 / 505; not marked) | 10.3 / 11.1 (the base 10.4 / 11.0; instructions +0.0 % / -0.7 %); the parse 0.11 / 7.08 (the base 0.11 / 7.12; the same instructions) | 3.15 / 377 (the base 3.23 / 374; the same instructions) | 0.088 / 0.060 (the base 0.089 / 0.074; instructions +0.6 % / -0.4 %) | 7.43 / 20.3 (the base 7.50 / 20.2) |
+
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
 long one.
@@ -3561,3 +3563,114 @@ difference that counts.
 | The same, long (millions) | 3520 | 3518 | 0.0 % |
 | Memory of the app process then, long (MB) | 72.5 | 72.7 | +0.2 % |
 | Highest memory until then, long (MB) | 165 | 165 | 0.0 % |
+
+## A table of many rows shapes only the cells that it must (2026-12-05)
+
+A table shaped each of its cells with the text system at each layout
+(about 110,000 instructions for a cell), and was laid out in one step.
+Now a table of 256 cells or more measures its cells with no shaping:
+a word of ASCII from the widths of the characters and the pairs of a
+font, a character that is another glyph between two others (the `:`
+of the font of the system) from a number for each two, and any other
+word from its shaped width, made one time for a font and kept. The
+four widest cells of each column are shaped for the width of the
+column, the lines of a plain cell are made with no shaping (they are
+shaped when the page shows them), and the rows are laid out down to
+where the caller wants them. A table of fewer cells is laid out as
+before. The base is `origin/main` (e7911dab). `core.py` ran on
+55074dca and `app.py` on eab30148, which changes a path that these
+documents do not take. The same Mac, in use for all of it (a load of
+5 to 14), so the times have noise and the instructions are what to
+read.
+
+A first version of this change measured only `table`, a table of
+plain words, where 4 % of the cells are not ASCII. A test in the app
+with cells of a real table (`12:30`, `To:`, Cyrillic words) still
+took seconds: a quarter of the cells had no measure and were shaped
+for all rows, and a list that grew by one element copied 2.8 GB for
+20,000 rows. So the corpus has two documents more, by name only:
+`table-mixed` (2,000 rows of seven columns, with a different time in
+each row, bold, code, and Cyrillic rows) and `table-mixed20` (20,000
+such rows).
+
+`core.py --base origin/main --documents
+short,long,prose,cjk,table,paragraph,real,front,notes,pictures,diagrams,table-mixed,table-mixed20`
+(the eleven documents of `all` and the two new ones, which `all` does
+not have):
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `table`: layout of the first view and its frame, fonts and glyphs new (ms) | 87.7 | 10.1 | -88.9 %, marked |
+| `table`: a new width at the end / a change of the text (ms) | 75.9 / 78.8 | 8.45 / 8.15 | -92.0 % / -90.3 %, marked |
+| `table`: a typed character at a caret that a click put in the view (CPU ms) | 79.4 | 8.52 | -88.4 %, marked |
+| `table`: to the end: layout and first frame there (ms) | 8.32 | 8.82 | +148.3 %, marked (the time is not) |
+| `table`: a step of the caret (CPU ms) | 0.177 | 0.314 | +70.6 %, marked |
+| `table`: all of the document laid out, by frames (CPU ms) | 87.4 | 91.7 | +1.1 %, marked |
+| `table`: heap at the first frame / after the scroll passes (MB) | 13.0 / 13.9 | 7.58 / 9.71 | marked (lower) |
+| `table-mixed`: layout of the first view and its frame (ms) | 127 | 10.6 | -91.7 %, marked |
+| `table-mixed`: a new width / a change / a typed character at a caret (ms) | 119 / 123 / 123 | 34.5 / 34.0 / 36.1 | -68.8 % / -69.4 % / -68.3 %, marked |
+| `table-mixed`: to the end (ms) | 9.04 | 33.3 | +1,680 %, marked |
+| `table-mixed`: heap at the first frame (MB) | 10.4 | 6.98 | marked (lower) |
+| `table-mixed20`: layout of the first view and its frame (ms) | 1,217 | 16.6 | -98.6 %, marked |
+| `table-mixed20`: a new width / a change / a typed character at a caret (ms) | 1,182 / 1,186 / 1,206 | 351 / 353 / 376 | -69.1 % / -68.8 % / -67.5 %, marked |
+| `table-mixed20`: to the end (ms) | 9.41 | 343 | +8,483 %, marked |
+| `table-mixed20`: all of the document laid out, by frames (CPU ms) | 2,068 | 1,810 | -18.2 %, marked |
+| `table-mixed20`: frame after a jump to the top (CPU ms) | 2.13 | 1.70 | -33.3 %, marked |
+| `table-mixed20`: heap at the first frame / after the scroll passes (MB) | 71.6 / 72.6 | 24.1 / 25.9 | marked (lower) |
+| `table`, `table-mixed`: parse (ms) | 1.27 / 1.74 | 1.28 / 1.75 | +21.5 % / +12.6 %, marked (the times are not) |
+| Each case of the ten other documents | – | – | no mark |
+
+The rows that went up are work that moved. The base laid out all of
+the table when it opened, so a jump to the end found its rows there;
+the change makes the records of the rows above the view at the jump.
+For `table` that is the same time. For the mixed tables it is the
+cost that is left: the table is wider than its page, the column of
+the time is narrower than a time, and a line that is cut in a word
+beside a `:` has no width with no shaping (up to 0.6 points off), so
+such a cell is shaped when its row gets its records; so is a cell
+with inline code. The same cost is in a new width, a change, and a
+typed character of those tables, which lay out the rows above the
+view again: 351 to 376 ms for 20,000 rows, from 1.2 s. The step of
+the caret of `table` comes after ten deletes at the caret: the base
+shaped the lines of the view in the edit, and the change shapes them
+in the first frame after it.
+
+The instructions of the parse are those of all threads of the
+process. With a pause of 200 ms before the parse the count of the
+change is below the one of the base (the base 24.7 million, the
+change 23.3, measured with the first version): the rise is work of
+another thread that
+fell into the long first view before, and no work of the parser,
+which did not change. The estimate of the page height is not exact
+now while rows have no records (0.6 % off for `table`): a row with
+none is as high as the mean of the rows above it.
+
+`app.py` with Release builds of the base and of the change, ten
+launches each in turns:
+
+| | Base | Change | |
+| --- | --- | --- | --- |
+| `table`: launch to the first document frame, drawn (ms) | 655 | 532 | marked |
+| `table`: instructions of the app process, 6 s after the frame (millions) | 4,445 | 3,227 | marked |
+| `table`: memory of the app process then / highest (MB) | 87.2 / 183 | 61.4 / 158 | marked |
+| `table-mixed`: launch to the first document frame, drawn (ms) | 686 | 534 | marked |
+| `table-mixed`: instructions (millions) | 5,206 | 3,263 | marked |
+| `table-mixed`: memory then / highest (MB) | 71.1 / 199 | 60.6 / 161 | marked |
+| `table-mixed20`: launch to the first document frame, drawn (ms) | 1,809 | 556 | marked |
+| `table-mixed20`: CPU of the app process, 6 s after the frame (ms) | 1,656 | 477 | marked |
+| `table-mixed20`: instructions (millions) | 23,655 | 3,863 | marked |
+| `table-mixed20`: memory then / highest (MB) | 199 / 689 | 86.8 / 184 | marked |
+| `short`, `long` | – | – | no mark |
+
+The page of a document with small tables and one table of 400 rows
+(wrapped cells, the three alignments, bold, code, text that is not
+ASCII, a table in a quote and in a list) was the same picture in the
+base and in the first version, pixel for pixel, at the top, one page
+down, at the end, and one page above the end. Not compared again for
+the words and the contextual characters; the tests compare the
+records of such tables with the ones of shaped text.
+
+Not measured: a scroll on the real screen, a table of 100,000 rows in
+the app, and a font of the reader's choice with ligatures. Not
+bounded: one cell of more than 4,096 bytes is shaped as one
+paragraph, as before.

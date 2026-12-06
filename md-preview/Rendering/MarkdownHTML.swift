@@ -209,11 +209,11 @@ nonisolated enum MarkdownHTML {
     static let pagePaddingBottom: CGFloat = 48
     static let sourceLineHeight = bodyFontSize * bodyLineHeight
 
-    /// Exported PDFs opt out of the paper-specific restyling below so the
+    /// Preview-style PDFs opt out of the paper-specific restyling below so the
     /// print pipeline paginates the same read-only page shown on screen.
     static let previewPrintClass = "md-preview-print-fidelity"
 
-    /// PDF export keeps the preview's column width and colors, with margins
+    /// Preview-style PDF export keeps the column width and colors, with margins
     /// on every page. Oversized tables are fitted before printing.
     static let previewPrintOverrideCSS = """
     /* The body is the column here and has no padding to lend, so the article

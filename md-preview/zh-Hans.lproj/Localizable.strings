@@ -88,6 +88,7 @@
 "Export" = "导出";
 "Format:" = "格式：";
 "PDF Document" = "PDF 文稿";
+"PDF Document (A4 Serif)" = "PDF 文稿（A4 衬线）";
 "HTML Document" = "HTML 文稿";
 "EPUB Book" = "EPUB 图书";
 "The document could not be prepared for export." = "无法准备要导出的文稿。";

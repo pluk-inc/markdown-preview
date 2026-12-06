@@ -362,30 +362,32 @@ CELLS_OUTSET :: 1
 // lines of the grid show through.
 CELLS_TINT :: 0.1
 
-// The edges of the cells of a table, from its grid (`place_table`): `xs`
-// has the left edge of each column and the right edge of the table, `ys`
-// the top of each row and the bottom of the table, in points from the
-// top of the part. The frame gives the outer edges, the line at the
-// bottom of each row but the last and the line at the left of each
-// column but the first give the others. False when the records do not
-// have the grid of `rows` rows and `columns` columns.
+// The edges of the cells of a table, from its grid (`table_frame`,
+// `place_table`): `xs` has the left edge of each column and the right
+// edge of the table, `ys` the top of each row that is laid out and the
+// bottom of the last one, in points from the top of the part. A table
+// of many rows has some of its rows laid out (`len(ys) - 1` of them).
+// The frame gives the outer edges, the line at the bottom of each row
+// but the last and the line at the left of each column but the first
+// give the others. False when the records do not have the grid of a
+// table of `columns` columns and of `rows` rows at most.
 @(private)
 table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := context.temp_allocator) -> (xs, ys: []f32, ok: bool) {
 	xs = make([]f32, columns + 1, allocator)
-	ys = make([]f32, rows + 1, allocator)
-	across, down, frames := 0, 0, 0
+	tops := make([dynamic]f32, 0, rows + 1, allocator)
+	bottom: f32
+	down, frames := 0, 0
 	for d in part.decor[box.decor_first:box.decor_end] {
 		switch {
 		case d.kind != .Grid:
 		case d.radius > 0:
 			xs[0], xs[columns] = d.x, d.x + d.w
-			ys[0], ys[rows] = d.y, d.y + d.h
+			append(&tops, d.y)
+			bottom = d.y + d.h
 			frames += 1
 		case d.h == 1 && d.w > 1:
-			across += 1
-			if across < rows {
-				ys[across] = d.y + 1
-			}
+			// The lines under the rows come in the order of the rows.
+			append(&tops, d.y + 1)
 		case:
 			down += 1
 			if down < columns {
@@ -393,10 +395,11 @@ table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := conte
 			}
 		}
 	}
-	if frames != 1 || across != rows - 1 || down != columns - 1 {
+	if frames != 1 || down != columns - 1 || len(tops) > rows {
 		return
 	}
-	return xs, ys, true
+	append(&tops, bottom)
+	return xs, tops[:], true
 }
 
 // The quads of the box over selected cells of a table: a light tint of
@@ -409,9 +412,16 @@ table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := conte
 // place it on.
 @(private)
 cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells: document.Cells, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) -> bool {
-	rows := b.columns > 0 ? len(b.cells) / b.columns : 0
-	xs, ys := table_grid(part, box, rows, b.columns) or_return
-	top, bottom := cells.rows[0] == 0, cells.rows[1] == rows - 1
+	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	// Of a table of many rows, the rows that are laid out: the box goes
+	// down to the last of them, on the frame.
+	laid := len(ys) - 1
+	if cells.rows[0] >= laid {
+		return true
+	}
+	cells := cells
+	cells.rows[1] = min(cells.rows[1], laid - 1)
+	top, bottom := cells.rows[0] == 0, cells.rows[1] == laid - 1
 	left, right := cells.columns[0] == 0, cells.columns[1] == b.columns - 1
 	// The lines of the grid around the cells: the frame is in the table,
 	// the line above a row is in the row before, and the line left of a
@@ -702,9 +712,10 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	if slot >= len(part.boxes) || src == nil {
 		return
 	}
-	// A long code block can have its first lines only: the caret has a
-	// place when its line is one of them.
-	if slot >= blocks_done(part) && at.byte >= part.code_offset {
+	// A long code block can have its first lines only, and a table of
+	// many rows its first rows: the caret has a place when its line is
+	// one of them.
+	if slot >= blocks_done(part) && (b.kind == .Table ? at.cell >= part.next * b.columns : at.byte >= part.next) {
 		return
 	}
 	box := part.boxes[slot]
@@ -724,7 +735,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	}
 	found := caret_line(part, box, b, src, at.byte, upstream)
 	if found < 0 && b.kind == .Table {
-		// A cell with no text: in that cell, where its text starts.
+		// A cell with no text, which has no line (its paragraph has no
+		// shaped text to make one of): in that cell, where its text
+		// starts.
 		x, top = empty_cell_caret(l, part, box, b, at.cell) or_return
 		height = text_line_height(l, nil)
 		bar_top, bar_height = caret_bar(l, nil, top, height)
@@ -799,28 +812,22 @@ caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32) -> f32 {
 	return clamp(f32(count) * text.paragraph_natural_width(space), 0, max(l.column_x + l.column - x, 0))
 }
 
-// Where the text of a cell of a table with no text would start: the left
-// of the line, as the alignment of its column puts a line with no width,
-// and its top, in points of the part. False when the table has no grid.
+// Where the text of a cell of a table with no text would start: the
+// left of a line with no width, as the alignment of its column puts it,
+// and its top, in points of the part. False when its row is not laid
+// out.
 @(private)
 empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cell: int) -> (x, top: f32, ok: bool) {
-	if b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
+	if cell < 0 || cell >= len(b.cells) {
 		return
 	}
-	rows := len(b.cells) / b.columns
-	xs, ys := table_grid(part, box, rows, b.columns) or_return
+	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
 	row, column := cell / b.columns, cell % b.columns
-	pad_x, pad_y := cell_pad(l)
-	left, right := xs[column] + pad_x, xs[column + 1] - pad_x
-	switch b.aligns[column] {
-	case .Left:
-		x = left
-	case .Center:
-		x = (left + right) / 2
-	case .Right:
-		x = right
+	if row >= len(ys) - 1 {
+		return
 	}
-	return x, ys[row] + pad_y, true
+	pad_x, pad_y := cell_pad(l)
+	return xs[column] + pad_x + aligned(b.aligns[column], xs[column + 1] - xs[column] - 2 * pad_x), ys[row] + pad_y, true
 }
 
 // `caret_place` with the top of the line as a height of the page.
