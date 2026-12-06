@@ -46,7 +46,8 @@ with Shift to select, the delete keys of the system, and the marks of
 bold text, code, and a link that show at the caret. Text that is
 selected goes out with a delete, and typed text takes its place.
 The reader style from the app: font, text size and zoom, line spacing,
-bold text, margins, content width, theme colors, light and dark.
+bold text, margins, content width, text alignment, theme colors, light
+and dark.
 
 The colors of code: the display gives each glyph of a code block the
 color of its role, from the runs that a color extension gives
@@ -4652,3 +4653,19 @@ in (Decisions, "Syntax colors"); what is open of them is above
   of each row. Checked on the screen of the app (a list item one level
   deeper and back), in `indent_test.odin`, and in the caret walk of
   `bench.m` (Undo gives the source of before).
+- **2026-12-06** — Text alignment of Settings → Reading in the native
+  page (`mdcore_style.text_align`, `layout.block_align`). Left, center,
+  right, or justified for paragraphs, headings, and list items, as the
+  style sheet of the web page gives `text-align` to `p`, `li`, and the
+  headings; a block that HTML aligns (a tag around it, `Block.inside`,
+  or a block of HTML with an `align`), a block of HTML that shows as its
+  source, code, and tables keep their own. Justified is a new
+  `base.Align`: each line but the last one and one that ends with a
+  line break is CoreText's justified line over the width of the column
+  (`text.line_justify`); a released line is justified again when it is
+  shaped again (`Line.justified`, in the room that `Line` had, so it
+  stays 64 bytes). Tested in `alignment_test.odin` (each setting, the
+  HTML and the code keep their place). The check on the hidden display
+  did not run: the window of the app opened on another Space of the
+  main display, where Accessibility does not see it.
+
