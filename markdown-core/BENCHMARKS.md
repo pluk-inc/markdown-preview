@@ -212,7 +212,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-06 | a key in a row of a large table parses only that row (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 10.4 / 11.1 (the base 10.4 / 11.6; instructions -0.0 % / +0.1 %); the parse 0.11 / 6.89 (the base 0.10 / 7.22) | none | 0.40 / 0.36 (the base 0.36 / 0.46; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 | 2026-12-06 | the map of the caret in a large table is of its row; with the two rows above, a typed character in a table of 20,000 rows is 11.3 ms of the core, from 368 (see the section) | 534 / 531 to the drawn frame, 543 / 552 to the committed one (the base 531 / 523 and 539 / 545; not marked, the Mac had load) | 72 / 80 (the base 72 / 81); highest 167 / 174 (the base 167 / 181, marked) | 503 / 512 (the base 462 / 567; not marked) | 11.3 / 13.5 (the base 11.4 / 11.4; instructions -0.1 % / +0.2 %); the parse 0.12 / 7.93 (the base 0.11 / 7.36; the same instructions) | none | 0.58 / 0.51 (the base 0.62 / 0.54; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 | 2026-12-06 | Tab and Shift-Tab in native Edit Mode (see the section) | 507 / 515 to the drawn frame, 514 / 532 to the committed one (the base 514 / 509 and 522 / 528; not marked, the Mac had load) | 59.6 / 79.4 (the base 59.3 / 79.2); highest 154 / 174 (the base too) | 474 / 491 (the base 475 / 499) | 11.2 / 11.3 (the base 12.1 / 11.0; instructions -0.3 % / +0.0 %); the parse 0.11 / 6.73 (the base 0.11 / 6.66) | none | 0.63 / 0.51 (the base 0.63 / 0.51; the same instructions) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
-| 2026-12-06 | Settings → Reading → Text alignment in the native page (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 12.0 / 12.0 (the base 11.8 / 12.1; instructions -0.1 % / -0.1 %); the parse 0.12 / 7.97 (the base 0.12 / 7.94) | none | 0.51 / 0.39 (the base 0.51 / 0.39; the same instructions) | 5.78 / 14.4 at the first frame (the base 5.79 / 14.3) |
+| 2026-12-06 | Settings → Reading → Text alignment in the native page (see the section) | 510 / 497 to the drawn frame, 518 / 515 to the committed one (the base 495 / 504 and 502 / 522; not marked) | 59.3 / 79.4 (the base 59.5 / 79.5); highest 157 / 174 (the base 154 / 174) | 459 / 471 (the base 451 / 477) | 12.0 / 12.0 (the base 11.8 / 12.1; instructions -0.1 % / -0.1 %); the parse 0.12 / 7.97 (the base 0.12 / 7.94) | none | 0.51 / 0.39 (the base 0.51 / 0.39; the same instructions) | 5.78 / 14.4 at the first frame (the base 5.79 / 14.3) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3938,6 +3938,24 @@ runs, load 3): the setting is the document's own alignment there, and
 nothing of a frame, a parse, or a layout moved. One mark, a change of
 the text of `long` (+1.7 % instructions, the time the same), was not
 there in a run of that case alone (-0.1 %): work of other threads in
-the full run. No `app.py` run for this one; the last pull request of
-the stack has the run of the app with all of them.
+the full run.
+
+`core.py --base origin/main --documents all` (main 097ff5ec, so Tab and
+Shift-Tab below it are in the numbers too; all eleven documents, load 6)
+has four marks. Three are times with the same instructions: a Find
+search of `short` (-17.8 %), the median of a frame with glyphs ready of
+`cjk` (-6.2 %), and a change of the text of `table` (-13.7 %). One is
+fewer instructions: a step of the caret in `table` (-12.1 %). No case
+is more work.
+
+`app.py`, a Release build of this pull request against main (afc73736,
+the base of the stack), ten launches of each document in turns (load
+6):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 495 / 504 | 510 / 497 | not marked |
+| CPU of the app process 6 s after the frame, short / long (ms) | 451 / 477 | 459 / 471 | not marked |
+| Instructions then, short / long (millions) | 2951 / 3340 | 2910 / 3312 | -1.4 % (marked) / -0.8 % |
+| Memory then, short / long (MB) | 59.5 / 79.5 | 59.3 / 79.4 | not marked |
 
