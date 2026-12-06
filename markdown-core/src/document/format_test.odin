@@ -701,3 +701,39 @@ test_the_longest_run_of_backticks_is_the_one_of_a_simple_loop :: proc(t: ^testin
 		testing.expect_value(t, backticks_in(long), simple(long))
 	}
 }
+
+@(test)
+test_a_double_or_a_triple_click_selects_a_word_or_a_line :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:   string,
+		at:       int,
+		lines:    bool,
+		selected: string,
+	}
+	cases := []Case {
+		// The word that a place is in, or at an end of.
+		{"one two three\n", 5, false, "two"},
+		{"one two three\n", 4, false, "two"},
+		{"one two three\n", 3, false, "one"},
+		{"héllo wörld\n", 8, false, "wörld"},
+		{"snake_case x\n", 2, false, "snake_case"},
+		// With no word there, the character after the place.
+		{"a - b\n", 3, false, " "},
+		{"a -- b\n", 2, false, "-"},
+		// A triple click: the text of the paragraph, a line of code.
+		{"one two\nthree\n", 2, true, "one two three"},
+		{"```\na b\nc d\n```\n", 5, true, "c d"},
+	}
+	context.allocator = context.temp_allocator
+	for c in cases {
+		doc := parse(c.source)
+		at := Address{byte = c.at}
+		from, to, ok := select_unit(&doc, at, c.lines)
+		got := ok ? string(text_at(&doc, from).bytes[from.byte:to.byte]) : "none"
+		testing.expectf(t, got == c.selected, "%q at %d: %q, not %q", c.source, c.at, got, c.selected)
+	}
+	// An empty line of code has nothing to select.
+	doc := parse("```\na\n\nb\n```\n")
+	_, _, ok := select_unit(&doc, Address{byte = 2}, false)
+	testing.expect(t, !ok)
+}

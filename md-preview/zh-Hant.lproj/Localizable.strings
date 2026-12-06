@@ -88,6 +88,7 @@
 "Export" = "輸出";
 "Format:" = "格式：";
 "PDF Document" = "PDF 文件";
+"PDF Document (A4 Serif)" = "PDF 文件（A4 襯線）";
 "HTML Document" = "HTML 文件";
 "EPUB Book" = "EPUB 電子書";
 "The document could not be prepared for export." = "無法準備要輸出的文件。";
@@ -547,6 +548,12 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "拷貝為純文字";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "查詢「%@」";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "翻譯「%@」";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "以 %@ 搜尋";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "要更新 md-preview 指令嗎？";

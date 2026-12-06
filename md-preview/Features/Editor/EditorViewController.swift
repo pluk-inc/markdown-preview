@@ -668,11 +668,11 @@ private final class EditorWKWebView: WKWebView {
         if !sourceMode {
             // Below WebKit's Cut, Copy, and Paste: the commands used most,
             // without a submenu.
+            let setBlockStyle: (String, String) -> Void = { [weak self] in self?.blockStyleRequested?($0, $1) }
             let groups = [
                 appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
-                makeCodeBlockItems(),
-                [makeBlockStyleItem(NSLocalizedString("Insert Table", comment: "Editor context menu: insert a Markdown table"),
-                                    style: "table")],
+                EditorBlockStyleItem.codeItems(setBlockStyle),
+                [EditorBlockStyleItem.tableItem(setBlockStyle)],
             ]
             for group in groups where !group.isEmpty {
                 menu.addItem(.separator())
@@ -706,43 +706,6 @@ private final class EditorWKWebView: WKWebView {
             return self
         }
         return super.validRequestor(forSendType: sendType, returnType: returnType)
-    }
-
-    /// Plain Text Block, and Code Block with its languages.
-    private func makeCodeBlockItems() -> [NSMenuItem] {
-        let codeBlock = NSMenuItem(title: NSLocalizedString("Code Block", comment: "Editor context menu: submenu with the languages for a fenced code block"),
-                                   action: nil,
-                                   keyEquivalent: "")
-        let languages = NSMenu()
-        for language in CodeLanguageCatalog.all {
-            languages.addItem(makeBlockStyleItem(language.name, style: "fenced", language: language.id))
-        }
-        codeBlock.submenu = languages
-        return [
-            makeBlockStyleItem(NSLocalizedString("Plain Text Block", comment: "Editor context menu: make the paragraph a code block without a language"),
-                               style: "plain"),
-            codeBlock,
-        ]
-    }
-
-    private struct BlockStyle {
-        let style: String
-        let language: String
-    }
-
-    private func makeBlockStyleItem(_ title: String, style: String, language: String = "") -> NSMenuItem {
-        let item = NSMenuItem(title: title,
-                              action: #selector(setBlockStyleFromContextMenu(_:)),
-                              keyEquivalent: "")
-        item.target = self
-        item.representedObject = BlockStyle(style: style, language: language)
-        return item
-    }
-
-    @objc private func setBlockStyleFromContextMenu(_ sender: NSMenuItem) {
-        guard let block = sender.representedObject as? BlockStyle else { return }
-        if !block.language.isEmpty { CodeLanguageCatalog.remember(block.language) }
-        blockStyleRequested?(block.style, block.language)
     }
 
     /// Where the open file is: in the sidebar's file tree and in Finder.
