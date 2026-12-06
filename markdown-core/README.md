@@ -319,7 +319,7 @@ than one level below the item above it, nor the first item of a list
 (the web editor has no such limit; Markdown reads a deeper item as text
 of the item above). At a caret it is a tab character in code and,
 after the spaces at the start of the line, in other text; it does
-nothing in an empty line and in a table (the web editor goes to the
+nothing in an empty line of text and in a table (the web editor goes to the
 next cell). With text selected it acts only where the first line of
 the selection is a list item, as above (also in code, where such a line
 is text), and does nothing for other lines.
