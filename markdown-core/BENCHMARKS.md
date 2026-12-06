@@ -3674,3 +3674,40 @@ Not measured: a scroll on the real screen, a table of 100,000 rows in
 the app, and a font of the reader's choice with ligatures. Not
 bounded: one cell of more than 4,096 bytes is shaped as one
 paragraph, as before.
+
+## The menu of the right button (2026-12-06)
+
+The menu of the right button on the native page has the system's items
+for selected text, and Writing Tools through a coordinator. No step of
+a frame, a parse, or a layout changed: the core has four new calls that
+only a menu item uses, and the view links two more frameworks
+(AVFAudio for Speech, the Translation part of SwiftUI). `core.py
+--base` main at the merge (6dea6456), the short run on a busy Mac (load
+6.5): no difference that counts.
+
+| | Base | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, long (ms) | 7.00 | 7.19 | −0.2 % |
+| Start of the system: a first view with one word, long (ms) | 44.1 | 42.3 | +1.7 % |
+| A typed character at a caret that a click put in the view, long (CPU ms) | 1.41 | 1.78 | +0.7 % |
+| Select All, long (ms) | 0.002 | 0.003 | −0.6 % |
+| Heap with all of the document laid out, long (MB) | 20.2 | 20.1 | – |
+
+`app.py`, Release builds of the base and of the change in turns, ten
+launches of each document, the native renderer; the Mac got busier
+during the run (load 5 at its start, 110 at its end). The launch of the
+long document is marked, 552 to 600 ms drawn, but from the start of the
+process to the frame it is 509 to 485 ms (−4.7 %, not marked), and the
+instructions of the process are +0.2 %: the time that moved is before
+the process starts (the `open` command). The two frameworks load in
+the process, so their cost (about 0.7 ms in a test program) is in the
+time after its start.
+
+| | Base | The change |
+| --- | --- | --- |
+| Short: start of the process to the drawn frame (ms) | 513 | 508 |
+| Short: instructions 6 s after the frame (millions) | 3253 | 3256 |
+| Long: launch to the drawn frame (ms) | 552 | 600 |
+| Long: start of the process to the drawn frame (ms) | 509 | 485 |
+| Long: instructions 6 s after the frame (millions) | 3663 | 3672 |
+| Long: memory 6 s after the frame (MB) | 72.4 | 72.9 |

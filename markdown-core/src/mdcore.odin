@@ -210,6 +210,9 @@ Ctx :: struct {
 	selection_quads: [dynamic]base.Quad,
 	glyph_buffer:    text.Glyph_Buffer,
 	clipboard:       [dynamic]u8,
+	// The range of the source that `mdcore_selection_part` gave a tool,
+	// which its edits keep (`mdcore_replace_part`).
+	tool_range:      Maybe([2]int),
 	// Find: what the reader looks for (as `document.find_needle` gives
 	// it), each place of it in the text of the document, and the one
 	// that the reader is at (-1 for none). A change of the text makes
@@ -872,6 +875,9 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	if document.edit_is_empty(edit) {
 		return
 	}
+	// The range that a tool got is of the source before this change
+	// (`mdcore_replace_part` gives it again after its own edit).
+	ctx.tool_range = nil
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -2551,8 +2557,57 @@ mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 		x^, y^, height^ = f64(cx), ctx.page.origin + f64(top), f64(h)
 		return true
 	}
-	cx, cy, h := layout.caret_bar_y(&ctx.page, ctx.caret_at, ctx.caret_upstream) or_return
+	return bar_rect(ctx, ctx.caret_at, ctx.caret_upstream, x, y, height)
+}
+
+// The bar of a caret at an address, in the space of the page.
+@(private)
+bar_rect :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, x, y, height: ^f64) -> bool {
+	cx, cy, h := layout.caret_bar_y(&ctx.page, at, upstream) or_return
 	x^, y^, height^ = f64(cx), cy, f64(h)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// Where a caret at the first selected character would be.
+	from, _ := document.selection_range(ctx.selection) or_return
+	return bar_rect(ctx, from, false, x, y, height)
+}
+
+// See the header.
+@(export)
+mdcore_selection_bounds :: proc "c" (handle: rawptr, x, y, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	from, to := document.selection_range(ctx.selection) or_return
+	x0, y0, h0 := layout.caret_bar_y(&ctx.page, from, false) or_return
+	// An end that has no layout: the line of the start.
+	x1, y1, h1, laid := layout.caret_bar_y(&ctx.page, to, true)
+	if !laid {
+		x1, y1, h1 = x0, y0, h0
+	}
+	left, right := min(x0, x1), max(x0, x1)
+	// Over more lines: the width of the column, where those lines are.
+	if y1 != y0 {
+		left, right = ctx.page.column_x, ctx.page.column_x + ctx.page.column
+	}
+	top := min(y0, y1)
+	x^, y^ = f64(left), top
+	width^, height^ = f64(max(right - left, 1)), max(y0 + f64(h0), y1 + f64(h1)) - top
 	return true
 }
 
@@ -2693,6 +2748,75 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 		if at, mark := document.new_list_mark(&ctx.doc, ctx.caret_at.block); at >= 0 {
 			change_source_held(ctx, string([]u8{mark}), [2]int{at, at + 1}, ctx.caret)
 		}
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	first, last, selected := selection_offsets(ctx)
+	if !selected {
+		ctx.tool_range = nil
+		from^, to^, length^ = -1, -1, 0
+		return nil
+	}
+	clear(&ctx.clipboard)
+	append(&ctx.clipboard, ..ctx.doc.source[first:last])
+	ctx.tool_range = [2]int{first, last}
+	from^, to^, length^ = c.long(first), c.long(last), c.long(len(ctx.clipboard))
+	return raw_data(ctx.clipboard)
+}
+
+// See the header.
+@(export)
+mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, was_length: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	range, held := ctx.tool_range.?
+	if ctx.caret < 0 || !held {
+		return false
+	}
+	// Only a part of the range that the tool got, with the text that the
+	// host read there: a change of that text since then refuses it.
+	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || int(to) > len(ctx.doc.source) || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
+		return false
+	}
+	// The part is the selection, as for a paste over a selection: the
+	// edit reads the marks of the block of the caret. A refused edit
+	// gives the reader's selection back.
+	caret, anchor := ctx.caret, ctx.caret
+	if first, last, selected := selection_offsets(ctx); selected {
+		anchor = caret == first ? last : first
+	}
+	select_to(ctx, int(from), int(to))
+	command(ctx, .Other)
+	defer command_end(ctx)
+	text := length > 0 ? string(utf8[:length]) : ""
+	// The source that the tool's offsets are right for after the edit:
+	// the source with only this part changed. In memory of this call: the
+	// edit frees the working memory of the core.
+	source := string(ctx.doc.source)
+	expected := strings.concatenate({source[:from], text, source[to:]})
+	defer delete(expected)
+	if !replace_between(ctx, int(from), int(to), text) {
+		select_to(ctx, anchor, caret)
+		ctx.tool_range = range
+		return false
+	}
+	// The range stays only when the edit made just that change: one that
+	// also moved or took away marks (the core keeps a style's marks right)
+	// moved the source under the offsets that the tool has.
+	if string(ctx.doc.source) == expected {
+		ctx.tool_range = [2]int{range[0], range[1] + len(text) - int(to - from)}
 	}
 	return true
 }
@@ -3241,6 +3365,8 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	if !document.set_task_done(&ctx.doc, int(line), checked, &mark, &was) {
 		return false
 	}
+	// A change of the source in its place: the range of a tool is old.
+	ctx.tool_range = nil
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.
