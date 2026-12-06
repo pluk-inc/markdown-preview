@@ -13,7 +13,9 @@ test_the_spaces_of_word_spacing_are_found_as_byte_by_byte :: proc(t: ^testing.T)
 	PIECES := []string{"a", " ", " ", "é", "Â", "xyz", "  ", "  ", "Ā"}
 	for _ in 0 ..< 200 {
 		b := strings.builder_make(context.temp_allocator)
-		for _ in 0 ..< rand.int_max(60) {
+		// Up to some windows of the search (`next_space`), and a space
+		// with no break across the edge of two.
+		for _ in 0 ..< rand.int_max(400) {
 			strings.write_string(&b, PIECES[rand.int_max(len(PIECES))])
 		}
 		s := strings.to_string(b)

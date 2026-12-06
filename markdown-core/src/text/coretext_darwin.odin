@@ -336,26 +336,35 @@ kerns_release :: proc(kerns: ^Kerns) {
 
 // The first byte from `from` to `end` of a text where a space for word
 // spacing starts (`space_at`), or `end`: with the bytes procedures, 16
-// bytes in a step, for the text of a long paragraph.
+// bytes in a step, for the text of a long paragraph. It reads a window
+// of the text at a time: a search to the end for a space, for each
+// space with no break before it, would read a long text again for each
+// one.
 @(private)
 next_space :: proc(s: string, from, end: int) -> int {
-	rest := transmute([]u8)s[from:end]
-	at := bytes.index_byte(rest, ' ')
-	if at < 0 {
-		at = len(rest)
-	}
-	// A space with no break (C2 A0) before it.
-	for i := 0; i < at; {
-		j := bytes.index_byte(rest[i:at], 0xC2)
-		if j < 0 {
-			break
+	WINDOW :: 256
+	for start := from; start < end; start += WINDOW {
+		window := transmute([]u8)s[start:min(start + WINDOW, end)]
+		at := bytes.index_byte(window, ' ')
+		if at < 0 {
+			at = len(window)
 		}
-		if i + j + 1 < len(rest) && rest[i + j + 1] == 0xA0 {
-			return from + i + j
+		// A space with no break (C2 A0) before it.
+		for i := 0; i < at; {
+			j := bytes.index_byte(window[i:at], 0xC2)
+			if j < 0 {
+				break
+			}
+			if c := start + i + j; c + 1 < end && s[c + 1] == 0xA0 {
+				return c
+			}
+			i += j + 1
 		}
-		i += j + 1
+		if at < len(window) {
+			return start + at
+		}
 	}
-	return from + at
+	return end
 }
 
 // How many bytes the space at a byte of a text has, for word spacing:

@@ -31,6 +31,7 @@ test_spacing_widens_text_but_not_code :: proc(t: ^testing.T) {
 		l: Layout
 		begin(&l, &doc, style, 600)
 		lay_out(&l, -1e30, 1e9, 0)
+		testing.expect_value(t, check(&l), "")
 		part := &l.parts[0]
 		// The text of the paragraph is the first, the code the second, the
 		// heading the third.
