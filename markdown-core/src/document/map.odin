@@ -65,6 +65,8 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 			change.text_tail += 1
 		}
 		change.text_was, change.text_grew = len(before), len(after) - len(before)
+	} else {
+		compare_rows(&change, old, new, doc.links[:], fresh.links[:])
 	}
 	// The links and the images of the new text are ones that the text
 	// had: each gets the number that the document has for it, the one
