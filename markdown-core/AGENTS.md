@@ -900,6 +900,14 @@ These came from the maintainer. Do not undo one without asking.
   parses a piece, as before. The tests compare the document after
   random edits with a parse of all of the new source
   (`change_test.odin`).
+  The map of the caret in such a table is of its row and the row
+  before it (`caret_map`, `cell_map`): an offset at the bar that starts
+  a row is the end of the cell before it, in the row before. The map
+  says what it covers (`Map_Cover`); the editor makes a new one for a
+  caret in another row, and `replace_range` makes a map of all of the
+  table for a range from one cell to another (`Held.cover`). A test
+  compares the map of each row with the one of all of the table for
+  each offset of the row, with the marks shown and not.
 
 ## Rules for the code
 
@@ -1685,6 +1693,13 @@ numbers are of an M3 Pro):
     a count of the line ends there (`count_lines`, with SIMD), about
     2.5 MB for the last row of 20,000. The layer that commits a row
     could keep its line for the next key.
+  - The caret keeps its map, the places and the marks of its block,
+    and what they cover in three fields (`Ctx.caret_places`,
+    `caret_pairs`, `caret_cover`), and a step of the caret
+    (`Stop`) in three more: one type for a map of a block would keep
+    them together.
+  - `cell_map` finds the line of a row from the start of the body, for
+    a step of the caret into another row.
   - Each edit of a row adds the links of its new cells to the end of
     `Document.links` and the old ones stay, as for an edit of a piece:
     a row with a link grows the list at each key, until the next
@@ -4456,3 +4471,15 @@ in (Decisions, "Syntax colors"); what is open of them is above
   the space after the first bar of a row has the row before in its
   range), so the layout keeps them. Core alone, a typed character at
   a caret: 365 to 33.7 ms for 20,000 rows (instructions -91 %).
+- **2026-12-06** — The map of the caret in a large table is of its row
+  (the third pull request of the stack). After the first two, a key in
+  the table of 20,000 rows was mostly `caret_changed`: the map of the
+  caret's block, a parse of all of the table, after each key. The map
+  is now of the caret's row and the row before it, from a parse of
+  them with the header. The first version parsed the caret's row only,
+  and an offset at the bar that starts a row was then in no cell: the
+  map of all of the table gives it the end of the last cell of the row
+  before. Core alone, a typed character at a caret: 368 to 11.3 ms for
+  20,000 rows (instructions -97 %: 208 million of 6,400), 36.6 to 3.4
+  for 2,000, 9.3 to 2.6 for the table of the benchmark; a step of the
+  caret 27 to 47 % fewer instructions.

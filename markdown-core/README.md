@@ -46,7 +46,7 @@ markdown-core/
 | Keep | `layout` | keeps the shaped text only for the lines near the view, and shapes a line again when the view comes to it, so the largest part of the memory does not grow with the document (the document model and the records of the blocks still do) |
 | Show | `layout` | makes the quads (the display list) of the part of the page around the scroll position only |
 | Draw | `renderer` | draws rectangles, then the selection, then one quad for each glyph |
-| Type | `document`, `mdcore.odin` | the caret of an editor is an offset in the source. The core finds where a piece of the text of a block is in the source, and back, by a parse of the lines around that block when it is asked for. A typed text goes into the source at the caret, as each other change does |
+| Type | `document`, `mdcore.odin` | the caret of an editor is an offset in the source. The core finds where a piece of the text of a block is in the source, and back, by a parse of the lines around that block when it is asked for (of the caret's row, with the header, in a table). A typed text goes into the source at the caret, as each other change does |
 | Move | `document`, `layout`, `mdcore.odin` | a key moves the caret by a character or a word (in the text of the document), by a line or to an end of one (in the layout), or to an end of the document. The caret then goes to the first place from there that the source has room for. With the selection, the caret is the end of it that moves |
 | Select | `document`, `layout` | a selection is two addresses in the document; Select All and the copied text read the document, with no layout. The layout finds the address at a point and makes the highlight on the lines that show |
 
