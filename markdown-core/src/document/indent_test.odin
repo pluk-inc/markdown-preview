@@ -38,14 +38,23 @@ test_tab_indents_list_items_and_types_a_tab_in_other_text :: proc(t: ^testing.T)
 	cases := [][2]string {
 		// A list item one level deeper, the caret at its text.
 		{"- a\n- b|c\n", "- a\n    - b|c\n"},
-		{"- a\n\t- b|\n", "- a\n    \t- b|\n"},
+		// Not deeper than one level below the item above it, and not the
+		// first item of a list: Markdown would read it as text.
+		{"- a\n\t- b|\n", "none"},
+		{"- a\n    - b|\n", "none"},
+		{"- a|\n", "none"},
+		{"text\n- a|\n", "none"},
+		{"- a\n    - x\n    - b|\n", "- a\n    - x\n        - b|\n"},
+		{"- a\n    - x\n\n    more\n- b|\n", "- a\n    - x\n\n    more\n    - b|\n"},
+		{"10. a\n11. b|\n", "10. a\n    11. b|\n"},
 		{"1. a\n2) b|\n", "1. a\n    2) b|\n"},
 		{"- a\n-|\n", "- a\n    -|\n"},
 		// Each line of a range from a list item, the range at its text;
 		// not the line that the range ends at the start of.
-		{"- [a\n- b]\n- c\n", "    - [a\n    - b]\n- c\n"},
-		{"- [a\n]- b\n", "    - [a\n]- b\n"},
-		{"- [a\r\n- b]\r\n", "    - [a\r\n    - b]\r\n"},
+		{"- x\n- [a\n- b]\n- c\n", "- x\n    - [a\n    - b]\n- c\n"},
+		{"- x\n- [a\n]- b\n", "- x\n    - [a\n]- b\n"},
+		{"- x\r\n- [a\r\n- b]\r\n", "- x\r\n    - [a\r\n    - b]\r\n"},
+		{"- [x\n- a]\n", "none"},
 		// Other text: a tab at the caret after the spaces of its start,
 		// nothing in them (the line would be code) or for a range.
 		{"ab|c\n", "ab\t|c\n"},

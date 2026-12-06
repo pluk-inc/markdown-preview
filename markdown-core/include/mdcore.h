@@ -313,7 +313,8 @@ bool mdcore_transpose(void *ctx);
 // Tab (`outdent` false) and Shift-Tab of Edit Mode, as the editor of the
 // web view has them. Tab: where the first line of the selection (or the
 // line of the caret) is a list item, four spaces at the start of each
-// of its lines, one level deeper; in the code of a fenced block, and
+// of its lines, one level deeper, but not deeper than one level below
+// the item above it; in the code of a fenced block, and
 // in other text after the spaces at the start of the line, a tab
 // character at the caret. Shift-Tab: one level (four columns) less of
 // the spaces and tabs at the start of each line. The selection stays

@@ -7,7 +7,10 @@ import "core:strings"
 //
 // Four spaces at the start of a line make most Markdown blocks code, but
 // a list item one level deeper: so Tab indents the lines only where the
-// first line of the range is a list item, with no limit on the depth.
+// first line of the range is a list item. Not deeper than one level below
+// the item above it (the maintainer's choice, 2026-12-06; the web editor
+// has no limit): Markdown reads an item that is deeper than that as text
+// of the item above, which then shows "one - two".
 // In the code of a fenced block Tab is a tab character at the caret, and
 // in other text too, after the spaces at the start of its line. Shift-Tab
 // takes one level (4 columns) from the start of each line of the range.
@@ -29,6 +32,58 @@ list_line :: proc(source: []u8, line, end: int) -> bool {
 	return found && (mark_end == end || source[mark_end] == ' ' || source[mark_end] == '\t')
 }
 
+// The columns of spaces and tabs, a tab to its next stop.
+@(private)
+columns_of :: proc(spaces: []u8) -> (columns: int) {
+	for ch in spaces {
+		columns = ch == '\t' ? columns + TAB_COLUMNS - columns % TAB_COLUMNS : columns + 1
+	}
+	return
+}
+
+// The column where the text of the list item of a line (`list_line`)
+// starts: after its mark and the spaces after it, or one column after
+// the mark for none or for more than four.
+@(private)
+item_text_column :: proc(source: []u8, line, end: int) -> int {
+	mark_end, _, _ := list_mark_at(source, line + leading_space(source[line:end]), end)
+	after := leading_space(source[mark_end:end])
+	if after == 0 || columns_of(source[line:mark_end + after]) - columns_of(source[line:mark_end]) > 4 {
+		return columns_of(source[line:mark_end]) + 1
+	}
+	return columns_of(source[line:mark_end + after])
+}
+
+// True when Tab can make the list item of a line one level deeper: the
+// nearest item above it at its level or above (an item further in is of
+// a deeper level) has its text after the start of this one, so the item
+// is no deeper than one level below it yet. Lines with spaces at their
+// start are of the items above; a line of text with none ends the list.
+@(private)
+can_nest :: proc(source: []u8, line, end: int) -> bool {
+	at := columns_of(source[line:line + leading_space(source[line:end])])
+	for above := line; above > 0; {
+		before := above - 1
+		if before > 0 && source[before] == '\n' && source[before - 1] == '\r' {
+			before -= 1
+		}
+		above = line_start(source, before)
+		above_end, _ := line_at(source, above)
+		space := leading_space(source[above:above_end])
+		switch {
+		case above + space == above_end:
+			// An empty line.
+		case list_line(source, above, above_end):
+			if columns_of(source[above:above + space]) <= at {
+				return at < item_text_column(source, above, above_end)
+			}
+		case space == 0:
+			return false
+		}
+	}
+	return false
+}
+
 // How many spaces and tabs a line starts with.
 @(private)
 leading_space :: proc(line: []u8) -> (count: int) {
@@ -44,7 +99,8 @@ leading_space :: proc(line: []u8) -> (count: int) {
 // changes nothing.
 //
 // Tab: four spaces at the start of each line of the range (`lines_range`)
-// when its first line is a list item; a tab character at a caret in the
+// when its first line is a list item that can be one level deeper
+// (`can_nest`); a tab character at a caret in the
 // code of a fenced block, and at a caret after the spaces at the start
 // of other text (before them it would make the line code); nothing in a
 // table, where a tab would be text of the cell. Shift-Tab: each line
@@ -66,7 +122,7 @@ tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := cont
 				return {from, from, strings.clone("\t", allocator)}, from + 1, from + 1, true
 			}
 		}
-		if !item {
+		if !item || !can_nest(source, start, first_end) {
 			return
 		}
 	}
@@ -77,11 +133,7 @@ tab_edit :: proc(doc: ^Document, from, to: int, outdent: bool, allocator := cont
 			append(&pieces, Piece{line, 0, INDENT})
 		} else {
 			space := leading_space(source[line:line_end])
-			columns := 0
-			for ch in source[line:line + space] {
-				columns = ch == '\t' ? columns + TAB_COLUMNS - columns % TAB_COLUMNS : columns + 1
-			}
-			indent := max(columns - TAB_COLUMNS, 0)
+			indent := max(columns_of(source[line:line + space]) - TAB_COLUMNS, 0)
 			// The spaces at the start that the new indent has too stay.
 			keep := 0
 			for keep < space && keep < indent && source[line + keep] == ' ' {

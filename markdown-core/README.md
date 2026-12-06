@@ -314,8 +314,10 @@ end of the paragraph (Control-K, with Control-Y to put it back), and
 Delete at the start of a block joins it with the block before.
 Control-T changes the places of two characters, and Command-Shift-K
 takes the line of the source out. Tab makes a list item one level
-deeper (each item of a selection that starts in one, with no limit on
-the depth, as the web editor has it), and is a tab character in code
+deeper (each item of a selection that starts in one), but not deeper
+than one level below the item above it, nor the first item of a list
+(the web editor has no such limit; Markdown reads a deeper item as text
+of the item above), and is a tab character in code
 and, after the spaces at the start of the line, in other text; in a
 table it does nothing yet (the web editor goes to the next cell).
 Shift-Tab takes one level (four columns) from the start of each line.

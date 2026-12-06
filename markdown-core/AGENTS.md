@@ -1708,10 +1708,11 @@ Tab and Shift-Tab (2026-12-06, `document/indent.odin`):
 - Tab in a table does nothing: the web editor goes to the next cell
   (and makes a row after the last one), which the native view has no
   command for yet.
-- Tab has no limit on the depth, as the web editor: a second Tab on an
-  item makes it two levels deeper than the item before it, which
-  Markdown reads as text of that item ("one - two"). A limit of one
-  level more than the item before would be a choice of the maintainer.
+- Tab makes an item no deeper than one level below the item above it
+  (`can_nest`), unlike the web editor: in the maintainer's test a third
+  Tab made the item text of the line above, which Markdown reads so.
+  The item above is found by the lines of the source (a line of text
+  with no spaces at its start ends the list), not by the parsed list.
 - Tab sees a list item by the mark at the start of its line
   (`list_line` on `list_mark_at`), as the web editor does, not by the
   block, and puts its spaces at the start of the line. So an item in a
