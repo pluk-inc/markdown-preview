@@ -117,10 +117,11 @@ test_html_that_says_left_stays_left :: proc(t: ^testing.T) {
 
 // The caret in an empty paragraph stands where text typed there starts:
 // at the left inside a tag that says "left", at the right of a reader's
-// alignment of the right outside of it.
+// alignment of the right outside of it, and after a block whose own tag
+// says "left" too: that tag ends before the empty paragraph.
 @(test)
 test_the_caret_of_an_empty_paragraph_has_the_alignment_of_typed_text :: proc(t: ^testing.T) {
-	doc := document.parse("<div align=\"left\">\n\nFirst\n\n\nSecond\n\n</div>\n\nOut\n\n\nLast\n")
+	doc := document.parse("<div align=\"left\">\n\nFirst\n\n\nSecond\n\n</div>\n\nOut\n\n\n<p align=\"left\">Tag</p>\n\n\nLast\n")
 	defer document.destroy(&doc)
 	style := base.Style {
 		body_font    = text.font_system(.Regular, 15),
@@ -139,19 +140,25 @@ test_the_caret_of_an_empty_paragraph_has_the_alignment_of_typed_text :: proc(t: 
 	begin(&l, &doc, style, 360)
 	defer destroy(&l)
 	lay_out(&l, -1e30, 1e9, 0)
-	first, out := -1, -1
+	testing.expect_value(t, check(&l), "")
+	first, out, tag := -1, -1, -1
 	for i in 0 ..< doc.count {
 		switch string(document.block_at(&doc, i).text.bytes) {
 		case "First":
 			first = i
 		case "Out":
 			out = i
+		case "Tag":
+			tag = i
 		}
 	}
-	testing.expect(t, first >= 0 && out >= 0)
+	testing.expect(t, first >= 0 && out >= 0 && tag >= 0)
 	inside, _, _, _, ok_inside := caret_place(&l, {block = first, byte = 5, empty = 1})
 	outside, _, _, _, ok_outside := caret_place(&l, {block = out, byte = 3, empty = 1})
 	testing.expect(t, ok_inside && ok_outside)
 	testing.expect(t, abs(inside - l.column_x) < 0.01)
 	testing.expect(t, abs(outside - (l.column_x + l.column)) < 0.01)
+	after, _, _, _, ok_after := caret_place(&l, {block = tag, byte = 3, empty = 1})
+	testing.expect(t, ok_after)
+	testing.expect(t, abs(after - (l.column_x + l.column)) < 0.01)
 }
