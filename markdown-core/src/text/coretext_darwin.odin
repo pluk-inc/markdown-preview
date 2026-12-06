@@ -1291,8 +1291,8 @@ paragraph_end_line :: proc(p: ^Paragraph, last: Line) -> (line: Line, ok: bool) 
 // Spreads the glyphs of a shaped line over `width`, as text that is
 // justified: the room goes between its words. A line that the text
 // system cannot justify stays as it is.
-line_justify :: proc(line: ^Line, width: f32) {
-	if line.handle == nil || width <= line.width {
+line_justify :: proc(line: ^Line, width: f32, again := false) {
+	if line.handle == nil || (width <= line.width && !again) {
 		return
 	}
 	justified := CT.LineCreateJustifiedLine(line.handle, 1.0, f64(width))
@@ -1333,10 +1333,7 @@ line_restore :: proc(line: ^Line, p: ^Paragraph) {
 	}
 	if line.justified {
 		// The same glyphs over the same width as before its release.
-		width := line.width
-		line.width = 0
-		line_justify(line, width)
-		line.width = width
+		line_justify(line, line.width, again = true)
 	}
 }
 

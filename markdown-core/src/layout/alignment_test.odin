@@ -23,7 +23,7 @@ test_the_reader_aligns_paragraphs_but_not_html_or_code :: proc(t: ^testing.T) {
 			body_size    = 15,
 			line_height  = 1.6,
 			page_padding = 40,
-			text_align   = i32(setting),
+			text_align   = base.Text_Align(setting),
 		}
 		l: Layout
 		begin(&l, &doc, style, 360)
@@ -74,5 +74,33 @@ test_the_reader_aligns_paragraphs_but_not_html_or_code :: proc(t: ^testing.T) {
 		for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
 			text.font_release(font)
 		}
+	}
+}
+
+// HTML that says "left" keeps it too: a reader's alignment of the right
+// does not move it.
+@(test)
+test_html_that_says_left_stays_left :: proc(t: ^testing.T) {
+	doc := document.parse("<p align=\"left\">Left by its tag</p>\n")
+	defer document.destroy(&doc)
+	style := base.Style {
+		body_font    = text.font_system(.Regular, 15),
+		bold_font    = text.font_system(.Bold, 15),
+		heading_font = text.font_system(.Semibold, 15),
+		code_font    = text.font_system(.Mono, 15),
+		body_size    = 15,
+		line_height  = 1.6,
+		page_padding = 40,
+		text_align   = .Right,
+	}
+	defer for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
+		text.font_release(font)
+	}
+	l: Layout
+	begin(&l, &doc, style, 360)
+	defer destroy(&l)
+	lay_out(&l, -1e30, 1e9, 0)
+	for line in l.parts[0].lines {
+		testing.expect(t, abs(line.x - l.column_x) < 0.01)
 	}
 }

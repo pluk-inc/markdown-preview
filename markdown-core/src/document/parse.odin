@@ -161,13 +161,15 @@ parse :: proc(source: string) -> Document {
 // Parses a Markdown source that the document keeps: memory of the
 // allocator of the context, which goes with the document.
 parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false) -> Document {
-	return parse_piece(bytes, 0, len(bytes), reveal = reveal, at_start = true, whole = true, line_breaks = line_breaks)
+	return parse_piece(bytes, 0, len(bytes), line_breaks, reveal = reveal, at_start = true, whole = true)
 }
 
 // Parses a piece of the source of a document that starts where a block
 // starts that is in no list and no quote. The offsets of its blocks count
 // from the start of the piece. `items` is the number of list items of
 // the document so far, and `full_size` the size of all of its source.
+// `line_breaks`: the rule of the document for soft breaks
+// (`Document.line_breaks`), which each parse of a piece of it takes.
 // `end`, `followed`, and `followed_in_list`: see `count_empties`; with
 // none, the piece is all of a source. `at_start`: the piece starts at the
 // start of the source, where the bytes of `hidden_start` (front matter)
@@ -175,7 +177,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false)
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, line_breaks := false) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -377,6 +379,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 	b.lines = u32(max(end - p.at, 0))
 	html_hidden_to(p, p.at)
 	b.align, b.inside = html_align(p)
+	b.aligned = b.inside
 	// A block that starts in a tag whose text does not show and goes on
 	// after the end of the tag has text that a parse from its first
 	// line would show.

@@ -714,12 +714,34 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
-	// Another rule for line breaks parses the document again (below):
-	// the lock of the source first, as for each change of it.
-	sync.lock(&ctx.source_lock)
-	defer sync.unlock(&ctx.source_lock)
+	// Another rule for line breaks parses the document again: the lock of
+	// the source first, as for each change of it. Only this thread sets
+	// the rule.
+	breaks := !style.strict_line_breaks
+	reparse := breaks != ctx.doc.line_breaks
+	if reparse {
+		sync.lock(&ctx.source_lock)
+	}
+	defer if reparse {
+		sync.unlock(&ctx.source_lock)
+	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if reparse {
+		// As an edit with no change of the source, which `reveal_block`
+		// makes too: the blocks with a soft break get their new text, the
+		// others stay. A soft break is one byte either way, so the caret
+		// keeps its offset.
+		ctx.doc.line_breaks = breaks
+		same := strings.clone(string(ctx.doc.source))
+		defer delete(same)
+		pending := document.prepare(&ctx.doc, {0, len(ctx.doc.source), same}, ctx.doc.reveal)
+		defer document.discard(&pending)
+		commit_held(ctx, &pending)
+		if ctx.caret >= 0 {
+			caret_changed(ctx)
+		}
+	}
 	fresh := style^
 	// A font the host left out falls back on another one.
 	if fresh.body_font == nil {
@@ -752,14 +774,6 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
-	// Another rule for the line breaks of the source: the document again,
-	// from all of its source. Each address stays: a soft break is one
-	// byte of its text either way, a space or a line break.
-	if breaks := !fresh.strict_line_breaks; breaks != ctx.doc.line_breaks {
-		reparsed := document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks)
-		document.destroy(&ctx.doc)
-		ctx.doc = reparsed
-	}
 }
 
 // Takes a new text of the document. See the header.

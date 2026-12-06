@@ -8,6 +8,16 @@ Color :: [4]u8 // r, g, b, a; not premultiplied
 // The text package is the only one that looks inside.
 Font :: distinct rawptr
 
+// The reader's alignment of text (`Style.text_align`), the numbers of
+// `mdcore_style.text_align`.
+Text_Align :: enum i32 {
+	Document, // the document's own
+	Left,
+	Center,
+	Right,
+	Justified,
+}
+
 Align :: enum u8 {
 	Left,
 	Center,
@@ -110,10 +120,9 @@ Style :: struct {
 	// no zoom and is drawn this much larger, as a web page does it.
 	zoom:            f64,
 	// The reader's alignment of the lines of paragraphs, headings, and
-	// list items (the Text alignment setting): 0 the document's own, 1
-	// left, 2 center, 3 right, 4 justified. Text that HTML aligns keeps
-	// its alignment, and code and tables keep theirs.
-	text_align:      i32,
+	// list items (the Text alignment setting). Text that HTML aligns
+	// keeps its alignment, and code and tables keep theirs.
+	text_align:      Text_Align,
 	// Settings → Reading → Strict line breaks: a line break of the
 	// source in a paragraph is a space, and its lines flow into one.
 	// Off, as the web page: each such line break is a line break.
