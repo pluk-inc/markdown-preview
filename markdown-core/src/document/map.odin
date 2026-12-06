@@ -849,21 +849,6 @@ row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 	return at
 }
 
-// True for a pipe of a line of a table that ends a cell. A backslash
-// takes the next character as text, as the parser reads it: a pipe
-// after an odd number of backslashes is text.
-@(private = "file")
-cell_pipe :: proc(source: []u8, at: int) -> bool {
-	if source[at] != '|' {
-		return false
-	}
-	slashes := 0
-	for before := at - 1; before >= 0 && source[before] == '\\'; before -= 1 {
-		slashes += 1
-	}
-	return slashes % 2 == 0
-}
-
 // The range of the source of a cell of a table: what is between the
 // pipes around it in the line of its row, as the parser splits the line
 // (`Block.edges`). False for a cell that the line does not have (a row
@@ -896,48 +881,33 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 }
 
 // The cell of a table with no text whose source (`cell_source`) has an
-// offset: there are only spaces between the pipes around the offset.
-// False for each other offset, which is quick to see for one in text.
+// offset, as the parser splits the lines (`Block.edges`): the last row
+// whose first cell starts at the offset or before it (the first cell of
+// a row is always in its line), then the cell of that row around the
+// offset. Its source can have raw HTML with no text.
 @(private = "file")
 empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: bool) {
 	b := block_at(doc, block)
-	source := doc.source
-	if b.kind != .Table || b.columns <= 0 || offset <= 0 || offset >= len(source) {
+	if b.kind != .Table || b.columns <= 0 || len(b.edges) < b.columns {
 		return
 	}
-	first, last := offset, offset
-	for first > 0 && (source[first - 1] == ' ' || source[first - 1] == '\t') {
-		first -= 1
-	}
-	for last < len(source) && (source[last] == ' ' || source[last] == '\t') {
-		last += 1
-	}
-	// The last cell of a row with no pipe at its end has spaces to the
-	// end of the line (`cell_source`); with none, the cell is not in the
-	// source (a row with fewer cells).
-	line_ends := last >= len(source) || source[last] == '\n' || source[last] == '\r'
-	if first == 0 || !cell_pipe(source, first - 1) || !(line_ends ? last > first : cell_pipe(source, last)) {
-		return
-	}
-	// The row: the line of the offset in the table.
-	line := line_start(source, offset)
-	index := 0
-	for at := line_start(source, block_start(doc, block)); at < line; index += 1 {
-		_, next := line_at(source, at)
-		if next == at {
-			return
+	base := block_start(doc, block)
+	low, high := 0, len(b.edges) / b.columns
+	for low < high {
+		middle := (low + high) / 2
+		if edge := b.edges[middle * b.columns]; edge != MISSING_CELL && base + int(edge[0]) <= offset {
+			low = middle + 1
+		} else {
+			high = middle
 		}
-		at = next
 	}
-	if index == 1 {
-		// The line of the alignments.
+	if low == 0 {
 		return
 	}
-	// The column: the cell of the row whose source has the spaces.
-	row := index == 0 ? 0 : index - 1
+	row := low - 1
 	for column in 0 ..< b.columns {
 		cell = row * b.columns + column
-		if start, end, found := cell_source(doc, block, cell); found && start <= first && last <= end {
+		if start, end, found := cell_source(doc, block, cell); found && start <= offset && offset <= end {
 			return cell, len(b.cells[cell].bytes) == 0
 		}
 	}

@@ -286,8 +286,10 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	_, last_end, last_next := row_line(doc, block, rows[1]) or_return
 	switch {
 	case left == 0:
-		// The table, with the line break of its last line.
-		return first, last_next, "", -1, true
+		// The table, with the line break of its last line; a table of
+		// only its header ends with the line of the alignments.
+		_, _, align_next := table_line(doc, block, 1) or_return
+		return first, max(last_next, align_next), "", -1, true
 	case rows[0] > 0:
 		// Rows that end the source with no line break of their own go
 		// with the line break before them.

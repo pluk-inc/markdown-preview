@@ -429,3 +429,28 @@ test_the_edges_of_cells_stay_right_after_edits :: proc(t: ^testing.T) {
 		testing.expect_value(t, string(doc.source[code_start:code_end]), " `x|y` ")
 	}
 }
+
+// An offset between the pipes of a cell with no text is that cell, as
+// the parser splits the lines: also when the cell has raw HTML with no
+// text, and in a table that starts after a line of a quote with only
+// its mark.
+@(test)
+test_an_empty_cell_is_found_by_the_edges_of_the_parser :: proc(t: ^testing.T) {
+	html := "| A | B |\n|-|-|\n| <span></span> | c |\n"
+	doc := parse(html)
+	defer destroy(&doc)
+	at := strings.index(html, "<span>")
+	testing.expect_value(t, address_for(&doc, nil, 0, at), Address{block = 0, cell = 2})
+	testing.expect_value(t, address_for(&doc, nil, 0, at - 1), Address{block = 0, cell = 2})
+	quoted := ">\n> | A | B |\n> |-|-|\n> |   | c |\n"
+	doc2 := parse(quoted)
+	defer destroy(&doc2)
+	table := 0
+	for block in 0 ..< doc2.count {
+		if block_at(&doc2, block).kind == .Table {
+			table = block
+		}
+	}
+	empty := strings.index(quoted, "|   |") + 2
+	testing.expect_value(t, address_for(&doc2, nil, table, empty), Address{block = table, cell = 2})
+}

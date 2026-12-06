@@ -320,3 +320,15 @@ test_the_edges_of_cells_are_the_ones_of_the_parser :: proc(t: ^testing.T) {
 		testing.expect_value(t, apply(c[0], start, end, text), c[1])
 	}
 }
+
+// A table of only its header goes with the line of its alignments.
+@(test)
+test_a_delete_of_the_header_of_a_table_with_no_body_takes_all :: proc(t: ^testing.T) {
+	source := "Intro.\n\n| A |\n|---|\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	start, end, text, row, ok := rows_delete_edit(&doc, 1, {0, 0})
+	testing.expect(t, ok)
+	testing.expect_value(t, row, -1)
+	testing.expect_value(t, apply(source, start, end, text), "Intro.\n\n")
+}
