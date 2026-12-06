@@ -895,8 +895,10 @@ These came from the maintainer. Do not undo one without asking.
   the block (`commit_rows`). Only where a line is read the same alone:
   the table is in no list and no quote, each line starts with a bar
   and has no bracket (a link of a definition or a footnote of the rest
-  of the document), no "<" (raw HTML can reach past its line), and no
-  carriage return, and the document has no footnotes. Each other edit
+  of the document), no "<" there or in the rows above (raw HTML can
+  reach past its line: a link that a row opens is in the rows below),
+  and no carriage return; the document has no footnotes, and the table
+  with the new rows keeps no more cells than a parse of all of it. Each other edit
   parses a piece, as before. The tests compare the document after
   random edits with a parse of all of the new source
   (`change_test.odin`).

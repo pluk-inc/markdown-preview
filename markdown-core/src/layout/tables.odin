@@ -672,22 +672,27 @@ table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
 	resize(&work.decor, box.decor_first)
 	push_decor(l, x, box.top, total, 0, l.style.code_background)
 	push_decor(l, x, box.top, total, 1, l.style.rule)
-	for col in 0 ..= b.columns {
-		push_decor(l, column_line_x(x, total, widths, col), box.top, 1, 0, l.style.rule)
+	for line_x in column_lines(x, total, widths) {
+		push_decor(l, line_x, box.top, 1, 0, l.style.rule)
 	}
 	push_quote_bars(l, b, box.top, 0)
 	append(&work.decor, ..mark)
 }
 
-// The x of the line at the left side of a column of a table, in its
-// frame (`table_frame`): of its right side for the last.
+// The x of the line at the left side of each column of a table, in its
+// frame (`table_frame`), and of the right side of the last: in
+// temporary memory.
 @(private)
-column_line_x :: proc(x, total: f32, widths: []f32, col: int) -> f32 {
+column_lines :: proc(x, total: f32, widths: []f32) -> []f32 {
+	lines := make([]f32, len(widths) + 1, context.temp_allocator)
 	cx := x
-	for w in widths[:col] {
-		cx += w + 2 * CELL_PAD_X
+	for &line_x, col in lines {
+		line_x = min(cx, x + total - 1)
+		if col < len(widths) {
+			cx += widths[col] + 2 * CELL_PAD_X
+		}
 	}
-	return min(cx, x + total - 1)
+	return lines
 }
 
 // The lines down a table and the bars of its quotes, in its frame
@@ -707,8 +712,8 @@ frame_has_widths :: proc(frame: []Decor, x: f32, columns: []f32) -> bool {
 	if frame[0].x != x || frame[0].w != total {
 		return false
 	}
-	for col in 0 ..= len(widths) {
-		if frame[2 + col].x != column_line_x(x, total, widths, col) {
+	for line_x, col in column_lines(x, total, widths) {
+		if frame[2 + col].x != line_x {
 			return false
 		}
 	}

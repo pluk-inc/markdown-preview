@@ -81,7 +81,26 @@ test_random_edits_in_the_rows_of_a_table :: proc(t: ^testing.T) {
 			return
 		}
 	}
-	testing.expect(t, rows_parsed > 100, fmt.tprintf("%d edits parsed only their rows", rows_parsed))
+	// A "<" that an edit puts in a row sends each edit below it to a
+	// parse of a piece.
+	testing.expect(t, rows_parsed > 50, fmt.tprintf("%d edits parsed only their rows", rows_parsed))
+}
+
+// HTML that a row before the edited ones opens and does not close (a
+// link) is in the cells of the later rows too: an edit of such a row is
+// the one of a parse of all of the table.
+@(test)
+test_an_edit_of_a_row_after_open_html_keeps_it :: proc(t: ^testing.T) {
+	source := "| A |\n|---|\n| <a href=\"/t\">first |\n| second |\n\nafter\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	at := strings.index(source, "second") + len("second")
+	p := prepare(&doc, {at, at, "x"})
+	commit(&doc, &p)
+	discard(&p)
+	after := strings.concatenate({source[:at], "x", source[at:]})
+	defer delete(after)
+	expect_document(t, &doc, after)
 }
 
 // The map of the row of the caret in a table has, for each offset of the
