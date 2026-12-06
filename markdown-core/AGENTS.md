@@ -872,6 +872,20 @@ These came from the maintainer. Do not undo one without asking.
     before. The widths of a font cost more than its cells.
   `Layout.cells` says which tables measure their cells; a test sets it
   to compare the two ways for one table (`tables_test.odin`).
+- The background of inline code (user decisions, 2026-12-06): as high
+  as its text, not as the line, with the text in its middle
+  (`CODE_SPAN_ABOVE`, `CODE_SPAN_BELOW`, from the baseline); the same
+  room between the ink of the text and the box at its two sides; a
+  border of the color of the lines of a table. The backticks that show
+  at the caret are inside the box and stand against the code
+  (`code_group`), and the caret in the code is as high as the box
+  (`caret_code_box`). The room at the sides is kern in the line
+  (`text.Run.after`), so text typed after the code does not go into
+  the box; CoreText gives the place of a caret in the middle of that
+  kern, and `decorate_line` takes the edges of the box from that.
+  `CODE_SPAN_ABOVE` is the cap height of the system monospaced font,
+  written in: a theme with another code font has its text a little off
+  the middle of the box.
 
 ## Rules for the code
 
