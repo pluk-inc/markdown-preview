@@ -385,14 +385,29 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		if end > start && run.font != nil {
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kFontAttributeName, CF.TypeRef(rawptr(run.font)))
 		}
-		if run.after != 0 && end > start {
-			// The room after a character is its kerning: the one of the
-			// last character of the run (both units of a pair).
-			last := to_16(p, last_char_start(s, run.start, run.end))
-			after := run.after
-			number := CF.NumberCreate(nil, .Float32Type, &after)
-			CF.AttributedStringSetAttribute(p.astr, CF.Range{last, end - last}, CT.kKernAttributeName, CF.TypeRef(rawptr(number)))
+		// The room after a character is its kerning.
+		kern :: proc(p: ^Paragraph, from, to: CF.Index, room: f32) {
+			room := room
+			number := CF.NumberCreate(nil, .Float32Type, &room)
+			CF.AttributedStringSetAttribute(p.astr, CF.Range{from, to - from}, CT.kKernAttributeName, CF.TypeRef(rawptr(number)))
 			CF.Release(CF.TypeRef(rawptr(number)))
+		}
+		if (run.letter != 0 || run.word != 0) && end > start && run.object == nil {
+			kern(p, start, end, run.letter)
+			if run.word != 0 {
+				for i in run.start ..< run.end {
+					if s[i] == ' ' {
+						kern(p, to_16(p, i), to_16(p, i + 1), run.letter + run.word)
+					}
+				}
+			}
+		}
+		if run.after != 0 && end > start {
+			// The room after the last character of the run (both units of
+			// a pair), with its own spacing.
+			last_byte := last_char_start(s, run.start, run.end)
+			last := to_16(p, last_byte)
+			kern(p, last, end, run.after + run.letter + (s[last_byte] == ' ' ? run.word : 0))
 		}
 		if object, is_object := run.object.?; is_object && end > start {
 			p.objects[objects] = object

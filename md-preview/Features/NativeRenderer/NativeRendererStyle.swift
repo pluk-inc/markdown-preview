@@ -62,6 +62,10 @@ nonisolated struct NativeRendererStyle {
         // Settings → Reading → Strict line breaks: off, a line break of the
         // source in a paragraph is a line break, as on the web page.
         style.strict_line_breaks = StrictLineBreaksSetting.current
+        // Customize Theme → character and word spacing, in `em`, as
+        // `ReaderLayoutSetting.cssVariables` gives them to the web page.
+        style.letter_spacing = layout.characterSpacingPercent / 100
+        style.word_spacing = layout.wordSpacingPercent / 100
 
         /// The color's sRGB channels for this appearance; black if it has none.
         func srgb(_ color: NSColor) -> MarkdownHTML.SRGBColor {

@@ -83,6 +83,12 @@ typedef struct {
     // in a paragraph is a space, and its lines flow into one. Off, as the
     // web page shows it: each such line break is a line break.
     bool strict_line_breaks;
+    // Settings → Customize Theme → character and word spacing, in parts of
+    // the size of the text (`em`), as the web page's `letter-spacing` and
+    // `word-spacing`: room after each character, and more after each
+    // space, of all text but code. 0 for none.
+    double letter_spacing;
+    double word_spacing;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

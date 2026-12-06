@@ -19,6 +19,10 @@ Run :: struct {
 	// Room after the last character of the run, in points: the line
 	// keeps it free (for the background of inline code).
 	after:      f32,
+	// Room after each character of the run, and more after each space,
+	// in points (the reader's character and word spacing).
+	letter:     f32,
+	word:       f32,
 }
 
 // The room of a thing in a line that is no text, in points: how wide it
