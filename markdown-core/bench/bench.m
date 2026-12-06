@@ -608,7 +608,13 @@ static const char *caret_walk(void *ctx, long length) {
         if (gone != (now != size)) return "a delete says a thing of the source that is not so";
         if (now > size) return "a delete made the source longer";
         // A selection that has no edit stays (one from code into text).
-        if (gone && mdcore_has_selection(ctx)) return "text is selected after a delete";
+        // Selected cells stay selected when their text goes (the next
+        // delete takes the rows out): their source is a table.
+        if (gone && mdcore_has_selection(ctx)) {
+            long length = 0;
+            const char *selected = mdcore_selection_source(ctx, &length);
+            if (length == 0 || selected[0] != '|') return "text is selected after a delete";
+        }
         if (mdcore_caret_offset(ctx) < 0 || mdcore_caret_offset(ctx) > now) return "the caret has no offset after a delete";
         // On through the text, with a selection that the next delete
         // takes each third time.
