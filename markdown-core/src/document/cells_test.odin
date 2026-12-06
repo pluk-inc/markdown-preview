@@ -332,3 +332,28 @@ test_a_delete_of_the_header_of_a_table_with_no_body_takes_all :: proc(t: ^testin
 	testing.expect_value(t, row, -1)
 	testing.expect_value(t, apply(source, start, end, text), "Intro.\n\n")
 }
+
+// A table after a line of a quote with only its mark: its rows are the
+// lines that the parser gives, not lines counted from the start of the
+// block, so a delete of a row keeps the line of the alignments.
+@(test)
+test_a_delete_of_a_row_after_a_line_of_a_quote_keeps_the_table :: proc(t: ^testing.T) {
+	source := ">\n> | A | B |\n> |-|-|\n> |   | c |\n> | x | y |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	table := -1
+	for block in 0 ..< doc.count {
+		if block_at(&doc, block).kind == .Table {
+			table = block
+		}
+	}
+	testing.expect(t, table >= 0)
+	start, end, text, _, ok := rows_delete_edit(&doc, table, {1, 1})
+	defer delete(text)
+	testing.expect(t, ok)
+	testing.expect_value(t, apply(source, start, end, text), ">\n> | A | B |\n> |-|-|\n> | x | y |\n")
+	start2, end2, text2, _, ok2 := rows_delete_edit(&doc, table, {0, 0})
+	defer delete(text2)
+	testing.expect(t, ok2)
+	testing.expect_value(t, apply(source, start2, end2, text2), ">\n> |   | c |\n> |-|-|\n> | x | y |\n")
+}

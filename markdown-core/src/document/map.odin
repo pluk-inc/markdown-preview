@@ -798,12 +798,20 @@ address_for :: proc(doc: ^Document, places: []Place, block, offset: int) -> Addr
 // A source line of a table: its start, its end (before the line break)
 // and the start of the next line. Each row of a table is one line: line
 // 0 is the header row, line 1 the line of the alignments, and line r + 1
-// row r (`row_line`).
+// row r (`row_line`). The line of a row is the one of its first edge
+// (`Block.edges`), which the parser gives; the first line of the block
+// can be before the header (a line of a quote with only its mark).
 @(private)
 table_line :: proc(doc: ^Document, block, line: int) -> (start, end, next: int, ok: bool) {
+	b := block_at(doc, block)
+	row := line == 0 ? 0 : max(line - 1, 0)
+	if b.kind != .Table || b.columns <= 0 || line < 0 || row * b.columns >= len(b.edges) {
+		return
+	}
 	source := doc.source
-	start = line_start(source, block_start(doc, block))
-	for _ in 0 ..< line {
+	start = line_start(source, min(block_start(doc, block) + int(edge_start(b.edges[row * b.columns])), len(source)))
+	if line == 1 {
+		// The line after the header.
 		_, after := line_at(source, start)
 		if after == start || after >= len(source) {
 			return
