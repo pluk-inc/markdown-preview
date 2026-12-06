@@ -53,10 +53,11 @@ selected_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cell
 	return s.anchor.block, {{min(r0, r1), max(r0, r1)}, {min(c0, c1), max(c0, c1)}}, true
 }
 
-// `selected_cells` for a copy or an edit: not for the selection of
-// Select All (`select_all`) in a document whose text is all in one
-// table, which copies and edits all of the source, with what is around
-// the table (front matter, the definitions of links).
+// `selected_cells` for a copy of the source or an edit: not for the
+// selection of Select All (`select_all`) in a document whose text is all
+// in one table, which copies and edits all of the source, with what is
+// around the table (front matter, the definitions of links). Copy as
+// Plain Text takes the cells for it (`selection_text`).
 copied_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cells, ok: bool) {
 	block, cells = selected_cells(doc, s) or_return
 	if first, last, any := text_ends(doc); any {

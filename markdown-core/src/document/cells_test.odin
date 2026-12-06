@@ -188,6 +188,10 @@ test_select_all_in_a_document_of_one_table_copies_all_of_the_source :: proc(t: ^
 	defer delete(out)
 	selection_source(&doc, select_all(&doc), &out)
 	testing.expect_value(t, string(out[:]), source)
+	// Copy as Plain Text keeps the columns: the text of the cells.
+	clear(&out)
+	selection_text(&doc, select_all(&doc), &out)
+	testing.expect_value(t, string(out[:]), "a\tb\nc\td\n")
 	_, _, ok := copied_cells(&doc, select_all(&doc))
 	testing.expect(t, !ok)
 	_, _, ok = selected_cells(&doc, select_all(&doc))

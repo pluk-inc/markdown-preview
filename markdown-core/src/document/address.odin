@@ -105,7 +105,9 @@ Figure_Shown :: struct {
 // Appends the selected text to `out` as UTF-8.
 // Cells of a table (`selected_cells`) are as in a copy of Read mode.
 selection_text :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8, figures := Figure_Shown{}) {
-	if block, cells, ok := copied_cells(doc, s); ok {
+	// Also for Select All: the text of the cells, which has no source
+	// around it to lose, with the tabs of the columns.
+	if block, cells, ok := selected_cells(doc, s); ok {
 		cells_reader_copy(doc, block, cells, out)
 		return
 	}
