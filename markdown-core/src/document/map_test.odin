@@ -1,5 +1,6 @@
 package document
 
+import "core:fmt"
 import "core:math/rand"
 import "core:strings"
 import "core:testing"
@@ -259,13 +260,21 @@ test_the_places_are_of_the_text_that_the_document_has :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_text_with_no_room_in_the_source_has_no_place :: proc(t: ^testing.T) {
-	// A table cell with no text, also one that the source does not have
-	// (a row with fewer cells): text there needs a change to the row.
+test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: proc(t: ^testing.T) {
+	// A table cell that the source does not have (a row with fewer
+	// cells): text there needs a change to the row. A cell with no text
+	// between two pipes has its place there, after a space, and the
+	// offset is the address of that cell.
 	doc := parse("| a | b |\n|-|-|\n| c | |\n| d\n")
 	defer destroy(&doc)
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 2}), 18)
-	testing.expect_value(t, put_at(&doc, {block = 0, cell = 3}), -1)
+	testing.expect_value(t, put_at(&doc, {block = 0, cell = 3}), 22)
+	testing.expect_value(t, address_of(&doc, 22), Address{block = 0, cell = 3})
+	// The last cell of a row with no pipe at its end, with a space.
+	open_end := "| a | b |\n|-|-|\n| c | \n"
+	doc2 := parse(open_end)
+	defer destroy(&doc2)
+	testing.expect_value(t, address_of(&doc2, len(open_end) - 1), Address{block = 0, cell = 3})
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 5}), -1)
 	// A block with no text has a place when its line ends with the
 	// space after its mark. A list item that is only its mark has its
@@ -394,5 +403,69 @@ test_spaces_at_the_end_of_a_text_are_before_the_caret :: proc(t: ^testing.T) {
 			testing.expect(t, ok)
 			testing.expect_value(t, offset, c.offset)
 		}
+	}
+}
+
+// The edges of the cells of a table stay right after edits that parse
+// a piece of the document again: one before the table moves it, and
+// one in it parses it again. Each is the edge of a new parse.
+@(test)
+test_the_edges_of_cells_stay_right_after_edits :: proc(t: ^testing.T) {
+	doc := parse("Intro.\n\n| H | I |\n|---|---|\n| `x|y` | z |\n| a |\n")
+	defer destroy(&doc)
+	edits := []Edit{{0, 0, "More text. "}, {len("More text. Intro.\n\n| H | I |\n|---|---|\n| `x|y` | "), len("More text. Intro.\n\n| H | I |\n|---|---|\n| `x|y` | z"), "zz | w"}}
+	for edit in edits {
+		apply(&doc, edit)
+		fresh := parse(string(doc.source))
+		defer destroy(&fresh)
+		table := block_at_offset(&doc, strings.index(string(doc.source), "| H"))
+		testing.expect_value(t, block_at(&doc, table).kind, Block_Kind.Table)
+		for cell in 0 ..< len(block_at(&fresh, table).cells) {
+			a0, a1, a_ok := cell_source(&doc, table, cell)
+			b0, b1, b_ok := cell_source(&fresh, table, cell)
+			testing.expect(t, a0 == b0 && a1 == b1 && a_ok == b_ok, fmt.tprintf("cell %d: %d..%d %v, new parse %d..%d %v", cell, a0, a1, a_ok, b0, b1, b_ok))
+		}
+		code_start, code_end, _ := cell_source(&doc, table, 2)
+		testing.expect_value(t, string(doc.source[code_start:code_end]), " `x|y` ")
+	}
+}
+
+// An offset between the pipes of a cell with no text is that cell, as
+// the parser splits the lines: also when the cell has raw HTML with no
+// text, and in a table that starts after a line of a quote with only
+// its mark.
+@(test)
+test_an_empty_cell_is_found_by_the_edges_of_the_parser :: proc(t: ^testing.T) {
+	html := "| A | B |\n|-|-|\n| <span></span> | c |\n"
+	doc := parse(html)
+	defer destroy(&doc)
+	at := strings.index(html, "<span>")
+	testing.expect_value(t, address_for(&doc, nil, 0, at), Address{block = 0, cell = 2})
+	testing.expect_value(t, address_for(&doc, nil, 0, at - 1), Address{block = 0, cell = 2})
+	quoted := ">\n> | A | B |\n> |-|-|\n> |   | c |\n"
+	doc2 := parse(quoted)
+	defer destroy(&doc2)
+	table := 0
+	for block in 0 ..< doc2.count {
+		if block_at(&doc2, block).kind == .Table {
+			table = block
+		}
+	}
+	empty := strings.index(quoted, "|   |") + 2
+	testing.expect_value(t, address_for(&doc2, nil, table, empty), Address{block = table, cell = 2})
+}
+
+// A row whose line has no cell ("|") has its place in the source, at the
+// end of its line: the empty cells of the rows after it are found.
+@(test)
+test_an_empty_cell_after_a_row_with_no_cell_is_found :: proc(t: ^testing.T) {
+	sources := []string{"| A | B |\n|-|-|\n|\n|  | c |\n", "| A | B |\n|-|-|\n|   | c |\n|\n|   | d |\n"}
+	for source in sources {
+		doc := parse(source)
+		defer destroy(&doc)
+		b := block_at(&doc, 0)
+		empty := strings.last_index(source, "|  ") + 2
+		cell := (len(b.cells) / b.columns - 1) * b.columns
+		testing.expect_value(t, address_for(&doc, nil, 0, empty), Address{block = 0, cell = cell})
 	}
 }

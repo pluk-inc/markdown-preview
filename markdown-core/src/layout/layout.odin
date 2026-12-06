@@ -45,8 +45,16 @@ CODE_SPAN_GAP :: 0.08
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
-CELL_PAD_X :: 12.0
-CELL_PAD_Y :: 6.0
+// The room in a cell of a table around its text, in parts of the size
+// of the body text: it grows with the text and the zoom.
+CELL_PAD_X :: 0.75
+CELL_PAD_Y :: 0.5
+
+// The room in a cell of a table around its text, in points.
+@(private)
+cell_pad :: proc(l: ^Layout) -> (x, y: f32) {
+	return math.round(l.m.body * CELL_PAD_X), math.round(l.m.body * CELL_PAD_Y)
+}
 
 @(rodata)
 HEADING_SCALE := [7]f32{1, 2, 1.692, 1.308, 1.154, 1, 0.846}
@@ -125,6 +133,11 @@ Decor_Kind :: enum u8 {
 	Fill,
 	Mark, // a mark that stands beside text: `to_baseline`
 	Picture, // the drawing of a figure: `picture`, and no color
+	// A line of the grid of a table between two rows or two columns,
+	// drawn as a `Fill` with no edge; or, with a radius, the frame of the
+	// table: a line of one point in the rectangle, with round corners.
+	// The kind says where the cells are (`table_grid`).
+	Grid,
 }
 
 // A background, a border, or a rule, in points. y counts from the top of
@@ -721,6 +734,16 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius, edge = edge})
 }
 
+// How round the corners of the frame of a table are, in points.
+TABLE_RADIUS :: 8
+
+// A line of the grid of a table (`Decor_Kind.Grid`), or with a radius
+// its frame, a ring with round corners (`layout.table_grid` reads them).
+@(private)
+push_grid :: proc(l: ^Layout, x, y, w, h: f32, radius: f32 = 0) {
+	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = l.style.rule, radius = radius, kind = .Grid})
+}
+
 // What a text of no source is (`Para.src` is nil): where its text comes
 // from when it is shaped (`shape_para`).
 Unsourced :: enum u8 {
@@ -848,6 +871,18 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		}
 		y += height
 		start = line.end
+	}
+	// A text that ends with a line break ("<br>" at the end of a cell of
+	// a table) has an empty line after it, as in an editor: the caret
+	// after the break is there.
+	if para.src != nil && !para.mono && len(l.work.lines) > 0 && para.base + para.len <= len(para.src.bytes) && para.src.bytes[para.base + para.len - 1] == '\n' {
+		last := l.work.lines[len(l.work.lines) - 1]
+		if int(last.para) == index {
+			if line, ok := text.paragraph_end_line(para.handle, last.line); ok {
+				append(&l.work.lines, Line{para = i32(index), height = para.line_height, line = line, x = x + aligned(align, width), top = y})
+				y += para.line_height
+			}
+		}
 	}
 	return y
 }
@@ -1361,7 +1396,8 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	case .Rule:
 		height = 1
 	case .Table:
-		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * CELL_PAD_Y)
+		_, pad_y := cell_pad(l)
+		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -1497,7 +1533,8 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
-				place_marker(l, b, x, l.y + CELL_PAD_Y, body_line, span_font(l, {}, l.m.body, true))
+				_, pad_y := cell_pad(l)
+				place_marker(l, b, x, l.y + pad_y, body_line, span_font(l, {}, l.m.body, true))
 			case .Rule:
 				place_marker(l, b, x, l.y - body_line / 2, body_line, nil)
 			}

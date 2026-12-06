@@ -412,3 +412,36 @@ test_the_bytes_that_go_come_back_as_the_text_of_before :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// A range that starts after an empty block of code does not take the
+// code out: the block has a place, also with no text.
+@(test)
+test_a_range_after_empty_code_keeps_the_code :: proc(t: ^testing.T) {
+	source := "```\n```\n\n\ntext\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	edit, _, ok := replace_range(&doc, 8, 14, "", allocator = context.temp_allocator)
+	if ok {
+		testing.expect(t, strings.has_prefix(after(&doc, edit), "```\n```"), after(&doc, edit))
+	}
+}
+
+// Select All in a table with no text in its first and its last cell
+// is all of the text of the table: a delete takes the table out. The
+// empty cells have a place for the caret, which the range does not
+// need.
+@(test)
+test_select_all_takes_a_table_with_empty_end_cells :: proc(t: ^testing.T) {
+	source := "| | **H** | |\n|---|---|---|\n| left | mid | right |\n| | end | |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	s := select_all(&doc)
+	a, has_a := source_of(&doc, s.anchor)
+	b, has_b := source_of(&doc, s.focus)
+	testing.expect(t, has_a && has_b)
+	edit, _, ok := replace_range(&doc, a, b, "", allocator = context.temp_allocator)
+	testing.expect(t, ok)
+	if ok {
+		testing.expect(t, !strings.contains(after(&doc, edit), "|"), after(&doc, edit))
+	}
+}

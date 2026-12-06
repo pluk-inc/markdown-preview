@@ -5401,11 +5401,16 @@ md_analyze_table_alignment(MD_CTX* ctx, OFF beg, OFF end, MD_ALIGN* align, int n
 static int md_process_normal_block_contents(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines);
 
 static int
-md_process_table_cell(MD_CTX* ctx, MD_BLOCKTYPE cell_type, MD_ALIGN align, OFF beg, OFF end)
+md_process_table_cell(MD_CTX* ctx, MD_BLOCKTYPE cell_type, MD_ALIGN align, OFF beg, OFF end, int missing)
 {
     MD_LINE line;
     MD_BLOCK_TD_DETAIL det;
     int ret = 0;
+
+    /* (Patch) The source of the cell, before its spaces go. */
+    det.beg = beg;
+    det.end = end;
+    det.missing = missing;
 
     while(beg < end  &&  ISWHITESPACE(beg))
         beg++;
@@ -5467,11 +5472,11 @@ md_process_table_row(MD_CTX* ctx, MD_BLOCKTYPE cell_type, OFF beg, OFF end,
     /* Process cells. */
     MD_ENTER_BLOCK(MD_BLOCK_TR, NULL);
     for(i = 0; i < j-1 && i < col_count; i++)
-        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i], cell_begs[i], cell_begs[i+1]-1));
+        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i], cell_begs[i], cell_begs[i+1]-1, 0));
     /* Make sure we report enough table cells even if the current table contains
      * too few of them. */
     while(i < col_count)
-        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], 0, 0));
+        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], end, end, 1));
     MD_LEAVE_BLOCK(MD_BLOCK_TR, NULL);
 
 abort:

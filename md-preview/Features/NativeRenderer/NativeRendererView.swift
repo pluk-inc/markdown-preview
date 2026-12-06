@@ -3818,8 +3818,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         if mdcore_caret_move(ctx, move, extend) {
             caretDidMove()
         } else if move == MDCORE_MOVE_DOWN, !extend, mdcore_paragraph_below(ctx) {
-            // Down from code that ends the document: the core made an
-            // empty paragraph after it, the only place below such code.
+            // Down from code or a table that ends the document: the core
+            // made an empty paragraph after it, the only place below it.
             didEdit()
         }
     }

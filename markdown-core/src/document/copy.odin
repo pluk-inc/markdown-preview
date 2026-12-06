@@ -33,7 +33,9 @@ package document
 
 // The range of the source that a copy in Edit Mode gives for the text
 // between two addresses, `from` before `to`. False when it is empty.
-copy_range :: proc(doc: ^Document, from, to: Address) -> (start, end: int, ok: bool) {
+// With no `blocks`, rules 3 and 4 are out: the text of one cell of a
+// table is that cell, also when it is all of the text of its table.
+copy_range :: proc(doc: ^Document, from, to: Address, blocks := true) -> (start, end: int, ok: bool) {
 	if doc.count == 0 || !before(from, to) || from.block < 0 || to.block >= doc.count {
 		return
 	}
@@ -51,12 +53,22 @@ copy_range :: proc(doc: ^Document, from, to: Address) -> (start, end: int, ok: b
 	defer if to.block != from.block {
 		delete(to_places)
 	}
-	start = copy_start(doc, from_places[:], from, to) or_return
-	end = copy_end(doc, to_places[:], to) or_return
+	return copy_range_in(doc, from_places[:], to_places[:], from_pairs[:], to_pairs[:], from, to, blocks)
+}
+
+// `copy_range` with the maps of the two blocks and their pairs, made by
+// the caller (`block_map`): for many copies in one block, the cells of a
+// table, with one map.
+copy_range_in :: proc(doc: ^Document, from_places, to_places: []Place, from_pairs, to_pairs: []Pair, from, to: Address, blocks := true) -> (start, end: int, ok: bool) {
+	if doc.count == 0 || !before(from, to) || from.block < 0 || to.block >= doc.count {
+		return
+	}
+	start = copy_start(doc, from_places, from, to) or_return
+	end = copy_end(doc, to_places, to) or_return
 
 	// 3. A block whose text is all selected.
-	holds_start := at_text_start(doc, from)
-	holds_end := at_text_end(doc, to)
+	holds_start := blocks && at_text_start(doc, from)
+	holds_end := blocks && at_text_end(doc, to)
 	if holds_start && (to.block > from.block || holds_end) {
 		start = min(start, block_start(doc, from.block))
 	}
@@ -66,14 +78,14 @@ copy_range :: proc(doc: ^Document, from, to: Address) -> (start, end: int, ok: b
 		end = max(end, content_end(doc, to.block))
 	}
 	// 4. All of the text is all of the source.
-	if first, last, any := text_ends(doc); any && !before(first, from) && !before(to, last) {
+	if first, last, any := text_ends(doc); blocks && any && !before(first, from) && !before(to, last) {
 		start, end = bom_size(doc.source), len(doc.source)
 	}
 	// 2. Elements whose text is all selected; an element in another is
 	// all selected once that one is.
 	for grew := true; grew; {
 		grew = false
-		for pairs in ([2][]Pair{from_pairs[:], to_pairs[:]}) {
+		for pairs in ([2][]Pair{from_pairs, to_pairs}) {
 			for pair in pairs {
 				if pair.line || pair.close <= pair.open_end {
 					continue
@@ -162,7 +174,7 @@ copy_end :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int, 
 }
 
 // True when no character of the block of an address is before it.
-@(private = "file")
+@(private)
 at_text_start :: proc(doc: ^Document, at: Address) -> bool {
 	if at.byte > 0 || at.empty > 0 || at.spaces > 0 {
 		return false
@@ -177,7 +189,7 @@ at_text_start :: proc(doc: ^Document, at: Address) -> bool {
 }
 
 // True when no character of the block of an address is after it.
-@(private = "file")
+@(private)
 at_text_end :: proc(doc: ^Document, at: Address) -> bool {
 	texts := block_texts(block_at(doc, at.block))
 	if at.cell >= len(texts) || at.byte < len(texts[at.cell].bytes) {
@@ -200,6 +212,10 @@ content_end :: proc(doc: ^Document, block: int) -> int {
 
 // Appends the source that a copy in Edit Mode gives for a selection.
 selection_source :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
+	if block, cells, ok := copied_cells(doc, s); ok {
+		cells_source(doc, block, cells, out)
+		return
+	}
 	if from, to, ok := selection_range(s); ok {
 		if start, end, has := copy_range(doc, from, to); has {
 			append(out, ..doc.source[start:end])
@@ -285,6 +301,10 @@ text_end_of :: proc(doc: ^Document, block: int) -> Address {
 
 // Appends what a copy in Read mode gives for a selection (`reader_copy`).
 selection_reader_copy :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
+	if block, cells, ok := copied_cells(doc, s); ok {
+		cells_source(doc, block, cells, out)
+		return
+	}
 	if from, to, ok := selection_range(s); ok {
 		reader_copy(doc, from, to, out)
 	}

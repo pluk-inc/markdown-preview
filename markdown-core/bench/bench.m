@@ -378,6 +378,92 @@ static double page_moved(void *ctx, double *end) {
     return moved;
 }
 
+// Select All in a table with the caret in marks that show: the marks
+// hide and all of the cells stay selected. A delete takes the table out,
+// and after Undo the selection is the one of Select All again, so the
+// next delete takes the table out again, and does not clear its cells.
+static const char *select_all_table_check(void) {
+    void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    const char *start = "| | **H** | |\n|---|---|---|\n| left | mid | right |\n| | end | |\n";
+    mdcore_set_markdown(ctx, start, (long)strlen(start));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    const char *wrong = NULL;
+    long n = 0;
+    if (!mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT)) {
+        wrong = "no caret in the table";
+    } else {
+        mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
+        mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
+        mdcore_select_all(ctx);
+        const char *selected = mdcore_selection_source(ctx, &n);
+        NSString *copied = [[NSString alloc] initWithBytes:selected length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+        if (![copied containsString:@"left"] || ![copied containsString:@"right"]) {
+            wrong = "Select All with marks that show does not select all of the cells";
+        } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+            wrong = "a delete after Select All does nothing in a table";
+        } else {
+            const char *after = mdcore_source(ctx, &n);
+            NSData *gone = [NSData dataWithBytes:after length:(NSUInteger)n];
+            if (memchr(gone.bytes, '|', gone.length) != NULL) {
+                wrong = "a delete after Select All does not take the table out";
+            } else if (!mdcore_undo(ctx) || !mdcore_has_selection(ctx)) {
+                wrong = "Undo of a delete after Select All does not select the text again";
+            } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+                wrong = "after Undo, a delete does nothing";
+            } else {
+                const char *again = mdcore_source(ctx, &n);
+                if (![gone isEqualToData:[NSData dataWithBytes:again length:(NSUInteger)n]]) wrong = "after Undo, the selection is not the one of Select All";
+            }
+        }
+    }
+    mdcore_destroy(ctx);
+    return wrong;
+}
+
+// The steps of Backspace in a row that has fewer cells than the table:
+// the row is selected, its text goes, and after Undo all of its cells
+// are selected again, so the next two deletes take the row out. Then a
+// column through a row with no pipe: its text goes, and the row stays.
+static const char *short_row_check(void) {
+    void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    const char *start = "| a | b | c |\n|---|---|---|\n|  | x |\n";
+    mdcore_set_markdown(ctx, start, (long)strlen(start));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    const char *wrong = NULL;
+    long n = 0;
+    if (!mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT) || !mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false)) {
+        wrong = "no caret in the short row";
+    } else if (mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_has_selection(ctx)) {
+        wrong = "Backspace in an empty cell does not select its row";
+    } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_undo(ctx)) {
+        wrong = "the text of a selected short row does not go";
+    } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+        wrong = "after Undo, the cells of the short row are not all selected";
+    } else {
+        mdcore_source(ctx, &n);
+        if (n != (long)strlen("| a | b | c |\n|---|---|---|\n")) wrong = "the short row does not go";
+    }
+    if (wrong == NULL) {
+        const char *piped = "| H | v |\n|---|---|\nx\n";
+        mdcore_set_markdown(ctx, piped, (long)strlen(piped));
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, true);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, true);
+        if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+            wrong = "the text of a column through a row with no pipe does not go";
+        } else {
+            const char *source = mdcore_source(ctx, &n);
+            NSString *now = [[NSString alloc] initWithBytes:source length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+            if (![now isEqualToString:@"|  | v |\n|---|---|\n|  |\n"]) wrong = "a row with no pipe does not stay a row when its text goes";
+        }
+    }
+    mdcore_destroy(ctx);
+    return wrong;
+}
+
 // The selected text, or "" with nothing selected.
 static NSString *selected_text(void *ctx) {
     if (!mdcore_has_selection(ctx)) return @"";
@@ -489,6 +575,10 @@ static const char *word_click_check(void) {
 }
 
 static const char *caret_walk(void *ctx, long length) {
+    const char *short_wrong = short_row_check();
+    if (short_wrong != NULL) return short_wrong;
+    const char *table_wrong = select_all_table_check();
+    if (table_wrong != NULL) return table_wrong;
     const char *list_wrong = list_caret_check();
     if (list_wrong != NULL) return list_wrong;
     const char *code_wrong = typed_code_check();
@@ -720,7 +810,13 @@ static const char *caret_walk(void *ctx, long length) {
         if (gone != (now != size)) return "a delete says a thing of the source that is not so";
         if (now > size) return "a delete made the source longer";
         // A selection that has no edit stays (one from code into text).
-        if (gone && mdcore_has_selection(ctx)) return "text is selected after a delete";
+        // Selected cells stay selected when their text goes (the next
+        // delete takes the rows out): their source is a table.
+        if (gone && mdcore_has_selection(ctx)) {
+            long length = 0;
+            const char *selected = mdcore_selection_source(ctx, &length);
+            if (length == 0 || selected[0] != '|') return "text is selected after a delete";
+        }
         if (mdcore_caret_offset(ctx) < 0 || mdcore_caret_offset(ctx) > now) return "the caret has no offset after a delete";
         // On through the text, with a selection that the next delete
         // takes each third time.
