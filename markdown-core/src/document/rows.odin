@@ -12,7 +12,8 @@ import "core:bytes"
 // for a table of 20,000 rows, for each key.
 //
 // Only where a line of a row is read the same alone: the table is in no
-// list and no quote (each line would start with their marks), and the
+// list and no quote (each line would start with their marks) and in no
+// HTML that a tag before it opened (`Block.inside`), and the
 // lines start with a bar (a line with none can end the table, or be a
 // part of another block) and have no bracket (a link of a definition, or
 // a footnote, of the rest of the document) and no "<" (raw HTML can
@@ -23,7 +24,9 @@ import "core:bytes"
 @(private)
 table_lines :: proc(doc: ^Document, block: int) -> (start, body: int, ok: bool) {
 	b := block_at(doc, block)
-	if b.kind != .Table || b.columns == 0 || b.quote_depth > 0 || b.list_depth > 0 || b.pictured {
+	// Not in a list or a quote, and not after HTML that says what its
+	// lines are (`Block.inside`): a parse of its lines does not know it.
+	if b.kind != .Table || b.columns == 0 || b.quote_depth > 0 || b.list_depth > 0 || b.pictured || b.inside {
 		return
 	}
 	start = block_start(doc, block)

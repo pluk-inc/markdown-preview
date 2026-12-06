@@ -888,18 +888,21 @@ These came from the maintainer. Do not undo one without asking.
   compare the records after random edits with a new layout of the
   same text (`tables_test.odin`).
   An edit in the body rows of a table parses only those rows
-  (`prepare_rows`, `document/rows.odin`): each row of a table is one
+  (`prepare_rows` in `document/change.odin`, with the helpers of
+  `document/rows.odin`): each row of a table is one
   line, and its cells are of that line only, so the header, the line
   of the alignments, and the edited lines parse alone as a table with
   the cells of those rows, which take the place of the old ones in
   the block (`commit_rows`). Only where a line is read the same alone:
-  the table is in no list and no quote, each line starts with a bar
-  and has no bracket (a link of a definition or a footnote of the rest
+  the table is in no list, no quote, and no HTML that a tag before it
+  opened (`Block.inside`); each edited line, before and after the
+  edit, starts with a bar and has no bracket (a link of a definition or a footnote of the rest
   of the document), no "<" there or in the rows above (raw HTML can
   reach past its line: a link that a row opens is in the rows below),
   and no carriage return; the document has no footnotes, and the table
-  with the new rows keeps no more cells than a parse of all of it. Each other edit
-  parses a piece, as before. The tests compare the document after
+  with the new rows keeps no more cells than a parse of all of it.
+  Each other edit takes the path it took before: a parse of a piece,
+  or of all of the source (`prepare`). The tests compare the document after
   random edits with a parse of all of the new source
   (`change_test.odin`).
   The map of the caret in such a table is of its row and the row
