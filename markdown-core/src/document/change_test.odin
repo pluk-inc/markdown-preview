@@ -169,3 +169,29 @@ test_the_map_of_a_row_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, rows_mapped > 60, fmt.tprintf("%d maps of a row", rows_mapped))
 }
+
+// A caret in a row whose cells are empty, after a row with empty cells
+// too: the map of the rows has no place there, and the address is the
+// one of the map of all of the table (the end of the last cell before).
+@(test)
+test_the_map_of_empty_rows_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
+	for source in ([]string{"| H |\n|---|\n| a |\n|  |\n|  |\n\nafter\n", "| H | I |\n|---|---|\n| a | b |\n|  |  |\n|  |  |\n"}) {
+		doc := parse(source)
+		defer destroy(&doc)
+		block := 0
+		_, body, ok := table_lines(&doc, block)
+		testing.expect(t, ok)
+		full := block_map(&doc, block)
+		defer delete(full)
+		for o in body ..< len(source) {
+			if block_at_offset(&doc, o) != block {
+				break
+			}
+			places, _ := caret_map(&doc, block, o)
+			defer delete(places)
+			a := address_for(&doc, full[:], block, o)
+			b := address_for(&doc, places[:], block, o)
+			testing.expect(t, a == b, fmt.tprintf("%q, offset %d: %v, not %v", source, o, b, a))
+		}
+	}
+}

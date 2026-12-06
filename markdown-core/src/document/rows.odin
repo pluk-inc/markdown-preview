@@ -121,12 +121,22 @@ map_has_offset :: proc(cover: Map_Cover, offset: int) -> bool {
 
 // `block_map` for the place of the caret at an offset of the source: of
 // the row of a table that has the offset, when the rows of the table can
-// be read one at a time; of all of the block when not.
+// be read one at a time and their map has the offset; of all of the
+// block when not.
 caret_map :: proc(doc: ^Document, block, offset: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, cover: Map_Cover) {
 	if start, body, ok := table_lines(doc, block); ok {
 		if row, line, end, has := row_of_offset(doc, block, body, offset); has {
+			had := pairs != nil ? len(pairs) : 0
 			if places, cover, ok = row_map(doc, block, start, body, row, line, end, pairs); ok {
-				return
+				if map_has_offset(cover, offset) {
+					return
+				}
+				// The offset is before the first place of the rows (their
+				// cells are empty): its place is in a row above.
+				delete(places)
+				if pairs != nil {
+					resize(pairs, had)
+				}
 			}
 		}
 	}
@@ -205,6 +215,11 @@ row_map :: proc(doc: ^Document, block, start, body, row, line, end: int, pairs: 
 		}
 	}
 	resize(&places, kept)
+	if kept == 0 {
+		// Empty cells only: no place says where the rows are.
+		delete(places)
+		return nil, {}, false
+	}
 	if pairs != nil {
 		// Each pair is in the header or in one row.
 		for pair in own {
@@ -216,7 +231,7 @@ row_map :: proc(doc: ^Document, block, start, body, row, line, end: int, pairs: 
 			append(pairs, moved)
 		}
 	}
-	from := len(places) > 0 ? places[0].source : line
+	from := places[0].source
 	first_cell := row == 1 ? 0 : first_row * columns
 	return places, {first_cell, (row + 1) * columns, from, end}, true
 }
