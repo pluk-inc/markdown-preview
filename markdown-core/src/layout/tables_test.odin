@@ -115,7 +115,15 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 		}
 		if mem.compare(mem.slice_to_bytes(a.decor), mem.slice_to_bytes(b.decor)) != 0 {
 			for d, i in a.decor {
-				if mem.compare_ptrs(&a.decor[i], &b.decor[i], size_of(Decor)) != 0 {
+				// Records below a change move by what it made higher
+				// (`put_below`): a top that a new layout adds up from the
+				// line (the box of inline code, from its baseline) can be
+				// one step of an f32 apart from the moved one.
+				moved := d
+				if abs(moved.y - b.decor[i].y) <= max(abs(moved.y), 1) * 1e-6 {
+					moved.y = b.decor[i].y
+				}
+				if mem.compare_ptrs(&moved, &b.decor[i], size_of(Decor)) != 0 {
 					return fail(t, what, fmt.tprintf("decoration %d of part %d is %v, not %v", i, p, d, b.decor[i]), loc)
 				}
 			}
@@ -1080,5 +1088,165 @@ test_the_lines_and_the_bars_of_a_table_in_progress :: proc(t: ^testing.T) {
 		case 2:
 			testing.expect(t, abs(line.x + line.line.width - right) < 0.001, fmt.tprintf("line %d ends at %v, not %v", i, line.x + line.line.width, right))
 		}
+	}
+}
+
+// A random edit in the body of the table of a source, as a reader makes
+// one: a character typed in a cell or taken out of it, a row more or a
+// row less, a cell that gets many words (the widest of its column, two
+// lines at a narrow page), or a style. The caller deletes the result.
+@(private = "file")
+random_table_edit :: proc(source: string) -> string {
+	// The lines of the body of the table: after the line of its
+	// alignments, each line that starts with a bar.
+	Row :: struct {
+		start, end: int,
+	}
+	rows := make([dynamic]Row, context.temp_allocator)
+	body := false
+	for start := 0; start < len(source); {
+		end := strings.index_byte(source[start:], '\n')
+		end = end < 0 ? len(source) : start + end
+		line := source[start:end]
+		if strings.has_prefix(line, "|") {
+			if body {
+				append(&rows, Row{start, end})
+			}
+			body ||= strings.has_prefix(line, "| ---") || strings.has_prefix(line, "|---")
+		}
+		start = end + 1
+	}
+	row := rows[rand.int_max(len(rows))]
+	line := source[row.start:row.end]
+	// The bars of the row; a cell is between two of them.
+	bars := make([dynamic]int, context.temp_allocator)
+	for i in 0 ..< len(line) {
+		if line[i] == '|' {
+			append(&bars, row.start + i)
+		}
+	}
+	cell := rand.int_max(len(bars) - 1)
+	// The text of the cell, with no space at its sides.
+	from, to := bars[cell] + 2, bars[cell + 1] - 1
+	switch rand.int_max(10) {
+	case 0:
+		return strings.concatenate({source[:row.end + 1], "| new | 1 | row | a | b | c |\n", source[row.end + 1:]})
+	case 1:
+		if len(rows) > 2 {
+			return strings.concatenate({source[:row.start], source[row.end + 1:]})
+		}
+	case 2:
+		return strings.concatenate({source[:to], " and many more words than each other cell of the table has", source[to:]})
+	case 3:
+		return strings.concatenate({source[:from], "**bold** ", source[from:]})
+	case 4, 5:
+		if to - from > 1 {
+			at := from + rand.int_max(to - from)
+			// Not inside a character of more than one byte.
+			for at > from && source[at] & 0xC0 == 0x80 {
+				at -= 1
+			}
+			size := 1
+			for at + size < to && source[at + size] & 0xC0 == 0x80 {
+				size += 1
+			}
+			if source[at] != '*' && source[at] != '`' {
+				return strings.concatenate({source[:at], source[at + size:]})
+			}
+		}
+	}
+	at := from + rand.int_max(max(to - from, 1))
+	for at > from && source[at] & 0xC0 == 0x80 {
+		at -= 1
+	}
+	return strings.concatenate({source[:at], "x", source[at:]})
+}
+
+// Random edits in the rows of a table, with the table in progress at
+// different rows and with all of it laid out, at a wide page and at one
+// where cells have two lines: after each, the table and the blocks below
+// it have the records of a new layout of the new source.
+@(test)
+test_random_edits_in_a_table_give_the_records_of_a_new_layout :: proc(t: ^testing.T) {
+	state := rand.create(0x7ab1e5)
+	context.random_generator = rand.default_random_generator(&state)
+	table := mixed_source(300)
+	source := strings.concatenate({"# Title\n\n", table, "\nAfter the table.\n\n- an item\n"})
+	delete(table)
+	defer delete(source)
+	for width in ([]f32{900, 520}) {
+		for complete in ([]bool{false, true}) {
+			for step in 0 ..< 40 {
+				f: Fixture
+				setup(&f, source, width)
+				lay_out(&f.page, 0, 700 + f64(rand.int_max(4)) * 2000, 0)
+				if complete {
+					all_of(&f.page)
+				}
+				now := random_table_edit(source)
+				change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+				apply_change(&f.page, change)
+				expect_ok(t, &f.page)
+				lay_out(&f.page, 0, 700, 0)
+				expect_ok(t, &f.page)
+				all_of(&f.page)
+				expect_ok(t, &f.page)
+				expect_fresh(t, &f.page, now, width, fmt.tprintf("edit %d at %v, %s", step, width, complete ? "complete" : "in progress"))
+				teardown(&f)
+				delete(source)
+				source = now
+			}
+		}
+	}
+}
+
+// An edit in a row of a table that keeps the widths of its columns lays
+// out the rows of the edit only: the other rows keep their records, also
+// the shaped text of the ones that showed. A table in progress keeps the
+// rows above the edit and goes on from it.
+@(test)
+test_an_edit_in_a_table_lays_out_only_its_rows :: proc(t: ^testing.T) {
+	EDITS := []struct {
+		find, text: string,
+		lines:      int, // of the rows that the edit made
+	} {
+		{"| row 10 |", "| row 10x |", 3},
+		{"| row 11 |", "| new | 1 | row |\n| row 11 |", 3},
+		{"| new | 1 | row |\n", "", 0},
+		{"| row 1990 |", "| row 199 |", 3},
+	}
+	for complete in ([]bool{false, true}) {
+		source := rows_source(2000)
+		f: Fixture
+		setup(&f, source, 900)
+		delete(source)
+		defer teardown(&f)
+		lay_out(&f.page, 0, 700, 0)
+		if complete {
+			all_of(&f.page)
+		}
+		for edit in EDITS {
+			shape_all(&f.page)
+			part := &f.page.parts[0]
+			rows := part.next
+			now, replaced := strings.replace(string(f.doc.source), edit.find, edit.text, 1)
+			if !testing.expect(t, replaced, edit.find) {
+				return
+			}
+			change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+			testing.expect(t, change.rows_head > 0, edit.find)
+			apply_change(&f.page, change)
+			expect_ok(t, &f.page)
+			part = &f.page.parts[0]
+			if complete {
+				testing.expect_value(t, unshaped_lines(&f.page), edit.lines)
+			} else {
+				testing.expect_value(t, part.next, min(change.rows_head, rows))
+				testing.expect_value(t, unshaped_lines(&f.page), 0)
+			}
+			delete(now)
+		}
+		all_of(&f.page)
+		expect_fresh(t, &f.page, string(f.doc.source), 900, complete ? "complete" : "in progress")
 	}
 }

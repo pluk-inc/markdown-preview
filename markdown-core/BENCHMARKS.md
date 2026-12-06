@@ -208,6 +208,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-03 | a measured paragraph shaped one time, a pattern of a grammar tried only where it can match, a grammar built in less time (see the section) | 497 / 497 to the drawn frame, 506 / 519 to the committed one (the base 483 / 489 and 492 / 511; not marked, the Mac had load) | 72 / 86 (the base 66 / 86; `short` marked with a spread of 24 %, see the section); highest 167 / 181 (the base 166 / 181) | 445 / 490 (the base 446 / 493) | 11.2 / 11.2 (the base 11.2 / 11.5; the same instructions); the parse 0.11 / 7.19 (the base 0.12 / 7.31) | 4.15 / 370 (the base 3.42 / 380; instructions -1.2 % / -0.9 %) | 0.076 / 0.061 (the base 0.087 / 0.068; instructions -1.0 % / -2.4 %) | 7.52 / 20.8 (the base 7.54 / 20.8) |
 | 2026-12-04 | a code card with no header row; the language of a block in the pill of the host (see the section) | 522 / 520 to the drawn frame, 531 / 541 to the committed one (the base 515 / 523 and 524 / 544; not marked, the Mac had load) | 53 / 72 (the base 53 / 73); highest 145 / 165 (the base 146 / 165) | 476 / 499 (the base 472 / 485; not marked) | 11.0 / 11.7 (the base 11.6 / 11.2; instructions -0.5 % / -0.4 %); the parse 0.11 / 7.45 (the base 0.12 / 7.15; the same instructions) | 3.24 / 388 (the base 3.93 / 393; instructions -1.9 % / -0.2 %) | 0.095 / 0.067 (the base 0.104 / 0.067; instructions -1.7 % / +0.9 %) | 7.55 / 20.3 (the base 7.54 / 20.8) |
 | 2026-12-05 | a table of many rows shapes only the cells that it must, and is laid out in steps (see the section) | 556 / 562 to the drawn frame, 564 / 583 to the committed one (the base 589 / 594 and 597 / 615; not marked, the Mac had load) | 59 / 79 (the base 59 / 79); highest 159 / 175 (the base too) | 465 / 503 (the base 460 / 505; not marked) | 10.3 / 11.1 (the base 10.4 / 11.0; instructions +0.0 % / -0.7 %); the parse 0.11 / 7.08 (the base 0.11 / 7.12; the same instructions) | 3.15 / 377 (the base 3.23 / 374; the same instructions) | 0.088 / 0.060 (the base 0.089 / 0.074; instructions +0.6 % / -0.4 %) | 7.43 / 20.3 (the base 7.50 / 20.2) |
+| 2026-12-06 | an edit in a large table lays out only its changed rows (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 11.5 / 11.5 (the base 12.2 / 11.5; instructions -0.2 % / -0.3 %); the parse 0.12 / 7.33 (the base 0.13 / 7.38) | none | 0.54 / 0.53 (the base 0.64 / 0.52; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3798,3 +3799,37 @@ time after its start.
 | Long: start of the process to the drawn frame (ms) | 509 | 485 |
 | Long: instructions 6 s after the frame (millions) | 3663 | 3672 |
 | Long: memory 6 s after the frame (MB) | 72.4 | 72.9 |
+
+## An edit in a large table lays out only its rows (2026-12-06)
+
+The first of three pull requests for a key in a large table. `core.py
+--base origin/main --documents short,long,table,table-mixed,table-mixed20`,
+four runs of each build in turns, the Mac at a load of 13 to 50 (other
+work): read the instructions.
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `table-mixed20`: a typed character at a caret that a click put in the view (CPU ms) | 372 | 57.9 | -85.1 %, marked |
+| `table-mixed20`: a step of the caret (CPU ms) | 1.72 | 1.56 | -17.5 %, marked |
+| `table-mixed20`: CPU for the full run (ms) | 19,536 | 11,837 | -45.8 %, marked |
+| `table-mixed`: a typed character at a caret (CPU ms) | 36.7 | 7.02 | -83.6 %, marked |
+| `table-mixed`: a step of the caret (CPU ms) | 0.344 | 0.264 | -39.7 %, marked |
+| `table`: a typed character at a caret (CPU ms) | 8.71 | 5.22 | -45.2 %, marked |
+| `table`: a step of the caret (CPU ms) | 0.358 | 0.269 | -43.3 %, marked |
+| `long`: a typed character at a caret (CPU ms) | 1.11 | 1.43 | -1.4 %, marked for the time only (±65 % and ±49 %) |
+| Each other case of the five documents | – | – | no mark |
+
+The typed character in the table of 20,000 rows is 959 million
+instructions now, of 6,400: the layout of the rows above the view is
+gone, and what is left is a parse of all of the table (the next pull
+request) and the map of the caret, which is a parse of all of the
+table too (the one after it). The case `change`
+(a new text with a change in its middle, 353 ms) did not change: it
+is not the key at a caret that this pull request is for.
+The step of the caret is lower because a step lays out the block of
+the caret when its marks show or go, and that is a table.
+
+No `app.py` run for this one: it changes no code of the host, and the
+launch does not edit a table. The last pull request of the stack has
+the run of the app with all three.
+

@@ -388,7 +388,9 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 		for block := change.first; block < change.first + change.added; {
 			p, slot := document.locate(l.doc, block)
 			count := min(change.first + change.added - block, l.doc.parts[p].count - slot)
-			remake_blocks(l, p, slot, count)
+			if change.added != 1 || !remake_rows(l, p, slot, change) {
+				remake_blocks(l, p, slot, count)
+			}
 			block += count
 		}
 		if change.added > 0 {
@@ -1699,34 +1701,10 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	// part keeps its records down to the change.
 	stays := first + count <= blocks_done(part)
 	b := stays ? work.boxes[first + count - 1] : work.boxes[len(work.boxes) - 1]
-	for line in work.lines[a.line_first:b.line_end] {
-		text.line_destroy(line.line)
-	}
-	for para in work.paras[a.para_first:b.para_end] {
-		text.paragraph_destroy(para.handle)
-	}
-	// The tasks go down the blocks.
-	tasks, tasks_end := 0, 0
-	for tasks < len(work.tasks) && work.tasks[tasks].block < first {
-		tasks += 1
-	}
-	for tasks_end = tasks; tasks_end < len(work.tasks) && work.tasks[tasks_end].block < first + count; {
-		tasks_end += 1
-	}
-	if stays {
-		// Out of the way of the layout of the changed blocks, which
-		// puts its records at the end.
-		append(&below.boxes, ..work.boxes[first + count:])
-		append(&below.lines, ..work.lines[b.line_end:])
-		append(&below.decor, ..work.decor[b.decor_end:])
-		append(&below.paras, ..work.paras[b.para_end:])
-		append(&below.tasks, ..work.tasks[tasks_end:])
-	}
-	resize(&work.boxes, first)
-	resize(&work.lines, a.line_first)
-	resize(&work.decor, a.decor_first)
-	resize(&work.paras, a.para_first)
-	resize(&work.tasks, tasks)
+	// Out of the way of the layout of the changed blocks, which puts its
+	// records at the end.
+	rest := Cut{first + count, b.line_end, b.decor_end, b.para_end, tasks_before(work, first + count), b.bottom}
+	cut_work(work, below, {first, a.line_first, a.decor_first, a.para_first, tasks_before(work, first), a.top}, rest, stays)
 	show_work(l)
 	l.y, l.in_block, l.next, l.figure = above, false, 0, {}
 	// The lines that can have shaped text: the ones above the change now,
@@ -1753,41 +1731,98 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	// The records below again, after the new ones, each as much lower
 	// as the changed blocks are higher.
 	down := l.y - b.bottom
-	boxes, lines, decor, paras := len(work.boxes), len(work.lines), len(work.decor), len(work.paras)
-	tasks = len(work.tasks)
+	put_below(l, part, rest, down, was)
+	// The layout of the part is where it was, that much lower.
+	l.y, l.in_block, l.next, l.figure = was.y + down, was.in_block, was.next, was.figure
+	end_work(l)
+}
+
+// Where the records of a part are cut: the first box, line, decor, text,
+// and task from there on, and the top of what is there.
+@(private)
+Cut :: struct {
+	box, line, decor, para, task: int,
+	top:                          f32,
+}
+
+// How many tasks of the work are of blocks before `block`: the tasks go
+// down the blocks.
+@(private)
+tasks_before :: proc(work: ^Work, block: int) -> (tasks: int) {
+	for tasks < len(work.tasks) && work.tasks[tasks].block < block {
+		tasks += 1
+	}
+	return
+}
+
+// Takes the records of the work from `keep` on out of it: the ones
+// before `rest` go, and the ones from `rest` on wait in `below`
+// (`put_below`), when `stash`.
+@(private)
+cut_work :: proc(work, below: ^Work, keep, rest: Cut, stash: bool) {
+	for line in work.lines[keep.line:rest.line] {
+		text.line_destroy(line.line)
+	}
+	for para in work.paras[keep.para:rest.para] {
+		text.paragraph_destroy(para.handle)
+	}
+	if stash {
+		append(&below.boxes, ..work.boxes[rest.box:])
+		append(&below.lines, ..work.lines[rest.line:])
+		append(&below.decor, ..work.decor[rest.decor:])
+		append(&below.paras, ..work.paras[rest.para:])
+		append(&below.tasks, ..work.tasks[rest.task:])
+	}
+	resize(&work.boxes, keep.box)
+	resize(&work.lines, keep.line)
+	resize(&work.decor, keep.decor)
+	resize(&work.paras, keep.para)
+	resize(&work.tasks, keep.task)
+}
+
+// The records of `below` (`cut_work`) again, after the ones of the work,
+// as much lower as `down`; `rest` is where they were. Gives how many
+// lines, decor, and texts more are before them now.
+@(private)
+put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (lines, decor, paras: int) {
+	work, below := &l.work, &l.below
+	lines, decor, paras = len(work.lines) - rest.line, len(work.decor) - rest.decor, len(work.paras) - rest.para
+	boxes, lines_at, decor_at, tasks_at := len(work.boxes), len(work.lines), len(work.decor), len(work.tasks)
 	append(&work.boxes, ..below.boxes[:])
 	append(&work.lines, ..below.lines[:])
 	append(&work.decor, ..below.decor[:])
 	append(&work.paras, ..below.paras[:])
 	append(&work.tasks, ..below.tasks[:])
 	work_clear(below)
-	for &box in work.boxes[boxes:] {
-		box.top += down
-		box.bottom += down
-		box.line_first += lines - b.line_end
-		box.line_end += lines - b.line_end
-		box.decor_first += decor - b.decor_end
-		box.decor_end += decor - b.decor_end
-		box.para_first += paras - b.para_end
-		box.para_end += paras - b.para_end
-	}
-	for &line in work.lines[lines:] {
-		line.para += i32(paras - b.para_end)
-		line.top += down
-	}
-	for &d in work.decor[decor:] {
-		d.y += down
-	}
-	for &task in work.tasks[tasks:] {
-		task.y += down
+	// Nothing to move for a change that keeps the height and the count of
+	// each record, as a key in a cell of a table most often does.
+	if down != 0 || lines != 0 || decor != 0 || paras != 0 {
+		for &box in work.boxes[boxes:] {
+			box.top += down
+			box.bottom += down
+			box.line_first += lines
+			box.line_end += lines
+			box.decor_first += decor
+			box.decor_end += decor
+			box.para_first += paras
+			box.para_end += paras
+		}
+		for &line in work.lines[lines_at:] {
+			line.para += i32(paras)
+			line.top += down
+		}
+		for &d in work.decor[decor_at:] {
+			d.y += down
+		}
+		for &task in work.tasks[tasks_at:] {
+			task.y += down
+		}
 	}
 	show_work(l)
-	if was.live_end > b.line_end {
-		note_live(part, max(was.live_first, b.line_end) + lines - b.line_end, was.live_end + lines - b.line_end)
+	if was.live_end > rest.line {
+		note_live(part, max(was.live_first, rest.line) + lines, was.live_end + lines)
 	}
-	// The layout of the part is where it was, that much lower.
-	l.y, l.in_block, l.next, l.figure = was.y + down, was.in_block, was.next, was.figure
-	end_work(l)
+	return
 }
 
 // Lays out a part with all its blocks, or down to the block `until_slot`.

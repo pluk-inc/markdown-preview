@@ -98,6 +98,14 @@ Change :: struct {
 	text_head, text_tail: int,
 	text_grew:     int,
 	text_was:      int, // the bytes of the text before
+	// For a change of one table to one table of the same shape and the
+	// same alignments, with no picture in the two (`compare_rows`): how
+	// many of its rows are the same for a layout at its start and at its
+	// end, and how many rows it had. A layout keeps the records of those
+	// rows. None known for 0 rows at the start.
+	rows_head:     int,
+	rows_tail:     int,
+	rows_was:      int,
 }
 
 // The address that an address of the document before the change has now.
@@ -181,6 +189,43 @@ layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 		}
 	}
 	return text_equal(&a.text, &b.text, a_links, b_links)
+}
+
+// Says in a change of the table `a` to the table `b` which rows are the
+// same for a layout, at the start and at the end (`Change.rows_head`).
+// Nothing for two blocks of another shape or other alignments, and for a
+// table with a picture or a formula: such a cell gives its row and the
+// widths of the columns other numbers.
+@(private)
+compare_rows :: proc(change: ^Change, a, b: ^Block, a_links, b_links: []Target) {
+	if a.kind != .Table || a.shape != b.shape || a.columns == 0 || a.pictured || b.pictured || !slice.equal(a.aligns[:], b.aligns[:]) {
+		return
+	}
+	head, tail := same_rows(a.cells, b.cells, a.columns, a_links, b_links)
+	change.rows_head, change.rows_tail, change.rows_was = head, tail, len(a.cells) / a.columns
+}
+
+// How many rows of two lists of cells of a table are the same for a
+// layout at their start, and then at their end.
+@(private)
+same_rows :: proc(a, b: []Text, columns: int, a_links, b_links: []Target) -> (head, tail: int) {
+	row_equal :: proc(x, y: []Text, a_links, b_links: []Target) -> bool {
+		for &cell, i in x {
+			if !text_equal(&cell, &y[i], a_links, b_links) {
+				return false
+			}
+		}
+		return true
+	}
+	rows_a, rows_b := len(a) / columns, len(b) / columns
+	shortest := min(rows_a, rows_b)
+	for head < shortest && row_equal(a[head * columns:][:columns], b[head * columns:][:columns], a_links, b_links) {
+		head += 1
+	}
+	for tail < shortest - head && row_equal(a[(rows_a - 1 - tail) * columns:][:columns], b[(rows_b - 1 - tail) * columns:][:columns], a_links, b_links) {
+		tail += 1
+	}
+	return
 }
 
 // Gives a block of the document the content of an equal block of the new
@@ -617,11 +662,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	// The offset is there only while marks are in a text.
 	doc.reveal = fresh.reveal != nil ? p.reveal : nil
 	end := p.first + p.count
-	// The lines that the source gets. A line ends at a byte or not by
-	// that byte and the next one, so the byte before the edit counts.
-	lines :=
-		count_lines(p.source, p.edit.start - 1, p.edit.end + p.bytes) -
-		count_lines(doc.source, p.edit.start - 1, p.edit.end)
+	lines := edit_lines(doc, p)
 
 	// The parts that can get other blocks: for the time of the change,
 	// the offsets of their blocks count from the start of the new source.
@@ -665,18 +706,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		notes_commit(doc, p.notes, p.base, p.old_start, p.edit.end, p.bytes)
 		doc.cells_most = max(doc.cells_most, fresh.cells_most)
 		doc.cells_cut ||= fresh.cells_cut
-		for part in fresh.parts {
-			for &b in part_blocks(part) {
-				for &t in block_texts(&b) {
-					for &span in t.spans {
-						span.link += span.link > 0 && .Note not_in span.style ? len(doc.links) : 0
-						span.image += span.image > 0 ? u32(len(doc.links)) : 0
-					}
-				}
-			}
-		}
-		append(&doc.links, ..fresh.links[:])
-		clear(&fresh.links)
+		adopt_links(doc, fresh)
 		// The definitions of the piece are where the new source has
 		// them; the ones after it are as much later as the source is
 		// longer.
@@ -688,13 +718,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		doc.defs_used += fresh.defs_used
 	}
 	doc.items = fresh.items
-	// The memory of the source of before is the room for the source of
-	// the next edit: the two are the same up to the start of this edit.
-	delete(doc.spare)
-	doc.spare = raw_data(doc.source)[:max(doc.source_room, len(doc.source))]
-	doc.spare_same = p.edit.start
-	doc.source, doc.source_room = p.source, p.source_room
-	p.source = nil
+	take_source(doc, p)
 
 	// The same blocks at the start, and at the end of what is left. Each
 	// is taken over as it is found. The images of the blocks that the
@@ -742,6 +766,8 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 					change.text_tail += 1
 				}
 				change.text_was, change.text_grew = len(before), len(after) - len(before)
+			} else if change.added == 1 {
+				compare_rows(&change, a, b, links_before, doc.links[:])
 			}
 			block_destroy(a)
 			a^, b^ = b^, {}
@@ -829,4 +855,41 @@ rebuild :: proc(doc, fresh: ^Document, from: int, change: ^Change) {
 		doc.count += part.count
 	}
 	change.part_first, change.parts_removed, change.parts_added = first, removed, added
+}
+
+// The document takes the new source of an edit. The memory of the source
+// of before is the room for the source of the next edit: the two are the
+// same up to the start of this edit.
+@(private)
+take_source :: proc(doc: ^Document, p: ^Pending) {
+	delete(doc.spare)
+	doc.spare = raw_data(doc.source)[:max(doc.source_room, len(doc.source))]
+	doc.spare_same = p.edit.start
+	doc.source, doc.source_room = p.source, p.source_room
+	p.source = nil
+}
+
+// The lines that the source gets in an edit. A line ends at a byte or not
+// by that byte and the next one, so the byte before the edit counts.
+@(private)
+edit_lines :: proc(doc: ^Document, p: ^Pending) -> int {
+	return count_lines(p.source, p.edit.start - 1, p.edit.end + p.bytes) - count_lines(doc.source, p.edit.start - 1, p.edit.end)
+}
+
+// The links and images of a parse of a piece go to the end of the list
+// of the document, and its texts get their numbers there.
+@(private)
+adopt_links :: proc(doc, fresh: ^Document) {
+	for part in fresh.parts {
+		for &b in part_blocks(part) {
+			for &t in block_texts(&b) {
+				for &span in t.spans {
+					span.link += span.link > 0 && .Note not_in span.style ? len(doc.links) : 0
+					span.image += span.image > 0 ? u32(len(doc.links)) : 0
+				}
+			}
+		}
+	}
+	append(&doc.links, ..fresh.links[:])
+	clear(&fresh.links)
 }

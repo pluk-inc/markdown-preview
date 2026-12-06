@@ -441,9 +441,9 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 // its columns are made at its first row and kept for its other rows
 // (`Part.table`). Its frame is the first records of its box, as the
 // card of a code block is (`table_frame`), and is as high as the rows
-// that are laid out.
+// that are laid out. `last`: no row from this one on (`remake_rows`).
 @(private)
-place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> bool {
+place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last := max(int)) -> bool {
 	columns, rows := b.columns, table_rows(b)
 	if rows == 0 {
 		// Its place in a quote shows.
@@ -475,7 +475,6 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	widths, total := part.table.columns[:columns], part.table.columns[columns]
 	pad_x, pad_y := cell_pad(l)
 	box := work.boxes[len(work.boxes) - 1]
-	top := box.top
 	// Room for the numbers of the bytes of a cell that has two lines or
 	// more: one piece of memory for all cells of the step, not made
 	// empty.
@@ -488,7 +487,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	at := shaped_from(known, l.next * columns)
 
 	count := 0
-	for ; l.next < rows; l.next += 1 {
+	for ; l.next < min(rows, last); l.next += 1 {
 		// Not past what the caller wants: a table can be many views long.
 		if count > 0 && l.y >= until {
 			break
@@ -584,9 +583,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	}
 	// The lines down the table and the bars of its quotes, down to the
 	// last row that is there.
-	for &d in work.decor[box.decor_first:][2:table_frame_count(b)] {
-		d.h = l.y - top
-	}
+	frame_down_to(work, box, b, l.y)
 	if l.next >= rows {
 		table_progress_delete(&part.table)
 		return true
@@ -704,11 +701,219 @@ table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
 	push_decor(l, x, box.top, total, 0, l.style.code_background)
 	push_grid(l, x, box.top, total, 0, TABLE_RADIUS)
 	pad_x, _ := cell_pad(l)
-	cx := x
-	for col in 0 ..< b.columns - 1 {
-		cx += widths[col] + 2 * pad_x
-		push_grid(l, cx, box.top, 1, 0)
+	for line_x in column_lines(x, widths, pad_x) {
+		push_grid(l, line_x, box.top, 1, 0)
 	}
 	push_quote_bars(l, b, box.top, 0)
 	append(&work.decor, ..mark)
+}
+
+// The x of the line between each two columns of a table, in its frame
+// (`table_frame`): in temporary memory.
+@(private)
+column_lines :: proc(x: f32, widths: []f32, pad_x: f32) -> []f32 {
+	lines := make([]f32, max(len(widths) - 1, 0), context.temp_allocator)
+	cx := x
+	for &line_x, col in lines {
+		cx += widths[col] + 2 * pad_x
+		line_x = cx
+	}
+	return lines
+}
+
+// The lines down a table and the bars of its quotes, in its frame
+// (`table_frame`), down to `bottom`.
+@(private)
+frame_down_to :: proc(work: ^Work, box: Box, b: ^document.Block, bottom: f32) {
+	for &d in work.decor[box.decor_first:][2:table_frame_count(b)] {
+		d.h = bottom - box.top
+	}
+}
+
+// True when the frame of a table (`table_frame`) is the one of columns
+// of these widths: the table has these widths.
+@(private)
+frame_has_widths :: proc(frame: []Decor, x: f32, columns: []f32, pad_x: f32) -> bool {
+	widths, total := columns[:len(columns) - 1], columns[len(columns) - 1]
+	if frame[0].x != x || frame[0].w != total {
+		return false
+	}
+	// After the two records of the background of the header and the
+	// line around the table.
+	for line_x, col in column_lines(x, widths, pad_x) {
+		if frame[3 + col].x != line_x {
+			return false
+		}
+	}
+	return true
+}
+
+// The first text of a cell of a table in its box: after the ones of the
+// mark of a list item. Each cell has one text, in the order of the cells.
+@(private)
+first_cell_para :: proc(work: ^Work, box: Box) -> int {
+	first := box.para_first
+	for first < box.para_end && work.paras[first].src == nil {
+		first += 1
+	}
+	return first
+}
+
+// Where the records of a row of a table start in its box, and the top of
+// the row (the box and the task are the caller's). Each row but the last
+// ends with its rule, a line of the grid as wide as the frame
+// (`place_table`). For a row after the first, down to the last row with
+// records.
+@(private)
+row_start :: proc(work: ^Work, box: Box, b: ^document.Block, row: int) -> (at: Cut) {
+	assert(row > 0)
+	at.para = first_cell_para(work, box) + row * b.columns
+	// The lines of the texts come in their order.
+	lo, hi := box.line_first, box.line_end
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if int(work.lines[mid].para) < at.para {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	at.line = lo
+	frame := work.decor[box.decor_first]
+	rules := 0
+	for i in box.decor_first + table_frame_count(b) ..< box.decor_end {
+		d := work.decor[i]
+		if d.kind == .Grid && d.h == 1 && d.x == frame.x && d.w == frame.w && d.radius == 0 {
+			rules += 1
+			if rules == row {
+				at.decor, at.top = i + 1, d.y + 1
+				return
+			}
+		}
+	}
+	panic("a row of a table with no records")
+}
+
+// A change of one table to one table whose first rows, last rows, or
+// both are the same (`document.Change.rows_head`): the records of those
+// rows stay, and only the rows between them are laid out again, as an
+// edit gives them (the rows that are not the same at the start and at
+// the end, as the lines of a text are found). The rows below move by
+// what the new rows are higher, as the blocks below a changed block do
+// (`remake_blocks`). A table in progress keeps the rows above the
+// change, and goes on from there.
+//
+// Returns false, with nothing changed, where that is not the table of a
+// new layout: its first row changed (the header has the frame's
+// background), the widths of its columns are other ones, it has no
+// records, or it does not measure its cells. The caller then makes all of
+// the block again.
+@(private)
+remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bool {
+	part := &l.parts[index]
+	b := &l.doc.parts[index].blocks[slot]
+	// The last row has no rule (the line around the table closes it), so
+	// a row that is the last one before the change or after it is laid
+	// out again: it gets its rule, or loses it.
+	if b.kind != .Table {
+		return false
+	}
+	keep := min(change.rows_head, change.rows_was - 1, table_rows(b) - 1)
+	if keep <= 0 || slot >= len(part.boxes) || !table_measured(l, b) {
+		return false
+	}
+	// The table before the change measured its cells too.
+	if l.cells == .Many && change.rows_was * b.columns < TABLE_FEW {
+		return false
+	}
+	x := l.column_x + list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
+	width := l.column - (x - l.column_x)
+	// The widths of the columns from all of the cells, as a new layout
+	// makes them. The cells shaped for them are known to the later rows;
+	// their shaped texts are not kept.
+	shaped := make([dynamic]Shaped_Cell, context.temp_allocator)
+	widths, narrow := table_widths(l, b, width, &shaped)
+	shaped_texts_free(shaped[:])
+	pad_x, _ := cell_pad(l)
+	if !frame_has_widths(part.decor[part.boxes[slot].decor_first:], x, widths, pad_x) {
+		delete(widths)
+		return false
+	}
+	open_for_work(l, index)
+	defer free_all(context.temp_allocator)
+	part = open_part(l)
+	work, below := &l.work, &l.below
+	was := part^
+	box := work.boxes[slot]
+	tasks := tasks_before(work, slot + 1)
+	progress := Table_Progress{columns = widths, narrow = narrow, shaped = slice.clone(shaped[:]), wraps = TABLE_WRAPS_CHECKED}
+	if slot == blocks_done(part) {
+		// A table in progress: the rows above the change stay; the
+		// layout goes on from the first one that changed, as far as the
+		// caller wants it.
+		next := min(keep, was.next)
+		head := row_start(work, box, b, next)
+		head.box, head.task = slot + 1, tasks
+		cut_work(work, below, head, {line = len(work.lines), para = len(work.paras)}, false)
+		l.y, l.next = head.top, next
+		frame_down_to(work, box, b, l.y)
+		boxed := &work.boxes[slot]
+		boxed.bottom, boxed.line_end, boxed.decor_end, boxed.para_end = l.y, head.line, head.decor, head.para
+		part.live_first, part.live_end = min(was.live_first, head.line), min(was.live_end, head.line)
+		table_progress_delete(&part.table)
+		part.table = progress
+		part.table.wraps = was.table.wraps
+		show_work(l)
+		cells_of(work, boxed^, b)
+		end_work(l)
+		return true
+	}
+	// A table with all its rows: the records of the rows that changed go,
+	// and the ones below them, and of the blocks below, wait in `below`.
+	head := row_start(work, box, b, keep)
+	frame_bottom := box.top + work.decor[box.decor_first + 2].h
+	// From the end of the rows of the change on: the rows that are the
+	// same at the end, or the end of the table, whose last row has no rule.
+	rest := Cut{line = box.line_end, decor = box.decor_end, para = box.para_end, top = frame_bottom}
+	if change.rows_tail > 0 {
+		rest = row_start(work, box, b, change.rows_was - change.rows_tail)
+	}
+	head.box, rest.box, head.task, rest.task = slot + 1, slot + 1, tasks, tasks
+	cut_work(work, below, head, rest, true)
+	show_work(l)
+	part.live_first, part.live_end = min(was.live_first, head.line), min(was.live_end, head.line)
+	// The rows between, as the steps of a table in progress lay them out.
+	l.y, l.in_block, l.next = head.top, true, keep
+	part.table = progress
+	place_table(l, b, x, width, max(f32), table_rows(b) - change.rows_tail)
+	table_progress_delete(&part.table)
+	show_work(l)
+	if first, end := trim(l, part, head.line, len(work.lines)); first < end {
+		note_live(part, first, end)
+	}
+	// The records below again, as much lower as the new rows are higher.
+	down := l.y - rest.top
+	lines, decor, paras := put_below(l, part, rest, down, was)
+	frame_down_to(work, box, b, frame_bottom + down)
+	boxed := &work.boxes[slot]
+	boxed.bottom += down
+	boxed.line_end += lines
+	boxed.decor_end += decor
+	boxed.para_end += paras
+	cells_of(work, boxed^, b)
+	l.y, l.in_block, l.next, l.figure = was.y + down, was.in_block, was.next, was.figure
+	part.table = was.table
+	end_work(l)
+	return true
+}
+
+// Gives the texts of the cells of a table their cells in the block: the
+// rows that a change kept have the cells of the table before it, which
+// are freed.
+@(private)
+cells_of :: proc(work: ^Work, box: Box, b: ^document.Block) {
+	first := first_cell_para(work, box)
+	for &para, i in work.paras[first:box.para_end] {
+		para.src = &b.cells[i]
+	}
 }
