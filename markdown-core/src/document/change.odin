@@ -389,6 +389,15 @@ Pending :: struct {
 	notes:        Footnotes,
 	old_start:    int,
 	reveal:       Maybe(int), // `Document.reveal` after the edit
+	// An edit in the rows of one table (`prepare_rows`), for a `row_end`
+	// that is not 0: `fresh` has one table, of the header and the new
+	// rows, whose rows take the place of the rows [row_first, row_end) of
+	// the block `first`.
+	row_first:    int,
+	row_end:      int,
+	// How much later in the block the new rows start than in the parse
+	// of `fresh`, for the edges of their cells (`Block.edges`).
+	row_shift:    int,
 }
 
 // Makes ready an edit of the source of a document, and changes nothing
@@ -424,7 +433,7 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 	// An edit that can change where the front matter ends can move that
 	// end past the piece (a closing line that goes): a parse of all.
 	if doc.count > 0 && tables && !doc.hides && !doc.defs_marked && !doc.defs_cut && len(doc.links) <= 2 * doc.links_parsed + LINKS_SLACK && !hidden_changes(doc, p.edit.start, p.edit.end, p.source, len(edit.text)) {
-		if prepare_piece(doc, &p) {
+		if prepare_rows(doc, &p) || prepare_piece(doc, &p) {
 			return
 		}
 	}
@@ -658,6 +667,9 @@ discard :: proc(p: ^Pending) {
 // when the range is not in their part; each block that was not parsed
 // stays as it is.
 commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
+	if p.row_end > 0 {
+		return commit_rows(doc, p)
+	}
 	fresh := &p.fresh
 	// The offset is there only while marks are in a text.
 	doc.reveal = fresh.reveal != nil ? p.reveal : nil
@@ -869,6 +881,24 @@ take_source :: proc(doc: ^Document, p: ^Pending) {
 	p.source = nil
 }
 
+// A list with `items` in the place of its items from `first` to `end`, in
+// new memory; the old memory is freed.
+@(private)
+splice :: proc(list: []$T, first, end: int, items: []T) -> []T {
+	spliced := make([]T, len(list) + len(items) - (end - first))
+	copy(spliced, list[:first])
+	copy(spliced[first:], items)
+	copy(spliced[first + len(items):], list[end:])
+	delete(list)
+	return spliced
+}
+
+// The edges of a cell of a table (`Cell_Edge`), that many bytes later.
+@(private)
+move_edge :: proc(edge: Cell_Edge, by: int) -> Cell_Edge {
+	return {u32(int(edge_start(edge)) + by) | (edge[0] & MISSING), u32(int(edge[1]) + by)}
+}
+
 // The lines that the source gets in an edit. A line ends at a byte or not
 // by that byte and the next one, so the byte before the edit counts.
 @(private)
@@ -892,4 +922,153 @@ adopt_links :: proc(doc, fresh: ^Document) {
 	}
 	append(&doc.links, ..fresh.links[:])
 	clear(&fresh.links)
+}
+
+// An edit in the rows of the body of one table: only the lines of those
+// rows are parsed, after the header and the line of the alignments, as a
+// table of their own. Each row of a table is one line, and its cells are
+// of that line only. A parse of all of the table costs the parse of each
+// of its rows, for each key in a cell (2.5 MB for 20,000 rows).
+//
+// False, for a parse of a piece, where the lines of the edit could be
+// read in another way in the document: a line of the edit, before or
+// after it, that does not start with a bar (it could end the table, or
+// be a part of another block); a table in a list or a quote (marks before
+// each line); a bracket, which can be a link of a definition or a
+// footnote of the rest of the document; a "<", which can open raw HTML
+// that reaches past the line; a picture or a formula (`compare_rows`);
+// a document with footnotes, or marks that show at a place outside the
+// edited lines; a line end with no line feed.
+@(private)
+prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
+	block := block_at_offset(doc, p.edit.start)
+	if len(doc.notes.notes) > 0 || len(doc.notes.references) > 0 {
+		return false
+	}
+	start, body := table_lines(doc, block) or_return
+	row_first, first_line, old_end := row_of_offset(doc, block, body, p.edit.start) or_return
+	row_end := row_first + 1
+	if p.edit.end > old_end {
+		row_last: int
+		row_last, _, old_end = row_of_offset(doc, block, body, p.edit.end) or_return
+		row_end = row_last + 1
+	}
+	source := doc.source
+	b := block_at(doc, block)
+	// Each cell has its edges (a table that the parser cut has not).
+	if len(b.edges) != len(b.cells) {
+		return false
+	}
+	// The reveal of the marks, before the edit and after it, is in its
+	// lines or nowhere.
+	new_end := old_end + p.bytes
+	if r, has := doc.reveal.?; has && (r < first_line || r > old_end) {
+		return false
+	}
+	if r, has := p.reveal.?; has && (r < first_line || r > new_end) {
+		return false
+	}
+	// Each line of the edit, before and after it, is a row that is read
+	// the same alone; and no HTML of the rows above, which can stay open
+	// into them (a link).
+	if !plain_rows(source[first_line:old_end]) || !plain_rows(p.source[first_line:new_end]) || bytes.index_byte(source[start:first_line], '<') >= 0 {
+		return false
+	}
+	reveal: Maybe(int)
+	if r, has := reveal_in(p.reveal, first_line, new_end - first_line).?; has {
+		reveal = r + body - start
+	}
+	p.fresh = parse_rows(source[start:body], p.source[first_line:new_end], doc.items, len(p.source), reveal)
+	fresh := &p.fresh
+	added := 1 + bytes.count(p.source[first_line:new_end], {'\n'}) + 1
+	ok := fresh.count == 1 && !fresh.hides && !fresh.cells_cut && len(fresh.defs) == 0
+	if ok {
+		t := block_at(fresh, 0)
+		ok = t.kind == .Table && t.columns == b.columns && !t.pictured && slice.equal(t.aligns[:], b.aligns[:]) && len(t.cells) == added * b.columns
+		// The table with the new rows has no more cells than a parse of
+		// all of the source keeps (`Parser.max_cells`).
+		ok &&= len(b.cells) + len(t.cells) - b.columns - (row_end - row_first) * b.columns <= MIN_TABLE_CELLS + len(p.source)
+	}
+	if !ok {
+		destroy(fresh)
+		p.fresh = {}
+		return false
+	}
+	p.row_first, p.row_end, p.row_shift = row_first, row_end, first_line - body
+	p.first, p.count, p.added = block, 1, 1
+	return true
+}
+
+// The commit of an edit in the rows of a table (`prepare_rows`): the
+// table gets the new rows in the place of the old ones, and keeps the
+// cells of the others; each block after the edit moves.
+@(private)
+commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
+	fresh := &p.fresh
+	doc.reveal = fresh.reveal != nil ? p.reveal : nil
+	lines := edit_lines(doc, p)
+	part_index, slot := locate(doc, p.first)
+	part := doc.parts[part_index]
+	for &later in part_blocks(part)[slot + 1:] {
+		move_block(&later, p.bytes)
+	}
+	for later in doc.parts[part_index + 1:] {
+		later.source += p.bytes
+		later.line += lines
+	}
+	adopt_links(doc, fresh)
+	doc.items = fresh.items
+	for &def in doc.defs {
+		if def.start >= p.edit.end {
+			def.start += p.bytes
+			def.end += p.bytes
+		}
+	}
+	take_source(doc, p)
+
+	b := &part.blocks[slot]
+	b.lines = u32(int(b.lines) + p.bytes)
+	t := block_at(fresh, 0)
+	columns := b.columns
+	rows := len(b.cells) / columns
+	new_rows := t.cells[columns:]
+	// The range of lines of an edit can have rows that are the same at its
+	// ends (an edit from the space after the first bar of a row).
+	old_rows := b.cells[p.row_first * columns:p.row_end * columns]
+	head, tail := same_rows(old_rows, new_rows, columns, doc.links[:], doc.links[:])
+	for &cell in old_rows {
+		text_destroy(&cell)
+	}
+	// The edges of the cells count from the start of the block: the ones
+	// of the new rows from where their lines are, and the ones of the
+	// rows after them as much later as the source is longer.
+	new_edges := t.edges[columns:]
+	for &edge in new_edges {
+		edge = move_edge(edge, p.row_shift)
+	}
+	for &edge in b.edges[p.row_end * columns:] {
+		edge = move_edge(edge, p.bytes)
+	}
+	if len(new_rows) == len(old_rows) {
+		// As many rows as before, as for a key in a cell: in their place.
+		copy(old_rows, new_rows)
+		copy(b.edges[p.row_first * columns:], new_edges)
+	} else {
+		b.cells = splice(b.cells, p.row_first * columns, p.row_end * columns, new_rows)
+		b.edges = splice(b.edges, p.row_first * columns, p.row_end * columns, new_edges)
+	}
+	// The cells of the new rows are the table's now.
+	for &cell in new_rows {
+		cell = {}
+	}
+	doc.cells_most = max(doc.cells_most, len(b.cells))
+	return {
+		first = p.first,
+		removed = 1,
+		added = 1,
+		count = doc.count,
+		rows_head = p.row_first + head,
+		rows_tail = rows - p.row_end + tail,
+		rows_was = rows,
+	}
 }

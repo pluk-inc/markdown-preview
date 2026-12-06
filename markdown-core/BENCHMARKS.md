@@ -209,6 +209,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-04 | a code card with no header row; the language of a block in the pill of the host (see the section) | 522 / 520 to the drawn frame, 531 / 541 to the committed one (the base 515 / 523 and 524 / 544; not marked, the Mac had load) | 53 / 72 (the base 53 / 73); highest 145 / 165 (the base 146 / 165) | 476 / 499 (the base 472 / 485; not marked) | 11.0 / 11.7 (the base 11.6 / 11.2; instructions -0.5 % / -0.4 %); the parse 0.11 / 7.45 (the base 0.12 / 7.15; the same instructions) | 3.24 / 388 (the base 3.93 / 393; instructions -1.9 % / -0.2 %) | 0.095 / 0.067 (the base 0.104 / 0.067; instructions -1.7 % / +0.9 %) | 7.55 / 20.3 (the base 7.54 / 20.8) |
 | 2026-12-05 | a table of many rows shapes only the cells that it must, and is laid out in steps (see the section) | 556 / 562 to the drawn frame, 564 / 583 to the committed one (the base 589 / 594 and 597 / 615; not marked, the Mac had load) | 59 / 79 (the base 59 / 79); highest 159 / 175 (the base too) | 465 / 503 (the base 460 / 505; not marked) | 10.3 / 11.1 (the base 10.4 / 11.0; instructions +0.0 % / -0.7 %); the parse 0.11 / 7.08 (the base 0.11 / 7.12; the same instructions) | 3.15 / 377 (the base 3.23 / 374; the same instructions) | 0.088 / 0.060 (the base 0.089 / 0.074; instructions +0.6 % / -0.4 %) | 7.43 / 20.3 (the base 7.50 / 20.2) |
 | 2026-12-06 | an edit in a large table lays out only its changed rows (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 11.5 / 11.5 (the base 12.2 / 11.5; instructions -0.2 % / -0.3 %); the parse 0.12 / 7.33 (the base 0.13 / 7.38) | none | 0.54 / 0.53 (the base 0.64 / 0.52; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
+| 2026-12-06 | a key in a row of a large table parses only that row (see the section) | – (the app row is the one of the last pull request of the stack) | – | – | 10.4 / 11.1 (the base 10.4 / 11.6; instructions -0.0 % / +0.1 %); the parse 0.11 / 6.89 (the base 0.10 / 7.22) | none | 0.40 / 0.36 (the base 0.36 / 0.46; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3832,4 +3833,28 @@ the caret when its marks show or go, and that is a table.
 No `app.py` run for this one: it changes no code of the host, and the
 launch does not edit a table. The last pull request of the stack has
 the run of the app with all three.
+
+## A key in a row of a large table parses only that row (2026-12-06)
+
+The second of the three pull requests, with the first. The same run as
+for the first (five documents, four runs each, against origin/main),
+the Mac at a load of 13 to 50.
+
+| | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| `table-mixed20`: a typed character at a caret that a click put in the view (CPU ms) | 365 | 33.7 | -91.0 %, marked |
+| `table-mixed20`: a step of the caret (CPU ms) | 1.63 | 1.53 | -15.7 %, marked |
+| `table-mixed20`: CPU for the full run (ms) | 19,675 | 13,503 | -49.0 %, marked |
+| `table-mixed`: a typed character at a caret (CPU ms) | 35.9 | 5.37 | -89.6 %, marked |
+| `table-mixed`: a step of the caret (CPU ms) | 0.344 | 0.275 | -34.0 %, marked |
+| `table`: a typed character at a caret (CPU ms) | 9.27 | 4.56 | -65.4 %, marked |
+| `table`: a step of the caret (CPU ms) | 0.342 | 0.229 | -48.9 %, marked |
+| `table-mixed`: Find, a common word (ms) | 0.428 | 0.463 | -0.0 %, marked for the time only (the same work) |
+| Each other case of the five documents | – | – | no mark |
+
+The typed character in the table of 20,000 rows is 579 million
+instructions, from 959 with the first pull request alone: what is
+left is mostly the map of the caret, a parse of all of the table after
+each key (the next pull request). The heap did not change: the cells
+of the rows are in their place.
 

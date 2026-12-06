@@ -979,6 +979,24 @@ These came from the maintainer. Do not undo one without asking.
   its cells. Each other change lays out the block again. The tests
   compare the records after random edits with a new layout of the
   same text (`tables_test.odin`).
+  An edit in the body rows of a table parses only those rows
+  (`prepare_rows` in `document/change.odin`, with the helpers of
+  `document/rows.odin`): each row of a table is one
+  line, and its cells are of that line only, so the header, the line
+  of the alignments, and the edited lines parse alone as a table with
+  the cells of those rows, which take the place of the old ones in
+  the block (`commit_rows`). Only where a line is read the same alone:
+  the table is in no list, no quote, and no HTML that a tag before it
+  opened (`Block.inside`); each edited line, before and after the
+  edit, starts with a bar and has no bracket (a link of a definition or a footnote of the rest
+  of the document), no "<" there or in the rows above (raw HTML can
+  reach past its line: a link that a row opens is in the rows below),
+  and no carriage return; the document has no footnotes, and the table
+  with the new rows keeps no more cells than a parse of all of it.
+  Each other edit takes the path it took before: a parse of a piece,
+  or of all of the source (`prepare`). The tests compare the document after
+  random edits with a parse of all of the new source
+  (`change_test.odin`).
 
 ## Rules for the code
 
@@ -1757,6 +1775,17 @@ numbers are of an M3 Pro):
     row starts and the widths.
   - A change of the header row, or of the widths of the columns, lays
     out all of the table, as before.
+  - An edit of the header, of a row with a bracket or a "<", or in a
+    document with footnotes parses the table as a piece, all of it
+    (`prepare_rows`).
+  - The rows of an edit find their line from the start of the body:
+    a count of the line ends there (`count_lines`, with SIMD), about
+    2.5 MB for the last row of 20,000. The layer that commits a row
+    could keep its line for the next key.
+  - Each edit of a row adds the links of its new cells to the end of
+    `Document.links` and the old ones stay, as for an edit of a piece:
+    a row with a link grows the list at each key, until the next
+    parse of all.
   - `Change.rows_head`/`rows_tail`/`rows_was` say for rows what
     `text_head`/`text_tail`/`text_was` say for bytes of one text: one
     field of "what is the same in the one changed block" with a unit
@@ -4548,3 +4577,14 @@ in (Decisions, "Syntax colors"); what is open of them is above
   (instructions -85 %). What
   is left of that is the parse of the table and the map of the caret
   (the next two pull requests of the stack).
+- **2026-12-06** — A key in a row of a large table parses only that
+  row (the second pull request of the stack). After the layout of only
+  the changed rows, a key in the table of 20,000 rows was a parse of
+  all 2.5 MB of it. `prepare_rows` parses the header, the line of the
+  alignments, and the edited lines, and `commit_rows` puts the new
+  cells in the place of the old ones (in their place when the number
+  of rows is the same, as for a key in a cell). The rows at the two
+  ends of the edited lines that did not change are found (an edit from
+  the space after the first bar of a row has the row before in its
+  range), so the layout keeps them. Core alone, a typed character at
+  a caret: 365 to 33.7 ms for 20,000 rows (instructions -91 %).
