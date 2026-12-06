@@ -30,3 +30,21 @@ test_a_soft_break_is_a_line_break_or_a_space :: proc(t: ^testing.T) {
 		testing.expect_value(t, string(block_at(&doc, 0).text.bytes), breaks ? "A\nb" : "A b")
 	}
 }
+
+// Another rule for a document that is there: its texts take the bytes of
+// a parse with the rule, and each block stays where it is.
+@(test)
+test_a_document_takes_another_line_break_rule :: proc(t: ^testing.T) {
+	source := "One\ntwo\n\n| a |\n|---|\n| b |\n\nThree\nfour\n"
+	doc := parse_owned(slice.clone(transmute([]u8)source), nil, false)
+	defer destroy(&doc)
+	fresh := parse_owned(slice.clone(transmute([]u8)source), nil, true)
+	defer destroy(&fresh)
+	count := doc.count
+	testing.expect(t, take_line_breaks(&doc, &fresh))
+	testing.expect(t, doc.line_breaks)
+	testing.expect_value(t, doc.count, count)
+	testing.expect_value(t, string(block_at(&doc, 0).text.bytes), "One\ntwo")
+	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Three\nfour")
+}
+

@@ -178,6 +178,7 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 @(private)
 layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 	if a.shape != b.shape ||
+	   a.aligned != b.aligned ||
 	   a.language != b.language ||
 	   len(a.cells) != len(b.cells) ||
 	   !slice.equal(a.aligns[:], b.aligns[:]) {
@@ -1072,3 +1073,36 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		rows_was = rows,
 	}
 }
+
+// The texts of `fresh`, a parse of the source of the document with
+// another rule for soft breaks (`Document.line_breaks`), in the texts of
+// the document: a soft break is one byte either way, a space or a line
+// break, so each text keeps its size, its spans, and its places, and
+// each address of the document stays. False, with no change, where the
+// two have other blocks or texts of other sizes.
+take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
+	if doc.count != fresh.count {
+		return false
+	}
+	for i in 0 ..< doc.count {
+		a, b := block_at(doc, i), block_at(fresh, i)
+		if a.kind != b.kind || len(a.text.bytes) != len(b.text.bytes) || len(a.cells) != len(b.cells) {
+			return false
+		}
+		for &cell, c in a.cells {
+			if len(cell.bytes) != len(b.cells[c].bytes) {
+				return false
+			}
+		}
+	}
+	for i in 0 ..< doc.count {
+		a, b := block_at(doc, i), block_at(fresh, i)
+		copy(a.text.bytes, b.text.bytes)
+		for &cell, c in a.cells {
+			copy(cell.bytes, b.cells[c].bytes)
+		}
+	}
+	doc.line_breaks = fresh.line_breaks
+	return true
+}
+
