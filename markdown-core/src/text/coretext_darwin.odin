@@ -236,6 +236,20 @@ font_glyph :: proc(font: base.Font, char: rune) -> u16 {
 	return u16(glyphs[0])
 }
 
+// The empty room at the left and at the right of the glyph of a
+// character, in its advance, in points; zero for a character that the
+// font has no glyph for.
+glyph_side_room :: proc(font: base.Font, char: rune) -> (left, right: f32) {
+	g := CG.Glyph(font_glyph(font, char))
+	if g == 0 {
+		return
+	}
+	rect := CT.FontGetBoundingRectsForGlyphs(ct_font(font), .Default, &g, nil, 1)
+	advance: CG.Size
+	CT.FontGetAdvancesForGlyphs(ct_font(font), .Default, &g, &advance, 1)
+	return f32(rect.origin.x), f32(advance.width - rect.origin.x - rect.size.width)
+}
+
 // ---- Paragraphs -------------------------------------------------------------
 
 Paragraph :: struct {
@@ -276,6 +290,13 @@ to_16 :: proc(p: ^Paragraph, byte_index: int) -> CF.Index {
 to_byte :: proc(p: ^Paragraph, index16: CF.Index) -> int {
 	i := clamp(int(index16), 0, p.len16)
 	return len(p.u16_to_byte) == 0 ? i : int(p.u16_to_byte[i])
+}
+
+// The byte where the last character of s[start:end] starts.
+@(private)
+last_char_start :: proc(s: string, start, end: int) -> int {
+	_, size := utf8.decode_last_rune_in_string(s[start:end])
+	return end - max(size, 1)
 }
 
 // Makes a paragraph from UTF-8 text and the fonts of its parts. Bytes that
@@ -363,6 +384,15 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		start, end := to_16(p, run.start), to_16(p, run.end)
 		if end > start && run.font != nil {
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kFontAttributeName, CF.TypeRef(rawptr(run.font)))
+		}
+		if run.after != 0 && end > start {
+			// The room after a character is its kerning: the one of the
+			// last character of the run (both units of a pair).
+			last := to_16(p, last_char_start(s, run.start, run.end))
+			after := run.after
+			number := CF.NumberCreate(nil, .Float32Type, &after)
+			CF.AttributedStringSetAttribute(p.astr, CF.Range{last, end - last}, CT.kKernAttributeName, CF.TypeRef(rawptr(number)))
+			CF.Release(CF.TypeRef(rawptr(number)))
 		}
 		if object, is_object := run.object.?; is_object && end > start {
 			p.objects[objects] = object

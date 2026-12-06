@@ -35,6 +35,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32) {
 		code_background = {1, 1, 1, 255},
 		code_border = {2, 2, 2, 255},
 		code_block = {3, 3, 3, 255},
+		rule = {4, 4, 4, 255},
 	}
 	begin(&f.page, &f.doc, f.style, width)
 }
@@ -2035,7 +2036,9 @@ test_an_edge_is_whole_pixels_on_each_side :: proc(t: ^testing.T) {
 		display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &buffer)
 		edges := 0
 		for q, i in rects {
-			if q.color != f.style.code_border {
+			// The cards have the border of code, inline code the color of
+			// the lines of a table.
+			if q.color != f.style.code_border && q.color != f.style.rule {
 				continue
 			}
 			edges += 1
@@ -2740,4 +2743,54 @@ test_a_click_in_a_cell_with_no_text_is_in_that_cell :: proc(t: ^testing.T) {
 	// A cell with text: its text, as before.
 	at, _, hit = caret_hit(&f.page, xs[2] - 2, part.top + f64(ys[1] + ys[2]) / 2)
 	testing.expect_value(t, at.cell, 3)
+}
+
+// Inline code that goes on over lines: on each line its background is
+// as far from the ink of the first character there as from the ink of
+// the first character of the code, whatever character starts the line.
+@(test)
+test_wrapped_inline_code_has_the_same_room_on_each_line :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "`iiiiiii WWWWWWW iiiiiii WWWWWWW`\n", 120)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	part := &f.page.parts[0]
+	side := code_side(f.page.m.body)
+	code_font := span_font(&f.page, {.Code}, f.page.m.body, false)
+	buf: text.Glyph_Buffer
+	defer text.glyph_buffer_destroy(&buf)
+	lines := 0
+	for ln in part.lines {
+		para := &part.paras[ln.para]
+		text.line_glyphs(ln.line, &buf)
+		// The ink of the first character of the line that is not a space.
+		ink: f32
+		found := false
+		for run in buf.runs {
+			for k in run.first ..< run.end {
+				char := rune(para.src.bytes[para.base + buf.glyphs.index[k]])
+				if char == ' ' || char == '`' {
+					continue
+				}
+				left, _ := text.glyph_side_room(code_font, char)
+				ink = ln.x + f32(buf.glyphs.at[k].x) + left
+				found = true
+				break
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			continue
+		}
+		for d in part.decor {
+			if d.color == f.style.code_background && abs(d.y - (ln.top + ln.height / 2)) < ln.height / 2 {
+				testing.expectf(t, abs(ink - d.x - side) < 0.01, "line %d: room %v, not %v", lines, ink - d.x, side)
+				lines += 1
+			}
+		}
+	}
+	testing.expect(t, lines >= 2)
 }

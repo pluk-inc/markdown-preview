@@ -189,19 +189,33 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 	width: f64
 	decorated := false
 	ascent, descent: f32
-	spans := cell.spans
-	for n := 0; n < len(spans); {
-		// The spans of a text come one after the other in its bytes.
-		// The ones with one font are one run of the shaped text: they
+	for span in cell.spans {
+		decorated ||= span_decorated(span)
+	}
+	// Freed with each cell: a large table measures each of its cells.
+	runs := make([dynamic]text.Run, 0, 8)
+	defer delete(runs)
+	text_runs(l, cell, 0, len(cell.bytes), look, &runs)
+	for n := 0; n < len(runs); {
+		// The runs with one font are one run of the shaped text: they
 		// are measured as one text, with the kerning at their borders.
-		sized := span_sized_font(l, spans[n].style, look.size, look.heading)
-		font := sized.font
-		widths := font_widths(l, sized)
-		start := spans[n].start
-		for ; n < len(spans) && (spans[n].end <= spans[n].start || span_sized_font(l, spans[n].style, look.size, look.heading).font == font); n += 1 {
-			decorated ||= span_decorated(spans[n])
+		// The room of inline code at the borders (`text_runs`) is more.
+		// The record of the font is found after the runs are made: a new
+		// font in them can move the records (`Layout.fonts`).
+		run_font := runs[n].font
+		sized: ^Sized_Font
+		for &f in l.fonts {
+			if f.font == run_font {
+				sized = &f
+				break
+			}
 		}
-		end := spans[n - 1].end
+		widths := font_widths(l, sized)
+		start := runs[n].start
+		for ; n < len(runs) && (runs[n].end <= runs[n].start || runs[n].font == run_font); n += 1 {
+			width += f64(runs[n].after)
+		}
+		end := runs[n - 1].end
 		width += text.widths_measure(widths, string(cell.bytes[start:end]), each == nil ? nil : each[start:end]) or_return
 		ascent, descent = max(ascent, widths.ascent), max(descent, widths.descent)
 	}

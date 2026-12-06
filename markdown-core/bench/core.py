@@ -72,7 +72,9 @@ METRICS = [
 LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-framework", "QuartzCore",
         "-framework", "Metal", "-framework", "CoreText", "-framework", "CoreGraphics",
         # A base from before Find has no such call (see bench.m).
-        "-Wl,-U,_mdcore_find", "-Wl,-U,_mdcore_find_count"]
+        "-Wl,-U,_mdcore_find", "-Wl,-U,_mdcore_find_count",
+        # Nor one from before word selection.
+        "-Wl,-U,_mdcore_select_word"]
 
 
 def recipe() -> str:

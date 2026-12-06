@@ -156,6 +156,18 @@ void mdcore_set_focused(void *ctx, bool focused);
 // document with no text, it is where the first line starts. False for no
 // caret, and when the block of the caret has no layout.
 bool mdcore_caret_rect(void *ctx, double *x, double *y, double *height);
+// The start of the selection, as mdcore_caret_rect gives a caret there:
+// the bar before the first selected character, in the space of the
+// page, as high as the text of its line. For a host that shows a panel
+// for the selected text at its place (Look Up). False for no selection,
+// and when that block has no layout.
+bool mdcore_selection_rect(void *ctx, double *x, double *y, double *height);
+// The rectangle of the selected text in the space of the page: from the
+// start to the end of one line, and the width of the column for more
+// lines. For a host that puts a panel at the selected text (Writing
+// Tools, Translate). False for no selection, and when the block of its
+// start has no layout.
+bool mdcore_selection_bounds(void *ctx, double *x, double *y, double *width, double *height);
 
 // The moves of a caret. Left and right are against the reading order
 // and in it.
@@ -217,6 +229,27 @@ bool mdcore_insert(void *ctx, const char *utf8, long length);
 // mdcore_insert for text that the reader did not type (a paste, Control-Y):
 // it is one step of Undo of its own, and typed text after it is another.
 bool mdcore_paste(void *ctx, const char *utf8, long length);
+// The source between the two ends of the selection, as UTF-8, with the
+// offsets of the two ends, read at one time: for a host that gives the
+// selected source to a tool and puts what comes back in a part of it
+// (Writing Tools, Services). Not the text of Copy, which can have more
+// (see mdcore_selection_source). The pointer is valid until the next
+// call of a function that gives the text of the selection. NULL, with -1
+// offsets, with no caret or no text selected.
+const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length);
+// mdcore_paste for a part of the range that mdcore_selection_part gave
+// last: the part is selected, its text goes, the new text comes there,
+// and the marks of the styles stay right as with a paste (see
+// mdcore_delete). One step of Undo. The range keeps its end through
+// these edits, so a tool can make more than one; each other change of
+// the source ends it, and so does an edit that changed more than the
+// part (marks that the core moved or took away): the tool's copy of the
+// range would not be the source any more. A refused edit leaves the
+// selection as it was. `was` is the source
+// between the two offsets as the host read it. False, with no change,
+// with no caret, for a part that is not in the range, for a source that
+// has other text there now, and for a part that has no edit.
+bool mdcore_replace_part(void *ctx, long from, long to, const char *was, long was_length, const char *utf8, long length);
 
 // Return at the caret: what the block of the caret needs for it. In
 // code, a new line. At the end of the text of a list item, a new item
@@ -1001,14 +1034,27 @@ void mdcore_find_count(void *ctx, long *index, long *total);
 // such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
-// Selection. phase: 0 = mouse down, 1 = drag. x, y are in document space.
+// Selection. phase: 0 = mouse down, 1 = drag, 2 = the mouse down of a
+// double click, 3 = of a triple click. x, y are in document space.
 // The pointer is in a drag when it is some points away from where the
 // button went down: before that, a call with phase 1 does nothing, so a
 // click selects nothing (the text under the pointer can be another one
 // after a click that made marks show).
 // A view with a caret has it at the end of the selection that a drag
 // moves, where the source has room for text there.
+// A double click selects the word at the point, or the character there
+// (a space, a sign); a triple click the text of the paragraph, the
+// heading, or the table cell, and the line of a code block. Both select
+// at the source under the first click: that click can make marks show
+// at the caret, and they move the text. A drag after either selects by
+// whole words or lines.
 void mdcore_mouse(void *ctx, double x, double y, int phase);
+// The click of the right button: selects the word at the point, as a
+// double click, unless the selection has the point. A point on no word
+// (a space, a sign, after the end of a line) ends the selection, as a
+// click there: a view with a caret gets it there. True when text is
+// selected after it.
+bool mdcore_select_word(void *ctx, double x, double y);
 // A view with a caret has it at the end of the selection after this.
 void mdcore_select_all(void *ctx);
 // Ends the selection. mdcore_set_markdown keeps a selection through a

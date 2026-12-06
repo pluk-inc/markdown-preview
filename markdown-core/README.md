@@ -424,3 +424,32 @@ the document on the pasteboard; where a delete keeps marks or the kind
 of a block, that is less than what Copy gives (Cut of all of the text
 of a heading keeps the "#" in the document and puts the text only on
 the pasteboard). A selection cannot be dragged out of the page yet.
+
+The right button (or Control and a click) on text gives the menu of a
+text view of the system, made of the system's own items. For selected
+text: Look Up, Translate, Search With (the search engine of the
+system), Share, Writing Tools, Speech, and what the system adds itself
+because the page gives it the selected text (Ask Siri, Services). Read
+mode has Copy and Copy as Plain Text; Edit Mode has Cut, Copy, and
+Paste, and the items of the web editor's menu: Format, the inline
+styles, the code blocks, and Insert Table. Look Up shows the dictionary
+panel at the first selected character (`mdcore_selection_rect`), and
+Translate and Writing Tools put their panels at the selected text
+(`mdcore_selection_bounds`). Writing Tools shows its results in its
+panel; in Edit Mode it gets the source of the selection
+(`mdcore_selection_part`), and its Replace is one step of Undo that the
+core refuses when that source changed meanwhile (`mdcore_replace_part`).
+A press of the right button selects the word under the pointer, as in a
+text view, unless the selection has the point (`mdcore_select_word`).
+At no word (a space, a sign, after the end of a line) the selection
+ends as with a click there, so Read mode has no text menu (a link still
+has its menu).
+
+A double click selects a word (or the space or the sign at the point),
+a triple click the text of the paragraph, the heading, or the table
+cell, and the line of a code block; a drag after either selects by
+whole words or lines (`mdcore_mouse`). A word is a word of a move of
+the caret with Option and an arrow. In Edit Mode the first click makes
+the marks at the caret show and moves the text; the second one selects
+the word of the source under the first click, and the marks hide
+again.
