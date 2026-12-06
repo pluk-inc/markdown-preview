@@ -7,7 +7,7 @@ struct Instance {
     packed_float2 pos;
     packed_float2 size;
     packed_float2 uv;      // glyphs: atlas origin in px. rects: x = corner radius in px, y = the width of a line around the rect in px, with nothing inside it (0: all of it). pictures: the place in the texture (0 to 1) at the top left of the quad
-    packed_float2 uvsize;  // glyphs: size in the atlas in px. pictures: how much of the texture the quad shows (1: all of it)
+    packed_float2 uvsize;  // glyphs: size in the atlas in px. pictures: how much of the texture the quad shows (1: all of it). rects: x = a second corner radius in px, y = the corners that have it (1 top left, 2 top right, 4 bottom left, 8 bottom right; 0: none)
     uint color;            // r,g,b,a bytes; pictures: the corner radius in px, the bits of a float
     uint kind;             // 0 solid rect, 1 gray glyph, 2 color glyph, 3 picture
 };
@@ -25,6 +25,8 @@ struct VOut {
     float4 color [[flat]];
     float radius [[flat]];
     float ring [[flat]];
+    float second [[flat]];     // rects: the second radius and its corners
+    uint corners [[flat]];
     uint kind [[flat]];
 };
 
@@ -44,6 +46,8 @@ vertex VOut vs_main(uint vid [[vertex_id]], uint iid [[instance_id]],
                      float((i.color >> 16) & 0xff), float(i.color >> 24)) / 255.0;
     o.radius = i.kind == 0 ? i.uv.x : i.kind == 3 ? as_type<float>(i.color) : 0.0;
     o.ring = i.kind == 0 ? i.uv.y : 0.0;
+    o.second = i.kind == 0 ? i.uvsize.x : 0.0;
+    o.corners = i.kind == 0 ? uint(i.uvsize.y) : 0;
     o.kind = i.kind;
     return o;
 }
@@ -61,10 +65,17 @@ fragment float4 fs_main(VOut in [[stage_in]],
     }
     // How much of the pixel is inside the round corners.
     float inside = 1.0;
-    if (in.radius > 0.0 || in.ring > 0.0) {
+    if (in.radius > 0.0 || in.ring > 0.0 || in.corners != 0) {
         float2 half_size = in.size * 0.5;
-        float2 q = abs(in.local - half_size) - (half_size - in.radius);
-        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - in.radius;
+        // The radius of the corner of the quarter of the quad that the
+        // pixel is in.
+        float radius = in.radius;
+        uint corner = (in.local.y > half_size.y ? 4u : 1u) << (in.local.x > half_size.x ? 1u : 0u);
+        if ((in.corners & corner) != 0) {
+            radius = in.second;
+        }
+        float2 q = abs(in.local - half_size) - (half_size - radius);
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
         inside = clamp(0.5 - d, 0.0, 1.0);
         // A line around the rect: less what is inside it by its width.
         if (in.ring > 0.0) {

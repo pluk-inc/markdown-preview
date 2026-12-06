@@ -602,8 +602,8 @@ test_a_delete_takes_code_with_no_text_out :: proc(t: ^testing.T) {
 	testing.expect(t, !with_code)
 }
 
-// Down from code that is the last block of the document makes an empty
-// paragraph after it.
+// Down from code or a table that is the last block of the document makes
+// an empty paragraph after it.
 @(test)
 test_down_from_the_last_code_makes_a_paragraph :: proc(t: ^testing.T) {
 	Case :: struct {
@@ -618,6 +618,11 @@ test_down_from_the_last_code_makes_a_paragraph :: proc(t: ^testing.T) {
 		{"```\nx\n```", 0, true, "```\nx\n```\n\n", 10},
 		{"a\r\n\r\n```\r\nx\r\n```\r\n", 1, true, "a\r\n\r\n```\r\nx\r\n```\r\n\r\n", 18},
 		{"- a\n\n  ```\n  x\n  ```\n", 1, true, "- a\n\n  ```\n  x\n  ```\n\n", 21},
+		// A table that ends the document, with a line break at its end
+		// or none.
+		{"| a |\n|---|\n| b |\n", 0, true, "| a |\n|---|\n| b |\n\n", 18},
+		{"| a |\n|---|\n| b |", 0, true, "| a |\n|---|\n| b |\n\n", 18},
+		{"| a |\n|---|\n| b |\n\nmore\n", 0, false, "", 0},
 		// Not with a block or an empty paragraph after it, and not for
 		// code with no closing fence.
 		{"```\nx\n```\n\nmore\n", 0, false, "", 0},
@@ -657,4 +662,25 @@ test_the_code_of_a_selection :: proc(t: ^testing.T) {
 	testing.expect_value(t, code_before_selection(&doc, 5, 17), Code_Before{})
 	// In other text.
 	testing.expect_value(t, code_before_selection(&doc, 15, 17), Code_Before{})
+}
+
+// Return in a cell of a table puts "<br>" there (`mdcore_insert_break`):
+// the cell has a new line, and the offset after it is the start of that
+// line, where typed text goes.
+@(test)
+test_a_break_in_a_cell_is_a_new_line_in_it :: proc(t: ^testing.T) {
+	source := "| a |\n|---|\n| b<br>c |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect_value(t, string(b.cells[1].bytes[:]), "b\nc")
+	after := strings.index(source, "<br>") + len("<br>")
+	testing.expect_value(t, address_of(&doc, after), Address{block = 0, cell = 1, byte = 2})
+	// Also in Edit Mode, with the caret in the table: the tag is the
+	// source of the break, so the caret after it is on the new line.
+	places, _ := reveal_block(&doc, 0, after)
+	defer delete(places)
+	testing.expect_value(t, address_in(places[:], 0, after), Address{block = 0, cell = 1, byte = 2})
+	testing.expect_value(t, address_in(places[:], 0, after - len("<br>")), Address{block = 0, cell = 1, byte = 1})
 }

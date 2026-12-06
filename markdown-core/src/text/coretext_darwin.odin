@@ -1254,6 +1254,22 @@ line_numbers :: proc(handle: CT.LineRef) -> (width, ascent, descent: f32) {
 	return f32(all - CT.LineGetTrailingWhitespaceWidth(handle)), f32(up), f32(down)
 }
 
+// The empty line after `last`, the last line of a paragraph whose text
+// ends with a line break: where a caret after that break is, and where
+// text that is typed there goes. It has the heights of `last`. False
+// when `last` does not end the paragraph.
+paragraph_end_line :: proc(p: ^Paragraph, last: Line) -> (line: Line, ok: bool) {
+	if p == nil || p.len == 0 || last.end < p.len {
+		return
+	}
+	// A range of no length from the end: a line with no glyph.
+	handle := CT.TypesetterCreateLine(typesetter(p), CF.Range{to_16(p, p.len), 0})
+	if handle == nil {
+		return
+	}
+	return Line{handle = handle, para = p, start = p.len, end = p.len, ascent = last.ascent, descent = last.descent}, true
+}
+
 line_destroy :: proc(line: Line) {
 	if line.handle != nil {
 		CF.Release(CF.TypeRef(line.handle))

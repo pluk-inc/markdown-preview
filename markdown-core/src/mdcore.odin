@@ -319,6 +319,7 @@ default_style :: proc() -> base.Style {
 		selection = {0xb3, 0xd7, 0xff, 255},
 		find = {0xff, 0xd8, 0x4d, 255},
 		find_active = {0xff, 0xbf, 0x00, 255},
+		selection_edge = {0x00, 0x7a, 0xff, 255},
 		// No colors of code (`code`): each role has the color of the
 		// text until the host gives its palette.
 	}
@@ -987,7 +988,13 @@ command :: proc(ctx: ^Ctx, kind: history.Kind) {
 			ctx.code_before = document.code_before(&ctx.doc, ctx.caret_at)
 		}
 	}
-	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream)
+	// Selected cells can end in a cell that the line of its row does not
+	// have, past the cell of the caret (`select_cells`).
+	cell := -1
+	if focus := ctx.selection.focus; anchor >= 0 && focus.block == ctx.caret_at.block && focus.cell != ctx.caret_at.cell {
+		cell = focus.cell
+	}
+	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all, cell)
 }
 
 // A change of the source that the host makes away from the caret, in a
@@ -1005,7 +1012,7 @@ edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	if from, to, selected := selection_offsets(ctx); selected {
 		anchor = ctx.caret == from ? to : from
 	}
-	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
+	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 	change_source_held(ctx, text, [2]int{start, end})
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
 	if anchor < 0 {
@@ -1125,7 +1132,7 @@ format_toggle :: proc(ctx: ^Ctx, format: document.Format) -> bool {
 format_apply :: proc(ctx: ^Ctx, edit: document.Edit, from, to, from_after, to_after: int) {
 	backward := from < to && ctx.caret == from
 	anchor := from < to ? (backward ? to : from) : -1
-	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
+	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end}, to_after)
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
 	if from_after < to_after {
@@ -1562,7 +1569,12 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 		ctx.caret_upstream = true
 		caret_placed(ctx)
 	}
-	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true}
+	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true, all = anchor >= 0 && group.all_before}
+	if anchor >= 0 && group.cell_before >= 0 && ctx.caret_at.block >= 0 && ctx.caret_at.block < ctx.doc.count {
+		if b := document.block_at(&ctx.doc, ctx.caret_at.block); b.kind == .Table && group.cell_before < len(b.cells) {
+			ctx.selection.focus = {block = ctx.caret_at.block, cell = group.cell_before, byte = len(b.cells[group.cell_before].bytes)}
+		}
+	}
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -1867,9 +1879,12 @@ reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
 	if selected {
 		first := from == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, from)
 		last := to == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, to)
+		// The same selection with its ends in the text that shows now:
+		// one of Select All stays one.
 		ctx.selection.anchor, ctx.selection.focus = forward ? first : last, forward ? last : first
 	} else if ctx.selection.active && ctx.caret >= 0 {
 		ctx.selection.anchor, ctx.selection.focus = ctx.caret_at, ctx.caret_at
+		ctx.selection.all = false
 	}
 	if ctx.display_valid {
 		show_selection(ctx)
@@ -2792,6 +2807,50 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 	return true
 }
 
+// The line break that Return puts in a cell of a table.
+CELL_BREAK :: "<br>"
+
+// Puts "<br>" at the caret in a cell of a table. In inline code it would
+// be code that shows as text: the break goes before the code at its
+// start, after it at its end, and in the middle between two pieces of
+// it, each with the marks of the code. A piece that would start or end
+// with a backtick would join it to its marks: then the break goes after
+// the code. A caret in a mark of the code is at that end of the code.
+// The caller holds `source_lock`, in the command.
+@(private)
+cell_break :: proc(ctx: ^Ctx) {
+	at := ctx.caret
+	for pair in ctx.caret_pairs {
+		if pair.style != .Code || pair.close < 0 || at <= pair.open || at >= pair.close_end {
+			continue
+		}
+		// In a mark of the code (its marks show at the caret): at the
+		// start or the end of the code.
+		if at < pair.open_end {
+			at = pair.open_end
+		} else if at > pair.close {
+			at = pair.close
+		}
+		source := ctx.doc.source
+		if at != pair.open_end && at != pair.close && (source[at - 1] == '`' || source[at] == '`') {
+			at = pair.close
+		}
+		switch at {
+		case pair.open_end:
+			typed(ctx, CELL_BREAK, pair.open, pair.open)
+		case pair.close:
+			// The caret goes on to the new line after the break.
+			change_source_held(ctx, CELL_BREAK, [2]int{pair.close_end, pair.close_end}, pair.close_end + len(CELL_BREAK))
+		case:
+			split := strings.concatenate({string(ctx.doc.source[pair.close:pair.close_end]), CELL_BREAK, string(ctx.doc.source[pair.open:pair.open_end])})
+			defer delete(split)
+			typed(ctx, split, at, at)
+		}
+		return
+	}
+	typed(ctx, CELL_BREAK, at, at)
+}
+
 // See the header.
 @(export)
 mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) -> [^]u8 {
@@ -2871,8 +2930,26 @@ mdcore_insert_break :: proc "c" (handle: rawptr) {
 	if ctx.caret < 0 {
 		return
 	}
-	// Return does nothing in a table, so nothing goes there.
+	// Return in a cell of a table: a line break in the cell. A row of a
+	// table is one line of the source, so the break is "<br>", which the
+	// cell shows as a new line. It takes the place of text that is
+	// selected in the cell.
 	if ctx.doc.count > 0 && ctx.caret_at.empty == 0 && document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table {
+		command(ctx, .Other)
+		defer command_end(ctx)
+		// Text selected in one cell goes first, and the break comes at
+		// its place as at a caret (not in inline code). Each other
+		// selection is as for typed text.
+		if from, to, selected := document.selection_range(ctx.selection); selected {
+			if from.block != to.block || from.cell != to.cell {
+				replace_selection(ctx, CELL_BREAK)
+				return
+			}
+			if _, changed := replace_selection(ctx, ""); !changed {
+				return
+			}
+		}
+		cell_break(ctx)
 		return
 	}
 	command(ctx, .Other)
@@ -2988,6 +3065,9 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	}
 	command(ctx, move == .Left ? .Back : move == .Right ? .Forward : .Other)
 	defer command_end(ctx)
+	if changed, handled := table_delete(ctx, move); handled {
+		return changed
+	}
 	if selected, changed := replace_selection(ctx, ""); selected {
 		return changed
 	}
@@ -3013,6 +3093,124 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 		return delete_back(ctx)
 	}
 	return delete_to(ctx, move)
+}
+
+// A delete in a table, in steps, so that no row goes at once:
+// Backspace at the start of a cell with no text selects its row (as
+// cells), a delete over selected cells takes their text out, and one
+// over whole rows with no text takes the rows out. A delete that would
+// go out of a cell with no selection does nothing (it would join two
+// cells or two rows). `handled` is false for each other delete, which
+// goes on as in text. The caller holds `source_lock`, in the command.
+@(private)
+table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
+	if block, cells, ok := document.copied_cells(&ctx.doc, ctx.selection); ok {
+		b := document.block_at(&ctx.doc, block)
+		if !document.cells_empty(&ctx.doc, block, cells) {
+			start, end, text, found := document.cells_clear_edit(&ctx.doc, block, cells)
+			if !found {
+				return false, true
+			}
+			defer delete(text)
+			clear(&ctx.gone)
+			document.cells_source(&ctx.doc, block, cells, &ctx.gone)
+			change_source_held(ctx, text, [2]int{start, end}, start)
+			// The cells stay selected: the next delete takes their rows.
+			select_cells(ctx, block, cells)
+			return true, true
+		}
+		if cells.columns != {0, b.columns - 1} {
+			return false, true
+		}
+		return delete_rows(ctx, block, cells), true
+	}
+	if _, _, selected := selection_offsets(ctx); selected {
+		return
+	}
+	at := ctx.caret_at
+	if at.empty > 0 || at.block < 0 || at.block >= ctx.doc.count {
+		return
+	}
+	b := document.block_at(&ctx.doc, at.block)
+	if b.kind != .Table || b.columns <= 0 || at.cell >= len(b.cells) {
+		return
+	}
+	text := len(b.cells[at.cell].bytes)
+	backward := move == .Left || move == .Word_Left || move == .Line_Start || move == .Paragraph_Start
+	switch {
+	case move == .Left && text == 0:
+		row := at.cell / b.columns
+		cells := document.Cells{{row, row}, {0, b.columns - 1}}
+		// One column: the box of one cell is the caret in it; the row
+		// goes at once.
+		if b.columns == 1 {
+			return delete_rows(ctx, at.block, cells), true
+		}
+		select_cells(ctx, at.block, cells)
+		return false, true
+	case backward && at.byte <= 0, !backward && at.byte >= text:
+		return false, true
+	}
+	return
+}
+
+// Selects cells of a table: from the first one of the rectangle to the
+// end of its last one. The caret is at the end of the last one, or of
+// the cell before it in its row that the source has, for a row with
+// fewer cells in its line than the table has columns: the selection
+// keeps all of the rectangle.
+@(private)
+select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
+	// A rectangle that the table no longer has (an edit changed it).
+	if block < 0 || block >= ctx.doc.count {
+		return
+	}
+	b := document.block_at(&ctx.doc, block)
+	if b.kind != .Table || cells.rows[1] * b.columns + cells.columns[1] >= len(b.cells) {
+		return
+	}
+	first := document.Address{block = block, cell = cells.rows[0] * b.columns + cells.columns[0]}
+	row_start := cells.rows[1] * b.columns
+	last_cell := row_start + cells.columns[1]
+	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	for cell := last_cell; cell >= row_start; cell -= 1 {
+		if stop, ok := stop_at(ctx, {block = block, cell = cell, byte = len(b.cells[cell].bytes)}); ok {
+			ctx.select_from = nil
+			set_caret(ctx, stop, false, first)
+			ctx.selection.focus = last
+			reveal_update(ctx)
+			return
+		}
+	}
+}
+
+// Takes rows of a table out (`document.rows_delete_edit`), with their
+// copy as the text that went. The caret goes to the start of the row
+// where they were, or to a place where the table was. The caller holds
+// `source_lock`, in the command.
+@(private)
+delete_rows :: proc(ctx: ^Ctx, block: int, cells: document.Cells) -> bool {
+	start, end, text, row, ok := document.rows_delete_edit(&ctx.doc, block, cells.rows)
+	if !ok {
+		return false
+	}
+	defer delete(text)
+	clear(&ctx.gone)
+	document.cells_source(&ctx.doc, block, cells, &ctx.gone)
+	columns := document.block_at(&ctx.doc, block).columns
+	change_source_held(ctx, text, [2]int{start, end}, start)
+	if row < 0 {
+		caret_to_place(ctx)
+		return true
+	}
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if stop, placed := stop_at(ctx, {block = block, cell = row * columns}); placed {
+		caret_put(ctx, stop, stop.at, false)
+	}
+	return true
 }
 
 // See the header.
@@ -4705,6 +4903,12 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		return
 	}
 	pos, ok := layout.hit_test(&ctx.page, f32(x), y)
+	if phase == 0 && ctx.caret >= 0 {
+		// In Edit Mode the start of a drag is where a click puts the
+		// caret, also in a cell of a table with no text, which has no
+		// line for `hit_test`.
+		pos, _, ok = layout.caret_hit(&ctx.page, f32(x), y)
+	}
 	if !ok {
 		return
 	}
@@ -4713,6 +4917,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	}
 	ctx.selection.focus = pos
 	ctx.selection.active = true
+	ctx.selection.all = false
 	show_selection(ctx)
 }
 
@@ -4860,6 +5065,7 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 		// next key with the selection goes on from there.
 		if stop, ok := stop_from(ctx, ctx.selection.focus, false); ok {
 			set_caret(ctx, stop, false, ctx.selection.anchor)
+			ctx.selection.all = true
 		}
 	}
 	reveal_update(ctx)
