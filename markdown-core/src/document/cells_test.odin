@@ -279,3 +279,25 @@ test_a_new_header_row_has_its_pipes_and_columns :: proc(t: ^testing.T) {
 		testing.expect(t, promoted.count > 0 && block_at(&promoted, 0).kind == .Table, after)
 	}
 }
+
+// A pipe in a code span is text of its cell, as the parser reads it:
+// the edits of cells split the line where the parser does.
+@(test)
+test_a_pipe_in_code_is_text_of_its_cell :: proc(t: ^testing.T) {
+	source := "|  |  |\n|---|---|\n| `x|y` | z |\n| ``a`|`b`` | `open|c |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.columns, 2)
+	start, end, text, row, ok := rows_delete_edit(&doc, 0, {0, 0})
+	defer delete(text)
+	testing.expect(t, ok)
+	testing.expect_value(t, row, 0)
+	testing.expect_value(t, apply(source, start, end, text), "| `x|y` | z |\n|---|---|\n| ``a`|`b`` | `open|c |\n")
+	// The second row: the code of two backticks has a pipe and a
+	// backtick of one in it; a backtick with no span after it is text.
+	start2, end2, text2, ok2 := cells_clear_edit(&doc, 0, {{2, 2}, {1, 1}})
+	defer delete(text2)
+	testing.expect(t, ok2)
+	testing.expect_value(t, apply(source, start2, end2, text2), "|  |  |\n|---|---|\n| `x|y` | z |\n| ``a`|`b`` |  |c |\n")
+}

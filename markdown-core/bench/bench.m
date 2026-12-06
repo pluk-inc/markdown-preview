@@ -396,19 +396,24 @@ static const char *select_all_table_check(void) {
         mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
         mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
         mdcore_select_all(ctx);
-        NSString *copied = [[NSString alloc] initWithBytes:mdcore_selection_source(ctx, &n) length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+        const char *selected = mdcore_selection_source(ctx, &n);
+        NSString *copied = [[NSString alloc] initWithBytes:selected length:(NSUInteger)n encoding:NSUTF8StringEncoding];
         if (![copied containsString:@"left"] || ![copied containsString:@"right"]) {
             wrong = "Select All with marks that show does not select all of the cells";
         } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
             wrong = "a delete after Select All does nothing in a table";
         } else {
-            NSData *gone = [NSData dataWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n];
+            const char *after = mdcore_source(ctx, &n);
+            NSData *gone = [NSData dataWithBytes:after length:(NSUInteger)n];
             if (memchr(gone.bytes, '|', gone.length) != NULL) {
                 wrong = "a delete after Select All does not take the table out";
             } else if (!mdcore_undo(ctx) || !mdcore_has_selection(ctx)) {
                 wrong = "Undo of a delete after Select All does not select the text again";
-            } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || ![gone isEqualToData:[NSData dataWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n]]) {
-                wrong = "after Undo, the selection is not the one of Select All";
+            } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+                wrong = "after Undo, a delete does nothing";
+            } else {
+                const char *again = mdcore_source(ctx, &n);
+                if (![gone isEqualToData:[NSData dataWithBytes:again length:(NSUInteger)n]]) wrong = "after Undo, the selection is not the one of Select All";
             }
         }
     }
@@ -450,7 +455,8 @@ static const char *short_row_check(void) {
         if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
             wrong = "the text of a column through a row with no pipe does not go";
         } else {
-            NSString *now = [[NSString alloc] initWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+            const char *source = mdcore_source(ctx, &n);
+            NSString *now = [[NSString alloc] initWithBytes:source length:(NSUInteger)n encoding:NSUTF8StringEncoding];
             if (![now isEqualToString:@"|  | v |\n|---|---|\n|  |\n"]) wrong = "a row with no pipe does not stay a row when its text goes";
         }
     }

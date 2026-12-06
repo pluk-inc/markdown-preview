@@ -866,14 +866,59 @@ cells_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 // after an odd number of backslashes is text.
 @(private = "file")
 cell_pipe :: proc(source: []u8, at: int) -> bool {
-	if source[at] != '|' {
-		return false
+	return source[at] == '|' && !escaped(source, at)
+}
+
+// The end of a cell of a line of a table that starts at `at`: the pipe
+// after it (`cell_pipe`), or `line_end`. A pipe in a code span is text,
+// as the parser reads it: a span starts at a run of backticks and ends
+// at the next run of as many; a run with none after it is text.
+@(private = "file")
+cell_end :: proc(source: []u8, at, line_end: int) -> int {
+	end := at
+	for end < line_end {
+		if cell_pipe(source, end) {
+			return end
+		}
+		if source[end] != '`' || escaped(source, end) {
+			end += 1
+			continue
+		}
+		run := end
+		for run < line_end && source[run] == '`' {
+			run += 1
+		}
+		count := run - end
+		end = run
+		// The next run of as many backticks closes the span.
+		for next := run; next < line_end; {
+			if source[next] != '`' {
+				next += 1
+				continue
+			}
+			close := next
+			for close < line_end && source[close] == '`' {
+				close += 1
+			}
+			if close - next == count {
+				end = close
+				break
+			}
+			next = close
+		}
 	}
+	return end
+}
+
+// True for a character after an odd number of backslashes: the parser
+// takes it as text.
+@(private = "file")
+escaped :: proc(source: []u8, at: int) -> bool {
 	slashes := 0
 	for before := at - 1; before >= 0 && source[before] == '\\'; before -= 1 {
 		slashes += 1
 	}
-	return slashes % 2 == 0
+	return slashes % 2 == 1
 }
 
 // The range of the source of a cell in a line of a table (`table_line`;
@@ -884,10 +929,7 @@ cell_pipe :: proc(source: []u8, at: int) -> bool {
 line_cell :: proc(source: []u8, line, line_end, column: int, first: bool) -> (start, end: int, ok: bool) {
 	at := cells_start(source, line, line_end, first)
 	for n := 0;; n += 1 {
-		end = at
-		for end < line_end && !cell_pipe(source, end) {
-			end += 1
-		}
+		end = cell_end(source, at, line_end)
 		if n == column {
 			return at, end, end > at || end < line_end
 		}
@@ -952,8 +994,12 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 	// The column: the pipes before it in its line.
 	line_end, _ := line_at(source, line)
 	column := 0
-	for at in cells_start(source, line, line_end, index == 0) ..< first {
-		column += int(cell_pipe(source, at))
+	for at := cells_start(source, line, line_end, index == 0); at < line_end; column += 1 {
+		end := cell_end(source, at, line_end)
+		if end >= first {
+			break
+		}
+		at = end + 1
 	}
 	cell = (index == 0 ? 0 : index - 1) * b.columns + column
 	if column >= b.columns || cell >= len(b.cells) || len(b.cells[cell].bytes) > 0 {
