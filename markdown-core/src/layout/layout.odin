@@ -653,7 +653,6 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 	return span_sized_font(l, style, size, heading).font
 }
 
-
 // The record of the font of a span (`sized_font`).
 @(private)
 span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
@@ -876,18 +875,6 @@ code_side :: proc(size: f32) -> f32 {
 	return math.round(size * CODE_SPAN_SIDE)
 }
 
-// The room between the background of inline code and the text beside
-// it, in points.
-@(private)
-code_gap :: proc(size: f32) -> f32 {
-	return size * CODE_SPAN_GAP
-}
-
-
-
-
-
-
 // Inline code and the backticks right beside it that show at the caret
 // (the end of a mark before it, the start of a mark after it, `.Mark`)
 // are one group: one background covers it, the backticks have the font
@@ -929,7 +916,7 @@ code_group_glyph_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, lo
 	if end <= start {
 		return
 	}
-	font := span_sized_font(l, {.Code}, look.size, look.heading).font
+	font := span_font(l, {.Code}, look.size, look.heading)
 	first, _ := utf8.decode_rune(t.bytes[start:end])
 	last, _ := utf8.decode_last_rune(t.bytes[start:end])
 	if !unicode.is_white_space(first) {
@@ -943,13 +930,14 @@ code_group_glyph_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, lo
 
 // The room that the line keeps before the group [start, end) (after the
 // character before it) and after it: the room of the box at its side
-// and the gap to the text beside it, less the empty room of a backtick
-// glyph at that edge, which is in the line already.
+// and the gap to the text beside it (`CODE_SPAN_GAP`), less the empty
+// room of the glyph at that edge (`code_group_glyph_room`, which it
+// gives too), which is in the line already.
 @(private)
-code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (before, after: f32) {
-	room := code_side(look.size) + code_gap(look.size)
-	left, right := code_group_glyph_room(l, t, start, end, look)
-	return room - left, room - right
+code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (before, after, left, right: f32) {
+	room := code_side(look.size) + look.size * CODE_SPAN_GAP
+	left, right = code_group_glyph_room(l, t, start, end, look)
+	return room - left, room - right, left, right
 }
 
 // The top and the height of the background of inline code span `span`
@@ -1005,17 +993,28 @@ Text_Run :: struct {
 // span, cut where a group of inline code starts or ends (`code_group`).
 @(private)
 text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look, runs: ^[dynamic]Text_Run) {
-	groups := make([dynamic][2]int, 0, 4, context.temp_allocator)
-	for span, i in t.spans {
+	Group :: struct {
+		start, end:    int,
+		before, after: f32, // `code_group_room`
+	}
+	groups := make([dynamic]Group, 0, 4, context.temp_allocator)
+	first := document.span_index(t, from)
+	for span, i in t.spans[first:] {
 		if span.start >= to {
 			break
 		}
 		if span.end > from && is_code_span(span) {
-			start, end := code_group(t, i)
-			append(&groups, [2]int{start, end})
+			g: Group
+			g.start, g.end = code_group(t, first + i)
+			g.before, g.after, _, _ = code_group_room(l, t, g.start, g.end, look)
+			append(&groups, g)
 		}
 	}
-	for span in t.spans {
+	// The empty room of a backtick glyph at its two sides, in the font of
+	// the code; found when a group has a backtick.
+	tick_left, tick_right: f32
+	tick_known := false
+	for span in t.spans[first:] {
 		if span.end <= from {
 			continue
 		}
@@ -1028,12 +1027,12 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			next := hi
 			group := -1
 			for g, k in groups {
-				for b in g {
+				for b in ([2]int{g.start, g.end}) {
 					if b > at && b < next {
 						next = b
 					}
 				}
-				if at >= g[0] && at < g[1] {
+				if at >= g.start && at < g.end {
 					group = k
 				}
 			}
@@ -1049,24 +1048,28 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			// The room after a group, and before one where text comes
 			// before it.
 			for g in groups {
-				before, after := code_group_room(l, t, g[0], g[1], look)
-				if next == g[1] {
-					r.after += after
+				if next == g.end {
+					r.after += g.after
 				}
-				if next == g[0] && next > at && next < to {
-					r.after += before
+				if next == g.start && next > at && next < to {
+					r.after += g.before
 				}
 			}
 			// In a group, a backtick stands against the code: no empty
 			// room of its glyph between them (a backtick is a narrow glyph
 			// in the middle of a wide advance).
-			if group >= 0 && next > at && next < groups[group][1] && t.bytes[next] != '`' && t.bytes[next - 1] == '`' {
-				_, right := text.glyph_side_room(r.sized.font, '`')
-				r.after -= right
-			} else if group >= 0 && next > at && next < groups[group][1] && t.bytes[next] == '`' && t.bytes[next - 1] != '`' {
-				tick := span_sized_font(l, {.Code}, look.size, look.heading)
-				left, _ := text.glyph_side_room(tick.font, '`')
-				r.after -= left
+			if group >= 0 && next > at && next < groups[group].end {
+				opens := t.bytes[next - 1] == '`' && t.bytes[next] != '`'
+				closes := t.bytes[next - 1] != '`' && t.bytes[next] == '`'
+				if (opens || closes) && !tick_known {
+					tick_left, tick_right = text.glyph_side_room(span_font(l, {.Code}, look.size, look.heading), '`')
+					tick_known = true
+				}
+				if opens {
+					r.after -= tick_right
+				} else if closes {
+					r.after -= tick_left
+				}
 			}
 			append(runs, r)
 			at = next
@@ -1114,8 +1117,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			// A backtick at an edge of the group: the box is at the
 			// distance `side` from its glyph, not from its advance.
 			side := code_side(para.size)
-			before, after := code_group_room(l, src, start, end, para.look)
-			left_room, right_room := code_group_glyph_room(l, src, start, end, para.look)
+			before, after, left_room, right_room := code_group_room(l, src, start, end, para.look)
 			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
 			// At the end of a line the place of the caret is before the
 			// room after its last character, not in its middle.
