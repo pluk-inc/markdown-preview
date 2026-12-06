@@ -93,11 +93,20 @@ Text :: struct {
 }
 
 // The source of a cell of a table between the pipes around it, from the
-// start of its block; `MISSING_CELL` for a cell that the line of its row
-// does not have.
+// start of its block. A cell that the line of its row does not have has
+// `MISSING` in its start, and the end of the line of its row as both
+// offsets: the edges of a table are in the order of the source.
 Cell_Edge :: [2]u32
 
-MISSING_CELL :: Cell_Edge{max(u32), max(u32)}
+MISSING :: u32(1) << 31
+
+edge_missing :: proc(edge: Cell_Edge) -> bool {
+	return edge[0] & MISSING != 0
+}
+
+edge_start :: proc(edge: Cell_Edge) -> u32 {
+	return edge[0] & ~MISSING
+}
 
 Block_Kind :: enum u8 {
 	Paragraph,

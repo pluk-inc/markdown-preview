@@ -1,13 +1,14 @@
 --- a/md4c.h
 +++ b/md4c.h
-@@ -334,6 +334,13 @@
+@@ -334,6 +334,14 @@
  /* Detailed info for MD_BLOCK_TH and MD_BLOCK_TD. */
  typedef struct MD_BLOCK_TD_DETAIL {
      MD_ALIGN align;
 +    /* (Patch) The source of the cell between the pipes around it, with
 +     * the spaces: beg is after the pipe before it (or the start of the
 +     * text of the line), end is the pipe after it (or the end of the
-+     * line). missing: a cell that the line of the row does not have. */
++     * line). missing: a cell that the line of the row does not have;
++     * beg and end are the end of the line then. */
 +    MD_OFFSET beg;
 +    MD_OFFSET end;
 +    int missing;
@@ -45,7 +46,7 @@
       * too few of them. */
      while(i < col_count)
 -        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], 0, 0));
-+        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], 0, 0, 1));
++        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], end, end, 1));
      MD_LEAVE_BLOCK(MD_BLOCK_TR, NULL);
  
  abort:

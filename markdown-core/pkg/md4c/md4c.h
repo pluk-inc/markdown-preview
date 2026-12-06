@@ -337,7 +337,8 @@ typedef struct MD_BLOCK_TD_DETAIL {
     /* (Patch) The source of the cell between the pipes around it, with
      * the spaces: beg is after the pipe before it (or the start of the
      * text of the line), end is the pipe after it (or the end of the
-     * line). missing: a cell that the line of the row does not have. */
+     * line). missing: a cell that the line of the row does not have;
+     * beg and end are the end of the line then. */
     MD_OFFSET beg;
     MD_OFFSET end;
     int missing;

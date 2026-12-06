@@ -862,10 +862,10 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 		return
 	}
 	base := block_start(doc, block)
-	if b.edges[cell] != MISSING_CELL {
+	if !edge_missing(b.edges[cell]) {
 		return base + int(b.edges[cell][0]), base + int(b.edges[cell][1]), true
 	}
-	if cell % b.columns == 0 || b.edges[cell - 1] == MISSING_CELL {
+	if cell % b.columns == 0 || edge_missing(b.edges[cell - 1]) {
 		return
 	}
 	pipe := base + int(b.edges[cell - 1][1])
@@ -882,9 +882,9 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 
 // The cell of a table with no text whose source (`cell_source`) has an
 // offset, as the parser splits the lines (`Block.edges`): the last row
-// whose first cell starts at the offset or before it (the first cell of
-// a row is always in its line), then the cell of that row around the
-// offset. Its source can have raw HTML with no text.
+// whose first cell starts at the offset or before it (a row whose line
+// has no cell, as "|", is at the end of its line), then the cell of that
+// row around the offset. Its source can have raw HTML with no text.
 @(private = "file")
 empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: bool) {
 	b := block_at(doc, block)
@@ -895,7 +895,7 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 	low, high := 0, len(b.edges) / b.columns
 	for low < high {
 		middle := (low + high) / 2
-		if edge := b.edges[middle * b.columns]; edge != MISSING_CELL && base + int(edge[0]) <= offset {
+		if base + int(edge_start(b.edges[middle * b.columns])) <= offset {
 			low = middle + 1
 		} else {
 			high = middle

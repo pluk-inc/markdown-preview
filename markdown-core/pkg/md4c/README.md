@@ -78,7 +78,8 @@ blanks between its words would be text.
 The fourth, `table-cells.patch`, puts the source of each cell of a
 table in `MD_BLOCK_TD_DETAIL`: `beg` and `end` are what is between the
 pipes around it (with its spaces), and `missing` is a cell that the line
-of its row does not have. Only the parser knows which pipes end a cell:
+of its row does not have (its `beg` and `end` are the end of that line,
+so the cells are in the order of the source). Only the parser knows which pipes end a cell:
 one in a code span or in a tag of raw HTML does not, and a run of more
 than 32 backticks opens no code span. The edits of an editor that clear
 cells or move a row up to the header need these edges.

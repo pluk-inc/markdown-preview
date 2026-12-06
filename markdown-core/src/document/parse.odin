@@ -582,10 +582,8 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.cur = &p.cell
 		// From the start of the table, as the parser splits its line.
 		cell := cast(^Md_Td_Detail)detail
-		p.edge = MISSING_CELL
-		if cell.missing == 0 && int(cell.beg) >= p.table.source {
-			p.edge = {u32(int(cell.beg) - p.table.source), u32(int(cell.end) - p.table.source)}
-		}
+		from, to := u32(max(int(cell.beg) - p.table.source, 0)), u32(max(int(cell.end) - p.table.source, 0))
+		p.edge = cell.missing == 0 ? {from, to} : {MISSING | to, to}
 		if type == .Th {
 			align: base.Align
 			#partial switch (cast(^Md_Td_Detail)detail).align {
@@ -716,8 +714,9 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Tr:
 		// Every row has one cell for each column.
 		for !p.skip_row && p.row_cells < p.table.columns {
+			at := len(p.edges) > 0 ? p.edges[len(p.edges) - 1][1] : 0
 			append(&p.cells, Text{})
-			append(&p.edges, MISSING_CELL)
+			append(&p.edges, Cell_Edge{MISSING | at, at})
 			p.row_cells += 1
 		}
 	case .Table:

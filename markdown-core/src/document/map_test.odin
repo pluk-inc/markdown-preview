@@ -454,3 +454,18 @@ test_an_empty_cell_is_found_by_the_edges_of_the_parser :: proc(t: ^testing.T) {
 	empty := strings.index(quoted, "|   |") + 2
 	testing.expect_value(t, address_for(&doc2, nil, table, empty), Address{block = table, cell = 2})
 }
+
+// A row whose line has no cell ("|") has its place in the source, at the
+// end of its line: the empty cells of the rows after it are found.
+@(test)
+test_an_empty_cell_after_a_row_with_no_cell_is_found :: proc(t: ^testing.T) {
+	sources := []string{"| A | B |\n|-|-|\n|\n|  | c |\n", "| A | B |\n|-|-|\n|   | c |\n|\n|   | d |\n"}
+	for source in sources {
+		doc := parse(source)
+		defer destroy(&doc)
+		b := block_at(&doc, 0)
+		empty := strings.last_index(source, "|  ") + 2
+		cell := (len(b.cells) / b.columns - 1) * b.columns
+		testing.expect_value(t, address_for(&doc, nil, 0, empty), Address{block = 0, cell = cell})
+	}
+}
