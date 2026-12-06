@@ -2947,14 +2947,17 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     func readSelection(from pboard: NSPasteboard) -> Bool {
         guard let text = pboard.string(forType: .string) else { return false }
-        // In the place of the text that was sent, while it is still there:
-        // the reader can move the caret while the service runs.
-        if let part = servicePart {
-            servicePart = nil
-            return replacePart(at: part.start, was: part.text, with: text)
+        finishLoading()
+        // In the place of the text that was sent, while it is still the
+        // selection, as a text view puts it in the place of its selection.
+        // A service that only read the text keeps no part here: one that
+        // gives text back later, after the caret moved, goes to the caret.
+        let sent = servicePart
+        servicePart = nil
+        if let sent, let now = selectionPart, now.start == sent.start, now.text == sent.text {
+            return replacePart(at: sent.start, was: sent.text, with: text)
         }
         // A service that read no text: at the caret, as a paste.
-        finishLoading()
         guard isEditable, hasCaret, put(text, typed: false).applied else { return false }
         didEdit()
         return true
