@@ -1738,6 +1738,16 @@ Text alignment (2026-12-06, `layout.block_align`):
   of it alone (an `align="left"` that comes or goes with no other
   change), as it does not see `inside`.
 
+Strict line breaks (2026-12-06, `Document.line_breaks`):
+
+- The parser makes a soft break "\n" itself, not with md4c's
+  `MD_FLAG_HARD_SOFT_BREAKS`: after a line break of HTML (`<br>` at the
+  end of a line) the flag would give a second one, which the parser
+  leaves out for a soft break (`Html_State.broke`).
+- The style (`strict_line_breaks`) and the document (`line_breaks`)
+  name the rule from two sides: the style as the setting of the app, the
+  document as what its text has.
+
 The language of a code block (2026-12-04):
 
 - The empty name on a line with more words ("```swift title=a") makes
