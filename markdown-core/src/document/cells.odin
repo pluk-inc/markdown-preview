@@ -230,7 +230,8 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 
 // The edit that takes the text out of cells of a table: the source
 // between the pipes of each cell becomes two spaces, the source of an
-// empty cell (`cell_source`). The pipes and the rows stay; a cell that
+// empty cell (`cell_source`), and a row with no pipe gets two. The pipes
+// and the rows stay; a cell that
 // the line of its row does not have is left out. `text` is made with
 // `allocator`. False when the source has none of the cells.
 cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := context.allocator) -> (start, end: int, text: string, ok: bool) {
@@ -258,7 +259,10 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 			} else {
 				append(&out, ..doc.source[end:from])
 			}
-			append(&out, "  ")
+			// A row of one cell with no pipe ("x") gets its pipes: a
+			// line of spaces only would end the table there.
+			piped := (from > line && doc.source[from - 1] == '|') || to < line_end
+			append(&out, piped ? "  " : "|  |")
 			end = to
 		}
 	}
@@ -299,14 +303,29 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	// From the header: the row after them, then the line of the
 	// alignments, each with a line break of the source. The marks before
 	// the header (of quotes, of the list item that the table starts)
-	// stay, and the row comes after them with no marks of its own.
+	// stay, and the row comes after them with no marks of its own. The
+	// row gets a pipe around each cell and one cell for each column: a
+	// header line with no pipe at its start ("# a | b") or with fewer
+	// cells than the alignments is no header for the parser.
 	_, first_end, _ := row_line(doc, block, 0) or_return
 	first = row_text_start(doc.source, first, first_end, true)
 	header, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
-	header = row_text_start(doc.source, header, header_end, false)
 	align, align_end, align_next := table_line(doc, block, 1) or_return
 	out := make([dynamic]u8, allocator)
-	append(&out, ..doc.source[header:header_end])
+	append(&out, '|')
+	for column in 0 ..< b.columns {
+		from, to, found := line_cell(doc.source, header, header_end, column, false)
+		if !found || from == to {
+			append(&out, "  |")
+			continue
+		}
+		// A space between the text and a pipe that the row did not have.
+		if doc.source[from] != ' ' {
+			append(&out, ' ')
+		}
+		append(&out, ..doc.source[from:to])
+		append(&out, doc.source[to - 1] == ' ' ? "|" : " |")
+	}
 	append(&out, ..doc.source[align_end:align_next])
 	append(&out, ..doc.source[align:align_end])
 	append(&out, ..doc.source[header_end:header_next])

@@ -416,7 +416,51 @@ static const char *select_all_table_check(void) {
     return wrong;
 }
 
+// The steps of Backspace in a row that has fewer cells than the table:
+// the row is selected, its text goes, and after Undo all of its cells
+// are selected again, so the next two deletes take the row out. Then a
+// column through a row with no pipe: its text goes, and the row stays.
+static const char *short_row_check(void) {
+    void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    const char *start = "| a | b | c |\n|---|---|---|\n|  | x |\n";
+    mdcore_set_markdown(ctx, start, (long)strlen(start));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    const char *wrong = NULL;
+    long n = 0;
+    if (!mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT) || !mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false)) {
+        wrong = "no caret in the short row";
+    } else if (mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_has_selection(ctx)) {
+        wrong = "Backspace in an empty cell does not select its row";
+    } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_undo(ctx)) {
+        wrong = "the text of a selected short row does not go";
+    } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || !mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+        wrong = "after Undo, the cells of the short row are not all selected";
+    } else {
+        mdcore_source(ctx, &n);
+        if (n != (long)strlen("| a | b | c |\n|---|---|---|\n")) wrong = "the short row does not go";
+    }
+    if (wrong == NULL) {
+        const char *piped = "| H | v |\n|---|---|\nx\n";
+        mdcore_set_markdown(ctx, piped, (long)strlen(piped));
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, true);
+        mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, true);
+        if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+            wrong = "the text of a column through a row with no pipe does not go";
+        } else {
+            NSString *now = [[NSString alloc] initWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+            if (![now isEqualToString:@"|  | v |\n|---|---|\n|  |\n"]) wrong = "a row with no pipe does not stay a row when its text goes";
+        }
+    }
+    mdcore_destroy(ctx);
+    return wrong;
+}
+
 static const char *caret_walk(void *ctx, long length) {
+    const char *short_wrong = short_row_check();
+    if (short_wrong != NULL) return short_wrong;
     const char *table_wrong = select_all_table_check();
     if (table_wrong != NULL) return table_wrong;
     const char *list_wrong = list_caret_check();

@@ -238,3 +238,44 @@ test_a_clear_leaves_out_cells_that_a_row_does_not_have :: proc(t: ^testing.T) {
 		testing.expect_value(t, apply(listed, start2, end2, text2), "-\t|  | I |\n\t|---|---|\n\t| a | b |\n")
 	}
 }
+
+// A row of one cell with no pipe ("x") keeps a pipe on each side when
+// its text goes: a line of spaces only would end the table there.
+@(test)
+test_a_clear_of_a_row_with_no_pipe_keeps_the_row :: proc(t: ^testing.T) {
+	source := "| H | v |\n|---|---|\nx\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	start, end, text, ok := cells_clear_edit(&doc, 0, {{0, 1}, {0, 0}})
+	defer delete(text)
+	testing.expect(t, ok)
+	after := apply(source, start, end, text)
+	testing.expect_value(t, after, "|  | v |\n|---|---|\n|  |\n")
+	cleared := parse(after)
+	defer destroy(&cleared)
+	testing.expect_value(t, table_rows(block_at(&cleared, 0)), 2)
+}
+
+// The row that becomes the header gets a pipe around each cell and a
+// cell for each column, as a header line must have for the parser.
+@(test)
+test_a_new_header_row_has_its_pipes_and_columns :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"|  |  |\n|---|---|\n# title | value\n", "| # title | value |\n|---|---|\n"},
+		{"|  |  |  |\n|---|---|---|\none\n", "| one |  |  |\n|---|---|---|\n"},
+		{"> |  |  |\n> |---|---|\n> a | b\n", "> | a | b |\n> |---|---|\n"},
+	}
+	for c in cases {
+		doc := parse(c[0])
+		defer destroy(&doc)
+		start, end, text, row, ok := rows_delete_edit(&doc, 0, {0, 0})
+		defer delete(text)
+		testing.expect(t, ok)
+		testing.expect_value(t, row, 0)
+		after := apply(c[0], start, end, text)
+		testing.expect_value(t, after, c[1])
+		promoted := parse(after)
+		defer destroy(&promoted)
+		testing.expect(t, promoted.count > 0 && block_at(&promoted, 0).kind == .Table, after)
+	}
+}

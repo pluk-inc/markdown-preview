@@ -58,6 +58,10 @@ Group :: struct {
 	upstream_after:  bool,
 	// The selection before the group was the one of Select All.
 	all_before:      bool,
+	// The cell of the end of the selection before the group when it is
+	// not the cell of the caret (selected cells of a table that the line
+	// of a row does not have), or -1.
+	cell_before:     int,
 }
 
 History :: struct {
@@ -74,6 +78,7 @@ History :: struct {
 	anchor:     int,
 	upstream:   bool,
 	all:        bool,
+	cell:       int,
 	in_command: bool, // the command has a step
 	// The next command starts a group: the caret went to another place.
 	sealed:     bool,
@@ -110,11 +115,12 @@ clear :: proc(h: ^History) {
 // A command in a command is a part of the outer one. `caret` and
 // `anchor` are the caret and the other end of the selection now (-1 for
 // no selection); `upstream` is the side of the caret at the end of a
-// line; `all`: the selection is the one of Select All.
-begin :: proc(h: ^History, kind: Kind, caret: int, anchor := -1, upstream := false, all := false) {
+// line; `all`: the selection is the one of Select All; `cell`: the cell
+// of the end of the selection when it is not the one of the caret (-1).
+begin :: proc(h: ^History, kind: Kind, caret: int, anchor := -1, upstream := false, all := false, cell := -1) {
 	if h.depth == 0 {
 		h.kind = kind
-		h.caret, h.anchor, h.upstream, h.all = caret, anchor, upstream, all
+		h.caret, h.anchor, h.upstream, h.all, h.cell = caret, anchor, upstream, all, cell
 		h.in_command = false
 	}
 	h.depth += 1
@@ -169,7 +175,7 @@ record :: proc(h: ^History, start: int, gone: []u8, came: string, now: time.Tick
 		return
 	}
 	if !(h.in_command || goes) {
-		append(&h.groups, Group{len(h.steps), len(h.bytes), h.kind, now, h.caret, h.anchor, h.caret, h.upstream, h.upstream, h.all})
+		append(&h.groups, Group{len(h.steps), len(h.bytes), h.kind, now, h.caret, h.anchor, h.caret, h.upstream, h.upstream, h.all, h.cell})
 		h.done = len(h.groups)
 	}
 	h.groups[h.done - 1].time = now

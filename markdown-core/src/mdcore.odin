@@ -970,7 +970,13 @@ command :: proc(ctx: ^Ctx, kind: history.Kind) {
 			ctx.code_before = document.code_before(&ctx.doc, ctx.caret_at)
 		}
 	}
-	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
+	// Selected cells can end in a cell that the line of its row does not
+	// have, past the cell of the caret (`select_cells`).
+	cell := -1
+	if focus := ctx.selection.focus; anchor >= 0 && focus.block == ctx.caret_at.block && focus.cell != ctx.caret_at.cell {
+		cell = focus.cell
+	}
+	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all, cell)
 }
 
 // A change of the source that the host makes away from the caret, in a
@@ -1546,6 +1552,11 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 		caret_placed(ctx)
 	}
 	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true, all = anchor >= 0 && group.all_before}
+	if anchor >= 0 && group.cell_before >= 0 && ctx.caret_at.block >= 0 && ctx.caret_at.block < ctx.doc.count {
+		if b := document.block_at(&ctx.doc, ctx.caret_at.block); b.kind == .Table && group.cell_before < len(b.cells) {
+			ctx.selection.focus = {block = ctx.caret_at.block, cell = group.cell_before, byte = len(b.cells[group.cell_before].bytes)}
+		}
+	}
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -2986,7 +2997,14 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 // keeps all of the rectangle.
 @(private)
 select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
+	// A rectangle that the table no longer has (an edit changed it).
+	if block < 0 || block >= ctx.doc.count {
+		return
+	}
 	b := document.block_at(&ctx.doc, block)
+	if b.kind != .Table || cells.rows[1] * b.columns + cells.columns[1] >= len(b.cells) {
+		return
+	}
 	first := document.Address{block = block, cell = cells.rows[0] * b.columns + cells.columns[0]}
 	row_start := cells.rows[1] * b.columns
 	last_cell := row_start + cells.columns[1]
