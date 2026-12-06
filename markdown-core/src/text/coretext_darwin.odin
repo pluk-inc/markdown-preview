@@ -1204,6 +1204,9 @@ Line :: struct {
 	// the one of `Widths`. `line_restore` gives it the numbers of its
 	// shaped text.
 	unshaped:   bool,
+	// The line is justified (`line_justify`): its glyphs are spread over
+	// its width.
+	justified:  bool,
 }
 
 // How many texts the text system shaped on this thread: a test says
@@ -1270,6 +1273,23 @@ paragraph_end_line :: proc(p: ^Paragraph, last: Line) -> (line: Line, ok: bool) 
 	return Line{handle = handle, para = p, start = p.len, end = p.len, ascent = last.ascent, descent = last.descent}, true
 }
 
+// Spreads the glyphs of a shaped line over `width`, as text that is
+// justified: the room goes between its words. A line that the text
+// system cannot justify stays as it is.
+line_justify :: proc(line: ^Line, width: f32) {
+	if line.handle == nil || width <= line.width {
+		return
+	}
+	justified := CT.LineCreateJustifiedLine(line.handle, 1.0, f64(width))
+	if justified == nil {
+		return
+	}
+	CF.Release(CF.TypeRef(line.handle))
+	line.handle = justified
+	line.width = width
+	line.justified = true
+}
+
 line_destroy :: proc(line: Line) {
 	if line.handle != nil {
 		CF.Release(CF.TypeRef(line.handle))
@@ -1295,6 +1315,13 @@ line_restore :: proc(line: ^Line, p: ^Paragraph) {
 	if line.unshaped {
 		line.width, line.ascent, line.descent = line_numbers(line.handle)
 		line.unshaped = false
+	}
+	if line.justified {
+		// The same glyphs over the same width as before its release.
+		width := line.width
+		line.width = 0
+		line_justify(line, width)
+		line.width = width
 	}
 }
 

@@ -12,6 +12,9 @@ Align :: enum u8 {
 	Left,
 	Center,
 	Right,
+	// Each line of the text as wide as its room, but the last one and a
+	// line that ends with a line break, which stand at the left.
+	Justified,
 }
 
 Quad_Kind :: enum u32 {
@@ -106,6 +109,11 @@ Style :: struct {
 	// already; a figure (a diagram) is made at the sizes of a page with
 	// no zoom and is drawn this much larger, as a web page does it.
 	zoom:            f64,
+	// The reader's alignment of the lines of paragraphs, headings, and
+	// list items (the Text alignment setting): 0 the document's own, 1
+	// left, 2 center, 3 right, 4 justified. Text that HTML aligns keeps
+	// its alignment, and code and tables keep theirs.
+	text_align:      i32,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

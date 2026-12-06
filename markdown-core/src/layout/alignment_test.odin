@@ -1,0 +1,78 @@
+package layout
+
+import "../base"
+import "../document"
+import "../text"
+import "core:fmt"
+import "core:testing"
+
+// The reader's alignment of text (`Style.text_align`): the lines of a
+// paragraph stand at the left, in the middle, or at the right of the
+// column, or each but the last one is as wide as the column; a block
+// that HTML aligns, and code, keep their own place.
+@(test)
+test_the_reader_aligns_paragraphs_but_not_html_or_code :: proc(t: ^testing.T) {
+	source := "A paragraph with words enough to go over some lines of a column that is narrow, and some more words after them, so that it has three lines or more in all.\n\nShort.\n\n<p align=\"right\">To the right</p>\n\n```\ncode\n```\n"
+	for setting in 0 ..= 4 {
+		doc := document.parse(source)
+		style := base.Style {
+			body_font    = text.font_system(.Regular, 15),
+			bold_font    = text.font_system(.Bold, 15),
+			heading_font = text.font_system(.Semibold, 15),
+			code_font    = text.font_system(.Mono, 15),
+			body_size    = 15,
+			line_height  = 1.6,
+			page_padding = 40,
+			text_align   = i32(setting),
+		}
+		l: Layout
+		begin(&l, &doc, style, 360)
+		lay_out(&l, -1e30, 1e9, 0)
+		part := &l.parts[0]
+		left, room := l.column_x, l.column
+		what := fmt.tprintf("setting %d", setting)
+		// The lines of a text of the part, in the order of the texts:
+		// 0 the paragraph, 1 the short one, 2 the HTML, 3 the code.
+		lines_of :: proc(part: ^Part, para: int) -> (lines: [dynamic]Line) {
+			lines.allocator = context.temp_allocator
+			for line in part.lines {
+				if int(line.para) == para {
+					append(&lines, line)
+				}
+			}
+			return
+		}
+		near :: proc(a, b: f32) -> bool {return abs(a - b) < 0.01}
+		paragraph := lines_of(part, 0)
+		testing.expect(t, len(paragraph) >= 3, what)
+		for line, i in paragraph {
+			last := i == len(paragraph) - 1
+			switch setting {
+			case 0, 1:
+				testing.expect(t, near(line.x, left) && !line.line.justified, what)
+			case 2:
+				testing.expect(t, near(line.x, left + (room - line.line.width) / 2), what)
+			case 3:
+				testing.expect(t, near(line.x + line.line.width, left + room), what)
+			case 4:
+				testing.expect(t, near(line.x, left), what)
+				testing.expect_value(t, line.line.justified, !last)
+				if !last {
+					testing.expect(t, near(line.line.width, room), what)
+				}
+			}
+		}
+		// HTML that says where its lines stand, and code, keep it.
+		for line in lines_of(part, 2) {
+			testing.expect(t, near(line.x + line.line.width, left + room), what)
+		}
+		for line in lines_of(part, 3) {
+			testing.expect(t, !line.line.justified && line.x < left + room / 2, what)
+		}
+		destroy(&l)
+		document.destroy(&doc)
+		for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
+			text.font_release(font)
+		}
+	}
+}

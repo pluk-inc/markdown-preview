@@ -856,6 +856,11 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	para.align = align
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, ROOM_LEAST)) or_break
+		// Justified: each line but the last one, and one that ends with
+		// a line break, is as wide as the room.
+		if align == .Justified && line.end < para.len && para.src != nil && para.src.bytes[para.base + line.end - 1] != '\n' {
+			text.line_justify(&line, width)
+		}
 		lx := x + aligned(align, width - line.width)
 		// A line with a picture that is higher than the lines of the
 		// paragraph is as high as it must be for the picture.
@@ -897,8 +902,21 @@ aligned :: proc(align: base.Align, room: f32) -> f32 {
 		return room / 2
 	case .Right:
 		return room
+	case .Justified:
 	}
 	return 0
+}
+
+// Where the lines of a paragraph or a heading stand: the reader's
+// alignment (`Style.text_align`), or the block's own where HTML says it
+// (a tag around it, `Block.inside`, or its own tag, a block of HTML
+// with an alignment) or where it shows as its source.
+@(private)
+block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
+	if l.style.text_align <= 0 || l.style.text_align > 4 || b.inside || b.html_source || (b.two_shapes && b.align != .Left) {
+		return b.align
+	}
+	return base.Align(l.style.text_align - 1)
 }
 
 // The room at each side of inline code, between its text and the edge
@@ -1567,7 +1585,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			text_lines := len(work.lines)
-			l.y = place_para(l, para, x, l.y, width, b.align)
+			l.y = place_para(l, para, x, l.y, width, block_align(l, b))
 			if b.pictured {
 				settle_marker(l, slot, text_lines)
 			}
