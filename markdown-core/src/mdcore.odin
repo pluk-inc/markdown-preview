@@ -3330,8 +3330,9 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	edit, from_after, to_after, character := document.tab_edit(&ctx.doc, from, to, outdent, context.temp_allocator) or_return
 	if character {
 		// A tab character, as a typed one: in a code block with no line
-		// yet, it goes in a new line of the code.
-		return insert_locked(ctx, "\t", .Typing)
+		// yet, it goes in a new line of the code. A step of Undo of its
+		// own, as each command of the key.
+		return insert_locked(ctx, "\t", .Other)
 	}
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
