@@ -35,6 +35,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32) {
 		code_background = {1, 1, 1, 255},
 		code_border = {2, 2, 2, 255},
 		code_block = {3, 3, 3, 255},
+		rule = {4, 4, 4, 255},
 	}
 	begin(&f.page, &f.doc, f.style, width)
 }
@@ -2035,7 +2036,9 @@ test_an_edge_is_whole_pixels_on_each_side :: proc(t: ^testing.T) {
 		display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &buffer)
 		edges := 0
 		for q, i in rects {
-			if q.color != f.style.code_border {
+			// The cards have the border of code, inline code the color of
+			// the lines of a table.
+			if q.color != f.style.code_border && q.color != f.style.rule {
 				continue
 			}
 			edges += 1

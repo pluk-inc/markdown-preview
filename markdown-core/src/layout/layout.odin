@@ -1130,7 +1130,8 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			case:
 				right = gx2 + side
 			}
-			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.code_border)
+			// The border has the color of the lines of a table.
+			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)
 		}
 		if .Strike in span.style {
 			thickness := max(1, math.round(para.size / 14))
