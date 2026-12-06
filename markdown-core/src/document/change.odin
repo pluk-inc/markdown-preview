@@ -944,8 +944,9 @@ prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
 		return false
 	}
 	// Each line of the edit, before and after it, is a row that is read
-	// the same alone.
-	if !plain_rows(source[first_line:old_end]) || !plain_rows(p.source[first_line:new_end]) {
+	// the same alone; and no HTML of the rows above, which can stay open
+	// into them (a link).
+	if !plain_rows(source[first_line:old_end]) || !plain_rows(p.source[first_line:new_end]) || bytes.index_byte(source[start:first_line], '<') >= 0 {
 		return false
 	}
 	reveal: Maybe(int)
@@ -959,6 +960,9 @@ prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
 	if ok {
 		t := block_at(fresh, 0)
 		ok = t.kind == .Table && t.columns == b.columns && !t.pictured && slice.equal(t.aligns[:], b.aligns[:]) && len(t.cells) == added * b.columns
+		// The table with the new rows has no more cells than a parse of
+		// all of the source keeps (`Parser.max_cells`).
+		ok &&= len(b.cells) + len(t.cells) - b.columns - (row_end - row_first) * b.columns <= MIN_TABLE_CELLS + len(p.source)
 	}
 	if !ok {
 		destroy(fresh)
@@ -998,6 +1002,7 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	take_source(doc, p)
 
 	b := &part.blocks[slot]
+	b.lines = u32(int(b.lines) + p.bytes)
 	t := block_at(fresh, 0)
 	columns := b.columns
 	rows := len(b.cells) / columns
