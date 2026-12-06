@@ -101,3 +101,24 @@ test_an_edit_of_a_row_after_open_html_keeps_it :: proc(t: ^testing.T) {
 	defer delete(after)
 	expect_document(t, &doc, after)
 }
+
+// A table in HTML that a tag before it opened (a link, an alignment):
+// an edit of a row is the one of a parse of all of it.
+@(test)
+test_an_edit_of_a_row_in_open_html_keeps_it :: proc(t: ^testing.T) {
+	SOURCES :: []string {
+		"<a href=\"/t\">\n\n| A |\n|---|\n| first |\n| second |\n\nafter\n",
+		"<div align=\"center\">\n\n| A |\n|---|\n| first |\n| second |\n\n</div>\n",
+	}
+	for source in SOURCES {
+		doc := parse(source)
+		defer destroy(&doc)
+		at := strings.index(source, "second") + len("second")
+		p := prepare(&doc, {at, at, "x"})
+		commit(&doc, &p)
+		discard(&p)
+		after := strings.concatenate({source[:at], "x", source[at:]})
+		defer delete(after)
+		expect_document(t, &doc, after)
+	}
+}
