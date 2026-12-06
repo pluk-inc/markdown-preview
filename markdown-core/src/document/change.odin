@@ -395,6 +395,9 @@ Pending :: struct {
 	// the block `first`.
 	row_first:    int,
 	row_end:      int,
+	// How much later in the block the new rows start than in the parse
+	// of `fresh`, for the edges of their cells (`Block.edges`).
+	row_shift:    int,
 }
 
 // Makes ready an edit of the source of a document, and changes nothing
@@ -878,6 +881,24 @@ take_source :: proc(doc: ^Document, p: ^Pending) {
 	p.source = nil
 }
 
+// A list with `items` in the place of its items from `first` to `end`, in
+// new memory; the old memory is freed.
+@(private)
+splice :: proc(list: []$T, first, end: int, items: []T) -> []T {
+	spliced := make([]T, len(list) + len(items) - (end - first))
+	copy(spliced, list[:first])
+	copy(spliced[first:], items)
+	copy(spliced[first + len(items):], list[end:])
+	delete(list)
+	return spliced
+}
+
+// The edges of a cell of a table (`Cell_Edge`), that many bytes later.
+@(private)
+move_edge :: proc(edge: Cell_Edge, by: int) -> Cell_Edge {
+	return {u32(int(edge_start(edge)) + by) | (edge[0] & MISSING), u32(int(edge[1]) + by)}
+}
+
 // The lines that the source gets in an edit. A line ends at a byte or not
 // by that byte and the next one, so the byte before the edit counts.
 @(private)
@@ -934,6 +955,10 @@ prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
 	}
 	source := doc.source
 	b := block_at(doc, block)
+	// Each cell has its edges (a table that the parser cut has not).
+	if len(b.edges) != len(b.cells) {
+		return false
+	}
 	// The reveal of the marks, before the edit and after it, is in its
 	// lines or nowhere.
 	new_end := old_end + p.bytes
@@ -969,7 +994,7 @@ prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
 		p.fresh = {}
 		return false
 	}
-	p.row_first, p.row_end = row_first, row_end
+	p.row_first, p.row_end, p.row_shift = row_first, row_end, first_line - body
 	p.first, p.count, p.added = block, 1, 1
 	return true
 }
@@ -1014,16 +1039,23 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	for &cell in old_rows {
 		text_destroy(&cell)
 	}
+	// The edges of the cells count from the start of the block: the ones
+	// of the new rows from where their lines are, and the ones of the
+	// rows after them as much later as the source is longer.
+	new_edges := t.edges[columns:]
+	for &edge in new_edges {
+		edge = move_edge(edge, p.row_shift)
+	}
+	for &edge in b.edges[p.row_end * columns:] {
+		edge = move_edge(edge, p.bytes)
+	}
 	if len(new_rows) == len(old_rows) {
 		// As many rows as before, as for a key in a cell: in their place.
 		copy(old_rows, new_rows)
+		copy(b.edges[p.row_first * columns:], new_edges)
 	} else {
-		cells := make([]Text, len(b.cells) + len(new_rows) - len(old_rows))
-		copy(cells, b.cells[:p.row_first * columns])
-		copy(cells[p.row_first * columns:], new_rows)
-		copy(cells[p.row_first * columns + len(new_rows):], b.cells[p.row_end * columns:])
-		delete(b.cells)
-		b.cells = cells
+		b.cells = splice(b.cells, p.row_first * columns, p.row_end * columns, new_rows)
+		b.edges = splice(b.edges, p.row_first * columns, p.row_end * columns, new_edges)
 	}
 	// The cells of the new rows are the table's now.
 	for &cell in new_rows {

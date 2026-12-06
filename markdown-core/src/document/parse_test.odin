@@ -498,6 +498,7 @@ expect_document :: proc(t: ^testing.T, doc: ^Document, source: string, reveal: M
 		testing.expect(t, layout_equal(a, b, nil, nil), loc = loc)
 		testing.expect_value(t, block_start(doc, i), block_start(&want, i), loc)
 		testing.expect_value(t, a.lines, b.lines, loc)
+		testing.expect(t, slice.equal(a.edges, b.edges), fmt.tprintf("block %d: the edges of its cells are not the ones of a parse", i), loc = loc)
 		testing.expect_value(t, line_of_task(doc, i), line_of_task(&want, i), loc)
 		testing.expect_value(t, mark_of_task(doc, i), mark_of_task(&want, i), loc)
 		testing.expect_value(t, a.done, b.done, loc)
