@@ -226,6 +226,12 @@ display_part :: proc(
 				figure_show(l, d, part.decor[box.decor_first + 1], l.doc.starts[p] + first + i, scale, part.top, origin_y)
 			case .Mark:
 				append(d.above ? glyphs : rects, mark_quad(d, mark_baseline(l, p, box, d), color, scale, part.top, origin_y))
+			case .Grid:
+				quad := rect_quad(d.x, d.y, d.w, d.h, color, d.radius, scale, part.top, origin_y)
+				if d.radius > 0 {
+					quad.uv.y = max(1, math.round(scale)) // the frame: a line of one point
+				}
+				append(rects, quad)
 			case .Fill:
 				if edged {
 					quads := edged_quads(d, color, scale, part.top, origin_y, zoom)

@@ -259,13 +259,16 @@ test_the_places_are_of_the_text_that_the_document_has :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_text_with_no_room_in_the_source_has_no_place :: proc(t: ^testing.T) {
-	// A table cell with no text, also one that the source does not have
-	// (a row with fewer cells): text there needs a change to the row.
+test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: proc(t: ^testing.T) {
+	// A table cell that the source does not have (a row with fewer
+	// cells): text there needs a change to the row. A cell with no text
+	// between two pipes has its place there, after a space, and the
+	// offset is the address of that cell.
 	doc := parse("| a | b |\n|-|-|\n| c | |\n| d\n")
 	defer destroy(&doc)
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 2}), 18)
-	testing.expect_value(t, put_at(&doc, {block = 0, cell = 3}), -1)
+	testing.expect_value(t, put_at(&doc, {block = 0, cell = 3}), 22)
+	testing.expect_value(t, address_of(&doc, 22), Address{block = 0, cell = 3})
 	testing.expect_value(t, put_at(&doc, {block = 0, cell = 5}), -1)
 	// A block with no text has a place when its line ends with the
 	// space after its mark. A list item that is only its mark has its

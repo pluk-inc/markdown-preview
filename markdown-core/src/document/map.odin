@@ -601,9 +601,10 @@ place_made :: proc(places: []Place, source: []u8, content: int) {
 // The offset in the source where text goes that is put in at an address
 // of the text of a block: the end of the text before the address, so it
 // is in the marks that the character before it is in (bold text that
-// ends at the address gets the new text too). False when the address
-// has no place: a table cell with no text (the source can have no room
-// for one), a block with no text and no space after its mark, code in a
+// ends at the address gets the new text too). A table cell with no text
+// has its place between its two pipes (`cell_source`). False when the
+// address has no place: a table cell that the line of its row does not
+// have, a block with no text and no space after its mark, code in a
 // fence with no line break after the fence.
 place_of :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int, ok: bool) {
 	// An empty paragraph after the text: its line of the source.
@@ -666,9 +667,14 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 			offset, _, ok = code_place(doc, at.block)
 			return
 		}
+		// A cell of a table with no text: between its two pipes.
+		if b.kind == .Table {
+			start, end := cell_source(doc, at.block, at.cell) or_return
+			return start + (end > start && doc.source[start] == ' ' ? 1 : 0), true
+		}
 		// Each other block with no text: after the space that ends its
 		// first line ("- ", "# ").
-		if b.kind == .Table || b.kind == .Rule || b.kind == .Code {
+		if b.kind == .Rule || b.kind == .Code {
 			return
 		}
 		line := strings.index_any(string(doc.source[start:]), "\r\n")
@@ -773,6 +779,17 @@ address_for :: proc(doc: ^Document, places: []Place, block, offset: int) -> Addr
 			return at
 		}
 	}
+	// An offset between the two pipes of a cell of a table with no
+	// text: that cell, which has no piece of text in the map.
+	if b := block_at(doc, block); b.kind == .Table {
+		for &cell, i in b.cells {
+			if len(cell.bytes) == 0 {
+				if start, end, ok := cell_source(doc, block, i); ok && offset >= start && offset <= end {
+					return {block = block, cell = i}
+				}
+			}
+		}
+	}
 	at := address_in(places, block, offset)
 	// An offset in the spaces at the end of the text, or after them:
 	// after as many of them as are before the offset.
@@ -782,6 +799,52 @@ address_for :: proc(doc: ^Document, places: []Place, block, offset: int) -> Addr
 		}
 	}
 	return at
+}
+
+// The range of the source of a cell of a table: what is between the
+// pipes around it in the line of its row. Each row of a table is one
+// line, and the line under the header is the second one. A pipe after a
+// backslash is text. False for a cell that its line does not have (a
+// row with fewer cells than the table has columns).
+@(private)
+cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
+	b := block_at(doc, block)
+	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
+		return
+	}
+	source := doc.source
+	row, column := cell / b.columns, cell % b.columns
+	line := line_start(source, block_start(doc, block))
+	for _ in 0 ..< (row == 0 ? 0 : row + 1) {
+		_, next := line_at(source, line)
+		if next == line || next >= len(source) {
+			return
+		}
+		line = next
+	}
+	line_end, _ := line_at(source, line)
+	// After the marks of quotes and the indent, and the pipe that starts
+	// the row, when there is one.
+	at := line
+	for at < line_end && (source[at] == ' ' || source[at] == '\t' || source[at] == '>') {
+		at += 1
+	}
+	if at < line_end && source[at] == '|' {
+		at += 1
+	}
+	for n := 0;; n += 1 {
+		end = at
+		for end < line_end && !(source[end] == '|' && (end == 0 || source[end - 1] != '\\')) {
+			end += 1
+		}
+		if n == column {
+			return at, end, end > at || end < line_end
+		}
+		if end >= line_end {
+			return
+		}
+		at = end + 1
+	}
 }
 
 // `place_of` with a map that is made for the call.

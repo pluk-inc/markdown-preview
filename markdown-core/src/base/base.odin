@@ -28,6 +28,9 @@ Quad :: struct #packed {
 	pos:    [2]f32,
 	size:   [2]f32,
 	uv:     [2]f32, // glyphs: atlas origin in px
+	// glyphs: size in the atlas in px. rects: a second corner radius in
+	// px, and the corners that have it (1 top left, 2 top right, 4 bottom
+	// left, 8 bottom right; shaders/quad.metal).
 	uvsize: [2]f32,
 	color:  Color,
 	kind:   Quad_Kind,
@@ -87,6 +90,9 @@ Style :: struct {
 	selection:       Color,
 	find:            Color, // the highlight of a match of Find
 	find_active:     Color, // and of the match that the reader is at
+	// The line around selected cells of a table (`document.Cells`),
+	// and a light tint of it fills them.
+	selection_edge:  Color,
 	// The colors of the series of a chart in a diagram and of what a
 	// diagram marks as critical. Alpha 0: the diagram library's color.
 	chart:           [8]Color,

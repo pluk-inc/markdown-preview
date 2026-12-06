@@ -100,6 +100,9 @@ nonisolated struct NativeRendererStyle {
         style.rule = resolved(.separatorColor)
         style.quote_bar = resolved(.quaternaryLabelColor)
         style.selection = resolved(.selectedTextBackgroundColor)
+        // The line around selected cells of a table: the accent color
+        // of the system, which the selection color is a soft form of.
+        style.selection_edge = resolved(.controlAccentColor)
         // The matches of Find. On a light page, the colors of the web
         // page's style sheet (`mark.md-search-highlight`). The native page
         // keeps the color of its text on a match, so a dark page has darker

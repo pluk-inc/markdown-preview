@@ -306,6 +306,7 @@ default_style :: proc() -> base.Style {
 		selection = {0xb3, 0xd7, 0xff, 255},
 		find = {0xff, 0xd8, 0x4d, 255},
 		find_active = {0xff, 0xbf, 0x00, 255},
+		selection_edge = {0x00, 0x7a, 0xff, 255},
 		// No colors of code (`code`): each role has the color of the
 		// text until the host gives its palette.
 	}
@@ -2697,6 +2698,9 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 	return true
 }
 
+// The line break that Return puts in a cell of a table.
+CELL_BREAK :: "<br>"
+
 // Return at the caret. See the header.
 @(export)
 mdcore_insert_break :: proc "c" (handle: rawptr) {
@@ -2707,8 +2711,16 @@ mdcore_insert_break :: proc "c" (handle: rawptr) {
 	if ctx.caret < 0 {
 		return
 	}
-	// Return does nothing in a table, so nothing goes there.
+	// Return in a cell of a table: a line break in the cell. A row of a
+	// table is one line of the source, so the break is "<br>", which the
+	// cell shows as a new line. It takes the place of text that is
+	// selected in the cell.
 	if ctx.doc.count > 0 && ctx.caret_at.empty == 0 && document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table {
+		command(ctx, .Other)
+		defer command_end(ctx)
+		if selected, _ := replace_selection(ctx, CELL_BREAK); !selected {
+			typed(ctx, CELL_BREAK, ctx.caret, ctx.caret)
+		}
 		return
 	}
 	command(ctx, .Other)
@@ -2824,6 +2836,9 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	}
 	command(ctx, move == .Left ? .Back : move == .Right ? .Forward : .Other)
 	defer command_end(ctx)
+	if changed, handled := table_delete(ctx, move); handled {
+		return changed
+	}
 	if selected, changed := replace_selection(ctx, ""); selected {
 		return changed
 	}
@@ -2849,6 +2864,107 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 		return delete_back(ctx)
 	}
 	return delete_to(ctx, move)
+}
+
+// A delete in a table, in steps, so that no row goes at once:
+// Backspace at the start of a cell with no text selects its row (as
+// cells), a delete over selected cells takes their text out, and one
+// over whole rows with no text takes the rows out. A delete that would
+// go out of a cell with no selection does nothing (it would join two
+// cells or two rows). `handled` is false for each other delete, which
+// goes on as in text. The caller holds `source_lock`, in the command.
+@(private)
+table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
+	if block, cells, ok := document.selected_cells(&ctx.doc, ctx.selection); ok {
+		b := document.block_at(&ctx.doc, block)
+		if !document.cells_empty(&ctx.doc, block, cells) {
+			start, end, text, found := document.cells_clear_edit(&ctx.doc, block, cells)
+			if !found {
+				return false, true
+			}
+			defer delete(text)
+			clear(&ctx.gone)
+			document.cells_source(&ctx.doc, block, cells, &ctx.gone)
+			change_source_held(ctx, text, [2]int{start, end}, start)
+			// The cells stay selected: the next delete takes their rows.
+			select_cells(ctx, block, cells)
+			return true, true
+		}
+		if cells.columns != {0, b.columns - 1} {
+			return false, true
+		}
+		return delete_rows(ctx, block, cells), true
+	}
+	if _, _, selected := selection_offsets(ctx); selected {
+		return
+	}
+	at := ctx.caret_at
+	if at.empty > 0 || at.block < 0 || at.block >= ctx.doc.count {
+		return
+	}
+	b := document.block_at(&ctx.doc, at.block)
+	if b.kind != .Table || b.columns <= 0 || at.cell >= len(b.cells) {
+		return
+	}
+	text := len(b.cells[at.cell].bytes)
+	backward := move == .Left || move == .Word_Left || move == .Line_Start || move == .Paragraph_Start
+	switch {
+	case move == .Left && text == 0:
+		row := at.cell / b.columns
+		cells := document.Cells{{row, row}, {0, b.columns - 1}}
+		// One column: the box of one cell is the caret in it; the row
+		// goes at once.
+		if b.columns == 1 {
+			return delete_rows(ctx, at.block, cells), true
+		}
+		select_cells(ctx, at.block, cells)
+		return false, true
+	case backward && at.byte <= 0, !backward && at.byte >= text:
+		return false, true
+	}
+	return
+}
+
+// Selects cells of a table: from the first one of the rectangle to the
+// end of its last one.
+@(private)
+select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
+	b := document.block_at(&ctx.doc, block)
+	first := document.Address{block = block, cell = cells.rows[0] * b.columns + cells.columns[0]}
+	last_cell := cells.rows[1] * b.columns + cells.columns[1]
+	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if stop, ok := stop_at(ctx, last); ok {
+		set_caret(ctx, stop, false, first)
+	}
+}
+
+// Takes rows of a table out (`document.rows_delete_edit`), with their
+// copy as the text that went. The caret goes to the start of the row
+// where they were, or to a place where the table was. The caller holds
+// `source_lock`, in the command.
+@(private)
+delete_rows :: proc(ctx: ^Ctx, block: int, cells: document.Cells) -> bool {
+	start, end, text, row, ok := document.rows_delete_edit(&ctx.doc, block, cells.rows)
+	if !ok {
+		return false
+	}
+	defer delete(text)
+	clear(&ctx.gone)
+	document.cells_source(&ctx.doc, block, cells, &ctx.gone)
+	columns := document.block_at(&ctx.doc, block).columns
+	change_source_held(ctx, text, [2]int{start, end}, start)
+	if row < 0 {
+		caret_to_place(ctx)
+		return true
+	}
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if stop, placed := stop_at(ctx, {block = block, cell = row * columns}); placed {
+		set_caret(ctx, stop, false, stop.at)
+	}
+	return true
 }
 
 // See the header.

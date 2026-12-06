@@ -2640,3 +2640,79 @@ test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
 	_, _, clipped := code_clip(&f.page, &f.page.parts[0], 0, 1)
 	testing.expect(t, !clipped)
 }
+
+@(test)
+test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| A | B | C |\n|---|---|---|\n| a1 | b1 | c1 |\n| a2 | b2 | c2 |\n", 600)
+	defer teardown(&f)
+	f.page.style.selection = {9, 9, 9, 255}
+	f.page.style.selection_edge = {8, 8, 8, 255}
+	testing.expect(t, step(&f.page, 1e30))
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	xs, ys, ok := table_grid(part, box, 3, 3)
+	testing.expect(t, ok)
+	// The grid goes left to right and down, and holds the text of each
+	// cell.
+	for i in 1 ..< len(xs) {
+		testing.expect(t, xs[i] > xs[i - 1])
+	}
+	for i in 1 ..< len(ys) {
+		testing.expect(t, ys[i] > ys[i - 1])
+	}
+	testing.expect_value(t, ys[0], box.top)
+	testing.expect_value(t, ys[3], box.bottom)
+	for line in part.lines[box.line_first:box.line_end] {
+		cell := document.cell_of(&f.doc.parts[0].blocks[0], part.paras[line.para].src)
+		row, column := cell / 3, cell % 3
+		testing.expect(t, line.x >= xs[column] && line.x < xs[column + 1])
+		testing.expect(t, line.top >= ys[row] && line.top + line.height <= ys[row + 1])
+	}
+	// From a1 down to a2: the fill and the line of one box over the
+	// first column of the two rows, and no highlight of text.
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	s := document.Selection{active = true, anchor = {cell = 3}, focus = {cell = 6, byte = 1}}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 2)
+	if len(quads) == 2 {
+		testing.expect_value(t, quads[0].color, base.Color{8, 8, 8, 25})
+		testing.expect_value(t, quads[1].color, base.Color{8, 8, 8, 255})
+		// The box is over the line above it (of the row before) and the
+		// line of the frame at its left, and out of them by CELLS_OUTSET
+		// pixels (a point at this scale).
+		testing.expect_value(t, quads[0].pos, [2]f32{math.round(xs[0] - 1), f32(math.round(f64(ys[1] - 2) + part.top))})
+		// And over the line right of it (of the next column).
+		testing.expect_value(t, quads[0].size.x, math.round(xs[1] + 2) - math.round(xs[0] - 1))
+		// Its line is over all of each line of the grid along it.
+		testing.expect_value(t, quads[1].uv.y, 2)
+		// The first column of the last two rows: round as the table at
+		// its bottom left corner only, on the center of the frame's curve.
+		testing.expect_value(t, quads[0].uvsize, [2]f32{TABLE_RADIUS + 1, 4})
+		testing.expect_value(t, quads[0].uv.x, f32(CELLS_RADIUS))
+	}
+	// In one cell: the text.
+	clear(&quads)
+	s.focus = {cell = 3, byte = 1}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+	testing.expect_value(t, quads[0].uv.y, 0)
+}
+
+@(test)
+test_a_cell_that_ends_with_a_break_has_an_empty_line_after_it :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| a | b |\n|---|---|\n| c<br> | d |\n", 600)
+	defer teardown(&f)
+	testing.expect(t, step(&f.page, 1e30))
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	// The header, the line of "c", and the empty line after the break.
+	testing.expect_value(t, box.line_end - box.line_first, 5)
+	// The caret after the break is in the empty line, below "c".
+	_, c_top, _, ok1 := caret_y(&f.page, {cell = 2, byte = 1}, false)
+	_, end_top, _, ok2 := caret_y(&f.page, {cell = 2, byte = 2}, false)
+	testing.expect(t, ok1 && ok2)
+	testing.expect(t, end_top > c_top)
+}

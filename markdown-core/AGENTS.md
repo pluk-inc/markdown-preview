@@ -661,6 +661,55 @@ These came from the maintainer. Do not undo one without asking.
   mode has Copy as Plain Text of the Edit menu (the item of the web
   reader), with the text of the page; it is off in Edit Mode, as in the
   web editor.
+- **A selection over two cells of a table selects cells** (2026-12-05,
+  the maintainer's choice, from a picture of the look). The two ends
+  of a selection in two cells of one table select the rectangle of
+  cells that the two cells are the corners of, not the text between
+  them in reading order (`document.selected_cells`). The page draws
+  one box over them: a light tint of the accent color of the system
+  (`mdcore_style.selection_edge`), which the lines of the table show
+  through, and a line of that color. A corner of the box at a corner
+  of the table has the radius of the frame of the table
+  (`TABLE_RADIUS`; the table has that frame since the same day), and
+  each other corner a small one (`CELLS_RADIUS`): the quad of a
+  rectangle has a second radius for some of its corners (`uvsize`).
+  The box is one pixel out of the lines of the grid around the cells
+  (`CELLS_OUTSET`), and its line is that much wider than a grid line,
+  so it is over all of them. A line of the grid that goes on past a
+  corner of the box (the frame) goes into its curve, and a corner at
+  a corner of the table goes round the frame on the same center.
+  First tries, not kept: a box on the grid lines showed the frame line
+  as a square corner next to the curve; a square of the page color
+  under each corner hid that, but cut the frame line (a gap). No
+  highlight of text in the cells
+  (`layout.cells_quads`, on the lines of the grid of the table,
+  `Decor_Kind.Grid`). A selection that comes into a table from
+  outside it shows whole rows in the box (`document.table_selection`).
+  A copy of cells, in the two modes: a Markdown table with the source
+  of each cell, whose header is the first selected row, with the line
+  of the alignments under it (`cells_source`). Rows alone are no table
+  (the maintainer saw a pasted row show as text), and the maintainer
+  does not want the header of the table in a copy that does not
+  select it. Down Arrow from a table that ends the document makes an
+  empty paragraph below it, as from code (`code_below`). Return in a
+  cell puts "<br>" at the caret, a new line in the same cell (a row is
+  one line of the source; the maintainer first asked for a new row,
+  then chose a line in the cell). In Edit Mode the tag is the source
+  of its line break (`html_inline`), so the caret after a Return is on
+  the new line, and a text that ends with a break has an empty line
+  after it (`place_para`). A cell with no text has its place
+  between its two pipes now (`cell_source`): a click and a caret can
+  be in it.
+  Copy as Plain Text: the text of the cells with a tab between two of
+  a row (`cells_reader_copy`). Backspace in a table goes in steps, as
+  the maintainer asked: in a cell with no text it selects the row, then
+  it takes the text out of the selected cells (they stay selected),
+  then it takes the rows out (`table_delete`, `cells_clear_edit`,
+  `rows_delete_edit`); each step is one step of Undo. A row is never
+  joined to the row before it: a delete out of a cell does nothing.
+  Without the header row, the next row is the header. The caret of a
+  cell with no text is in that cell (`empty_cell_caret`); before, it
+  went to the top of the table.
 - **A copy in Read mode is the copy of the web reader** (2026-12-02,
   the maintainer's choice; `document.reader_copy`,
   `mdcore_selection_reader_copy`). The web reader's Copy works with
@@ -4098,3 +4147,8 @@ in (Decisions, "Syntax colors"); what is open of them is above
   Checked on the hidden display with the keys of the Format menu: a
   bullet, a number, a check box, and no list for a paragraph; a quote
   on and off; a numbered list and a quote of three selected blocks.
+- **2026-12-05** — Selected cells of a table (Decisions, "A selection
+  over two cells of a table selects cells"). Unit tests: the rectangle,
+  the rows of a selection from outside, the two copies, and the box on
+  the grid. Not checked on the screen: on the hidden display the window
+  of the test build opened on another Space, which draws no frame.

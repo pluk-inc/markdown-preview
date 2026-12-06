@@ -38,7 +38,8 @@ line_ending :: proc(source: []u8) -> string {
 //   two line breaks for the spaces and the line break at the caret.
 //
 // The text takes the place of the source from `start` to `end`. False
-// where Return does nothing yet: in a table, and at the end of a text
+// where Return does nothing yet: in a table (the host puts "<br>" in
+// the cell, `mdcore_insert_break`), and at the end of a text
 // whose next block is in a list (text between two blocks of a list
 // makes two lists of it). `text` is memory of `allocator`, the
 // caller's to delete, also when it is empty.

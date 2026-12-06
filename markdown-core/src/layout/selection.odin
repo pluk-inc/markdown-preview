@@ -320,6 +320,13 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 				figure_selected(l, part, box, b, block, from, to, scale, origin_y, out)
 				continue
 			}
+			// Cells of a table: one box over them, and no text
+			// highlight in them.
+			if b.kind == .Table {
+				if cells, has := document.table_selection(l.doc, s, block); has && cells_quads(l, part, box, b, cells, scale, origin_y, out) {
+					continue
+				}
+			}
 			// In the card of a code block only, as its text.
 			quad_first := len(out)
 			defer clip_box(l, part, first + n, scale, out, quad_first)
@@ -340,6 +347,102 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			}
 		}
 	}
+}
+
+// How round the corners of the box of selected cells are, in points. A
+// corner of the box at a corner of the table goes round the frame of the
+// table, on the same center (`TABLE_RADIUS`); each other corner has this
+// one.
+CELLS_RADIUS :: 4
+// How far the box of selected cells is out of the lines of the grid
+// around the cells, in pixels. Its line is that much wider than a line of
+// the grid, so it is over all of each line along it.
+CELLS_OUTSET :: 1
+// How much of `selection_edge` the fill of the box has: a tint that the
+// lines of the grid show through.
+CELLS_TINT :: 0.1
+
+// The edges of the cells of a table, from its grid (`place_table`): `xs`
+// has the left edge of each column and the right edge of the table, `ys`
+// the top of each row and the bottom of the table, in points from the
+// top of the part. The frame gives the outer edges, the line at the
+// bottom of each row but the last and the line at the left of each
+// column but the first give the others. False when the records do not
+// have the grid of `rows` rows and `columns` columns.
+@(private)
+table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := context.temp_allocator) -> (xs, ys: []f32, ok: bool) {
+	xs = make([]f32, columns + 1, allocator)
+	ys = make([]f32, rows + 1, allocator)
+	across, down, frames := 0, 0, 0
+	for d in part.decor[box.decor_first:box.decor_end] {
+		switch {
+		case d.kind != .Grid:
+		case d.radius > 0:
+			xs[0], xs[columns] = d.x, d.x + d.w
+			ys[0], ys[rows] = d.y, d.y + d.h
+			frames += 1
+		case d.h == 1 && d.w > 1:
+			across += 1
+			if across < rows {
+				ys[across] = d.y + 1
+			}
+		case:
+			down += 1
+			if down < columns {
+				xs[down] = d.x
+			}
+		}
+	}
+	if frames != 1 || across != rows - 1 || down != columns - 1 {
+		return
+	}
+	return xs, ys, true
+}
+
+// The quads of the box over selected cells of a table: a light tint of
+// `selection_edge`, which the lines of the grid show through, and a line
+// of that color in it, with round corners. The box is a little out of
+// the lines of the grid around the cells, and its line is over all of
+// them. A line of the grid that goes on past a corner of the box (the
+// frame of the table) goes into the curve of the corner: no corner of
+// the grid shows out of the curve. False when the table has no grid to
+// place it on.
+@(private)
+cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells: document.Cells, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) -> bool {
+	rows := b.columns > 0 ? len(b.cells) / b.columns : 0
+	xs, ys := table_grid(part, box, rows, b.columns) or_return
+	top, bottom := cells.rows[0] == 0, cells.rows[1] == rows - 1
+	left, right := cells.columns[0] == 0, cells.columns[1] == b.columns - 1
+	// The lines of the grid around the cells: the frame is in the table,
+	// the line above a row is in the row before, and the line left of a
+	// column is in that column.
+	x0, x1 := xs[cells.columns[0]], xs[cells.columns[1] + 1]
+	y0, y1 := ys[cells.rows[0]], ys[cells.rows[1] + 1]
+	if !top {
+		y0 -= 1
+	}
+	if !right {
+		x1 += 1
+	}
+	outset := f32(CELLS_OUTSET) / max(scale, 1)
+	x0, y0, x1, y1 = x0 - outset, y0 - outset, x1 + outset, y1 + outset
+	// The corners at the corners of the table (the bits of `uvsize.y`
+	// for a rectangle in the shader) go round its frame.
+	corners: u32
+	if top && left {corners |= 1}
+	if top && right {corners |= 2}
+	if bottom && left {corners |= 4}
+	if bottom && right {corners |= 8}
+	tint := l.style.selection_edge
+	tint.a = u8(f32(tint.a) * CELLS_TINT)
+	fill := rect_quad(x0, y0, x1 - x0, y1 - y0, tint, CELLS_RADIUS, scale, part.top, origin_y)
+	fill.uvsize = {(TABLE_RADIUS + outset) * scale, f32(corners)}
+	append(out, fill)
+	edge := fill
+	edge.uv.y = (1 + outset) * scale
+	edge.color = l.style.selection_edge
+	append(out, edge)
+	return true
 }
 
 // Makes the highlight quads of the matches of Find between y0 and y1
@@ -620,6 +723,13 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		return l.column_x, top, height, bar_top, bar_height, p, true
 	}
 	found := caret_line(part, box, b, src, at.byte, upstream)
+	if found < 0 && b.kind == .Table {
+		// A cell with no text: in that cell, where its text starts.
+		x, top = empty_cell_caret(l, part, box, b, at.cell) or_return
+		height = text_line_height(l, nil)
+		bar_top, bar_height = caret_bar(l, nil, top, height)
+		return x, top, height, bar_top, bar_height, p, true
+	}
 	if found < 0 {
 		// Text with no line: an empty paragraph, or the empty lines at
 		// the start of a code block. At the start of the block.
@@ -687,6 +797,30 @@ caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32) -> f32 {
 	space := text.paragraph_create(" ", runs[:])
 	defer text.paragraph_destroy(space)
 	return clamp(f32(count) * text.paragraph_natural_width(space), 0, max(l.column_x + l.column - x, 0))
+}
+
+// Where the text of a cell of a table with no text would start: the left
+// of the line, as the alignment of its column puts a line with no width,
+// and its top, in points of the part. False when the table has no grid.
+@(private)
+empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cell: int) -> (x, top: f32, ok: bool) {
+	if b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
+		return
+	}
+	rows := len(b.cells) / b.columns
+	xs, ys := table_grid(part, box, rows, b.columns) or_return
+	row, column := cell / b.columns, cell % b.columns
+	pad_x, pad_y := cell_pad(l)
+	left, right := xs[column] + pad_x, xs[column + 1] - pad_x
+	switch b.aligns[column] {
+	case .Left:
+		x = left
+	case .Center:
+		x = (left + right) / 2
+	case .Right:
+		x = right
+	}
+	return x, ys[row] + pad_y, true
 }
 
 // `caret_place` with the top of the line as a height of the page.

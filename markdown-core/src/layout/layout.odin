@@ -32,8 +32,16 @@ CODE_PAD :: 16.0
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
-CELL_PAD_X :: 12.0
-CELL_PAD_Y :: 6.0
+// The room in a cell of a table around its text, in parts of the size
+// of the body text: it grows with the text and the zoom.
+CELL_PAD_X :: 0.75
+CELL_PAD_Y :: 0.5
+
+// The room in a cell of a table around its text, in points.
+@(private)
+cell_pad :: proc(l: ^Layout) -> (x, y: f32) {
+	return math.round(l.m.body * CELL_PAD_X), math.round(l.m.body * CELL_PAD_Y)
+}
 
 @(rodata)
 HEADING_SCALE := [7]f32{1, 2, 1.692, 1.308, 1.154, 1, 0.846}
@@ -95,6 +103,11 @@ Decor_Kind :: enum u8 {
 	Fill,
 	Mark, // a mark that stands beside text: `to_baseline`
 	Picture, // the drawing of a figure: `picture`, and no color
+	// A line of the grid of a table between two rows or two columns,
+	// drawn as a `Fill` with no edge; or, with a radius, the frame of the
+	// table: a line of one point in the rectangle, with round corners.
+	// The kind says where the cells are (`table_grid`).
+	Grid,
 }
 
 // A background, a border, or a rule, in points. y counts from the top of
@@ -618,6 +631,15 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = color, radius = radius, edge = edge})
 }
 
+// How round the corners of the frame of a table are, in points.
+TABLE_RADIUS :: 8
+
+// A line of the grid of a table (`Decor_Kind.Grid`).
+@(private)
+push_grid :: proc(l: ^Layout, x, y, w, h: f32) {
+	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = l.style.rule, kind = .Grid})
+}
+
 // What a text of no source is (`Para.src` is nil): where its text comes
 // from when it is shaped (`shape_para`).
 Unsourced :: enum u8 {
@@ -758,6 +780,26 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		}
 		y += height
 		start = line.end
+	}
+	// A text that ends with a line break ("<br>" at the end of a cell of
+	// a table) has an empty line after it, as in an editor: the caret
+	// after the break is there.
+	if para.src != nil && !para.mono && len(l.work.lines) > 0 && para.base + para.len <= len(para.src.bytes) && para.src.bytes[para.base + para.len - 1] == '\n' {
+		last := l.work.lines[len(l.work.lines) - 1]
+		if int(last.para) == index {
+			if line, ok := text.paragraph_end_line(para.handle, last.line); ok {
+				// Where the alignment puts a line with no width.
+				lx := x
+				#partial switch align {
+				case .Center:
+					lx += width / 2
+				case .Right:
+					lx += width
+				}
+				append(&l.work.lines, Line{para = i32(index), height = para.line_height, line = line, x = lx, top = y})
+				y += para.line_height
+			}
+		}
 	}
 	return y
 }
@@ -1005,7 +1047,8 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 		height = 1
 	case .Table:
 		rows := b.columns > 0 ? len(b.cells) / b.columns : 0
-		height = f32(rows) * (math.round(l.m.body * l.m.line_height) + 2 * CELL_PAD_Y)
+		_, pad_y := cell_pad(l)
+		height = f32(rows) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -1141,7 +1184,8 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
-				place_marker(l, b, x, l.y + CELL_PAD_Y, body_line, span_font(l, {}, l.m.body, true))
+				_, pad_y := cell_pad(l)
+				place_marker(l, b, x, l.y + pad_y, body_line, span_font(l, {}, l.m.body, true))
 			case .Rule:
 				place_marker(l, b, x, l.y - body_line / 2, body_line, nil)
 			}
@@ -1574,11 +1618,12 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
 	if rows == 0 {
 		return y
 	}
+	pad_x, pad_y := cell_pad(l)
 	body_look := Text_Look {
 		size        = l.m.body,
 		line_height = math.round(l.m.body * l.m.line_height),
 		quote       = b.quote_depth > 0,
-		limit       = max(width - 2 * CELL_PAD_X, 20),
+		limit       = max(width - 2 * pad_x, 20),
 	}
 	head_look := body_look
 	head_look.heading = true
@@ -1599,10 +1644,10 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
 	total: f32
 	for &w in widths {
 		w = max(w, 24)
-		total += w + 2 * CELL_PAD_X
+		total += w + 2 * pad_x
 	}
 	if total > width {
-		padding := f32(columns) * 2 * CELL_PAD_X
+		padding := f32(columns) * 2 * pad_x
 		room := max(width - padding, f32(columns))
 		for &w in widths {
 			w = w / (total - padding) * room
@@ -1626,24 +1671,31 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, y, width: f32) -> f32 {
 				cell.handle = nil
 				shape_para(l, l.open, cell)
 			}
-			bottom := place_para(l, para, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
-			row_bottom = max(row_bottom, bottom + CELL_PAD_Y)
-			cx += widths[col] + 2 * CELL_PAD_X
+			bottom := place_para(l, para, cx + pad_x, y + pad_y, widths[col], b.aligns[col])
+			row_bottom = max(row_bottom, bottom + pad_y)
+			cx += widths[col] + 2 * pad_x
 		}
 		if row == 0 {
-			// Under the decorations of the header cells.
-			inject_at(&work.decor, row_decor, Decor{x = x, y = y, w = total, h = row_bottom - y, color = l.style.code_background})
+			// Under the decorations of the header cells: round at the two
+			// top corners of the table, as its frame, and square below
+			// them.
+			h := row_bottom - y
+			radius := min(TABLE_RADIUS, h / 2)
+			fill := l.style.code_background
+			inject_at(&work.decor, row_decor, Decor{x = x, y = y, w = total, h = h, color = fill, radius = radius}, Decor{x = x, y = y + radius, w = total, h = h - radius, color = fill})
 		}
 		y = row_bottom
-		push_decor(l, x, y - 1, total, 1, l.style.rule)
-	}
-	push_decor(l, x, top, total, 1, l.style.rule)
-	cx := x
-	for col in 0 ..= columns {
-		push_decor(l, min(cx, x + total - 1), top, 1, y - top, l.style.rule)
-		if col < columns {
-			cx += widths[col] + 2 * CELL_PAD_X
+		if row < rows - 1 {
+			push_grid(l, x, y - 1, total, 1)
 		}
 	}
+	// The lines between the columns, then the frame, whose corners are
+	// round.
+	cx := x
+	for col in 0 ..< columns - 1 {
+		cx += widths[col] + 2 * pad_x
+		push_grid(l, cx, top, 1, y - top)
+	}
+	append(&work.decor, Decor{x = x, y = top, w = total, h = y - top, color = l.style.rule, radius = TABLE_RADIUS, kind = .Grid})
 	return y
 }

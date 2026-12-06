@@ -358,9 +358,11 @@ a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
 the web editor is not there. The native view does not have
 images that are pasted (the paste of a picture does
-nothing), or a caret in a table cell with
-no text. Some selections have no edit yet, so typed text, a paste,
-Return, Delete, and Cut do nothing with them: one with an end in code
+nothing), or a caret in a table cell that the line of its row does
+not have (a row with fewer cells than the table). Return in a table
+cell puts "<br>" at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
+line below it. Some selections have no edit yet, so typed text, a
+paste, Return (but in a table), Delete, and Cut do nothing with them: one with an end in code
 or in a table and the other end in another block, and one over two
 cells of a table (but when all of the text of those blocks or of the
 table is selected, as with Select All). The marks of
@@ -401,8 +403,18 @@ its text is selected ("**bold**", "[text](address)"), and not for a
 part of it ("bo"). A first or last block whose text is all selected
 comes with all of its lines ("# " of a heading, "- [ ] " of a task, the
 fences of code, all the rows of a table), and Select All gives all of
-the source, the front matter too. A part of a table is the source
-between its cells. Cut in Edit Mode puts the source that went out of
+the source, the front matter too. A selection from one cell of a table
+to another selects cells, not text: the rectangle of cells that the two
+cells are the corners of, drawn as one box with round corners (the radius of the table
+at a corner of the table, a small one at each other corner; a light tint
+of the accent color, which the lines of the table show through, and a
+line of that color). The table has a frame with round corners too. Copy then gives, in the two modes, a
+Markdown table of the cells, with the source of each cell, whose first
+row is the first selected row (rows alone are no table, and paste as
+text; the header of the table is not in the copy when it is not
+selected); Copy as Plain Text gives the
+text of the cells, a tab between two cells of a row. A selection that comes into a table from a block
+outside it shows whole rows in the box, and copies as before. Cut in Edit Mode puts the source that went out of
 the document on the pasteboard; where a delete keeps marks or the kind
 of a block, that is less than what Copy gives (Cut of all of the text
 of a heading keeps the "#" in the document and puts the text only on

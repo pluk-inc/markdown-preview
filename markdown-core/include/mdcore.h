@@ -57,6 +57,7 @@ typedef struct {
     mdcore_color selection;
     mdcore_color find;         // the highlight of a match of Find
     mdcore_color find_active;  // and of the match that the reader is at
+    mdcore_color selection_edge; // the line around selected cells of a table
     // The colors of the series of a chart in a diagram (the slices of a
     // pie, the boxes of a treemap) and of what a diagram marks as critical.
     // A color with alpha 0 keeps the diagram library's own color.
@@ -187,11 +188,12 @@ typedef enum {
 // the selection did not change, and for no caret.
 bool mdcore_caret_move(void *ctx, mdcore_move move, bool extend);
 
-// For a caret in code in a fence that is the last block of the document,
-// with no empty paragraph after it: makes that paragraph and puts the
-// caret in it. The line of the closing fence of code does not show, so a
-// move has no place below such code; a host calls this when a move down
-// did not move the caret. A change of the source, and one step of Undo.
+// For a caret in code in a fence or in a table that is the last block of
+// the document, with no empty paragraph after it: makes that paragraph
+// and puts the caret in it. The line of the closing fence of code does
+// not show, and a table has no line below its last row, so a move has
+// no place below such a block; a host calls this when a move down did
+// not move the caret. A change of the source, and one step of Undo.
 // False for each other caret, with nothing done.
 bool mdcore_paragraph_below(void *ctx);
 
@@ -221,7 +223,8 @@ bool mdcore_paste(void *ctx, const char *utf8, long length);
 // of the same kind. At the end of each other text, an empty line after
 // the block, with the caret in it. In an empty line, one more. In the
 // text, the rest of the text is a paragraph of its own. Text that is selected
-// goes first. Does nothing in a table, and with no caret.
+// goes first. In a table cell, "<br>": a new line in the same cell (a
+// row is one line of the source). Nothing with no caret.
 void mdcore_insert_break(void *ctx);
 
 // Takes out the text that is selected. With no text selected, the text
@@ -243,6 +246,12 @@ void mdcore_insert_break(void *ctx);
 // Nothing changes for a range with one end in code or in a table and
 // the other end in another block (but when it has all of the text of
 // its blocks), and for one from a cell of a table to another cell.
+//
+// In a table, in steps, so that no row goes at once: MDCORE_MOVE_LEFT at
+// the start of a cell with no text selects its row (false: the source
+// is the same); a delete over selected cells takes their text out and
+// keeps them selected; one over whole rows with no text takes the rows
+// out. A delete out of a cell with no selection does nothing.
 bool mdcore_delete(void *ctx, mdcore_move move);
 
 // The bytes of the source that the last call that took a range out
