@@ -292,6 +292,61 @@ to_byte :: proc(p: ^Paragraph, index16: CF.Index) -> int {
 	return len(p.u16_to_byte) == 0 ? i : int(p.u16_to_byte[i])
 }
 
+// The number objects of the kerning of one paragraph, one for each
+// value (`set_kern`): a paragraph has few values.
+@(private = "file")
+Kerns :: struct {
+	rooms:   [8]f32,
+	numbers: [8]rawptr,
+	count:   int,
+}
+
+// The kerning of the characters of a range of a paragraph's text: the
+// room after each of them, in points.
+@(private = "file")
+set_kern :: proc(p: ^Paragraph, from, to: CF.Index, room: f32, kerns: ^Kerns) {
+	number: rawptr
+	for i in 0 ..< kerns.count {
+		if kerns.rooms[i] == room {
+			number = kerns.numbers[i]
+		}
+	}
+	if number == nil {
+		room := room
+		number = rawptr(CF.NumberCreate(nil, .Float32Type, &room))
+		if kerns.count == len(kerns.rooms) {
+			// More values than kept: this one goes at once.
+			CF.AttributedStringSetAttribute(p.astr, CF.Range{from, to - from}, CT.kKernAttributeName, CF.TypeRef(number))
+			CF.Release(CF.TypeRef(number))
+			return
+		}
+		kerns.rooms[kerns.count], kerns.numbers[kerns.count] = room, number
+		kerns.count += 1
+	}
+	CF.AttributedStringSetAttribute(p.astr, CF.Range{from, to - from}, CT.kKernAttributeName, CF.TypeRef(number))
+}
+
+@(private = "file")
+kerns_release :: proc(kerns: ^Kerns) {
+	for number in kerns.numbers[:kerns.count] {
+		CF.Release(CF.TypeRef(number))
+	}
+}
+
+// How many bytes the space at a byte of a text has, for word spacing:
+// a space or a space with no break (as `word-spacing` of the web page),
+// 0 for another character.
+@(private = "file")
+space_at :: proc(s: string, at: int) -> int {
+	if s[at] == ' ' {
+		return 1
+	}
+	if s[at] == 0xC2 && at + 1 < len(s) && s[at + 1] == 0xA0 {
+		return 2
+	}
+	return 0
+}
+
 // The byte where the last character of s[start:end] starts.
 @(private)
 last_char_start :: proc(s: string, start, end: int) -> int {
@@ -380,34 +435,34 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		p.objects = make([]Object, objects)
 		objects = 0
 	}
+	kerns: Kerns
+	defer kerns_release(&kerns)
 	for run in runs {
 		start, end := to_16(p, run.start), to_16(p, run.end)
 		if end > start && run.font != nil {
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kFontAttributeName, CF.TypeRef(rawptr(run.font)))
 		}
-		// The room after a character is its kerning.
-		kern :: proc(p: ^Paragraph, from, to: CF.Index, room: f32) {
-			room := room
-			number := CF.NumberCreate(nil, .Float32Type, &room)
-			CF.AttributedStringSetAttribute(p.astr, CF.Range{from, to - from}, CT.kKernAttributeName, CF.TypeRef(rawptr(number)))
-			CF.Release(CF.TypeRef(rawptr(number)))
-		}
+		// The reader's spacing: room after each character, and more
+		// after each space, a group of spaces at a time.
 		if (run.letter != 0 || run.word != 0) && end > start && run.object == nil {
-			kern(p, start, end, run.letter)
-			if run.word != 0 {
-				for i in run.start ..< run.end {
-					if s[i] == ' ' {
-						kern(p, to_16(p, i), to_16(p, i + 1), run.letter + run.word)
-					}
+			set_kern(p, start, end, run.letter, &kerns)
+			for i := run.start; run.word != 0 && i < run.end; {
+				if space_at(s, i) == 0 {
+					i += 1
+					continue
 				}
+				from := i
+				for i < run.end && space_at(s, i) > 0 {
+					i += space_at(s, i)
+				}
+				set_kern(p, to_16(p, from), to_16(p, i), run.letter + run.word, &kerns)
 			}
 		}
 		if run.after != 0 && end > start {
 			// The room after the last character of the run (both units of
 			// a pair), with its own spacing.
 			last_byte := last_char_start(s, run.start, run.end)
-			last := to_16(p, last_byte)
-			kern(p, last, end, run.after + run.letter + (s[last_byte] == ' ' ? run.word : 0))
+			set_kern(p, to_16(p, last_byte), end, run.after + run.letter + (space_at(s, last_byte) > 0 ? run.word : 0), &kerns)
 		}
 		if object, is_object := run.object.?; is_object && end > start {
 			p.objects[objects] = object
