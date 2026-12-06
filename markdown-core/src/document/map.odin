@@ -405,15 +405,21 @@ block_places :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs:
 	}
 	if pairs != nil {
 		for &pair in pairs {
-			pair.open += base
-			pair.open_end += base
-			// Not the -1 of a mark with no second mark.
-			pair.close += pair.close >= 0 ? base : 0
-			pair.close_end += base
-			pair.from += base
-			pair.to += base
+			move_pair(&pair, base)
 		}
 	}
+}
+
+// A pair of marks, that many bytes later in the source.
+@(private)
+move_pair :: proc(pair: ^Pair, by: int) {
+	pair.open += by
+	pair.open_end += by
+	// Not the -1 of a mark with no second mark.
+	pair.close += pair.close >= 0 ? by : 0
+	pair.close_end += by
+	pair.from += by
+	pair.to += by
 }
 
 

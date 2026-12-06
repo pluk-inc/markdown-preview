@@ -132,6 +132,9 @@ Ctx :: struct {
 	// text out of it (`document.replace_range`), and for the marks that
 	// show at the caret.
 	caret_pairs:     [dynamic]document.Pair,
+	// What `caret_places` has: for a caret in a table, the rows around it
+	// (`document.caret_map`).
+	caret_cover:     document.Map_Cover,
 	// The marks at the caret show as text (`document.Document.reveal`,
 	// `reveal_update`), but not while the view does not take the keys.
 	unfocused:       bool,
@@ -1732,7 +1735,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 		// The map of the block of the caret is of the new text.
 		delete(ctx.caret_places)
 		delete(ctx.caret_pairs)
-		ctx.caret_places, ctx.caret_pairs = places, pairs
+		ctx.caret_places, ctx.caret_pairs, ctx.caret_cover = places, pairs, document.MAP_ALL
 	} else {
 		delete(places)
 		delete(pairs)
@@ -1762,7 +1765,7 @@ reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
 	// A selection that is empty again: the caret is at the offset where
 	// the selection started, when that is the same place of the text.
 	if start, held := ctx.select_from.?; held && !selected && ctx.caret >= 0 && start != ctx.caret {
-		if start <= len(ctx.doc.source) && document.block_at_offset(&ctx.doc, start) == ctx.caret_at.block && document.address_for(&ctx.doc, ctx.caret_places[:], ctx.caret_at.block, start) == ctx.caret_at {
+		if start <= len(ctx.doc.source) && document.block_at_offset(&ctx.doc, start) == ctx.caret_at.block && document.map_has_offset(ctx.caret_cover, start) && document.address_for(&ctx.doc, ctx.caret_places[:], ctx.caret_at.block, start) == ctx.caret_at {
 			ctx.caret = start
 		}
 		ctx.select_from = nil
@@ -1871,7 +1874,7 @@ caret_changed :: proc(ctx: ^Ctx) {
 	block := document.block_at_offset(&ctx.doc, ctx.caret)
 	delete(ctx.caret_places)
 	clear(&ctx.caret_pairs)
-	ctx.caret_places = document.block_map(&ctx.doc, block, &ctx.caret_pairs)
+	ctx.caret_places, ctx.caret_cover = document.caret_map(&ctx.doc, block, ctx.caret, &ctx.caret_pairs)
 	ctx.caret_at = document.address_for(&ctx.doc, ctx.caret_places[:], block, ctx.caret)
 	ctx.caret_upstream, ctx.caret_goal = false, nil
 	caret_placed(ctx)
@@ -1916,6 +1919,7 @@ Stop :: struct {
 	offset: int,
 	places: [dynamic]document.Place,
 	pairs:  [dynamic]document.Pair,
+	cover:  document.Map_Cover, // of `places`
 	made:   bool,
 }
 
@@ -1934,10 +1938,16 @@ stop_delete :: proc(stop: Stop) {
 @(private)
 stop_look :: proc(ctx: ^Ctx, at: document.Address, held: Stop) -> (found: Stop, ok: bool) {
 	found = held
+	// A map of the rows around another cell of a table is of no use here.
+	if found.places != nil && !document.map_has_cell(found.cover, at.cell) {
+		stop_delete(found)
+		found = {}
+	}
 	if found.places == nil {
-		found.places = ctx.caret_places
-		if ctx.caret < 0 || at.block != ctx.caret_at.block {
-			found.places, found.made = document.block_map(&ctx.doc, at.block, &found.pairs), true
+		found.places, found.cover = ctx.caret_places, ctx.caret_cover
+		if ctx.caret < 0 || at.block != ctx.caret_at.block || !document.map_has_cell(ctx.caret_cover, at.cell) {
+			found.places, found.cover = document.cell_map(&ctx.doc, at.block, at.cell, &found.pairs)
+			found.made = true
 		}
 	}
 	found.offset, ok = document.place_of(&ctx.doc, found.places[:], at)
@@ -1989,7 +1999,7 @@ set_caret :: proc(ctx: ^Ctx, stop: Stop, upstream: bool, anchor: document.Addres
 	if stop.made {
 		delete(ctx.caret_places)
 		delete(ctx.caret_pairs)
-		ctx.caret_places, ctx.caret_pairs = stop.places, stop.pairs
+		ctx.caret_places, ctx.caret_pairs, ctx.caret_cover = stop.places, stop.pairs, stop.cover
 	}
 	ctx.caret, ctx.caret_at = stop.offset, stop.at
 	ctx.caret_upstream, ctx.caret_goal = upstream, nil
@@ -2607,7 +2617,7 @@ replace_between :: proc(ctx: ^Ctx, from, to: int, text: string) -> bool {
 		}
 		pairs = hidden[:]
 	}
-	held := document.Held{ctx.caret_at.block, ctx.caret_places[:], pairs, true}
+	held := document.Held{ctx.caret_at.block, ctx.caret_places[:], pairs, ctx.caret_cover, true}
 	clear(&ctx.gone)
 	edit, caret := document.replace_range(&ctx.doc, from, to, text, held, gone = &ctx.gone) or_return
 	defer delete(edit.text)

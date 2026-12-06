@@ -259,11 +259,13 @@ remove_lines :: proc(doc: ^Document, from, to: int, allocator := context.allocat
 }
 
 // The map of a block that a caller of `replace_range` has already: the
-// places and the marks of the block of a caret.
+// places and the marks of the block of a caret, and what they cover
+// (`caret_map`).
 Held :: struct {
 	block:  int,
 	places: []Place,
 	pairs:  []Pair,
+	cover:  Map_Cover,
 	valid:  bool,
 }
 
@@ -317,6 +319,13 @@ replace_range_kept :: proc(doc: ^Document, from, to: int, text: string, held: He
 		return
 	}
 	first, last := block_at_offset(doc, from), block_at_offset(doc, to)
+	// A map of rows of a table says nothing of the cells that it does not
+	// have, and of all of the table: for a range from one cell to another
+	// the edit makes a map of all of it.
+	held := held
+	if held.valid && held.cover != MAP_ALL {
+		held.valid = map_has_offset(held.cover, from) && map_has_offset(held.cover, to) && address_in(held.places, held.block, from).cell == address_in(held.places, held.block, to).cell
+	}
 	// The maps of the two blocks: the one that the caller has, or one
 	// that is made here.
 	made: [2][dynamic]Place

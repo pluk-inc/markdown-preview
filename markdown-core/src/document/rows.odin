@@ -7,8 +7,9 @@ import "core:bytes"
 // Each row of a table is one line of the source, and the cells of a row
 // are of that line only: the parse of the header, the line of the
 // alignments, and some lines of rows is a table with the cells of those
-// rows. So an edit in a row (`prepare_rows`) parses that row, not each
-// row of the table: 2.5 MB for a table of 20,000 rows, for each key.
+// rows. So an edit in a row (`prepare_rows`) and the map of the caret in
+// a cell (`caret_map`) parse that row, not each row of the table: 2.5 MB
+// for a table of 20,000 rows, for each key.
 //
 // Only where a line of a row is read the same alone: the table is in no
 // list and no quote (each line would start with their marks), and the
@@ -50,6 +51,24 @@ row_of_offset :: proc(doc: ^Document, block, body, offset: int) -> (row, line, e
 	return row, line, end, row < len(b.cells) / b.columns
 }
 
+// Where the line of a row of the body of a table starts (the first row of
+// the body is 1).
+@(private)
+row_line :: proc(doc: ^Document, block, body, row: int) -> (line: int, ok: bool) {
+	b := block_at(doc, block)
+	if row < 1 || row >= len(b.cells) / b.columns {
+		return
+	}
+	line = body
+	for _ in 1 ..< row {
+		_, line = line_at(doc.source, line)
+		if line >= len(doc.source) {
+			return
+		}
+	}
+	return line, true
+}
+
 // True for lines of rows that are read the same alone: each starts with
 // a bar, and none has a bracket, a "<", or a carriage return.
 @(private)
@@ -77,4 +96,127 @@ parse_rows :: proc(head, rows: []u8, items, full_size: int, reveal: Maybe(int), 
 	append(&text, ..rows)
 	append(&text, '\n')
 	return parse_piece(text[:], items, full_size, places, 0, pairs = pairs, reveal = reveal)
+}
+
+// What a map of a block has (`caret_map`): the cells from `first_cell` to
+// `end_cell`, and the bytes of the source from `start` to `end`. All of
+// the block for a map of all of it.
+Map_Cover :: struct {
+	first_cell, end_cell: int,
+	start, end:           int,
+}
+
+MAP_ALL :: Map_Cover{0, max(int), 0, max(int)}
+
+// True when a map has the places of a cell.
+map_has_cell :: proc(cover: Map_Cover, cell: int) -> bool {
+	return cell >= cover.first_cell && cell < cover.end_cell
+}
+
+// True when a map gives an offset of the source the address that a map
+// of all of the block gives it.
+map_has_offset :: proc(cover: Map_Cover, offset: int) -> bool {
+	return offset >= cover.start && offset <= cover.end
+}
+
+// `block_map` for the place of the caret at an offset of the source: of
+// the row of a table that has the offset, when the rows of the table can
+// be read one at a time; of all of the block when not.
+caret_map :: proc(doc: ^Document, block, offset: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, cover: Map_Cover) {
+	if start, body, ok := table_lines(doc, block); ok {
+		if row, line, end, has := row_of_offset(doc, block, body, offset); has {
+			if places, cover, ok = row_map(doc, block, start, body, row, line, end, pairs); ok {
+				return
+			}
+		}
+	}
+	return block_map(doc, block, pairs), MAP_ALL
+}
+
+// `caret_map` for a cell of a block, as an address names it.
+cell_map :: proc(doc: ^Document, block, cell: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, cover: Map_Cover) {
+	if _, body, ok := table_lines(doc, block); ok {
+		if line, has := row_line(doc, block, body, cell / block_at(doc, block).columns); has {
+			return caret_map(doc, block, line, pairs)
+		}
+	}
+	return block_map(doc, block, pairs), MAP_ALL
+}
+
+// The places of the cells of one row of a table, whose line is from
+// `line` to `end`, and of the row before it (the header for the first
+// row): an offset between two cells, as the bar at the start of a line,
+// is the end of the cell before it, which can be in the row before. From
+// a parse of the header, the line of the alignments, and the lines of
+// the two rows. False when a line is not read the same alone
+// (`plain_rows`), or the parse does not give the cells that the rows
+// have. The cover has the offsets from the first place on.
+@(private)
+row_map :: proc(doc: ^Document, block, start, body, row, line, end: int, pairs: ^[dynamic]Pair) -> (places: [dynamic]Place, cover: Map_Cover, ok: bool) {
+	// The first line that is parsed after the line of the alignments: of
+	// the row before, or of the row.
+	first := row > 1 ? line_start(doc.source, line - 1) : line
+	if !plain_rows(doc.source[first:end]) {
+		return
+	}
+	b := block_at(doc, block)
+	columns := b.columns
+	// The first row that is parsed after the header.
+	first_row := row > 1 ? row - 1 : row
+	// An offset of the text of the parse: in the header, or in the rows.
+	head := body - start
+	reveal: Maybe(int)
+	if r, has := doc.reveal.?; has && ((r >= first && r <= end) || (row == 1 && r >= start && r < body)) {
+		reveal = r < body ? r - start : r - first + head
+	}
+	own: [dynamic]Pair
+	defer delete(own)
+	fresh := parse_rows(doc.source[start:body], doc.source[first:end], 0, len(doc.source), reveal, &places, pairs != nil ? &own : nil)
+	defer destroy(&fresh)
+	// The cells of the parse are the ones of the table: of the rows, and
+	// of the header for the first row.
+	ok = fresh.count == 1
+	if ok {
+		t := block_at(&fresh, 0)
+		want := b.cells[(row == 1 ? 0 : first_row) * columns:(row + 1) * columns]
+		ok = t.kind == .Table && t.columns == columns && len(t.cells) == len(want) + (row == 1 ? 0 : columns)
+		if ok {
+			got := t.cells[len(t.cells) - len(want):]
+			same, _ := same_rows(got, want, columns, nil, nil)
+			ok = same == len(want) / columns
+		}
+	}
+	if !ok {
+		delete(places)
+		return nil, {}, false
+	}
+	place_escapes(&places, fresh.source)
+	place_made(places[:], fresh.source, 0)
+	// The places of the rows, as places of the table and of the source:
+	// of the header only for the first row.
+	kept := 0
+	for place in places {
+		if place.cell >= columns || row == 1 {
+			moved := place
+			moved.cell += place.cell >= columns ? (first_row - 1) * columns : 0
+			moved.source += place.source < head ? start : first - head
+			places[kept] = moved
+			kept += 1
+		}
+	}
+	resize(&places, kept)
+	if pairs != nil {
+		// Each pair is in the header or in one row.
+		for pair in own {
+			if pair.open < head && row > 1 {
+				continue
+			}
+			moved := pair
+			move_pair(&moved, pair.open < head ? start : first - head)
+			append(pairs, moved)
+		}
+	}
+	from := len(places) > 0 ? places[0].source : line
+	first_cell := row == 1 ? 0 : first_row * columns
+	return places, {first_cell, (row + 1) * columns, from, end}, true
 }
