@@ -970,7 +970,7 @@ command :: proc(ctx: ^Ctx, kind: history.Kind) {
 			ctx.code_before = document.code_before(&ctx.doc, ctx.caret_at)
 		}
 	}
-	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream)
+	history.begin(&ctx.history, kind, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 }
 
 // A change of the source that the host makes away from the caret, in a
@@ -988,7 +988,7 @@ edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	if from, to, selected := selection_offsets(ctx); selected {
 		anchor = ctx.caret == from ? to : from
 	}
-	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
+	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 	change_source_held(ctx, text, [2]int{start, end})
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
 	if anchor < 0 {
@@ -1108,7 +1108,7 @@ format_toggle :: proc(ctx: ^Ctx, format: document.Format) -> bool {
 format_apply :: proc(ctx: ^Ctx, edit: document.Edit, from, to, from_after, to_after: int) {
 	backward := from < to && ctx.caret == from
 	anchor := from < to ? (backward ? to : from) : -1
-	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream)
+	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end}, to_after)
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
 	if from_after < to_after {
@@ -1545,7 +1545,7 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 		ctx.caret_upstream = true
 		caret_placed(ctx)
 	}
-	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true}
+	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true, all = anchor >= 0 && group.all_before}
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -1850,8 +1850,9 @@ reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
 	if selected {
 		first := from == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, from)
 		last := to == ctx.caret && ctx.caret >= 0 ? ctx.caret_at : document.address_of(&ctx.doc, to)
+		// The same selection with its ends in the text that shows now:
+		// one of Select All stays one.
 		ctx.selection.anchor, ctx.selection.focus = forward ? first : last, forward ? last : first
-		ctx.selection.all = false
 	} else if ctx.selection.active && ctx.caret >= 0 {
 		ctx.selection.anchor, ctx.selection.focus = ctx.caret_at, ctx.caret_at
 		ctx.selection.all = false

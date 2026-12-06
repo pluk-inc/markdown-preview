@@ -378,7 +378,47 @@ static double page_moved(void *ctx, double *end) {
     return moved;
 }
 
+// Select All in a table with the caret in marks that show: the marks
+// hide and all of the cells stay selected. A delete takes the table out,
+// and after Undo the selection is the one of Select All again, so the
+// next delete takes the table out again, and does not clear its cells.
+static const char *select_all_table_check(void) {
+    void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+    const char *start = "| | **H** | |\n|---|---|---|\n| left | mid | right |\n| | end | |\n";
+    mdcore_set_markdown(ctx, start, (long)strlen(start));
+    mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    const char *wrong = NULL;
+    long n = 0;
+    if (!mdcore_caret_set_in(ctx, 0, VIEW_HEIGHT)) {
+        wrong = "no caret in the table";
+    } else {
+        mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
+        mdcore_caret_move(ctx, MDCORE_MOVE_RIGHT, false);
+        mdcore_select_all(ctx);
+        NSString *copied = [[NSString alloc] initWithBytes:mdcore_selection_source(ctx, &n) length:(NSUInteger)n encoding:NSUTF8StringEncoding];
+        if (![copied containsString:@"left"] || ![copied containsString:@"right"]) {
+            wrong = "Select All with marks that show does not select all of the cells";
+        } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT)) {
+            wrong = "a delete after Select All does nothing in a table";
+        } else {
+            NSData *gone = [NSData dataWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n];
+            if (memchr(gone.bytes, '|', gone.length) != NULL) {
+                wrong = "a delete after Select All does not take the table out";
+            } else if (!mdcore_undo(ctx) || !mdcore_has_selection(ctx)) {
+                wrong = "Undo of a delete after Select All does not select the text again";
+            } else if (!mdcore_delete(ctx, MDCORE_MOVE_LEFT) || ![gone isEqualToData:[NSData dataWithBytes:mdcore_source(ctx, &n) length:(NSUInteger)n]]) {
+                wrong = "after Undo, the selection is not the one of Select All";
+            }
+        }
+    }
+    mdcore_destroy(ctx);
+    return wrong;
+}
+
 static const char *caret_walk(void *ctx, long length) {
+    const char *table_wrong = select_all_table_check();
+    if (table_wrong != NULL) return table_wrong;
     const char *list_wrong = list_caret_check();
     if (list_wrong != NULL) return list_wrong;
     const char *code_wrong = typed_code_check();
