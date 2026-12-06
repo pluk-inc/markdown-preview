@@ -802,11 +802,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 		}
 	} else {
-		text_runs_list := make([dynamic]Text_Run, 0, 8, context.temp_allocator)
-		text_runs(l, para.src, from, to, para.look, &text_runs_list)
-		for r in text_runs_list {
-			append(&runs, r.run)
-		}
+		text_runs(l, para.src, from, to, para.look, &runs)
 	}
 	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
 }
@@ -982,17 +978,10 @@ is_code_span :: proc(span: document.Span) -> bool {
 	return .Code in span.style && .Mark not_in span.style && span.end > span.start
 }
 
-// A run of the text of a paragraph, with the record of its font.
-@(private)
-Text_Run :: struct {
-	using run: text.Run,
-	sized:     ^Sized_Font,
-}
-
 // The runs of the bytes [from, to) of a text, from `from`: one for each
 // span, cut where a group of inline code starts or ends (`code_group`).
 @(private)
-text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look, runs: ^[dynamic]Text_Run) {
+text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look, runs: ^[dynamic]text.Run) {
 	Group :: struct {
 		start, end:    int,
 		before, after: f32, // `code_group_room`
@@ -1047,8 +1036,7 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			if group >= 0 && .Mark in style {
 				style = {.Code}
 			}
-			r := Text_Run{sized = span_sized_font(l, style, look.size, look.heading)}
-			r.run = text.Run{start = at - from, end = next - from, font = r.sized.font}
+			r := text.Run{start = at - from, end = next - from, font = span_font(l, style, look.size, look.heading)}
 			if document.is_object(span) {
 				r.object = object_room(l, look, span)
 			}

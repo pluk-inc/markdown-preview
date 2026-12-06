@@ -193,17 +193,26 @@ cell_measure :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look:
 		decorated ||= span_decorated(span)
 	}
 	// Freed with each cell: a large table measures each of its cells.
-	runs := make([dynamic]Text_Run, 0, 8)
+	runs := make([dynamic]text.Run, 0, 8)
 	defer delete(runs)
 	text_runs(l, cell, 0, len(cell.bytes), look, &runs)
 	for n := 0; n < len(runs); {
 		// The runs with one font are one run of the shaped text: they
 		// are measured as one text, with the kerning at their borders.
 		// The room of inline code at the borders (`text_runs`) is more.
-		sized := runs[n].sized
+		// The record of the font is found after the runs are made: a new
+		// font in them can move the records (`Layout.fonts`).
+		run_font := runs[n].font
+		sized: ^Sized_Font
+		for &f in l.fonts {
+			if f.font == run_font {
+				sized = &f
+				break
+			}
+		}
 		widths := font_widths(l, sized)
 		start := runs[n].start
-		for ; n < len(runs) && (runs[n].end <= runs[n].start || runs[n].font == sized.font); n += 1 {
+		for ; n < len(runs) && (runs[n].end <= runs[n].start || runs[n].font == run_font); n += 1 {
 			width += f64(runs[n].after)
 		}
 		end := runs[n - 1].end
