@@ -54,24 +54,6 @@ row_of_offset :: proc(doc: ^Document, block, body, offset: int) -> (row, line, e
 	return row, line, end, row < len(b.cells) / b.columns
 }
 
-// Where the line of a row of the body of a table starts (the first row of
-// the body is 1).
-@(private)
-row_line :: proc(doc: ^Document, block, body, row: int) -> (line: int, ok: bool) {
-	b := block_at(doc, block)
-	if row < 1 || row >= len(b.cells) / b.columns {
-		return
-	}
-	line = body
-	for _ in 1 ..< row {
-		_, line = line_at(doc.source, line)
-		if line >= len(doc.source) {
-			return
-		}
-	}
-	return line, true
-}
-
 // True for lines of rows that are read the same alone: each starts with
 // a bar, and none has a bracket, a "<", or a carriage return.
 @(private)
@@ -148,8 +130,8 @@ caret_map :: proc(doc: ^Document, block, offset: int, pairs: ^[dynamic]Pair = ni
 
 // `caret_map` for a cell of a block, as an address names it.
 cell_map :: proc(doc: ^Document, block, cell: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, cover: Map_Cover) {
-	if _, body, ok := table_lines(doc, block); ok {
-		if line, has := row_line(doc, block, body, cell / block_at(doc, block).columns); has {
+	if columns := block_at(doc, block).columns; columns > 0 {
+		if line, _, _, has := row_line(doc, block, cell / columns); has {
 			return caret_map(doc, block, line, pairs)
 		}
 	}

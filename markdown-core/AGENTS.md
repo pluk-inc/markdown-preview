@@ -1798,8 +1798,6 @@ numbers are of an M3 Pro):
     `caret_pairs`, `caret_cover`), and a step of the caret
     (`Stop`) in three more: one type for a map of a block would keep
     them together.
-  - `cell_map` finds the line of a row from the start of the body, for
-    a step of the caret into another row.
   - Each edit of a row adds the links of its new cells to the end of
     `Document.links` and the old ones stay, as for an edit of a piece:
     a row with a link grows the list at each key, until the next

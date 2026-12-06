@@ -116,13 +116,12 @@ test_the_map_of_a_row_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
 	defer destroy(&doc)
 	delete(source)
 	block := block_at_offset(&doc, strings.index(string(doc.source), "| A |"))
-	_, body, ok := table_lines(&doc, block)
+	_, _, ok := table_lines(&doc, block)
 	testing.expect(t, ok)
 	rows_mapped := 0
 	for row in 1 ..< 61 {
-		line, has := row_line(&doc, block, body, row)
+		line, end, _, has := row_line(&doc, block, row)
 		testing.expect(t, has)
-		end, _ := line_at(doc.source, line)
 		for shown in ([]bool{false, true}) {
 			if shown {
 				// The marks of the middle of the row show, as for a caret
