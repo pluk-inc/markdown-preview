@@ -449,12 +449,17 @@ whole_blocks :: proc(doc: ^Document, line, last: int, text: string, allocator: m
 // True for a range of the source that has all of the text of some
 // blocks: it starts at the first place of the text of the first one or
 // before it, and ends at the last place of the text of the last one or
-// after it. A cell of a table with no text has no place; the first and
-// the last one that have one count.
+// after it. The first and the last cell of a table that have text
+// count, as for Select All (`text_ends`): a cell with no text has a
+// place for the caret, which no selection of text needs. An empty
+// block of another kind (code with no lines) still has its place.
 @(private)
 covers :: proc(doc: ^Document, first, last: int, places, places_last: []Place, from, to: int) -> bool {
-	for text, cell in block_texts(block_at(doc, first)) {
-		_ = text
+	head_block := block_at(doc, first)
+	for text, cell in block_texts(head_block) {
+		if head_block.kind == .Table && len(text.bytes) == 0 {
+			continue
+		}
 		if head, placed := place_of(doc, places, {block = first, cell = cell}); placed {
 			if from > head {
 				return false
@@ -462,8 +467,11 @@ covers :: proc(doc: ^Document, first, last: int, places, places_last: []Place, f
 			break
 		}
 	}
-	texts := block_texts(block_at(doc, last))
-	#reverse for text, cell in texts {
+	tail_block := block_at(doc, last)
+	#reverse for text, cell in block_texts(tail_block) {
+		if tail_block.kind == .Table && len(text.bytes) == 0 {
+			continue
+		}
 		if tail, placed := place_of(doc, places_last, {block = last, cell = cell, byte = len(text.bytes)}); placed {
 			return to >= tail
 		}

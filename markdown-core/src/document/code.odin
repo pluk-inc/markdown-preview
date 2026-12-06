@@ -345,17 +345,18 @@ paragraph_after :: proc(doc: ^Document, block: int, allocator := context.allocat
 }
 
 // What a move of the caret down puts into the source when the caret is
-// in the last line of code that is the last block of the document, with
-// no empty paragraph after it: an empty paragraph, which is the only
-// place below the code that a caret can go to (the line of its closing
-// fence does not show). False for each other caret: in code with no
+// in the last line of code or of a table that is the last block of the
+// document, with no empty paragraph after it: an empty paragraph, which
+// is the only place below the block that a caret can go to (the line of
+// the closing fence of code does not show, and a table has no line
+// below its last row). False for each other caret: in code with no
 // closing fence the text would be code, and above another block the
 // move finds a line.
 code_below :: proc(doc: ^Document, at: Address, allocator := context.allocator) -> (start: int, text: string, caret: int, ok: bool) {
 	if doc.count == 0 || at.empty != 0 || at.block != doc.count - 1 {
 		return
 	}
-	if b := block_at(doc, at.block); !b.fenced || !b.closed || b.empties > 0 {
+	if b := block_at(doc, at.block); !(b.kind == .Table || (b.fenced && b.closed)) || b.empties > 0 {
 		return
 	}
 	start, text, caret = paragraph_after(doc, at.block, allocator)

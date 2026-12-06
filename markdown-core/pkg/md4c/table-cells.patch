@@ -1,0 +1,52 @@
+--- a/md4c.h
++++ b/md4c.h
+@@ -334,6 +334,14 @@
+ /* Detailed info for MD_BLOCK_TH and MD_BLOCK_TD. */
+ typedef struct MD_BLOCK_TD_DETAIL {
+     MD_ALIGN align;
++    /* (Patch) The source of the cell between the pipes around it, with
++     * the spaces: beg is after the pipe before it (or the start of the
++     * text of the line), end is the pipe after it (or the end of the
++     * line). missing: a cell that the line of the row does not have;
++     * beg and end are the end of the line then. */
++    MD_OFFSET beg;
++    MD_OFFSET end;
++    int missing;
+ } MD_BLOCK_TD_DETAIL;
+ 
+ /* Detailed info for MD_BLOCK_ADMONITION. */
+--- a/md4c.c
++++ b/md4c.c
+@@ -5401,12 +5401,17 @@
+ static int md_process_normal_block_contents(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines);
+ 
+ static int
+-md_process_table_cell(MD_CTX* ctx, MD_BLOCKTYPE cell_type, MD_ALIGN align, OFF beg, OFF end)
++md_process_table_cell(MD_CTX* ctx, MD_BLOCKTYPE cell_type, MD_ALIGN align, OFF beg, OFF end, int missing)
+ {
+     MD_LINE line;
+     MD_BLOCK_TD_DETAIL det;
+     int ret = 0;
+ 
++    /* (Patch) The source of the cell, before its spaces go. */
++    det.beg = beg;
++    det.end = end;
++    det.missing = missing;
++
+     while(beg < end  &&  ISWHITESPACE(beg))
+         beg++;
+     while(end > beg  &&  ISWHITESPACE(end-1))
+@@ -5467,11 +5472,11 @@
+     /* Process cells. */
+     MD_ENTER_BLOCK(MD_BLOCK_TR, NULL);
+     for(i = 0; i < j-1 && i < col_count; i++)
+-        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i], cell_begs[i], cell_begs[i+1]-1));
++        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i], cell_begs[i], cell_begs[i+1]-1, 0));
+     /* Make sure we report enough table cells even if the current table contains
+      * too few of them. */
+     while(i < col_count)
+-        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], 0, 0));
++        MD_CHECK(md_process_table_cell(ctx, cell_type, align[i++], end, end, 1));
+     MD_LEAVE_BLOCK(MD_BLOCK_TR, NULL);
+ 
+ abort:

@@ -333,7 +333,15 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 			#partial switch tag {
 			case .Br:
 				if text_open(p) {
-					append_text(p, "\n", line_break = true)
+					// The tag is the source of the break: an offset after
+					// it is on the new line (the caret after a Return in a
+					// cell of a table).
+					start, last := place(h, source, before, token.start), place(h, source, before, token.end - 1)
+					if start >= 0 && last >= start {
+						append_text(p, "\n", start, last + 1 - start, line_break = true, whole = true)
+					} else {
+						append_text(p, "\n", line_break = true)
+					}
 					h.broke = true
 				}
 			case .A:
