@@ -907,7 +907,10 @@ These came from the maintainer. Do not undo one without asking.
   (`change_test.odin`).
   The map of the caret in such a table is of its row and the row
   before it (`caret_map`, `cell_map`): an offset at the bar that starts
-  a row is the end of the cell before it, in the row before. The map
+  a row is the end of the cell before it, in the row before. Where the
+  cells of the two rows are empty, the place of the caret is a cell
+  further up: a map that has no place at or before the offset gives
+  way to the map of all of the table. The map
   says what it covers (`Map_Cover`); the editor makes a new one for a
   caret in another row, and `replace_range` makes a map of all of the
   table for a range from one cell to another (`Held.cover`). A test
