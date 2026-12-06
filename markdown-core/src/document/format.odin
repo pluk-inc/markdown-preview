@@ -144,27 +144,8 @@ word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: 
 		return
 	}
 	bytes := text.bytes[:]
-	// The characters of the line are read one time: a word is in one
-	// line.
-	bounds := line_characters(bytes, at.byte)
-	defer delete(bounds)
-	if len(bounds) == 0 {
-		return
-	}
-	end_bound := len(bounds) - 1
-	a := 0
-	for a < end_bound && bounds[a + 1] <= at.byte {
-		a += 1
-	}
-	b := a
-	for a > 0 && in_word(bytes, bounds[a - 1]) {
-		a -= 1
-	}
-	for b < end_bound && in_word(bytes, bounds[b]) {
-		b += 1
-	}
-	first, last := bounds[a], bounds[b]
-	if first >= last {
+	first, last, word := word_bytes(bytes, at.byte)
+	if !word {
 		return
 	}
 	// The source of its first code point, and of its last one.
@@ -175,6 +156,59 @@ word_source :: proc(doc: ^Document, places: []Place, at: Address) -> (from, to: 
 	end.byte = last
 	_, to = char_before(doc, places, end) or_return
 	return from, to, from < to
+}
+
+// The bytes of the word that a byte of a text is in or at an end of, by
+// the rule of a move of the caret by a word (`in_word`); a word is in
+// one line. With no word there, the character at the byte, and `word`
+// is false. Empty at the end of a line with no word before it.
+word_bytes :: proc(text: []u8, at: int) -> (first, last: int, word: bool) {
+	// The characters of the line are read one time.
+	bounds := line_characters(text, at)
+	defer delete(bounds)
+	if len(bounds) == 0 {
+		return at, at, false
+	}
+	end_bound := len(bounds) - 1
+	a := 0
+	for a < end_bound && bounds[a + 1] <= at {
+		a += 1
+	}
+	b := a
+	for a > 0 && in_word(text, bounds[a - 1]) {
+		a -= 1
+	}
+	for b < end_bound && in_word(text, bounds[b]) {
+		b += 1
+	}
+	if a < b {
+		return bounds[a], bounds[b], true
+	}
+	return bounds[a], bounds[min(a + 1, end_bound)], false
+}
+
+// What a double click selects at a place: the word that it is in or at
+// an end of, or the character after it (a space, a sign). What a triple
+// click selects, with `lines`: all of the text of a paragraph, a
+// heading, or a table cell, and the line of a code block. False after
+// the end of the text and in an empty line.
+select_unit :: proc(doc: ^Document, at: Address, lines: bool) -> (from, to: Address, ok: bool) {
+	text := text_at(doc, at)
+	if text == nil || at.empty > 0 || at.spaces > 0 || at.byte > len(text.bytes) {
+		return
+	}
+	first, last: int
+	switch {
+	case !lines:
+		first, last, _ = word_bytes(text.bytes[:], at.byte)
+	case block_at(doc, at.block).kind == .Code:
+		first, last = paragraph_end(text.bytes[:], at.byte, false), paragraph_end(text.bytes[:], at.byte, true)
+	case:
+		first, last = 0, len(text.bytes)
+	}
+	from, to = at, at
+	from.byte, to.byte = first, last
+	return from, to, first < last
 }
 
 // The longest run of backticks in a text. The text can be all of a

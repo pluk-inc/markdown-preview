@@ -150,6 +150,13 @@ Ctx :: struct {
 	// up at the same point selects nothing.
 	mouse_down:      [2]f64,
 	mouse_dragged:   bool,
+	// The place under the pointer at the first press of a click: a
+	// double or a triple click selects there. The first click can make
+	// the marks at the caret show, and they move the text.
+	press:           Maybe(Press),
+	// What a double or a triple click selected: a drag after it selects
+	// by words or lines, and keeps it. Nil after a press of one click.
+	unit:            Maybe(Unit),
 	// The bytes of the source that the last delete took out
 	// (`mdcore_deleted_text`).
 	gone:            [dynamic]u8,
@@ -213,6 +220,9 @@ Ctx :: struct {
 	selection_quads: [dynamic]base.Quad,
 	glyph_buffer:    text.Glyph_Buffer,
 	clipboard:       [dynamic]u8,
+	// The range of the source that `mdcore_selection_part` gave a tool,
+	// which its edits keep (`mdcore_replace_part`).
+	tool_range:      Maybe([2]int),
 	// Find: what the reader looks for (as `document.find_needle` gives
 	// it), each place of it in the text of the document, and the one
 	// that the reader is at (-1 for none). A change of the text makes
@@ -875,6 +885,11 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	if document.edit_is_empty(edit) {
 		return
 	}
+	// The range that a tool got is of the source before this change
+	// (`mdcore_replace_part` gives it again after its own edit), and so
+	// are the press of a click and the word of a double click.
+	ctx.tool_range = nil
+	ctx.press, ctx.unit = nil, nil
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -2007,6 +2022,22 @@ set_caret :: proc(ctx: ^Ctx, stop: Stop, upstream: bool, anchor: document.Addres
 	caret_placed(ctx)
 }
 
+// The place of the press of a click, and its offset of the source when
+// the caret went there (-1 before that): the address of a text that
+// marks change is of no use after the change.
+Press :: struct {
+	at:     document.Address,
+	offset: int,
+}
+
+// The word or the line that a double or a triple click selected, and
+// where the pointer was at the last drag after it.
+Unit :: struct {
+	range: [2]document.Address,
+	lines: bool,
+	last:  document.Address,
+}
+
 // How far the pointer goes from the point of a click, in points, before
 // it is a drag that selects.
 MOUSE_SLOP :: 3
@@ -2393,6 +2424,11 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	if placed {
 		stop, placed = stop_at(ctx, at)
 	}
+	// The press of this click: its place in the source, before the marks
+	// at the caret show (`mdcore_mouse` reads it for a double click).
+	if press, held := ctx.press.?; held && placed && press.at == at && press.offset < 0 {
+		ctx.press = Press{at, stop.offset}
+	}
 	if !placed {
 		if ctx.caret >= 0 {
 			ctx.selection = {anchor = ctx.caret_at, focus = ctx.caret_at, active = true}
@@ -2561,8 +2597,57 @@ mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 		x^, y^, height^ = f64(cx), ctx.page.origin + f64(top), f64(h)
 		return true
 	}
-	cx, cy, h := layout.caret_bar_y(&ctx.page, ctx.caret_at, ctx.caret_upstream) or_return
+	return bar_rect(ctx, ctx.caret_at, ctx.caret_upstream, x, y, height)
+}
+
+// The bar of a caret at an address, in the space of the page.
+@(private)
+bar_rect :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, x, y, height: ^f64) -> bool {
+	cx, cy, h := layout.caret_bar_y(&ctx.page, at, upstream) or_return
 	x^, y^, height^ = f64(cx), cy, f64(h)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// Where a caret at the first selected character would be.
+	from, _ := document.selection_range(ctx.selection) or_return
+	return bar_rect(ctx, from, false, x, y, height)
+}
+
+// See the header.
+@(export)
+mdcore_selection_bounds :: proc "c" (handle: rawptr, x, y, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	from, to := document.selection_range(ctx.selection) or_return
+	x0, y0, h0 := layout.caret_bar_y(&ctx.page, from, false) or_return
+	// An end that has no layout: the line of the start.
+	x1, y1, h1, laid := layout.caret_bar_y(&ctx.page, to, true)
+	if !laid {
+		x1, y1, h1 = x0, y0, h0
+	}
+	left, right := min(x0, x1), max(x0, x1)
+	// Over more lines: the width of the column, where those lines are.
+	if y1 != y0 {
+		left, right = ctx.page.column_x, ctx.page.column_x + ctx.page.column
+	}
+	top := min(y0, y1)
+	x^, y^ = f64(left), top
+	width^, height^ = f64(max(right - left, 1)), max(y0 + f64(h0), y1 + f64(h1)) - top
 	return true
 }
 
@@ -2703,6 +2788,75 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 		if at, mark := document.new_list_mark(&ctx.doc, ctx.caret_at.block); at >= 0 {
 			change_source_held(ctx, string([]u8{mark}), [2]int{at, at + 1}, ctx.caret)
 		}
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	first, last, selected := selection_offsets(ctx)
+	if !selected {
+		ctx.tool_range = nil
+		from^, to^, length^ = -1, -1, 0
+		return nil
+	}
+	clear(&ctx.clipboard)
+	append(&ctx.clipboard, ..ctx.doc.source[first:last])
+	ctx.tool_range = [2]int{first, last}
+	from^, to^, length^ = c.long(first), c.long(last), c.long(len(ctx.clipboard))
+	return raw_data(ctx.clipboard)
+}
+
+// See the header.
+@(export)
+mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, was_length: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	range, held := ctx.tool_range.?
+	if ctx.caret < 0 || !held {
+		return false
+	}
+	// Only a part of the range that the tool got, with the text that the
+	// host read there: a change of that text since then refuses it.
+	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || int(to) > len(ctx.doc.source) || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
+		return false
+	}
+	// The part is the selection, as for a paste over a selection: the
+	// edit reads the marks of the block of the caret. A refused edit
+	// gives the reader's selection back.
+	caret, anchor := ctx.caret, ctx.caret
+	if first, last, selected := selection_offsets(ctx); selected {
+		anchor = caret == first ? last : first
+	}
+	select_to(ctx, int(from), int(to))
+	command(ctx, .Other)
+	defer command_end(ctx)
+	text := length > 0 ? string(utf8[:length]) : ""
+	// The source that the tool's offsets are right for after the edit:
+	// the source with only this part changed. In memory of this call: the
+	// edit frees the working memory of the core.
+	source := string(ctx.doc.source)
+	expected := strings.concatenate({source[:from], text, source[to:]})
+	defer delete(expected)
+	if !replace_between(ctx, int(from), int(to), text) {
+		select_to(ctx, anchor, caret)
+		ctx.tool_range = range
+		return false
+	}
+	// The range stays only when the edit made just that change: one that
+	// also moved or took away marks (the core keeps a style's marks right)
+	// moved the source under the offsets that the tool has.
+	if string(ctx.doc.source) == expected {
+		ctx.tool_range = [2]int{range[0], range[1] + len(text) - int(to - from)}
 	}
 	return true
 }
@@ -3251,6 +3405,10 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	if !document.set_task_done(&ctx.doc, int(line), checked, &mark, &was) {
 		return false
 	}
+	// A change of the source in its place: the range of a tool is old,
+	// and so are the press of a click and the word of a double click.
+	ctx.tool_range = nil
+	ctx.press, ctx.unit = nil, nil
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.
@@ -4470,13 +4628,61 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
-	if phase == 0 {
+	if phase != 1 {
+		// The second and the third click of a double or a triple click
+		// select at the first one.
+		again := phase >= 2 && abs(x - ctx.mouse_down.x) + abs(y - ctx.mouse_down.y) < MOUSE_SLOP
 		ctx.mouse_down, ctx.mouse_dragged = {x, y}, false
+		ctx.unit = nil
+		if !again {
+			ctx.press = nil
+			// As a caret finds it: the empty line of a code block is that
+			// line, not the nearest text (`layout.hit_test`).
+			if at, _, found := layout.caret_hit(&ctx.page, f32(x), y); found {
+				ctx.press = Press{at, -1}
+			}
+		}
+		if phase >= 2 {
+			at, found := press_address(ctx)
+			if !found {
+				at, _, found = layout.caret_hit(&ctx.page, f32(x), y)
+			}
+			if found {
+				if first, last, selected := select_unit_at(ctx, at, phase == 3); selected {
+					ctx.unit = Unit{range = {first, last}, lines = phase == 3, last = {block = -1}}
+				}
+			}
+			return
+		}
 	} else if !ctx.mouse_dragged {
 		if abs(x - ctx.mouse_down.x) + abs(y - ctx.mouse_down.y) < MOUSE_SLOP {
 			return
 		}
 		ctx.mouse_dragged = true
+	}
+	if unit, held := ctx.unit.?; held {
+		// A drag after a double or a triple click: whole words or lines
+		// from the first one to the one at the pointer. Nothing to do
+		// while the pointer is at the same place (the timer of a drag).
+		at, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
+		if !hit || at == unit.last {
+			return
+		}
+		unit.last = at
+		ctx.unit = unit
+		from, to, found := document.select_unit(&ctx.doc, at, unit.lines)
+		if !found {
+			from, to = at, at
+		}
+		switch {
+		case document.before(from, unit.range[0]):
+			select_between(ctx, unit.range[1], from)
+		case document.before(unit.range[1], to):
+			select_between(ctx, unit.range[0], to)
+		case:
+			select_between(ctx, unit.range[0], unit.range[1])
+		}
+		return
 	}
 	if phase != 0 && ctx.caret >= 0 {
 		// The caret of an editor is the end of the selection that
@@ -4510,6 +4716,121 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	show_selection(ctx)
 }
 
+// Selects the word or the line at a place (`document.select_unit`).
+// With nothing there, the selection stays. The ends are the ones that
+// the selection has after it: with marks that hide now, the text is
+// another one.
+@(private)
+select_unit_at :: proc(ctx: ^Ctx, at: document.Address, lines: bool) -> (first, last: document.Address, ok: bool) {
+	from, to := document.select_unit(&ctx.doc, at, lines) or_return
+	select_between(ctx, from, to)
+	return document.selection_range(ctx.selection)
+}
+
+// The address of the text now at the press of a click.
+@(private)
+press_address :: proc(ctx: ^Ctx) -> (at: document.Address, ok: bool) {
+	press := ctx.press.? or_return
+	offset := press.offset
+	if offset < 0 {
+		return press.at, true
+	}
+	if offset > len(ctx.doc.source) {
+		return
+	}
+	block := document.block_at_offset(&ctx.doc, offset)
+	if block < 0 || block >= ctx.doc.count {
+		return
+	}
+	places := document.block_map(&ctx.doc, block)
+	defer delete(places)
+	return document.address_for(&ctx.doc, places[:], block, offset), true
+}
+
+// Selects from `anchor` to `focus`. A view with a caret has it at the
+// focus, and the marks that hide with text selected hide.
+@(private)
+select_between :: proc(ctx: ^Ctx, anchor, focus: document.Address) {
+	ctx.selection = {anchor = anchor, focus = focus, active = true}
+	// The caret of an editor is the end of the selection, so the next
+	// key with the selection goes on from there.
+	if ctx.caret >= 0 {
+		if stop, ok := stop_from(ctx, focus, document.before(focus, anchor)); ok {
+			ctx.select_from = nil
+			set_caret(ctx, stop, false, anchor)
+		}
+	}
+	reveal_update(ctx)
+	show_selection(ctx)
+}
+
+// See the header.
+@(export)
+mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	history.seal(&ctx.history)
+	at, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
+	if hit {
+		// A selection that has the place stays.
+		if from, to, selected := document.selection_range(ctx.selection); selected && !document.before(at, from) && !document.before(to, at) {
+			return true
+		}
+		if from, to, on := word_under(ctx, at, x, y); on {
+			select_between(ctx, from, to)
+			return true
+		}
+	}
+	// At no word and outside the selection: the selection ends, as with
+	// a click there, so the menu is not for text away from the point.
+	if ctx.caret < 0 {
+		ctx.selection = {}
+		show_selection(ctx)
+	} else if hit {
+		if stop, placed := stop_at(ctx, at); placed {
+			caret_put(ctx, stop, at, upstream)
+		}
+	}
+	_, _, selected := document.selection_range(ctx.selection)
+	return selected
+}
+
+// The word at a place, when the point is on it: the place nearest to a
+// point after the end of a line, or below a short last line, is at a
+// word too. Only a word: no space and no sign alone.
+@(private)
+word_under :: proc(ctx: ^Ctx, at: document.Address, x, y: f64) -> (from, to: document.Address, ok: bool) {
+	from, to = document.select_unit(&ctx.doc, at, false) or_return
+	_, _, word := document.word_bytes(document.text_at(&ctx.doc, at).bytes[:], at.byte)
+	if !word || !ctx.layout_valid {
+		return
+	}
+	// The point is on a character of the word beside the place: on its
+	// line, between its two ends. A word can go on over two lines.
+	if next, more := document.step(&ctx.doc, at, .Character, true); more && !document.before(to, next) && on_character(ctx, at, next, x, y) {
+		return from, to, true
+	}
+	if back, more := document.step(&ctx.doc, at, .Character, false); more && !document.before(back, from) && on_character(ctx, back, at, x, y) {
+		return from, to, true
+	}
+	return
+}
+
+// True when a point is on the character between two places of a line;
+// in right-to-left text its start is its right end.
+@(private)
+on_character :: proc(ctx: ^Ctx, start, end: document.Address, x, y: f64) -> bool {
+	sx, sy, sh, ex, ey, eh: f64
+	if !bar_rect(ctx, start, false, &sx, &sy, &sh) || !bar_rect(ctx, end, true, &ex, &ey, &eh) || sy != ey {
+		return false
+	}
+	return x >= min(sx, ex) && x <= max(sx, ex) && y >= sy && y <= sy + sh
+}
+
 // See the header.
 @(export)
 mdcore_has_selection :: proc "c" (handle: rawptr) -> bool {
@@ -4531,6 +4852,8 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	ctx.selection = document.select_all(&ctx.doc)
+	// Its highlight is made with the next frame (`select_between` makes
+	// it now: for all of a long document that is 0.7 ms more).
 	ctx.display_valid = false
 	if ctx.caret >= 0 && ctx.selection.active {
 		// The caret of an editor is the end of the selection, so the

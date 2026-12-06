@@ -115,7 +115,15 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 		}
 		if mem.compare(mem.slice_to_bytes(a.decor), mem.slice_to_bytes(b.decor)) != 0 {
 			for d, i in a.decor {
-				if mem.compare_ptrs(&a.decor[i], &b.decor[i], size_of(Decor)) != 0 {
+				// Records below a change move by what it made higher
+				// (`put_below`): a top that a new layout adds up from the
+				// line (the box of inline code, from its baseline) can be
+				// one step of an f32 apart from the moved one.
+				moved := d
+				if abs(moved.y - b.decor[i].y) <= max(abs(moved.y), 1) * 1e-6 {
+					moved.y = b.decor[i].y
+				}
+				if mem.compare_ptrs(&moved, &b.decor[i], size_of(Decor)) != 0 {
 					return fail(t, what, fmt.tprintf("decoration %d of part %d is %v, not %v", i, p, d, b.decor[i]), loc)
 				}
 			}
