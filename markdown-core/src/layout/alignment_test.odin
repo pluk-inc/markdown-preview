@@ -67,7 +67,17 @@ test_the_reader_aligns_paragraphs_but_not_html_or_code :: proc(t: ^testing.T) {
 			testing.expect(t, near(line.x + line.line.width, left + room), what)
 		}
 		for line in lines_of(part, 3) {
-			testing.expect(t, !line.line.justified && line.x < left + room / 2, what)
+			testing.expect(t, !line.line.justified && near(line.x, left + CODE_PAD), what)
+		}
+		// A justified line that is released, as far from the view, is
+		// as wide and justified again when it is shaped again.
+		if setting == 4 {
+			// The first line of the paragraph, in the layout's records.
+			line := &part.lines[0].line
+			width := line.width
+			text.line_release(line)
+			text.line_restore(line, part.paras[part.lines[0].para].handle)
+			testing.expect(t, line.justified && near(line.width, width) && near(line.width, room), what)
 		}
 		destroy(&l)
 		document.destroy(&doc)

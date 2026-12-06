@@ -914,6 +914,13 @@ block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
 	if b.aligned || b.html_source {
 		return b.align
 	}
+	return reader_align(l, b.align)
+}
+
+// The reader's alignment of text (`Style.text_align`), or `own` for the
+// document's own.
+@(private)
+reader_align :: proc(l: ^Layout, own: base.Align) -> base.Align {
 	switch l.style.text_align {
 	case .Document:
 	case .Left:
@@ -925,7 +932,7 @@ block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
 	case .Justified:
 		return .Justified
 	}
-	return b.align
+	return own
 }
 
 // True when the text of a paragraph has a line break right before

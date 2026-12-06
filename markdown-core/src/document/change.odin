@@ -178,6 +178,7 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 @(private)
 layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 	if a.shape != b.shape ||
+	   a.aligned != b.aligned ||
 	   a.language != b.language ||
 	   len(a.cells) != len(b.cells) ||
 	   !slice.equal(a.aligns[:], b.aligns[:]) {
