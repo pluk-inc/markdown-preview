@@ -1733,10 +1733,6 @@ Text alignment (2026-12-06, `layout.block_align`):
   line is shaped again: a second CoreText line for each. Made only for
   the lines that show, the decorations of its text (inline code, links)
   would need their places after the justification too.
-- `Block.aligned` is in the room of the block, not in `Shape` (a
-  `Part` has no room for more): `layout_equal` does not see a change
-  of it alone (an `align="left"` that comes or goes with no other
-  change), as it does not see `inside`.
 
 The language of a code block (2026-12-04):
 
