@@ -574,6 +574,9 @@ static const char *word_click_check(void) {
     return wrong;
 }
 
+// A base from before Tab in Edit Mode has no such call (see core.py).
+extern bool mdcore_indent(void *ctx, bool outdent) __attribute__((weak_import));
+
 static const char *caret_walk(void *ctx, long length) {
     const char *short_wrong = short_row_check();
     if (short_wrong != NULL) return short_wrong;
@@ -794,6 +797,18 @@ static const char *caret_walk(void *ctx, long length) {
         mdcore_transpose(ctx);
         source = mdcore_source(ctx, &size);
         if (size != now || memcmp(source, swapped.bytes, (size_t)now) != 0) return "three changes of two characters are not one";
+    }
+    // Tab and Shift-Tab (a tab at the caret in text, a list item one
+    // level deeper), and Undo after them: the source of before.
+    if (mdcore_indent != NULL) for (int outdent = 0; outdent < 2; outdent++) {
+        NSData *before = [NSData dataWithBytes:mdcore_source(ctx, &size) length:(NSUInteger)size];
+        if (mdcore_indent(ctx, outdent)) {
+            source = mdcore_source(ctx, &now);
+            if (now == size && memcmp(source, before.bytes, (size_t)size) == 0) return "a Tab says that it changed the source, and did not";
+            if (!mdcore_undo(ctx)) return "no Undo of a Tab";
+            source = mdcore_source(ctx, &now);
+            if (now != size || memcmp(source, before.bytes, (size_t)size) != 0) return "Undo of a Tab does not give the source of before";
+        }
     }
     // Each kind of delete, from each place that some steps go to: the
     // source gets shorter, nothing is selected after it, and the caret

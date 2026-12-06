@@ -3273,6 +3273,27 @@ mdcore_transpose :: proc "c" (handle: rawptr) -> bool {
 	return true
 }
 
+// Tab (`outdent` false) or Shift-Tab of Edit Mode for the caret or the
+// selection (`document.tab_edit`), as one
+// step of the history, with the selection kept at its text. See the
+// header.
+@(export)
+mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || ctx.doc.count == 0 {
+		return false
+	}
+	// The edit is made with working memory of this call.
+	defer free_all(context.temp_allocator)
+	from, to := format_offsets(ctx)
+	edit, from_after, to_after := document.tab_edit(&ctx.doc, from, to, outdent, context.temp_allocator) or_return
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
+}
+
 // The source of the document as it is now. See the header.
 @(export)
 mdcore_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {

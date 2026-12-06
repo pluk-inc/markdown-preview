@@ -1703,6 +1703,27 @@ The formatting bar (2026-12-04):
 - The view gives the inspector no text of the selection
   (`formattingDidChange` with nil), as before.
 
+Tab and Shift-Tab (2026-12-06, `document/indent.odin`):
+
+- Tab in a table does nothing: the web editor goes to the next cell
+  (and makes a row after the last one), which the native view has no
+  command for yet.
+- Tab has no limit on the depth, as the web editor: a second Tab on an
+  item makes it two levels deeper than the item before it, which
+  Markdown reads as text of that item ("one - two"). A limit of one
+  level more than the item before would be a choice of the maintainer.
+- Tab sees a list item by the mark at the start of its line
+  (`list_line` on `list_mark_at`), as the web editor does, not by the
+  block, and puts its spaces at the start of the line. So an item in a
+  quote ("> - a") is not one for Tab (spaces before the ">" would end
+  the quote), and a line of code that looks like an item ("- x" in a
+  fence) is one for a selection. The parsed block (`list_depth`,
+  `marker`) and spaces after the marks of a quote would do both right.
+- The check on the screen sends keys to an app that is not in front:
+  Command-Z and Command-S do not reach the menu then, and the menu of
+  Accessibility (Edit > Undo) reaches no key window. Undo of Tab is
+  checked in the caret walk of `bench.m` and in the tests.
+
 The language of a code block (2026-12-04):
 
 - The empty name on a line with more words ("```swift title=a") makes
@@ -4616,3 +4637,17 @@ in (Decisions, "Syntax colors"); what is open of them is above
   20,000 rows (instructions -97 %: 208 million of 6,400), 36.6 to 3.4
   for 2,000, 9.3 to 2.6 for the table of the benchmark; a step of the
   caret 27 to 47 % fewer instructions.
+- **2026-12-06** — Tab and Shift-Tab in native Edit Mode, as the web
+  editor has them (`indentMarkdownListItems` and `indentLess` of the
+  editor bundle): `document.tab_edit` (on the pieces of a format
+  edit, `pieces_edit`), `mdcore_indent`, and `insertTab:`/`insertBacktab:` of the view. Tab
+  puts four spaces at the start of each line of the selection when its
+  first line is a list item, and is a tab character at the caret in the
+  code of a fenced block and after the spaces at the start of a line of
+  text; Shift-Tab takes up to four columns of spaces and tabs from the
+  start of each line. One edit for all of the lines, one step of Undo
+  (`format_apply`, as the formatting bar), and the selection stays at
+  its text, as the reference editor maps a selection through the edit
+  of each row. Checked on the screen of the app (a list item one level
+  deeper and back), in `indent_test.odin`, and in the caret walk of
+  `bench.m` (Undo gives the source of before).

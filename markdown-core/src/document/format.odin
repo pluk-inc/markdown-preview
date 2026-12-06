@@ -77,7 +77,7 @@ formats_at :: proc(pairs: []Pair, from, to: int) -> (formats: Formats) {
 
 // A part of a format edit: bytes of the source that go at an offset,
 // and text that comes there.
-@(private = "file")
+@(private)
 Piece :: struct {
 	at, gone: int,
 	text:     string,
@@ -86,7 +86,7 @@ Piece :: struct {
 // One edit from pieces that are in the order of the source and do not
 // touch, and an offset of the source before as an offset of the source
 // after. `inward`: an offset where text comes is after that text.
-@(private = "file")
+@(private)
 pieces_edit :: proc(source: []u8, pieces: []Piece, allocator := context.allocator) -> Edit {
 	start, end := pieces[0].at, pieces[len(pieces) - 1].at + pieces[len(pieces) - 1].gone
 	out := make([dynamic]u8, allocator)
@@ -110,7 +110,7 @@ pieces_sort :: proc(pieces: []Piece) {
 	}
 }
 
-@(private = "file")
+@(private)
 pieces_moved :: proc(pieces: []Piece, offset: int, inward: bool) -> int {
 	moved := offset
 	for piece in pieces {

@@ -313,7 +313,13 @@ a word (with Option), to the ends of the line (with Command), to the
 end of the paragraph (Control-K, with Control-Y to put it back), and
 Delete at the start of a block joins it with the block before.
 Control-T changes the places of two characters, and Command-Shift-K
-takes the line of the source out. Undo and Redo (Command-Z and
+takes the line of the source out. Tab makes a list item one level
+deeper (each item of a selection that starts in one, with no limit on
+the depth, as the web editor has it), and is a tab character in code
+and, after the spaces at the start of the line, in other text; in a
+table it does nothing yet (the web editor goes to the next cell).
+Shift-Tab takes one level (four columns) from the start of each line.
+Undo and Redo (Command-Z and
 Shift-Command-Z) take each change back and make it again: characters
 that are typed or deleted in a row are one step, and Undo of a change
 over a selection selects that text again. The formatting bar shows
