@@ -703,7 +703,11 @@ These came from the maintainer. Do not undo one without asking.
   the new line, and a text that ends with a break has an empty line
   after it (`place_para`). A cell with no text has its place
   between its two pipes now (`cell_source`): a click and a caret can
-  be in it.
+  be in it. The edges of each cell come from the parser (a fourth md4c
+  patch, `table-cells.patch`, kept in `Block.edges`): a scan of the
+  line in the core split cells where md4c does not (a pipe in a code
+  span or in a tag of raw HTML, a run of more than 32 backticks), and
+  each new case of the reviews was one more rule of the parser copied.
   Copy as Plain Text: the text of the cells with a tab between two of
   a row (`cells_reader_copy`). Backspace in a table goes in steps, as
   the maintainer asked: in a cell with no text it selects the row, then
