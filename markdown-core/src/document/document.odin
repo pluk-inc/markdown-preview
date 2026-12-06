@@ -92,6 +92,13 @@ Text :: struct {
 	spans: []Span,
 }
 
+// The source of a cell of a table between the pipes around it, from the
+// start of its block; `MISSING_CELL` for a cell that the line of its row
+// does not have.
+Cell_Edge :: [2]u32
+
+MISSING_CELL :: Cell_Edge{max(u32), max(u32)}
+
 Block_Kind :: enum u8 {
 	Paragraph,
 	Heading,
@@ -197,6 +204,9 @@ Block :: struct {
 	// of the source moves the blocks after it with one number for each
 	// part. See `block_source`.
 	source:      int,
+	// Table: the source of each cell between the pipes around it, as the
+	// parser splits the lines, counted from `source` (`cell_edge`).
+	edges:       []Cell_Edge,
 	// A task marker: the byte between its "[" and "]", counted as
 	// `source` is; 0 for no task. Its line: `task_line`.
 	task_mark:   int,
@@ -688,6 +698,7 @@ block_destroy :: proc(b: ^Block) {
 		text_destroy(&cell)
 	}
 	delete(b.cells)
+	delete(b.edges)
 	delete(b.aligns)
 	b^ = {}
 }

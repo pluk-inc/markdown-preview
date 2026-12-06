@@ -102,7 +102,12 @@ Md_Table_Detail :: struct {
 }
 
 Md_Td_Detail :: struct {
-	align: Md_Align,
+	align:   Md_Align,
+	// The source of the cell between its pipes (the patch of the table
+	// cells, `pkg/md4c/README.md`); `missing`: the row has no such cell.
+	beg:     c.uint,
+	end:     c.uint,
+	missing: c.int,
 }
 
 Md_A_Detail :: struct {

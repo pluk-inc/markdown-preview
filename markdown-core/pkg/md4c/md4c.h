@@ -334,6 +334,13 @@ typedef struct MD_BLOCK_TABLE_DETAIL {
 /* Detailed info for MD_BLOCK_TH and MD_BLOCK_TD. */
 typedef struct MD_BLOCK_TD_DETAIL {
     MD_ALIGN align;
+    /* (Patch) The source of the cell between the pipes around it, with
+     * the spaces: beg is after the pipe before it (or the start of the
+     * text of the line), end is the pipe after it (or the end of the
+     * line). missing: a cell that the line of the row does not have. */
+    MD_OFFSET beg;
+    MD_OFFSET end;
+    int missing;
 } MD_BLOCK_TD_DETAIL;
 
 /* Detailed info for MD_BLOCK_ADMONITION. */

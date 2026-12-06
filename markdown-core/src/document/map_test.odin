@@ -1,5 +1,6 @@
 package document
 
+import "core:fmt"
 import "core:math/rand"
 import "core:strings"
 import "core:testing"
@@ -402,5 +403,29 @@ test_spaces_at_the_end_of_a_text_are_before_the_caret :: proc(t: ^testing.T) {
 			testing.expect(t, ok)
 			testing.expect_value(t, offset, c.offset)
 		}
+	}
+}
+
+// The edges of the cells of a table stay right after edits that parse
+// a piece of the document again: one before the table moves it, and
+// one in it parses it again. Each is the edge of a new parse.
+@(test)
+test_the_edges_of_cells_stay_right_after_edits :: proc(t: ^testing.T) {
+	doc := parse("Intro.\n\n| H | I |\n|---|---|\n| `x|y` | z |\n| a |\n")
+	defer destroy(&doc)
+	edits := []Edit{{0, 0, "More text. "}, {len("More text. Intro.\n\n| H | I |\n|---|---|\n| `x|y` | "), len("More text. Intro.\n\n| H | I |\n|---|---|\n| `x|y` | z"), "zz | w"}}
+	for edit in edits {
+		apply(&doc, edit)
+		fresh := parse(string(doc.source))
+		defer destroy(&fresh)
+		table := block_at_offset(&doc, strings.index(string(doc.source), "| H"))
+		testing.expect_value(t, block_at(&doc, table).kind, Block_Kind.Table)
+		for cell in 0 ..< len(block_at(&fresh, table).cells) {
+			a0, a1, a_ok := cell_source(&doc, table, cell)
+			b0, b1, b_ok := cell_source(&fresh, table, cell)
+			testing.expect(t, a0 == b0 && a1 == b1 && a_ok == b_ok, fmt.tprintf("cell %d: %d..%d %v, new parse %d..%d %v", cell, a0, a1, a_ok, b0, b1, b_ok))
+		}
+		code_start, code_end, _ := cell_source(&doc, table, 2)
+		testing.expect_value(t, string(doc.source[code_start:code_end]), " `x|y` ")
 	}
 }

@@ -301,3 +301,22 @@ test_a_pipe_in_code_is_text_of_its_cell :: proc(t: ^testing.T) {
 	testing.expect(t, ok2)
 	testing.expect_value(t, apply(source, start2, end2, text2), "|  |  |\n|---|---|\n| `x|y` | z |\n| ``a`|`b`` |  |c |\n")
 }
+
+// The parser says which pipes end a cell (`Block.edges`): a backtick in
+// a tag of raw HTML opens no code span, and neither does a run of more
+// than 32 backticks, so the pipe after it ends the cell.
+@(test)
+test_the_edges_of_cells_are_the_ones_of_the_parser :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"| H | I |\n|---|---|\n| <span title=\"`\">a</span> | `b` |\n", "| H | I |\n|---|---|\n|  | `b` |\n"},
+		{"| H | I |\n|---|---|\n| `````````````````````````````````x | y````````````````````````````````` |\n", "| H | I |\n|---|---|\n|  | y````````````````````````````````` |\n"},
+	}
+	for c in cases {
+		doc := parse(c[0])
+		defer destroy(&doc)
+		start, end, text, ok := cells_clear_edit(&doc, 0, {{1, 1}, {0, 0}})
+		defer delete(text)
+		testing.expect(t, ok)
+		testing.expect_value(t, apply(c[0], start, end, text), c[1])
+	}
+}

@@ -6,7 +6,7 @@ The Markdown parser of the core: https://github.com/mity/md4c, commit
 
 Only the files the core needs are here: `md4c.c`, `md4c.h`, and the
 entity table `entity.c`, `entity.h`. They are the files of that commit
-with three changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
+with four changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
 are in the source, through five new optional callbacks at the end of
 `MD_PARSER`. `block_offset` gives the start of each block and where its
 lines end (the closing fence of code and the line under a heading are
@@ -57,10 +57,11 @@ core: two readers of the same source do not agree in each case. `build.sh` compi
 `mdcore_entity_lookup`, and the two for labels), so a host app that links another copy has no
 symbol conflict.
 
-To update: copy the same four files from a newer commit, apply the three
+To update: copy the same four files from a newer commit, apply the four
 patches in this folder (`patch -p1 < source-offsets.patch`, then
 `patch -p1 < footnotes-in-place.patch`, then
-`patch -p1 < math-flanks.patch`), make each patch file again
+`patch -p1 < math-flanks.patch`, then
+`patch -p1 < table-cells.patch`), make each patch file again
 from the files before and after it, and change the commit above. The
 tests of the core check each block's place and each definition
 (`markdown-core/test.sh`).
@@ -73,3 +74,11 @@ formula that stands alone can start with a line break). And what is on
 the outer side of a mark does not count: upstream wants a blank or
 punctuation there, so "a$x$b" and a formula in text of a script with no
 blanks between its words would be text.
+
+The fourth, `table-cells.patch`, puts the source of each cell of a
+table in `MD_BLOCK_TD_DETAIL`: `beg` and `end` are what is between the
+pipes around it (with its spaces), and `missing` is a cell that the line
+of its row does not have. Only the parser knows which pipes end a cell:
+one in a code span or in a tag of raw HTML does not, and a run of more
+than 32 backticks opens no code span. The edits of an editor that clear
+cells or move a row up to the header need these edges.

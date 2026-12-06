@@ -235,20 +235,16 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 // the line of its row does not have is left out. `text` is made with
 // `allocator`. False when the source has none of the cells.
 cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := context.allocator) -> (start, end: int, text: string, ok: bool) {
-	line, line_end, next := row_line(doc, block, cells.rows[0]) or_return
+	b := block_at(doc, block)
+	if b.kind != .Table {
+		return
+	}
+	source := doc.source
 	out := make([dynamic]u8, allocator)
 	start = -1
 	for row in cells.rows[0] ..= cells.rows[1] {
-		if row > cells.rows[0] {
-			// The next row is the next line, but after the header, whose
-			// next line is the one of the alignments.
-			for _ in 0 ..< (row == 1 ? 2 : 1) {
-				line = next
-				line_end, next = line_at(doc.source, line)
-			}
-		}
 		for column in cells.columns[0] ..= cells.columns[1] {
-			from, to, found := line_cell(doc.source, line, line_end, column, row == 0)
+			from, to, found := cell_source(doc, block, row * b.columns + column)
 			if !found {
 				// A cell that the line of its row does not have (a row
 				// with fewer cells): no text to take out.
@@ -257,11 +253,11 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 			if start < 0 {
 				start = from
 			} else {
-				append(&out, ..doc.source[end:from])
+				append(&out, ..source[end:from])
 			}
 			// A row of one cell with no pipe ("x") gets its pipes: a
 			// line of spaces only would end the table there.
-			piped := (from > line && doc.source[from - 1] == '|') || to < line_end
+			piped := (from > 0 && source[from - 1] == '|') || (to < len(source) && source[to] == '|')
 			append(&out, piped ? "  " : "|  |")
 			end = to
 		}
@@ -309,12 +305,12 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	// cells than the alignments is no header for the parser.
 	_, first_end, _ := row_line(doc, block, 0) or_return
 	first = row_text_start(doc.source, first, first_end, true)
-	header, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
+	_, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
 	align, align_end, align_next := table_line(doc, block, 1) or_return
 	out := make([dynamic]u8, allocator)
 	append(&out, '|')
 	for column in 0 ..< b.columns {
-		from, to, found := line_cell(doc.source, header, header_end, column, false)
+		from, to, found := cell_source(doc, block, (rows[1] + 1) * b.columns + column)
 		if !found || from == to {
 			append(&out, "  |")
 			continue

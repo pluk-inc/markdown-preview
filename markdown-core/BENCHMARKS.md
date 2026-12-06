@@ -3714,3 +3714,12 @@ Mac (load 5.7): no difference that counts.
 The check of `bench.m` that no text is selected after a delete lets
 selected cells stay selected when their text goes: the next delete
 takes the rows out.
+
+The edges of the cells come from the parser (a patch of md4c, see
+`pkg/md4c/README.md`), so the edits of cells split a line where the
+parser does: a table keeps one more pair of numbers for each cell.
+`core.py --base e1cd9852`, the table and long documents (four runs in
+turns) on a busy Mac (load 14.7): the parse of the table document has
+2.0 % more instructions (1.32 to 1.45 ms, ±8 %), the heap at its first
+frame 0.1 MB more (7.58 to 7.68 MB); no difference that counts for the
+long document.

@@ -849,108 +849,50 @@ row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 	return at
 }
 
-// Where the first cell of a line of a table starts: after the start of
-// its row (`row_text_start`) and the pipe that starts the row, when
-// there is one.
-@(private = "file")
-cells_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
-	at := row_text_start(source, line, line_end, first)
-	if at < line_end && source[at] == '|' {
-		at += 1
-	}
-	return at
-}
-
 // True for a pipe of a line of a table that ends a cell. A backslash
 // takes the next character as text, as the parser reads it: a pipe
 // after an odd number of backslashes is text.
 @(private = "file")
 cell_pipe :: proc(source: []u8, at: int) -> bool {
-	return source[at] == '|' && !escaped(source, at)
-}
-
-// The end of a cell of a line of a table that starts at `at`: the pipe
-// after it (`cell_pipe`), or `line_end`. A pipe in a code span is text,
-// as the parser reads it: a span starts at a run of backticks and ends
-// at the next run of as many; a run with none after it is text.
-@(private = "file")
-cell_end :: proc(source: []u8, at, line_end: int) -> int {
-	end := at
-	for end < line_end {
-		if cell_pipe(source, end) {
-			return end
-		}
-		if source[end] != '`' || escaped(source, end) {
-			end += 1
-			continue
-		}
-		run := end
-		for run < line_end && source[run] == '`' {
-			run += 1
-		}
-		count := run - end
-		end = run
-		// The next run of as many backticks closes the span.
-		for next := run; next < line_end; {
-			if source[next] != '`' {
-				next += 1
-				continue
-			}
-			close := next
-			for close < line_end && source[close] == '`' {
-				close += 1
-			}
-			if close - next == count {
-				end = close
-				break
-			}
-			next = close
-		}
+	if source[at] != '|' {
+		return false
 	}
-	return end
-}
-
-// True for a character after an odd number of backslashes: the parser
-// takes it as text.
-@(private = "file")
-escaped :: proc(source: []u8, at: int) -> bool {
 	slashes := 0
 	for before := at - 1; before >= 0 && source[before] == '\\'; before -= 1 {
 		slashes += 1
 	}
-	return slashes % 2 == 1
-}
-
-// The range of the source of a cell in a line of a table (`table_line`;
-// `first` for its first line): what is between the pipes around it.
-// False for a cell that the line does not have (a row with fewer cells
-// than the table has columns).
-@(private)
-line_cell :: proc(source: []u8, line, line_end, column: int, first: bool) -> (start, end: int, ok: bool) {
-	at := cells_start(source, line, line_end, first)
-	for n := 0;; n += 1 {
-		end = cell_end(source, at, line_end)
-		if n == column {
-			return at, end, end > at || end < line_end
-		}
-		if end >= line_end {
-			return
-		}
-		at = end + 1
-	}
+	return slashes % 2 == 0
 }
 
 // The range of the source of a cell of a table: what is between the
-// pipes around it in the line of its row (`line_cell`).
+// pipes around it in the line of its row, as the parser splits the line
+// (`Block.edges`). False for a cell that the line does not have (a row
+// with fewer cells than the table has columns), but the cell after the
+// last pipe of a line that has spaces after that pipe: the parser has no
+// cell there, and the spaces are the place of a caret in it.
 @(private)
 cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
 	b := block_at(doc, block)
-	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.cells) {
+	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.edges) {
 		return
 	}
-	row, column := cell_place(b, cell)
-	line, line_end, _ := row_line(doc, block, row) or_return
-	return line_cell(doc.source, line, line_end, column, row == 0)
+	base := block_start(doc, block)
+	if b.edges[cell] != MISSING_CELL {
+		return base + int(b.edges[cell][0]), base + int(b.edges[cell][1]), true
+	}
+	if cell % b.columns == 0 || b.edges[cell - 1] == MISSING_CELL {
+		return
+	}
+	pipe := base + int(b.edges[cell - 1][1])
+	if pipe >= len(doc.source) || doc.source[pipe] != '|' {
+		return
+	}
+	end = pipe + 1
+	for end < len(doc.source) && (doc.source[end] == ' ' || doc.source[end] == '\t') {
+		end += 1
+	}
+	at_line_end := end >= len(doc.source) || doc.source[end] == '\n' || doc.source[end] == '\r'
+	return pipe + 1, end, at_line_end && end > pipe + 1
 }
 
 // The cell of a table with no text whose source (`cell_source`) has an
@@ -971,7 +913,7 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 		last += 1
 	}
 	// The last cell of a row with no pipe at its end has spaces to the
-	// end of the line (`line_cell`); with none, the cell is not in the
+	// end of the line (`cell_source`); with none, the cell is not in the
 	// source (a row with fewer cells).
 	line_ends := last >= len(source) || source[last] == '\n' || source[last] == '\r'
 	if first == 0 || !cell_pipe(source, first - 1) || !(line_ends ? last > first : cell_pipe(source, last)) {
@@ -991,21 +933,15 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 		// The line of the alignments.
 		return
 	}
-	// The column: the pipes before it in its line.
-	line_end, _ := line_at(source, line)
-	column := 0
-	for at := cells_start(source, line, line_end, index == 0); at < line_end; column += 1 {
-		end := cell_end(source, at, line_end)
-		if end >= first {
-			break
+	// The column: the cell of the row whose source has the spaces.
+	row := index == 0 ? 0 : index - 1
+	for column in 0 ..< b.columns {
+		cell = row * b.columns + column
+		if start, end, found := cell_source(doc, block, cell); found && start <= first && last <= end {
+			return cell, len(b.cells[cell].bytes) == 0
 		}
-		at = end + 1
 	}
-	cell = (index == 0 ? 0 : index - 1) * b.columns + column
-	if column >= b.columns || cell >= len(b.cells) || len(b.cells[cell].bytes) > 0 {
-		return
-	}
-	return cell, true
+	return
 }
 
 // `place_of` with a map that is made for the call.
