@@ -55,7 +55,13 @@ GOOD
 Do these without being asked, in order:
 
 1. Run `/simplify` on the diff. Fix what holds up; skip a finding only with a
-   reason you can state.
+   reason you can state. Run it locally, before the branch is pushed and before
+   the PR exists: the bots review the first push, so they must see the code
+   after `/simplify`, not before it. Run it when the code of the PR works,
+   before its benchmarks and its docs, so those measure and describe the final
+   code. In a stack, run it on each PR before you start the code of the next
+   one: a fix found later in a lower PR has to be merged up through every PR
+   above it. Do not save it for one run over the whole stack.
 2. Run the checks CI runs (`.github/workflows/swift-tests.yml`), plus an app build:
    ```bash
    swift test --package-path tests/swift-tests --parallel
