@@ -730,6 +730,9 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	// The layout holds the texts and the fonts of before. It still knows
+	// the place, and a missing record of it is laid out from those texts.
+	take_place(ctx)
 	if reparse {
 		// A soft break is one byte of its text either way, a space or a
 		// line break: the texts take the bytes of the new parse, and each
@@ -766,8 +769,6 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	}
 	fresh.bold_font = text.font_retain(fresh.bold_font != nil ? fresh.bold_font : fresh.body_font)
 	fresh.heading_font = text.font_retain(fresh.heading_font != nil ? fresh.heading_font : fresh.bold_font)
-	// The layout holds fonts of the old style. It still knows the place.
-	take_place(ctx)
 	layout.begin(&ctx.page, nil, fresh, 0)
 	// A figure has the fonts and the colors of the style: each is made
 	// again for other ones, and its pixels too. For another zoom alone it

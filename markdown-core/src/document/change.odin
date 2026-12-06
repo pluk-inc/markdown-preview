@@ -1075,34 +1075,84 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 }
 
 // The texts of `fresh`, a parse of the source of the document with
-// another rule for soft breaks (`Document.line_breaks`), in the texts of
+// another rule for soft breaks (`Document.line_breaks`), in the blocks of
 // the document: a soft break is one byte either way, a space or a line
 // break, so each text keeps its size, its spans, and its places, and
-// each address of the document stays. False, with no change, where the
-// two have other blocks or texts of other sizes.
+// each address of the document stays. The alternative text of an image
+// has soft breaks too, and goes with it. False, with no change, where
+// the two have other blocks or texts of other sizes.
 take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
 	if doc.count != fresh.count {
 		return false
 	}
 	for i in 0 ..< doc.count {
 		a, b := block_at(doc, i), block_at(fresh, i)
-		if a.kind != b.kind || len(a.text.bytes) != len(b.text.bytes) || len(a.cells) != len(b.cells) {
+		if a.kind != b.kind || !texts_match(doc, fresh, &a.text, &b.text) || len(a.cells) != len(b.cells) {
 			return false
 		}
 		for &cell, c in a.cells {
-			if len(cell.bytes) != len(b.cells[c].bytes) {
+			if !texts_match(doc, fresh, &cell, &b.cells[c]) {
 				return false
 			}
 		}
 	}
 	for i in 0 ..< doc.count {
 		a, b := block_at(doc, i), block_at(fresh, i)
-		copy(a.text.bytes, b.text.bytes)
+		text_take(doc, fresh, &a.text, &b.text)
 		for &cell, c in a.cells {
-			copy(cell.bytes, b.cells[c].bytes)
+			text_take(doc, fresh, &cell, &b.cells[c])
 		}
 	}
 	doc.line_breaks = fresh.line_breaks
 	return true
+}
+
+// Two texts of one source with other rules for soft breaks: the same
+// size, and the same spans, with an image at the same ones.
+@(private)
+texts_match :: proc(doc, fresh: ^Document, a, b: ^Text) -> bool {
+	if len(a.bytes) != len(b.bytes) || len(a.spans) != len(b.spans) {
+		return false
+	}
+	for s, k in a.spans {
+		image := b.spans[k].image
+		if (s.image == 0) != (image == 0) || int(s.image) > len(doc.links) || int(image) > len(fresh.links) {
+			return false
+		}
+	}
+	return true
+}
+
+// `a` takes the bytes of `b`, a text of the same size (`texts_match`), as
+// a new text: a text does not change after the parser made it. It keeps
+// its own spans, which name the links of its own document, and each
+// image of it takes the alternative text of the image of `b`.
+@(private)
+text_take :: proc(doc, fresh: ^Document, a, b: ^Text) {
+	if len(a.spans) == 0 {
+		return
+	}
+	for s, k in a.spans {
+		if s.image == 0 {
+			continue
+		}
+		to, from := &doc.links[s.image - 1], fresh.links[b.spans[k].image - 1]
+		// A formula has its LaTeX in `address`, with the soft breaks.
+		if to.alt != from.alt {
+			delete(to.alt)
+			to.alt = strings.clone(from.alt)
+		}
+		if to.address != from.address {
+			delete(to.address)
+			to.address = strings.clone(from.address)
+		}
+	}
+	spans_size := len(a.spans) * size_of(Span)
+	memory, _ := mem.alloc_bytes_non_zeroed(spans_size + len(b.bytes), align_of(Span))
+	spans := mem.slice_data_cast([]Span, memory[:spans_size])
+	copy(spans, a.spans)
+	copy(memory[spans_size:], b.bytes)
+	text_destroy(a)
+	a^ = {bytes = memory[spans_size:], spans = spans}
 }
 

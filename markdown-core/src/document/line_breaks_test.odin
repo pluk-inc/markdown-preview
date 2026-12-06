@@ -35,16 +35,32 @@ test_a_soft_break_is_a_line_break_or_a_space :: proc(t: ^testing.T) {
 // a parse with the rule, and each block stays where it is.
 @(test)
 test_a_document_takes_another_line_break_rule :: proc(t: ^testing.T) {
-	source := "One\ntwo\n\n| a |\n|---|\n| b |\n\nThree\nfour\n"
+	source := "One\ntwo\n\n| a |\n|---|\n| b |\n\nThree\nfour ![left\nright](p.png)\n"
 	doc := parse_owned(slice.clone(transmute([]u8)source), nil, false)
 	defer destroy(&doc)
 	fresh := parse_owned(slice.clone(transmute([]u8)source), nil, true)
 	defer destroy(&fresh)
 	count := doc.count
+	before := raw_data(block_at(&doc, 0).text.bytes)
+	testing.expect_value(t, image_alt(&doc, 2), "left right")
 	testing.expect(t, take_line_breaks(&doc, &fresh))
 	testing.expect(t, doc.line_breaks)
 	testing.expect_value(t, doc.count, count)
 	testing.expect_value(t, string(block_at(&doc, 0).text.bytes), "One\ntwo")
-	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Three\nfour")
+	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Three\nfour " + OBJECT)
+	// A new text, not the old one changed.
+	testing.expect(t, raw_data(block_at(&doc, 0).text.bytes) != before)
+	// The alternative text of the image has the rule too.
+	testing.expect_value(t, image_alt(&doc, 2), "left\nright")
+}
+
+@(private = "file")
+image_alt :: proc(doc: ^Document, block: int) -> string {
+	for span in block_at(doc, block).text.spans {
+		if target, ok := image_target(doc, span); ok {
+			return target.alt
+		}
+	}
+	return ""
 }
 
