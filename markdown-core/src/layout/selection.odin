@@ -655,6 +655,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	// font in it (a fallback font) can move.
 	baseline := line_baseline(line.top, height, line.line.ascent, line.line.descent)
 	bar_top, bar_height = caret_bar(l, b, line.top, height, baseline)
+	if box_top, box_height, in_code := caret_code_box(l, para, at.byte, baseline); in_code {
+		bar_top, bar_height = box_top, box_height
+	}
 	return x + caret_spaces(l, at, x), line.top, height, bar_top, bar_height, p, true
 }
 

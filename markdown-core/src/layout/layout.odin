@@ -952,6 +952,43 @@ code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Te
 	return room - left, room - right
 }
 
+// The top and the height of the background of inline code span `span`
+// of a paragraph, from the line its text stands on.
+@(private)
+code_box_y :: proc(l: ^Layout, para: ^Para, span: document.Span, baseline: f32) -> (top, height: f32) {
+	code_size := span_sized_font(l, span.style, para.size, false).size
+	return baseline - code_size * CODE_SPAN_ABOVE, code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
+}
+
+// The background of the inline code that a caret at byte `at` of a
+// paragraph is in (between the two edges of its group, `code_group`):
+// its top and height. The bar of the caret there is as high as it.
+@(private)
+caret_code_box :: proc(l: ^Layout, para: ^Para, at: int, baseline: f32) -> (top, height: f32, ok: bool) {
+	src := para.src
+	if src == nil || para.mono || len(src.spans) == 0 {
+		return
+	}
+	// The group reaches over the backticks in the marks beside the code:
+	// from a span before the one at the byte, to the first span after it
+	// that is not a mark.
+	first := document.span_index(src, max(at - 1, 0))
+	for i := max(first - 2, 0); i < len(src.spans); i += 1 {
+		span := src.spans[i]
+		if is_code_span(span) {
+			start, end := code_group(src, i)
+			if start < at && at < end {
+				top, height = code_box_y(l, para, span, baseline)
+				return top, height, true
+			}
+		}
+		if span.start > at && .Mark not_in span.style && span.end > span.start {
+			break
+		}
+	}
+	return
+}
+
 @(private)
 is_code_span :: proc(span: document.Span) -> bool {
 	return .Code in span.style && .Mark not_in span.style && span.end > span.start
@@ -1062,9 +1099,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
 		if .Code in span.style {
 			// Round the text, not the full height of the line.
-			code_size := span_sized_font(l, span.style, para.size, false).size
-			y := baseline - code_size * CODE_SPAN_ABOVE
-			h := code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
+			y, h := code_box_y(l, para, span, baseline)
 			// The box covers the backticks round the code that show at
 			// the caret (`code_group`).
 			start, end := code_group(src, first_span + k)
