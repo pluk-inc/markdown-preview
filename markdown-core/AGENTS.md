@@ -1748,6 +1748,18 @@ Strict line breaks (2026-12-06, `Document.line_breaks`):
   name the rule from two sides: the style as the setting of the app, the
   document as what its text has.
 
+Character and word spacing (2026-12-06, `Run.letter`, `Run.word`):
+
+- With spacing, each cell of a table is shaped (`table_measured`): the
+  widths with no shaping (`text.Widths`) have no spacing. The spacing is
+  the same for each character and each space, so the widths could add
+  `letter * characters + word * spaces`, and the lines of a cell with
+  no shaping too; until then a large table with spacing costs what it
+  cost before #787.
+- Spacing is in the text of paragraphs, headings, lists, quotes, and
+  tables, not in the marks of list items, the panel of front matter,
+  and the labels of figures.
+
 The language of a code block (2026-12-04):
 
 - The empty name on a line with more words ("```swift title=a") makes
