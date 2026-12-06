@@ -715,31 +715,41 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	// Another rule for line breaks parses the document again: the lock of
-	// the source first, as for each change of it. Only this thread sets
-	// the rule.
+	// the source first, as for each change of it, and the rule read under
+	// it. The parse runs with no lock of the view, so frames go on.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
 	breaks := !style.strict_line_breaks
 	reparse := breaks != ctx.doc.line_breaks
-	if reparse {
-		sync.lock(&ctx.source_lock)
-	}
+	parsed: document.Document
 	defer if reparse {
-		sync.unlock(&ctx.source_lock)
+		document.destroy(&parsed)
+	}
+	if reparse {
+		parsed = document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks)
 	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	if reparse {
-		// As an edit with no change of the source, which `reveal_block`
-		// makes too: the blocks with a soft break get their new text, the
-		// others stay. A soft break is one byte either way, so the caret
-		// keeps its offset.
-		ctx.doc.line_breaks = breaks
-		same := strings.clone(string(ctx.doc.source))
-		defer delete(same)
-		pending := document.prepare(&ctx.doc, {0, len(ctx.doc.source), same}, ctx.doc.reveal)
-		defer document.discard(&pending)
-		commit_held(ctx, &pending)
-		if ctx.caret >= 0 {
-			caret_changed(ctx)
+		// A soft break is one byte of its text either way, a space or a
+		// line break: the texts take the bytes of the new parse, and each
+		// block, address, selection, match of Find, and place stays.
+		if document.take_line_breaks(&ctx.doc, &parsed) {
+			if len(ctx.find_needle) > 0 {
+				ctx.find_stale = true
+			}
+		} else {
+			// Other blocks (no case is known): as an edit with no change of
+			// the source, as `reveal_block` makes one.
+			ctx.doc.line_breaks = breaks
+			same := strings.clone(string(ctx.doc.source))
+			defer delete(same)
+			pending := document.prepare(&ctx.doc, {0, len(ctx.doc.source), same}, ctx.doc.reveal)
+			defer document.discard(&pending)
+			commit_held(ctx, &pending)
+			if ctx.caret >= 0 {
+				caret_changed(ctx)
+			}
 		}
 	}
 	fresh := style^
