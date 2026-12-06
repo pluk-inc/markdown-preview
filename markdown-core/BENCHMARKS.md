@@ -3675,6 +3675,44 @@ the app, and a font of the reader's choice with ligatures. Not
 bounded: one cell of more than 4,096 bytes is shaped as one
 paragraph, as before.
 
+## Word selection: double and triple clicks, and the right button (2026-12-05)
+
+A double click selects a word, a triple click a paragraph, and the
+right button the word under the pointer; no program measures a click
+with its word. A press keeps its place, and the caret that a click puts
+keeps its offset of the source for the next click; no step of a frame,
+a parse, or a layout changed. `core.py --base` the right-click menu
+(3fb18602, the base of this stacked change), the short run on a busy
+Mac (load 9): no difference that counts. A first run had one: Select
+All made its highlight at once through the new selection call, 0.002 to
+0.76 ms for the long document; it makes it with the next frame again.
+
+| | Base | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, long (ms) | 32.6 | 25.7 | −0.1 % |
+| A typed character at a caret that a click put in the view, short (CPU ms) | 1.80 | 1.67 | +1.0 % |
+| The same, long (CPU ms) | 1.25 | 0.976 | +0.5 % |
+| Select All, long (ms) | 0.005 | 0.004 | −0.8 % |
+| Heap with all of the document laid out, long (MB) | 20.5 | 20.4 | – |
+
+`app.py`, Release builds of the base (3fb18602) and of the change in
+turns, ten launches of each document, the native renderer, on the same
+busy Mac (load 11). The launch of the long document is marked, 485 to
+530 ms, but from the start of the process to the frame it is 439 to
+444 ms (+1.2 %, not marked), and the instructions are the same: the
+time is before the process of the app starts. A first run of the same
+two builds had 503 to 533 ms there, with −3.3 % from the start of the
+process.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short (ms) | 525 ±8% | 545 ±6% | +3.9 % |
+| The same, long (ms) | 485 ±16% | 530 ±3% | +9.2 % |
+| The start of the process to the drawn frame, long (ms) | 439 ±9% | 444 ±2% | +1.2 % |
+| Instructions of the app process 6 s after the frame, short (millions) | 3180 | 3177 | −0.1 % |
+| The same, long (millions) | 3571 | 3575 | +0.1 % |
+| Highest memory until then, long (MB) | 186 | 187 | +0.3 % |
+
 ## The menu of the right button (2026-12-06)
 
 The menu of the right button on the native page has the system's items
