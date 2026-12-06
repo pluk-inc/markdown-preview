@@ -3949,8 +3949,7 @@ fewer instructions: a step of the caret in `table` (-12.1 %). No case
 is more work.
 
 `app.py`, a Release build of this pull request against main (afc73736,
-the base of the stack), ten launches of each document in turns (load
-6):
+the base of the stack), ten launches of each document in turns:
 
 | | Base | The change | Difference |
 | --- | --- | --- | --- |
