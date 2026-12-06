@@ -22,9 +22,13 @@ tabbed :: proc(source: string, outdent: bool) -> string {
 		text, _ = strings.remove_all(text, "]")
 	}
 	doc := parse(text)
-	edit, a, b, ok := tab_edit(&doc, from, to, outdent)
+	edit, a, b, character, ok := tab_edit(&doc, from, to, outdent)
 	if !ok {
 		return "none"
+	}
+	if character {
+		// The caller types a tab at the caret.
+		edit, a, b = {from, from, "\t"}, from + 1, from + 1
 	}
 	out := string(edited(doc.source, edit))
 	if a == b {
@@ -64,8 +68,6 @@ test_tab_indents_list_items_and_types_a_tab_in_other_text :: proc(t: ^testing.T)
 		{"-a|\n", "-a\t|\n"},
 		// Code of a fenced block: a tab at the caret, also at its start.
 		{"```\n|x\n```\n", "```\n\t|x\n```\n"},
-		// A table: no tab in a cell.
-		{"| a |\n|---|\n| b|c |\n", "none"},
 		// A number of more than 9 digits is no mark of a list item.
 		{"1234567890. a|\n", "1234567890. a\t|\n"},
 	}
@@ -96,3 +98,16 @@ test_shift_tab_takes_one_level_from_each_line :: proc(t: ^testing.T) {
 		testing.expect_value(t, tabbed(c[0], true), c[1])
 	}
 }
+
+// No tab in a cell of a table: it would be text of the cell. (The
+// caret is an offset here: "|" is the caret of the other cases.)
+@(test)
+test_tab_types_no_tab_in_a_table :: proc(t: ^testing.T) {
+	source := "| a |\n|---|\n| bc |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	at := strings.index(source, "bc") + 1
+	_, _, _, _, ok := tab_edit(&doc, at, at, false)
+	testing.expect(t, !ok)
+}
+

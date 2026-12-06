@@ -2786,16 +2786,22 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 	if ctx.caret < 0 || length <= 0 {
 		return false
 	}
+	return insert_locked(ctx, string(utf8[:length]), kind)
+}
+
+// `insert` for a caller that holds `source_lock`.
+@(private)
+insert_locked :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 	command(ctx, kind)
 	defer command_end(ctx)
-	if selected, changed := replace_selection(ctx, string(utf8[:length])); selected {
+	if selected, changed := replace_selection(ctx, text); selected {
 		return changed
 	}
 	// A mark that is being typed (`Shape.typed`) is a list item after a
 	// space: it can join the list above it.
-	space := length == 1 && (utf8[0] == ' ' || utf8[0] == '\t')
+	space := text == " " || text == "\t"
 	was_mark := space && ctx.doc.count > 0 && ctx.caret_at.empty == 0 && document.block_at(&ctx.doc, ctx.caret_at.block).typed
-	typed(ctx, string(utf8[:length]), ctx.caret, ctx.caret)
+	typed(ctx, text, ctx.caret, ctx.caret)
 	// A list that the reader starts below another one, after empty
 	// lines, is a list of its own: its mark is the other one, in the same
 	// step of Undo.
@@ -3289,7 +3295,17 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
 	from, to := format_offsets(ctx)
-	edit, from_after, to_after := document.tab_edit(&ctx.doc, from, to, outdent, context.temp_allocator) or_return
+	// An empty paragraph (also one after a code block, whose offset is
+	// the block's): a tab there would make the text typed after it code.
+	if from == to && ctx.caret_at.empty > 0 && !outdent {
+		return false
+	}
+	edit, from_after, to_after, character := document.tab_edit(&ctx.doc, from, to, outdent, context.temp_allocator) or_return
+	if character {
+		// A tab character, as a typed one: in a code block with no line
+		// yet, it goes in a new line of the code.
+		return insert_locked(ctx, "\t", .Typing)
+	}
 	format_apply(ctx, edit, from, to, from_after, to_after)
 	return true
 }
