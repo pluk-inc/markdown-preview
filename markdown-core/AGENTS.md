@@ -47,7 +47,7 @@ bold text, code, and a link that show at the caret. Text that is
 selected goes out with a delete, and typed text takes its place.
 The reader style from the app: font, text size and zoom, line spacing,
 bold text, margins, content width, text alignment, strict line
-breaks, theme colors, light and dark.
+breaks, character and word spacing, theme colors, light and dark.
 
 The colors of code: the display gives each glyph of a code block the
 color of its role, from the runs that a color extension gives
@@ -4716,4 +4716,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
   (`bench.m`) has the default of the app, line breaks: the numbers of
   the benchmark are of documents with more lines from here (see
   `BENCHMARKS.md`). Tested in `line_breaks_test.odin`.
+- **2026-12-06** — Character and word spacing of Customize Theme in the
+  native page (`mdcore_style.letter_spacing`, `word_spacing`, in `em`
+  as `ReaderLayoutSetting.cssVariables` gives them to the web page). A
+  run of text that is no code gets a kern after each character, and a
+  larger one after each space and space with no break
+  (`text.Run.letter`, `Run.word`; one number object for each value of a
+  paragraph, one attribute for each group of spaces). A table with
+  spacing shapes each cell (`table_measured`), since `text.Widths` has
+  no spacing (Open work). Tested in `spacing_test.odin`. `/simplify`
+  ran over the three pull requests of the Reading settings at the end;
+  its fixes went into each of them (an explicit `Block.aligned`, the
+  parse again for another line break rule as an edit, one helper for a
+  kern), and the pull-requests skill now says to run it on each pull
+  request before the first push.
 
