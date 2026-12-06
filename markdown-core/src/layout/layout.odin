@@ -25,10 +25,23 @@ import "core:bytes"
 import "core:fmt"
 import "core:math"
 import "core:mem"
+import "core:unicode"
+import "core:unicode/utf8"
 
 HEADING_LINE_HEIGHT :: 1.25
 CODE_LINE_HEIGHT :: 1.3
 CODE_PAD :: 16.0
+// The background of inline code: the same space above the tall letters
+// as below the baseline, so that the text is in its middle; the low
+// letters (to 0.2) stay in it. In parts of the size of the code font:
+// the tall letters of the monospaced system font go up to 0.74.
+CODE_SPAN_PAD :: 0.24
+CODE_SPAN_ABOVE :: 0.74 + CODE_SPAN_PAD
+CODE_SPAN_BELOW :: CODE_SPAN_PAD
+// The room at each side of the text of inline code, in body sizes.
+CODE_SPAN_SIDE :: 0.2
+// The gap between that background and the text beside it, in body sizes.
+CODE_SPAN_GAP :: 0.08
 // The corners of the card of a code block, as the card of the web
 // renderer has them (`.md-code-wrap`).
 CODE_RADIUS :: 16.0
@@ -789,19 +802,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 			}
 		}
 	} else {
-		for span in para.src.spans {
-			if span.end <= from {
-				continue
-			}
-			if span.start >= to {
-				break
-			}
-			run := text.Run{start = max(span.start, from) - from, end = min(span.end, to) - from, font = span_font(l, span.style, para.size, para.heading)}
-			if document.is_object(span) {
-				run.object = object_room(l, para.look, span)
-			}
-			append(&runs, run)
-		}
+		text_runs(l, para.src, from, to, para.look, &runs)
 	}
 	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
 }
@@ -841,7 +842,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		if para.src != nil {
 			// The decorations of the text are where they are in a line
 			// with no picture whose text stands on the same line.
-			decorate_line(l, para, line, lx, text_top(l, para, line, y, height))
+			decorate_line(l, para, line, lx, text_top(l, para, line, y, height), line_baseline(y, height, line.ascent, line.descent))
 		}
 		y += height
 		start = line.end
@@ -863,16 +864,230 @@ aligned :: proc(align: base.Align, room: f32) -> f32 {
 	return 0
 }
 
-// The backgrounds of inline code and the lines through struck text.
+// The room at each side of inline code, between its text and the edge
+// of its background, in points.
 @(private)
-decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
+code_side :: proc(size: f32) -> f32 {
+	return math.round(size * CODE_SPAN_SIDE)
+}
+
+// Inline code and the backticks right beside it that show at the caret
+// (the end of a mark before it, the start of a mark after it, `.Mark`)
+// are one group: one background covers it, the backticks have the font
+// of the code, and the line keeps room at its sides. The bytes of the
+// group of code span i.
+@(private)
+code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
+	span := t.spans[i]
+	start, end = span.start, span.end
+	for j := i - 1; j >= 0; j -= 1 {
+		if t.spans[j].end > t.spans[j].start {
+			if mark := t.spans[j]; .Mark in mark.style && mark.end == start {
+				for start > mark.start && t.bytes[start - 1] == '`' {
+					start -= 1
+				}
+			}
+			break
+		}
+	}
+	for j := i + 1; j < len(t.spans); j += 1 {
+		if t.spans[j].end > t.spans[j].start {
+			if mark := t.spans[j]; .Mark in mark.style && mark.start == end {
+				for end < mark.end && t.bytes[end] == '`' {
+					end += 1
+				}
+			}
+			break
+		}
+	}
+	return
+}
+
+// The empty room of the glyphs at the two edges of the group [start,
+// end) in their advances, in the font of the code (which the backticks
+// at the caret have too): the box is at its distance from the ink of the
+// text, the same at its two sides. None for white space at an edge.
+@(private)
+code_group_glyph_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (left, right: f32) {
+	if end <= start {
+		return
+	}
+	font := span_font(l, {.Code}, look.size, look.heading)
+	first, _ := utf8.decode_rune(t.bytes[start:end])
+	last, _ := utf8.decode_last_rune(t.bytes[start:end])
+	if !unicode.is_white_space(first) {
+		left, _ = text.glyph_side_room(font, first)
+	}
+	if !unicode.is_white_space(last) {
+		_, right = text.glyph_side_room(font, last)
+	}
+	return
+}
+
+// The room that the line keeps before the group [start, end) (after the
+// character before it) and after it: the room of the box at its side
+// and the gap to the text beside it (`CODE_SPAN_GAP`), less the empty
+// room of the glyph at that edge (`code_group_glyph_room`, which it
+// gives too), which is in the line already.
+@(private)
+code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Text_Look) -> (before, after, left, right: f32) {
+	room := code_side(look.size) + look.size * CODE_SPAN_GAP
+	left, right = code_group_glyph_room(l, t, start, end, look)
+	return room - left, room - right, left, right
+}
+
+// The top and the height of the background of inline code span `span`
+// of a paragraph, from the line its text stands on.
+@(private)
+code_box_y :: proc(l: ^Layout, para: ^Para, span: document.Span, baseline: f32) -> (top, height: f32) {
+	code_size := span_sized_font(l, span.style, para.size, false).size
+	return baseline - code_size * CODE_SPAN_ABOVE, code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
+}
+
+// The background of the inline code that a caret at byte `at` of a
+// paragraph is in (between the two edges of its group, `code_group`):
+// its top and height. The bar of the caret there is as high as it.
+@(private)
+caret_code_box :: proc(l: ^Layout, para: ^Para, at: int, baseline: f32) -> (top, height: f32, ok: bool) {
+	src := para.src
+	if src == nil || para.mono || len(src.spans) == 0 {
+		return
+	}
+	// The group reaches over the backticks in the marks beside the code:
+	// from a span before the one at the byte, to the first span after it
+	// that is not a mark.
+	first := document.span_index(src, max(at - 1, 0))
+	for i := max(first - 2, 0); i < len(src.spans); i += 1 {
+		span := src.spans[i]
+		if is_code_span(span) {
+			start, end := code_group(src, i)
+			if start < at && at < end {
+				top, height = code_box_y(l, para, span, baseline)
+				return top, height, true
+			}
+		}
+		if span.start > at && .Mark not_in span.style && span.end > span.start {
+			break
+		}
+	}
+	return
+}
+
+@(private)
+is_code_span :: proc(span: document.Span) -> bool {
+	return .Code in span.style && .Mark not_in span.style && span.end > span.start
+}
+
+// The runs of the bytes [from, to) of a text, from `from`: one for each
+// span, cut where a group of inline code starts or ends (`code_group`).
+@(private)
+text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look, runs: ^[dynamic]text.Run) {
+	Group :: struct {
+		start, end:    int,
+		before, after: f32, // `code_group_room`
+	}
+	// Made when the text has inline code.
+	groups: [dynamic]Group
+	groups.allocator = context.temp_allocator
+	first := document.span_index(t, from)
+	for span, i in t.spans[first:] {
+		if span.start >= to {
+			break
+		}
+		if span.end > from && is_code_span(span) {
+			g: Group
+			g.start, g.end = code_group(t, first + i)
+			g.before, g.after, _, _ = code_group_room(l, t, g.start, g.end, look)
+			append(&groups, g)
+		}
+	}
+	// The empty room of a backtick glyph at its two sides, in the font of
+	// the code; found when a group has a backtick.
+	tick_left, tick_right: f32
+	tick_known := false
+	// The groups are in text order, as the runs: the first one that does
+	// not end before the run.
+	gi := 0
+	for span in t.spans[first:] {
+		if span.end <= from {
+			continue
+		}
+		if span.start >= to {
+			break
+		}
+		lo, hi := max(span.start, from), min(span.end, to)
+		at := lo
+		for {
+			for gi < len(groups) && groups[gi].end <= at {
+				gi += 1
+			}
+			next := hi
+			group := -1
+			if gi < len(groups) {
+				g := groups[gi]
+				if at >= g.start {
+					group = gi
+					next = min(next, g.end)
+				} else {
+					next = min(next, g.start)
+				}
+			}
+			style := span.style
+			if group >= 0 && .Mark in style {
+				style = {.Code}
+			}
+			r := text.Run{start = at - from, end = next - from, font = span_font(l, style, look.size, look.heading)}
+			if document.is_object(span) {
+				r.object = object_room(l, look, span)
+			}
+			// The room after a group, and before one where text comes
+			// before it.
+			for k in gi ..< min(gi + 2, len(groups)) {
+				g := groups[k]
+				if next == g.end {
+					r.after += g.after
+				}
+				if next == g.start && next > at && next < to {
+					r.after += g.before
+				}
+			}
+			// In a group, a backtick stands against the code: no empty
+			// room of its glyph between them (a backtick is a narrow glyph
+			// in the middle of a wide advance).
+			if group >= 0 && next > at && next < groups[group].end {
+				opens := t.bytes[next - 1] == '`' && t.bytes[next] != '`'
+				closes := t.bytes[next - 1] != '`' && t.bytes[next] == '`'
+				if (opens || closes) && !tick_known {
+					tick_left, tick_right = text.glyph_side_room(span_font(l, {.Code}, look.size, look.heading), '`')
+					tick_known = true
+				}
+				if opens {
+					r.after -= tick_right
+				} else if closes {
+					r.after -= tick_left
+				}
+			}
+			append(runs, r)
+			at = next
+			if at >= hi {
+				break
+			}
+		}
+	}
+}
+
+// The backgrounds of inline code and the lines through struck text.
+// `baseline`: the one the text of the line is drawn on.
+@(private)
+decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline: f32) {
 	src := para.src
 	if len(src.spans) == 0 {
 		return
 	}
 	line_start, line_end := para.base + line.start, para.base + line.end
 	// Spans are in text order: start at the first one that reaches the line.
-	for span in src.spans[document.span_index(src, line_start):] {
+	first_span := document.span_index(src, line_start)
+	for span, k in src.spans[first_span:] {
 		if span.start >= line_end {
 			break
 		}
@@ -882,9 +1097,48 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top: f32) {
 		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
 		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
 		if .Code in span.style {
-			h := para.size * 1.3
-			y := top + (para.line_height - h) / 2
-			push_decor(l, x1 - 3, y, x2 - x1 + 6, h, l.style.code_background, 4.5, l.style.code_border)
+			// Round the text, not the full height of the line.
+			y, h := code_box_y(l, para, span, baseline)
+			// The box covers the backticks round the code that show at
+			// the caret (`code_group`).
+			start, end := code_group(src, first_span + k)
+			gx1 := x + text.line_x_for_index(line, max(start, line_start) - para.base)
+			gx2 := x + text.line_x_for_index(line, min(end, line_end) - para.base)
+			// The room at its sides (`text_runs`) is in the line:
+			// the box takes its inner part and leaves the gap to the text
+			// beside it. The text system gives the place of a caret in
+			// the middle of the room after a character: of the room
+			// before the group where text comes before it in the line,
+			// and of the room after the group.
+			// A backtick at an edge of the group: the box is at the
+			// distance `side` from its glyph, not from its advance.
+			side := code_side(para.size)
+			before, after, left_room, right_room := code_group_room(l, src, start, end, para.look)
+			// On a line that a group goes on from, or on to: the glyph
+			// at that edge of the line, not of the group.
+			if start < line_start || end > line_end {
+				line_left, line_right := code_group_glyph_room(l, src, max(start, line_start), min(end, line_end), para.look)
+				if start < line_start {
+					left_room = line_left
+				}
+				if end > line_end {
+					right_room = line_right
+				}
+			}
+			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
+			// At the end of a line the place of the caret is before the
+			// room after its last character, not in its middle.
+			right: f32
+			switch {
+			case end < line_end:
+				right = gx2 - after / 2 - right_room + side
+			case end == line_end:
+				right = gx2 - right_room + side
+			case:
+				right = gx2 - right_room + side
+			}
+			// The border has the color of the lines of a table.
+			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)
 		}
 		if .Strike in span.style {
 			thickness := max(1, math.round(para.size / 14))
