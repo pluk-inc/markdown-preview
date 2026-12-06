@@ -6,6 +6,7 @@
 package text
 
 import "../base"
+import "core:bytes"
 import "core:math"
 import "core:strings"
 import "core:unicode/utf16"
@@ -333,10 +334,34 @@ kerns_release :: proc(kerns: ^Kerns) {
 	}
 }
 
+// The first byte from `from` to `end` of a text where a space for word
+// spacing starts (`space_at`), or `end`: with the bytes procedures, 16
+// bytes in a step, for the text of a long paragraph.
+@(private)
+next_space :: proc(s: string, from, end: int) -> int {
+	rest := transmute([]u8)s[from:end]
+	at := bytes.index_byte(rest, ' ')
+	if at < 0 {
+		at = len(rest)
+	}
+	// A space with no break (C2 A0) before it.
+	for i := 0; i < at; {
+		j := bytes.index_byte(rest[i:at], 0xC2)
+		if j < 0 {
+			break
+		}
+		if i + j + 1 < len(rest) && rest[i + j + 1] == 0xA0 {
+			return from + i + j
+		}
+		i += j + 1
+	}
+	return from + at
+}
+
 // How many bytes the space at a byte of a text has, for word spacing:
 // a space or a space with no break (as `word-spacing` of the web page),
 // 0 for another character.
-@(private = "file")
+@(private)
 space_at :: proc(s: string, at: int) -> int {
 	if s[at] == ' ' {
 		return 1
@@ -445,13 +470,17 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 		// The reader's spacing: room after each character, and more
 		// after each space, a group of spaces at a time.
 		if (run.letter != 0 || run.word != 0) && end > start && run.object == nil {
-			set_kern(p, start, end, run.letter, &kerns)
-			for i := run.start; run.word != 0 && i < run.end; {
-				if space_at(s, i) == 0 {
-					i += 1
-					continue
+			// No kerning of 0 for word spacing alone: an explicit 0 takes
+			// the kerning of the font away from the pairs of letters.
+			if run.letter != 0 {
+				set_kern(p, start, end, run.letter, &kerns)
+			}
+			for i := run.start; run.word != 0; {
+				from := next_space(s, i, run.end)
+				if from >= run.end {
+					break
 				}
-				from := i
+				i = from
 				for i < run.end && space_at(s, i) > 0 {
 					i += space_at(s, i)
 				}

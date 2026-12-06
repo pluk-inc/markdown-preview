@@ -1752,10 +1752,10 @@ Character and word spacing (2026-12-06, `Run.letter`, `Run.word`):
 
 - With spacing, each cell of a table is shaped (`table_measured`): the
   widths with no shaping (`text.Widths`) have no spacing. The spacing is
-  the same for each character and each space, so the widths could add
-  `letter * characters + word * spaces`, and the lines of a cell with
-  no shaping too; until then a large table with spacing costs what it
-  cost before #787.
+  of the size of body text for each run but code, so the widths could
+  add `letter * characters + word * spaces` of the runs that are no
+  code, and the lines of a cell with no shaping too; until then a large
+  table with spacing costs what it cost before #787.
 - Spacing is in the text of paragraphs, headings, lists, quotes, and
   tables, not in the marks of list items, the panel of front matter,
   and the labels of figures.

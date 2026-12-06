@@ -12,8 +12,8 @@ import "core:testing"
 // none.
 @(test)
 test_spacing_widens_text_but_not_code :: proc(t: ^testing.T) {
-	source := "abc def\n\n```\nabc def\n```\n"
-	widths: [2][2]f32 // [spacing][text, code]
+	source := "abc def\n\n```\nabc def\n```\n\n# abc def\n"
+	widths: [2][3]f32 // [spacing][text, code, heading]
 	for spaced in 0 ..< 2 {
 		doc := document.parse(source)
 		style := base.Style {
@@ -32,9 +32,10 @@ test_spacing_widens_text_but_not_code :: proc(t: ^testing.T) {
 		begin(&l, &doc, style, 600)
 		lay_out(&l, -1e30, 1e9, 0)
 		part := &l.parts[0]
-		// The text of the paragraph is the first, the code the second.
+		// The text of the paragraph is the first, the code the second, the
+		// heading the third.
 		for line in part.lines {
-			if line.para <= 1 {
+			if line.para <= 2 {
 				widths[spaced][line.para] = line.line.width
 			}
 		}
@@ -49,4 +50,8 @@ test_spacing_widens_text_but_not_code :: proc(t: ^testing.T) {
 	more := widths[1][0] - widths[0][0]
 	testing.expect(t, more >= 6 * 1.5 + 3 - 0.01 && more <= 7 * 1.5 + 3 + 0.01, fmt.tprintf("text %v wider", more))
 	testing.expect_value(t, widths[1][1], widths[0][1])
+	// A heading has the room of the size of body text, as the web page
+	// gives it: as much more as the paragraph.
+	heading := widths[1][2] - widths[0][2]
+	testing.expect(t, abs(heading - more) < 0.01, fmt.tprintf("heading %v wider, text %v", heading, more))
 }
