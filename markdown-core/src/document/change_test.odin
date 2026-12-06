@@ -193,6 +193,8 @@ test_the_map_of_empty_rows_is_the_map_of_the_table_there :: proc(t: ^testing.T) 
 			b := address_for(&doc, places[:], block, o)
 			testing.expect(t, a == b, fmt.tprintf("%q, offset %d: %v, not %v", source, o, b, a))
 		}
+	}
+}
 
 // A table in HTML that a tag before it opened (a link, an alignment):
 // an edit of a row is the one of a parse of all of it.
