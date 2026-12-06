@@ -1792,6 +1792,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return copy
     }
 
+    /// The item of the menu bar with this command (Edit > Copy), for a
+    /// context menu.
+    func makeContextMenuItem(action: Selector) -> NSMenuItem? {
+        contextMenuCopy(of: NSApp.mainMenu?.firstItem { $0.action == action })
+    }
+
+    /// The submenu of the menu bar that has this command (Edit > Speech),
+    /// for a context menu.
+    func makeContextMenuItem(containing action: Selector) -> NSMenuItem? {
+        contextMenuCopy(of: NSApp.mainMenu?.firstItem { $0.submenu?.items.contains { $0.action == action } == true })
+    }
+
     /// The Format menu, as a submenu.
     func makeFormatContextMenuItem() -> NSMenuItem? {
         contextMenuCopy(of: topLevelMenuItem(matching: Self.formatMenuTitles))

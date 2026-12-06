@@ -88,6 +88,7 @@
 "Export" = "导出";
 "Format:" = "格式：";
 "PDF Document" = "PDF 文稿";
+"PDF Document (A4 Serif)" = "PDF 文稿（A4 衬线）";
 "HTML Document" = "HTML 文稿";
 "EPUB Book" = "EPUB 图书";
 "The document could not be prepared for export." = "无法准备要导出的文稿。";
@@ -547,6 +548,12 @@
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "拷贝为纯文本";
+/* Context menu of the native page: show the dictionary for the selected text */
+"Look Up “%@”" = "查询「%@」";
+/* Context menu of the native page: translate the selected text */
+"Translate “%@”" = "翻译「%@」";
+/* Context menu of the native page: search the web for the selected text; %@ is the search engine */
+"Search With %@" = "使用 %@ 搜索";
 
 /* Alert after the move to a new bundle identifier */
 "Update the md-preview command?" = "更新 md-preview 命令？";

@@ -696,6 +696,31 @@ These came from the maintainer. Do not undo one without asking.
   The web reader also writes HTML with the Markdown; the native page has
   no HTML of a selection, so it writes the plain text only. Copy as Plain
   Text stays the text of the page.
+- **The menu of the right button is the system's** (2026-12-05, the
+  maintainer asked for the items that a text view of the system has, in
+  both modes). Each item is the system's own: Look Up
+  (`showDefinition(for:at:)`), Translate (the Translation framework's
+  `translationPresentation`, in a view of SwiftUI at the selection),
+  Search With (the search service of the system, as WebKit calls it,
+  named for the engine of the `NSPreferredWebServices` default), Share
+  (`NSSharingServicePicker.standardShareMenuItem`), Writing Tools, Speech
+  (the Edit menu's submenu, with `startSpeaking:` / `stopSpeaking:` on
+  the view), and the edit and Format items of the main menu. The view is
+  an `NSServicesMenuRequestor`: with that the system adds Ask Siri and
+  Services by itself; a text protocol alone (`NSTextInputClient`) gives
+  no item (tried in a test program), and `NSTextView` makes its Look Up,
+  Translate, and Search items in its own code. Edit Mode also has the
+  web editor's items (Format, the inline styles, the code blocks, Insert
+  Table; `EditorBlockStyleItem` for both editors). Writing Tools needs
+  an `NSWritingToolsCoordinator`: with none, AppKit shows its items off.
+  The coordinator has the limited behavior (results in the system's
+  panel, no animation of the page), plain-text results; Edit Mode gives
+  it the source of the selection (`mdcore_selection_part`, the same text
+  that Services get) and Replace goes through `mdcore_replace_part`,
+  which refuses a source that changed since. The two frameworks that
+  this links (AVFAudio for Speech, the Translation part of SwiftUI) add
+  41 images and about 0.7 ms to a warm process start (a test program,
+  mean of 15 runs).
 - **A code block has the fill of a diagram's group box** (2026-12-01,
   both renderers). The maintainer chose it: #F5F5F5 on the light
   default page. It is the text 5% into the code background, at half
@@ -872,6 +897,20 @@ These came from the maintainer. Do not undo one without asking.
     before. The widths of a font cost more than its cells.
   `Layout.cells` says which tables measure their cells; a test sets it
   to compare the two ways for one table (`tables_test.odin`).
+- The background of inline code (user decisions, 2026-12-06): as high
+  as its text, not as the line, with the text in its middle
+  (`CODE_SPAN_ABOVE`, `CODE_SPAN_BELOW`, from the baseline); the same
+  room between the ink of the text and the box at its two sides; a
+  border of the color of the lines of a table. The backticks that show
+  at the caret are inside the box and stand against the code
+  (`code_group`), and the caret in the code is as high as the box
+  (`caret_code_box`). The room at the sides is kern in the line
+  (`text.Run.after`), so text typed after the code does not go into
+  the box; CoreText gives the place of a caret in the middle of that
+  kern, and `decorate_line` takes the edges of the box from that.
+  `CODE_SPAN_ABOVE` is the cap height of the system monospaced font,
+  written in: a theme with another code font has its text a little off
+  the middle of the box.
 - **An edit in a table touches its rows, not the table** (2026-12-06,
   `layout.remake_rows`, `document.compare_rows`). A table can be one
   block of 20,000 rows, so "a change is a block" made each key in it
@@ -2636,6 +2675,14 @@ Diagrams (2026-12-01), left in the first form:
   in the web page (measured above and below a figure, and above a code
   block): the gaps around a figure are the same numbers as the web
   page's, from a line that is placed another way. Not of diagrams.
+
+The menu of the right button (2026-12-05):
+
+- Writing Tools has the limited behavior: no change of the text in the
+  page with an animation (that needs previews of ranges of text from the
+  renderer), no Writing Tools for all of the document with no selection.
+- Look Up draws its highlight in a system font of the height of the
+  line, not in the page's font.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): alerts, VoiceOver, print and export. Code colors are
@@ -4408,6 +4455,25 @@ in (Decisions, "Syntax colors"); what is open of them is above
   tables of mixed cells of the corpus have a column of times now
   (`corpus.py` VERSION 3: the files of all documents have a new name
   and the same bytes, but for those two).
+- **2026-12-05** — The menu of the right button on the native page:
+  the system's items for selected text in both modes (Look Up,
+  Translate, Search With, Share, Writing Tools, Speech; the system adds
+  Ask Siri and Services), Copy and Copy as Plain Text in Read mode, the
+  web editor's items in Edit Mode. Writing Tools through a coordinator.
+  Core: `mdcore_selection_rect`, `mdcore_selection_bounds`,
+  `mdcore_selection_part`, `mdcore_replace_part`. Checked on the screen
+  with a right-click in both modes and with Look Up; the panels of
+  Writing Tools, Translate, and Search were not driven by a test.
+- **2026-12-05** — A double click selects a word, a triple click the
+  paragraph (a line in code), a drag after them whole words or lines,
+  and the right button the word at the pointer (`mdcore_mouse` phases 2
+  and 3, `mdcore_select_word`). The rule of a word is the one of the
+  Option and arrow keys (`document.word_bytes`, which `word_source` of
+  the formatting bar uses too). The second click selects at the offset
+  of the source under the first one, not at its own point: in Edit Mode
+  the first click made the marks at the caret show, and "**bold**"
+  moved under the pointer. Checked in
+  the caret walk of `bench.m` (both modes, a drag, the right button).
 - **2026-12-06** — An edit in a large table lays out only its rows
   (the maintainer's task after #787). The first profile: 385 ms for a
   typed character in a table of 20,000 rows, from `advance` laying out

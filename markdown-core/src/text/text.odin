@@ -16,6 +16,9 @@ Run :: struct {
 	// the line gives it that room and has no glyph to draw for it. Its
 	// text is one character.
 	object:     Maybe(Object),
+	// Room after the last character of the run, in points: the line
+	// keeps it free (for the background of inline code).
+	after:      f32,
 }
 
 // The room of a thing in a line that is no text, in points: how wide it
