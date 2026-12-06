@@ -833,7 +833,12 @@ struct CodeLanguagePopover: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 8)
             }
+            // The scroller is on the edge of the popover, as in a menu:
+            // the scroll view goes through the margin on that side, and
+            // the rows keep their place.
+            .padding(.trailing, -8)
         }
         .padding(8)
         .frame(width: 220, height: 358)
