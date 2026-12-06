@@ -633,6 +633,13 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 		if (b.kind == .Paragraph || b.kind == .Heading || b.kind == .Code) && len(b.text.bytes) == 0 {
 			return {block = l.doc.starts[p] + near}, false, true
 		}
+		// And a cell of a table with no text, which has no line: the
+		// cell that the point is in.
+		if b.kind == .Table && gap == 0 {
+			if cell, empty := empty_cell_hit(part, part.boxes[near], b, x, from_top); empty {
+				return {block = l.doc.starts[p] + near, cell = cell}, false, true
+			}
+		}
 	}
 	for box, slot in part.boxes {
 		if from_top < box.top || from_top >= box.bottom {
@@ -828,6 +835,26 @@ empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, 
 	}
 	pad_x, pad_y := cell_pad(l)
 	return xs[column] + pad_x + aligned(b.aligns[column], xs[column + 1] - xs[column] - 2 * pad_x), ys[row] + pad_y, true
+}
+
+// The cell of a table with no text that a point is in (in points of the
+// part). False for a point in a cell with text, and out of the rows that
+// are laid out.
+@(private)
+empty_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> (cell: int, ok: bool) {
+	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	if x < xs[0] || x >= xs[len(xs) - 1] || y < ys[0] || y >= ys[len(ys) - 1] {
+		return
+	}
+	column, row := 0, 0
+	for column + 1 < b.columns && x >= xs[column + 1] {
+		column += 1
+	}
+	for row + 2 < len(ys) && y >= ys[row + 1] {
+		row += 1
+	}
+	cell = row * b.columns + column
+	return cell, cell < len(b.cells) && len(b.cells[cell].bytes) == 0
 }
 
 // `caret_place` with the top of the line as a height of the page.

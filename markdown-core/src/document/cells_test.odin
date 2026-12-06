@@ -150,3 +150,46 @@ test_a_clear_of_cells_keeps_the_pipes :: proc(t: ^testing.T) {
 	defer destroy(&cleared)
 	testing.expect(t, cells_empty(&cleared, 1, cells))
 }
+
+@(test)
+test_cells_are_split_as_the_parser_splits_them :: proc(t: ^testing.T) {
+	// Two backslashes are one backslash of text: the pipe after them
+	// ends the cell.
+	source := "| H | I |\n|---|---|\n| a\\\\| b |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	start, end, text, ok := cells_clear_edit(&doc, 0, {{1, 1}, {0, 0}})
+	defer delete(text)
+	testing.expect(t, ok)
+	testing.expect_value(t, apply(source, start, end, text), "| H | I |\n|---|---|\n|  | b |\n")
+	// The first line of a table that starts a list item has the mark of
+	// the item before its cells, and the mark stays.
+	listed := "- | H | I |\n  |---|---|\n  | a | b |\n  | c | d |\n"
+	doc2 := parse(listed)
+	defer destroy(&doc2)
+	start2, end2, text2, ok2 := cells_clear_edit(&doc2, 0, {{0, 0}, {0, 1}})
+	defer delete(text2)
+	testing.expect(t, ok2)
+	testing.expect_value(t, apply(listed, start2, end2, text2), "- |  |  |\n  |---|---|\n  | a | b |\n  | c | d |\n")
+	start3, end3, text3, _, ok3 := rows_delete_edit(&doc2, 0, {0, 0})
+	defer delete(text3)
+	testing.expect(t, ok3)
+	testing.expect_value(t, apply(listed, start3, end3, text3), "- | a | b |\n  |---|---|\n  | c | d |\n")
+}
+
+@(test)
+test_select_all_in_a_document_of_one_table_copies_all_of_the_source :: proc(t: ^testing.T) {
+	// What is around the table (here the definition of a link) is in the
+	// copy, as with each other document.
+	source := "| a | [b][x] |\n|---|---|\n| c | d |\n\n[x]: http://y\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	defer delete(out)
+	selection_source(&doc, select_all(&doc), &out)
+	testing.expect_value(t, string(out[:]), source)
+	_, _, ok := copied_cells(&doc, select_all(&doc))
+	testing.expect(t, !ok)
+	_, _, ok = selected_cells(&doc, select_all(&doc))
+	testing.expect(t, ok)
+}

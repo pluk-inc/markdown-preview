@@ -212,7 +212,7 @@ content_end :: proc(doc: ^Document, block: int) -> int {
 
 // Appends the source that a copy in Edit Mode gives for a selection.
 selection_source :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
-	if block, cells, ok := selected_cells(doc, s); ok {
+	if block, cells, ok := copied_cells(doc, s); ok {
 		cells_source(doc, block, cells, out)
 		return
 	}
@@ -301,7 +301,7 @@ text_end_of :: proc(doc: ^Document, block: int) -> Address {
 
 // Appends what a copy in Read mode gives for a selection (`reader_copy`).
 selection_reader_copy :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
-	if block, cells, ok := selected_cells(doc, s); ok {
+	if block, cells, ok := copied_cells(doc, s); ok {
 		cells_source(doc, block, cells, out)
 		return
 	}

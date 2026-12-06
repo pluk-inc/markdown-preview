@@ -2701,6 +2701,34 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 // The line break that Return puts in a cell of a table.
 CELL_BREAK :: "<br>"
 
+// Puts "<br>" at the caret in a cell of a table. In inline code it would
+// be code that shows as text: the break goes before the code at its
+// start, after it at its end, and in the middle between two pieces of
+// it, each with the marks of the code. The caller holds `source_lock`,
+// in the command.
+@(private)
+cell_break :: proc(ctx: ^Ctx) {
+	at := ctx.caret
+	for pair in ctx.caret_pairs {
+		if pair.style != .Code || pair.close < 0 || at < pair.open_end || at > pair.close {
+			continue
+		}
+		switch at {
+		case pair.open_end:
+			typed(ctx, CELL_BREAK, pair.open, pair.open)
+		case pair.close:
+			// The caret goes on to the new line after the break.
+			change_source_held(ctx, CELL_BREAK, [2]int{pair.close_end, pair.close_end}, pair.close_end + len(CELL_BREAK))
+		case:
+			split := strings.concatenate({string(ctx.doc.source[pair.close:pair.close_end]), CELL_BREAK, string(ctx.doc.source[pair.open:pair.open_end])})
+			defer delete(split)
+			typed(ctx, split, at, at)
+		}
+		return
+	}
+	typed(ctx, CELL_BREAK, at, at)
+}
+
 // Return at the caret. See the header.
 @(export)
 mdcore_insert_break :: proc "c" (handle: rawptr) {
@@ -2719,7 +2747,7 @@ mdcore_insert_break :: proc "c" (handle: rawptr) {
 		command(ctx, .Other)
 		defer command_end(ctx)
 		if selected, _ := replace_selection(ctx, CELL_BREAK); !selected {
-			typed(ctx, CELL_BREAK, ctx.caret, ctx.caret)
+			cell_break(ctx)
 		}
 		return
 	}
@@ -2875,7 +2903,7 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 // goes on as in text. The caller holds `source_lock`, in the command.
 @(private)
 table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
-	if block, cells, ok := document.selected_cells(&ctx.doc, ctx.selection); ok {
+	if block, cells, ok := document.copied_cells(&ctx.doc, ctx.selection); ok {
 		b := document.block_at(&ctx.doc, block)
 		if !document.cells_empty(&ctx.doc, block, cells) {
 			start, end, text, found := document.cells_clear_edit(&ctx.doc, block, cells)

@@ -2716,3 +2716,25 @@ test_a_cell_that_ends_with_a_break_has_an_empty_line_after_it :: proc(t: ^testin
 	testing.expect(t, ok1 && ok2)
 	testing.expect(t, end_top > c_top)
 }
+
+@(test)
+test_a_click_in_a_cell_with_no_text_is_in_that_cell :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| a | |\n|---|---|\n|  | d |\n", 600)
+	defer teardown(&f)
+	testing.expect(t, step(&f.page, 1e30))
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	xs, ys, ok := table_grid(part, box, 2, 2)
+	testing.expect(t, ok)
+	// The middle of the second cell of the header, and of the first cell
+	// of the second row: no line is there.
+	at, _, hit := caret_hit(&f.page, (xs[1] + xs[2]) / 2, part.top + f64(ys[0] + ys[1]) / 2)
+	testing.expect(t, hit)
+	testing.expect_value(t, at, document.Address{cell = 1})
+	at, _, hit = caret_hit(&f.page, (xs[0] + xs[1]) / 2, part.top + f64(ys[1] + ys[2]) / 2)
+	testing.expect_value(t, at, document.Address{cell = 2})
+	// A cell with text: its text, as before.
+	at, _, hit = caret_hit(&f.page, xs[2] - 2, part.top + f64(ys[1] + ys[2]) / 2)
+	testing.expect_value(t, at.cell, 3)
+}

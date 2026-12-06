@@ -53,6 +53,20 @@ selected_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cell
 	return s.anchor.block, {{min(r0, r1), max(r0, r1)}, {min(c0, c1), max(c0, c1)}}, true
 }
 
+// `selected_cells` for a copy or an edit: not for the selection of
+// Select All (`select_all`) in a document whose text is all in one
+// table, which copies and edits all of the source, with what is around
+// the table (front matter, the definitions of links).
+copied_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cells, ok: bool) {
+	block, cells = selected_cells(doc, s) or_return
+	if first, last, any := text_ends(doc); any {
+		if from, to, has := selection_range(s); has && from == first && to == last {
+			return
+		}
+	}
+	return block, cells, true
+}
+
 // The cells of the table `block` that the selection between `from` and
 // `to` (in reading order) shows as selected cells: the rectangle of
 // `selected_cells`, all of the table for a selection that goes over it,
@@ -101,8 +115,10 @@ cells_reader_copy :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynam
 			if column > cells.columns[0] {
 				append(out, '\t')
 			}
-			cell := row * b.columns + column
-			text_between(doc, {block = block, cell = cell}, {block = block, cell = cell, byte = len(b.cells[cell].bytes)}, out)
+			// The text of the cell as a copy of text gives it
+			// (`text_between`), with no look through the other cells.
+			text := b.cells[row * b.columns + column]
+			append_copied(doc, b, text, 0, len(text.bytes), out)
 		}
 		append(out, '\n')
 	}
@@ -186,7 +202,7 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 			}
 		}
 		for column in cells.columns[0] ..= cells.columns[1] {
-			from, to, found := line_cell(doc.source, line, line_end, column)
+			from, to, found := line_cell(doc.source, line, line_end, column, row == 0)
 			if !found {
 				delete(out)
 				return 0, 0, "", false
@@ -231,8 +247,13 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 		return first, last_next, "", min(rows[0], left - 1), true
 	}
 	// From the header: the row after them, then the line of the
-	// alignments, each with a line break of the source.
+	// alignments, each with a line break of the source. The marks before
+	// the header (of quotes, of the list item that the table starts)
+	// stay, and the row comes after them with no marks of its own.
+	_, first_end, _ := row_line(doc, block, 0) or_return
+	first = row_text_start(doc.source, first, first_end, true)
 	header, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
+	header = row_text_start(doc.source, header, header_end, false)
 	align, align_end, align_next := table_line(doc, block, 1) or_return
 	out := make([dynamic]u8, allocator)
 	append(&out, ..doc.source[header:header_end])

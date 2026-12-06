@@ -820,34 +820,69 @@ row_line :: proc(doc: ^Document, block, row: int) -> (start, end, next: int, ok:
 	return table_line(doc, block, row == 0 ? 0 : row + 1)
 }
 
-// Where the first cell of a line of a table starts: after the marks of
-// quotes and the indent, and the pipe that starts the row, when there is
-// one.
-@(private = "file")
-cells_start :: proc(source: []u8, line, line_end: int) -> int {
+// Where the row of a line of a table starts: after the marks of quotes
+// and the indent, and in the first line of the table (`first`) after the
+// mark of the list item that it starts too.
+@(private)
+row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 	at := line
-	for at < line_end && (source[at] == ' ' || source[at] == '\t' || source[at] == '>') {
-		at += 1
+	for at < line_end {
+		switch {
+		case source[at] == ' ' || source[at] == '\t' || source[at] == '>':
+			at += 1
+			continue
+		case first && (source[at] == '-' || source[at] == '+' || source[at] == '*') && at + 1 < line_end && source[at + 1] == ' ':
+			at += 2
+			continue
+		case first && source[at] >= '0' && source[at] <= '9':
+			digits := at
+			for digits < line_end && source[digits] >= '0' && source[digits] <= '9' {
+				digits += 1
+			}
+			if digits + 1 < line_end && (source[digits] == '.' || source[digits] == ')') && source[digits + 1] == ' ' {
+				at = digits + 2
+				continue
+			}
+		}
+		break
 	}
+	return at
+}
+
+// Where the first cell of a line of a table starts: after the start of
+// its row (`row_text_start`) and the pipe that starts the row, when
+// there is one.
+@(private = "file")
+cells_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
+	at := row_text_start(source, line, line_end, first)
 	if at < line_end && source[at] == '|' {
 		at += 1
 	}
 	return at
 }
 
-// True for a pipe of a line of a table that ends a cell: one after a
-// backslash is text.
+// True for a pipe of a line of a table that ends a cell. A backslash
+// takes the next character as text, as the parser reads it: a pipe
+// after an odd number of backslashes is text.
 @(private = "file")
 cell_pipe :: proc(source: []u8, at: int) -> bool {
-	return source[at] == '|' && (at == 0 || source[at - 1] != '\\')
+	if source[at] != '|' {
+		return false
+	}
+	slashes := 0
+	for before := at - 1; before >= 0 && source[before] == '\\'; before -= 1 {
+		slashes += 1
+	}
+	return slashes % 2 == 0
 }
 
-// The range of the source of a cell in a line of a table (`table_line`):
-// what is between the pipes around it. False for a cell that the line
-// does not have (a row with fewer cells than the table has columns).
+// The range of the source of a cell in a line of a table (`table_line`;
+// `first` for its first line): what is between the pipes around it.
+// False for a cell that the line does not have (a row with fewer cells
+// than the table has columns).
 @(private)
-line_cell :: proc(source: []u8, line, line_end, column: int) -> (start, end: int, ok: bool) {
-	at := cells_start(source, line, line_end)
+line_cell :: proc(source: []u8, line, line_end, column: int, first: bool) -> (start, end: int, ok: bool) {
+	at := cells_start(source, line, line_end, first)
 	for n := 0;; n += 1 {
 		end = at
 		for end < line_end && !cell_pipe(source, end) {
@@ -873,7 +908,7 @@ cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: b
 	}
 	row, column := cell_place(b, cell)
 	line, line_end, _ := row_line(doc, block, row) or_return
-	return line_cell(doc.source, line, line_end, column)
+	return line_cell(doc.source, line, line_end, column, row == 0)
 }
 
 // The cell of a table with no text whose source (`cell_source`) has an
@@ -913,7 +948,7 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 	// The column: the pipes before it in its line.
 	line_end, _ := line_at(source, line)
 	column := 0
-	for at in cells_start(source, line, line_end) ..< first {
+	for at in cells_start(source, line, line_end, index == 0) ..< first {
 		column += int(cell_pipe(source, at))
 	}
 	cell = (index == 0 ? 0 : index - 1) * b.columns + column
