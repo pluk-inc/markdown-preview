@@ -146,6 +146,8 @@ Parser :: struct {
 	cell:         Builder,
 	// The cells and the alignments of the table so far.
 	cells:        [dynamic]Text,
+	edges:        [dynamic]Cell_Edge,
+	edge:         Cell_Edge, // of the cell that is parsed
 	aligns:       [dynamic]base.Align,
 	row_cells:    int,
 	skip_row:     bool,
@@ -238,6 +240,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, places: ^[dynamic]Place 
 	builder_destroy(&p.cell)
 	builder_destroy(&p.alt)
 	delete(p.cells)
+	delete(p.edges)
 	delete(p.aligns)
 	doc.source = kept
 	// The document keeps the footnotes of a parse of all of its source.
@@ -577,6 +580,10 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		p.doc.cells_cut ||= p.skip_row
 	case .Th, .Td:
 		p.cur = &p.cell
+		// From the start of the table, as the parser splits its line.
+		cell := cast(^Md_Td_Detail)detail
+		from, to := u32(max(int(cell.beg) - p.table.source, 0)), u32(max(int(cell.end) - p.table.source, 0))
+		p.edge = cell.missing == 0 ? {from, to} : {MISSING | to, to}
 		if type == .Th {
 			align: base.Align
 			#partial switch (cast(^Md_Td_Detail)detail).align {
@@ -701,12 +708,15 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			clear(&p.cell.spans)
 		} else {
 			append(&p.cells, text_make(&p.cell))
+			append(&p.edges, p.edge)
 			p.row_cells += 1
 		}
 	case .Tr:
 		// Every row has one cell for each column.
 		for !p.skip_row && p.row_cells < p.table.columns {
+			at := len(p.edges) > 0 ? p.edges[len(p.edges) - 1][1] : 0
 			append(&p.cells, Text{})
+			append(&p.edges, Cell_Edge{MISSING | at, at})
 			p.row_cells += 1
 		}
 	case .Table:
@@ -714,7 +724,9 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			append(&p.aligns, base.Align.Left)
 		}
 		p.table.cells, p.table.aligns = slice.clone(p.cells[:]), slice.clone(p.aligns[:])
+		p.table.edges = slice.clone(p.edges[:])
 		clear(&p.cells)
+		clear(&p.edges)
 		clear(&p.aligns)
 		p.in_table = false
 		p.doc.cells_most = max(p.doc.cells_most, len(p.table.cells))

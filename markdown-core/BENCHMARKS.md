@@ -3675,6 +3675,55 @@ the app, and a font of the reader's choice with ligatures. Not
 bounded: one cell of more than 4,096 bytes is shaped as one
 paragraph, as before.
 
+## Selected cells of a table, and a new line in a cell (2026-12-06)
+
+A selection over two cells of a table is a rectangle of cells, drawn as
+one box with the quads of the selection; Copy gives a Markdown table,
+Return in a cell puts `<br>` in it, and Backspace takes a row out in
+steps. A table has a frame with round corners and more room in its
+cells. `core.py --base origin/main` (bb7412f4), all documents (four
+runs in turns) on a busy Mac (load 11.5): no difference that counts in
+a time. The table document has fewer instructions in each case that
+counts and less heap; the cause was not measured apart (the base has
+#792, the background of inline code, and this branch does not).
+
+| | `origin/main` | The change | Instructions |
+| --- | --- | --- | --- |
+| Parse, long (ms) | 7.18 | 7.15 | 0.0 % |
+| Parse, table (ms) | 1.30 | 1.40 (±12 %) | −0.4 % |
+| Layout of the first view and its frame, table (ms) | 11.0 | 11.2 | −6.8 % |
+| A change of the text in its middle, table (ms) | 7.77 | 8.29 | −14.9 % |
+| A typed character at a caret that a click put in the view, table (CPU ms) | 10.2 | 10.6 | −12.3 % |
+| A step of the caret to the left or to the right, table (CPU ms) | 0.384 | 0.452 (±23 %) | −1.1 % |
+| Copy of all of the text, long (ms) | 0.657 | 0.519 | −26.1 % |
+| Heap with all of the document laid out, table (MB) | 13.8 | 12.8 | – |
+
+`app.py`, Release builds of the base (bb7412f4) and of the change in
+turns, ten launches of each document, the native renderer, on a busy
+Mac (load 5.7): no difference that counts.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, committed, short (ms) | 716 ±15% | 700 ±13% | −2.2 % |
+| The same, long (ms) | 672 ±14% | 729 ±14% | +8.6 % |
+| Instructions of the app process 6 s after the frame, short (millions) | 3496 | 3483 | −0.4 % |
+| The same, long (millions) | 3980 | 3990 | +0.2 % |
+| Memory of the app process then, long (MB) | 80.4 | 81.0 | +0.8 % |
+| Highest memory until then, long (MB) | 174 | 175 | +0.5 % |
+
+The check of `bench.m` that no text is selected after a delete lets
+selected cells stay selected when their text goes: the next delete
+takes the rows out.
+
+The edges of the cells come from the parser (a patch of md4c, see
+`pkg/md4c/README.md`), so the edits of cells split a line where the
+parser does: a table keeps one more pair of numbers for each cell.
+`core.py --base e1cd9852`, the table and long documents (four runs in
+turns) on a busy Mac (load 14.7): the parse of the table document has
+2.0 % more instructions (1.32 to 1.45 ms, ±8 %), the heap at its first
+frame 0.1 MB more (7.58 to 7.68 MB); no difference that counts for the
+long document.
+
 ## Word selection: double and triple clicks, and the right button (2026-12-05)
 
 A double click selects a word, a triple click a paragraph, and the

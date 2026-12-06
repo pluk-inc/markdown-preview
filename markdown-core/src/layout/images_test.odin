@@ -209,7 +209,8 @@ test_a_picture_in_a_table_is_as_wide_as_its_cell :: proc(t: ^testing.T) {
 	box := part.boxes[0]
 	left, right := part.lines[box.line_end - 2], part.lines[box.line_end - 1]
 	// Two columns in 520 points, each with its padding.
-	cell := (520 - 4 * f32(CELL_PAD_X)) / 2
+	pad_x, _ := cell_pad(&f.page)
+	cell := (520 - 4 * pad_x) / 2
 	testing.expect(t, abs(left.line.width - cell) < 0.5)
 	testing.expect(t, abs(right.line.width - cell) < 0.5)
 	testing.expect(t, right.x >= left.x + left.line.width)

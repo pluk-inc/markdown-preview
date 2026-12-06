@@ -317,11 +317,12 @@ shaped_texts_free :: proc(shaped: []Shaped_Cell) {
 // of its first row, which is its header, and of each other row.
 @(private)
 table_looks :: proc(l: ^Layout, b: ^document.Block, width: f32) -> (head, body: Text_Look) {
+	pad_x, _ := cell_pad(l)
 	body = Text_Look {
 		size        = l.m.body,
 		line_height = text_line_height(l, nil),
 		quote       = b.quote_depth > 0,
-		limit       = max(width - 2 * CELL_PAD_X, ROOM_LEAST),
+		limit       = max(width - 2 * pad_x, ROOM_LEAST),
 	}
 	head = body
 	head.heading = true
@@ -353,6 +354,7 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 	columns := b.columns
 	cells := b.cells[:table_rows(b) * columns]
 	head, body := table_looks(l, b, width)
+	pad_x, _ := cell_pad(l)
 	widths = make([]f32, columns + 1)
 	// For each column, its widest cells that were measured, the widest
 	// first.
@@ -419,11 +421,11 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 	total: f32
 	for &w in widths[:columns] {
 		w = max(w, 24)
-		total += w + 2 * CELL_PAD_X
+		total += w + 2 * pad_x
 	}
 	if total > width {
 		narrow = true
-		padding := f32(columns) * 2 * CELL_PAD_X
+		padding := f32(columns) * 2 * pad_x
 		room := max(width - padding, f32(columns))
 		for &w in widths[:columns] {
 			w = w / (total - padding) * room
@@ -471,6 +473,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 	// the list.
 	defer shaped_texts_free(shaped[:min(len(shaped), TABLE_KEPT)])
 	widths, total := part.table.columns[:columns], part.table.columns[columns]
+	pad_x, pad_y := cell_pad(l)
 	box := work.boxes[len(work.boxes) - 1]
 	top := box.top
 	// Room for the numbers of the bytes of a cell that has two lines or
@@ -522,7 +525,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 			placed := false
 			lines := len(work.lines)
 			if m.plain {
-				bottom, placed = place_unshaped(l, cell, look, m, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
+				bottom, placed = place_unshaped(l, cell, look, m, cx + pad_x, y + pad_y, widths[col], b.aligns[col])
 			}
 			if placed {
 				// Its shaped text, if the step has it: the lines of the
@@ -559,16 +562,25 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32) -> boo
 					pictured.handle = nil
 					shape_para(l, l.open, pictured)
 				}
-				bottom = place_para(l, para, cx + CELL_PAD_X, y + CELL_PAD_Y, widths[col], b.aligns[col])
+				bottom = place_para(l, para, cx + pad_x, y + pad_y, widths[col], b.aligns[col])
 			}
-			row_bottom = max(row_bottom, bottom + CELL_PAD_Y)
-			cx += widths[col] + 2 * CELL_PAD_X
+			row_bottom = max(row_bottom, bottom + pad_y)
+			cx += widths[col] + 2 * pad_x
 		}
 		if row == 0 {
-			work.decor[box.decor_first].h = row_bottom - y
+			// The background of the header: round at the two top
+			// corners, as the frame, and square below them.
+			h := row_bottom - y
+			radius := min(TABLE_RADIUS, h / 2)
+			round, square := &work.decor[box.decor_first], &work.decor[box.decor_first + 1]
+			round.h, round.radius = h, radius
+			square.y, square.h = y + radius, h - radius
 		}
 		l.y = row_bottom
-		push_decor(l, x, l.y - 1, total, 1, l.style.rule)
+		// The line under each row but the last, which is on the frame.
+		if row < rows - 1 {
+			push_grid(l, x, l.y - 1, total, 1)
+		}
 	}
 	// The lines down the table and the bars of its quotes, down to the
 	// last row that is there.
@@ -667,15 +679,16 @@ place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cel
 // How many records the frame of a table is (`table_frame`).
 @(private)
 table_frame_count :: proc(b: ^document.Block) -> int {
-	return 2 + b.columns + 1 + b.quote_depth
+	return 2 + 1 + (b.columns - 1) + b.quote_depth
 }
 
 // The frame of a table, at the start of the records of its box (before
 // the mark of a list item, which `advance` made already): the
-// background of its header, the line at its top, a line at each side
-// of each column, and the bars of its quotes. The background has the
-// height of the header when that is laid out, and the lines down the
-// table and the bars grow with its rows (`place_table`). They are the
+// background of its header (a round part and a square one), the line
+// around the table with round corners, a line between each two columns,
+// and the bars of its quotes. The background has the height of the
+// header when that is laid out, and the frame, the lines down the table
+// and the bars grow with its rows (`place_table`). They are the
 // first records, so the background is under the lines, and all of the
 // frame is under what the cells have.
 @(private)
@@ -688,13 +701,13 @@ table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
 	copy(mark, work.decor[box.decor_first:])
 	resize(&work.decor, box.decor_first)
 	push_decor(l, x, box.top, total, 0, l.style.code_background)
-	push_decor(l, x, box.top, total, 1, l.style.rule)
+	push_decor(l, x, box.top, total, 0, l.style.code_background)
+	push_grid(l, x, box.top, total, 0, TABLE_RADIUS)
+	pad_x, _ := cell_pad(l)
 	cx := x
-	for col in 0 ..= b.columns {
-		push_decor(l, min(cx, x + total - 1), box.top, 1, 0, l.style.rule)
-		if col < b.columns {
-			cx += widths[col] + 2 * CELL_PAD_X
-		}
+	for col in 0 ..< b.columns - 1 {
+		cx += widths[col] + 2 * pad_x
+		push_grid(l, cx, box.top, 1, 0)
 	}
 	push_quote_bars(l, b, box.top, 0)
 	append(&work.decor, ..mark)

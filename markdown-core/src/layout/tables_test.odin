@@ -840,11 +840,12 @@ test_a_caret_a_click_the_selection_and_find_in_rows_laid_out_later :: proc(t: ^t
 	defer delete(matches)
 	document.find_all(&f.doc, document.find_needle(transmute([]u8)string("row 6"), context.temp_allocator), false, &matches)
 	testing.expect_value(t, len(matches), 111)
-	selection := document.Selection{true, cell_at(700, 0), cell_at(702, 0)}
+	// From a cell to a cell of one table: the cells of the column.
+	selection := document.Selection{active = true, anchor = cell_at(700, 0), focus = cell_at(702, 0)}
 	copied: [dynamic]u8
 	defer delete(copied)
 	document.selection_text(&f.doc, selection, &copied)
-	testing.expect_value(t, string(copied[:]), "row 700\n900\nsome words\nrow 701\n937\nsome words")
+	testing.expect_value(t, string(copied[:]), "row 700\nrow 701\nrow 702\n")
 
 	// A view far down the table: the rows above it get their records
 	// too, and the rows there are where the table of one step has them.
@@ -866,7 +867,13 @@ test_a_caret_a_click_the_selection_and_find_in_rows_laid_out_later :: proc(t: ^t
 	}
 	selection_quads(&f.page, document.select_all(&f.doc), y0, y0 + 600, 2, 0, &quads)
 	selection_quads(&whole.page, document.select_all(&whole.doc), y0, y0 + 600, 2, 0, &want_quads)
-	same_quads(t, quads[:], want_quads[:])
+	// All of the table is its cells: one box, which goes down to the
+	// last row that is laid out.
+	testing.expect_value(t, len(quads), 2)
+	testing.expect_value(t, len(want_quads), 2)
+	for quad, i in quads[:min(len(quads), len(want_quads))] {
+		testing.expect(t, quad.pos == want_quads[i].pos && quad.size.x == want_quads[i].size.x && quad.size.y > 600)
+	}
 	clear(&quads)
 	clear(&want_quads)
 	find_quads(&f.page, matches[:], 3, y0, y0 + 600, 2, 0, &quads)
@@ -1050,14 +1057,18 @@ test_the_lines_and_the_bars_of_a_table_in_progress :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, bars, 1)
 	all_of(&f.page)
-	testing.expect_value(t, len(part.decor), 301 + 1 + 1 + 4 + 1)
+	// A line under each row but the last, the background of the header
+	// in two parts, the frame, the two lines between the columns, and
+	// the bar of the quote.
+	testing.expect_value(t, len(part.decor), 300 + 2 + 1 + 2 + 1)
 	// The cells of a row end at the same distance from the right edge
 	// of their column: here all of the right column, whose cells are
 	// one or two digits apart in width.
 	widths, _ := table_widths(&f.page, &f.doc.parts[0].blocks[0], f.page.column - f.page.m.quote_indent)
 	defer delete(widths)
-	right := f.page.column_x + f.page.m.quote_indent + widths[3] - CELL_PAD_X
-	center := f.page.column_x + f.page.m.quote_indent + widths[0] + 2 * CELL_PAD_X + CELL_PAD_X + widths[1] / 2
+	pad_x, _ := cell_pad(&f.page)
+	right := f.page.column_x + f.page.m.quote_indent + widths[3] - pad_x
+	center := f.page.column_x + f.page.m.quote_indent + widths[0] + 2 * pad_x + pad_x + widths[1] / 2
 	for i in 0 ..< len(part.lines) {
 		before := part.lines[i]
 		line := shaped_line(&f.page, 0, i)
