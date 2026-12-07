@@ -317,7 +317,8 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     #if !QUICK_LOOK_EXTENSION
     #if DEBUG
     /// Debug builds launched with `-MarkdownPreview.htmlBlockControls YES`
-    /// show the HTML pills macOS 15 gets, to check them on a newer system.
+    /// show the HTML pills macOS 15 gets, to check them on a newer system
+    /// (the native page: the pills with no glass, `BlockGlassHUD`).
     private static var usesBlockGlassHUD: Bool {
         !UserDefaults.standard.bool(forKey: "MarkdownPreview.htmlBlockControls")
     }

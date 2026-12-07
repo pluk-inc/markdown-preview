@@ -1620,7 +1620,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 		return
 	}
 	depth := document.nest_depth(b)
-	opens := depth - int(b.opens)
+	opens := depth - document.nest_opens(b)
 	x := l.column_x
 	right := l.column_x + l.column
 	records := 0
@@ -1641,7 +1641,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 			gap = above
 			corners += {.Top_Left, .Top_Right}
 		}
-		if level >= depth - int(b.closes) {
+		if level >= depth - document.nest_closes(b) {
 			corners += {.Bottom_Left, .Bottom_Right}
 		}
 		if kind == .Alert {
@@ -1679,10 +1679,10 @@ alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
 		if document.nest_at(b, inner) != .Alert {
 			continue
 		}
-		if inner >= document.nest_depth(b) - int(b.opens) {
+		if inner >= document.nest_depth(b) - document.nest_opens(b) {
 			above += ALERT_PAD_Y
 		}
-		if inner >= document.nest_depth(b) - int(b.closes) {
+		if inner >= document.nest_depth(b) - document.nest_closes(b) {
 			below += ALERT_PAD_Y
 		}
 	}
@@ -1716,7 +1716,7 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 			break
 		}
 		_, below := alert_room(b, level)
-		d.h = (level >= depth - int(b.closes) ? text_bottom + below : bottom) - d.y
+		d.h = (level >= depth - document.nest_closes(b) ? text_bottom + below : bottom) - d.y
 		level += 1
 		records += 1
 	}

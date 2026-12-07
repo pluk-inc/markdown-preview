@@ -468,9 +468,8 @@ These came from the maintainer. Do not undo one without asking.
   strings of the web page): no extension and no package of the core has
   words of its own. The message is a text of the layout with no source
   (`Para.src` nil, as the number of a list item), so no caret and no
-  selection is in it; the code under it is code of the block. On
-  macOS 26 the host shows the web reader's own pills (`BlockGlassHUD`)
-  on hover; the zoom of each figure is the core's (`Zoom`, by the number
+  selection is in it; the code under it is code of the block. The
+  host shows the web reader's own pills (`BlockGlassHUD`) on hover; the zoom of each figure is the core's (`Zoom`, by the number
   of its block, moved through a change of the document), and a figure
   with a zoom is a picture of all of its frame, drawn again from the SVG
   for each zoom and move (`Picture.view`), so it is sharp and clipped to
@@ -2133,7 +2132,8 @@ Design, before the features that need it:
   the alternative
   text in the box of an image with no picture, a picture
   that follows the zoom, a file that changes on the disk, a click and
-  a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
+  a menu on a picture, a pasted picture for a document with no file,
+  the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
   a reviewer asked for a key for readers who use no mouse). Not measured: the
   memory of a document that is full of pictures after a scroll through
@@ -2170,6 +2170,16 @@ Design, before the features that need it:
   alpha (a theme), the line of the card is two lines at its sides, with
   none at its top and bottom (`append_card`). The toolbar says that a
   caret in an alert is in a quote (`quote_depth`), as the source has it.
+- A drag of a picture over the page moves the caret, which shows
+  only while the view has the keys: with the keys in another view (a
+  search field) or in another app (a drag from Finder to a window
+  behind), nothing shows where the picture goes in. A mark for the
+  drag that does not need the keys would show it.
+- A paste of text with line breaks into a cell of a table puts
+  `<br>` for them (`document.cell_text`), also with the caret in inline
+  code of the cell, where the tag shows as text of the code. Return
+  there has the rule for code (`cell_break`: the break goes out of the
+  marks); the paste could split its text the same way.
 - **Footnotes, the open parts**: a definition whose first line starts a
   list (`[^a]: - item`) shows no number, since the item has the place
   of its mark; the mark `[^label]: ` of a definition does not show at the
@@ -2427,7 +2437,7 @@ The order of the next steps, from the review of the second step:
   reader sees is the system's own (`NSTextInsertionIndicator`) at the
   place that the core gives; the host tells the core to draw none, as
   it draws no check box. A path of the app that needs the web editor
-  (the formatting bar and its menu, images that are pasted, the source
+  (the formatting bar and its menu, the source
   mode) asks for `editorViewController`, which is nil in the native
   view's Edit Mode; a path that needs the text or the session asks for
   `documentEditor`.
@@ -2791,10 +2801,10 @@ Diagrams (2026-12-01), left in the first form:
   whose markup the SVG package does not read is a code block too, for
   the same reason.
 - The pills of a diagram are the web reader's view of macOS 26
-  (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML; the
-  native page has none there yet (a view that draws the pills with no
-  glass, for that system, is the next step). The keyboard does not reach
-  them (the web page: they show with the focus on the figure).
+  (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML, and
+  the native page has the same view with a material of the system for
+  the glass (2026-12-07). The keyboard does not reach them (the web
+  page: they show with the focus on the figure).
 - Hover, click, drag, the wheel, and a pinch on a diagram were not tried
   on the hidden display (it sends no pointer to the app): the zoom and
   the pills were checked through a launch argument of Debug builds
@@ -4771,6 +4781,33 @@ in (Decisions, "Syntax colors"); what is open of them is above
   parse again for another line break rule as an edit, one helper for a
   kern), and the pull-requests skill now says to run it on each pull
   request before the first push.
+- **2026-12-07** — The pills of a block on macOS 15. The native page
+  had none there: `BlockGlassHUD` was a view of macOS 26 only, and each
+  call of the native view stopped before it. The view is of macOS 15
+  now: the surface of a pill is glass on macOS 26 and a material of the
+  system with a light tint and a hairline edge before it
+  (`PillMaterialView`); the buttons, the places, and the actions are
+  the same code. The material is below the buttons and not around
+  them: inside a material the system blends text and icons with it,
+  and they were gray. The maintainer chose the look in the app: a
+  gray tint was "washed out", a shadow was not wanted. The web page
+  keeps its pills of HTML on macOS 15. Checked on macOS 27 with the
+  launch argument of Debug builds that gives the pills of macOS 15
+  (`-MarkdownPreview.htmlBlockControls YES`), on a diagram and on a
+  code block; not on a Mac with macOS 15.
+- **2026-12-07** — Pictures that are pasted or dragged in native Edit
+  Mode. The maintainer set the release of the native renderer to two
+  items, this one and a change to front matter. The core has no part
+  in it: the view asks its owner to save the pictures of a pasteboard
+  (`NativeRendererView.pastedImageSaver`,
+  `DocumentWindowController.savePastedImages`) and pastes their
+  Markdown (`mdcore_paste`), and the owner saves the document, as after
+  a paste in the web editor. A pasteboard with image files gives the
+  files and not its picture, which is the icon of the first file (the
+  first build pasted that icon). The page area takes the drag
+  (`PageArea.draggingUpdated`), and the caret goes with the pointer.
+  Not checked on the hidden display: a view there has no keys and no
+  drag; the maintainer checked the paste and the drag on the screen.
 - **2026-12-07** — Containers, the first of three pull requests for
   alerts: each block knows the quotes and items around it in order, and
   which of them start and end at it (`Shape.nest`, `opens`, `closes`,

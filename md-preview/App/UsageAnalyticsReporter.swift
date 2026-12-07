@@ -103,7 +103,8 @@ enum UsageAnalyticsReporter {
         macOSVersion: String,
         architecture: String,
         localeRegion: String,
-        systemLanguage: String
+        systemLanguage: String,
+        renderer: String
     ) -> URLRequest? {
         let token = projectToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard token.hasPrefix("phc_"), UUID(uuidString: installationID) != nil else {
@@ -122,7 +123,10 @@ enum UsageAnalyticsReporter {
                 "macos_version": macOSVersion,
                 "architecture": architecture,
                 "locale_region": localeRegion,
-                "system_language": systemLanguage
+                "system_language": systemLanguage,
+                // "web" or "native": the share of active installations on
+                // the native renderer decides when it can replace the web view.
+                "renderer": renderer
             ]
         ]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -157,7 +161,8 @@ enum UsageAnalyticsReporter {
                   macOSVersion: versionString(ProcessInfo.processInfo.operatingSystemVersion),
                   architecture: currentArchitecture,
                   localeRegion: Locale.current.region?.identifier ?? "unknown",
-                  systemLanguage: systemLanguage
+                  systemLanguage: systemLanguage,
+                  renderer: RendererSetting.current.rawValue
               ) else {
             return
         }

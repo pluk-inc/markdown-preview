@@ -2,19 +2,20 @@
 //  BlockGlassHUD.swift
 //  md-preview
 //
-//  The controls of a diagram or a code block as native Liquid Glass on
-//  macOS 26: a zoom pill and an actions pill over the preview, on the block
-//  under the pointer.
+//  The controls of a diagram or a code block as native pills: a zoom pill
+//  and an actions pill over the preview, on the block under the pointer.
+//  Liquid Glass on macOS 26; before it, a material of the system with a
+//  hairline edge (the native page only: the web view makes no such view
+//  there).
 //  The page reports that block (`diagramHUD` messages from the Mermaid
 //  wiring, `codeHUD` from the code block script) and runs each action as its
 //  HTML buttons do (`mdpDiagramHUDAction`, `mdpCodeHUDAction`), so the
-//  logic stays in the page. Quick Look, macOS 15 and the share viewer keep
-//  the HTML pills.
+//  logic stays in the page. Quick Look, the web page on macOS 15 and the
+//  share viewer keep the HTML pills.
 //
 
 import AppKit
 
-@available(macOS 26.0, *)
 final class BlockGlassHUD: NSView {
 
     enum Kind { case diagram, code }
@@ -72,14 +73,19 @@ final class BlockGlassHUD: NSView {
     private let copyButton = HUDButton(act: "copy", style: .fixed(24))
     private let popupButton = HUDButton(act: "popup", style: .fixed(24))
     private let languageButton = HUDButton(act: "language", style: .menu)
-    private let zoomGlass = NSGlassEffectView()
-    private let actionsGlass = NSGlassEffectView()
+    /// Zoom and the other actions are two pills side by side; a code
+    /// block shows only the second, with the name of its language first
+    /// in it when it has one.
+    private let zoomPill: NSView
+    private let actionsPill: NSView
     private var current: Block?
     private var laidOut: (Kind, String, Bool, Bool, String?)?
     private var pillSize: NSSize = .zero
     private var copiedReset: DispatchWorkItem?
 
     override init(frame frameRect: NSRect) {
+        zoomPill = Self.pill(of: [zoomOut, levelButton, zoomIn])
+        actionsPill = Self.pill(of: [languageButton, wrapButton, copyButton, popupButton])
         super.init(frame: frameRect)
         isHidden = true
 
@@ -96,29 +102,30 @@ final class BlockGlassHUD: NSView {
             }
         }
 
-        // Zoom and the other actions are two pills side by side; a code
-        // block shows only the second, with the name of its language
-        // first in it when it has one.
-        Self.fill(zoomGlass, with: [zoomOut, levelButton, zoomIn])
-        Self.fill(actionsGlass, with: [languageButton, wrapButton, copyButton, popupButton])
-        let pills = NSStackView(views: [zoomGlass, actionsGlass])
+        let pills = NSStackView(views: [zoomPill, actionsPill])
         pills.orientation = .horizontal
         pills.alignment = .centerY
         pills.spacing = 6
         pills.translatesAutoresizingMaskIntoConstraints = false
 
-        // The container renders the two glass views together, so they read
-        // as one surface without merging at this gap.
-        let container = NSGlassEffectContainerView()
-        container.spacing = 0
-        container.contentView = pills
-        container.translatesAutoresizingMaskIntoConstraints = false
+        var container: NSView = pills
+        if #available(macOS 26.0, *), Self.usesGlass {
+            // The container renders the two glass views together, so they
+            // read as one surface without merging at this gap.
+            let glass = NSGlassEffectContainerView()
+            glass.spacing = 0
+            glass.contentView = pills
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                pills.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+                pills.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+                pills.topAnchor.constraint(equalTo: glass.topAnchor),
+                pills.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
+            ])
+            container = glass
+        }
         addSubview(container)
         NSLayoutConstraint.activate([
-            pills.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            pills.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            pills.topAnchor.constraint(equalTo: container.topAnchor),
-            pills.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: leadingAnchor),
             container.trailingAnchor.constraint(equalTo: trailingAnchor),
             container.topAnchor.constraint(equalTo: topAnchor),
@@ -150,7 +157,7 @@ final class BlockGlassHUD: NSView {
         let content = (block.kind, block.level, block.hasPopup, block.wrapped, block.language)
         if laidOut.map({ $0 != content }) ?? true {
             let isDiagram = block.kind == .diagram
-            zoomGlass.isHidden = !isDiagram
+            zoomPill.isHidden = !isDiagram
             languageButton.isHidden = isDiagram || block.language == nil
             if let language = block.language, !isDiagram {
                 languageButton.setText(language, label: NSLocalizedString("Code block language",
@@ -243,27 +250,46 @@ final class BlockGlassHUD: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: reset)
     }
 
-    private static func fill(_ glass: NSGlassEffectView, with buttons: [NSView]) {
+    /// One pill with its buttons: glass on macOS 26, and before it a
+    /// material of the system with the edge of the page's own pills.
+    private static func pill(of buttons: [NSView]) -> NSView {
         let stack = NSStackView(views: buttons)
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 2
-        // The glass sizes its content view to fill it, so the margin that
+        // The surface sizes its content to fill it, so the margin that
         // keeps the hover fill clear of the rounded ends lives here.
         stack.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        glass.style = .regular
-        glass.cornerRadius = 16
-        glass.contentView = stack
-        glass.translatesAutoresizingMaskIntoConstraints = false
+        let surface: NSView
+        if #available(macOS 26.0, *), usesGlass {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = 16
+            glass.contentView = stack
+            surface = glass
+        } else {
+            surface = PillMaterialView(cornerRadius: 16)
+            surface.addSubview(stack)
+        }
+        surface.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: glass.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
-            glass.heightAnchor.constraint(equalToConstant: 32),
+            stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: surface.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+            surface.heightAnchor.constraint(equalToConstant: 32),
         ])
+        return surface
     }
+
+    #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.htmlBlockControls YES`
+    /// show the pills macOS 15 gets, to check them on a newer system.
+    private static let usesGlass = !UserDefaults.standard.bool(forKey: "MarkdownPreview.htmlBlockControls")
+    #else
+    private static let usesGlass = true
+    #endif
 
     private func showCopyIcon() {
         copyButton.setImage(Self.codeIcons["copy"],
@@ -293,7 +319,54 @@ final class BlockGlassHUD: NSView {
     /// there goes to the page.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return hit.isDescendant(of: zoomGlass) || hit.isDescendant(of: actionsGlass) ? hit : nil
+        return hit.isDescendant(of: zoomPill) || hit.isDescendant(of: actionsPill) ? hit : nil
+    }
+}
+
+/// The surface of a pill before macOS 26: a material of the system
+/// that blurs the page under it, a light tint over it that makes the
+/// capsule brighter than a white page and than the gray of a code card,
+/// and a hairline edge. The material is a view below the buttons, not
+/// their parent: in a material the system draws text and icons blended
+/// with it, gray where the glass pill has them in the color of text.
+private final class PillMaterialView: NSView {
+    private let tint = NSView()
+
+    init(cornerRadius: CGFloat) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+        let material = NSVisualEffectView()
+        material.material = .popover
+        material.blendingMode = .withinWindow
+        // The pills show on hover in a window that can be inactive.
+        material.state = .active
+        tint.wantsLayer = true
+        for view in [material, tint] {
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // A raised surface is lighter than what it is on, in both
+        // appearances: near white on a light page, a step up from the
+        // page on a dark one.
+        tint.layer?.backgroundColor = NSColor.white.withAlphaComponent(isDark ? 0.1 : 0.7).cgColor
+        layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.2)
+                                     : NSColor.black.withAlphaComponent(0.18)).cgColor
     }
 }
 
@@ -302,7 +375,6 @@ final class BlockGlassHUD: NSView {
 /// the page's own HUD and code block buttons do. A plain view, not an
 /// NSButton: on macOS 27 a borderless NSButton on glass gets a system hover
 /// shaped by its content, so the buttons' fills would all differ.
-@available(macOS 26.0, *)
 private final class HUDButton: NSView {
     let act: String
     var onPress: ((String) -> Void)?

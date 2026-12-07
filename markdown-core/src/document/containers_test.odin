@@ -1,5 +1,6 @@
 package document
 
+import "core:strings"
 import "core:testing"
 
 // The containers of a block (`Shape.nest`), from the outer one in, and
@@ -93,4 +94,17 @@ test_an_edit_before_a_long_quote_parses_a_piece :: proc(t: ^testing.T) {
 	for i in 0 ..< min(doc.count, all.count) {
 		testing.expectf(t, block_at(&doc, i).shape == block_at(&all, i).shape, "block %d", i)
 	}
+}
+
+// A block in more containers than a byte counts: all of them start and
+// end at it (`nest_opens`, `nest_closes`).
+@(test)
+test_a_block_in_300_quotes_opens_and_closes_all :: proc(t: ^testing.T) {
+	quotes := strings.repeat("> ", 300, context.temp_allocator)
+	doc := parse(strings.concatenate({quotes, "a\n"}, context.temp_allocator))
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, nest_depth(b), 300)
+	testing.expect_value(t, nest_opens(b), 300)
+	testing.expect_value(t, nest_closes(b), 300)
 }
