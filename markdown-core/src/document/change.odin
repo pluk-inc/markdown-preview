@@ -438,7 +438,7 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 			return
 		}
 	}
-	p.fresh = parse_owned(p.source, reveal)
+	p.fresh = parse_owned(p.source, reveal, doc.line_breaks)
 	// The document takes the source from `p`.
 	p.fresh.source = nil
 	p.first, p.count, p.added, p.base, p.all = 0, doc.count, p.fresh.count, 0, true
@@ -599,7 +599,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	had := piece_notes(doc, start, old_end)
 	found: Found_Notes
 	defer found_destroy(&found)
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), doc.line_breaks, end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
 	fresh := &p.fresh
 	// A tag whose text does not show came with the edit: its end tag
 	// can be after the piece.
@@ -979,7 +979,7 @@ prepare_rows :: proc(doc: ^Document, p: ^Pending) -> bool {
 	if r, has := reveal_in(p.reveal, first_line, new_end - first_line).?; has {
 		reveal = r + body - start
 	}
-	p.fresh = parse_rows(source[start:body], p.source[first_line:new_end], doc.items, len(p.source), reveal)
+	p.fresh = parse_rows(source[start:body], p.source[first_line:new_end], doc.items, len(p.source), doc.line_breaks, reveal)
 	fresh := &p.fresh
 	added := 1 + bytes.count(p.source[first_line:new_end], {'\n'}) + 1
 	ok := fresh.count == 1 && !fresh.hides && !fresh.cells_cut && len(fresh.defs) == 0
@@ -1073,3 +1073,104 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		rows_was = rows,
 	}
 }
+
+// The texts of `fresh`, a parse of the source of the document with
+// another rule for soft breaks (`Document.line_breaks`), in the blocks of
+// the document: a soft break is one byte either way, a space or a line
+// break, so each text keeps its size, its spans, and its places, and
+// each address of the document stays. The alternative text of an image
+// has soft breaks too, and goes with it. False, with no change, where
+// the two have other blocks or texts of other sizes.
+take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
+	if doc.count != fresh.count || !blocks_pair(doc, fresh, false) {
+		return false
+	}
+	blocks_pair(doc, fresh, true)
+	doc.line_breaks = fresh.line_breaks
+	return true
+}
+
+// Each block of `doc` with the block of the same number of `fresh`, part
+// by part (the parts of the two can have other sizes). With `take`, the
+// block of `doc` takes the texts of the other one (`text_take`); with
+// none, false where a pair does not match (`texts_match`). The two have
+// the same count of blocks.
+@(private)
+blocks_pair :: proc(doc, fresh: ^Document, take: bool) -> bool {
+	fp, fs := 0, 0
+	for part in doc.parts {
+		for &a in part_blocks(part) {
+			for fs >= fresh.parts[fp].count {
+				fp, fs = fp + 1, 0
+			}
+			b := &fresh.parts[fp].blocks[fs]
+			fs += 1
+			if take {
+				text_take(doc, fresh, &a.text, &b.text)
+				for &cell, c in a.cells {
+					text_take(doc, fresh, &cell, &b.cells[c])
+				}
+				continue
+			}
+			if a.kind != b.kind || !texts_match(doc, fresh, &a.text, &b.text) || len(a.cells) != len(b.cells) {
+				return false
+			}
+			for &cell, c in a.cells {
+				if !texts_match(doc, fresh, &cell, &b.cells[c]) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// Two texts of one source with other rules for soft breaks: the same
+// size, and the same spans, with an image at the same ones.
+@(private)
+texts_match :: proc(doc, fresh: ^Document, a, b: ^Text) -> bool {
+	if len(a.bytes) != len(b.bytes) || len(a.spans) != len(b.spans) {
+		return false
+	}
+	for s, k in a.spans {
+		image := b.spans[k].image
+		if (s.image == 0) != (image == 0) || int(s.image) > len(doc.links) || int(image) > len(fresh.links) {
+			return false
+		}
+	}
+	return true
+}
+
+// `a` takes the bytes of `b`, a text of the same size (`texts_match`), as
+// a new text: a text does not change after the parser made it. It keeps
+// its own spans, which name the links of its own document, and each
+// image of it takes the alternative text of the image of `b`.
+@(private)
+text_take :: proc(doc, fresh: ^Document, a, b: ^Text) {
+	if len(a.spans) == 0 {
+		return
+	}
+	for s, k in a.spans {
+		if s.image == 0 {
+			continue
+		}
+		to, from := &doc.links[s.image - 1], fresh.links[b.spans[k].image - 1]
+		// A formula has its LaTeX in `address`, with the soft breaks.
+		if to.alt != from.alt {
+			delete(to.alt)
+			to.alt = strings.clone(from.alt)
+		}
+		if to.address != from.address {
+			delete(to.address)
+			to.address = strings.clone(from.address)
+		}
+	}
+	spans_size := len(a.spans) * size_of(Span)
+	memory, _ := mem.alloc_bytes_non_zeroed(spans_size + len(b.bytes), align_of(Span))
+	spans := mem.slice_data_cast([]Span, memory[:spans_size])
+	copy(spans, a.spans)
+	copy(memory[spans_size:], b.bytes)
+	text_destroy(a)
+	a^ = {bytes = memory[spans_size:], spans = spans}
+}
+

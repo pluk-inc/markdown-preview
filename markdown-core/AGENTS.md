@@ -46,8 +46,8 @@ with Shift to select, the delete keys of the system, and the marks of
 bold text, code, and a link that show at the caret. Text that is
 selected goes out with a delete, and typed text takes its place.
 The reader style from the app: font, text size and zoom, line spacing,
-bold text, margins, content width, text alignment, theme colors, light
-and dark.
+bold text, margins, content width, text alignment, strict line
+breaks, theme colors, light and dark.
 
 The colors of code: the display gives each glyph of a code block the
 color of its role, from the runs that a color extension gives
@@ -1733,6 +1733,16 @@ Text alignment (2026-12-06, `layout.block_align`):
   line is shaped again: a second CoreText line for each. Made only for
   the lines that show, the decorations of its text (inline code, links)
   would need their places after the justification too.
+
+Strict line breaks (2026-12-06, `Document.line_breaks`):
+
+- The parser makes a soft break "\n" itself, not with md4c's
+  `MD_FLAG_HARD_SOFT_BREAKS`: after a line break of HTML (`<br>` at the
+  end of a line) the flag would give a second one, which the parser
+  leaves out for a soft break (`Html_State.broke`).
+- The style (`strict_line_breaks`) and the document (`line_breaks`)
+  name the rule from two sides: the style as the setting of the app, the
+  document as what its text has.
 
 The language of a code block (2026-12-04):
 
@@ -4676,4 +4686,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
   HTML and the code keep their place). The check on the hidden display
   did not run: the window of the app opened on another Space of the
   main display, where Accessibility does not see it.
+- **2026-12-06** — Strict line breaks of Settings → Reading in the
+  native page (`mdcore_style.strict_line_breaks`,
+  `Document.line_breaks`). The web page shows a line break of the
+  source in a paragraph (a soft break) as a line break, and joins the
+  lines only with the setting on; the native page joined them always.
+  The parser makes a soft break "\n" or " " as the document says, each
+  parse of a piece takes the rule from the document (`prepare`,
+  `block_map`, `format`), and `mdcore_set_style` parses all of the
+  source again when the rule changes, after the lock of the source as
+  each change takes it. A soft break is one byte either way, so the
+  blocks, the addresses, and the caret stay. A core with no style
+  (`bench.m`) has the default of the app, line breaks: the numbers of
+  the benchmark are of documents with more lines from here (see
+  `BENCHMARKS.md`). Tested in `line_breaks_test.odin`.
 

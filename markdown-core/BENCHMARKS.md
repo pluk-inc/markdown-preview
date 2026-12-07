@@ -213,6 +213,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-06 | the map of the caret in a large table is of its row; with the two rows above, a typed character in a table of 20,000 rows is 11.3 ms of the core, from 368 (see the section) | 534 / 531 to the drawn frame, 543 / 552 to the committed one (the base 531 / 523 and 539 / 545; not marked, the Mac had load) | 72 / 80 (the base 72 / 81); highest 167 / 174 (the base 167 / 181, marked) | 503 / 512 (the base 462 / 567; not marked) | 11.3 / 13.5 (the base 11.4 / 11.4; instructions -0.1 % / +0.2 %); the parse 0.12 / 7.93 (the base 0.11 / 7.36; the same instructions) | none | 0.58 / 0.51 (the base 0.62 / 0.54; the same instructions) | 5.75 / 14.3 at the first frame (the base too) |
 | 2026-12-06 | Tab and Shift-Tab in native Edit Mode (see the section) | 507 / 515 to the drawn frame, 514 / 532 to the committed one (the base 514 / 509 and 522 / 528; not marked, the Mac had load) | 59.6 / 79.4 (the base 59.3 / 79.2); highest 154 / 174 (the base too) | 474 / 491 (the base 475 / 499) | 11.2 / 11.3 (the base 12.1 / 11.0; instructions -0.3 % / +0.0 %); the parse 0.11 / 6.73 (the base 0.11 / 6.66) | none | 0.63 / 0.51 (the base 0.63 / 0.51; the same instructions) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
 | 2026-12-06 | Settings → Reading → Text alignment in the native page (see the section) | 510 / 497 to the drawn frame, 518 / 515 to the committed one (the base 495 / 504 and 502 / 522; not marked) | 59.3 / 79.4 (the base 59.5 / 79.5); highest 157 / 174 (the base 154 / 174) | 459 / 471 (the base 451 / 477) | 12.0 / 12.0 (the base 11.8 / 12.1; instructions -0.1 % / -0.1 %); the parse 0.12 / 7.97 (the base 0.12 / 7.94) | none | 0.51 / 0.39 (the base 0.51 / 0.39; the same instructions) | 5.78 / 14.4 at the first frame (the base 5.79 / 14.3) |
+| 2026-12-06 | line breaks of the source show in the native page, as the web page shows them with Strict line breaks off (see the section; the documents of the benchmark have more lines from here) | 493 / 514 to the drawn frame, 500 / 532 to the committed one (the base 499 / 523 and 506 / 541; not marked, the Mac had load) | 59.5 / 79.4 (the base 59.6 / 79.5); highest 155 / 174 (the base 156 / 174) | 450 / 486 (the base 454 / 496) | 11.5 / 11.3 (the base 11.3 / 11.4; instructions -0.2 % / +0.1 %); the parse 0.11 / 7.40 (the base 0.11 / 7.42) | none | 0.57 / 0.48 (the base 0.51 / 0.42; instructions +0.5 % / -2.7 %) | 5.78 / 14.3 at the first frame (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3957,4 +3958,44 @@ the base of the stack), ten launches of each document in turns:
 | CPU of the app process 6 s after the frame, short / long (ms) | 451 / 477 | 459 / 471 | not marked |
 | Instructions then, short / long (millions) | 2951 / 3340 | 2910 / 3312 | -1.4 % (marked) / -0.8 % |
 | Memory then, short / long (MB) | 59.5 / 79.5 | 59.3 / 79.4 | not marked |
+
+## Line breaks of the source in the native page (2026-12-06)
+
+The second of three pull requests for the Reading settings. A core with
+no style has the default of the app now, Strict line breaks off: a
+line break of the source in a paragraph is a line break, and the
+documents of `core.py` are laid out with more lines than the base lays
+them out. `core.py --base origin/main` (short and long, four runs, load
+6) has eight marks; the one that is more work is a typed character at
+a caret that a click put in the view: +76.4 % instructions for `short`
+(1.24 to 1.90 ms), +8.3 % for `long`. The click is at the same point of
+the view, which the taller paragraphs put in other text. With the core
+made to join the lines, as the base does (a run of that case only), the
+same case is -0.4 % / +0.2 % instructions: the code of the change costs
+nothing there, the other document does. The other marks are 1 to 3.5 %
+fewer instructions, of the same cause.
+
+`core.py --base origin/main --documents all` (main 097ff5ec, with the
+two pull requests below; all eleven documents, load 3) shows the same
+cause in two more documents. `paragraph` is one paragraph of many
+source lines: as lines of their own they are much less work than one
+long paragraph to break, so its first view is -86 % instructions (129
+to 19.2 ms), a new width and a change of the text -91 % (117 to 11.7
+ms, 115 to 8.68 ms), and the full run -88 %. Only the frames through
+all of it are more work (+16.3 % instructions, 3.80 to 6.59 ms): more
+lines to draw. `real` is 10 % fewer instructions for its first view and
+its full run, and all of it laid out is -4.8 % instructions (the time
++19 %, not in the instructions). `front` has the typed character at a
+caret of `short` again (+74.2 %), with the same cause. No other case is
+more work.
+
+`app.py`, a Release build of this pull request against main (afc73736),
+ten launches of each document in turns (load 4):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 499 / 523 | 493 / 514 | not marked |
+| CPU of the app process 6 s after the frame, short / long (ms) | 454 / 496 | 450 / 486 | not marked |
+| Instructions then, short / long (millions) | 2950 / 3340 | 2910 / 3311 | -1.4 % (marked) / -0.9 % |
+| Memory then, short / long (MB) | 59.6 / 79.5 | 59.5 / 79.4 | not marked |
 

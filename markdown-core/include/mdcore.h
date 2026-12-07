@@ -79,6 +79,10 @@ typedef struct {
     // that HTML aligns keeps its alignment, and code and tables keep
     // theirs.
     int text_align;
+    // Settings → Reading → Strict line breaks: a line break of the source
+    // in a paragraph is a space, and its lines flow into one. Off, as the
+    // web page shows it: each such line break is a line break.
+    bool strict_line_breaks;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

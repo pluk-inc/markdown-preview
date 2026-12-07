@@ -123,6 +123,10 @@ Style :: struct {
 	// list items (the Text alignment setting). Text that HTML aligns
 	// keeps its alignment, and code and tables keep theirs.
 	text_align:      Text_Align,
+	// Settings → Reading → Strict line breaks: a line break of the
+	// source in a paragraph is a space, and its lines flow into one.
+	// Off, as the web page: each such line break is a line break.
+	strict_line_breaks: bool,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

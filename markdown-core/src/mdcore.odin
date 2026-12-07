@@ -635,6 +635,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.caret = -1
 	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
 	ctx.style = default_style()
+	ctx.doc.line_breaks = !ctx.style.strict_line_breaks
 	ctx.page.pictures = &ctx.pictures
 	ctx.words = extension.MESSAGES
 	ctx.page.words = &ctx.words
@@ -713,8 +714,47 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
+	// Another rule for line breaks parses the document again: the lock of
+	// the source first, as for each change of it, and the rule read under
+	// it. The parse runs with no lock of the view, so frames go on.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	breaks := !style.strict_line_breaks
+	reparse := breaks != ctx.doc.line_breaks
+	parsed: document.Document
+	defer if reparse {
+		document.destroy(&parsed)
+	}
+	if reparse {
+		parsed = document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks)
+	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	// The layout holds the texts and the fonts of before. It still knows
+	// the place, and a missing record of it is laid out from those texts.
+	take_place(ctx)
+	if reparse {
+		// A soft break is one byte of its text either way, a space or a
+		// line break: the texts take the bytes of the new parse, and each
+		// block, address, selection, match of Find, and place stays.
+		if document.take_line_breaks(&ctx.doc, &parsed) {
+			if len(ctx.find_needle) > 0 {
+				ctx.find_stale = true
+			}
+		} else {
+			// Other blocks (no case is known): as an edit with no change of
+			// the source, as `reveal_block` makes one.
+			ctx.doc.line_breaks = breaks
+			same := strings.clone(string(ctx.doc.source))
+			defer delete(same)
+			pending := document.prepare(&ctx.doc, {0, len(ctx.doc.source), same}, ctx.doc.reveal)
+			defer document.discard(&pending)
+			commit_held(ctx, &pending)
+			if ctx.caret >= 0 {
+				caret_changed(ctx)
+			}
+		}
+	}
 	fresh := style^
 	// A font the host left out falls back on another one.
 	if fresh.body_font == nil {
@@ -729,8 +769,6 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	}
 	fresh.bold_font = text.font_retain(fresh.bold_font != nil ? fresh.bold_font : fresh.body_font)
 	fresh.heading_font = text.font_retain(fresh.heading_font != nil ? fresh.heading_font : fresh.bold_font)
-	// The layout holds fonts of the old style. It still knows the place.
-	take_place(ctx)
 	layout.begin(&ctx.page, nil, fresh, 0)
 	// A figure has the fonts and the colors of the style: each is made
 	// again for other ones, and its pixels too. For another zoom alone it

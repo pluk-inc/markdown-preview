@@ -326,7 +326,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 	// The references of the piece have the numbers that the document
 	// has for them (`Piece_Notes`): the source is the one of the document.
 	had := piece_notes(doc, start, end)
-	fresh = parse_piece(text[:], 0, len(doc.source), places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = images, lines = lines)
+	fresh = parse_piece(text[:], 0, len(doc.source), doc.line_breaks, places, block - first, pairs = pairs, reveal = reveal_in(doc.reveal, base, len(text)), at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = images, lines = lines)
 	// The piece must give the block as the document has it. It does not
 	// when the limit of the parser for the uses of definitions cuts a
 	// use in the piece that a parse of all keeps: then the places are
@@ -371,7 +371,7 @@ block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: 
 		}
 		text = make([dynamic]u8, len(doc.source))
 		copy(text[:], doc.source)
-		fresh = parse_piece(text[:], 0, len(doc.source), places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true, images = images, lines = lines)
+		fresh = parse_piece(text[:], 0, len(doc.source), doc.line_breaks, places, block, pairs = pairs, reveal = doc.reveal, at_start = true, whole = true, images = images, lines = lines)
 		base, index = 0, block
 	}
 	return

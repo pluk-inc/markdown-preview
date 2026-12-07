@@ -59,6 +59,9 @@ nonisolated struct NativeRendererStyle {
         case .right: 3
         case .justified: 4
         }
+        // Settings → Reading → Strict line breaks: off, a line break of the
+        // source in a paragraph is a line break, as on the web page.
+        style.strict_line_breaks = StrictLineBreaksSetting.current
 
         /// The color's sRGB channels for this appearance; black if it has none.
         func srgb(_ color: NSColor) -> MarkdownHTML.SRGBColor {

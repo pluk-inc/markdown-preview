@@ -75,12 +75,12 @@ plain_rows :: proc(lines: []u8) -> bool {
 // cells of those rows. `reveal` is an offset in the two, one after the
 // other. The parsed document owns its text, which is its source.
 @(private)
-parse_rows :: proc(head, rows: []u8, items, full_size: int, reveal: Maybe(int), places: ^[dynamic]Place = nil, pairs: ^[dynamic]Pair = nil) -> Document {
+parse_rows :: proc(head, rows: []u8, items, full_size: int, line_breaks: bool, reveal: Maybe(int), places: ^[dynamic]Place = nil, pairs: ^[dynamic]Pair = nil) -> Document {
 	text := make([dynamic]u8, 0, len(head) + len(rows) + 1)
 	append(&text, ..head)
 	append(&text, ..rows)
 	append(&text, '\n')
-	return parse_piece(text[:], items, full_size, places, 0, pairs = pairs, reveal = reveal)
+	return parse_piece(text[:], items, full_size, line_breaks, places, 0, pairs = pairs, reveal = reveal)
 }
 
 // What a map of a block has (`caret_map`): the cells from `first_cell` to
@@ -166,7 +166,7 @@ row_map :: proc(doc: ^Document, block, start, body, row, line, end: int, pairs: 
 	}
 	own: [dynamic]Pair
 	defer delete(own)
-	fresh := parse_rows(doc.source[start:body], doc.source[first:end], 0, len(doc.source), reveal, &places, pairs != nil ? &own : nil)
+	fresh := parse_rows(doc.source[start:body], doc.source[first:end], 0, len(doc.source), doc.line_breaks, reveal, &places, pairs != nil ? &own : nil)
 	defer destroy(&fresh)
 	// The cells of the parse are the ones of the table: of the rows, and
 	// of the header for the first row.
