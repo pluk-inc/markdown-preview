@@ -894,6 +894,15 @@ final class NativeRendererView: NSView {
     /// `nil` when the reader chose none. `nil` here: the document has no
     /// place for a file.
     var imageFileChooser: ((@escaping (String?) -> Void) -> Void)?
+    /// In Edit mode: the reader pastes or drops pictures. The owner saves
+    /// the picture of the pasteboard, or each image file of it, beside
+    /// the document, as the web editor does, and gives the Markdown of
+    /// each image to its second input, which says if the page took them
+    /// (the owner removes the files of images that it did not take).
+    /// `nil` here: a paste is text only.
+    var pastedImageSaver: ((NSPasteboard, @escaping ([String]) -> Bool) -> Void)?
+    /// A drag over the page has a picture that the page takes.
+    private var dragHasImage = false
     /// The image that the popover is for, with its Markdown as the
     /// document has it now.
     fileprivate var editedImage: PageImage?
@@ -2498,10 +2507,33 @@ private final class PageArea: NSView {
         addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self
         ))
+        // A picture that is dragged to the page in Edit Mode goes into
+        // the document, as a pasted one does.
+        registerForDraggedTypes([.fileURL, .png, .tiff])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // Only a move of the pointer moves the caret of a drag.
+    override func wantsPeriodicDraggingUpdates() -> Bool { false }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        owner?.imageDragEntered(sender)
+        return draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        owner?.imageDrag(movedTo: convert(sender.draggingLocation, from: nil)) ?? []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        owner?.dropImage(sender, at: convert(sender.draggingLocation, from: nil)) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
     /// The pointer is on no footnote of the page now, and on no diagram.
@@ -3935,9 +3967,67 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         finishLoading()
         // The core can have no edit for the selection (one over two cells
         // of a table): the document did not change.
-        guard isEditable, hasCaret, let text = NSPasteboard.general.string(forType: .string),
-              put(text, typed: false).applied else { return }
+        guard isEditable, hasCaret else { return }
+        let pasteboard = NSPasteboard.general
+        // A pasteboard with a picture gives the picture, also when it has
+        // text too (a picture that a browser copied has its address): the
+        // rule of the web editor.
+        if putImage(from: pasteboard) { return }
+        guard let text = pasteboard.string(forType: .string), put(text, typed: false).applied else { return }
         didEdit()
+    }
+
+    /// The picture of a pasteboard goes in at the caret. False for a
+    /// pasteboard with no picture, and with no owner that saves one.
+    private func putImage(from pasteboard: NSPasteboard) -> Bool {
+        guard let saver = pastedImageSaver, NSImage.canInit(with: pasteboard) else { return false }
+        saver(pasteboard) { [weak self] images in
+            // The save can end after a sheet: the document can be out of
+            // Edit Mode by then. More than one image: each in a
+            // paragraph of its own.
+            guard let self, self.isEditable, self.hasCaret,
+                  self.put(images.joined(separator: "\n\n"), typed: false).applied else {
+                // No edit for this selection.
+                NSSound.beep()
+                return false
+            }
+            self.didEdit()
+            return true
+        }
+        return true
+    }
+
+    /// A drag comes over the page: the page takes it in Edit Mode when it
+    /// has a picture. The pasteboard of a drag does not change, so it is
+    /// read one time.
+    fileprivate func imageDragEntered(_ drag: NSDraggingInfo) {
+        dragHasImage = isEditable && pastedImageSaver != nil && NSImage.canInit(with: drag.draggingPasteboard)
+    }
+
+    fileprivate func imageDragEnded() {
+        dragHasImage = false
+    }
+
+    /// The caret goes with the pointer of a drag of a picture, and shows
+    /// where the picture goes in. No operation for another drag, and at
+    /// a place with no room for text.
+    fileprivate func imageDrag(movedTo point: NSPoint) -> NSDragOperation {
+        // Edit Mode can end while the drag is over the page.
+        guard dragHasImage, isEditable, takeCaret(at: point) else { return [] }
+        caretDidMove()
+        return .copy
+    }
+
+    /// The picture of a drag goes in at the point where it is let go. The
+    /// caret of the last move can be at another text by now: that move
+    /// can scroll the page to keep the caret in view, under a pointer
+    /// that stays.
+    fileprivate func dropImage(_ drag: NSDraggingInfo, at point: NSPoint) -> Bool {
+        finishLoading()
+        guard dragHasImage, isEditable, takeCaret(at: point) else { return false }
+        // The keys go on at the picture.
+        window?.makeFirstResponder(self)
+        return putImage(from: drag.draggingPasteboard)
     }
 
     // The core keeps the changes of the reader (`mdcore_undo`): the

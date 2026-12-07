@@ -684,3 +684,21 @@ test_a_break_in_a_cell_is_a_new_line_in_it :: proc(t: ^testing.T) {
 	testing.expect_value(t, address_in(places[:], 0, after), Address{block = 0, cell = 1, byte = 2})
 	testing.expect_value(t, address_in(places[:], 0, after - len("<br>")), Address{block = 0, cell = 1, byte = 1})
 }
+
+@(test)
+test_text_for_a_cell_has_no_line_break_of_the_source :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"plain", "plain"},
+		{"a\nb", "a<br>b"},
+		{"![1](p/1.png)\n\n![2](p/2.png)", "![1](p/1.png)<br>![2](p/2.png)"},
+		{"a\r\nb\n", "a<br>b"},
+		{"\n\na", "a"},
+		{"\n", ""},
+		{"a\\\nb", "a\\\\<br>b"},
+		{"a\\\\\nb", "a\\\\<br>b"},
+	}
+	for c in cases {
+		got := cell_text(c[0], context.temp_allocator)
+		testing.expectf(t, got == c[1], "%q: got %q, want %q", c[0], got, c[1])
+	}
+}
