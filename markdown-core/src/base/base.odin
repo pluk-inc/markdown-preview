@@ -8,10 +8,23 @@ Color :: [4]u8 // r, g, b, a; not premultiplied
 // The text package is the only one that looks inside.
 Font :: distinct rawptr
 
+// The reader's alignment of text (`Style.text_align`), the numbers of
+// `mdcore_style.text_align`.
+Text_Align :: enum i32 {
+	Document, // the document's own
+	Left,
+	Center,
+	Right,
+	Justified,
+}
+
 Align :: enum u8 {
 	Left,
 	Center,
 	Right,
+	// Each line of the text as wide as its room, but the last one and a
+	// line that ends with a line break, which stand at the left.
+	Justified,
 }
 
 Quad_Kind :: enum u32 {
@@ -106,6 +119,10 @@ Style :: struct {
 	// already; a figure (a diagram) is made at the sizes of a page with
 	// no zoom and is drawn this much larger, as a web page does it.
 	zoom:            f64,
+	// The reader's alignment of the lines of paragraphs, headings, and
+	// list items (the Text alignment setting). Text that HTML aligns
+	// keeps its alignment, and code and tables keep theirs.
+	text_align:      Text_Align,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

@@ -72,6 +72,13 @@ typedef struct {
     // already; a figure (a diagram) is made at the sizes of a page with no
     // zoom and is drawn this much larger, as a web page does it.
     double zoom;
+    // The reader's alignment of the lines of paragraphs, headings, and
+    // list items (the Text alignment setting): 0 the document's own, 1
+    // left, 2 center, 3 right, 4 justified (each line as wide as the
+    // column but the last one and one that ends with a line break). Text
+    // that HTML aligns keeps its alignment, and code and tables keep
+    // theirs.
+    int text_align;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

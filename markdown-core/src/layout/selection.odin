@@ -745,7 +745,13 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		height = text_line_height(l, nil)
 		top = box.bottom - height - f32(int(b.empties) - n) * empty_height(l)
 		bar_top, bar_height = caret_bar(l, nil, top, height)
-		return l.column_x, top, height, bar_top, bar_height, p, true
+		// Where text typed there starts: a paragraph of the reader's
+		// alignment, or of the alignment of an HTML tag that is open
+		// before the block (`inside`), which is around the typed text
+		// too. Not of the block's own tag ("<p align="left">"): it ends
+		// before the typed text.
+		align := b.aligned && b.inside ? b.align : reader_align(l, .Left)
+		return l.column_x + aligned(align, l.column), top, height, bar_top, bar_height, p, true
 	}
 	found := caret_line(part, box, b, src, at.byte, upstream)
 	if found < 0 && b.kind == .Table {

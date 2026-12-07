@@ -202,7 +202,7 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 			append(out, '|')
 			for column in cells.columns[0] ..= cells.columns[1] {
 				switch b.aligns[column] {
-				case .Left:
+				case .Left, .Justified:
 					append(out, " --- |")
 				case .Center:
 					append(out, " :---: |")

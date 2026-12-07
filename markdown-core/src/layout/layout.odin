@@ -856,6 +856,11 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	para.align = align
 	for {
 		line := text.paragraph_next_line(para.handle, start, max(width, ROOM_LEAST)) or_break
+		// Justified: each line but the last one, and one that ends with
+		// a line break, is as wide as the room.
+		if align == .Justified && line.end < para.len && para.src != nil && !break_before(para, line.end) {
+			text.line_justify(&line, width)
+		}
 		lx := x + aligned(align, width - line.width)
 		// A line with a picture that is higher than the lines of the
 		// paragraph is as high as it must be for the picture.
@@ -875,7 +880,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	// A text that ends with a line break ("<br>" at the end of a cell of
 	// a table) has an empty line after it, as in an editor: the caret
 	// after the break is there.
-	if para.src != nil && !para.mono && len(l.work.lines) > 0 && para.base + para.len <= len(para.src.bytes) && para.src.bytes[para.base + para.len - 1] == '\n' {
+	if !para.mono && len(l.work.lines) > 0 && break_before(para, para.len) {
 		last := l.work.lines[len(l.work.lines) - 1]
 		if int(last.para) == index {
 			if line, ok := text.paragraph_end_line(para.handle, last.line); ok {
@@ -892,13 +897,49 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 @(private)
 aligned :: proc(align: base.Align, room: f32) -> f32 {
 	switch align {
-	case .Left:
+	case .Left, .Justified:
 	case .Center:
 		return room / 2
 	case .Right:
 		return room
 	}
 	return 0
+}
+
+// Where the lines of a paragraph or a heading stand: the reader's
+// alignment (`Style.text_align`), or the block's own where a tag of HTML
+// says it (`Block.aligned`) or where it shows as its source.
+@(private)
+block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
+	if b.aligned || b.html_source {
+		return b.align
+	}
+	return reader_align(l, b.align)
+}
+
+// The reader's alignment of text (`Style.text_align`), or `own` for the
+// document's own.
+@(private)
+reader_align :: proc(l: ^Layout, own: base.Align) -> base.Align {
+	switch l.style.text_align {
+	case .Document:
+	case .Left:
+		return .Left
+	case .Center:
+		return .Center
+	case .Right:
+		return .Right
+	case .Justified:
+		return .Justified
+	}
+	return own
+}
+
+// True when the text of a paragraph has a line break right before
+// `end`, a byte offset of the paragraph.
+@(private)
+break_before :: proc(para: ^Para, end: int) -> bool {
+	return para.src != nil && end > 0 && para.base + end <= len(para.src.bytes) && para.src.bytes[para.base + end - 1] == '\n'
 }
 
 // The room at each side of inline code, between its text and the edge
@@ -1567,7 +1608,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			text_lines := len(work.lines)
-			l.y = place_para(l, para, x, l.y, width, b.align)
+			l.y = place_para(l, para, x, l.y, width, block_align(l, b))
 			if b.pictured {
 				settle_marker(l, slot, text_lines)
 			}
