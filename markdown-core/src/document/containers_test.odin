@@ -71,3 +71,26 @@ test_an_edit_keeps_the_containers_of_a_parse_of_all :: proc(t: ^testing.T) {
 		testing.expectf(t, a.nest == b.nest && a.opens == b.opens && a.closes == b.closes, "block %d: %x/%d/%d, not %x/%d/%d", i, a.nest, a.opens, a.closes, b.nest, b.opens, b.closes)
 	}
 }
+
+// An edit before a quote that goes on past the blocks that the edit
+// compares after it (`GUARD_BLOCKS`) is a parse of a piece: the parse
+// ends in the quote, and the last block that it compares closes it there
+// (`Shape.closes`), where the document goes on in it.
+@(test)
+test_an_edit_before_a_long_quote_parses_a_piece :: proc(t: ^testing.T) {
+	source := "a\n\nb\n\nc\n\nxy\n\n> q1\n> - i1\n> - i2\n> - i3\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	at := block_start(&doc, 3) + 1
+	p := prepare(&doc, {at, at, "z"})
+	testing.expect(t, !p.all)
+	testing.expect(t, p.count <= 2)
+	commit(&doc, &p)
+	discard(&p)
+	all := parse(string(doc.source))
+	defer destroy(&all)
+	testing.expect_value(t, doc.count, all.count)
+	for i in 0 ..< min(doc.count, all.count) {
+		testing.expectf(t, block_at(&doc, i).shape == block_at(&all, i).shape, "block %d", i)
+	}
+}
