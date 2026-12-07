@@ -1020,10 +1020,9 @@ final class NativeRendererView: NSView {
 
     /// The pills of the web page on the block under the pointer: Copy
     /// and Wrap on a code block; the zoom, Copy, and Open in Window on a
-    /// diagram. One view for both kinds (`BlockGlassHUD`, macOS 26), made
-    /// on the first hover; `NSView` for macOS 15, which has no such pills
-    /// on this page.
-    private var blockHUD: NSView?
+    /// diagram. One view for both kinds (`BlockGlassHUD`), made on the
+    /// first hover.
+    private var blockHUD: BlockGlassHUD?
     /// The block that the pills are on, with its frame in the page's
     /// coordinates (`PillTarget`).
     private var pillTarget: PillTarget?
@@ -1551,7 +1550,6 @@ final class NativeRendererView: NSView {
 
     /// The pointer is at `point` of the page, or not on the page (`nil`).
     private func hoverCodeBlock(at point: NSPoint?) {
-        guard #available(macOS 26.0, *) else { return }
         var block = mdcore_code_block()
         let found = point.map { mdcore_code_block_at(ctx, $0.x, $0.y, &block) } ?? 0
         if found < 0 { return retryPointerShapeSoon() }
@@ -1608,10 +1606,9 @@ final class NativeRendererView: NSView {
     /// block (the list of the formatting bar): the reader takes one, or
     /// types a name. In Read mode too, as a click on a task is a change
     /// of the document there.
-    @available(macOS 26.0, *)
     private func showLanguagePopover(for id: Int) {
         discardLanguagePopover()
-        guard let language = codeLanguage(id), let hud = blockHUD as? BlockGlassHUD else { return }
+        guard let language = codeLanguage(id), let hud = blockHUD else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
@@ -1683,9 +1680,8 @@ final class NativeRendererView: NSView {
 
     // MARK: - The pills of a block
 
-    @available(macOS 26.0, *)
     private var blockGlassHUD: BlockGlassHUD {
-        if let hud = blockHUD as? BlockGlassHUD { return hud }
+        if let hud = blockHUD { return hud }
         let hud = BlockGlassHUD()
         // The wheel over the pills scrolls the page under them: they go
         // with their block, and another place is under the pointer.
@@ -1714,8 +1710,7 @@ final class NativeRendererView: NSView {
     /// they show already: a scroll placed them (`followPills`) before the
     /// look at the pointer.
     private func showPills(on target: PillTarget) {
-        guard #available(macOS 26.0, *) else { return }
-        let hud = blockHUD as? BlockGlassHUD
+        let hud = blockHUD
         // The pills stay on the block of their popover while it shows.
         if hud?.isPinned == true { return }
         if target == pillTarget, hud?.shownBlock != nil { return }
@@ -1725,7 +1720,7 @@ final class NativeRendererView: NSView {
 
     /// The pills at the place of their block in the view now.
     private func placePills() {
-        guard #available(macOS 26.0, *), let target = pillTarget else { return }
+        guard let target = pillTarget else { return }
         let hud = blockGlassHUD
         hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
                        level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped,
@@ -1737,15 +1732,14 @@ final class NativeRendererView: NSView {
     /// The pointer left a block of `kind`: its pills go, but not while the
     /// pointer is on them (`BlockGlassHUD.leave`).
     private func leavePills(diagram: Bool) {
-        guard #available(macOS 26.0, *), let hud = blockHUD as? BlockGlassHUD else { return }
+        guard let hud = blockHUD else { return }
         hud.leave(diagram ? .diagram : .code)
         if hud.shownBlock == nil { pillTarget = nil }
     }
 
     /// The pills go now, also while the pointer is on them.
     private func hidePills() {
-        guard #available(macOS 26.0, *) else { return }
-        (blockHUD as? BlockGlassHUD)?.hide()
+        blockHUD?.hide()
         pillTarget = nil
     }
 
@@ -1759,7 +1753,7 @@ final class NativeRendererView: NSView {
     /// pointer that stays on the pills keeps them, so without this they
     /// stayed over other text and acted on a block that had scrolled away.
     private func followPills() {
-        guard #available(macOS 26.0, *), let target = pillTarget, (blockHUD as? BlockGlassHUD)?.shownBlock != nil else { return }
+        guard let target = pillTarget, blockHUD?.shownBlock != nil else { return }
         if target.revision == layoutRevision {
             placePills()
         } else if target.isDiagram {
@@ -3977,7 +3971,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 /// The diagrams of the native page do what the ones of the web page do
 /// (`mermaidWiringFunction` in `MarkdownHTML+Mermaid.swift`): on hover,
 /// the pills of the web reader on macOS 26 (`BlockGlassHUD`, the same
-/// view) with Zoom Out, the zoom (a click goes back to 100 %), Zoom In,
+/// view; on macOS 15 with a material of the system for the glass) with Zoom Out, the zoom (a click goes back to 100 %), Zoom In,
 /// Copy (the text of the diagram), and Open in Window; Command or Control
 /// with the wheel, and a pinch, zoom at the pointer; in Read mode a drag
 /// moves the drawing and a double click zooms in two times there (or
@@ -4053,7 +4047,6 @@ extension NativeRendererView {
     /// or on none (`nil`): its pills show, or go. Not while a button is
     /// down: the reader drags the drawing, or selects text.
     fileprivate func hoverFigure(_ point: NSPoint?) {
-        guard #available(macOS 26.0, *) else { return }
         guard let point, NSEvent.pressedMouseButtons == 0 else { return leavePills(diagram: true) }
         switch lookUpFigure(at: point) {
         case let .found(figure): showPills(on: pillTarget(of: figure))
@@ -4072,7 +4065,6 @@ extension NativeRendererView {
     /// The pills of a diagram again, from the core: its frame after a new
     /// layout, its zoom after a step.
     private func refreshFigurePills(_ block: Int) {
-        guard #available(macOS 26.0, *) else { return }
         var figure = mdcore_figure()
         guard mdcore_figure_place(ctx, block, &figure) else { return hidePills() }
         pillTarget = pillTarget(of: figure)
@@ -4185,7 +4177,6 @@ extension NativeRendererView {
                 figureAction(act, block: block)
             }
         }
-        guard #available(macOS 26.0, *) else { return }
         var placed = mdcore_figure()
         guard mdcore_figure_place(ctx, block, &placed) else { return }
         pillTarget = pillTarget(of: placed)
