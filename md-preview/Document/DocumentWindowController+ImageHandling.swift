@@ -270,6 +270,13 @@ extension DocumentWindowController {
 
     private func savePastedImages(_ pictures: [PastedPicture], markdownURL: URL, asksForFolder: Bool,
                                   insert: @escaping ([String]) -> Bool) {
+        // The folder question can end later: the document can have
+        // another place by then (a move in Finder), and the pictures and
+        // their addresses would be for the old one.
+        guard currentFileURL?.standardizedFileURL == markdownURL.standardizedFileURL else {
+            NSSound.beep()
+            return
+        }
         // A file that is in the pictures folder already is used as it
         // is: it is not a copy to take away.
         var copies: [URL] = []
@@ -286,7 +293,11 @@ extension DocumentWindowController {
                     if imageURL != file { copies.append(imageURL) }
                 }
                 if let path = MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL) {
-                    images.append("![\(imageURL.deletingPathExtension().lastPathComponent)](\(path))")
+                    // The name of a file that was in the folder already
+                    // can have a character that ends the description.
+                    let label = imageURL.deletingPathExtension().lastPathComponent
+                        .replacing(/[\\\[\]]/) { "\\" + $0.output }
+                    images.append("![\(label)](\(path))")
                 }
             }
         } catch {
