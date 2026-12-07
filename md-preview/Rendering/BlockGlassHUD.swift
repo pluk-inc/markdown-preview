@@ -323,21 +323,32 @@ final class BlockGlassHUD: NSView {
     }
 }
 
-/// The surface of a pill before macOS 26: a material of the system that
-/// blurs the page under it, with a hairline edge, as the HTML pills of
-/// the web page have there.
-private final class PillMaterialView: NSVisualEffectView {
+/// The surface of a pill before macOS 26: a material of the system
+/// that blurs the page under it, a light tint over it that makes the
+/// capsule brighter than a white page and than the gray of a code card,
+/// and a hairline edge. The material is a view below the buttons, not
+/// their parent: in a material the system draws text and icons blended
+/// with it, gray where the glass pill has them in the color of text.
+private final class PillMaterialView: NSView {
+    private let tint = NSView()
+
     init(cornerRadius: CGFloat) {
         super.init(frame: .zero)
-        material = .popover
-        blendingMode = .withinWindow
-        // The pills show on hover in a window that can be inactive.
-        state = .active
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
         layer?.borderWidth = 0.5
-        updateEdge()
+        let material = NSVisualEffectView()
+        material.material = .popover
+        material.blendingMode = .withinWindow
+        // The pills show on hover in a window that can be inactive.
+        material.state = .active
+        tint.wantsLayer = true
+        for view in [material, tint] {
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        updateColors()
     }
 
     @available(*, unavailable)
@@ -345,13 +356,17 @@ private final class PillMaterialView: NSVisualEffectView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updateEdge()
+        updateColors()
     }
 
-    private func updateEdge() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = NSColor.separatorColor.cgColor
-        }
+    private func updateColors() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // A raised surface is lighter than what it is on, in both
+        // appearances: near white on a light page, a step up from the
+        // page on a dark one.
+        tint.layer?.backgroundColor = NSColor.white.withAlphaComponent(isDark ? 0.1 : 0.7).cgColor
+        layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.2)
+                                     : NSColor.black.withAlphaComponent(0.18)).cgColor
     }
 }
 

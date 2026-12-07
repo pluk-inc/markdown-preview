@@ -4729,8 +4729,12 @@ in (Decisions, "Syntax colors"); what is open of them is above
   had none there: `BlockGlassHUD` was a view of macOS 26 only, and each
   call of the native view stopped before it. The view is of macOS 15
   now: the surface of a pill is glass on macOS 26 and a material of the
-  system with a hairline edge before it (`PillMaterialView`); the
-  buttons, the places, and the actions are the same code. The web page
+  system with a light tint and a hairline edge before it
+  (`PillMaterialView`); the buttons, the places, and the actions are
+  the same code. The material is below the buttons and not around
+  them: inside a material the system blends text and icons with it,
+  and they were gray. The maintainer chose the look in the app: a
+  gray tint was "washed out", a shadow was not wanted. The web page
   keeps its pills of HTML on macOS 15. Checked on macOS 27 with the
   launch argument of Debug builds that gives the pills of macOS 15
   (`-MarkdownPreview.htmlBlockControls YES`), on a diagram and on a
