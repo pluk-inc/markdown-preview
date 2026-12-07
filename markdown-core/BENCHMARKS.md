@@ -4032,3 +4032,26 @@ turns (load 5):
 | Instructions then, short / long (millions) | 2950 / 3343 | 2907 / 3311 | -1.5 % (marked) / -1.0 % |
 | Memory then, short / long (MB) | 59.6 / 79.4 | 59.5 / 79.3 | not marked |
 
+## Pictures that are pasted or dragged in native Edit Mode (2026-12-07)
+
+The view takes a paste and a drag of pictures (`putImage`, the drag
+methods of the page area), and the core gives text with line breaks
+that is pasted into a cell of a table the break of a cell
+(`document.cell_text`, one look at the block of the caret for each
+`mdcore_insert` and `mdcore_paste`). No step of a frame, a parse, or a
+layout changed. `core.py --base origin/main` (2921cb1b; short and long,
+four runs, load 6 to 8) marks no difference, also not for the cases of
+a typed character. `app.py`, Release builds of the base (2921cb1b) and
+of the change in turns, ten launches of each document (load 8, so the
+times have more noise than the instructions), marks none either:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 535 / 555 | 569 / 557 | not marked (±13 % and ±22 % for short) |
+| CPU of the app process 6 s after the frame, short / long (ms) | 540 / 572 | 564 / 560 | not marked |
+| Instructions then, short / long (millions) | 3090 / 3500 | 3134 / 3504 | +1.4 % (±14 % and ±13 %, not marked) / +0.1 % |
+| Memory then, short / long (MB) | 52.9 / 72.6 | 53.2 / 72.8 | not marked |
+
+The paste and the drop themselves have no case: they run one time for
+an action of the reader, with the save of a file, which is most of
+their time (on the main thread, as the copy of Replace… is).
