@@ -468,9 +468,8 @@ These came from the maintainer. Do not undo one without asking.
   strings of the web page): no extension and no package of the core has
   words of its own. The message is a text of the layout with no source
   (`Para.src` nil, as the number of a list item), so no caret and no
-  selection is in it; the code under it is code of the block. On
-  macOS 26 the host shows the web reader's own pills (`BlockGlassHUD`)
-  on hover; the zoom of each figure is the core's (`Zoom`, by the number
+  selection is in it; the code under it is code of the block. The
+  host shows the web reader's own pills (`BlockGlassHUD`) on hover; the zoom of each figure is the core's (`Zoom`, by the number
   of its block, moved through a change of the document), and a figure
   with a zoom is a picture of all of its frame, drawn again from the SVG
   for each zoom and move (`Picture.view`), so it is sharp and clipped to
@@ -2747,10 +2746,10 @@ Diagrams (2026-12-01), left in the first form:
   whose markup the SVG package does not read is a code block too, for
   the same reason.
 - The pills of a diagram are the web reader's view of macOS 26
-  (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML; the
-  native page has none there yet (a view that draws the pills with no
-  glass, for that system, is the next step). The keyboard does not reach
-  them (the web page: they show with the focus on the figure).
+  (`BlockGlassHUD`). On macOS 15 the web page has pills of HTML, and
+  the native page has the same view with a material of the system for
+  the glass (2026-12-07). The keyboard does not reach them (the web
+  page: they show with the focus on the figure).
 - Hover, click, drag, the wheel, and a pinch on a diagram were not tried
   on the hidden display (it sends no pointer to the app): the zoom and
   the pills were checked through a launch argument of Debug builds
@@ -4727,6 +4726,20 @@ in (Decisions, "Syntax colors"); what is open of them is above
   parse again for another line break rule as an edit, one helper for a
   kern), and the pull-requests skill now says to run it on each pull
   request before the first push.
+- **2026-12-07** — The pills of a block on macOS 15. The native page
+  had none there: `BlockGlassHUD` was a view of macOS 26 only, and each
+  call of the native view stopped before it. The view is of macOS 15
+  now: the surface of a pill is glass on macOS 26 and a material of the
+  system with a light tint and a hairline edge before it
+  (`PillMaterialView`); the buttons, the places, and the actions are
+  the same code. The material is below the buttons and not around
+  them: inside a material the system blends text and icons with it,
+  and they were gray. The maintainer chose the look in the app: a
+  gray tint was "washed out", a shadow was not wanted. The web page
+  keeps its pills of HTML on macOS 15. Checked on macOS 27 with the
+  launch argument of Debug builds that gives the pills of macOS 15
+  (`-MarkdownPreview.htmlBlockControls YES`), on a diagram and on a
+  code block; not on a Mac with macOS 15.
 - **2026-12-07** — Pictures that are pasted or dragged in native Edit
   Mode. The maintainer set the release of the native renderer to two
   items, this one and a change to front matter. The core has no part
