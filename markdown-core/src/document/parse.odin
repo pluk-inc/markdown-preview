@@ -24,6 +24,18 @@ List :: struct {
 	item:    int, // the number of the open item
 }
 
+// The tag of an alert ("> [!NOTE] Title") while its title is parsed:
+// the first block of text in the alert is its title, to the end of the
+// line of the tag, with no text for the tag (as a heading has none for
+// its "#"). `waits`: the title block has not opened yet.
+@(private)
+Alert_Open :: struct {
+	tag_beg, tag_end: int,
+	kind:             Alert_Kind,
+	fold:             Fold,
+	waits, in_title:  bool,
+}
+
 // A container that is open in the parse (`Shape.nest`), and how many
 // blocks the document had when it opened: the first block after that
 // opens it (`Shape.opens`), and the last one closes it (`Shape.closes`).
@@ -99,6 +111,9 @@ Parser :: struct {
 	// The quotes and the levels of lists that are open, from the outer
 	// one in. A level of a list is one container for each item of it.
 	nest:         [dynamic]Nest_Open,
+	// The tag of the alert that opened last, until its first block of
+	// text, which is its title, ends at its first line break.
+	alert:        Alert_Open,
 	item_marker:  Marker, // marker of the list item that has no block yet
 	item_number:  int,
 	item_mark:    int, // a task: the byte offset of its mark in the source; 0 for no task
@@ -375,6 +390,16 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 	p.block = start_block(p, kind)
 	p.block.level = u8(level)
 	p.cur = &p.text
+	// The first block of text of an alert is its title. Not the first
+	// block of a list item, which has the marker of the item.
+	if p.alert.waits && (kind == .Paragraph || kind == .Heading) {
+		p.alert.waits = false
+		if p.block.marker == .None {
+			p.alert.in_title = true
+			p.block.marker = .Alert
+			p.block.number = alert_number(p.alert.kind, p.alert.fold)
+		}
+	}
 }
 
 // The kinds of the containers that are open, for a block that starts in
@@ -498,6 +523,7 @@ close_text :: proc(p: ^Parser) {
 	if p.cur == nil || p.in_table || p.in_code {
 		return
 	}
+	p.alert.in_title = false
 	push_block(p)
 }
 
@@ -544,11 +570,11 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	// Text that stands directly in a list item (a tight list) ends where
 	// the next block starts.
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
 		close_text(p)
 	}
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
 		p.open += 1
 	}
 	#partial switch type {
@@ -588,6 +614,18 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Quote:
 		p.quote += 1
 		nest_push(p, .Quote)
+	case .Admonition:
+		// A quote for the marks of the source, a card on the page.
+		p.quote += 1
+		nest_push(p, .Alert)
+		alert := cast(^Md_Admonition_Detail)detail
+		p.alert = {
+			tag_beg = int(alert.tag_beg),
+			tag_end = int(alert.tag_end),
+			kind    = alert_kind(attribute(alert.type)),
+			fold    = alert.fold == '-' ? .Closed : alert.fold == '+' ? .Open : .None,
+			waits   = true,
+		}
 	case .Ul:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{})
@@ -665,7 +703,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	// What started in a list, an item, or a quote and made no block (a
 	// quote with only raw HTML in it) is no start of the block after it.
 	defer #partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
 		p.open -= 1
 		if p.at_depth >= p.open {
 			p.at_known = false
@@ -687,11 +725,12 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		// continuation of that item.
 		p.item_blocks = 1
 		p.note_closed, p.note_closed_depth = p.doc.count, len(p.lists)
-	case .Quote:
+	case .Quote, .Admonition:
 		close_text(p)
 		p.quote -= 1
 		nest_close(p)
 		pop(&p.nest)
+		p.alert = {}
 	case .Ul, .Ol:
 		close_text(p)
 		pop(&p.lists)
@@ -835,7 +874,7 @@ on_block_offset :: proc "c" (type: Md_Block, beg, end: c.uint, userdata: rawptr)
 		p.at_depth = p.open
 	}
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li:
+	case .Quote, .Admonition, .Ul, .Ol, .Li:
 	case:
 		p.at_end, p.at_end_known = int(end), true
 		p.first_line, p.line_waits = true, false
@@ -1514,6 +1553,12 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	at := p.places != nil ? source_offset(p, text) : -1
 	after_nul := p.after_nul
 	p.after_nul = type == .Nullchar
+	// The title of an alert ends at its first line break; the text after
+	// it is a block of its own.
+	if p.alert.in_title && (type == .Br || type == .Softbr) {
+		alert_body(p)
+		return 0
+	}
 	#partial switch type {
 	case .Nullchar:
 		append_rune(p, utf8.RUNE_ERROR, nul = true)
@@ -1526,6 +1571,10 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	case .Entity:
 		append_entity(p, s, at)
 	case .Normal:
+		// The tag of an alert is no text of its title.
+		if p.alert.in_title {
+			s, at = alert_text(p, text, s, at)
+		}
 		append_collapsed(p, s, at)
 	case:
 		// In a code block the parser gives a NUL byte two times: as

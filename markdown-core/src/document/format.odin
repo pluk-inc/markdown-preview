@@ -798,7 +798,7 @@ list_style :: proc(b: ^Block) -> List_Style {
 		return .Ordered
 	case .Task_Open, .Task_Done:
 		return .Task
-	case .None, .Note:
+	case .None, .Note, .Alert:
 	}
 	return .None
 }

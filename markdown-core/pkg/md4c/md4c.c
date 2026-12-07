@@ -5568,6 +5568,7 @@ struct MD_CONTAINER_tag {
     unsigned is_task            : 1;
     unsigned is_admonition      : 1;
     unsigned admonition_type    : 3;
+    OFF admonition_beg;         /* (Patch) The '[' of its tag. */
     unsigned start;
     unsigned mark_indent;
     unsigned contents_indent;
@@ -5838,7 +5839,6 @@ abort:
     return ret;
 }
 
-static const MD_CHAR* MD_ADMONITION_TAGS[] = { _T("note"), _T("tip"), _T("important"), _T("warning"), _T("caution") };
 
 static int
 md_process_all_blocks(MD_CTX* ctx)
@@ -5885,14 +5885,25 @@ md_process_all_blocks(MD_CTX* ctx)
                 break;
 
             case MD_BLOCK_ADMONITION:
+            {
+                /* (Patch) The tag is at `n_lines` in the input. */
+                OFF name = (OFF) block->n_lines + 2;
+                OFF off = name;
+                while(off < ctx->size  &&  (ISALNUM(off) || CH(off) == _T('-') || CH(off) == _T('_')))
+                    off++;
                 adm_substr_offsets[0] = 0;
-                adm_substr_offsets[1] = (unsigned) md_strlen(MD_ADMONITION_TAGS[block->data]);
+                adm_substr_offsets[1] = (unsigned) (off - name);
 
-                det.adm.type.text = MD_ADMONITION_TAGS[block->data];
+                det.adm.type.text = STR(name);
                 det.adm.type.size = adm_substr_offsets[1];
                 det.adm.type.substr_types = adm_substr_types;
                 det.adm.type.substr_offsets = adm_substr_offsets;
+                off++;  /* the ']' */
+                det.adm.fold = (off < ctx->size && (CH(off) == _T('-') || CH(off) == _T('+'))) ? CH(off) : 0;
+                det.adm.tag_beg = (MD_OFFSET) block->n_lines;
+                det.adm.tag_end = (MD_OFFSET) (det.adm.fold != 0 ? off + 1 : off);
                 break;
+            }
 
             case MD_BLOCK_FOOTNOTE_DEF:
             {
@@ -6781,7 +6792,8 @@ md_enter_child_containers(MD_CTX* ctx, int n_children)
             case _T('>'):
                 MD_CHECK(md_push_container_bytes(ctx,
                                 (c->is_admonition ? MD_BLOCK_ADMONITION : MD_BLOCK_QUOTE),
-                                0, c->admonition_type, MD_BLOCK_CONTAINER_OPENER));
+                                (c->is_admonition ? c->admonition_beg : 0), c->admonition_type,
+                                MD_BLOCK_CONTAINER_OPENER));
                 break;
 
             case _T('^'):
@@ -7455,23 +7467,24 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
     }
 
     if(n_children > 0) {
-        /* Check for admonition tag. */
+        /* Check for admonition tag. (Patch) Any "[!type]", the type a
+         * letter and then letters, digits, '-' and '_', with a fold mark
+         * ('-' or '+') after it or not, as GitHub alerts and Obsidian
+         * callouts are; the rest of the line is a title, and the line
+         * stays a line of text (the detail says where the tag is). */
         if((ctx->parser.flags & MD_FLAG_ADMONITIONS)  &&  n_children > 0  &&
            ctx->containers[ctx->n_containers-1].ch == _T('>')  &&  line->type == MD_LINE_TEXT  &&
-           3 < line->end - line->beg  && line->end - line->beg < 16  &&
-           CH(line->beg) == _T('[') && CH(line->beg+1) == _T('!') && CH(line->end-1) == _T(']'))
+           line->end - line->beg >= 4  &&
+           CH(line->beg) == _T('[') && CH(line->beg+1) == _T('!') && ISALPHA(line->beg+2))
         {
-            unsigned i;
+            OFF off = line->beg + 3;
 
-            for(i = 0; i < SIZEOF_ARRAY(MD_ADMONITION_TAGS); i++) {
-                if(line->end - line->beg == md_strlen(MD_ADMONITION_TAGS[i]) + 3  &&
-                   md_ascii_case_eq(STR(line->beg+2), MD_ADMONITION_TAGS[i], line->end - line->beg - 3))
-                {
-                    ctx->containers[ctx->n_containers-1].is_admonition = true;
-                    ctx->containers[ctx->n_containers-1].admonition_type = i;
-                    line->type = MD_LINE_BLANK;
-                    break;
-                }
+            while(off < line->end  &&  (ISALNUM(off) || CH(off) == _T('-') || CH(off) == _T('_')))
+                off++;
+            if(off < line->end  &&  CH(off) == _T(']')) {
+                ctx->containers[ctx->n_containers-1].is_admonition = true;
+                ctx->containers[ctx->n_containers-1].admonition_type = 0;
+                ctx->containers[ctx->n_containers-1].admonition_beg = line->beg;
             }
         }
 

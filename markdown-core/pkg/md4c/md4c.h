@@ -346,7 +346,16 @@ typedef struct MD_BLOCK_TD_DETAIL {
 
 /* Detailed info for MD_BLOCK_ADMONITION. */
 typedef struct MD_BLOCK_ADMONITION_DETAIL {
-    MD_ATTRIBUTE type;          /* One of "note", "tip", "important", "warning", "caution" */
+    /* (Patch) The type as it is written in the tag ("NOTE", "faq"): any
+     * name of letters, digits, '-' and '_' that starts with a letter. */
+    MD_ATTRIBUTE type;
+    /* (Patch) The tag in the input: tag_beg is its '[', tag_end is after
+     * its ']' and its fold mark. fold: '-' or '+' after the ']', 0 for
+     * none. The line of the tag is a line of text of the first block in
+     * the admonition: what is after the tag is its title. */
+    MD_OFFSET tag_beg;
+    MD_OFFSET tag_end;
+    MD_CHAR fold;
 } MD_BLOCK_ADMONITION_DETAIL;
 
 /* Detailed info for MD_SPAN_A. */
