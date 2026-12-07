@@ -94,3 +94,14 @@ test_the_bar_of_a_quote_is_where_the_quote_starts :: proc(t: ^testing.T) {
 		}
 	})
 }
+
+// A block in more quotes than it knows the kinds of (`document.NEST_MOST`)
+// has a bar for each quote: code in 40 quotes grows its card and all of
+// its bars.
+@(test)
+test_code_in_many_quotes_has_a_bar_for_each :: proc(t: ^testing.T) {
+	source := "> > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > ```\n> > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > code\n"
+	quote_bars(t, source, proc(t: ^testing.T, l: ^Layout) {
+		testing.expect_value(t, len(bars_of(l, 0)), 40)
+	})
+}

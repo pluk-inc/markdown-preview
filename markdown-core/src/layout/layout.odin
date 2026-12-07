@@ -1491,19 +1491,28 @@ QUOTE_BAR_RADIUS :: 1.5
 // before reaches up through the space between the two (`Layout.gap`),
 // and its ends are round only where the quote starts and ends
 // (`Shape.opens`, `Shape.closes`): a quote of many blocks has one bar.
-// No bar past the containers that a block knows (`document.NEST_MOST`).
+// A block has one bar for each of its quotes (`quote_depth`): code, a
+// table, and a figure grow that many. Past the containers that a block
+// knows the kinds of (`document.NEST_MOST`), a level is a quote until it
+// has them.
 @(private)
 push_quote_bars :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 	if b.quote_depth == 0 {
 		return
 	}
-	depth := min(document.nest_depth(b), document.NEST_MOST)
+	depth := document.nest_depth(b)
 	x := l.column_x
+	quotes := 0
 	for level in 0 ..< depth {
-		if document.nest_at(b, level) != .Quote {
+		kind := document.nest_at(b, level)
+		if level >= document.NEST_MOST {
+			kind = quotes < b.quote_depth ? .Quote : .Item
+		}
+		if kind != .Quote {
 			x += l.m.list_indent
 			continue
 		}
+		quotes += 1
 		gap: f32
 		corners: bit_set[Corner;u8]
 		if level < depth - int(b.opens) {
