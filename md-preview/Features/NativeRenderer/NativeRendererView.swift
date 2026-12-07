@@ -3912,6 +3912,27 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         didEdit()
     }
 
+    /// Tab in Edit Mode: a list item one level deeper, or a tab character
+    /// in code and text, as the web editor has it. The core says which
+    /// (`mdcore_indent`); a Tab that changes nothing does nothing.
+    override func insertTab(_ sender: Any?) {
+        finishLoading()
+        guard isEditable, hasCaret else { return super.insertTab(sender) }
+        indent(outdent: false)
+    }
+
+    /// Shift-Tab in Edit Mode: one level less at the start of each line.
+    override func insertBacktab(_ sender: Any?) {
+        finishLoading()
+        guard isEditable, hasCaret else { return super.insertBacktab(sender) }
+        indent(outdent: true)
+    }
+
+    private func indent(outdent: Bool) {
+        markedText = nil
+        if mdcore_indent(ctx, outdent) { didEdit() }
+    }
+
     override func cancelOperation(_ sender: Any?) {
         if isEditable { cancelRequested?() }
     }

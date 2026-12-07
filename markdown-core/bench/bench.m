@@ -472,6 +472,40 @@ static NSString *selected_text(void *ctx) {
     return [[NSString alloc] initWithBytes:text length:(NSUInteger)length encoding:NSUTF8StringEncoding];
 }
 
+// A base from before Tab in Edit Mode has no such call (see core.py).
+extern bool mdcore_indent(void *ctx, bool outdent) __attribute__((weak_import));
+
+// Tab in a fenced block with no line of code is a typed tab in a new
+// line of the code (a tab before the closing fence would end it as a
+// fence), and Tab in the empty paragraph after a code block does
+// nothing (the text typed after a tab would be code).
+static const char *tab_code_check(void) {
+    if (mdcore_indent == NULL) return NULL;
+    struct { const char *source; bool end; const char *after; } cases[] = {
+        {"```\n```\n", false, "```\n\t\n```\n"},
+        {"```\nx\n```\n\n\n", true, NULL},
+    };
+    const char *wrong = NULL;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0] && wrong == NULL; i++) {
+        void *ctx = mdcore_create((__bridge void *)[CAMetalLayer layer]);
+        mdcore_set_markdown(ctx, cases[i].source, (long)strlen(cases[i].source));
+        mdcore_resize(ctx, VIEW_WIDTH, VIEW_HEIGHT, VIEW_SCALE);
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        mdcore_caret_set(ctx, 0, 0);
+        mdcore_caret_move(ctx, cases[i].end ? MDCORE_MOVE_DOCUMENT_END : MDCORE_MOVE_DOCUMENT_START, false);
+        bool changed = mdcore_indent(ctx, false);
+        long size = 0;
+        const char *source = mdcore_source(ctx, &size);
+        const char *want = cases[i].after != NULL ? cases[i].after : cases[i].source;
+        if (changed != (cases[i].after != NULL) || size != (long)strlen(want) || memcmp(source, want, (size_t)size) != 0) {
+            fprintf(stderr, "case %zu: \"%.*s\"\n", i, (int)size, source);
+            wrong = "Tab in an empty code block or after a code block";
+        }
+        mdcore_destroy(ctx);
+    }
+    return wrong;
+}
+
 // A base from before word selection has no such call, and no double
 // click (see core.py).
 extern bool mdcore_select_word(void *ctx, double x, double y) __attribute__((weak_import));
@@ -574,6 +608,7 @@ static const char *word_click_check(void) {
     return wrong;
 }
 
+
 static const char *caret_walk(void *ctx, long length) {
     const char *short_wrong = short_row_check();
     if (short_wrong != NULL) return short_wrong;
@@ -589,6 +624,8 @@ static const char *caret_walk(void *ctx, long length) {
     if (selection_wrong != NULL) return selection_wrong;
     const char *word_wrong = word_click_check();
     if (word_wrong != NULL) return word_wrong;
+    const char *tab_wrong = tab_code_check();
+    if (tab_wrong != NULL) return tab_wrong;
     // The source before the first change, for Undo at the end.
     long first_size = 0;
     const char *first_bytes = mdcore_source(ctx, &first_size);
@@ -794,6 +831,18 @@ static const char *caret_walk(void *ctx, long length) {
         mdcore_transpose(ctx);
         source = mdcore_source(ctx, &size);
         if (size != now || memcmp(source, swapped.bytes, (size_t)now) != 0) return "three changes of two characters are not one";
+    }
+    // Tab and Shift-Tab (a tab at the caret in text, a list item one
+    // level deeper), and Undo after them: the source of before.
+    if (mdcore_indent != NULL) for (int outdent = 0; outdent < 2; outdent++) {
+        NSData *before = [NSData dataWithBytes:mdcore_source(ctx, &size) length:(NSUInteger)size];
+        if (mdcore_indent(ctx, outdent)) {
+            source = mdcore_source(ctx, &now);
+            if (now == size && memcmp(source, before.bytes, (size_t)size) == 0) return "a Tab says that it changed the source, and did not";
+            if (!mdcore_undo(ctx)) return "no Undo of a Tab";
+            source = mdcore_source(ctx, &now);
+            if (now != size || memcmp(source, before.bytes, (size_t)size) != 0) return "Undo of a Tab does not give the source of before";
+        }
     }
     // Each kind of delete, from each place that some steps go to: the
     // source gets shorter, nothing is selected after it, and the caret

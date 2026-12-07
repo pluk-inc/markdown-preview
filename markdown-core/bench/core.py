@@ -74,7 +74,9 @@ LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-fra
         # A base from before Find has no such call (see bench.m).
         "-Wl,-U,_mdcore_find", "-Wl,-U,_mdcore_find_count",
         # Nor one from before word selection.
-        "-Wl,-U,_mdcore_select_word"]
+        "-Wl,-U,_mdcore_select_word",
+        # Nor one from before Tab in Edit Mode.
+        "-Wl,-U,_mdcore_indent"]
 
 
 def recipe() -> str:
