@@ -214,13 +214,7 @@ extension DocumentWindowController {
             let imageURL = try MarkdownAssetResolution.saveImageFile(copyOf: chosen, forMarkdownFile: markdownURL)
             completion(MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL))
         } catch {
-            // Only a copy that the sandbox refused is helped by the folder
-            // of the document; a full disk or a file that cannot be read
-            // is an error to show.
-            let refused = (error as? CocoaError).map {
-                [.fileWriteNoPermission, .fileReadNoPermission].contains($0.code)
-            } ?? false
-            guard asksForFolder, refused else {
+            guard asksForFolder, Self.sandboxRefused(error) else {
                 presentImageError(error)
                 completion(nil)
                 return
@@ -234,6 +228,98 @@ extension DocumentWindowController {
                 self?.copyReplacementImage(chosen, markdownURL: markdownURL, asksForFolder: false, completion)
             }
         }
+    }
+
+    /// The native page pastes pictures: the picture of `pasteboard`, or
+    /// each image file of it, is saved in the pictures folder beside the
+    /// Markdown file, as the web editor saves a pasted picture. `insert`
+    /// gets the Markdown of each image and says if the page took it: the
+    /// document is then saved at once, as after a paste in the web
+    /// editor, so that a picture file has its image in the file of the
+    /// document. The files of images that the page did not take go again.
+    /// Nothing is saved for a document with no file.
+    func savePastedImages(from pasteboard: NSPasteboard, insert: @escaping ([String]) -> Bool) {
+        guard let markdownURL = currentFileURL else {
+            NSSound.beep()
+            return
+        }
+        // Image files that were copied in Finder: the files themselves,
+        // each in its own format. The picture that the pasteboard has for
+        // them is the icon of a file.
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true,
+            .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]) as? [URL] ?? []
+        let pictures: [PastedPicture]
+        if !files.isEmpty {
+            pictures = files.map { .file($0) }
+        } else if let data = pngData(from: pasteboard) {
+            pictures = [.png(data)]
+        } else {
+            NSSound.beep()
+            return
+        }
+        savePastedImages(pictures, markdownURL: markdownURL, asksForFolder: true, insert: insert)
+    }
+
+    /// What a paste of a picture gives: pixels, or an image file.
+    private enum PastedPicture {
+        case png(Data)
+        case file(URL)
+    }
+
+    private func savePastedImages(_ pictures: [PastedPicture], markdownURL: URL, asksForFolder: Bool,
+                                  insert: @escaping ([String]) -> Bool) {
+        // A file that is in the pictures folder already is used as it
+        // is: it is not a copy to take away.
+        var copies: [URL] = []
+        var images: [String] = []
+        do {
+            for picture in pictures {
+                let imageURL: URL
+                switch picture {
+                case .png(let data):
+                    imageURL = try MarkdownAssetResolution.savePastedImage(data, forMarkdownFile: markdownURL)
+                    copies.append(imageURL)
+                case .file(let file):
+                    imageURL = try MarkdownAssetResolution.saveImageFile(copyOf: file, forMarkdownFile: markdownURL)
+                    if imageURL != file { copies.append(imageURL) }
+                }
+                if let path = MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL) {
+                    images.append("![\(imageURL.deletingPathExtension().lastPathComponent)](\(path))")
+                }
+            }
+        } catch {
+            copies.forEach { try? FileManager.default.removeItem(at: $0) }
+            guard asksForFolder, Self.sandboxRefused(error) else {
+                presentImageError(error)
+                return
+            }
+            // The reader gives the folder of the document, as for a paste
+            // in the web editor.
+            askForFolder(of: markdownURL, message: NSLocalizedString(
+                "Choose the folder containing this Markdown file to save the pasted image.",
+                comment: "Image paste permission message"
+            )) { [weak self] in
+                self?.savePastedImages(pictures, markdownURL: markdownURL, asksForFolder: false, insert: insert)
+            }
+            return
+        }
+        guard !images.isEmpty, insert(images) else {
+            copies.forEach { try? FileManager.default.removeItem(at: $0) }
+            return
+        }
+        hasUnsavedEditorChanges = true
+        commitEdits(exitAfter: false)
+    }
+
+    /// The sandbox refused to read or write a file: the folder of the
+    /// document, given by the reader, helps. It does not help a full
+    /// disk or a file that cannot be read, which are errors to show.
+    private static func sandboxRefused(_ error: Error) -> Bool {
+        (error as? CocoaError).map {
+            [.fileWriteNoPermission, .fileReadNoPermission].contains($0.code)
+        } ?? false
     }
 
     private func pngData(from pasteboard: NSPasteboard) -> Data? {

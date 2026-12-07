@@ -2096,7 +2096,8 @@ Design, before the features that need it:
   the alternative
   text in the box of an image with no picture, a picture
   that follows the zoom, a file that changes on the disk, a click and
-  a menu on a picture, a pasted picture in Edit Mode. In Edit Mode: no
+  a menu on a picture, a pasted picture for a document with no file,
+  the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
   a reviewer asked for a key for readers who use no mouse). Not measured: the
   memory of a document that is full of pictures after a scroll through
@@ -2382,7 +2383,7 @@ The order of the next steps, from the review of the second step:
   reader sees is the system's own (`NSTextInsertionIndicator`) at the
   place that the core gives; the host tells the core to draw none, as
   it draws no check box. A path of the app that needs the web editor
-  (the formatting bar and its menu, images that are pasted, the source
+  (the formatting bar and its menu, the source
   mode) asks for `editorViewController`, which is nil in the native
   view's Edit Mode; a path that needs the text or the session asks for
   `documentEditor`.
@@ -4726,4 +4727,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   parse again for another line break rule as an edit, one helper for a
   kern), and the pull-requests skill now says to run it on each pull
   request before the first push.
-
+- **2026-12-07** — Pictures that are pasted or dragged in native Edit
+  Mode. The maintainer set the release of the native renderer to two
+  items, this one and a change to front matter. The core has no part
+  in it: the view asks its owner to save the pictures of a pasteboard
+  (`NativeRendererView.pastedImageSaver`,
+  `DocumentWindowController.savePastedImages`) and pastes their
+  Markdown (`mdcore_paste`), and the owner saves the document, as after
+  a paste in the web editor. A pasteboard with image files gives the
+  files and not its picture, which is the icon of the first file (the
+  first build pasted that icon). The page area takes the drag
+  (`PageArea.draggingUpdated`), and the caret goes with the pointer.
+  Not checked on the hidden display: a view there has no keys and no
+  drag; the maintainer checked the paste and the drag on the screen.

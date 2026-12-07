@@ -367,9 +367,16 @@ in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. The native view does not have
-images that are pasted (the paste of a picture does
-nothing), or a caret in a table cell that the line of its row does
+the web editor is not there. A picture that is pasted, or dragged to
+the page from another app, goes into the document at the caret (for a
+drag, where the pointer lets it go): the pixels of the pasteboard are
+saved as a PNG in the pictures folder beside the document, as the web
+editor saves them, and image files that were copied or dragged in
+Finder are copied there in their own format, each as an image in a
+paragraph of its own. The document is saved at once after that. A
+document with no file takes no picture, and the picture of a nearby
+device (the Services menu) goes to the web editor only. The native view
+does not have a caret in a table cell that the line of its row does
 not have (a row with fewer cells than the table). Return in a table
 cell puts `<br>` at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
 line below it. Delete in a table goes in steps: Backspace in a cell
