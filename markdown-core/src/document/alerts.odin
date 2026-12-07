@@ -35,31 +35,37 @@ Fold :: enum u8 {
 // The kind of a type as written in a tag, of any case. A type that is
 // no kind and no other name of one looks like a note, as in Obsidian.
 alert_kind :: proc(type: string) -> Alert_Kind {
-	lower := strings.to_lower(type, context.temp_allocator)
 	for name, kind in ALERT_NAMES {
-		if name == lower {
+		if strings.equal_fold(name, type) {
 			return kind
 		}
 	}
-	switch lower {
-	case "summary", "tldr":
-		return .Abstract
-	case "hint":
-		return .Tip
-	case "check", "done":
-		return .Success
-	case "help", "faq":
-		return .Question
-	case "attention":
-		return .Warning
-	case "fail", "missing":
-		return .Failure
-	case "error":
-		return .Danger
-	case "cite":
-		return .Quote
+	for other in ALERT_OTHER_NAMES {
+		if strings.equal_fold(other.name, type) {
+			return other.kind
+		}
 	}
 	return .Note
+}
+
+// The other names of the kinds, as Obsidian has them.
+@(private)
+ALERT_OTHER_NAMES := [?]struct {
+	name: string,
+	kind: Alert_Kind,
+} {
+	{"summary", .Abstract},
+	{"tldr", .Abstract},
+	{"hint", .Tip},
+	{"check", .Success},
+	{"done", .Success},
+	{"help", .Question},
+	{"faq", .Question},
+	{"attention", .Warning},
+	{"fail", .Failure},
+	{"missing", .Failure},
+	{"error", .Danger},
+	{"cite", .Quote},
 }
 
 @(private)
@@ -94,56 +100,16 @@ alert_of :: proc(b: ^Block) -> (kind: Alert_Kind, fold: Fold) {
 
 // The type of the alert of a title block as its tag has it ("NOTE",
 // "faq"), from the source: the title that the page shows when the tag has
-// no title after it. Empty for no tag there.
+// no title after it. The tag is the mark of the line of the block (the
+// parser copy says where the type ends: at the "]"). Empty for none.
 alert_type :: proc(doc: ^Document, block: int) -> string {
 	start := block_start(doc, block)
 	line, _ := line_at(doc.source, start)
-	for at := start; at + 2 < line; at += 1 {
-		if doc.source[at] == '[' && doc.source[at + 1] == '!' {
-			end := at + 2
-			for end < line && type_byte(doc.source[end]) {
-				end += 1
-			}
-			return string(doc.source[at + 2:end])
-		}
+	text := string(doc.source[start:line])
+	open := strings.index(text, "[!")
+	if open < 0 {
+		return ""
 	}
-	return ""
-}
-
-// A byte of the type of a tag: a letter, a digit, "-" or "_" (the parser
-// copy reads the same, `MD_BLOCK_ADMONITION_DETAIL`).
-@(private)
-type_byte :: proc(c: u8) -> bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
-}
-
-// The text of a callback in the title of an alert with no bytes of the
-// tag ("[!faq]-") and of the one space after it: the tag is a mark of the
-// title, as the "#" of a heading is of its text.
-@(private)
-alert_text :: proc(p: ^Parser, text: [^]u8, s: string, at: int) -> (string, int) {
-	from := source_offset(p, text)
-	if from < 0 || from + len(s) <= p.alert.tag_beg {
-		return s, at
-	}
-	skip := clamp(p.alert.tag_end - from, 0, len(s))
-	if from + skip == p.alert.tag_end && skip < len(s) && s[skip] == ' ' {
-		skip += 1
-	}
-	return s[skip:], at >= 0 ? at + skip : at
-}
-
-// The first line break of the title of an alert: the title block ends at
-// the end of the line of the tag, and the text after it is a paragraph
-// of its own, from the next line to where the block of the parser ends.
-@(private)
-alert_body :: proc(p: ^Parser) {
-	_, next := line_at(p.bytes, p.alert.tag_beg)
-	end := p.block.source + int(p.block.lines)
-	p.block.lines = u32(max(next - p.block.source, 0))
-	close_text(p)
-	p.at, p.at_known = next, true
-	p.at_end, p.at_end_known = end, true
-	p.first_line, p.line_waits = true, false
-	open_text(p, .Paragraph)
+	close := strings.index_byte(text[open:], ']')
+	return close < 0 ? "" : text[open + 2:open + close]
 }

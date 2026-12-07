@@ -1,5 +1,5 @@
 diff --git a/md4c.c b/md4c.c
-index 87a5c515..8edb988e 100644
+index 87a5c515..ac386321 100644
 --- a/md4c.c
 +++ b/md4c.c
 @@ -5568,6 +5568,7 @@ struct MD_CONTAINER_tag {
@@ -56,7 +56,7 @@ index 87a5c515..8edb988e 100644
                  break;
  
              case _T('^'):
-@@ -7455,23 +7467,24 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
+@@ -7455,23 +7467,34 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
      }
  
      if(n_children > 0) {
@@ -64,8 +64,10 @@ index 87a5c515..8edb988e 100644
 +        /* Check for admonition tag. (Patch) Any "[!type]", the type a
 +         * letter and then letters, digits, '-' and '_', with a fold mark
 +         * ('-' or '+') after it or not, as GitHub alerts and Obsidian
-+         * callouts are; the rest of the line is a title, and the line
-+         * stays a line of text (the detail says where the tag is). */
++         * callouts are. The line is the title of the admonition: a block
++         * of one line, as an ATX header is, of level 0, whose text is the
++         * rest of the line after the tag and its blanks (possibly none);
++         * the tag is the mark of the line, as the "#" of a header is. */
          if((ctx->parser.flags & MD_FLAG_ADMONITIONS)  &&  n_children > 0  &&
             ctx->containers[ctx->n_containers-1].ch == _T('>')  &&  line->type == MD_LINE_TEXT  &&
 -           3 < line->end - line->beg  && line->end - line->beg < 16  &&
@@ -91,11 +93,19 @@ index 87a5c515..8edb988e 100644
 +                ctx->containers[ctx->n_containers-1].is_admonition = true;
 +                ctx->containers[ctx->n_containers-1].admonition_type = 0;
 +                ctx->containers[ctx->n_containers-1].admonition_beg = line->beg;
++                off++;
++                if(off < line->end  &&  (CH(off) == _T('-') || CH(off) == _T('+')))
++                    off++;
++                while(off < line->end  &&  ISBLANK(off))
++                    off++;
++                line->type = MD_LINE_ATXHEADER;
++                line->data = 0;
++                line->beg = off;
              }
          }
  
 diff --git a/md4c.h b/md4c.h
-index 75c8ac0b..fb2fb55a 100644
+index 75c8ac0b..481845b5 100644
 --- a/md4c.h
 +++ b/md4c.h
 @@ -346,7 +346,16 @@ typedef struct MD_BLOCK_TD_DETAIL {
@@ -108,8 +118,8 @@ index 75c8ac0b..fb2fb55a 100644
 +    MD_ATTRIBUTE type;
 +    /* (Patch) The tag in the input: tag_beg is its '[', tag_end is after
 +     * its ']' and its fold mark. fold: '-' or '+' after the ']', 0 for
-+     * none. The line of the tag is a line of text of the first block in
-+     * the admonition: what is after the tag is its title. */
++     * none. The line of the tag is the first block in the admonition, an
++     * MD_BLOCK_H of level 0: its title, the text after the tag. */
 +    MD_OFFSET tag_beg;
 +    MD_OFFSET tag_end;
 +    MD_CHAR fold;

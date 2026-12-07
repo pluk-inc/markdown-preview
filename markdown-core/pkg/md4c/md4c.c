@@ -7470,8 +7470,10 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
         /* Check for admonition tag. (Patch) Any "[!type]", the type a
          * letter and then letters, digits, '-' and '_', with a fold mark
          * ('-' or '+') after it or not, as GitHub alerts and Obsidian
-         * callouts are; the rest of the line is a title, and the line
-         * stays a line of text (the detail says where the tag is). */
+         * callouts are. The line is the title of the admonition: a block
+         * of one line, as an ATX header is, of level 0, whose text is the
+         * rest of the line after the tag and its blanks (possibly none);
+         * the tag is the mark of the line, as the "#" of a header is. */
         if((ctx->parser.flags & MD_FLAG_ADMONITIONS)  &&  n_children > 0  &&
            ctx->containers[ctx->n_containers-1].ch == _T('>')  &&  line->type == MD_LINE_TEXT  &&
            line->end - line->beg >= 4  &&
@@ -7485,6 +7487,14 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
                 ctx->containers[ctx->n_containers-1].is_admonition = true;
                 ctx->containers[ctx->n_containers-1].admonition_type = 0;
                 ctx->containers[ctx->n_containers-1].admonition_beg = line->beg;
+                off++;
+                if(off < line->end  &&  (CH(off) == _T('-') || CH(off) == _T('+')))
+                    off++;
+                while(off < line->end  &&  ISBLANK(off))
+                    off++;
+                line->type = MD_LINE_ATXHEADER;
+                line->data = 0;
+                line->beg = off;
             }
         }
 

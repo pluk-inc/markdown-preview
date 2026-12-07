@@ -20,6 +20,22 @@ alert_title_line :: proc(l: ^Layout) -> f32 {
 	return math.round(alert_title_size(l))
 }
 
+// The look of the title of an alert, and of the title of its type that
+// shows in the place of none (`place_marker`).
+alert_title_look :: proc(l: ^Layout, limit: f32 = 0) -> Text_Look {
+	return {size = alert_title_size(l), line_height = alert_title_line(l), heading = true, limit = limit}
+}
+
+// Places the title of an alert after its icon, in the color of its kind.
+// Returns the y below it.
+@(private)
+place_alert_title :: proc(l: ^Layout, b: ^document.Block, para: int, x, y, width: f32) -> f32 {
+	kind, _ := document.alert_of(b)
+	l.work.paras[para].tint = u8(kind) + 1
+	room := alert_icon_room(l)
+	return place_para(l, para, x + room, y, max(width - room, ROOM_LEAST))
+}
+
 // The room of the icon before the title: the icon, as high as the size
 // of the title, and half of that after it.
 alert_icon_room :: proc(l: ^Layout) -> f32 {

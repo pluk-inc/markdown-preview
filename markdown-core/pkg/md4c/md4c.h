@@ -351,8 +351,8 @@ typedef struct MD_BLOCK_ADMONITION_DETAIL {
     MD_ATTRIBUTE type;
     /* (Patch) The tag in the input: tag_beg is its '[', tag_end is after
      * its ']' and its fold mark. fold: '-' or '+' after the ']', 0 for
-     * none. The line of the tag is a line of text of the first block in
-     * the admonition: what is after the tag is its title. */
+     * none. The line of the tag is the first block in the admonition, an
+     * MD_BLOCK_H of level 0: its title, the text after the tag. */
     MD_OFFSET tag_beg;
     MD_OFFSET tag_end;
     MD_CHAR fold;

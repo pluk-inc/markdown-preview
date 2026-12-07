@@ -287,9 +287,12 @@ display_part :: proc(
 		tint_ascent, tint_descent: f32
 		// The cards of the alerts of the box first: the records of its
 		// blocks are on them (`Decor_Kind.Card`).
-		for d in part.decor[box.decor_first:box.decor_end] {
-			if d.kind == .Card && d.y + d.h + edge_out(scale, zoom) >= from && d.y - edge_out(scale, zoom) <= to {
-				append_card(l, rects, d, scale, zoom, part.top, origin_y)
+		if block.quote_depth > 0 {
+			out := edge_out(scale, zoom)
+			for d in part.decor[box.decor_first:box.decor_end] {
+				if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
+					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+				}
 			}
 		}
 		for d in part.decor[box.decor_first:box.decor_end] {
