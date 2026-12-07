@@ -6848,7 +6848,8 @@ md_leave_child_containers(MD_CTX* ctx, int n_keep)
             case _T('>'):
                 MD_CHECK(md_push_container_bytes(ctx,
                                 (c->is_admonition ? MD_BLOCK_ADMONITION : MD_BLOCK_QUOTE),
-                                0, c->admonition_type, MD_BLOCK_CONTAINER_CLOSER));
+                                (c->is_admonition ? c->admonition_beg : 0), c->admonition_type,
+                                MD_BLOCK_CONTAINER_CLOSER));
                 break;
 
             case _T('^'):

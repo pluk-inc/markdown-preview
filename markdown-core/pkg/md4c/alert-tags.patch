@@ -1,5 +1,5 @@
 diff --git a/md4c.c b/md4c.c
-index 87a5c515..ac386321 100644
+index 87a5c51..4da240e 100644
 --- a/md4c.c
 +++ b/md4c.c
 @@ -5568,6 +5568,7 @@ struct MD_CONTAINER_tag {
@@ -56,7 +56,17 @@ index 87a5c515..ac386321 100644
                  break;
  
              case _T('^'):
-@@ -7455,23 +7467,34 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
+@@ -6836,7 +6848,8 @@ md_leave_child_containers(MD_CTX* ctx, int n_keep)
+             case _T('>'):
+                 MD_CHECK(md_push_container_bytes(ctx,
+                                 (c->is_admonition ? MD_BLOCK_ADMONITION : MD_BLOCK_QUOTE),
+-                                0, c->admonition_type, MD_BLOCK_CONTAINER_CLOSER));
++                                (c->is_admonition ? c->admonition_beg : 0), c->admonition_type,
++                                MD_BLOCK_CONTAINER_CLOSER));
+                 break;
+ 
+             case _T('^'):
+@@ -7455,23 +7468,34 @@ md_analyze_line(MD_CTX* ctx, OFF beg, OFF* p_end,
      }
  
      if(n_children > 0) {
@@ -105,7 +115,7 @@ index 87a5c515..ac386321 100644
          }
  
 diff --git a/md4c.h b/md4c.h
-index 75c8ac0b..481845b5 100644
+index 75c8ac0..481845b 100644
 --- a/md4c.h
 +++ b/md4c.h
 @@ -346,7 +346,16 @@ typedef struct MD_BLOCK_TD_DETAIL {

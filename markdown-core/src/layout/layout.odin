@@ -1864,7 +1864,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			if b.marker == .Alert {
 				// The title of an alert, after its icon (`place_marker`),
 				// in the color of its kind.
-				look = alert_title_look(l, width)
+				look = alert_title_look(l, max(width - alert_icon_room(l), ROOM_LEAST))
 				if len(b.text.bytes) > 0 {
 					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 					l.y = place_alert_title(l, b, para, x, l.y, width)

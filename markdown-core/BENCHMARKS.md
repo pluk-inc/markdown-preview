@@ -4104,9 +4104,9 @@ The second of three pull requests for alerts: the parser copy reads the
 tags of alerts (`MD_FLAG_ADMONITIONS` with `alert-tags.patch`), and the
 layout draws a card for each alert, with an icon of the gray atlas and
 the title of its kind. The documents of `core.py` have no alert, so it
-measures the cost of the flag, of the reads of the containers of each
-block (`nest_x`, `quoted`, `alert_room`), and of the records of the
-cards. A first run of `core.py --documents all` had a base that moved
+measures the cost of the flag and of the reads of the containers of
+each block (`nest_x`, `quoted`, `alert_room`), not of the cards: with
+no alert, a layout makes no card record. A first run of `core.py --documents all` had a base that moved
 during it (the merge of main into the pull request below, with the
 pictures of #806), so its marks were of that code; the run again
 against the same base (`origin/refactor/core-containers`, 2060e0d2;

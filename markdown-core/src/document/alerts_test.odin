@@ -98,3 +98,20 @@ test_another_type_of_the_same_kind_is_another_block :: proc(t: ^testing.T) {
 	testing.expect(t, ka == kb && ka == .Question)
 	testing.expect(t, !layout_equal(a, b, help.links[:], faq.links[:]))
 }
+
+// The tag of an alert in a quote, with a line of the quote before it: the
+// title block starts at the quote, and its type is still the tag's.
+@(test)
+test_the_type_of_an_alert_after_a_line_of_its_quote :: proc(t: ^testing.T) {
+	doc := parse(">\n> > [!TIP]\n> > body\n")
+	defer destroy(&doc)
+	titles := 0
+	for i in 0 ..< doc.count {
+		if block_at(&doc, i).marker == .Alert {
+			testing.expect_value(t, block_start(&doc, i), 0)
+			testing.expect_value(t, alert_type(&doc, i), "TIP")
+			titles += 1
+		}
+	}
+	testing.expect_value(t, titles, 1)
+}

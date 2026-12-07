@@ -107,12 +107,14 @@ alert_of :: proc(b: ^Block) -> (kind: Alert_Kind, fold: Fold) {
 
 // The type of the alert of a title block as its tag has it ("NOTE",
 // "faq"), from the source: the title that the page shows when the tag has
-// no title after it. The tag is the mark of the line of the block (the
-// parser copy says where the type ends: at the "]"). Empty for none.
+// no title after it. The tag is the mark of the last line of the block
+// (the parser copy says where the type ends: at the "]"); lines before it
+// are of the containers that open with the block ("> >", "- "), as in
+// ">\n> > [!TIP]", and have no "[!". Empty for none.
 alert_type :: proc(doc: ^Document, block: int) -> string {
 	start := block_start(doc, block)
-	line, _ := line_at(doc.source, start)
-	text := string(doc.source[start:line])
+	b := block_at(doc, block)
+	text := string(doc.source[start:min(start + int(b.lines), len(doc.source))])
 	open := strings.index(text, "[!")
 	if open < 0 {
 		return ""
