@@ -83,3 +83,18 @@ test_an_edit_in_an_alert_is_as_a_parse_of_all :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// Two types of one kind are other blocks for a layout: the title with no
+// text of its own is the type ("Help", "Faq").
+@(test)
+test_another_type_of_the_same_kind_is_another_block :: proc(t: ^testing.T) {
+	help := parse("> [!help]\n> x\n")
+	defer destroy(&help)
+	faq := parse("> [!faq]\n> x\n")
+	defer destroy(&faq)
+	a, b := block_at(&help, 0), block_at(&faq, 0)
+	ka, _ := alert_of(a)
+	kb, _ := alert_of(b)
+	testing.expect(t, ka == kb && ka == .Question)
+	testing.expect(t, !layout_equal(a, b, help.links[:], faq.links[:]))
+}

@@ -31,6 +31,7 @@ List :: struct {
 Alert_Open :: struct {
 	kind:  Alert_Kind,
 	fold:  Fold,
+	type:  string, // as written, in the source
 	waits: bool,
 }
 
@@ -393,7 +394,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 		p.alert.waits = false
 		if p.block.marker == .None {
 			p.block.marker = .Alert
-			p.block.number = alert_number(p.alert.kind, p.alert.fold)
+			p.block.number = alert_number(p.alert.kind, p.alert.fold, p.alert.type)
 		}
 	}
 }
@@ -616,6 +617,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		alert := cast(^Md_Admonition_Detail)detail
 		p.alert = {
 			kind    = alert_kind(attribute(alert.type)),
+			type    = attribute(alert.type),
 			fold    = alert.fold == '-' ? .Closed : alert.fold == '+' ? .Open : .None,
 			waits   = true,
 		}

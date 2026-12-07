@@ -307,9 +307,6 @@ Layout :: struct {
 	// one before it: the bars of its quotes that go on from that block
 	// reach through it (`push_containers`).
 	gap:            f32,
-	// Where the records of the containers of the block that is laid out
-	// start in its box (`push_containers`, `finish_containers`).
-	containers_first: int,
 	// The steps of the icons of alerts, made the first time that each
 	// shows (`alert_icon`).
 	icons:          [document.Alert_Kind][]base.Step,
@@ -1405,17 +1402,8 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		return
 	}
 	if b.marker == .Alert {
-		// The icon, and the title of the type when the block has no
-		// text: in the place of the text, after the icon.
+		// The icon; the title is laid out as the text of the block.
 		place_alert_icon(l, b, x, y)
-		label := marker_text(l, l.open, len(l.work.boxes) - 1)
-		if label == "" {
-			return
-		}
-		paras := &l.work.paras
-		append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), look = alert_title_look(l)})
-		shape_marker(l, &paras[len(paras) - 1], label)
-		place_alert_title(l, b, len(paras) - 1, x, y, l.column - (x - l.column_x))
 		return
 	}
 	label := marker_text(l, l.open, len(l.work.boxes) - 1)
@@ -1586,7 +1574,9 @@ ALERT_TITLE_GAP :: 6.0
 // block goes on in: the block is the first one of its body.
 @(private)
 after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
-	if b.opens > 0 || b.quote_depth == 0 {
+	// A list or a quote can start at the block, in the alert that goes
+	// on from its title.
+	if b.quote_depth == 0 {
 		return false
 	}
 	index := l.doc.starts[part] + slot
@@ -1624,7 +1614,6 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 	x := l.column_x
 	right := l.column_x + l.column
 	records := 0
-	l.containers_first = len(l.work.decor)
 	for level in 0 ..< depth {
 		kind := level_kind(b, level, records)
 		if kind == .Item {
@@ -1700,12 +1689,21 @@ alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
 finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32) -> f32 {
 	_, closing := alert_room(b, 0)
 	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
+	set_container_bottoms(l.work.decor[box.decor_first:], b, text_bottom, bottom)
+	return bottom
+}
+
+// The bottoms of the records of the containers of a block in the records
+// of its box: at the padding below the text for a container that ends at
+// the block, at the bottom of the box for one that goes on.
+@(private)
+set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, text_bottom, bottom: f32) {
 	if b.quote_depth == 0 {
-		return bottom
+		return
 	}
 	depth := document.nest_depth(b)
 	level, records := 0, 0
-	for &d in l.work.decor[max(l.containers_first, box.decor_first):] {
+	for &d in decor {
 		if d.kind != .Bar && d.kind != .Card {
 			continue
 		}
@@ -1720,7 +1718,6 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 		level += 1
 		records += 1
 	}
-	return bottom
 }
 
 // How many blocks of a part have all their records.
@@ -1868,8 +1865,21 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// The title of an alert, after its icon (`place_marker`),
 				// in the color of its kind.
 				look = alert_title_look(l, width)
-				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
-				l.y = len(b.text.bytes) > 0 ? place_alert_title(l, b, para, x, l.y, width) : l.y + look.line_height
+				if len(b.text.bytes) > 0 {
+					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
+					l.y = place_alert_title(l, b, para, x, l.y, width)
+					break
+				}
+				// No title of its own: the type of its tag, as the number
+				// of a list item is text of no source (`marker_text`).
+				label := marker_text(l, l.open, slot)
+				if label == "" {
+					l.y += look.line_height
+					break
+				}
+				append(&work.paras, Para{block = i32(slot), len = len(label), look = look})
+				shape_marker(l, &work.paras[len(work.paras) - 1], label)
+				l.y = place_alert_title(l, b, len(work.paras) - 1, x, l.y, width)
 				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)

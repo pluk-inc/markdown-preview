@@ -105,3 +105,28 @@ test_an_alert_with_a_title_and_code :: proc(t: ^testing.T) {
 		testing.expect_value(t, part.decor[code.decor_first].x, l.column_x + ALERT_PAD_X)
 	})
 }
+
+// A title of the type that is longer than the room of the card wraps, and
+// the body starts below its last line, in the card.
+@(test)
+test_a_long_type_title_wraps_above_the_body :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!averyveryverylongtypenamethatcannotfit-in-one-line-of-the-card-of-this-alert-at-all-ok]\n> Body.\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		title := part.boxes[0]
+		testing.expect(t, title.line_end - title.line_first > 1)
+		last := part.lines[title.line_end - 1]
+		for line in part.lines[title.line_first:title.line_end] {
+			testing.expect(t, line.x + line.line.width <= l.column_x + l.column - ALERT_PAD_X + 0.01)
+		}
+		testing.expect(t, part.lines[part.boxes[1].line_first].top >= last.top + last.height)
+	})
+}
+
+// A list right after the title is near it, as any first block of the body.
+@(test)
+test_a_list_after_the_title_is_near_it :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!NOTE]\n> - an item\n", proc(t: ^testing.T, l: ^Layout) {
+		boxes := l.parts[0].boxes
+		testing.expect(t, abs(boxes[1].top - boxes[0].bottom - ALERT_TITLE_GAP) < 0.01)
+	})
+}

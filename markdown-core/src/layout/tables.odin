@@ -903,6 +903,9 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	frame_down_to(work, box, b, frame_bottom + down)
 	boxed := &work.boxes[slot]
 	boxed.bottom += down
+	// The cards of the alerts that end at the table keep their padding
+	// below it (`finish_containers`).
+	set_container_bottoms(work.decor[box.decor_first:box.decor_end + decor], b, frame_bottom + down, boxed.bottom)
 	boxed.line_end += lines
 	boxed.decor_end += decor
 	boxed.para_end += paras

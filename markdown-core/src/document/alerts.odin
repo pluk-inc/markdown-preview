@@ -88,9 +88,16 @@ ALERT_NAMES := [Alert_Kind]string {
 }
 
 // The kind and the fold of an alert in the number of its title block
-// (`Shape.number` of a block with `Marker.Alert`).
-alert_number :: proc(kind: Alert_Kind, fold: Fold) -> int {
-	return int(kind) | int(fold) << 8
+// (`Shape.number` of a block with `Marker.Alert`), and a hash of its type
+// as written, of any case: the title of a block with no title of its own
+// is the type (`alert_type`), so a block with another type is another
+// block for a layout (`layout_equal` compares the shape).
+alert_number :: proc(kind: Alert_Kind, fold: Fold, type: string) -> int {
+	h := u32(2166136261)
+	for c in transmute([]u8)type {
+		h = (h ~ u32(c >= 'A' && c <= 'Z' ? c + 32 : c)) * 16777619
+	}
+	return int(kind) | int(fold) << 8 | int(h) << 16
 }
 
 // The kind and the fold of the alert of a title block.
