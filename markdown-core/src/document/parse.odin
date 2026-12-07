@@ -24,6 +24,17 @@ List :: struct {
 	item:    int, // the number of the open item
 }
 
+// A container that is open in the parse (`Shape.nest`), and how many
+// blocks the document had when it opened: the first block after that
+// opens it (`Shape.opens`), and the last one closes it (`Shape.closes`).
+// A block of raw HTML whose text does not show is no block of it
+// (`add_block`).
+@(private)
+Nest_Open :: struct {
+	kind:  Nest_Kind,
+	start: int,
+}
+
 @(private)
 Parser :: struct {
 	ctx:          runtime.Context,
@@ -85,6 +96,9 @@ Parser :: struct {
 	// Containers.
 	quote:        int,
 	lists:        [dynamic]List,
+	// The quotes and the levels of lists that are open, from the outer
+	// one in. A level of a list is one container for each item of it.
+	nest:         [dynamic]Nest_Open,
 	item_marker:  Marker, // marker of the list item that has no block yet
 	item_number:  int,
 	item_mark:    int, // a task: the byte offset of its mark in the source; 0 for no task
@@ -237,6 +251,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 	md_parse(raw_data(source), size, &md, &p)
 	close_text(&p)
 	delete(p.lists)
+	delete(p.nest)
 	delete(p.pairs_open)
 	html_state_destroy(&p.html)
 	builder_destroy(&p.text)
@@ -358,8 +373,34 @@ Place :: struct {
 open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 	close_text(p)
 	p.block = start_block(p, kind)
-	p.block.level = level
+	p.block.level = u8(level)
 	p.cur = &p.text
+}
+
+// The kinds of the containers that are open, for a block that starts in
+// them (`Shape.nest`).
+@(private)
+nest_bits :: proc(p: ^Parser) -> (nest: u64) {
+	for open, level in p.nest[:min(len(p.nest), NEST_MOST)] {
+		nest |= u64(open.kind) << uint(2 * level)
+	}
+	return
+}
+
+@(private)
+nest_push :: proc(p: ^Parser, kind: Nest_Kind) {
+	append(&p.nest, Nest_Open{kind, p.doc.count})
+}
+
+// The inner container ends (an item of a list ends, and its level stays
+// for the next item): the last block of the document, when it is one of
+// it, closes one more (`Shape.closes`).
+@(private)
+nest_close :: proc(p: ^Parser) {
+	if p.doc.count > p.nest[len(p.nest) - 1].start {
+		last := block_at(p.doc, p.doc.count - 1)
+		last.closes = u8(min(int(last.closes) + 1, 255))
+	}
 }
 
 // A new block in the containers that are open now. It takes the marker of
@@ -372,6 +413,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
 	}
+	b.nest = nest_bits(p)
 	end := p.at_end
 	if !p.at_end_known {
 		_, end = line_at(p.bytes, p.at)
@@ -415,6 +457,14 @@ add_block :: proc(p: ^Parser, b: Block) {
 			p.found.definitions[n - 1].block = -1
 		}
 		return
+	}
+	// The containers with no block before it start at it: the inner
+	// ones, as an outer one with no block has none in an inner one.
+	b := b
+	for open in p.nest[:] {
+		if open.start == p.doc.count {
+			b.opens += 1
+		}
 	}
 	append_block(p.doc, b)
 }
@@ -509,6 +559,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		// definition it is the next item of the same run.
 		p.list_start = !(p.note_closed == p.doc.count && p.note_closed_depth == len(p.lists))
 		append(&p.lists, List{})
+		nest_push(p, .Item)
 		p.item_blocks = 0
 		p.item_mark = 0
 		p.item_marker = .Note
@@ -536,13 +587,18 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		}
 	case .Quote:
 		p.quote += 1
+		nest_push(p, .Quote)
 	case .Ul:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{})
+		nest_push(p, .Item)
 	case .Ol:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{ordered = true, next = int((cast(^Md_Ol_Detail)detail).start)})
+		nest_push(p, .Item)
 	case .Li:
+		// Each item is a container of its own at the level of its list.
+		p.nest[len(p.nest) - 1].start = p.doc.count
 		list := p.lists[len(p.lists) - 1]
 		li := cast(^Md_Li_Detail)detail
 		p.item_blocks = 0
@@ -625,6 +681,8 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		}
 		p.notes_open -= 1
 		pop(&p.lists)
+		nest_close(p)
+		pop(&p.nest)
 		// A later block of the item that the definition is in is a
 		// continuation of that item.
 		p.item_blocks = 1
@@ -632,9 +690,12 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Quote:
 		close_text(p)
 		p.quote -= 1
+		nest_close(p)
+		pop(&p.nest)
 	case .Ul, .Ol:
 		close_text(p)
 		pop(&p.lists)
+		pop(&p.nest)
 	case .Li:
 		close_text(p)
 		if p.item_blocks == 0 {
@@ -650,6 +711,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 			}
 			close_text(p)
 		}
+		nest_close(p)
 		p.lists[len(p.lists) - 1].next += 1
 		// A later block of the parent item is a continuation of it.
 		p.item_blocks = 1

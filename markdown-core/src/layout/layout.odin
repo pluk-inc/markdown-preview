@@ -138,6 +138,10 @@ Decor_Kind :: enum u8 {
 	// table: a line of one point in the rectangle, with round corners.
 	// The kind says where the cells are (`table_grid`).
 	Grid,
+	// The bar of a quote: a `Fill` with no edge, whose corners are round
+	// only where the quote starts and ends (`corners`). Where it goes on
+	// in the bar of the block before or after it, its end is square.
+	Bar,
 }
 
 // A background, a border, or a rule, in points. y counts from the top of
@@ -170,6 +174,8 @@ Decor :: struct {
 		// the same size, in whole pixels (`mark_quad`). From y, so a
 		// record that moves down the page needs no other change.
 		to_baseline: f32,
+		// The bar of a quote (`.Bar`): its corners that are round.
+		corners:     bit_set[Corner;u8],
 	},
 	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
@@ -278,6 +284,10 @@ Layout :: struct {
 	next:           int,
 	in_block:       bool,
 	figure:         Block_Figure,
+	// The space above the block that is laid out, between it and the
+	// one before it: the bars of its quotes that go on from that block
+	// reach through it (`push_quote_bars`).
+	gap:            f32,
 	y:              f32, // from the top of the open part
 	// The range of the page that keeps its shaped text (window.odin).
 	keep_y0:        f64,
@@ -1471,12 +1481,41 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 	return f32(max(depth, 0)) * l.m.list_indent
 }
 
-// The bars at the left of a block in a quote, one for each level.
+// The radius of the ends of the bar of a quote, which is 3 points wide.
+QUOTE_BAR_RADIUS :: 1.5
+
+// The bars at the left of a block in a quote, one for each level: each
+// at the start of its quote, inside the containers around that quote
+// (`Shape.nest`), so a list in a quote has the bar of the quote at the
+// left of its items. The bar of a quote that goes on from the block
+// before reaches up through the space between the two (`Layout.gap`),
+// and its ends are round only where the quote starts and ends
+// (`Shape.opens`, `Shape.closes`): a quote of many blocks has one bar.
+// No bar past the containers that a block knows (`document.NEST_MOST`).
 @(private)
 push_quote_bars :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
-	for depth in 0 ..< b.quote_depth {
-		bar_x := l.column_x + list_x(l, b) + f32(depth) * l.m.quote_indent
-		push_decor(l, bar_x, top, 3, height, l.style.quote_bar, 1.5)
+	if b.quote_depth == 0 {
+		return
+	}
+	depth := min(document.nest_depth(b), document.NEST_MOST)
+	x := l.column_x
+	for level in 0 ..< depth {
+		if document.nest_at(b, level) != .Quote {
+			x += l.m.list_indent
+			continue
+		}
+		gap: f32
+		corners: bit_set[Corner;u8]
+		if level < depth - int(b.opens) {
+			gap = l.gap
+		} else {
+			corners += {.Top_Left, .Top_Right}
+		}
+		if level >= depth - int(b.closes) {
+			corners += {.Bottom_Left, .Bottom_Right}
+		}
+		append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
+		x += l.m.quote_indent
 	}
 }
 
@@ -1532,9 +1571,8 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
-			if index > 0 || slot > 0 {
-				l.y += space_above(l, b, heading_size, is_figure)
-			}
+			l.gap = index > 0 || slot > 0 ? space_above(l, b, heading_size, is_figure) : 0
+			l.y += l.gap
 			// The block has a box from here on: its estimate goes out of
 			// the rest of the part. The estimate of a block is made one
 			// time for the first height of the part and one time here.
@@ -1632,7 +1670,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
-				d.h = bottom - box.top
+				d.h = bottom - d.y
 			}
 			if finished {
 				l.y = bottom

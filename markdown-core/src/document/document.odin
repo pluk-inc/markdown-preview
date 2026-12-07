@@ -128,6 +128,32 @@ Marker :: enum u8 {
 	Note,
 }
 
+// A container that blocks are in (`Shape.nest`): a quote, or an item of
+// a list (a level of a list: each item of it is one more container at
+// that level).
+Nest_Kind :: enum u8 {
+	None,
+	Quote,
+	Item,
+}
+
+// How many containers a block knows the kinds of (`Shape.nest`).
+NEST_MOST :: 32
+
+// The kind of the container at a level of a block, from 0 for the outer
+// one; `.None` past the ones that it knows.
+nest_at :: proc(b: ^Block, level: int) -> Nest_Kind {
+	if level < 0 || level >= NEST_MOST {
+		return .None
+	}
+	return Nest_Kind((b.nest >> uint(2 * level)) & 3)
+}
+
+// How many containers a block is in.
+nest_depth :: proc(b: ^Block) -> int {
+	return b.list_depth + b.quote_depth
+}
+
 // Where a block stands in a list, for the space above it.
 Spacing :: enum u8 {
 	Block, // a block of its own
@@ -143,16 +169,30 @@ Shape :: struct {
 	kind:        Block_Kind,
 	marker:      Marker,
 	spacing:     Spacing,
+	level:       u8, // heading: 1 to 6
 	// How many empty paragraphs come after the block: lines of the
 	// source with nothing in them that are a paragraph of their own when
 	// text is typed into them (`empties.odin`). The page shows each as
 	// an empty line. Small, and here, so a block is no larger for it.
 	empties:     u16,
-	level:       int, // heading: 1 to 6
+	// How many of the containers of the block (`nest`), from the inner
+	// one out, start at it: it is their first block. The others go on
+	// from the block before it. A quote with two paragraphs is one
+	// container for the two; two quotes are two.
+	opens:       u8,
+	// How many of its containers end at it, from the inner one out: it is
+	// their last block.
+	closes:      u8,
 	number:      int, // marker == .Number
 	list_depth:  int,
 	quote_depth: int,
 	columns:     int, // table
+	// The containers that the block is in, from the outer one in: a
+	// kind (`Nest_Kind`) in each 2 bits, the outer one in the lowest
+	// two. `list_depth + quote_depth` of them, up to `NEST_MOST`; a
+	// deeper one is not in here. A list in a quote and a quote in a list
+	// differ in this.
+	nest:        u64,
 	// The mark of the line of the block is in its text, as a mark that
 	// shows (`Document.reveal`): the "#" of a heading, the ">" of a quote.
 	mark_shown:  bool,
@@ -193,6 +233,11 @@ Shape :: struct {
 	// A layout draws the figure of such a block only while this is false.
 	as_code:     bool,
 }
+
+// The containers of a block took the room of a heading level that was
+// an `int`: a part of the document has room for its blocks
+// (`PART_ROOM`), so a shape is no larger.
+#assert(size_of(Shape) == 56)
 
 Block :: struct {
 	// What a layout reads: the shape and the texts. Two blocks that are

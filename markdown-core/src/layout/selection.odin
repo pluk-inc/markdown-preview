@@ -445,15 +445,15 @@ cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells
 	x0, y0, x1, y1 = x0 - outset, y0 - outset, x1 + outset, y1 + outset
 	// The corners at the corners of the table (the bits of `uvsize.y`
 	// for a rectangle in the shader) go round its frame.
-	corners: u32
-	if top && left {corners |= 1}
-	if top && right {corners |= 2}
-	if bottom && left {corners |= 4}
-	if bottom && right {corners |= 8}
+	corners: bit_set[Corner;u8]
+	if top && left {corners += {.Top_Left}}
+	if top && right {corners += {.Top_Right}}
+	if bottom && left {corners += {.Bottom_Left}}
+	if bottom && right {corners += {.Bottom_Right}}
 	tint := l.style.selection_edge
 	tint.a = u8(f32(tint.a) * CELLS_TINT)
 	fill := rect_quad(x0, y0, x1 - x0, y1 - y0, tint, CELLS_RADIUS, scale, part.top, origin_y)
-	fill.uvsize = {(TABLE_RADIUS + outset) * scale, f32(corners)}
+	round_corners(&fill, (TABLE_RADIUS + outset) * scale, corners)
 	append(out, fill)
 	edge := fill
 	edge.uv.y = (1 + outset) * scale

@@ -731,7 +731,7 @@ column_lines :: proc(x: f32, widths: []f32, pad_x: f32) -> []f32 {
 @(private)
 frame_down_to :: proc(work: ^Work, box: Box, b: ^document.Block, bottom: f32) {
 	for &d in work.decor[box.decor_first:][2:table_frame_count(b)] {
-		d.h = bottom - box.top
+		d.h = bottom - d.y
 	}
 }
 

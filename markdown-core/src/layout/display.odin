@@ -37,6 +37,30 @@ first_box_below :: proc(part: ^Part, y: f32) -> int {
 	return lo
 }
 
+// A corner of a rectangle, for a radius at some corners only: the bits of
+// `Quad.uvsize.y` in the shader (shaders/quad.metal).
+Corner :: enum u8 {
+	Top_Left,
+	Top_Right,
+	Bottom_Left,
+	Bottom_Right,
+}
+
+// A second radius, in pixels, at some corners of the quad of a rectangle;
+// the radius of the quad is at the others.
+round_corners :: proc(q: ^base.Quad, radius: f32, corners: bit_set[Corner;u8]) {
+	q.uvsize = {radius, f32(transmute(u8)corners)}
+}
+
+// The quad of the bar of a quote (`Decor_Kind.Bar`): round at its
+// corners that say so, square at the others.
+@(private)
+bar_quad :: proc(d: Decor, scale: f32, top, origin_y: f64) -> base.Quad {
+	quad := rect_quad(d.x, d.y, d.w, d.h, d.color, 0, scale, top, origin_y)
+	round_corners(&quad, d.radius * scale, d.corners)
+	return quad
+}
+
 // The whole pixel of the page for a height of a part. `top` is the top of
 // the part on the page. Each edge that must be sharp goes through this:
 // on a whole pixel of the page, not of the part, so it is the same pixel
@@ -159,10 +183,12 @@ display :: proc(
 	// so the parts and boxes a little above the view count too.
 	for p in first_part_below(l, y0 - f64(edge_out(cache.scale, zoom_of(l)))) ..< len(l.parts) {
 		part := &l.parts[p]
+		display_part(l, cache, p, f32(y0 - part.top), f32(y1 - part.top), origin_y, rects, glyphs, buffer)
+		// The first part below the view has its first box in it too, for
+		// the bars that reach up from that box (`display_part`).
 		if part.top >= y1 {
 			break
 		}
-		display_part(l, cache, p, f32(y0 - part.top), f32(y1 - part.top), origin_y, rects, glyphs, buffer)
 	}
 }
 
@@ -184,6 +210,14 @@ display_part :: proc(
 	first := first_box_below(part, from - edge_out(scale, zoom))
 	for box, i in part.boxes[first:] {
 		if box.top >= to {
+			// The bars of the quotes of the first box below the view reach
+			// up through the space above it (`push_quote_bars`), into the
+			// view.
+			for d in part.decor[box.decor_first:box.decor_end] {
+				if d.kind == .Bar && d.y < to {
+					append(rects, bar_quad(d, scale, part.top, origin_y))
+				}
+			}
 			break
 		}
 		block := &l.doc.parts[p].blocks[first + i]
@@ -232,6 +266,8 @@ display_part :: proc(
 					quad.uv.y = max(1, math.round(scale)) // the frame: a line of one point
 				}
 				append(rects, quad)
+			case .Bar:
+				append(rects, bar_quad(d, scale, part.top, origin_y))
 			case .Fill:
 				if edged {
 					quads := edged_quads(d, color, scale, part.top, origin_y, zoom)

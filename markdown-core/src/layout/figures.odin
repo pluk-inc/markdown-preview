@@ -511,7 +511,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code, false)
 	bottom := l.y + (finished ? pad_y : 0)
 	for &d in l.work.decor[box.decor_first:][:1 + b.quote_depth] {
-		d.h = bottom - box.top
+		d.h = bottom - d.y
 	}
 	if finished {
 		l.y = bottom
