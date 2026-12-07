@@ -294,8 +294,10 @@ extension DocumentWindowController {
                 }
                 if let path = MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL) {
                     // The name of a file that was in the folder already
-                    // can have a character that ends the description.
+                    // can have a character that ends the description, or
+                    // a line break, which would end the paragraph.
                     let label = imageURL.deletingPathExtension().lastPathComponent
+                        .components(separatedBy: .newlines).joined(separator: " ")
                         .replacing(/[\\\[\]]/) { "\\" + $0.output }
                     images.append("![\(label)](\(path))")
                 }

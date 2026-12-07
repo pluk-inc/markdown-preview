@@ -2530,7 +2530,7 @@ private final class PageArea: NSView {
     override func draggingExited(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        owner?.dropImage(sender) ?? false
+        owner?.dropImage(sender, at: convert(sender.draggingLocation, from: nil)) ?? false
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
@@ -4012,16 +4012,19 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// where the picture goes in. No operation for another drag, and at
     /// a place with no room for text.
     fileprivate func imageDrag(movedTo point: NSPoint) -> NSDragOperation {
-        guard dragHasImage, takeCaret(at: point) else { return [] }
+        // Edit Mode can end while the drag is over the page.
+        guard dragHasImage, isEditable, takeCaret(at: point) else { return [] }
         caretDidMove()
         return .copy
     }
 
-    /// The picture of a drag goes in at the caret, which the last move
-    /// of the drag put under the pointer.
-    fileprivate func dropImage(_ drag: NSDraggingInfo) -> Bool {
+    /// The picture of a drag goes in at the point where it is let go. The
+    /// caret of the last move can be at another text by now: that move
+    /// can scroll the page to keep the caret in view, under a pointer
+    /// that stays.
+    fileprivate func dropImage(_ drag: NSDraggingInfo, at point: NSPoint) -> Bool {
         finishLoading()
-        guard dragHasImage, hasCaret else { return false }
+        guard dragHasImage, isEditable, takeCaret(at: point) else { return false }
         // The keys go on at the picture.
         window?.makeFirstResponder(self)
         return putImage(from: drag.draggingPasteboard)

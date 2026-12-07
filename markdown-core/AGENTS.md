@@ -2126,6 +2126,11 @@ Design, before the features that need it:
   each address.
 - The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
   off: the core has no block for them yet.
+- A paste of text with line breaks into a cell of a table puts
+  `<br>` for them (`document.cell_text`), also with the caret in inline
+  code of the cell, where the tag shows as text of the code. Return
+  there has the rule for code (`cell_break`: the break goes out of the
+  marks); the paste could split its text the same way.
 - **Footnotes, the open parts**: a definition whose first line starts a
   list (`[^a]: - item`) shows no number, since the item has the place
   of its mark; the mark `[^label]: ` of a definition does not show at the
