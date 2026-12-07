@@ -2038,8 +2038,10 @@ Design, before the features that need it:
   containers"). Open: the x of the text is still the two counts
   (`list_x` and `quote_depth`), and the bars walk `nest`; the two agree
   until a container has an indent of its own (the card of an alert),
-  when one helper for both is due. A container past 32 levels has no
-  bar.
+  when one helper for both is due. A block keeps the kinds of 32
+  levels; past them, a level counts as a quote until the block has a
+  bar for each of its quotes (`quote_depth`), so the bars of such a
+  block can stand in other places than its quotes.
 - **Layout records hold resolved colors**, and `mdcore_style` is mirrored
   field by field in three places. A change of colors alone (light, dark, a
   theme) throws the layout away. Form: color roles in the records,
