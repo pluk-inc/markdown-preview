@@ -326,7 +326,7 @@ table_looks :: proc(l: ^Layout, b: ^document.Block, width: f32) -> (head, body: 
 	body = Text_Look {
 		size        = l.m.body,
 		line_height = text_line_height(l, nil),
-		quote       = b.quote_depth > 0,
+		quote       = quoted(b),
 		limit       = max(width - 2 * pad_x, ROOM_LEAST),
 	}
 	head = body
@@ -452,7 +452,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	columns, rows := b.columns, table_rows(b)
 	if rows == 0 {
 		// Its place in a quote shows.
-		push_quote_bars(l, b, l.y, 0)
+		push_containers(l, b, l.y, 0)
 		return true
 	}
 	work := &l.work
@@ -709,7 +709,7 @@ table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
 	for line_x in column_lines(x, widths, pad_x) {
 		push_grid(l, line_x, box.top, 1, 0)
 	}
-	push_quote_bars(l, b, box.top, 0)
+	push_containers(l, b, box.top, 0)
 	append(&work.decor, ..mark)
 }
 
@@ -831,8 +831,9 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	if l.cells == .Many && change.rows_was * b.columns < TABLE_FEW {
 		return false
 	}
-	x := l.column_x + list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
-	width := l.column - (x - l.column_x)
+	left, right := nest_x(l, b)
+	x := l.column_x + left
+	width := l.column - left - right
 	// The widths of the columns from all of the cells, as a new layout
 	// makes them. The cells shaped for them are known to the later rows;
 	// their shaped texts are not kept.

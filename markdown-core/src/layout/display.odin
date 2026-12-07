@@ -61,6 +61,43 @@ bar_quad :: proc(d: Decor, scale: f32, top, origin_y: f64) -> base.Quad {
 	return quad
 }
 
+// The quads of the slice of the card of an alert (`Decor_Kind.Card`):
+// its line, then its fill, as a box with an edge (`edged_quads`), with
+// round corners only where the alert starts and ends. The line is at the
+// two sides, and at the top and the bottom only there: the slices of an
+// alert meet in one card. Under a fill with an alpha the line is two
+// lines at the sides, with none at the ends (a ring would cross the card
+// where two slices meet).
+@(private)
+append_card :: proc(l: ^Layout, rects: ^[dynamic]base.Quad, d: Decor, scale, zoom: f32, top, origin_y: f64) {
+	fill := rect_quad(d.x, d.y, d.w, d.h, d.color, 0, scale, top, origin_y)
+	round_corners(&fill, d.radius * scale, d.corners)
+	line := edge_pixels(scale, zoom)
+	edge := fill
+	edge.color = l.style.code_border
+	if d.color.a == 255 {
+		edge.pos.x -= line
+		edge.size.x += 2 * line
+		if .Top_Left in d.corners {
+			edge.pos.y -= line
+			edge.size.y += line
+		}
+		if .Bottom_Left in d.corners {
+			edge.size.y += line
+		}
+		round_corners(&edge, d.radius * scale + line, d.corners)
+		append(rects, edge, fill)
+		return
+	}
+	side := edge
+	side.size.x = line
+	side.uvsize = {}
+	side.pos.x = fill.pos.x - line
+	append(rects, side)
+	side.pos.x = fill.pos.x + fill.size.x
+	append(rects, side, fill)
+}
+
 // The whole pixel of the page for a height of a part. `top` is the top of
 // the part on the page. Each edge that must be sharp goes through this:
 // on a whole pixel of the page, not of the part, so it is the same pixel
@@ -211,8 +248,13 @@ display_part :: proc(
 	for box, i in part.boxes[first:] {
 		if box.top >= to {
 			// The bars of the quotes of the first box below the view reach
-			// up through the space above it (`push_quote_bars`), into the
+			// up through the space above it (`push_containers`), into the
 			// view.
+			for d in part.decor[box.decor_first:box.decor_end] {
+				if d.kind == .Card && d.y < to {
+					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+				}
+			}
 			for d in part.decor[box.decor_first:box.decor_end] {
 				if d.kind == .Bar && d.y < to {
 					append(rects, bar_quad(d, scale, part.top, origin_y))
@@ -243,7 +285,17 @@ display_part :: proc(
 		code_run, code_from, code_to := 0, max(int), max(int)
 		// How high the tints of the box are (`code_tint_height`).
 		tint_ascent, tint_descent: f32
+		// The cards of the alerts of the box first: the records of its
+		// blocks are on them (`Decor_Kind.Card`).
 		for d in part.decor[box.decor_first:box.decor_end] {
+			if d.kind == .Card && d.y + d.h + edge_out(scale, zoom) >= from && d.y - edge_out(scale, zoom) <= to {
+				append_card(l, rects, d, scale, zoom, part.top, origin_y)
+			}
+		}
+		for d in part.decor[box.decor_first:box.decor_end] {
+			if d.kind == .Card {
+				continue
+			}
 			edged := has_edge(d)
 			out := edged ? edge_out(scale, zoom) : 0
 			// The drawing of a figure with a zoom shows in all of its
@@ -268,6 +320,11 @@ display_part :: proc(
 				append(rects, quad)
 			case .Bar:
 				append(rects, bar_quad(d, scale, part.top, origin_y))
+			case .Card:
+			case .Icon:
+				if quad, ok := icon_quad(l, cache, d, part.top, origin_y); ok {
+					append(glyphs, quad)
+				}
 			case .Fill:
 				if edged {
 					quads := edged_quads(d, color, scale, part.top, origin_y, zoom)
@@ -313,8 +370,12 @@ display_part :: proc(
 			object := false // the span is the character of an image
 			// The number of a list item has the color of the text of
 			// the item, as the circle of a bullet has (softer in a
-			// quote); text with no span is soft.
+			// quote); text with no span is soft. The title of an alert
+			// with no title of its own has the color of its kind.
 			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
+			if para.tint > 0 {
+				color = alert_color(l, document.Alert_Kind(para.tint - 1))
+			}
 			// Code with colors: the glyphs of a run of the code have the
 			// color of its role, and the text between two runs has the
 			// color of its span, `plain`.

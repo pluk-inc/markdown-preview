@@ -766,7 +766,8 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	if found < 0 {
 		// Text with no line: an empty paragraph, or the empty lines at
 		// the start of a code block. At the start of the block.
-		x = l.column_x + list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
+		left, _ := nest_x(l, b)
+		x = l.column_x + left + (b.marker == .Alert ? alert_icon_room(l) : 0)
 		top = box.top
 		// A heading with no text keeps the line of its level
 		// (`place_para`), so the caret does not move when the first
@@ -983,6 +984,9 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 	if b != nil && b.kind == .Code {
 		return font(l, .Mono, l.m.code_size)
 	}
+	if b != nil && b.marker == .Alert {
+		return span_font(l, {}, alert_title_size(l), true)
+	}
 	heading := b != nil && b.kind == .Heading
 	return span_font(l, {}, l.m.body * HEADING_SCALE[heading ? b.level : 0], heading)
 }
@@ -991,6 +995,9 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 // body text for no block.
 @(private)
 text_line_height :: proc(l: ^Layout, b: ^document.Block) -> f32 {
+	if b != nil && b.marker == .Alert {
+		return alert_title_line(l)
+	}
 	if b != nil && b.kind == .Heading {
 		return l.m.body * HEADING_SCALE[b.level] * HEADING_LINE_HEIGHT
 	}
