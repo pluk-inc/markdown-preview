@@ -374,7 +374,9 @@ drag, where the pointer lets it go): the pixels of the pasteboard are
 saved as a PNG in the pictures folder beside the document, as the web
 editor saves them, and image files that were copied or dragged in
 Finder are copied there in their own format, each as an image in a
-paragraph of its own. The document is saved at once after that. A
+paragraph of its own (in a cell of a table with `<br>` between them, as
+each pasted text with line breaks has there: a line break of the source
+would end the row). The document is saved at once after that. A
 document with no file takes no picture, and the picture of a nearby
 device (the Services menu) goes to the web editor only. The native view
 does not have a caret in a table cell that the line of its row does

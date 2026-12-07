@@ -374,3 +374,33 @@ bare_mark_line :: proc(source: []u8, line, end: int) -> bool {
 	}
 	return box > mark_end && end - box == 3 && source[box] == '[' && source[box + 2] == ']' && (source[box + 1] == ' ' || source[box + 1] == 'x' || source[box + 1] == 'X')
 }
+
+// The line break of a cell of a table: a row is one line of the source,
+// so a cell shows a new line for this tag.
+CELL_BREAK :: "<br>"
+
+// Text that comes into a cell of a table from outside (a paste, images
+// that are dropped): each run of line breaks in it is `CELL_BREAK`, since
+// a line break of the source ends the row and an empty line ends the
+// table, and the line breaks at its two ends go. Text with no line
+// break is given back as it is; each other one is memory of `allocator`.
+cell_text :: proc(text: string, allocator := context.allocator) -> string {
+	if !strings.contains_any(text, "\r\n") {
+		return text
+	}
+	out := strings.builder_make(allocator)
+	broke := false
+	for i in 0 ..< len(text) {
+		c := text[i]
+		if c == '\r' || c == '\n' {
+			broke = true
+			continue
+		}
+		if broke && strings.builder_len(out) > 0 {
+			strings.write_string(&out, CELL_BREAK)
+		}
+		broke = false
+		strings.write_byte(&out, c)
+	}
+	return strings.to_string(out)
+}
