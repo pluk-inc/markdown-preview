@@ -795,9 +795,9 @@ These came from the maintainer. Do not undo one without asking.
   default); on a colored page the web view mixes in the color space of
   the display, so one channel can be one step from the web page. A page
   color with an alpha counts as opaque: what shows through the window
-  is not knowable. Native has no alert card, so code inside an alert is
-  #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
-  over the alert card. EPUB keeps its own code color
+  is not knowable. The fill of code in an alert is mixed over the page
+  natively (#F5F5F5) and over the card of the alert on the web (about
+  #F3F3F3). EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
 - **A command of the formatting bar is one edit that the core makes
   from the marks of the parser** (2026-12-04). The bar is the bar of
@@ -1029,6 +1029,22 @@ These came from the maintainer. Do not undo one without asking.
   the first box below the view, which reach into it. Each bar is where
   its quote starts inside the containers around it, so a list in a
   quote has the bar at the left of its items.
+
+- **Alerts are a container with a title block** (2026-12-07). The
+  parser copy reads the tag (`alert-tags.patch`): the line of the tag is
+  the first block of the alert, a header of level 0 whose text is the
+  title, so the tag is the mark of its line, as the "#" of a heading is.
+  The core makes it a paragraph with `Marker.Alert` (its kind and fold
+  mark in `number`, `alert_of`), and the alert a container of its own
+  kind (`Nest_Kind.Alert`) that counts in `quote_depth`, as its marks in
+  the source are the marks of a quote. Its look is not the one of a
+  quote (`quoted`): a card at the sides of its blocks (`nest_x`), one
+  slice for each block (`Decor_Kind.Card`), drawn as the bars of a quote
+  are, from `opens` and `closes`, first in its box. The title has the
+  icon of its kind (`Decor_Kind.Icon`: GitHub's icons of the web page,
+  drawn as shapes of the gray atlas) and its color (`Style.alert`, the
+  web page's colors from the host); with no title of its own, the type
+  shows (`alert_default_title`), as the number of a list item does.
 
 ## Rules for the code
 
@@ -2037,8 +2053,8 @@ Design, before the features that need it:
 - **Containers**: done in its first form (Decisions, "A block knows its
   containers"). Open: the x of the text is still the two counts
   (`list_x` and `quote_depth`), and the bars walk `nest`; the two agree
-  until a container has an indent of its own (the card of an alert),
-  when one helper for both is due. A block keeps the kinds of 32
+  (`nest_x` is that helper now: the card of an alert has its padding
+  at the two sides). A block keeps the kinds of 32
   levels; past them, a level counts as a quote until the block has a
   bar for each of its quotes (`quote_depth`), so the bars of such a
   block can stand in other places than its quotes.
@@ -2145,8 +2161,15 @@ Design, before the features that need it:
   more take of its lock; the pictures that the core knows
   (`layout.Pictures`) stay for the life of the view, a few bytes for
   each address.
-- The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
-  off: the core has no block for them yet.
+- **Alerts, the open parts**: the tag ("[!NOTE]") does not show at the
+  caret in Edit Mode yet, and a callout with a fold mark shows open and
+  does not fold (the next pull request). The space above and below the
+  card of an alert is the one of a large block of the native page, as
+  above and below a table; the web page has about 4.5 points more at the
+  two sides, as it has below a table. Under a fill of the card with an
+  alpha (a theme), the line of the card is two lines at its sides, with
+  none at its top and bottom (`append_card`). The toolbar says that a
+  caret in an alert is in a quote (`quote_depth`), as the source has it.
 - **Footnotes, the open parts**: a definition whose first line starts a
   list (`[^a]: - item`) shows no number, since the item has the place
   of its mark; the mark `[^label]: ` of a definition does not show at the
@@ -2858,7 +2881,7 @@ The menu of the right button (2026-12-05):
   line, not in the page's font.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): alerts, VoiceOver, print and export. Code colors are
+the maintainer): VoiceOver, print and export (alerts are in). Code colors are
 in (Decisions, "Syntax colors"); what is open of them is above
 ("Syntax colors, what is not done").
 
@@ -4761,3 +4784,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   blocks that the edit compares was a parse of all of the document:
   that parse ends in the quote, so the last compared block closes it
   (`prepare_piece` now leaves `closes` of that block out).
+- **2026-12-07** — Alerts in the native page, the second of three pull
+  requests: GitHub alerts and Obsidian callouts, with their kinds,
+  titles, and fold marks (the fifth patch of the parser copy,
+  `alert-tags.patch`), as a card with the icon and the color of the
+  kind (Decisions, "Alerts are a container with a title block").
+  `/simplify` ran before the first push: the title in the parser copy
+  as a header of level 0 with the tag as its mark, in the place of a
+  split of the first paragraph and a reader of the tag in the core.

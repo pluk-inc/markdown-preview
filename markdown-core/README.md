@@ -148,10 +148,19 @@ with each change to the parser or the layout.
 Diagrams of types other than the flowchart and the sequence diagram,
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
-shows in one color), alerts, the
+shows in one color), the
 tags of raw HTML that are not in the list below, a change to front
 matter in Edit Mode (the page shows it as a panel of keys and values at
 the top, which is not text of the editor), print, export, and VoiceOver.
+
+Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
+renderer reads them: GitHub's five kinds and the other kinds of Obsidian
+with their other names (a type that is none of them looks like a note),
+a title after the tag (with no title, the type, "Faq"), and a fold mark.
+An alert is a card, the one of code, around all of its blocks, with the
+icon and the color of its kind before its title, light and dark. Not
+yet: the tag does not show at the caret in Edit Mode, and a callout with
+a fold mark shows open and does not fold.
 
 Images are in, for the files of the folder of the document, for
 addresses of the web (`http`, `https`), and for a picture that is in its
