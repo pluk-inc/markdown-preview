@@ -61,7 +61,8 @@ final class UsageAnalyticsReporterTests: XCTestCase {
             macOSVersion: "26.1",
             architecture: "arm64",
             localeRegion: "MY",
-            systemLanguage: "ms"
+            systemLanguage: "ms",
+            renderer: "native"
         ))
 
         XCTAssertEqual(request.url?.absoluteString, "https://us.i.posthog.com/i/v0/e/")
@@ -86,7 +87,8 @@ final class UsageAnalyticsReporterTests: XCTestCase {
             "macos_version",
             "architecture",
             "locale_region",
-            "system_language"
+            "system_language",
+            "renderer"
         ])
         XCTAssertEqual(properties["$geoip_disable"] as? Bool, true)
         XCTAssertEqual(properties["$process_person_profile"] as? Bool, false)
@@ -96,6 +98,7 @@ final class UsageAnalyticsReporterTests: XCTestCase {
         XCTAssertEqual(properties["architecture"] as? String, "arm64")
         XCTAssertEqual(properties["locale_region"] as? String, "MY")
         XCTAssertEqual(properties["system_language"] as? String, "ms")
+        XCTAssertEqual(properties["renderer"] as? String, "native")
     }
 
     func testRequestRejectsMissingTokenPlaceholderAndInvalidID() {
@@ -108,7 +111,8 @@ final class UsageAnalyticsReporterTests: XCTestCase {
             macOSVersion: "26.1",
             architecture: "arm64",
             localeRegion: "MY",
-            systemLanguage: "ms"
+            systemLanguage: "ms",
+            renderer: "native"
         ))
         XCTAssertNil(UsageAnalyticsReporter.makeRequest(
             projectToken: "$(POSTHOG_PROJECT_TOKEN)",
@@ -118,7 +122,8 @@ final class UsageAnalyticsReporterTests: XCTestCase {
             macOSVersion: "26.1",
             architecture: "arm64",
             localeRegion: "MY",
-            systemLanguage: "ms"
+            systemLanguage: "ms",
+            renderer: "native"
         ))
         XCTAssertNil(UsageAnalyticsReporter.makeRequest(
             projectToken: "phc_test-token",
@@ -128,7 +133,8 @@ final class UsageAnalyticsReporterTests: XCTestCase {
             macOSVersion: "26.1",
             architecture: "arm64",
             localeRegion: "MY",
-            systemLanguage: "ms"
+            systemLanguage: "ms",
+            renderer: "native"
         ))
     }
 

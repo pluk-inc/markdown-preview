@@ -18,7 +18,8 @@ enum RendererSetting: String {
     /// argument (`-MarkdownPreview.renderer native`) wins over the stored
     /// value, so without this a change in Settings is stored but the app
     /// keeps the renderer of the argument, and the toggle turns back.
-    private static var chosenThisLaunch: RendererSetting?
+    /// Read and written on the main thread only.
+    nonisolated(unsafe) private static var chosenThisLaunch: RendererSetting?
 
     static var current: RendererSetting {
         get {

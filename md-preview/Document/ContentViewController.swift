@@ -410,6 +410,10 @@ final class ContentViewController: NSViewController {
                 }
                 controller.chooseReplacementImage(completion)
             }
+            renderer.pastedImageSaver = { [weak self] pasteboard, insert in
+                (self?.view.window?.windowController as? DocumentWindowController)?
+                    .savePastedImages(from: pasteboard, insert: insert)
+            }
             // The scroll keys must work without a click first, as they do
             // in the web view. Leave a sidebar or field selection alone.
             let responderIsInWebView = installedWebView.flatMap {

@@ -251,8 +251,9 @@ library (`pkg/diagram`) and its own SVG package, off the main thread; the
 host reads no file for it. A diagram with an error shows the message of
 the web page above its code in the frame ("The diagram has a syntax
 error. Line 2, column 8"), and one with no text "This diagram is empty.",
-in the words of the app. On macOS 26 and later the pills of the web
-reader show on hover: Zoom Out, the zoom (a click goes back to 100 %),
+in the words of the app. The pills of the web
+reader show on hover (glass on macOS 26 and later, a material of the
+system on macOS 15): Zoom Out, the zoom (a click goes back to 100 %),
 Zoom In, Copy (the text of the diagram), and Open in Window. Command or
 Control with the wheel and a pinch zoom at the pointer; in Read mode a
 drag moves the drawing and a double click zooms in. The drawing is drawn
@@ -262,7 +263,7 @@ click on the drawing, or the keys), as a block of raw HTML shows its
 source. A copy of a selection over all of a drawing gives the Markdown
 that makes it, the code between its two fences; a diagram that shows as its code block,
 or as a message above its code, copies as code. The limits: the pills
-are not there on macOS 15 and not reached with the keyboard, the
+are not reached with the keyboard, the
 message of an error is not text that a selection takes, and Find does
 not find the text of a drawing. One difference on purpose: a diagram
 about 16 times wider than high keeps the height that its width gives it,
@@ -367,9 +368,18 @@ in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. The native view does not have
-images that are pasted (the paste of a picture does
-nothing), or a caret in a table cell that the line of its row does
+the web editor is not there. A picture that is pasted, or dragged to
+the page from another app, goes into the document at the caret (for a
+drag, where the pointer lets it go): the pixels of the pasteboard are
+saved as a PNG in the pictures folder beside the document, as the web
+editor saves them, and image files that were copied or dragged in
+Finder are copied there in their own format, each as an image in a
+paragraph of its own (in a cell of a table with `<br>` between them, as
+each pasted text with line breaks has there: a line break of the source
+would end the row). The document is saved at once after that. A
+document with no file takes no picture, and the picture of a nearby
+device (the Services menu) goes to the web editor only. The native view
+does not have a caret in a table cell that the line of its row does
 not have (a row with fewer cells than the table). Return in a table
 cell puts `<br>` at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
 line below it. Delete in a table goes in steps: Backspace in a cell
@@ -398,7 +408,7 @@ list, and a list that is started after empty lines below another list
 gets the other mark ("*" for "-", "1)" for "1."), so it stays a list of
 its own. The ">" of the later lines of a quote, a code fence, and the
 line under a heading do not show yet. The core draws no name of the
-language of code in a fence: on macOS 26 and later the app shows it in
+language of code in a fence: the app shows it in
 the pill at the top right of the card, while the pointer is on the
 block, and a press on it changes it, in Read mode too.
 
