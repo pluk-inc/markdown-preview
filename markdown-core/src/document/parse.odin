@@ -24,6 +24,17 @@ List :: struct {
 	item:    int, // the number of the open item
 }
 
+// An alert ("> [!NOTE] Title") until its title opens: the parser copy
+// gives the line of its tag as its first block (a header of level 0),
+// and that block is its title, with the tag as the mark of its line.
+@(private)
+Alert_Open :: struct {
+	kind:  Alert_Kind,
+	fold:  Fold,
+	type:  string, // as written, in the source
+	waits: bool,
+}
+
 // A container that is open in the parse (`Shape.nest`), and how many
 // blocks the document had when it opened: the first block after that
 // opens it (`Shape.opens`), and the last one closes it (`Shape.closes`).
@@ -99,6 +110,8 @@ Parser :: struct {
 	// The quotes and the levels of lists that are open, from the outer
 	// one in. A level of a list is one container for each item of it.
 	nest:         [dynamic]Nest_Open,
+	// The alert that opened last, until its first block, its title.
+	alert:        Alert_Open,
 	item_marker:  Marker, // marker of the list item that has no block yet
 	item_number:  int,
 	item_mark:    int, // a task: the byte offset of its mark in the source; 0 for no task
@@ -375,6 +388,15 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 	p.block = start_block(p, kind)
 	p.block.level = u8(level)
 	p.cur = &p.text
+	// The first block of an alert is its title (`enter_block`, `.H`). Not
+	// the first block of a list item, which has the marker of the item.
+	if p.alert.waits {
+		p.alert.waits = false
+		if p.block.marker == .None {
+			p.block.marker = .Alert
+			p.block.number = alert_number(p.alert.kind, p.alert.fold, p.alert.type)
+		}
+	}
 }
 
 // The kinds of the containers that are open, for a block that starts in
@@ -544,11 +566,11 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	// Text that stands directly in a list item (a tight list) ends where
 	// the next block starts.
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
 		close_text(p)
 	}
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
 		p.open += 1
 	}
 	#partial switch type {
@@ -588,6 +610,17 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Quote:
 		p.quote += 1
 		nest_push(p, .Quote)
+	case .Admonition:
+		// A quote for the marks of the source, a card on the page.
+		p.quote += 1
+		nest_push(p, .Alert)
+		alert := cast(^Md_Admonition_Detail)detail
+		p.alert = {
+			kind    = alert_kind(attribute(alert.type)),
+			type    = attribute(alert.type),
+			fold    = alert.fold == '-' ? .Closed : alert.fold == '+' ? .Open : .None,
+			waits   = true,
+		}
 	case .Ul:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{})
@@ -618,7 +651,14 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Hr:
 		add_block(p, start_block(p, .Rule))
 	case .H:
-		open_text(p, .Heading, clamp(int((cast(^Md_H_Detail)detail).level), 1, 6))
+		// The parser copy gives the line of the tag of an alert as a
+		// header of level 0: the title of the alert, a paragraph whose
+		// mark is the tag (`open_text`).
+		if level := int((cast(^Md_H_Detail)detail).level); level == 0 {
+			open_text(p, .Paragraph)
+		} else {
+			open_text(p, .Heading, clamp(level, 1, 6))
+		}
 	case .P:
 		open_text(p, .Paragraph)
 	case .Code:
@@ -665,7 +705,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	// What started in a list, an item, or a quote and made no block (a
 	// quote with only raw HTML in it) is no start of the block after it.
 	defer #partial switch type {
-	case .Quote, .Ul, .Ol, .Li, .Footnote_Def:
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
 		p.open -= 1
 		if p.at_depth >= p.open {
 			p.at_known = false
@@ -687,11 +727,12 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		// continuation of that item.
 		p.item_blocks = 1
 		p.note_closed, p.note_closed_depth = p.doc.count, len(p.lists)
-	case .Quote:
+	case .Quote, .Admonition:
 		close_text(p)
 		p.quote -= 1
 		nest_close(p)
 		pop(&p.nest)
+		p.alert = {}
 	case .Ul, .Ol:
 		close_text(p)
 		pop(&p.lists)
@@ -835,7 +876,7 @@ on_block_offset :: proc "c" (type: Md_Block, beg, end: c.uint, userdata: rawptr)
 		p.at_depth = p.open
 	}
 	#partial switch type {
-	case .Quote, .Ul, .Ol, .Li:
+	case .Quote, .Admonition, .Ul, .Ol, .Li:
 	case:
 		p.at_end, p.at_end_known = int(end), true
 		p.first_line, p.line_waits = true, false

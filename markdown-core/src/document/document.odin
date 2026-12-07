@@ -126,6 +126,10 @@ Marker :: enum u8 {
 	// `number` is the number of the footnote, 0 for one with no
 	// reference.
 	Note,
+	// The title of an alert ("> [!NOTE] Title"): the first block of text
+	// in it, to the end of the line of its tag, with no text for the tag.
+	// `number` has the kind and the fold (`alert_of`).
+	Alert,
 }
 
 // A container that blocks are in (`Shape.nest`): a quote, or an item of
@@ -135,6 +139,10 @@ Nest_Kind :: enum u8 {
 	None,
 	Quote,
 	Item,
+	// An alert or callout: a quote of the source ("> [!NOTE]") that the
+	// page shows as a card. It counts in `quote_depth`, for the marks of
+	// the source.
+	Alert,
 }
 
 // How many containers a block knows the kinds of (`Shape.nest`).

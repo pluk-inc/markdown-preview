@@ -133,6 +133,11 @@ Style :: struct {
 	// space, of all text but code. 0 for none.
 	letter_spacing:  f64,
 	word_spacing:    f64,
+	// The colors of the icon and the title of an alert, by kind: note,
+	// tip, important, warning, caution, abstract, question (the other
+	// kinds take one of these: `layout.alert_color`). Alpha 0: the core's
+	// own one.
+	alert:           [7]Color,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

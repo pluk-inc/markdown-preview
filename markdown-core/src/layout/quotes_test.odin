@@ -8,7 +8,7 @@ import "core:testing"
 @(private = "file")
 BAR :: base.Color{9, 9, 9, 255}
 
-// The bars of the quotes (`push_quote_bars`) of a layout of a source:
+// The bars of the quotes (`push_containers`) of a layout of a source:
 // the box of each block, and the bars of each box.
 @(private = "file")
 quote_bars :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout)) {
