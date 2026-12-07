@@ -214,6 +214,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-06 | Tab and Shift-Tab in native Edit Mode (see the section) | 507 / 515 to the drawn frame, 514 / 532 to the committed one (the base 514 / 509 and 522 / 528; not marked, the Mac had load) | 59.6 / 79.4 (the base 59.3 / 79.2); highest 154 / 174 (the base too) | 474 / 491 (the base 475 / 499) | 11.2 / 11.3 (the base 12.1 / 11.0; instructions -0.3 % / +0.0 %); the parse 0.11 / 6.73 (the base 0.11 / 6.66) | none | 0.63 / 0.51 (the base 0.63 / 0.51; the same instructions) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
 | 2026-12-06 | Settings → Reading → Text alignment in the native page (see the section) | 510 / 497 to the drawn frame, 518 / 515 to the committed one (the base 495 / 504 and 502 / 522; not marked) | 59.3 / 79.4 (the base 59.5 / 79.5); highest 157 / 174 (the base 154 / 174) | 459 / 471 (the base 451 / 477) | 12.0 / 12.0 (the base 11.8 / 12.1; instructions -0.1 % / -0.1 %); the parse 0.12 / 7.97 (the base 0.12 / 7.94) | none | 0.51 / 0.39 (the base 0.51 / 0.39; the same instructions) | 5.78 / 14.4 at the first frame (the base 5.79 / 14.3) |
 | 2026-12-06 | line breaks of the source show in the native page, as the web page shows them with Strict line breaks off (see the section; the documents of the benchmark have more lines from here) | 493 / 514 to the drawn frame, 500 / 532 to the committed one (the base 499 / 523 and 506 / 541; not marked, the Mac had load) | 59.5 / 79.4 (the base 59.6 / 79.5); highest 155 / 174 (the base 156 / 174) | 450 / 486 (the base 454 / 496) | 11.5 / 11.3 (the base 11.3 / 11.4; instructions -0.2 % / +0.1 %); the parse 0.11 / 7.40 (the base 0.11 / 7.42) | none | 0.57 / 0.48 (the base 0.51 / 0.42; instructions +0.5 % / -2.7 %) | 5.78 / 14.3 at the first frame (the base too) |
+| 2026-12-06 | the character and word spacing of Customize Theme in the native page; with the two pull requests below it (see the section) | 490 / 498 to the drawn frame, 497 / 516 to the committed one (the base 494 / 497 and 501 / 515; not marked, the Mac had load) | 59.5 / 79.3 (the base 59.6 / 79.4); highest 158 / 174 (the base 156 / 174) | 445 / 469 (the base 452 / 476) | 12.5 / 12.0 (the base 14.6 / 12.1; instructions -0.1 % / +0.2 %); the parse 0.14 / 7.44 (the base 0.13 / 7.24) | none | 0.57 / 0.47 (the base 0.63 / 0.50; instructions -1.7 % / +1.9 %) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -3998,4 +3999,36 @@ ten launches of each document in turns (load 4):
 | CPU of the app process 6 s after the frame, short / long (ms) | 454 / 496 | 450 / 486 | not marked |
 | Instructions then, short / long (millions) | 2950 / 3340 | 2910 / 3311 | -1.4 % (marked) / -0.9 % |
 | Memory then, short / long (MB) | 59.6 / 79.5 | 59.5 / 79.4 | not marked |
+
+## Character and word spacing in the native page (2026-12-06)
+
+The last of the three pull requests for the Reading settings, with the
+two below it and the fixes of `/simplify` in each. The spacing is 0
+with no style, so the benchmark has none of it; the numbers are of the
+three together. `core.py --base origin/main` (short and long, four
+runs, load 8) has the marks of the line breaks of the pull request
+below (a typed character at a caret, +74.3 % / +10.6 % instructions,
+a click in other text of the documents that have more lines now), and
+one more: a copy of all of the text of `long`, +92.2 % instructions,
+which a run of that case alone does not have (-0.6 %): work of other
+threads in the full run.
+
+`core.py --base origin/main --documents all` (main 097ff5ec, with the
+two pull requests below; all eleven documents) has the marks of
+the line breaks above, with the same sizes (`paragraph` -86 to -91 %
+instructions, a typed character at a caret of `short` and `front` +77 %
+and +74 %). Four marks are new, all small: a new width and a typed
+character at a caret in `table` (+1.1 % and +2.2 % instructions), the
+start of `notes` (+3.4 %), and the full run of `front` (+1.2 %).
+
+`app.py`, a Release build of the three pull requests against main
+(afc73736, the base of the stack), ten launches of each document in
+turns (load 5):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 494 / 497 | 490 / 498 | not marked |
+| CPU of the app process 6 s after the frame, short / long (ms) | 452 / 476 | 445 / 469 | not marked |
+| Instructions then, short / long (millions) | 2950 / 3343 | 2907 / 3311 | -1.5 % (marked) / -1.0 % |
+| Memory then, short / long (MB) | 59.6 / 79.4 | 59.5 / 79.3 | not marked |
 

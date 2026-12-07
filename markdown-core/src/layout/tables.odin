@@ -113,6 +113,11 @@ table_progress_delete :: proc(table: ^Table_Progress) {
 // lines that were never shaped.
 @(private)
 table_measured :: proc(l: ^Layout, b: ^document.Block) -> bool {
+	// The widths with no shaping (`text.Widths`) have no spacing of the
+	// reader: with some, each cell is shaped.
+	if l.style.letter_spacing != 0 || l.style.word_spacing != 0 {
+		return false
+	}
 	return l.cells == .Measured || (l.cells == .Many && len(b.cells) >= TABLE_FEW)
 }
 

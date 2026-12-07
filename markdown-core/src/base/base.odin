@@ -127,6 +127,12 @@ Style :: struct {
 	// source in a paragraph is a space, and its lines flow into one.
 	// Off, as the web page: each such line break is a line break.
 	strict_line_breaks: bool,
+	// Settings → Customize Theme → character and word spacing, in parts
+	// of the size of the text (`em`), as the web page's `letter-spacing`
+	// and `word-spacing`: room after each character, and more after each
+	// space, of all text but code. 0 for none.
+	letter_spacing:  f64,
+	word_spacing:    f64,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

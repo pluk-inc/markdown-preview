@@ -1115,6 +1115,13 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 				style = {.Code}
 			}
 			r := text.Run{start = at - from, end = next - from, font = span_font(l, style, look.size, look.heading)}
+			// The reader's spacing, of all text but code (as the web page:
+			// no spacing in `pre` and `code`), in parts of the size of body
+			// text also in a heading: the web page sets it on `body`, and a
+			// heading has the length that `body` makes of it.
+			if !look.mono && .Code not_in style {
+				r.letter, r.word = f32(l.style.letter_spacing) * l.m.body, f32(l.style.word_spacing) * l.m.body
+			}
 			if document.is_object(span) {
 				r.object = object_room(l, look, span)
 			}
