@@ -794,9 +794,9 @@ These came from the maintainer. Do not undo one without asking.
   default); on a colored page the web view mixes in the color space of
   the display, so one channel can be one step from the web page. A page
   color with an alpha counts as opaque: what shows through the window
-  is not knowable. Native has no alert card, so code inside an alert is
-  #F5F5F5 natively and about #F3F3F3 on the web, where the fill lies
-  over the alert card. EPUB keeps its own code color
+  is not knowable. The fill of code in an alert is mixed over the page
+  natively (#F5F5F5) and over the card of the alert on the web (about
+  #F3F3F3). EPUB keeps its own code color
   (`EPUBPackage.swift`); it is not part of this rule.
 - **A command of the formatting bar is one edit that the core makes
   from the marks of the parser** (2026-12-04). The bar is the bar of
@@ -1008,6 +1008,42 @@ These came from the maintainer. Do not undo one without asking.
   table for a range from one cell to another (`Held.cover`). A test
   compares the map of each row with the one of all of the table for
   each offset of the row, with the marks shown and not.
+- **A block knows its containers, from the outer one in** (2026-12-07,
+  with the maintainer's word, before alerts). The quotes and the items
+  of lists that a block is in are in its shape: their kinds in order
+  (`Shape.nest`, two bits for each level, 32 levels), how many of the
+  inner ones start at it (`opens`), and how many end at it (`closes`).
+  The parser sets them (`nest_push`, `nest_close`, `add_block`). Not a
+  list of containers in the document with a number in each block, which
+  the open work said: a parse of a piece starts only where no
+  container is open or at the first block of one (`starts_piece`), so
+  the containers of a piece are whole and its blocks carry all of them;
+  a list beside the blocks would need its numbers moved for each edit,
+  and the compare of two blocks (`layout_equal`) sees a change of a
+  container in the shape. The two counts (`list_depth`, `quote_depth`)
+  stay for the code that reads them. A quote has one bar: the bar of a
+  block that goes on in a quote reaches up through the space above the
+  block (`Layout.gap`), and its corners are round only where the quote
+  starts and ends (`Decor_Kind.Bar`); the display draws the bars of
+  the first box below the view, which reach into it. Each bar is where
+  its quote starts inside the containers around it, so a list in a
+  quote has the bar at the left of its items.
+
+- **Alerts are a container with a title block** (2026-12-07). The
+  parser copy reads the tag (`alert-tags.patch`): the line of the tag is
+  the first block of the alert, a header of level 0 whose text is the
+  title, so the tag is the mark of its line, as the "#" of a heading is.
+  The core makes it a paragraph with `Marker.Alert` (its kind and fold
+  mark in `number`, `alert_of`), and the alert a container of its own
+  kind (`Nest_Kind.Alert`) that counts in `quote_depth`, as its marks in
+  the source are the marks of a quote. Its look is not the one of a
+  quote (`quoted`): a card at the sides of its blocks (`nest_x`), one
+  slice for each block (`Decor_Kind.Card`), drawn as the bars of a quote
+  are, from `opens` and `closes`, first in its box. The title has the
+  icon of its kind (`Decor_Kind.Icon`: GitHub's icons of the web page,
+  drawn as shapes of the gray atlas) and its color (`Style.alert`, the
+  web page's colors from the host); with no title of its own, the type
+  shows (`alert_default_title`), as the number of a list item does.
 
 ## Rules for the code
 
@@ -2013,13 +2049,14 @@ gain.
 
 Design, before the features that need it:
 
-- **Containers are two counters.** A block knows only `list_depth` and
-  `quote_depth`, so a list in a quote and a quote in a list are the same
-  block, the quote bar of a list in a quote is one level too far right,
-  and a quote with two paragraphs has a gap in its bar. Alerts (a quote
-  with a kind and a title) do not fit two integers (footnotes are in, as
-  list items with a mark of their own). Form: a list of containers in
-  the document, and a container number in each block. Before alerts.
+- **Containers**: done in its first form (Decisions, "A block knows its
+  containers"). Open: the x of the text is still the two counts
+  (`list_x` and `quote_depth`), and the bars walk `nest`; the two agree
+  (`nest_x` is that helper now: the card of an alert has its padding
+  at the two sides). A block keeps the kinds of 32
+  levels; past them, a level counts as a quote until the block has a
+  bar for each of its quotes (`quote_depth`), so the bars of such a
+  block can stand in other places than its quotes.
 - **Layout records hold resolved colors**, and `mdcore_style` is mirrored
   field by field in three places. A change of colors alone (light, dark, a
   theme) throws the layout away. Form: color roles in the records,
@@ -2124,8 +2161,15 @@ Design, before the features that need it:
   more take of its lock; the pictures that the core knows
   (`layout.Pictures`) stay for the life of the view, a few bytes for
   each address.
-- The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
-  off: the core has no block for them yet.
+- **Alerts, the open parts**: the tag ("[!NOTE]") does not show at the
+  caret in Edit Mode yet, and a callout with a fold mark shows open and
+  does not fold (the next pull request). The space above and below the
+  card of an alert is the one of a large block of the native page, as
+  above and below a table; the web page has about 4.5 points more at the
+  two sides, as it has below a table. Under a fill of the card with an
+  alpha (a theme), the line of the card is two lines at its sides, with
+  none at its top and bottom (`append_card`). The toolbar says that a
+  caret in an alert is in a quote (`quote_depth`), as the source has it.
 - A drag of a picture over the page moves the caret, which shows
   only while the view has the keys: with the keys in another view (a
   search field) or in another app (a drag from Finder to a window
@@ -2258,7 +2302,8 @@ Task check boxes, left on purpose:
   measured.
 - `Block.done` is on each block of an item, and
   `Block.item` says which item that is (a number from the parser). The
-  two belong to one item record when the model gets containers.
+  two belong to the item of a list in `Shape.nest`, which has no record
+  of its own yet.
 - `ContentViewController` keeps the scroll place when the same file opens
   again (`isSameFile`). That is a guess of the caller's intent, and a third
   scroll channel beside the two that the web view has. One scroll intent
@@ -2846,7 +2891,7 @@ The menu of the right button (2026-12-05):
   line, not in the page's font.
 
 Next features after that, in the order that seems best (not agreed with
-the maintainer): alerts, VoiceOver, print and export. Code colors are
+the maintainer): VoiceOver, print and export (alerts are in). Code colors are
 in (Decisions, "Syntax colors"); what is open of them is above
 ("Syntax colors, what is not done").
 
@@ -4763,3 +4808,24 @@ in (Decisions, "Syntax colors"); what is open of them is above
   (`PageArea.draggingUpdated`), and the caret goes with the pointer.
   Not checked on the hidden display: a view there has no keys and no
   drag; the maintainer checked the paste and the drag on the screen.
+- **2026-12-07** — Containers, the first of three pull requests for
+  alerts: each block knows the quotes and items around it in order, and
+  which of them start and end at it (`Shape.nest`, `opens`, `closes`,
+  in the room of a heading level that was an `int`). A quote of many
+  blocks has one bar with round ends at its top and bottom only, and a
+  list in a quote has the bar at the left of its items (`quotes_test`,
+  `containers_test`). `/simplify` ran before the first push: `closes`
+  from the parser in the place of a look at the next block, and the
+  bars of the box below the view in the place of a margin of boxes.
+  The benchmark found that an edit before a quote that goes on past the
+  blocks that the edit compares was a parse of all of the document:
+  that parse ends in the quote, so the last compared block closes it
+  (`prepare_piece` now leaves `closes` of that block out).
+- **2026-12-07** — Alerts in the native page, the second of three pull
+  requests: GitHub alerts and Obsidian callouts, with their kinds,
+  titles, and fold marks (the fifth patch of the parser copy,
+  `alert-tags.patch`), as a card with the icon and the color of the
+  kind (Decisions, "Alerts are a container with a title block").
+  `/simplify` ran before the first push: the title in the parser copy
+  as a header of level 0 with the tag as its mark, in the place of a
+  split of the first paragraph and a reader of the tag in the core.

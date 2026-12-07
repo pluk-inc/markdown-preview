@@ -127,7 +127,21 @@ MD_FLAG_STRIKETHROUGH :: 0x200
 MD_FLAG_TASKLISTS :: 0x800
 
 // The Markdown that the core reads. Each pass of the parser has these.
-MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_PERMISSIVEAUTOLINKS | MD_FLAG_FOOTNOTES | MD_FLAG_FOOTNOTESINPLACE | MD_FLAG_LATEXMATHSPANS
+MD_FLAGS :: MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_PERMISSIVEAUTOLINKS | MD_FLAG_FOOTNOTES | MD_FLAG_FOOTNOTESINPLACE | MD_FLAG_LATEXMATHSPANS | MD_FLAG_ADMONITIONS
+
+// Alerts and callouts: a quote whose first line starts with a tag
+// ("> [!NOTE]", "> [!faq]- Title"); the parser copy reads any type, a
+// fold mark, and a title (pkg/md4c/README.md).
+MD_FLAG_ADMONITIONS :: 0x80000
+
+// The tag of an alert, where it is in the input. `type` is the type as
+// written; the line of the tag is the first line of text of the first
+// block in it.
+Md_Admonition_Detail :: struct {
+	type:             Md_Attribute,
+	tag_beg, tag_end: c.uint,
+	fold:             c.char,
+}
 
 // "$…$" and "$$…$$" are formulas of math.
 MD_FLAG_LATEXMATHSPANS :: 0x1000

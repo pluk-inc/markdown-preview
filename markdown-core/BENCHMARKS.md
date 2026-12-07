@@ -215,6 +215,8 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-06 | Settings → Reading → Text alignment in the native page (see the section) | 510 / 497 to the drawn frame, 518 / 515 to the committed one (the base 495 / 504 and 502 / 522; not marked) | 59.3 / 79.4 (the base 59.5 / 79.5); highest 157 / 174 (the base 154 / 174) | 459 / 471 (the base 451 / 477) | 12.0 / 12.0 (the base 11.8 / 12.1; instructions -0.1 % / -0.1 %); the parse 0.12 / 7.97 (the base 0.12 / 7.94) | none | 0.51 / 0.39 (the base 0.51 / 0.39; the same instructions) | 5.78 / 14.4 at the first frame (the base 5.79 / 14.3) |
 | 2026-12-06 | line breaks of the source show in the native page, as the web page shows them with Strict line breaks off (see the section; the documents of the benchmark have more lines from here) | 493 / 514 to the drawn frame, 500 / 532 to the committed one (the base 499 / 523 and 506 / 541; not marked, the Mac had load) | 59.5 / 79.4 (the base 59.6 / 79.5); highest 155 / 174 (the base 156 / 174) | 450 / 486 (the base 454 / 496) | 11.5 / 11.3 (the base 11.3 / 11.4; instructions -0.2 % / +0.1 %); the parse 0.11 / 7.40 (the base 0.11 / 7.42) | none | 0.57 / 0.48 (the base 0.51 / 0.42; instructions +0.5 % / -2.7 %) | 5.78 / 14.3 at the first frame (the base too) |
 | 2026-12-06 | the character and word spacing of Customize Theme in the native page; with the two pull requests below it (see the section) | 490 / 498 to the drawn frame, 497 / 516 to the committed one (the base 494 / 497 and 501 / 515; not marked, the Mac had load) | 59.5 / 79.3 (the base 59.6 / 79.4); highest 158 / 174 (the base 156 / 174) | 445 / 469 (the base 452 / 476) | 12.5 / 12.0 (the base 14.6 / 12.1; instructions -0.1 % / +0.2 %); the parse 0.14 / 7.44 (the base 0.13 / 7.24) | none | 0.57 / 0.47 (the base 0.63 / 0.50; instructions -1.7 % / +1.9 %) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
+| 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
+| 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -4055,3 +4057,71 @@ times have more noise than the instructions), marks none either:
 The paste and the drop themselves have no case: they run one time for
 an action of the reader, with the save of a file, which is most of
 their time (on the main thread, as the copy of Replace… is).
+
+## Containers: a block knows the quotes and items around it (2026-12-07)
+
+The first of three pull requests for alerts. The parser keeps a stack
+of the quotes and the items of lists that are open, and each block gets
+their kinds (`Shape.nest`), how many start at it (`opens`), and how
+many end at it (`closes`); the layout draws one bar for a quote of many
+blocks. `Shape` is no larger: the new fields took the room of a heading
+level that was an `int`.
+
+A first `core.py --base origin/main --documents all` found a bug of the
+change: a change of the text in the middle of `prose` was +465 %
+instructions (the time the same, 8.2 to 8.6 ms), and so in a run of
+that case alone. The parse of a piece compares two blocks after the
+edit with the ones of the document, and parses only to the end of the
+last one; a quote that goes on after it ends there in that parse, so
+the block had another `closes`, the compare failed, and the edit was a
+parse of all of the document (`first 0`, 4,300 blocks, in the place of
+9). The compare now leaves `closes` of that last block out (the
+document keeps its own of these blocks), and a test checks such an
+edit (`containers_test.odin`). The `paragraph` parse mark of that run
+(+142 %) was not there in a run of that case alone (-0.1 %).
+
+The run again with the fix (all eleven documents, load 32: the times
+have the noise of that load) has four marks of instructions: the parse
+of `long`, +1.2 % (7.14 to 7.41 ms), the work of the stack of
+containers for each block; and three that are fewer: the way to the
+end of `paragraph` (-1.2 %), a typed character at a caret in `real`
+(-2.0 %), and one in the middle of `pictures` (-1.0 %). One time mark,
+the way to the end of `diagrams` (-9.6 %), has the same instructions.
+
+`app.py`, Release builds of main (f32f46f5) and of the change in turns,
+ten launches of each document (load 4.5):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 555 / 620 | 556 / 625 | not marked |
+| CPU of the app process 6 s after the frame, short / long (ms) | 499 / 567 | 500 / 565 | not marked |
+| Instructions then, short / long (millions) | 3027 / 3416 | 3014 / 3418 | -0.4 % / +0.1 % |
+| Memory then, short / long (MB) | 52.7 / 72.4 | 52.7 / 72.5 | not marked |
+
+## Alerts and callouts in the native page (2026-12-07)
+
+The second of three pull requests for alerts: the parser copy reads the
+tags of alerts (`MD_FLAG_ADMONITIONS` with `alert-tags.patch`), and the
+layout draws a card for each alert, with an icon of the gray atlas and
+the title of its kind. The documents of `core.py` have no alert, so it
+measures the cost of the flag and of the reads of the containers of
+each block (`nest_x`, `quoted`, `alert_room`), not of the cards: with
+no alert, a layout makes no card record. A first run of `core.py --documents all` had a base that moved
+during it (the merge of main into the pull request below, with the
+pictures of #806), so its marks were of that code; the run again
+against the same base (`origin/refactor/core-containers`, 2060e0d2;
+all eleven documents, load 36, so the times have the noise of that
+load) has one mark of more instructions: the parse of `prose`, +4.1 %.
+A run of that case alone (load 4) has it at +0.6 %, not marked, and
+the parse of `long` at +0.7 %. The other marks are three times with
+the same instructions and one case with 1.4 % fewer.
+
+`app.py`, Release builds of the pull request below (b84b089c) and of
+this one in turns, ten launches of each document (load 4.3):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 542 / 511 | 512 / 527 | not marked |
+| CPU of the app process 6 s after the frame, short / long (ms) | 509 / 509 | 494 / 554 | not marked |
+| Instructions then, short / long (millions) | 3023 / 3423 | 3032 / 3433 | +0.3 % / +0.3 % |
+| Memory then, short / long (MB) | 52.9 / 72.6 | 52.9 / 72.7 | not marked |

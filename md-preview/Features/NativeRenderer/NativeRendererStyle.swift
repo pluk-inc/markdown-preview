@@ -66,6 +66,14 @@ nonisolated struct NativeRendererStyle {
         // `ReaderLayoutSetting.cssVariables` gives them to the web page.
         style.letter_spacing = layout.characterSpacingPercent / 100
         style.word_spacing = layout.wordSpacingPercent / 100
+        // The colors of alerts, light and dark, as the web page has them
+        // (`.markdown-alert-*` in `MarkdownHTML+Stylesheet.swift`).
+        let alert: [(light: Int, dark: Int)] = [
+            (0x0969da, 0x4493f8), (0x1a7f37, 0x3fb950), (0x8250df, 0xab7df8), (0x9a6700, 0xd29922),
+            (0xd1242f, 0xf85149), (0x1b7c83, 0x39c5cf), (0xbc4c00, 0xdb6d28),
+        ]
+        let a = alert.map { Self.color(hex: isDark ? $0.dark : $0.light) }
+        style.alert = (a[0], a[1], a[2], a[3], a[4], a[5], a[6])
 
         /// The color's sRGB channels for this appearance; black if it has none.
         func srgb(_ color: NSColor) -> MarkdownHTML.SRGBColor {
@@ -96,7 +104,7 @@ nonisolated struct NativeRendererStyle {
         // link color, then code colors.
         func codeColor(_ name: String) -> mdcore_color {
             guard let hex = MarkdownHTML.codeColor(name, dark: isDark) else { return mdcore_color() }
-            return mdcore_color(r: UInt8((hex >> 16) & 0xff), g: UInt8((hex >> 8) & 0xff), b: UInt8(hex & 0xff), a: 255)
+            return Self.color(hex: hex)
         }
         let s = [style.link] + MarkdownHTML.diagramSeriesCodeColors.map(codeColor)
         style.chart = (s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7])
@@ -129,6 +137,11 @@ nonisolated struct NativeRendererStyle {
         }
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
+    }
+
+    /// An opaque color of the core from its sRGB hex number (0xRRGGBB).
+    private static func color(hex: Int) -> mdcore_color {
+        mdcore_color(r: UInt8((hex >> 16) & 0xff), g: UInt8((hex >> 8) & 0xff), b: UInt8(hex & 0xff), a: 255)
     }
 
     /// A color of the style, as the core has it.

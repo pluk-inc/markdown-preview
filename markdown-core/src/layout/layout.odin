@@ -31,6 +31,10 @@ import "core:unicode/utf8"
 HEADING_LINE_HEIGHT :: 1.25
 CODE_LINE_HEIGHT :: 1.3
 CODE_PAD :: 16.0
+// The room of the card of an alert around its blocks: at its sides and
+// above and below them, as the web page has it (`.markdown-alert`).
+ALERT_PAD_X :: 16.0
+ALERT_PAD_Y :: 12.0
 // The background of inline code: the same space above the tall letters
 // as below the baseline, so that the text is in its middle; the low
 // letters (to 0.2) stay in it. In parts of the size of the code font:
@@ -99,6 +103,9 @@ Para :: struct {
 	// made with no shaping is put there again when it has the width of
 	// its shaped text (`shaped_line`).
 	align:       base.Align,
+	// The title of an alert: the kind of the alert + 1, whose color its
+	// text has (`alert_color`); 0 for each other text.
+	tint:        u8,
 	base:        int, // byte offset of the paragraph in src
 	len:         int, // bytes
 	using look:  Text_Look,
@@ -138,6 +145,20 @@ Decor_Kind :: enum u8 {
 	// table: a line of one point in the rectangle, with round corners.
 	// The kind says where the cells are (`table_grid`).
 	Grid,
+	// The bar of a quote: a `Fill` with no edge, whose corners are round
+	// only where the quote starts and ends (`corners`). Where it goes on
+	// in the bar of the block before or after it, its end is square.
+	Bar,
+	// The slice of the card of an alert at a block: a `Fill` with the line
+	// of the edge of a code card (`Style.code_border`), at its sides, and
+	// at its top and bottom only where the alert starts and ends, with
+	// round corners there (`corners`). The slices of an alert meet in one
+	// card. The display draws them first in their box, under the other
+	// records.
+	Card,
+	// The icon of the title of an alert (`icon`), in `color`: a shape of
+	// the gray atlas (`icon_quad`).
+	Icon,
 }
 
 // A background, a border, or a rule, in points. y counts from the top of
@@ -170,6 +191,10 @@ Decor :: struct {
 		// the same size, in whole pixels (`mark_quad`). From y, so a
 		// record that moves down the page needs no other change.
 		to_baseline: f32,
+		// The bar of a quote and the slice of the card of an alert
+		// (`.Bar`, `.Card`): its corners that are round.
+		corners:     bit_set[Corner;u8],
+		icon:        document.Alert_Kind, // `.Icon`
 	},
 	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
@@ -278,6 +303,13 @@ Layout :: struct {
 	next:           int,
 	in_block:       bool,
 	figure:         Block_Figure,
+	// The space above the block that is laid out, between it and the
+	// one before it: the bars of its quotes that go on from that block
+	// reach through it (`push_containers`).
+	gap:            f32,
+	// The steps of the icons of alerts, made the first time that each
+	// shows (`alert_icon`).
+	icons:          [document.Alert_Kind][]base.Step,
 	y:              f32, // from the top of the open part
 	// The range of the page that keeps its shaped text (window.odin).
 	keep_y0:        f64,
@@ -573,6 +605,9 @@ reset :: proc(l: ^Layout) {
 destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
+	for steps in l.icons {
+		delete(steps)
+	}
 	// Before the fonts go: it takes the widths from each of them.
 	widths_clear(l)
 	delete(l.widths)
@@ -720,6 +755,9 @@ span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bo
 	if .Link in style || .Note in style {
 		return l.style.link
 	}
+	if para.tint > 0 {
+		return alert_color(l, document.Alert_Kind(para.tint - 1))
+	}
 	if done && !para.quote {
 		return done_color(l)
 	}
@@ -808,7 +846,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	if para.src == nil {
 		switch para.unsourced {
 		case .Marker:
-			shape_marker(l, para, marker_text(&l.doc.parts[part].blocks[para.block]))
+			shape_marker(l, para, marker_text(l, part, int(para.block)))
 		case .Message:
 			shape_message(l, part, para)
 		}
@@ -834,7 +872,7 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
-	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Regular, para.size)}}
+	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
 	para.handle = text.paragraph_create(label, runs[:])
 }
 
@@ -1238,8 +1276,14 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 }
 
 @(private)
-marker_text :: proc(b: ^document.Block) -> string {
+marker_text :: proc(l: ^Layout, part, slot: int) -> string {
+	b := &l.doc.parts[part].blocks[slot]
 	#partial switch b.marker {
+	case .Alert:
+		// The title of an alert with no title of its own.
+		if len(b.text.bytes) == 0 {
+			return alert_default_title(l, part, slot)
+		}
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
 	case .Note:
@@ -1350,19 +1394,24 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 			y           = top,
 			w           = across,
 			h           = across,
-			color       = b.quote_depth > 0 ? l.style.secondary : l.style.text,
+			color       = quoted(b) ? l.style.secondary : l.style.text,
 			radius      = across / 2,
 			to_baseline = text_font != nil ? baseline - top : 0,
 			kind        = text_font != nil ? .Mark : .Fill,
 		})
 		return
 	}
-	label := marker_text(b)
+	if b.marker == .Alert {
+		// The icon; the title is laid out as the text of the block.
+		place_alert_icon(l, b, x, y)
+		return
+	}
+	label := marker_text(l, l.open, len(l.work.boxes) - 1)
 	if label == "" {
 		return
 	}
 	paras := &l.work.paras
-	append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), size = l.m.body, line_height = line_height, quote = b.quote_depth > 0})
+	append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), size = l.m.body, line_height = line_height, quote = quoted(b)})
 	shape_marker(l, &paras[len(paras) - 1], label)
 	// Right-aligned to the text, in one line: a number of more digits
 	// ("123.") goes further left, into the edge of the step, and never
@@ -1411,8 +1460,8 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	// The mean width of a character, in sizes of its font.
 	CHAR :: 0.5
 	MONO_CHAR :: 0.6
-	x := list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
-	width := max(l.column - x, ROOM_LEAST)
+	x, right := nest_x(l, b)
+	width := max(l.column - x - right, ROOM_LEAST)
 	size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 	height: f32
 	switch b.kind {
@@ -1449,7 +1498,9 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
-	return height + (first ? 0 : space_above(l, b, size))
+	// The padding of the cards of the alerts that start and end at it.
+	above, below := alert_room(b, 0)
+	return height + (first ? 0 : space_above(l, b, size)) + above + below
 }
 
 // The estimated height of the blocks of a part from one of them on.
@@ -1471,12 +1522,201 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 	return f32(max(depth, 0)) * l.m.list_indent
 }
 
-// The bars at the left of a block in a quote, one for each level.
+// How far the text of a block is from the left of the column and from
+// its right, for the containers that it is in (`Shape.nest`): a list
+// and a quote move it in at the left, the card of an alert at the two
+// sides. Past the containers that a block knows the kinds of
+// (`document.NEST_MOST`), the levels are lists and then quotes.
+nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
+	left = list_x(l, b)
+	if b.quote_depth == 0 {
+		return
+	}
+	quotes := 0
+	for level in 0 ..< document.nest_depth(b) {
+		#partial switch level_kind(b, level, quotes) {
+		case .Alert:
+			left += ALERT_PAD_X
+			right += ALERT_PAD_X
+			quotes += 1
+		case .Quote:
+			left += l.m.quote_indent
+			quotes += 1
+		}
+	}
+	return
+}
+
+// True for a block in a quote, whose text has the soft color of quotes;
+// not for one only in alerts, which have the color of text.
+quoted :: proc(b: ^document.Block) -> bool {
+	if b.quote_depth == 0 {
+		return false
+	}
+	quotes := 0
+	for level in 0 ..< document.nest_depth(b) {
+		switch level_kind(b, level, quotes) {
+		case .Quote:
+			return true
+		case .Alert:
+			quotes += 1
+		case .Item, .None:
+		}
+	}
+	return false
+}
+
+// The space between the title of an alert and the block after it, as
+// the web page has it (`.markdown-alert-title + *`).
+ALERT_TITLE_GAP :: 6.0
+
+// True when the block before a block is the title of the alert that the
+// block goes on in: the block is the first one of its body.
 @(private)
-push_quote_bars :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
-	for depth in 0 ..< b.quote_depth {
-		bar_x := l.column_x + list_x(l, b) + f32(depth) * l.m.quote_indent
-		push_decor(l, bar_x, top, 3, height, l.style.quote_bar, 1.5)
+after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
+	// A list or a quote can start at the block, in the alert that goes
+	// on from its title.
+	if b.quote_depth == 0 {
+		return false
+	}
+	index := l.doc.starts[part] + slot
+	if index == 0 {
+		return false
+	}
+	before := document.block_at(l.doc, index - 1)
+	return before.marker == .Alert && before.closes == 0
+}
+
+// The radius of the ends of the bar of a quote, which is 3 points wide.
+QUOTE_BAR_RADIUS :: 1.5
+
+// The records of the containers of a block, one for each of its quotes
+// and alerts (`quote_depth`; code, a table, and a figure grow that many):
+// the bar at the left of a quote, the slice of the card of an alert. Each
+// stands where its container starts inside the containers around it
+// (`Shape.nest`), so a list in a quote has the bar of the quote at the
+// left of its items. The record of a container that goes on from the
+// block before reaches up through the space between the two
+// (`Layout.gap`), and its corners are round only where the container
+// starts and ends (`Shape.opens`, `Shape.closes`): a quote of many blocks
+// has one bar, an alert one card. One that starts at the block reaches
+// up over the room of the cards of the alerts in it that start there
+// too (`alert_room`); `finish_containers` gives each its bottom. Past the
+// containers that a block knows the kinds of (`document.NEST_MOST`), a
+// level is a quote until the block has a record for each.
+@(private)
+push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
+	if b.quote_depth == 0 {
+		return
+	}
+	depth := document.nest_depth(b)
+	opens := depth - document.nest_opens(b)
+	x := l.column_x
+	right := l.column_x + l.column
+	records := 0
+	for level in 0 ..< depth {
+		kind := level_kind(b, level, records)
+		if kind == .Item {
+			x += l.m.list_indent
+			continue
+		}
+		records += 1
+		above, _ := alert_room(b, level)
+		gap: f32
+		corners: bit_set[Corner;u8]
+		if level < opens {
+			gap = l.gap
+		} else {
+			gap = above
+			corners += {.Top_Left, .Top_Right}
+		}
+		if level >= depth - document.nest_closes(b) {
+			corners += {.Bottom_Left, .Bottom_Right}
+		}
+		if kind == .Alert {
+			append(&l.work.decor, Decor{x = x, y = top - gap, w = right - x, h = height + gap, color = l.style.code_background, radius = CODE_RADIUS, corners = corners, kind = .Card})
+			x += ALERT_PAD_X
+			right -= ALERT_PAD_X
+		} else {
+			append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
+			x += l.m.quote_indent
+		}
+	}
+}
+
+// The kind of a container of a block at a level: past the ones that the
+// block knows the kinds of, a quote while it has fewer `records` (bars
+// and cards) than its `quote_depth`.
+@(private)
+level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kind {
+	if level >= document.NEST_MOST {
+		return records < b.quote_depth ? .Quote : .Item
+	}
+	return document.nest_at(b, level)
+}
+
+// The room of the cards of the alerts at a level of a block and in it
+// that start at the block (`above`) and that end at it (`below`): the
+// padding of each card above its first block and below its last one.
+@(private)
+alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
+	if b.quote_depth == 0 || (b.opens == 0 && b.closes == 0) {
+		return
+	}
+	depth := min(document.nest_depth(b), document.NEST_MOST)
+	for inner in level ..< depth {
+		if document.nest_at(b, inner) != .Alert {
+			continue
+		}
+		if inner >= document.nest_depth(b) - document.nest_opens(b) {
+			above += ALERT_PAD_Y
+		}
+		if inner >= document.nest_depth(b) - document.nest_closes(b) {
+			below += ALERT_PAD_Y
+		}
+	}
+	return
+}
+
+// The bottoms of the records of the containers of a block that is done
+// (`push_containers`), and the room below it: the cards of the alerts
+// that end at it have their padding below its text (`text_bottom`), and
+// its empty paragraphs are below that, in the containers that go on
+// after it. A container that ends at the block ends at its padding; one
+// that goes on reaches to the bottom of the box, so its record and the
+// one of the next block meet. Returns the bottom of the box.
+@(private)
+finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32) -> f32 {
+	_, closing := alert_room(b, 0)
+	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
+	set_container_bottoms(l.work.decor[box.decor_first:], b, text_bottom, bottom)
+	return bottom
+}
+
+// The bottoms of the records of the containers of a block in the records
+// of its box: at the padding below the text for a container that ends at
+// the block, at the bottom of the box for one that goes on.
+@(private)
+set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, text_bottom, bottom: f32) {
+	if b.quote_depth == 0 {
+		return
+	}
+	depth := document.nest_depth(b)
+	level, records := 0, 0
+	for &d in decor {
+		if d.kind != .Bar && d.kind != .Card {
+			continue
+		}
+		for level < depth && level_kind(b, level, records) == .Item {
+			level += 1
+		}
+		if level >= depth {
+			break
+		}
+		_, below := alert_room(b, level)
+		d.h = (level >= depth - document.nest_closes(b) ? text_bottom + below : bottom) - d.y
+		level += 1
+		records += 1
 	}
 }
 
@@ -1515,8 +1755,9 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		progressed = true
 		b := &blocks.blocks[slot]
 		new_lines := len(work.lines)
-		x := l.column_x + list_x(l, b) + f32(b.quote_depth) * l.m.quote_indent
-		width := l.column - (x - l.column_x)
+		left, right := nest_x(l, b)
+		x := l.column_x + left
+		width := l.column - left - right
 		heading_size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 
 		// A code block that shows as its figure (figures.odin). A figure
@@ -1532,9 +1773,16 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
-			if index > 0 || slot > 0 {
-				l.y += space_above(l, b, heading_size, is_figure)
+			l.gap = index > 0 || slot > 0 ? space_above(l, b, heading_size, is_figure) : 0
+			// The cards of the alerts that start at the block: the space
+			// of a large block above each, and their padding above it.
+			// The block right after the title of an alert is near it.
+			if above, _ := alert_room(b, 0); above > 0 {
+				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
+			} else if after_title(l, index, slot, b) {
+				l.gap = ALERT_TITLE_GAP
 			}
+			l.y += l.gap
 			// The block has a box from here on: its estimate goes out of
 			// the rest of the part. The estimate of a block is made one
 			// time for the first height of the part and one time here.
@@ -1575,7 +1823,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// progress while the reader is in it. They are the first
 				// records of the box, so the marker comes after them.
 				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
-				push_quote_bars(l, b, l.y, 0)
+				push_containers(l, b, l.y, 0)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
@@ -1596,7 +1844,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				size        = heading_size,
 				line_height = text_line_height(l, b),
 				heading     = b.kind == .Heading,
-				quote       = b.quote_depth > 0,
+				quote       = quoted(b),
 				limit       = width,
 			}
 			if b.card {
@@ -1611,6 +1859,27 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, ROOM_LEAST)) + CODE_PAD
 				work.decor[card].h = l.y - top
+				break
+			}
+			if b.marker == .Alert {
+				// The title of an alert, after its icon (`place_marker`),
+				// in the color of its kind.
+				look = alert_title_look(l, max(width - alert_icon_room(l), ROOM_LEAST))
+				if len(b.text.bytes) > 0 {
+					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
+					l.y = place_alert_title(l, b, para, x, l.y, width)
+					break
+				}
+				// No title of its own: the type of its tag, as the number
+				// of a list item is text of no source (`marker_text`).
+				label := marker_text(l, l.open, slot)
+				if label == "" {
+					l.y += look.line_height
+					break
+				}
+				append(&work.paras, Para{block = i32(slot), len = len(label), look = look})
+				shape_marker(l, &work.paras[len(work.paras) - 1], label)
+				l.y = place_alert_title(l, b, len(work.paras) - 1, x, l.y, width)
 				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
@@ -1632,7 +1901,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// Down to the padding below the last line that is there.
 			bottom := l.y + CODE_PAD
 			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
-				d.h = bottom - box.top
+				d.h = bottom - d.y
 			}
 			if finished {
 				l.y = bottom
@@ -1649,13 +1918,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// A code block and a table have their bars from their first
 			// step on.
 			if b.kind != .Code && b.kind != .Table {
-				push_quote_bars(l, b, box.top, l.y - box.top)
+				push_containers(l, b, box.top, l.y - box.top)
 			}
 			l.in_block = false
 			// Each empty paragraph after the block has a line of its
 			// own at the bottom of the box of the block, where a caret
-			// can be.
-			l.y += f32(b.empties) * empty_height(l)
+			// can be: below the padding of the cards of the alerts that
+			// end at it.
+			l.y = finish_containers(l, b, box, l.y)
 		}
 		box.bottom = l.y
 		box.line_end = len(work.lines)
@@ -2038,7 +2308,7 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 @(private)
 code_look :: proc(l: ^Layout, b: ^document.Block) -> Text_Look {
 	size := l.m.code_size
-	return {size = size, line_height = math.round(size * CODE_LINE_HEIGHT), mono = true, quote = b.quote_depth > 0}
+	return {size = size, line_height = math.round(size * CODE_LINE_HEIGHT), mono = true, quote = quoted(b)}
 }
 
 // The lines of a code block that are laid out go no further sideways

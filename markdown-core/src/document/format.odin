@@ -727,7 +727,7 @@ heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int,
 			}
 			append(&pieces, Piece{line.start, 0, mark})
 		}
-	case b.level == level:
+	case int(b.level) == level:
 		return
 	case:
 		// The "#"s of the heading are right before its text, with the
@@ -736,14 +736,14 @@ heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int,
 		for hashes_end > first.line && (source[hashes_end - 1] == ' ' || source[hashes_end - 1] == '\t') {
 			hashes_end -= 1
 		}
-		hashes := hashes_end - b.level
+		hashes := hashes_end - int(b.level)
 		with_hashes := hashes >= first.line
 		for i := hashes; with_hashes && i < hashes_end; i += 1 {
 			with_hashes = source[i] == '#'
 		}
 		if with_hashes {
 			if level > 0 {
-				append(&pieces, Piece{hashes, b.level, mark[:level]})
+				append(&pieces, Piece{hashes, int(b.level), mark[:level]})
 			} else {
 				append(&pieces, Piece{hashes, first.start - hashes, ""})
 				// The "#"s that close the line would be text.
@@ -798,7 +798,7 @@ list_style :: proc(b: ^Block) -> List_Style {
 		return .Ordered
 	case .Task_Open, .Task_Done:
 		return .Task
-	case .None, .Note:
+	case .None, .Note, .Alert:
 	}
 	return .None
 }

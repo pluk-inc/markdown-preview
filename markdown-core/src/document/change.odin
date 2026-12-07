@@ -630,10 +630,16 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	// use of the document: for the ones so far, the ones of the piece,
 	// and one more, whichever definition it is of.
 	ok &&= !fresh.defs_cut && doc.defs_used + fresh.defs_used + doc.def_longest < defs_limit(len(p.source))
-	// The blocks after the edit, as they were, at their place.
+	// The blocks after the edit, as they were, at their place. The parse
+	// ends at the end of the last one, and so do the containers that it
+	// is in there (`Shape.closes`); in the document they can go on after
+	// it. The document keeps its own of these blocks.
 	for i := 0; ok && i < guard; i += 1 {
-		old, new := last + i, fresh.count - guard + i
-		ok = layout_equal(block_at(doc, old), block_at(fresh, new), doc.links[:], fresh.links[:]) && block_start(doc, old) + p.bytes == p.base + block_start(fresh, new)
+		old, new := block_at(doc, last + i), block_at(fresh, fresh.count - guard + i)
+		if i == guard - 1 {
+			new.closes = old.closes
+		}
+		ok = layout_equal(old, new, doc.links[:], fresh.links[:]) && block_start(doc, last + i) + p.bytes == p.base + block_start(fresh, fresh.count - guard + i)
 	}
 	if !ok {
 		destroy(fresh)
