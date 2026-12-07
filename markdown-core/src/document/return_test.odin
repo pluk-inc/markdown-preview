@@ -694,6 +694,8 @@ test_text_for_a_cell_has_no_line_break_of_the_source :: proc(t: ^testing.T) {
 		{"a\r\nb\n", "a<br>b"},
 		{"\n\na", "a"},
 		{"\n", ""},
+		{"a\\\nb", "a\\\\<br>b"},
+		{"a\\\\\nb", "a\\\\<br>b"},
 	}
 	for c in cases {
 		got := cell_text(c[0], context.temp_allocator)

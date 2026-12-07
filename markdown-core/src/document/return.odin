@@ -397,6 +397,15 @@ cell_text :: proc(text: string, allocator := context.allocator) -> string {
 			continue
 		}
 		if broke && strings.builder_len(out) > 0 {
+			// A backslash at the end of a line would take the "<" of
+			// the tag: it gets one of its own, and shows.
+			slashes := 0
+			for slashes < len(out.buf) && out.buf[len(out.buf) - 1 - slashes] == '\\' {
+				slashes += 1
+			}
+			if slashes % 2 == 1 {
+				strings.write_byte(&out, '\\')
+			}
 			strings.write_string(&out, CELL_BREAK)
 		}
 		broke = false

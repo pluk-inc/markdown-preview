@@ -2126,6 +2126,11 @@ Design, before the features that need it:
   each address.
 - The parser copy reads alerts with `MD_FLAG_ADMONITIONS`, which is
   off: the core has no block for them yet.
+- A drag of a picture over the page moves the caret, which shows
+  only while the view has the keys: with the keys in another view (a
+  search field) or in another app (a drag from Finder to a window
+  behind), nothing shows where the picture goes in. A mark for the
+  drag that does not need the keys would show it.
 - A paste of text with line breaks into a cell of a table puts
   `<br>` for them (`document.cell_text`), also with the caret in inline
   code of the cell, where the tag shows as text of the code. Return
