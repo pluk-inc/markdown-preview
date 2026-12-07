@@ -1515,12 +1515,12 @@ push_quote_bars :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 		quotes += 1
 		gap: f32
 		corners: bit_set[Corner;u8]
-		if level < depth - int(b.opens) {
+		if level < depth - document.nest_opens(b) {
 			gap = l.gap
 		} else {
 			corners += {.Top_Left, .Top_Right}
 		}
-		if level >= depth - int(b.closes) {
+		if level >= depth - document.nest_closes(b) {
 			corners += {.Bottom_Left, .Bottom_Right}
 		}
 		append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})

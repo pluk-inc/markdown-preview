@@ -154,6 +154,17 @@ nest_depth :: proc(b: ^Block) -> int {
 	return b.list_depth + b.quote_depth
 }
 
+// How many containers start at a block and end at it (`Shape.opens`,
+// `Shape.closes`). Each is one byte, which stops at 255: that is all of
+// the containers of a block in more than 255 of them.
+nest_opens :: proc(b: ^Block) -> int {
+	return b.opens == 255 ? nest_depth(b) : int(b.opens)
+}
+
+nest_closes :: proc(b: ^Block) -> int {
+	return b.closes == 255 ? nest_depth(b) : int(b.closes)
+}
+
 // Where a block stands in a list, for the space above it.
 Spacing :: enum u8 {
 	Block, // a block of its own

@@ -463,7 +463,7 @@ add_block :: proc(p: ^Parser, b: Block) {
 	b := b
 	for open in p.nest[:] {
 		if open.start == p.doc.count {
-			b.opens += 1
+			b.opens = u8(min(int(b.opens) + 1, 255))
 		}
 	}
 	append_block(p.doc, b)
