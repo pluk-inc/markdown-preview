@@ -4534,7 +4534,9 @@ mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, 
 		}
 		entry := panel.values[index].entry
 		text := length > 0 ? string(utf8[:length]) : ""
-		if text == entry.value && !typed {
+		// The same text is no change. But a typed text is another one
+		// than the same text of a value that has quotes now.
+		if text == entry.value && !(typed && document.front_value_quoted(ctx.doc.source, entry)) {
 			return false
 		}
 		ok: bool
