@@ -156,8 +156,17 @@ no folded text (`>`), print, export, and VoiceOver.
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are
 each on a token, and the arrow at the right of the first row closes the
-panel to that row. The panel is not text of the editor. In Edit Mode a
-click on a value opens it in place: Return and a click out of it keep
+panel to that row. The panel is not text of the editor, and a drag
+selects whole rows of it, as the cells of a table, in the two modes:
+from the row of the press to the row at the pointer, and below the
+panel to the last row with the text from its start; a drag from the
+text up into the panel selects the rows from the pointer down. A copy
+has the lines of the rows before the text, and all of the front matter
+for all of its rows; Select All selects the rows too. Not yet: a
+selection of a part of a value in Read mode, and a key (Delete, a typed
+character) that changes selected rows. In Edit
+Mode a click on a value opens it in place, with the caret at the click:
+Return and a click out of it keep
 the new value, Escape drops it, Tab and the arrows up and down go to the
 next value and the one before, and the arrow up in the first line of the
 text goes into the last value. In a sequence a comma or Return makes

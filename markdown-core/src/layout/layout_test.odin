@@ -2818,3 +2818,49 @@ test_wrapped_inline_code_has_the_same_room_on_each_line :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, lines >= 2)
 }
+
+// A drag selects whole rows of the panel, as the cells of a table: a
+// point of the card is in a row, the highlight is over the rows, and
+// the copy of rows is the lines of their entries.
+@(test)
+test_rows_of_the_front_matter_panel_are_selected_as_cells :: proc(t: ^testing.T) {
+	source :: "---\ntitle: A draft\ntags:\n  - one\n  - two\nempty:\n---\n# Title\n\nText.\n"
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	panel := &f.page.panel
+	testing.expect_value(t, len(panel.rows), 3)
+	card := panel.decor[0]
+	x := card.x + card.w / 2
+	for r, i in panel.rows {
+		row, ok := panel_row_at(&f.page, x, f.page.origin + f64(r.y + r.h / 2))
+		testing.expect(t, ok)
+		testing.expect_value(t, row, i)
+	}
+	// The room of the card above the first row is of that row, and a
+	// point out of the card is in no row, but for a drag.
+	row, ok := panel_row_at(&f.page, x, f.page.origin + f64(card.y + 1))
+	testing.expect(t, ok && row == 0)
+	_, ok = panel_row_at(&f.page, card.x - 4, f.page.origin + f64(panel.rows[1].y + 1))
+	testing.expect(t, !ok)
+	row, ok = panel_row_at(&f.page, card.x - 4, f.page.origin + f64(panel.rows[1].y + 1), true)
+	testing.expect(t, ok && row == 1)
+	_, ok = panel_row_at(&f.page, x, f.page.origin + f64(panel.height + 1), true)
+	testing.expect(t, !ok)
+	// The lines of the entries, with the lines of the items.
+	testing.expect_value(t, string(panel_rows_source(&f.page, 1, 2)), "tags:\n  - one\n  - two\n")
+	testing.expect_value(t, string(panel_rows_source(&f.page, 0, 2)), "title: A draft\ntags:\n  - one\n  - two\n")
+	// All of the rows: the front matter with its marks.
+	testing.expect_value(t, string(panel_rows_source(&f.page, 0, 3)), "---\ntitle: A draft\ntags:\n  - one\n  - two\nempty:\n---\n")
+	testing.expect_value(t, len(panel_rows_source(&f.page, 2, 2)), 0)
+	// One highlight over the rows, in the card.
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	panel_rows_quad(&f.page, 1, 3, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+	testing.expect(t, quads[0].pos.x > card.x && quads[0].pos.x + quads[0].size.x < card.x + card.w)
+	testing.expect_value(t, quads[0].color, f.page.style.selection)
+	panel_rows_quad(&f.page, 1, 4, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+}

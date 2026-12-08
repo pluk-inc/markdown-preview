@@ -2594,9 +2594,12 @@ private final class PageArea: NSView {
         // it must not show and move it before the button goes up. The
         // press starts a selection only when the pointer moves.
         // In Edit mode a press on a value of front matter opens the field
-        // that changes it: the panel has no text for a caret.
+        // that changes it, with the caret at the point. The text of the
+        // document does not get the keys between the press and the
+        // field. The core gets the press too: a drag from here selects
+        // rows of the panel.
         if owner?.editFrontValue(at: point) == true {
-            downPoint = nil
+            downOnValue = true
             return
         }
         downOnImage = owner?.editsImage(at: point) ?? false
@@ -2613,6 +2616,10 @@ private final class PageArea: NSView {
     /// The button went down on a picture in Edit mode, and the press was
     /// not given to the core as the start of a selection.
     private var downOnImage = false
+
+    /// The button went down on a value of front matter in Edit mode, and
+    /// its field is open. A drag from there closes it and selects rows.
+    private var downOnValue = false
 
     /// Where the button went down, for a click (a mouse up at that place),
     /// and the footnote that was at that point then.
@@ -2640,6 +2647,10 @@ private final class PageArea: NSView {
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
+            if downOnValue {
+                downOnValue = false
+                owner?.endFrontValue(commit: true)
+            }
             // A drag from a picture selects from where it started.
             if downOnImage {
                 downOnImage = false
@@ -2678,6 +2689,7 @@ private final class PageArea: NSView {
             if event.clickCount == 2 { owner?.doubleClick(at: point) }
         }
         downOnImage = false
+        downOnValue = false
         downPoint = nil
         downNote = nil
         downLink = nil
@@ -3230,12 +3242,21 @@ extension NativeRendererView {
         followFrontDisclosure()
     }
 
-    /// Opens the field for the value at a point of the page. False for a
-    /// point on no value that a reader can change, and in Read mode.
+    /// Opens the field for the value at a point of the page, with the
+    /// caret at the point. False for a point on no value that a reader
+    /// can change, and in Read mode.
     fileprivate func editFrontValue(at point: NSPoint) -> Bool {
         guard isEditable, hasDocument else { return false }
         let index = mdcore_front_value_at(ctx, point.x, point.y)
-        return index >= 0 && editFrontValue(index)
+        guard index >= 0, editFrontValue(index), let field = frontField?.field else { return false }
+        let character = field.characterIndexForInsertion(at: field.convert(point, from: page))
+        field.selectedRange = NSRange(location: character, length: 0)
+        // The core gets the press too, with the keys in the field: a drag
+        // from here selects rows of the panel.
+        mdcore_mouse(ctx, point.x, point.y, 0)
+        updateCaretIndicator()
+        setNeedsDraw()
+        return true
     }
 
     /// Opens the field for a value by its number. The field that is open
@@ -3472,20 +3493,7 @@ private final class FrontTagsView: NSTextView, NSLayoutManagerDelegate {
     /// The items: each one that is there, and each part between commas
     /// of the text that is no item yet.
     var items: [String] {
-        get {
-            guard let storage = textStorage else { return [] }
-            var items: [String] = []
-            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                if let cell = (value as? NSTextAttachment)?.attachmentCell as? FrontTagCell {
-                    items.append(cell.item)
-                } else {
-                    items += storage.attributedSubstring(from: range).string
-                        .components(separatedBy: CharacterSet(charactersIn: ",\n"))
-                        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                }
-            }
-            return items
-        }
+        get { items(in: NSRange(location: 0, length: textStorage?.length ?? 0)) }
         set {
             let text = NSMutableAttributedString()
             for item in newValue {
@@ -3589,6 +3597,30 @@ private final class FrontTagsView: NSTextView, NSLayoutManagerDelegate {
     override func complete(_ sender: Any?) { owner?.frontFieldEnded(.cancel) }
 
     override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+
+    /// The items in a range of the text.
+    private func items(in range: NSRange) -> [String] {
+        guard let storage = textStorage else { return [] }
+        var items: [String] = []
+        storage.enumerateAttribute(.attachment, in: range) { value, range, _ in
+            if let cell = (value as? NSTextAttachment)?.attachmentCell as? FrontTagCell {
+                items.append(cell.item)
+            } else {
+                items += storage.attributedSubstring(from: range).string
+                    .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+                    .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            }
+        }
+        return items
+    }
+
+    /// The items of the selection go out with their text, as the source
+    /// has them: an item is no character of the text.
+    override func copy(_ sender: Any?) {
+        guard !isPlain, selectedRange().length > 0 else { return super.copy(sender) }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(items(in: selectedRange()).joined(separator: ", "), forType: .string)
+    }
 
     // Backspace after an item selects it, and the next one takes it
     // away, as a token field of the system does it.

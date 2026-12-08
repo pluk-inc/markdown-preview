@@ -20,7 +20,8 @@ import "../text"
 //
 // The panel is no part of the document and no block of it: its bytes are
 // no Markdown (`Document.hidden`), so it has no text that a caret or a
-// selection can be in. It is an area of its own above the first part
+// selection can be in: a drag selects whole rows of it (`Panel.rows`).
+// It is an area of its own above the first part
 // (`sum_tops`), with its own records, which keep their shaped text: it
 // is a few lines. A document with front matter and no block has it too.
 Panel :: struct {
@@ -33,6 +34,9 @@ Panel :: struct {
 	// The items of the sequences, in their order on the page: the room
 	// of the text of each, for the token below the pointer.
 	items:  [dynamic]Panel_Item,
+	// The rows that show, one for each entry: a drag selects whole
+	// rows, as it selects whole cells of a table (`panel_row_at`).
+	rows:   [dynamic]Panel_Row,
 	// For the control of a host that closes the panel: the right edge
 	// of the rows, the top and the height of the first row, and how
 	// many entries the front matter has.
@@ -53,6 +57,13 @@ Panel_Value :: struct {
 	entry:      document.Front_Entry, // its texts are memory of the panel
 	number:     int, // of the entry in the front matter (`Panel_Edit.entry`)
 	x, y, w, h: f32,
+}
+
+// A row of the panel: its top (from the top of the page) and its height,
+// and the lines of its entry in the source of the panel.
+Panel_Row :: struct {
+	y, h:  f32,
+	lines: [2]int,
 }
 
 // What a reader changes in the panel now. It is of the layout and not
@@ -206,6 +217,7 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 		if changes {
 			append(&panel.values, Panel_Value{entry, e, value_x, row, value_w, bottom - row})
 		}
+		append(&panel.rows, Panel_Row{row, bottom - row, entry.lines})
 		y = bottom
 	}
 	y += PANEL_PAD * zoom
@@ -230,6 +242,7 @@ panel_destroy :: proc(l: ^Layout) {
 	delete(panel.decor)
 	delete(panel.values)
 	delete(panel.items)
+	delete(panel.rows)
 	if panel.made {
 		mem.dynamic_arena_destroy(&panel.memory)
 	}
@@ -394,6 +407,69 @@ panel_value_at :: proc(l: ^Layout, x: f32, y: f64) -> (index: int, ok: bool) {
 		}
 	}
 	return
+}
+
+// The row of the panel at a point of the page (x in the view, y in
+// document space). The room of the card around the rows is of the row
+// next to it. With `drag`, each point above the end of the panel is in
+// a row: a drag that started in the text goes on at each side of the
+// card.
+panel_row_at :: proc(l: ^Layout, x: f32, y: f64, drag := false) -> (row: int, ok: bool) {
+	panel := &l.panel
+	if len(panel.rows) == 0 || len(panel.decor) == 0 {
+		return
+	}
+	top := f32(y - l.origin)
+	card := panel.decor[0]
+	if drag {
+		if top >= card.y + card.h {
+			return
+		}
+	} else if x < card.x || x >= card.x + card.w || top < card.y || top >= card.y + card.h {
+		return
+	}
+	for r in panel.rows {
+		if top < r.y + r.h {
+			break
+		}
+		row += 1
+	}
+	return min(row, len(panel.rows) - 1), true
+}
+
+// How far the highlight of selected rows is out of the rows, in points
+// with the zoom of the page. Its corners are the ones of the box of
+// selected cells (`CELLS_RADIUS`).
+PANEL_ROWS_OUTSET :: 6.0
+
+// The highlight of the rows `first` to `end` (not with it), in the
+// color of selected text, below the text of the panel.
+panel_rows_quad :: proc(l: ^Layout, first, end: int, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	panel := &l.panel
+	if first < 0 || first >= end || end > len(panel.rows) || len(panel.decor) == 0 {
+		return
+	}
+	zoom := zoom_of(l)
+	card := panel.decor[0]
+	inset := (PANEL_PAD - PANEL_ROWS_OUTSET) * zoom
+	y := panel.rows[first].y
+	last := panel.rows[end - 1]
+	append(out, rect_quad(card.x + inset, y, card.w - 2 * inset, last.y + last.h - y, l.style.selection, CELLS_RADIUS * zoom, scale, l.origin, origin_y))
+}
+
+// The source of the rows `first` to `end` (not with it): the lines of
+// their entries, and all of the front matter with its two marks when
+// they are all of its entries.
+panel_rows_source :: proc(l: ^Layout, first, end: int) -> []u8 {
+	panel := &l.panel
+	if first < 0 || first >= end || end > len(panel.rows) {
+		return nil
+	}
+	if first == 0 && end == panel.entries {
+		return panel.source[document.bom_size(panel.source):]
+	}
+	from, to := panel.rows[first].lines[0], panel.rows[end - 1].lines[1]
+	return panel.source[clamp(from, 0, len(panel.source)):clamp(to, from, len(panel.source))]
 }
 
 // The pointer is at a point of the page (x in the view, y in document

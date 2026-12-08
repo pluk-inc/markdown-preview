@@ -227,7 +227,14 @@ These came from the maintainer. Do not undo one without asking.
   `frontmatter_cases.json` tests the two parsers), and the panel is an
   area of its own above the first part, with its own records
   (`Layout.panel`; `sum_tops` starts the parts below it), so no caret
-  and no selection is in it. The panel is a card with the fill of a code
+  and no address of a selection is in it. A drag selects whole rows of
+  it, as the cells of a table (2026-12-08, the maintainer's choice):
+  `Ctx.front_rows` holds the rows beside `Ctx.selection`, each other
+  selection ends them (`front_rows_end`), `front_drag` makes them, and a
+  copy has their lines of the source before the text
+  (`Front_Entry.lines`, `panel_rows_source`). Open: a key that changes
+  selected rows, and a part of a value in Read mode. The panel is a
+  card with the fill of a code
   block, in the font of code: the keys in a column, the values beside
   them, and each item of a sequence on a token (`Style.token`; the one
   below the pointer is darker, `panel_point`). A reader closes it to its

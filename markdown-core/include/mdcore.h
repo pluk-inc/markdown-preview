@@ -131,7 +131,8 @@ void mdcore_replace_text(void *ctx, long start, long end, const char *utf8, long
 //
 // Puts the caret at the text that is nearest to a point (x in the view,
 // y in the space of the page) and ends the selection. False when no text
-// is there. In a document with no text, the caret is at its start.
+// is there, and for a point in the panel of front matter. In a document
+// with no text, the caret is at its start.
 bool mdcore_caret_set(void *ctx, double x, double y);
 
 // Puts the caret at the start of the first text whose line is all in a
@@ -855,7 +856,8 @@ typedef struct {
 bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
 
 // Front matter: the page shows it as a panel of keys and values at its
-// top, which is no text of the document (no caret, no selection). A host
+// top, which is no text of the document (no caret, and a selection of
+// whole rows only, see mdcore_mouse). A host
 // lets a reader change a value in a field of its own over the value, with
 // no background: the panel gives the field its room and does not draw
 // the value while the field shows it (mdcore_front_typing).
@@ -1168,6 +1170,14 @@ const char *mdcore_note_text(void *ctx, long number, long *length);
 // at the source under the first click: that click can make marks show
 // at the caret, and they move the text. A drag after either selects by
 // whole words or lines.
+// A press in the panel of front matter starts a selection of its rows,
+// which a drag makes (whole rows, as the cells of a table: from the row
+// of the press to another row at the pointer, and below the panel to the
+// last row with the text from its start; a drag from the text up into
+// the panel selects the rows from the pointer down). A copy of the
+// selection has the lines of the rows before the text, and all of the
+// front matter for all of its rows. mdcore_has_selection is true with
+// rows selected and no text.
 void mdcore_mouse(void *ctx, double x, double y, int phase);
 // The click of the right button: selects the word at the point, as a
 // double click, unless the selection has the point. A point on no word

@@ -22,6 +22,9 @@ Front_Entry :: struct {
 	// (`front_value_edit`).
 	form:       Front_Form,
 	at:         [2]int, // in the source; see `Front_Form`
+	// All of the lines of the entry in the source, with their line
+	// breaks: the line of its key and the lines that go on below it.
+	lines:      [2]int,
 }
 
 // How a value of front matter is written in the source, and what
@@ -83,6 +86,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 	for at < min(hidden, len(source)) {
 		end, next := line_at(source, at)
 		line := string(source[at:end])
+		lines := [2]int{at, next}
 		at = next
 		if closes(open, transmute([]u8)line) {
 			break
@@ -114,6 +118,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 					blank = is_sequence && len(sequence) == 0,
 					form = is_sequence ? .Flow : .Plain,
 					at = value == "" ? after(source, line[:equals + 1]) : place(source, value),
+					lines = lines,
 				},
 			)
 			append(&items, sequence)
@@ -128,6 +133,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			// The items of a key with no value on its line are its
 			// value. Items after a value are read, and not changed.
 			last := &entries[len(entries) - 1]
+			last.lines[1] = lines[1]
 			switch {
 			case last.form == .Block || (last.form == .Plain && last.at[0] == last.at[1]):
 				last.form = .Block
@@ -139,6 +145,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 		}
 		if (line[0] == ' ' || line[0] == '\t') && len(entries) > 0 {
 			last := &entries[len(entries) - 1]
+			last.lines[1] = lines[1]
 			if last.form == .Folded && gap_for != len(entries) - 1 {
 				last.at[1] = place(source, trimmed)[1]
 			} else {
@@ -166,7 +173,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			continue
 		}
 		if sequence, is_sequence := flow_items(value); is_sequence {
-			append(&entries, Front_Entry{key = key, form = .Flow, at = place(source, value)})
+			append(&entries, Front_Entry{key = key, form = .Flow, at = place(source, value), lines = lines})
 			append(&items, sequence)
 			continue
 		}
@@ -192,7 +199,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 		}
 		append(
 			&entries,
-			Front_Entry{key = key, value = unquote(value), form = form, at = spot},
+			Front_Entry{key = key, value = unquote(value), form = form, at = spot, lines = lines},
 		)
 		append(&items, nil)
 	}
