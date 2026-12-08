@@ -125,7 +125,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			// it), an array or a table that does not end on the line,
 			// and an array with an item that is no text in quotes (the
 			// panel writes each item as a text).
-			fixed := some_lines || quoted(trimmed) || (is_sequence ? !all_quoted(value) : opens_group(value))
+			fixed := some_lines || quoted(trimmed) || (is_sequence ? !all_quoted(value) || has_empty_item(value) : opens_group(value))
 			append(
 				&entries,
 				Front_Entry {
@@ -150,7 +150,9 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			// An item with a key ("- name: Jane"), and one that is a
 			// sequence or a table itself ("- - a", "- [a]"), is no
 			// text: the panel would write it as one.
-			mapping := !quoted(written) && (strings.has_suffix(written, ":") || strings.contains(written, ": ") || written == "-" || strings.has_prefix(written, "- ") || opens_group(written))
+			// And an item with no text, which the panel does not show
+			// and would not write again.
+			mapping := unquote(written) == "" || !quoted(written) && (strings.has_suffix(written, ":") || strings.contains(written, ": ") || written == "-" || strings.has_prefix(written, "- ") || opens_group(written))
 			// The items of a key with no value on its line are its
 			// value. Items after a value are read, and not changed.
 			last := &entries[len(entries) - 1]
@@ -204,7 +206,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			value = without_comment(value, false)
 		}
 		if sequence, is_sequence := flow_items(value); is_sequence {
-			append(&entries, Front_Entry{key = key, form = quoted(trimmed) ? .Fixed : .Flow, at = place(source, value), lines = lines})
+			append(&entries, Front_Entry{key = key, form = quoted(trimmed) || has_empty_item(value) ? .Fixed : .Flow, at = place(source, value), lines = lines})
 			append(&items, sequence)
 			continue
 		}
@@ -329,6 +331,32 @@ quoted :: proc(line: string) -> bool {
 @(private)
 opens_group :: proc(value: string) -> bool {
 	return value != "" && (value[0] == '[' || value[0] == '{')
+}
+
+// True for a sequence in brackets with an item that is an empty text
+// in quotes: the panel does not show it, and would not write it again.
+@(private)
+has_empty_item :: proc(value: string) -> bool {
+	quote: u8
+	for i := 0; i < len(value); i += 1 {
+		ch := value[i]
+		switch {
+		case quote == '"' && ch == '\\':
+			i += 1
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			// The quote that opens a text, and the one that ends it
+			// right after.
+			if i + 1 < len(value) && value[i + 1] == ch {
+				return true
+			}
+			quote = ch
+		}
+	}
+	return false
 }
 
 // True when each item of a sequence in brackets is a text in quotes.
@@ -481,10 +509,13 @@ front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocat
 			return start, entry.at[1], strings.to_string(out), true
 		}
 		length := -1 // of the line that is written now; -1 for none
+		spaces := 1 // before the word, as the reader typed them
 		for word in strings.split(flat, " ", context.temp_allocator) {
 			if word == "" {
+				spaces += 1
 				continue
 			}
+			defer spaces = 1
 			// A word that the parser reads as an item or a comment at the
 			// start of a line does not start one.
 			starts := word != "-" && word[0] != '#'
@@ -493,8 +524,10 @@ front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocat
 				strings.write_string(&out, indent)
 				length = 0
 			} else {
-				strings.write_byte(&out, ' ')
-				length += 1
+				for _ in 0 ..< spaces {
+					strings.write_byte(&out, ' ')
+				}
+				length += spaces
 			}
 			strings.write_string(&out, word)
 			length += len(word)

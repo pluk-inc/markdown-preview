@@ -3270,12 +3270,22 @@ extension NativeRendererView {
         // the document does not get them between the two, which would
         // show its caret and the marks at it for that time.
         let hadField = frontField != nil
+        var value = mdcore_front_value()
+        // The entry to open, before the field before keeps its value:
+        // that change can make an entry read-only, and the values after
+        // it then have another index.
+        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
         endFrontValue(commit: true, givesKeysToPage: false)
         // The change of the field before can have made a new layout.
         updatePageArea()
-        var value = mdcore_front_value()
+        var index = index
+        if !mdcore_front_value_of(ctx, index, &value) || value.entry != entry {
+            index = (0..<mdcore_front_value_count(ctx)).first {
+                mdcore_front_value_of(ctx, $0, &value) && value.entry == entry
+            } ?? -1
+        }
         var panel = mdcore_front_panel_place()
-        guard isEditable, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
+        guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
               mdcore_front_panel(ctx, &panel) else {
             if hadField { window?.makeFirstResponder(self) }
             return false
@@ -3362,8 +3372,9 @@ extension NativeRendererView {
         guard let front = frontField else { return }
         let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
         if mdcore_set_front_value(ctx, front.index, text, text.utf8.count) {
-            frontField?.commits += 1
+            let commits = front.commits + 1
             didEditAwayFromCaret()
+            frontField?.commits = commits
         }
     }
 
@@ -4275,6 +4286,11 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // `open` compares with the text that it showed; that is another
         // one now.
         shownMarkdown = nil
+        // Another change than the field's own (a task that was set by a
+        // click) is the newest step of Undo now: Escape in the field of
+        // a value takes back none (`commitFrontValue` counts its own
+        // after this).
+        frontField?.commits = 0
         let caretFrame = caretIndicator.frame
         if awayFromCaret {
             // The caret is where it was, which can be far from the text
