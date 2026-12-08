@@ -133,6 +133,9 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		{"+++\nport = 8080 # default\n+++\n", "port", "9090", "+++\nport = 9090 # default\n+++\n"},
 		{"---\ntitle: \"Draft\" # note\n---\n", "title", "Final", "---\ntitle: \"Final\" # note\n---\n"},
 		{"+++\ntags = [\"say \\\"hi\\\"\"]\n+++\n", "tags", "b", "+++\ntags = [\"b\"]\n+++\n"},
+		// A tab is a blank for YAML: the value gets quotes.
+		{"---\ntitle: Draft\n---\n", "title", "a:\tb", "---\ntitle: \"a:\tb\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "a:b", "---\ntitle: a:b\n---\n"},
 		// The spaces between two words of a folded text stay.
 		{"---\ntext: >-\n  a\n---\n", "text", "a  b", "---\ntext: >-\n  a  b\n---\n"},
 		// A folded text whose first word the reader takes for a comment

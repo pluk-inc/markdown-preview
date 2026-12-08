@@ -618,6 +618,10 @@ yaml_needs_quotes :: proc(value: string, in_flow: bool) -> bool {
 	if value[len(value) - 1] == ':' || strings.contains(value, ": ") || strings.contains(value, " #") {
 		return true
 	}
+	// A tab is a blank as a space is, after a mark and before a "#".
+	if strings.index_byte(value, '\t') >= 0 {
+		return true
+	}
 	return in_flow && strings.contains_any(value, ",[]{}")
 }
 
