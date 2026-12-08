@@ -874,6 +874,7 @@ typedef struct {
     bool items;                     // the value is a sequence: the page shows each item on a token
     long entry;                     // the number of its entry in the front matter: the same one after a change
                                     // that gives the value another index (an entry before it that is read-only now)
+    bool quoted;                    // the value has quotes in the source: the text has their escapes, as written
 } mdcore_front_value;
 
 // How many values of the panel a reader can change, in their order on
@@ -936,8 +937,11 @@ void mdcore_set_front_closed(void *ctx, bool closed);
 // would read as something else gets quotes, and a line break is a space.
 // One step of Undo of its own, as mdcore_set_image. False, with no
 // change, for the same text, for a number that is none, and when the
-// front matter changed since the last layout.
-bool mdcore_set_front_value(void *ctx, long index, const char *utf8, long length);
+// front matter changed since the last layout. `typed`: the text is of a
+// field that got its text from a value with no quotes (`quoted` was
+// false), so it has no escapes of quotes, also when an earlier change of
+// the same field gave the value quotes.
+bool mdcore_set_front_value(void *ctx, long index, const char *utf8, long length, bool typed);
 
 // Gives the image whose source starts at an offset of the text another
 // alternative text, another address, or the two; a length below 0

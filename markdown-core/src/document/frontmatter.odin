@@ -398,6 +398,16 @@ trim_blank :: proc(s: string) -> string {
 	return strings.trim_right_proc(strings.trim_left_proc(s, blank), blank)
 }
 
+// If a value that the panel changes has quotes in the source: its text
+// in the panel has the escapes of them, as they are written.
+front_value_quoted :: proc(source: []u8, entry: Front_Entry) -> bool {
+	if entry.form != .Plain || entry.at[0] < 0 || entry.at[1] > len(source) || entry.at[0] > entry.at[1] {
+		return false
+	}
+	old := string(source[entry.at[0]:entry.at[1]])
+	return unquote(old) != old
+}
+
 // A value with no quotes around it.
 @(private)
 unquote :: proc(value: string) -> string {
@@ -414,9 +424,12 @@ unquote :: proc(value: string) -> string {
 // with no quotes gets them only when YAML or TOML would read the text
 // as something else, and a folded text stays one in lines below its key.
 // A line break in the text is a space. False for an
-// entry that the panel does not change (`Front_Form.Fixed`). `with` is
-// memory of `allocator`.
-front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocator := context.allocator) -> (start, end: int, with: string, ok: bool) {
+// entry that the panel does not change (`Front_Form.Fixed`). `typed`:
+// the text is of a field that got it from a value with no quotes
+// (`front_value_quoted`), and an earlier change of the same field gave
+// the value quotes: the text has no escapes of them. `with` is memory
+// of `allocator`.
+front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocator := context.allocator, typed := false) -> (start, end: int, with: string, ok: bool) {
 	if entry.form == .Fixed || entry.at[0] < 0 || entry.at[1] > len(source) || entry.at[0] > entry.at[1] {
 		return
 	}
@@ -432,14 +445,14 @@ front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocat
 	switch entry.form {
 	case .Plain:
 		quote: u8
-		if len(old) >= 2 && (old[0] == '"' || old[0] == '\'') && old[len(old) - 1] == old[0] {
+		if unquote(old) != old {
 			quote = old[0]
 		}
 		if flat != "" || quote != 0 || toml {
 			if lead {
 				strings.write_byte(&out, ' ')
 			}
-			write_scalar(&out, flat, quote, toml, toml && quote == 0 && old != "" && toml_bare(flat), false)
+			write_scalar(&out, flat, quote, toml, toml && quote == 0 && old != "" && toml_bare(flat), false, quote != 0 && !typed)
 		}
 	case .Flow, .Block:
 		pieces := make([dynamic]string, context.temp_allocator)
@@ -548,12 +561,11 @@ FOLDED_WIDTH :: 72
 // `in_flow`: an item of a sequence in brackets, where more characters
 // end a value.
 @(private)
-write_scalar :: proc(out: ^strings.Builder, value: string, quote: u8, toml, bare, in_flow: bool) {
-	quote := quote
-	// The panel shows a value that has quotes as it is written between
-	// them, with its escapes (`unquote`): they are written as they are,
-	// and not escaped a second time.
-	raw := quote != 0
+write_scalar :: proc(out: ^strings.Builder, value: string, quote: u8, toml, bare, in_flow: bool, raw := false) {
+	quote, raw := quote, raw
+	// `raw`: the panel shows a value that has quotes as it is written
+	// between them, with its escapes (`unquote`): they are written as
+	// they are, and not escaped a second time.
 	if quote == 0 && !bare && (toml || yaml_needs_quotes(value, in_flow)) {
 		quote = '"'
 	}

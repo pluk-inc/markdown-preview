@@ -922,8 +922,10 @@ final class NativeRendererView: NSView {
     /// the row of the value was with no field.
     /// `entry`: the number of the value's entry, which stays when the
     /// value gets another index. `commits`: how many times the typed
-    /// value went into the document while the field is open.
-    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int)?
+    /// value went into the document while the field is open. `typed`:
+    /// the value had no quotes when the field got its text, so the text
+    /// has no escapes, also after a change gave the value quotes.
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool)?
     /// The control that closes the panel of front matter to its first
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
@@ -3310,7 +3312,7 @@ extension NativeRendererView {
         }
         field.owner = self
         page.addSubview(field)
-        frontField = (field, index, value.height, value.entry, 0)
+        frontField = (field, index, value.height, value.entry, 0, !value.quoted)
         field.frame = frontFieldFrame(value, of: field)
         window?.makeFirstResponder(field)
         // The caret after the value, and not all of the value selected.
@@ -3371,7 +3373,7 @@ extension NativeRendererView {
     fileprivate func commitFrontValue() {
         guard let front = frontField else { return }
         let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
-        if mdcore_set_front_value(ctx, front.index, text, text.utf8.count) {
+        if mdcore_set_front_value(ctx, front.index, text, text.utf8.count, front.typed) {
             let commits = front.commits + 1
             didEditAwayFromCaret()
             frontField?.commits = commits

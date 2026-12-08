@@ -4318,6 +4318,7 @@ Host_Front_Value :: struct {
 	text_length:         c.long,
 	items:               bool,
 	entry:               c.long,
+	quoted:              bool,
 }
 
 // See the header.
@@ -4377,6 +4378,7 @@ mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Fro
 		text_length = c.long(len(ctx.front_out)),
 		items       = value.entry.form == .Flow || value.entry.form == .Block,
 		entry       = c.long(value.number),
+		quoted      = document.front_value_quoted(ctx.page.panel.source, value.entry),
 	}
 	return true
 }
@@ -4509,7 +4511,7 @@ mdcore_front_typing :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, len
 
 // See the header.
 @(export)
-mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long) -> bool {
+mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, typed: bool) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
@@ -4532,11 +4534,11 @@ mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, 
 		}
 		entry := panel.values[index].entry
 		text := length > 0 ? string(utf8[:length]) : ""
-		if text == entry.value {
+		if text == entry.value && !typed {
 			return false
 		}
 		ok: bool
-		start, end, with, ok = document.front_value_edit(ctx.doc.source, entry, text)
+		start, end, with, ok = document.front_value_edit(ctx.doc.source, entry, text, typed = typed)
 		if !ok {
 			return false
 		}

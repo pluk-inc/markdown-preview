@@ -163,6 +163,21 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		}
 		testing.expectf(t, found, "%q: no key %q", c.source, c.key)
 	}
+	// A field that got its text from a value with no quotes writes the
+	// same source each time, also after its first change gave the value
+	// quotes: its text has no escapes.
+	for c in ([][3]string{{"---\na: Draft\n---\n", "at: C:\\O''Brien", "---\na: 'at: C:\\O''''Brien'\n---\n"}, {"---\na: Draft\n---\n", "a: \\n \"b\" 'c'", "---\na: 'a: \\n \"b\" ''c'''\n---\n"}, {"+++\na = 1\n+++\n", "C:\\O'B", "+++\na = \"C:\\\\O'B\"\n+++\n"}}) {
+		source := c[0]
+		for _ in 0 ..< 2 {
+			bytes := transmute([]u8)source
+			hidden, _ := hidden_start(bytes)
+			entries := front_matter(bytes, hidden, context.temp_allocator)
+			start, end, with, ok := front_value_edit(bytes, entries[0], c[1], context.temp_allocator, typed = true)
+			testing.expectf(t, ok, "%q: no edit", source)
+			source = strings.concatenate({source[:start], with, source[end:]}, context.temp_allocator)
+			testing.expectf(t, source == c[2], "%q typed in %q: %q, not %q", c[1], c[0], source, c[2])
+		}
+	}
 	// A value of more than one line is not changed in the panel, and no
 	// sequence with a comma in an item or a comment between its items.
 	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n", "---\ntags:\n  - a\n  # a note\n  - b\n---\n", "+++\ntitle = \"\"\"\nx\n\"\"\"\n+++\n", "+++\ntags = [\n  \"a\",\n]\n+++\n", "+++\nnumbers = [1, 2]\n+++\n", "---\n\"a:b\": old\n---\n", "+++\n\"a=b\" = \"old\"\n+++\n", "---\ntext: >-\n  a\n  # keep\n---\n", "---\npeople:\n  - name: Jane\n  - b\n---\n", "---\ntags:\n  - - a\n  - c\n---\n", "+++\ntags = [\"a\\\", b\\\" c\", \"d\"]\n+++\n", "---\ntags:\n  - \"\"\n  - b\n---\n", "---\ntags: [\"\", b]\n---\n"}) {
