@@ -561,6 +561,14 @@ write_scalar :: proc(out: ^strings.Builder, value: string, quote: u8, toml, bare
 		strings.write_string(out, value)
 		return
 	}
+	if !raw && strings.index_byte(value, '\\') >= 0 && (!toml || strings.index_byte(value, '\'') < 0) {
+		// A text that gets its first quotes, with a backslash: in single
+		// quotes the backslash is what the reader typed, and it is the
+		// same text when the field writes the value a second time (the
+		// value has quotes then, and its escapes are written as they
+		// are).
+		quote = '\''
+	}
 	switch {
 	case toml && quote == '\'' && strings.index_byte(value, '\'') >= 0:
 		// A literal text of TOML has no escape for its quote.

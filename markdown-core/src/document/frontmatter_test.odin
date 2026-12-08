@@ -136,6 +136,10 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		// A tab is a blank for YAML: the value gets quotes.
 		{"---\ntitle: Draft\n---\n", "title", "a:\tb", "---\ntitle: \"a:\tb\"\n---\n"},
 		{"---\ntitle: Draft\n---\n", "title", "a:b", "---\ntitle: a:b\n---\n"},
+		// A backslash in a text that gets quotes: single quotes, and the
+		// same source when the same text is written again.
+		{"---\ntitle: Draft\n---\n", "title", "a\\q\tb", "---\ntitle: 'a\\q\tb'\n---\n"},
+		{"---\ntitle: 'a\\q\tb'\n---\n", "title", "a\\q\tb", "---\ntitle: 'a\\q\tb'\n---\n"},
 		// The spaces between two words of a folded text stay.
 		{"---\ntext: >-\n  a\n---\n", "text", "a  b", "---\ntext: >-\n  a  b\n---\n"},
 		// A folded text whose first word the reader takes for a comment
