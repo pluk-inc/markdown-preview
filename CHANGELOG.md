@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.0.77] – 2026-12-08 – Experimental native renderer, more languages
+
+Markdown Preview 0.0.77 brings an experimental native renderer, French and Traditional Chinese, and an A4 serif PDF style.
+
+### Added
+
+- **Experimental Native Renderer.** Turn on “Use the experimental native renderer” in Settings → Advanced to read and edit documents on a page that Markdown Preview draws itself, with no web view. Turn it off there at any time to go back ([#665](https://github.com/pluk-inc/markdown-preview/pull/665)).
+- **Opens Faster with the Native Renderer.** On an M3 Pro, a short document shows about a third sooner (0.64 s instead of 0.97 s), and a 1 MB document takes the same 0.64 s instead of 13 seconds.
+- **Half the Memory with the Native Renderer.** A short document takes about 100 MB instead of 210 MB, with 6 processes instead of 12 and a quarter less processor work to open, and a 1 MB document takes 116 MB instead of 587 MB.
+- **Your Feedback Shapes the Native Renderer.** The native renderer is still an experiment that does not have export yet, and its Edit Mode has only the basics, so please [report what is missing or looks wrong](https://github.com/pluk-inc/markdown-preview/issues/new).
+- **French and Traditional Chinese.** Choose French or Traditional Chinese for menus, settings, and dialogs in Settings → General → Language ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- **A4 Serif PDF Export.** Export adds PDF Document (A4 Serif), with portrait A4 pages, 12 pt serif text for Chinese and Latin, and no headers or footers ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
+
+### Fixed
+
+- **Input Methods Work in Table Cells.** While you compose text with a Japanese, Chinese, or Korean input method, Return, Tab, and Escape act on the composition instead of adding a table row or leaving Edit Mode ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
+
+### Contributors
+
+- [@rokkios](https://github.com/rokkios) — French menus, settings, and dialogs ([#727](https://github.com/pluk-inc/markdown-preview/pull/727)).
+- [@yuoward1206](https://github.com/yuoward1206) — Traditional Chinese for Taiwan ([#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- [@wzz6423](https://github.com/wzz6423) — the A4 serif PDF style ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
+- [@kota113](https://github.com/kota113) — input method keys in table cells and inputs ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
+
 ## [0.0.76] – 2026-11-28 – Steadier Quick Look, faster counts
 
 Markdown Preview 0.0.76 brings Quick Look previews that work after an update, faster counts in the inspector, and a command line tool that stays current.
