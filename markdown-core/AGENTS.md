@@ -227,8 +227,30 @@ These came from the maintainer. Do not undo one without asking.
   `frontmatter_cases.json` tests the two parsers), and the panel is an
   area of its own above the first part, with its own records
   (`Layout.panel`; `sum_tops` starts the parts below it), so no caret
-  and no selection is in it. A reader
-  cannot change front matter in native Edit Mode. The document
+  and no selection is in it. The panel is a card with the fill of a code
+  block, in the font of code: the keys in a column, the values beside
+  them, and each item of a sequence on a token (`Style.token`; the one
+  below the pointer is darker, `panel_point`). A reader closes it to its
+  first row (`Layout.panel_closed`; the host keeps that in its
+  settings). In Edit Mode a reader changes a value in place
+  (2026-12-08, the maintainer's choice: in the panel, with no card of
+  the YAML source, and with no way to add a key). The host puts a text
+  view of its own over the value, at the pixels of the page, with the
+  numbers that the core gives (`mdcore_front_value_of`,
+  `mdcore_front_text_width`); while it is there the panel gives the
+  value its room and does not draw it (`Panel_Edit`,
+  `mdcore_front_typing`). The value goes into the source with its form
+  kept (`document.front_value_edit`, `Front_Form`): quotes stay, a
+  sequence stays in brackets or in lines, a folded text (`>`) stays in
+  lines below its key. A literal text (`|`), a value that goes on in
+  lines with no mark, and a folded text with an empty line in it are
+  `Fixed`: the panel shows them and does not change them. The edit is
+  one change of the source through the one entry point, so Undo takes
+  it back. The arrows up and down go from value to value, and between
+  the first line of the text and the last value. The Go menu has the
+  plain arrow keys, and a menu gets a key before the view with the
+  keys: the text view turns those items off while it has the keys, as
+  the page does with a caret. The document
   keeps where they end (`Document.hidden`, `unclosed`), so an edit in the
   body reads no more of the source for them; an edit that can change
   them is a parse of all (`hidden_changes`). A caret in a document with

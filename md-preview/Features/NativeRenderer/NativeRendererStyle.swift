@@ -119,6 +119,19 @@ nonisolated struct NativeRendererStyle {
         // The line around selected cells of a table: the accent color
         // of the system, which the selection color is a soft form of.
         style.selection_edge = resolved(.controlAccentColor)
+        // The token of an item of front matter: a soft blue on a light
+        // page, the color of selected text on a dark one.
+        // The token below the pointer is darker: on a dark page, a
+        // quarter of the way to the accent color.
+        if isDark {
+            func part(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Double(a) + (Double(b) - Double(a)) * 0.25).rounded()) }
+            let from = style.selection, to = style.selection_edge
+            style.token = from
+            style.token_hover = mdcore_color(r: part(from.r, to.r), g: part(from.g, to.g), b: part(from.b, to.b), a: 255)
+        } else {
+            style.token = mdcore_color(r: 0xbf, g: 0xdc, b: 0xff, a: 255)
+            style.token_hover = mdcore_color(r: 0x9b, g: 0xc0, b: 0xfa, a: 255)
+        }
         // The matches of Find. On a light page, the colors of the web
         // page's style sheet (`mark.md-search-highlight`). The native page
         // keeps the color of its text on a match, so a dark page has darker
@@ -136,6 +149,15 @@ nonisolated struct NativeRendererStyle {
         NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255,
                 alpha: CGFloat(color.a) / 255)
     }
+
+    /// The colors of the text of the page, for a view of the host that
+    /// stands in the place of text of the page.
+    var textColor: NSColor { Self.color(style.text) }
+    var secondaryColor: NSColor { Self.color(style.secondary) }
+    /// The token of an item of front matter, and of the item below the
+    /// pointer.
+    var tokenColor: NSColor { Self.color(style.token) }
+    var tokenHoverColor: NSColor { Self.color(style.token_hover) }
 
     /// Gives the style to a renderer of the core.
     func apply(to renderer: UnsafeMutableRawPointer?) {

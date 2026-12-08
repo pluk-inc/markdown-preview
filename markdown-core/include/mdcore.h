@@ -58,6 +58,8 @@ typedef struct {
     mdcore_color find;         // the highlight of a match of Find
     mdcore_color find_active;  // and of the match that the reader is at
     mdcore_color selection_edge; // the line around selected cells of a table
+    mdcore_color token;        // behind an item of a sequence of front matter
+    mdcore_color token_hover;  // and behind the item below the pointer
     // The colors of the series of a chart in a diagram (the slices of a
     // pie, the boxes of a treemap) and of what a diagram marks as critical.
     // A color with alpha 0 keeps the diagram library's own color.
@@ -216,6 +218,9 @@ typedef enum {
 // in the last line to its end. False when the caret did not move and
 // the selection did not change, and for no caret.
 bool mdcore_caret_move(void *ctx, mdcore_move move, bool extend);
+// True when the last mdcore_caret_move was up in the first line of the
+// text or down in the last one: there was no line to go to.
+bool mdcore_caret_off_edge(void *ctx);
 
 // For a caret in code in a fence or in a table that is the last block of
 // the document, with no empty paragraph after it: makes that paragraph
@@ -842,6 +847,85 @@ typedef struct {
 // until the next call of mdcore_image_at or mdcore_image_wanted for the
 // same renderer.
 bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
+
+// Front matter: the page shows it as a panel of keys and values at its
+// top, which is no text of the document (no caret, no selection). A host
+// lets a reader change a value in a field of its own over the value, with
+// no background: the panel gives the field its room and does not draw
+// the value while the field shows it (mdcore_front_typing).
+//
+// A value that a reader can change: its room on the page (x in the view,
+// y in document space), and its text as the panel shows it, with no
+// quotes; the items of a sequence have ", " between them. The text is
+// not ended by a zero byte, and is valid until the next call of
+// mdcore_front_value_of for the same renderer.
+typedef struct {
+    double x, y, width, height;
+    const char *text;
+    long text_length;
+    bool items;                     // the value is a sequence: the page shows each item on a token
+} mdcore_front_value;
+
+// How many values of the panel a reader can change, in their order on
+// the page. A folded text (">") in lines below its key is one of them.
+// Another value of more than one line (a literal text, a line that goes
+// on), and a sequence with a comma in an item, is none of them. 0 with
+// no layout.
+long mdcore_front_value_count(void *ctx);
+// The number of the value at a point, or -1 for a point on none.
+long mdcore_front_value_at(void *ctx, double x, double y);
+// A value by its number. False for a number that is none.
+bool mdcore_front_value_of(void *ctx, long index, mdcore_front_value *out);
+// The field of the host over a value shows the value now: the panel does
+// not draw it, and gives the field its room. For a value that is no
+// sequence, the room of the text in the field (a row as high as its
+// lines); for a sequence, a row of `height` points, which is how high
+// the field is with its items. Call it when the field opens and after
+// each change in it, and with an index below 0 when the field goes. The
+// numbers of the values stay. A new layout of the panel: the page can
+// have another height. False for a number that is none, for a call
+// that changes nothing, and for an end with no field.
+bool mdcore_front_typing(void *ctx, long index, const char *utf8, long length, double height);
+// How wide the panel makes a text, in points: for a host that shows the
+// items of a sequence in a view of its own, at their places on the page
+// (mdcore_front_panel has the room of a token around it). 0 with no
+// layout.
+double mdcore_front_text_width(void *ctx, const char *utf8, long length);
+// The pointer is at a point of the page, or (inside false) on no part of
+// it: the item of a sequence below it has a darker token. True when the
+// page is another one, for a host to draw it again; the layout is the
+// same one.
+bool mdcore_front_point(void *ctx, double x, double y, bool inside);
+// The panel, for the control of a host that closes it: the right edge
+// of the room for that control beside the first row (x), the top
+// (document space) and the height of its first row, how many
+// entries the front matter has, and if it is closed. And the numbers
+// of its text for a view of a host at the place of a value, in points
+// with the zoom of the page: the size of its font (the font of code),
+// the height of a row (line), and the token of an item: its room at
+// each side of the text, the room between two tokens, its height (in
+// the middle of the row), and the radius of its corners. False with no
+// panel.
+typedef struct {
+    double x, y, line;
+    long entries;
+    bool closed;
+    double size;
+    double token_inset, token_gap, token_height, token_radius;
+} mdcore_front_panel_place;
+bool mdcore_front_panel(void *ctx, mdcore_front_panel_place *out);
+// Closes the panel to its first row, or opens it. A closed panel has no
+// value that a reader can change. Not a part of the document: a host
+// keeps it, and gives it to each new renderer.
+void mdcore_set_front_closed(void *ctx, bool closed);
+// Gives a value another text. The core writes the YAML or the TOML: the
+// value keeps its form (its quotes; a sequence in brackets or in lines,
+// with the items between the commas of the text), a text that the format
+// would read as something else gets quotes, and a line break is a space.
+// One step of Undo of its own, as mdcore_set_image. False, with no
+// change, for the same text, for a number that is none, and when the
+// front matter changed since the last layout.
+bool mdcore_set_front_value(void *ctx, long index, const char *utf8, long length);
 
 // Gives the image whose source starts at an offset of the text another
 // alternative text, another address, or the two; a length below 0

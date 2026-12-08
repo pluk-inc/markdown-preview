@@ -14,6 +14,7 @@ package mdcore
 
 import "base"
 import "base:runtime"
+import "core:bytes"
 import "core:c"
 import "core:math"
 import "core:slice"
@@ -76,6 +77,7 @@ Ctx :: struct {
 	// (`mdcore_set_image_sizes`). The layout reads it.
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
+	front_out:       [dynamic]u8, // the text that `mdcore_front_value_of` gave last
 	// The figures that wait for their pixels, which the core makes
 	// (`mdcore_draw_figures`), in the order that frames showed them.
 	figure_jobs:     [dynamic]Figure_Job,
@@ -165,6 +167,9 @@ Ctx :: struct {
 	history:         history.History,
 	// A change of Undo or Redo is in progress: it is no new step.
 	replaying:       bool,
+	// The last move of the caret was up in the first line or down in
+	// the last one (`mdcore_caret_off_edge`).
+	caret_off_edge:  bool,
 	caret_hidden:    bool, // the off half of a blink; the caret is there
 	// A byte where a line of a paragraph ends and the next one starts
 	// is two places on the page. The caret is at the end of the first
@@ -320,6 +325,8 @@ default_style :: proc() -> base.Style {
 		find = {0xff, 0xd8, 0x4d, 255},
 		find_active = {0xff, 0xbf, 0x00, 255},
 		selection_edge = {0x00, 0x7a, 0xff, 255},
+		token = {0xbf, 0xdc, 0xff, 255},
+		token_hover = {0x9b, 0xc0, 0xfa, 255},
 		// No colors of code (`code`): each role has the color of the
 		// text until the host gives its palette.
 	}
@@ -678,6 +685,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	layout.code_colors_destroy(&ctx.code_colors)
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
+	delete(ctx.front_out)
 	delete(ctx.figure_jobs)
 	for parsed in ctx.figure_parsed {
 		svg.close(parsed.drawing)
@@ -2165,6 +2173,7 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	hold(ctx)
 	// A change after a move of the caret is a step of its own.
 	history.seal(&ctx.history)
+	ctx.caret_off_edge = false
 	went := Move.Left
 	if !extend {
 		ctx.select_from = nil
@@ -2381,6 +2390,7 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil, start
 	if !found && move in MOVES_VERTICAL {
 		// No line above the first line and none below the last one: to
 		// that end of the document.
+		ctx.caret_off_edge = true
 		move = move == .Up ? .Document_Start : .Document_End
 		next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
 	}
@@ -4179,6 +4189,232 @@ mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
 		return false
 	}
 	edit_away(ctx, "", parts.start, parts.end)
+	return true
+}
+
+// A value of front matter for the host (`mdcore_front_value_of`).
+Host_Front_Value :: struct {
+	x, y, width, height: f64,
+	text:                [^]u8,
+	text_length:         c.long,
+	items:               bool,
+}
+
+// See the header.
+@(export)
+mdcore_front_value_count :: proc "c" (handle: rawptr) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	return ctx.layout_valid ? c.long(len(ctx.page.panel.values)) : 0
+}
+
+// See the header.
+@(export)
+mdcore_front_value_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid {
+		return -1
+	}
+	index, ok := layout.panel_value_at(&ctx.page, f32(x), y)
+	return ok ? c.long(index) : -1
+}
+
+// See the header.
+@(export)
+mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Front_Value) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || index < 0 || int(index) >= len(ctx.page.panel.values) {
+		return false
+	}
+	value := ctx.page.panel.values[index]
+	// A copy: the panel is made again after a change.
+	clear(&ctx.front_out)
+	append(&ctx.front_out, value.entry.value)
+	if len(ctx.front_out) == 0 {
+		reserve(&ctx.front_out, 1)
+	}
+	out^ = {
+		x           = f64(value.x),
+		y           = ctx.page.origin + f64(value.y),
+		width       = f64(value.w),
+		height      = f64(value.h),
+		text        = raw_data(ctx.front_out),
+		text_length = c.long(len(ctx.front_out)),
+		items       = value.entry.form == .Flow || value.entry.form == .Block,
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_text_width :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> f64 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	return f64(layout.panel_text_width(&ctx.page, length > 0 ? string(utf8[:length]) : ""))
+}
+
+// See the header.
+@(export)
+mdcore_front_point :: proc "c" (handle: rawptr, x, y: f64, inside: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || !layout.panel_point(&ctx.page, f32(x), y, inside) {
+		return false
+	}
+	// A color only: the layout is the same one for the host.
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_caret_off_edge :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	context = runtime.default_context()
+	hold(ctx)
+	return ctx.caret_off_edge
+}
+
+// The panel of front matter for the host (`mdcore_front_panel`).
+Host_Front_Panel :: struct {
+	x, y, line:                                         f64,
+	entries:                                            c.long,
+	closed:                                             bool,
+	size:                                               f64,
+	token_inset, token_gap, token_height, token_radius: f64,
+}
+
+// See the header.
+@(export)
+mdcore_front_panel :: proc "c" (handle: rawptr, out: ^Host_Front_Panel) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || ctx.page.panel.height == 0 {
+		return false
+	}
+	panel := &ctx.page.panel
+	out^ = {
+		x       = f64(panel.x),
+		y       = ctx.page.origin + f64(panel.top),
+		line    = f64(panel.line),
+		entries = c.long(panel.entries),
+		closed  = ctx.page.panel_closed,
+	}
+	m := layout.panel_metrics(&ctx.page)
+	out.size = f64(m.size)
+	out.token_inset, out.token_gap = f64(m.token_inset), f64(m.token_gap)
+	out.token_height, out.token_radius = f64(m.token_height), f64(m.token_radius)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_front_closed :: proc "c" (handle: rawptr, closed: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if ctx.page.panel_closed == closed {
+		return
+	}
+	ctx.page.panel_closed = closed
+	ctx.page.panel_hover = 0
+	if ctx.layout_valid {
+		layout.panel_remake(&ctx.page)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_front_typing :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, height: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	edit := &ctx.page.panel_edit
+	if index < 0 {
+		if !edit.typing {
+			return false
+		}
+		edit.typing = false
+		clear(&edit.text)
+	} else {
+		if !ctx.layout_valid || int(index) >= len(ctx.page.panel.values) {
+			return false
+		}
+		number := ctx.page.panel.values[index].number
+		typed := length > 0 ? string(utf8[:length]) : ""
+		if edit.typing && edit.entry == number && edit.height == f32(height) && string(edit.text[:]) == typed {
+			return false
+		}
+		edit.typing = true
+		ctx.page.panel_hover = 0
+		edit.entry = number
+		edit.height = f32(height)
+		clear(&edit.text)
+		if length > 0 {
+			append(&edit.text, ..utf8[:length])
+		}
+	}
+	// The panel again: the page has other heights, and the host other
+	// places for its field.
+	if ctx.layout_valid {
+		layout.panel_remake(&ctx.page)
+		layout_changed(ctx)
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	start, end: int
+	with: string
+	{
+		hold(ctx)
+		if !ctx.layout_valid || index < 0 || int(index) >= len(ctx.page.panel.values) {
+			return false
+		}
+		// The panel is of the front matter as the source has it now:
+		// each change of it makes the panel again before the next call
+		// can come (`panel_begin` compares the bytes).
+		panel := &ctx.page.panel
+		hidden := min(ctx.doc.hidden, len(ctx.doc.source))
+		if !bytes.equal(panel.source, ctx.doc.source[:hidden]) {
+			return false
+		}
+		entry := panel.values[index].entry
+		text := length > 0 ? string(utf8[:length]) : ""
+		if text == entry.value {
+			return false
+		}
+		ok: bool
+		start, end, with, ok = document.front_value_edit(ctx.doc.source, entry, text)
+		if !ok {
+			return false
+		}
+	}
+	defer delete(with)
+	if with == string(ctx.doc.source[start:end]) {
+		return false
+	}
+	edit_away(ctx, with, start, end)
 	return true
 }
 

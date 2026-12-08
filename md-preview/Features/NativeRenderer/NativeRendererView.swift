@@ -412,6 +412,8 @@ final class NativeRendererView: NSView {
             // not know.
             loadWantedImages()
             followEditedImage()
+            followFrontValue()
+            followFrontDisclosure()
             updateTaskCheckBoxes()
             updateCodeScrollers()
             // The block of the pills has another frame after a new size,
@@ -738,6 +740,7 @@ final class NativeRendererView: NSView {
             markedText = nil
             discardImagePopover()
             discardLanguagePopover()
+            endFrontValue(commit: false)
             if isEditable {
                 // An editor is of all of the document: its outline too,
                 // which the owner makes from the editor from here on.
@@ -749,6 +752,7 @@ final class NativeRendererView: NSView {
                 clearCaret()
                 setNeedsDraw()
             }
+            updatePageArea()
             updateCaretIndicator()
             noteFormatting()
         }
@@ -901,6 +905,14 @@ final class NativeRendererView: NSView {
     /// its place on the page.
     fileprivate var previewedImage: (file: URL, frame: NSRect)?
     fileprivate var imagePopover: NSPopover?
+    /// The field over a value of front matter that the reader changes,
+    /// the number of that value (`mdcore_front_value_of`), and how high
+    /// the row of the value was with no field.
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat)?
+    /// The control that closes the panel of front matter to its first
+    /// row, and opens it.
+    fileprivate var frontDisclosure: NSButton?
+    fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1271,6 +1283,8 @@ final class NativeRendererView: NSView {
         }
         shownMarkdown = markdown
         discardImagePopover()
+        endFrontValue(commit: false)
+        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -1528,11 +1542,16 @@ final class NativeRendererView: NSView {
             default: break
             }
         }
+        // In Edit mode a click on a value of front matter opens its field.
+        if isEditable, hasDocument, shown.contains(point), mdcore_front_value_at(ctx, point.x, point.y) >= 0 {
+            cursor = .iBeam
+        }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
         hoverLink(onLink)
         hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
+        hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
     /// The core worked on a frame: what the pointer shows stays, and one
@@ -1955,6 +1974,7 @@ final class NativeRendererView: NSView {
         hoverLink(false)
         // The pill stays while the pointer is on it (`BlockGlassHUD.leave`).
         hoverCodeBlock(at: nil)
+        hoverFrontItem(at: nil)
     }
 
     // MARK: - The address of a link under the pointer
@@ -2541,6 +2561,12 @@ private final class PageArea: NSView {
         // opens what changes the picture, and the marks of a link around
         // it must not show and move it before the button goes up. The
         // press starts a selection only when the pointer moves.
+        // In Edit mode a press on a value of front matter opens the field
+        // that changes it: the panel has no text for a caret.
+        if owner?.editFrontValue(at: point) == true {
+            downPoint = nil
+            return
+        }
         downOnImage = owner?.editsImage(at: point) ?? false
         if downOnImage {
             // The view takes the keys, as for each other press.
@@ -2730,8 +2756,7 @@ private final class PageArea: NSView {
 extension NativeRendererView: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(scrollLineUp(_:)), #selector(scrollLineDown(_:)),
-             #selector(scrollToBeginningOfDocument(_:)), #selector(scrollToEndOfDocument(_:)):
+        case let action where GoMenuKeys.has(action):
             // The Go menu has the arrow keys, and takes them before
             // `keyDown`. With a caret they are the caret's: an item that
             // is off lets its key through.
@@ -3109,6 +3134,648 @@ private final class ImageRingView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+// MARK: - Front matter: a value that the reader changes
+
+/// The panel of front matter is no text of the document, so it has no
+/// caret. In Edit Mode a click on a value puts a text view of the system
+/// over it, with no background and with the text at the pixels of the
+/// page, for a text and for a sequence (`FrontTagsView`). The page
+/// gives the view its room as the reader types, and does not draw the
+/// value (`mdcore_front_typing`). The core writes the YAML or the TOML
+/// of the new value (`mdcore_set_front_value`). Return and a click out
+/// of the view keep the value, Escape drops it, and Tab and Shift-Tab go
+/// to the next value and the one before.
+///
+/// In the two modes the item of a sequence below the pointer has the
+/// background of a token, which the page draws (`mdcore_front_point`),
+/// and a control beside the first row closes the panel to that row.
+extension NativeRendererView {
+    /// The pointer is at a point of the page, or on no part of it.
+    fileprivate func hoverFrontItem(at point: NSPoint?) {
+        if mdcore_front_point(ctx, Double(point?.x ?? 0), Double(point?.y ?? 0), point != nil) { setNeedsDraw() }
+    }
+
+    /// After a new layout: the control that closes the panel is at the
+    /// right end of the first row, for a panel of more than one row.
+    fileprivate func followFrontDisclosure() {
+        var panel = mdcore_front_panel_place()
+        guard mdcore_front_panel(ctx, &panel), panel.entries > 1 else {
+            frontDisclosure?.removeFromSuperview()
+            frontDisclosure = nil
+            return
+        }
+        let button = frontDisclosure ?? {
+            let button = NSButton(title: "", target: self, action: #selector(toggleFrontPanel))
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.contentTintColor = .tertiaryLabelColor
+            button.setAccessibilityRole(.disclosureTriangle)
+            button.setAccessibilityLabel(L("Properties"))
+            page.addSubview(button)
+            frontDisclosure = button
+            return button
+        }()
+        let name = panel.closed ? "chevron.right" : "chevron.down"
+        if button.identifier?.rawValue != name {
+            button.identifier = NSUserInterfaceItemIdentifier(name)
+            button.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        }
+        let side: CGFloat = 16
+        let frame = NSRect(x: panel.x - side, y: panel.y + ((panel.line - side) / 2).rounded(),
+                           width: side, height: side)
+        if button.frame != frame { button.frame = frame }
+    }
+
+    @objc private func toggleFrontPanel() {
+        var panel = mdcore_front_panel_place()
+        guard mdcore_front_panel(ctx, &panel) else { return }
+        endFrontValue(commit: true)
+        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, !panel.closed)
+        setNeedsDraw()
+        updatePageArea()
+        followFrontDisclosure()
+    }
+
+    /// Opens the field for the value at a point of the page. False for a
+    /// point on no value that a reader can change, and in Read mode.
+    fileprivate func editFrontValue(at point: NSPoint) -> Bool {
+        guard isEditable, hasDocument else { return false }
+        let index = mdcore_front_value_at(ctx, point.x, point.y)
+        return index >= 0 && editFrontValue(index)
+    }
+
+    /// Opens the field for a value by its number. The field that is open
+    /// keeps its value first.
+    @discardableResult
+    fileprivate func editFrontValue(_ index: Int) -> Bool {
+        endFrontValue(commit: true)
+        // The change of the field before can have made a new layout.
+        updatePageArea()
+        var value = mdcore_front_value()
+        var panel = mdcore_front_panel_place()
+        guard isEditable, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
+              mdcore_front_panel(ctx, &panel) else { return false }
+        let text = value.text.map {
+            String(decoding: UnsafeRawBufferPointer(start: $0, count: value.text_length), as: UTF8.self)
+        } ?? ""
+        // A view of the page's own for each value, also for one text: a
+        // field of the system has its text at another place, and the
+        // text moves when the field opens. A text is as wide as the page
+        // makes it.
+        let field = FrontTagsView(panel: panel, text: value.items ? style.textColor : style.secondaryColor,
+                                  token: style.tokenColor, tokenHover: style.tokenHoverColor,
+                                  width: value.width, plain: !value.items) { [weak self] text in
+            guard let self else { return 0 }
+            return mdcore_front_text_width(self.ctx, text, text.utf8.count)
+        }
+        if value.items {
+            field.items = text.isEmpty ? [] : text.components(separatedBy: ", ")
+        } else {
+            field.text = text
+        }
+        field.owner = self
+        page.addSubview(field)
+        frontField = (field, index, value.height)
+        field.frame = frontFieldFrame(value, of: field)
+        window?.makeFirstResponder(field)
+        // The caret after the value, and not all of the value selected.
+        field.selectedRange = NSRange(location: field.string.utf16.count, length: 0)
+        // The page does not draw the value that the field shows.
+        frontValueTyped()
+        return true
+    }
+
+    /// The frame of the field for a value: the rows of the page's value,
+    /// from the same point, at whole pixels as the page draws them.
+    private func frontFieldFrame(_ value: mdcore_front_value, of field: FrontTagsView) -> NSRect {
+        let scale = window?.backingScaleFactor ?? 1
+        // A view starts at a whole pixel: its text keeps the rest.
+        let x = (value.x * scale).rounded(.down) / scale
+        field.shift = value.x - x
+        return NSRect(x: x, y: (value.y * scale).rounded() / scale,
+                      width: value.width, height: max(field.rowsHeight, value.height))
+    }
+
+    /// The field shows another value: the page gives it its room.
+    fileprivate func frontValueTyped() {
+        guard let front = frontField else { return }
+        let text = front.field.isPlain ? front.field.string : ""
+        // The row of a sequence does not get lower when its view opens.
+        let height = max(front.rowHeight, front.field.rowsHeight)
+        if mdcore_front_typing(ctx, front.index, text, text.utf8.count, height) {
+            setNeedsDraw()
+            updatePageArea()
+            followFrontValue()
+        }
+    }
+
+    /// After a new layout: the value can be at another place (a width, a
+    /// zoom, a row above that is higher). The field goes with it, and
+    /// goes away with its value.
+    fileprivate func followFrontValue() {
+        guard let front = frontField else { return }
+        var value = mdcore_front_value()
+        guard mdcore_front_value_of(ctx, front.index, &value) else {
+            endFrontValue(commit: false)
+            return
+        }
+        let frame = frontFieldFrame(value, of: front.field)
+        if front.field.frame != frame { front.field.frame = frame }
+    }
+
+    /// The value of the field goes into the document, when it is another
+    /// one. The field stays.
+    fileprivate func commitFrontValue() {
+        guard let front = frontField else { return }
+        let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
+        if mdcore_set_front_value(ctx, front.index, text, text.utf8.count) { didEditAwayFromCaret() }
+    }
+
+    /// The field goes, with its value kept or dropped, and the view takes
+    /// the keys when the field had them.
+    fileprivate func endFrontValue(commit: Bool) {
+        guard let front = frontField else { return }
+        if commit { commitFrontValue() }
+        // First: the end of the field's editing comes here again.
+        frontField = nil
+        // A view that gives the keys away now has them no more.
+        let hadKeys = window?.firstResponder === front.field && !front.field.givesKeysAway
+        front.field.owner = nil
+        front.field.removeFromSuperview()
+        // The page draws the value again.
+        if mdcore_front_typing(ctx, -1, nil, 0, 0) {
+            setNeedsDraw()
+            updatePageArea()
+        }
+        if hadKeys { window?.makeFirstResponder(self) }
+    }
+
+    /// The field ends with a key: Tab, Shift-Tab, and the arrows down
+    /// and up go to the value after and before, each other end keeps the
+    /// value and closes. The arrow up in the first value does nothing.
+    fileprivate func frontFieldEnded(_ movement: NSTextMovement?) {
+        guard let front = frontField else { return }
+        let hasNext = front.index + 1 < mdcore_front_value_count(ctx)
+        switch movement {
+        case .tab where hasNext, .down where hasNext:
+            editFrontValue(front.index + 1)
+        case .backtab where front.index > 0, .up where front.index > 0:
+            editFrontValue(front.index - 1)
+        case .up:
+            break
+        case .down:
+            // Down from the last value: the start of the text is below.
+            endFrontValue(commit: true)
+            if hasCaret, mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false) { caretDidMove() }
+        case .cancel:
+            endFrontValue(commit: false)
+        default:
+            endFrontValue(commit: true)
+        }
+    }
+
+}
+
+
+/// The items of a sequence of front matter, for a reader to change: a
+/// text view of the system (its caret, its selection, its input
+/// methods) in which each item is one character that draws as the page
+/// draws the item, at the same place: its text on a token. The token
+/// below the pointer is darker. The text that is no
+/// item yet becomes one with a comma or Return, and Backspace takes an
+/// item away as it takes a character.
+private final class FrontTagsView: NSTextView, NSLayoutManagerDelegate {
+    /// The numbers of the panel from the core: the size of its font,
+    /// the height of a row, and the token of an item.
+    private let panel: mdcore_front_panel_place
+
+    weak var owner: NativeRendererView?
+    /// The part of a pixel between the left edge of the view and the
+    /// place of the first item on the page.
+    var shift: CGFloat = 0 {
+        didSet {
+            guard shift != oldValue else { return }
+            // Text that is no item starts there too.
+            if isPlain { textContainer?.lineFragmentPadding = shift }
+            needsDisplay = true
+        }
+    }
+    /// True for a value that is one text, with no items: a comma is a
+    /// character of it, and Return ends the field.
+    let isPlain: Bool
+    /// The text of a value that is one text.
+    var text: String {
+        get { string }
+        set {
+            textStorage?.setAttributedString(NSAttributedString(string: newValue, attributes: plainAttributes))
+            typingAttributes = plainAttributes
+        }
+    }
+    /// True while the view gives the keys to another view.
+    private(set) var givesKeysAway = false
+    /// The character of the item below the pointer.
+    fileprivate private(set) var hovered: Int?
+    private let tagFont: NSFont
+    private let tagColor: NSColor
+    private let tagHoverColor: NSColor
+    private let plainColor: NSColor
+    /// How wide the page makes a text.
+    private let textWidth: (String) -> CGFloat
+    private var rowHeight: CGFloat { panel.line }
+    /// From the top of a row to the line that its text stands on, as
+    /// `line_baseline` of the core.
+    private var baseline: CGFloat {
+        (rowHeight - (tagFont.ascender - tagFont.descender)) / 2 + tagFont.ascender
+    }
+
+    init(panel: mdcore_front_panel_place, text: NSColor, token: NSColor, tokenHover: NSColor, width: CGFloat,
+         plain: Bool, textWidth: @escaping (String) -> CGFloat) {
+        self.panel = panel
+        // The font of code, as the panel has it.
+        let font = NSFont.monospacedSystemFont(ofSize: panel.size, weight: .regular)
+        tagFont = font
+        tagColor = token
+        tagHoverColor = tokenHover
+        isPlain = plain
+        plainColor = text
+        self.textWidth = textWidth
+        // The last item of a row has no gap after it on the page: that
+        // room is no cause for a new row here.
+        let gap = plain ? 0 : panel.token_gap
+        let container = NSTextContainer(size: NSSize(width: width + gap,
+                                                     height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        let manager = FrontTagsLayoutManager()
+        manager.addTextContainer(container)
+        let storage = NSTextStorage()
+        storage.addLayoutManager(manager)
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0), textContainer: container)
+        manager.delegate = self
+        drawsBackground = false
+        textContainerInset = .zero
+        isRichText = false
+        allowsUndo = false
+        isVerticallyResizable = false
+        isHorizontallyResizable = false
+        focusRingType = .none
+        insertionPointColor = text
+        // A text view with one look for all of its text takes the look
+        // from these, not from the text that it gets.
+        self.font = font
+        textColor = text
+        typingAttributes = plainAttributes
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var plainAttributes: [NSAttributedString.Key: Any] {
+        [.font: tagFont, .foregroundColor: plainColor]
+    }
+
+    /// The items: each one that is there, and each part between commas
+    /// of the text that is no item yet.
+    var items: [String] {
+        get {
+            guard let storage = textStorage else { return [] }
+            var items: [String] = []
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                if let cell = (value as? NSTextAttachment)?.attachmentCell as? FrontTagCell {
+                    items.append(cell.item)
+                } else {
+                    items += storage.attributedSubstring(from: range).string
+                        .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+                        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                }
+            }
+            return items
+        }
+        set {
+            let text = NSMutableAttributedString()
+            for item in newValue {
+                let attachment = NSTextAttachment()
+                let width = textWidth(item)
+                attachment.attachmentCell = FrontTagCell(
+                    item: item, font: tagFont, text: plainColor, token: tagColor, tokenHover: tagHoverColor,
+                    width: width, panel: panel, baseline: baseline)
+                text.append(NSAttributedString(attachment: attachment))
+            }
+            text.addAttributes(plainAttributes, range: NSRange(location: 0, length: text.length))
+            textStorage?.setAttributedString(text)
+            typingAttributes = plainAttributes
+            setSelectedRange(NSRange(location: text.length, length: 0))
+            hovered = nil
+        }
+    }
+
+    /// How high the rows of the view are: one row with no item.
+    var rowsHeight: CGFloat {
+        guard let manager = layoutManager, let container = textContainer else { return rowHeight }
+        manager.ensureLayout(for: container)
+        return max(manager.usedRect(for: container).height, rowHeight)
+    }
+
+    /// Each line is a row of the panel, with its text where the page
+    /// has it.
+    func layoutManager(_ layoutManager: NSLayoutManager,
+                       shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                       lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+                       baselineOffset: UnsafeMutablePointer<CGFloat>,
+                       in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
+        lineFragmentRect.pointee.size.height = rowHeight
+        lineFragmentUsedRect.pointee.size.height = rowHeight
+        // On a whole pixel line, as the page has its text.
+        let scale = window?.backingScaleFactor ?? 1
+        let top = lineFragmentRect.pointee.minY
+        baselineOffset.pointee = ((top + baseline) * scale).rounded() / scale - top
+        return true
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        // A comma ends an item, also in a text that is pasted.
+        if !isPlain, !hasMarkedText(), string.contains(where: { $0 == "," || $0.isNewline }) { items = items }
+        typingAttributes = plainAttributes
+        needsDisplay = true
+        owner?.frontValueTyped()
+    }
+
+    /// The text that is no item yet, with no spaces around it.
+    private var hasPlainText: Bool {
+        string.contains { !$0.isWhitespace && $0 != "\u{FFFC}" }
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        // Return makes the item of the text, and with no text it ends.
+        if !isPlain, hasPlainText {
+            items = items
+            owner?.frontValueTyped()
+        } else {
+            owner?.frontFieldEnded(.return)
+        }
+    }
+
+    /// True when the caret is in the first line of the text, or in the
+    /// last one.
+    private func caretIsOnEdgeLine(first: Bool) -> Bool {
+        guard let manager = layoutManager, let container = textContainer else { return true }
+        manager.ensureLayout(for: container)
+        let count = manager.numberOfGlyphs
+        guard count > 0 else { return true }
+        let character = min(selectedRange().location, (string as NSString).length)
+        let glyph = min(manager.glyphIndexForCharacter(at: character), count - 1)
+        let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let edge = manager.lineFragmentRect(forGlyphAt: first ? 0 : count - 1, effectiveRange: nil)
+        return line.minY == edge.minY
+    }
+
+    override func moveUp(_ sender: Any?) {
+        if caretIsOnEdgeLine(first: true) { owner?.frontFieldEnded(.up) } else { super.moveUp(sender) }
+    }
+
+    override func moveDown(_ sender: Any?) {
+        if caretIsOnEdgeLine(first: false) { owner?.frontFieldEnded(.down) } else { super.moveDown(sender) }
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        !GoMenuKeys.has(menuItem.action) && super.validateMenuItem(menuItem)
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        !GoMenuKeys.has(item.action) && super.validateUserInterfaceItem(item)
+    }
+
+    override func insertTab(_ sender: Any?) { owner?.frontFieldEnded(.tab) }
+    override func insertBacktab(_ sender: Any?) { owner?.frontFieldEnded(.backtab) }
+    // Escape drops the value. Not the Escape of the page, which ends
+    // Edit Mode.
+    override func cancelOperation(_ sender: Any?) { owner?.frontFieldEnded(.cancel) }
+    override func complete(_ sender: Any?) { owner?.frontFieldEnded(.cancel) }
+
+    override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+
+    // Backspace after an item selects it, and the next one takes it
+    // away, as a token field of the system does it.
+    override func deleteBackward(_ sender: Any?) {
+        if !selectItem(at: selectedRange().location - 1) { super.deleteBackward(sender) }
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        if !selectItem(at: selectedRange().location) { super.deleteForward(sender) }
+    }
+
+    /// Selects the item at a character, when the caret is alone beside
+    /// it. False for no item there, or with a selection.
+    private func selectItem(at character: Int) -> Bool {
+        guard selectedRange().length == 0, let storage = textStorage, character >= 0, character < storage.length,
+              storage.attribute(.attachment, at: character, effectiveRange: nil) != nil else { return false }
+        setSelectedRange(NSRange(location: character, length: 1))
+        return true
+    }
+
+    /// True for an item in the selection, which draws as a selected
+    /// token.
+    fileprivate func isSelected(_ character: Int) -> Bool {
+        window?.firstResponder === self && NSLocationInRange(character, selectedRange())
+    }
+
+    // The caret is as high as a token, not as high as the row.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        let high = min(panel.token_height, rect.height)
+        var caret = rect
+        if flag {
+            caret.origin.y += (rect.height - high) / 2
+            caret.size.height = high
+            caret = backingAlignedRect(caret, options: .alignAllEdgesNearest)
+        }
+        super.drawInsertionPoint(in: caret, color: color, turnedOn: flag)
+    }
+
+    /// The character of the item below the pointer of an event.
+    private func item(at event: NSEvent) -> Int? {
+        guard let manager = layoutManager, let container = textContainer, let storage = textStorage else { return nil }
+        let point = convert(event.locationInWindow, from: nil)
+        let glyph = manager.glyphIndex(for: point, in: container, fractionOfDistanceThroughGlyph: nil)
+        guard glyph < manager.numberOfGlyphs,
+              manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(point)
+        else { return nil }
+        let character = manager.characterIndexForGlyph(at: glyph)
+        return storage.attribute(.attachment, at: character, effectiveRange: nil) != nil ? character : nil
+    }
+
+    // A double click on an item makes it text again, selected, for a
+    // reader to change it. A comma or Return makes it an item again.
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2, let character = item(at: event),
+              let cell = (textStorage?.attribute(.attachment, at: character, effectiveRange: nil) as? NSTextAttachment)?
+                  .attachmentCell as? FrontTagCell
+        else { return super.mouseDown(with: event) }
+        hovered = nil
+        insertText(cell.item, replacementRange: NSRange(location: character, length: 1))
+        setSelectedRange(NSRange(location: character, length: (cell.item as NSString).length))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let over = item(at: event)
+        if over != hovered {
+            hovered = over
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hovered != nil {
+            hovered = nil
+            needsDisplay = true
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        givesKeysAway = true
+        owner?.frontFieldEnded(nil)
+        return true
+    }
+}
+
+/// The Go menu has the arrow keys with no other key, and takes them
+/// before `keyDown` from each view that can scroll, as a text view can.
+/// With a caret they are the caret's, in the page and in a value of
+/// front matter: an item that is off lets its key through.
+private enum GoMenuKeys {
+    static func has(_ action: Selector?) -> Bool {
+        switch action {
+        case #selector(NSResponder.scrollLineUp(_:)), #selector(NSResponder.scrollLineDown(_:)),
+             #selector(NSResponder.scrollToBeginningOfDocument(_:)), #selector(NSResponder.scrollToEndOfDocument(_:)):
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// The layout of the text of a value of front matter in its field. The
+/// text is not made heavier for the screen, as the page draws its text.
+/// A selected item of a `FrontTagsView` draws its own selected token, so
+/// the background of the selection is only behind the text that is no
+/// item.
+nonisolated private final class FrontTagsLayoutManager: NSLayoutManager {
+    override func showCGGlyphs(_ glyphs: UnsafePointer<CGGlyph>, positions: UnsafePointer<CGPoint>, count glyphCount: Int,
+                               font: NSFont, textMatrix: CGAffineTransform,
+                               attributes: [NSAttributedString.Key: Any] = [:], in cgContext: CGContext) {
+        cgContext.saveGState()
+        cgContext.setShouldSmoothFonts(false)
+        super.showCGGlyphs(glyphs, positions: positions, count: glyphCount, font: font, textMatrix: textMatrix,
+                           attributes: attributes, in: cgContext)
+        cgContext.restoreGState()
+    }
+
+    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
+                                          forCharacterRange charRange: NSRange, color: NSColor) {
+        guard let storage = textStorage, let container = textContainers.first else { return }
+        storage.enumerateAttribute(.attachment, in: charRange) { value, range, _ in
+            guard value == nil else { return }
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: glyphs, in: container) { rect, _ in
+                var rect = rect
+                super.fillBackgroundRectArray(&rect, count: 1, forCharacterRange: range, color: color)
+            }
+        }
+    }
+}
+
+/// One item in a `FrontTagsView`: its text on its token as the page
+/// draws it, and the room to the next item in its width.
+private final class FrontTagCell: NSTextAttachmentCell {
+    let item: String
+    private let line: CTLine
+    /// The text on a selected token.
+    private let selectedLine: CTLine
+    /// The color of the token, and of the token below the pointer.
+    private let fill: NSColor
+    private let hoverFill: NSColor
+    /// The room of the token at each side of the text, its height, and
+    /// the radius of its corners.
+    private let inset: CGFloat
+    private let tokenHeight: CGFloat
+    private let radius: CGFloat
+    /// How wide the text is, and where the line of the text is in a row.
+    private let width: CGFloat
+    private let baseline: CGFloat
+    /// The room of the cell, and where it is from the line of the text.
+    private nonisolated let room: NSSize
+    private nonisolated let below: CGFloat
+
+    init(item: String, font: NSFont, text: NSColor, token: NSColor, tokenHover: NSColor, width: CGFloat,
+         panel: mdcore_front_panel_place, baseline: CGFloat) {
+        let room = NSSize(width: width + 2 * panel.token_inset + panel.token_gap, height: panel.line)
+        self.item = item
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: text]
+        line = CTLineCreateWithAttributedString(NSAttributedString(string: item, attributes: attributes))
+        selectedLine = CTLineCreateWithAttributedString(NSAttributedString(
+            string: item, attributes: [.font: font, .foregroundColor: NSColor.alternateSelectedControlTextColor]))
+        fill = token
+        hoverFill = tokenHover
+        inset = panel.token_inset
+        tokenHeight = panel.token_height
+        radius = panel.token_radius
+        self.width = width
+        self.baseline = baseline
+        self.room = room
+        below = baseline - room.height
+        super.init(textCell: item)
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    nonisolated override func cellSize() -> NSSize { room }
+
+    nonisolated override func cellBaselineOffset() -> NSPoint { NSPoint(x: 0, y: below) }
+
+    // The text view gives a cell a width of whole points from its size:
+    // its frame has the parts of a point too.
+    nonisolated override func cellFrame(for textContainer: NSTextContainer, proposedLineFragment lineFrag: NSRect,
+                                        glyphPosition position: NSPoint, characterIndex charIndex: Int) -> NSRect {
+        NSRect(x: 0, y: below, width: room.width, height: room.height)
+    }
+
+    override func draw(withFrame cellFrame: NSRect, in controlView: NSView?,
+                       characterIndex charIndex: Int, layoutManager: NSLayoutManager) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let view = controlView as? FrontTagsView
+        // From the top of the row of the item, as the page does it.
+        let glyph = layoutManager.glyphIndexForCharacter(at: charIndex)
+        var top = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        top += view?.textContainerOrigin.y ?? 0
+        let left = cellFrame.minX + (view?.shift ?? 0)
+        // The token, at whole pixels, as the page draws it.
+        let high = min(tokenHeight, room.height)
+        var shape = NSRect(x: left, y: top + (room.height - high) / 2, width: width + 2 * inset, height: high)
+        shape = controlView?.backingAlignedRect(shape, options: .alignAllEdgesNearest) ?? shape
+        let selected = view?.isSelected(charIndex) == true
+        (selected ? NSColor.selectedContentBackgroundColor : view?.hovered == charIndex ? hoverFill : fill).setFill()
+        NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius).fill()
+        // The text as the page draws it: on a whole pixel line, at parts
+        // of a pixel along it, and not made heavier for the screen.
+        let scale = controlView?.window?.backingScaleFactor ?? 1
+        let y = ((top + baseline) * scale).rounded() / scale
+        context.saveGState()
+        context.setShouldSmoothFonts(false)
+        context.setShouldSubpixelPositionFonts(true)
+        context.setShouldSubpixelQuantizeFonts(false)
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        context.textPosition = CGPoint(x: left + inset, y: y)
+        CTLineDraw(selected ? selectedLine : line, context)
+        context.restoreGState()
+    }
+}
+
 extension NativeRendererView: NSPopoverDelegate {
     /// Opens the popover of the image at a point of the page. False for a
     /// point on no image.
@@ -3273,6 +3940,9 @@ extension NativeRendererView: NSPopoverDelegate {
 
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
+        // A value of front matter that the reader typed and did not end
+        // with Return is in the text that is saved.
+        commitFrontValue()
         completion(sourceText())
     }
 
@@ -3809,7 +4479,15 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 
     /// Moves the caret as a key says, and keeps it in view.
     private func moveCaret(_ move: mdcore_move, extend: Bool) {
-        if mdcore_caret_move(ctx, move, extend) {
+        let moved = mdcore_caret_move(ctx, move, extend)
+        if move == MDCORE_MOVE_UP, !extend, mdcore_caret_off_edge(ctx), mdcore_front_value_count(ctx) > 0 {
+            // Up in the first line of the text: the last value of the
+            // front matter is above it.
+            if moved { caretDidMove() }
+            editFrontValue(mdcore_front_value_count(ctx) - 1)
+            return
+        }
+        if moved {
             caretDidMove()
         } else if move == MDCORE_MOVE_DOWN, !extend, mdcore_paragraph_below(ctx) {
             // Down from code or a table that ends the document: the core

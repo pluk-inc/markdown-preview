@@ -76,3 +76,70 @@ test_a_front_matter_value_of_many_lines :: proc(t: ^testing.T) {
 	testing.expect_value(t, entries[1].value, "one two")
 	testing.expect_value(t, entries[2].value, "end")
 }
+
+// A value that a reader changes in the panel is written in the form
+// that it had, and the panel then shows what the reader typed.
+@(test)
+test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		key:    string,
+		text:   string,
+		after:  string,
+	}
+	cases := []Case {
+		// A value on the line of its key, with and with no quotes.
+		{"---\ntitle: Draft\n---\n", "title", "Final", "---\ntitle: Final\n---\n"},
+		{"---\ntitle: \"Draft\"\n---\n", "title", "Final", "---\ntitle: \"Final\"\n---\n"},
+		{"---\ntitle: 'Draft'\n---\n", "title", "It's", "---\ntitle: \"It's\"\n---\n"},
+		// The comment after a value stays, and a value gets quotes when
+		// YAML would read it as something else.
+		{"---\nstatus: shipped # since 0.0.38\n---\n", "status", "open", "---\nstatus: open # since 0.0.38\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "A: B", "---\ntitle: \"A: B\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "# one", "---\ntitle: \"# one\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "a\nb", "---\ntitle: a b\n---\n"},
+		// No value, before and after.
+		{"---\ntitle:\nb: 1\n---\n", "title", "New", "---\ntitle: New\nb: 1\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "", "---\ntitle: \n---\n"},
+		// A sequence in brackets and one in lines.
+		{"---\ntags: [a, \"b c\"]\n---\n", "tags", "a, d, e f", "---\ntags: [a, d, e f]\n---\n"},
+		{"---\ntags:\n  - a\n  - b\nlast: 1\n---\n", "tags", "x, y z", "---\ntags:\n  - x\n  - y z\nlast: 1\n---\n"},
+		{"---\ntags:\n- a\n---\n", "tags", "", "---\ntags: []\n---\n"},
+		{"---\ntags: []\n---\n", "tags", "a: b", "---\ntags: [\"a: b\"]\n---\n"},
+		// A folded text stays one, in lines with the indent that it had.
+		{"---\ntext: >-\n  Line one\n  line two.\nlast: 1\n---\n", "text", "Line one, and more.", "---\ntext: >-\n  Line one, and more.\nlast: 1\n---\n"},
+		{"---\ntext: >\n    a\n---\n", "text", "word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5", "---\ntext: >\n    word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5\n    word5 word5 word5\n---\n"},
+		{"---\ntext: >-\n  a\n---\n", "text", "", "---\ntext: >-\n---\n"},
+		{"---\ntext: >-\nlast: 1\n---\n", "text", "new - # text", "---\ntext: >-\n  new - # text\nlast: 1\n---\n"},
+		// TOML: quotes around each text, none around a number.
+		{"+++\ntitle = \"Draft\"\n+++\n", "title", "Final", "+++\ntitle = \"Final\"\n+++\n"},
+		{"+++\ndraft = false\n+++\n", "draft", "true", "+++\ndraft = true\n+++\n"},
+		{"+++\ndraft = false\n+++\n", "draft", "maybe", "+++\ndraft = \"maybe\"\n+++\n"},
+		{"+++\ntags = [\"a\"]\n+++\n", "tags", "a, b", "+++\ntags = [\"a\", \"b\"]\n+++\n"},
+	}
+	for c in cases {
+		source := transmute([]u8)c.source
+		hidden, _ := hidden_start(source)
+		found := false
+		for e in front_matter(source, hidden, context.temp_allocator) {
+			if e.key != c.key {
+				continue
+			}
+			found = true
+			start, end, with, ok := front_value_edit(source, e, c.text, context.temp_allocator)
+			testing.expectf(t, ok, "%q: no edit", c.source)
+			after := strings.concatenate({c.source[:start], with, c.source[end:]}, context.temp_allocator)
+			testing.expectf(t, after == c.after, "%q with %q: %q, not %q", c.source, c.text, after, c.after)
+		}
+		testing.expectf(t, found, "%q: no key %q", c.source, c.key)
+	}
+	// A value of more than one line is not changed in the panel, and no
+	// sequence with a comma in an item.
+	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n"}) {
+		bytes := transmute([]u8)source
+		hidden, _ := hidden_start(bytes)
+		entries := front_matter(bytes, hidden, context.temp_allocator)
+		_, _, _, ok := front_value_edit(bytes, entries[0], "x", context.temp_allocator)
+		testing.expectf(t, !ok, "%q: an edit", source)
+	}
+}

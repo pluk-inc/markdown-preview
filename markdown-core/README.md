@@ -149,9 +149,22 @@ Diagrams of types other than the flowchart and the sequence diagram,
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), alerts, the
-tags of raw HTML that are not in the list below, a change to front
-matter in Edit Mode (the page shows it as a panel of keys and values at
-the top, which is not text of the editor), print, export, and VoiceOver.
+tags of raw HTML that are not in the list below, a new key of front
+matter and a change to a value of it that has more than one line and is
+no folded text (`>`), print, export, and VoiceOver.
+
+Front matter shows as a panel of keys and values at the top of the page,
+in a card in the font of code: the items of a sequence (`tags`) are
+each on a token, and the arrow at the right of the first row closes the
+panel to that row. The panel is not text of the editor. In Edit Mode a
+click on a value opens it in place: Return and a click out of it keep
+the new value, Escape drops it, Tab and the arrows up and down go to the
+next value and the one before, and the arrow up in the first line of the
+text goes into the last value. In a sequence a comma or Return makes
+the text an item, Backspace selects the item before the caret and then
+takes it out, and a double click makes an item text again. The value
+keeps its form in the source: its quotes, a sequence in brackets or in
+lines, a folded text in lines below its key.
 
 Images are in, for the files of the folder of the document, for
 addresses of the web (`http`, `https`), and for a picture that is in its
