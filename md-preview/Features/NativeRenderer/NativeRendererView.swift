@@ -2609,10 +2609,7 @@ private final class PageArea: NSView {
         // document does not get the keys between the press and the
         // field. The core gets the press too: a drag from here selects
         // rows of the panel.
-        if owner?.editFrontValue(at: point) == true {
-            downOnValue = true
-            return
-        }
+        if owner?.editFrontValue(at: point) == true { return }
         downOnImage = owner?.editsImage(at: point) ?? false
         if downOnImage {
             // The view takes the keys, as for each other press.
@@ -2627,10 +2624,6 @@ private final class PageArea: NSView {
     /// The button went down on a picture in Edit mode, and the press was
     /// not given to the core as the start of a selection.
     private var downOnImage = false
-
-    /// The button went down on a value of front matter in Edit mode, and
-    /// its field is open. A drag from there closes it and selects rows.
-    private var downOnValue = false
 
     /// Where the button went down, for a click (a mouse up at that place),
     /// and the footnote that was at that point then.
@@ -2658,10 +2651,10 @@ private final class PageArea: NSView {
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
-            if downOnValue {
-                downOnValue = false
-                owner?.endFrontValue(commit: true)
-            }
+            // A drag from a value whose field is open, or from another
+            // place of the panel while one is: the field closes with its
+            // value kept, and the drag selects rows of the panel.
+            if owner?.frontField != nil { owner?.endFrontValue(commit: true) }
             // A drag from a picture selects from where it started.
             if downOnImage {
                 downOnImage = false
@@ -2700,7 +2693,6 @@ private final class PageArea: NSView {
             if event.clickCount == 2 { owner?.doubleClick(at: point) }
         }
         downOnImage = false
-        downOnValue = false
         downPoint = nil
         downNote = nil
         downLink = nil
@@ -3354,6 +3346,9 @@ extension NativeRendererView {
         // Also when the index is of another entry now: a change made
         // an entry before this one read-only.
         guard mdcore_front_value_of(ctx, front.index, &value), value.entry == front.entry else {
+            // The value that is in the document stays: the reader did
+            // not drop it.
+            frontField?.commits = 0
             endFrontValue(commit: false)
             return
         }

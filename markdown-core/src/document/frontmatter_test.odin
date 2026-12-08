@@ -156,7 +156,7 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 	}
 	// A value of more than one line is not changed in the panel, and no
 	// sequence with a comma in an item or a comment between its items.
-	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n", "---\ntags:\n  - a\n  # a note\n  - b\n---\n", "+++\ntitle = \"\"\"\nx\n\"\"\"\n+++\n", "+++\ntags = [\n  \"a\",\n]\n+++\n", "+++\nnumbers = [1, 2]\n+++\n", "---\n\"a:b\": old\n---\n", "+++\n\"a=b\" = \"old\"\n+++\n", "---\ntext: >-\n  a\n  # keep\n---\n", "---\npeople:\n  - name: Jane\n  - b\n---\n"}) {
+	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n", "---\ntags:\n  - a\n  # a note\n  - b\n---\n", "+++\ntitle = \"\"\"\nx\n\"\"\"\n+++\n", "+++\ntags = [\n  \"a\",\n]\n+++\n", "+++\nnumbers = [1, 2]\n+++\n", "---\n\"a:b\": old\n---\n", "+++\n\"a=b\" = \"old\"\n+++\n", "---\ntext: >-\n  a\n  # keep\n---\n", "---\npeople:\n  - name: Jane\n  - b\n---\n", "---\ntags:\n  - - a\n  - c\n---\n", "+++\ntags = [\"a\\\", b\\\" c\", \"d\"]\n+++\n"}) {
 		bytes := transmute([]u8)source
 		hidden, _ := hidden_start(bytes)
 		entries := front_matter(bytes, hidden, context.temp_allocator)

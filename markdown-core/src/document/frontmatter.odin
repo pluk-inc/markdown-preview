@@ -147,9 +147,10 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			if item := unquote(written); item != "" {
 				append(&items[len(items) - 1], item)
 			}
-			// An item with a key ("- name: Jane") is no text: the panel
-			// would write it as one.
-			mapping := !quoted(written) && (strings.has_suffix(written, ":") || strings.contains(written, ": "))
+			// An item with a key ("- name: Jane"), and one that is a
+			// sequence or a table itself ("- - a", "- [a]"), is no
+			// text: the panel would write it as one.
+			mapping := !quoted(written) && (strings.has_suffix(written, ":") || strings.contains(written, ": ") || written == "-" || strings.has_prefix(written, "- ") || opens_group(written))
 			// The items of a key with no value on its line are its
 			// value. Items after a value are read, and not changed.
 			last := &entries[len(entries) - 1]
@@ -273,9 +274,12 @@ flow_items :: proc(value: string) -> (items: [dynamic]string, ok: bool) {
 	}
 	start := 0
 	quote: u8
-	for i in 0 ..< len(inner) {
+	for i := 0; i < len(inner); i += 1 {
 		ch := inner[i]
 		switch {
+		case quote == '"' && ch == '\\':
+			// An escape, which can be of a quote.
+			i += 1
 		case quote != 0:
 			if ch == quote {
 				quote = 0
