@@ -4317,6 +4317,7 @@ Host_Front_Value :: struct {
 	text:                [^]u8,
 	text_length:         c.long,
 	items:               bool,
+	entry:               c.long,
 }
 
 // See the header.
@@ -4343,6 +4344,16 @@ mdcore_front_value_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
 
 // See the header.
 @(export)
+mdcore_front_has :: proc "c" (handle: rawptr, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	_, in_panel := layout.panel_row_at(&ctx.page, f32(x), y)
+	return in_panel && ctx.layout_valid
+}
+
+// See the header.
+@(export)
 mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Front_Value) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
@@ -4365,6 +4376,7 @@ mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Fro
 		text        = raw_data(ctx.front_out),
 		text_length = c.long(len(ctx.front_out)),
 		items       = value.entry.form == .Flow || value.entry.form == .Block,
+		entry       = c.long(value.number),
 	}
 	return true
 }

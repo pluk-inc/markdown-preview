@@ -253,13 +253,17 @@ These came from the maintainer. Do not undo one without asking.
   lines with no mark, a folded text with an empty line in it, a
   sequence in lines with a comment or an empty line in it, and a TOML
   text of some lines (`"""`), a value below a key in quotes, an array
-  or a table that goes on in lines, and a TOML array with an item that
-  is no text in quotes are `Fixed`: the panel shows them and does not change them. The edit is
+  or a table that goes on in lines, a TOML array with an item that is no
+  text in quotes, a sequence with an item that has a key, and a folded
+  text with a "#" line below it are `Fixed`: the panel shows them and does not change them. The edit is
   one change of the source through the one entry point, so Undo takes
   it back. The owner can ask for the text while the field is open (a
   save, the inspector: `fetchMarkdown`), and the typed value goes into
-  the document then; Escape puts back the value that the field opened
-  with, and such a value is more than one step of Undo. The arrows up and down go from value to value, and between
+  the document then; Escape takes those changes back (`mdcore_undo`, one for
+  each), and such a value is more than one step of Undo. The host
+  draws the frame that hides or shows the value with the field
+  (`drawNow`), and the keys go from one field to the next with no stop
+  in the text of the document, which would show its caret. The arrows up and down go from value to value, and between
   the first line of the text and the last value. The Go menu has the
   plain arrow keys, and a menu gets a key before the view with the
   keys: the text view turns those items off while it has the keys, as

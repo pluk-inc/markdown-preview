@@ -920,7 +920,10 @@ final class NativeRendererView: NSView {
     /// The field over a value of front matter that the reader changes,
     /// the number of that value (`mdcore_front_value_of`), and how high
     /// the row of the value was with no field.
-    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, original: String)?
+    /// `entry`: the number of the value's entry, which stays when the
+    /// value gets another index. `commits`: how many times the typed
+    /// value went into the document while the field is open.
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int)?
     /// The control that closes the panel of front matter to its first
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
@@ -2213,7 +2216,12 @@ final class NativeRendererView: NSView {
     /// are the core's document space. phase: 0 = down, 1 = drag, 2 and 3 =
     /// the down of a double and of a triple click (`mdcore_mouse`).
     fileprivate func pointer(at point: NSPoint, phase: Int32) {
-        if phase != 1 { window?.makeFirstResponder(self) }
+        // A press in the panel of front matter while a value is open
+        // leaves the keys in its field: the text of the document does not
+        // get them, and shows no caret and no marks at it, for a press
+        // that is not in it.
+        let staysInField = frontField != nil && mdcore_front_has(ctx, point.x, point.y)
+        if phase != 1, !staysInField { window?.makeFirstResponder(self) }
         mdcore_mouse(ctx, point.x, point.y, phase)
         if isEditable, phase == 0 {
             _ = takeCaret(at: point)
@@ -3266,13 +3274,20 @@ extension NativeRendererView {
     /// keeps its value first.
     @discardableResult
     fileprivate func editFrontValue(_ index: Int) -> Bool {
-        endFrontValue(commit: true)
+        // The keys go from the field before to the new one: the text of
+        // the document does not get them between the two, which would
+        // show its caret and the marks at it for that time.
+        let hadField = frontField != nil
+        endFrontValue(commit: true, givesKeysToPage: false)
         // The change of the field before can have made a new layout.
         updatePageArea()
         var value = mdcore_front_value()
         var panel = mdcore_front_panel_place()
         guard isEditable, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
-              mdcore_front_panel(ctx, &panel) else { return false }
+              mdcore_front_panel(ctx, &panel) else {
+            if hadField { window?.makeFirstResponder(self) }
+            return false
+        }
         let text = value.text.map {
             String(decoding: UnsafeRawBufferPointer(start: $0, count: value.text_length), as: UTF8.self)
         } ?? ""
@@ -3293,13 +3308,13 @@ extension NativeRendererView {
         }
         field.owner = self
         page.addSubview(field)
-        frontField = (field, index, value.height, text)
+        frontField = (field, index, value.height, value.entry, 0)
         field.frame = frontFieldFrame(value, of: field)
         window?.makeFirstResponder(field)
         // The caret after the value, and not all of the value selected.
         field.selectedRange = NSRange(location: field.string.utf16.count, length: 0)
         // The page does not draw the value that the field shows.
-        frontValueTyped()
+        frontValueTyped(opens: true)
         return true
     }
 
@@ -3315,13 +3330,16 @@ extension NativeRendererView {
     }
 
     /// The field shows another value: the page gives it its room.
-    fileprivate func frontValueTyped() {
+    /// `opens`: the field is new. The page then stops drawing the value
+    /// in a frame that shows with the field (`drawNow`): with a later
+    /// frame the value is there two times, or not at all, for a moment.
+    fileprivate func frontValueTyped(opens: Bool = false) {
         guard let front = frontField else { return }
         let text = front.field.isPlain ? front.field.string : ""
         // The row of a sequence does not get lower when its view opens.
         let height = max(front.rowHeight, front.field.rowsHeight)
         if mdcore_front_typing(ctx, front.index, text, text.utf8.count, height) {
-            setNeedsDraw()
+            if opens { drawNow() } else { setNeedsDraw() }
             updatePageArea()
             followFrontValue()
         }
@@ -3333,7 +3351,9 @@ extension NativeRendererView {
     fileprivate func followFrontValue() {
         guard let front = frontField else { return }
         var value = mdcore_front_value()
-        guard mdcore_front_value_of(ctx, front.index, &value) else {
+        // Also when the index is of another entry now: a change made
+        // an entry before this one read-only.
+        guard mdcore_front_value_of(ctx, front.index, &value), value.entry == front.entry else {
             endFrontValue(commit: false)
             return
         }
@@ -3346,20 +3366,31 @@ extension NativeRendererView {
     fileprivate func commitFrontValue() {
         guard let front = frontField else { return }
         let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
-        if mdcore_set_front_value(ctx, front.index, text, text.utf8.count) { didEditAwayFromCaret() }
+        if mdcore_set_front_value(ctx, front.index, text, text.utf8.count) {
+            frontField?.commits += 1
+            didEditAwayFromCaret()
+        }
     }
 
     /// The field goes, with its value kept or dropped, and the view takes
     /// the keys when the field had them.
-    fileprivate func endFrontValue(commit: Bool) {
+    /// `closes`: no other field opens after this one (a key or a press
+    /// ended it), so the page draws the value again in a frame that
+    /// shows with the field gone. Only then: a second frame of this kind
+    /// in one turn waits for a drawable.
+    fileprivate func endFrontValue(commit: Bool, givesKeysToPage: Bool = true, closes: Bool = false) {
         guard let front = frontField else { return }
         if commit {
             commitFrontValue()
-        } else if mdcore_set_front_value(ctx, front.index, front.original, front.original.utf8.count) {
-            // The owner can have asked for the text while the field was
-            // open (`fetchMarkdown`), which put the typed value into the
-            // document: the value that the field opened with comes back.
-            didEditAwayFromCaret()
+        } else if front.commits > 0 {
+            // The owner asked for the text while the field was open
+            // (`fetchMarkdown`), which put the typed value into the
+            // document. Those changes go back, so the source is as it
+            // was, in its form: the field had the keys, and no other
+            // change came after them.
+            var changed = false
+            for _ in 0..<front.commits where mdcore_undo(ctx) { changed = true }
+            if changed { didEditAwayFromCaret() }
         }
         // First: the end of the field's editing comes here again.
         frontField = nil
@@ -3369,10 +3400,10 @@ extension NativeRendererView {
         front.field.removeFromSuperview()
         // The page draws the value again.
         if mdcore_front_typing(ctx, -1, nil, 0, 0) {
-            setNeedsDraw()
+            if closes { drawNow() } else { setNeedsDraw() }
             updatePageArea()
         }
-        if hadKeys { window?.makeFirstResponder(self) }
+        if hadKeys, givesKeysToPage { window?.makeFirstResponder(self) }
     }
 
     /// The field ends with a key: Tab, Shift-Tab, and the arrows down
@@ -3390,12 +3421,12 @@ extension NativeRendererView {
             break
         case .down:
             // Down from the last value: the start of the text is below.
-            endFrontValue(commit: true)
+            endFrontValue(commit: true, closes: true)
             if hasCaret, mdcore_caret_move(ctx, MDCORE_MOVE_DOCUMENT_START, false) { caretDidMove() }
         case .cancel:
-            endFrontValue(commit: false)
+            endFrontValue(commit: false, closes: true)
         default:
-            endFrontValue(commit: true)
+            endFrontValue(commit: true, closes: true)
         }
     }
 

@@ -94,6 +94,12 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 		trimmed := trim_blank(line)
 		if trimmed == "" || trimmed[0] == '#' {
 			gap_for = len(entries) - 1
+			// A line with "#" below a folded text is a line of that text
+			// for YAML and a comment for this reader: the panel does
+			// not know which lines the text has.
+			if trimmed != "" && !toml && (line[0] == ' ' || line[0] == '\t') && gap_for >= 0 && entries[gap_for].form == .Folded {
+				entries[gap_for].form = .Fixed
+			}
 			continue
 		}
 		if toml {
@@ -105,7 +111,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 				continue
 			}
 			key := trim_blank(line[:equals])
-			value := trim_blank(line[equals + 1:])
+			value := without_comment(trim_blank(line[equals + 1:]), true)
 			if key == "" {
 				continue
 			}
@@ -137,14 +143,20 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 		// The items of a sequence are of the key before them, at its
 		// indent or deeper: before the rule for a line that goes on.
 		if (trimmed == "-" || strings.has_prefix(trimmed, "- ")) && len(entries) > 0 {
-			if item := unquote(trim_blank(trimmed[1:])); item != "" {
+			written := trim_blank(trimmed[1:])
+			if item := unquote(written); item != "" {
 				append(&items[len(items) - 1], item)
 			}
+			// An item with a key ("- name: Jane") is no text: the panel
+			// would write it as one.
+			mapping := !quoted(written) && (strings.has_suffix(written, ":") || strings.contains(written, ": "))
 			// The items of a key with no value on its line are its
 			// value. Items after a value are read, and not changed.
 			last := &entries[len(entries) - 1]
 			last.lines[1] = lines[1]
 			switch {
+			case mapping:
+				last.form = .Fixed
 			case gap_for == len(entries) - 1:
 				// A comment or an empty line is in the sequence: the
 				// panel writes only item lines, and would drop it.
@@ -185,6 +197,10 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 		value := trim_blank(line[colon + 1:])
 		if key == "" {
 			continue
+		}
+		if quoted(value) {
+			// The comment after a text in quotes is no part of it.
+			value = without_comment(value, false)
 		}
 		if sequence, is_sequence := flow_items(value); is_sequence {
 			append(&entries, Front_Entry{key = key, form = quoted(trimmed) ? .Fixed : .Flow, at = place(source, value), lines = lines})
@@ -275,6 +291,29 @@ flow_items :: proc(value: string) -> (items: [dynamic]string, ok: bool) {
 	return items, true
 }
 
+// A value with no comment after it: a "#" that is in no quotes, and for
+// YAML after a space.
+@(private)
+without_comment :: proc(value: string, toml: bool) -> string {
+	quote: u8
+	for i := 0; i < len(value); i += 1 {
+		ch := value[i]
+		switch {
+		case quote == '"' && ch == '\\':
+			i += 1
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			quote = ch
+		case ch == '#' && (toml || (i > 0 && value[i - 1] == ' ')):
+			return trim_blank(value[:i])
+		}
+	}
+	return value
+}
+
 // A line that starts with a quote: its key is in quotes.
 @(private)
 quoted :: proc(line: string) -> bool {
@@ -292,9 +331,12 @@ opens_group :: proc(value: string) -> bool {
 @(private)
 all_quoted :: proc(value: string) -> bool {
 	quote: u8
-	for i in 1 ..< len(value) - 1 {
+	for i := 1; i < len(value) - 1; i += 1 {
 		ch := value[i]
 		switch {
+		case quote == '"' && ch == '\\':
+			// An escape, which can be of a quote.
+			i += 1
 		case quote != 0:
 			if ch == quote {
 				quote = 0

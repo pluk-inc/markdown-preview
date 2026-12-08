@@ -872,6 +872,8 @@ typedef struct {
     const char *text;
     long text_length;
     bool items;                     // the value is a sequence: the page shows each item on a token
+    long entry;                     // the number of its entry in the front matter: the same one after a change
+                                    // that gives the value another index (an entry before it that is read-only now)
 } mdcore_front_value;
 
 // How many values of the panel a reader can change, in their order on
@@ -882,6 +884,8 @@ typedef struct {
 long mdcore_front_value_count(void *ctx);
 // The number of the value at a point, or -1 for a point on none.
 long mdcore_front_value_at(void *ctx, double x, double y);
+// True for a point in the panel (x in the view, y in document space).
+bool mdcore_front_has(void *ctx, double x, double y);
 // A value by its number. False for a number that is none.
 bool mdcore_front_value_of(void *ctx, long index, mdcore_front_value *out);
 // The field of the host over a value shows the value now: the panel does
