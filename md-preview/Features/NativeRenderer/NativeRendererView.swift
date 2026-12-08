@@ -920,7 +920,7 @@ final class NativeRendererView: NSView {
     /// The field over a value of front matter that the reader changes,
     /// the number of that value (`mdcore_front_value_of`), and how high
     /// the row of the value was with no field.
-    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat)?
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, original: String)?
     /// The control that closes the panel of front matter to its first
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
@@ -3293,7 +3293,7 @@ extension NativeRendererView {
         }
         field.owner = self
         page.addSubview(field)
-        frontField = (field, index, value.height)
+        frontField = (field, index, value.height, text)
         field.frame = frontFieldFrame(value, of: field)
         window?.makeFirstResponder(field)
         // The caret after the value, and not all of the value selected.
@@ -3353,7 +3353,14 @@ extension NativeRendererView {
     /// the keys when the field had them.
     fileprivate func endFrontValue(commit: Bool) {
         guard let front = frontField else { return }
-        if commit { commitFrontValue() }
+        if commit {
+            commitFrontValue()
+        } else if mdcore_set_front_value(ctx, front.index, front.original, front.original.utf8.count) {
+            // The owner can have asked for the text while the field was
+            // open (`fetchMarkdown`), which put the typed value into the
+            // document: the value that the field opened with comes back.
+            didEditAwayFromCaret()
+        }
         // First: the end of the field's editing comes here again.
         frontField = nil
         // A view that gives the keys away now has them no more.

@@ -252,9 +252,14 @@ These came from the maintainer. Do not undo one without asking.
   lines below its key. A literal text (`|`), a value that goes on in
   lines with no mark, a folded text with an empty line in it, a
   sequence in lines with a comment or an empty line in it, and a TOML
-  text of some lines (`"""`) are `Fixed`: the panel shows them and does not change them. The edit is
+  text of some lines (`"""`), a value below a key in quotes, an array
+  or a table that goes on in lines, and a TOML array with an item that
+  is no text in quotes are `Fixed`: the panel shows them and does not change them. The edit is
   one change of the source through the one entry point, so Undo takes
-  it back. The arrows up and down go from value to value, and between
+  it back. The owner can ask for the text while the field is open (a
+  save, the inspector: `fetchMarkdown`), and the typed value goes into
+  the document then; Escape puts back the value that the field opened
+  with, and such a value is more than one step of Undo. The arrows up and down go from value to value, and between
   the first line of the text and the last value. The Go menu has the
   plain arrow keys, and a menu gets a key before the view with the
   keys: the text view turns those items off while it has the keys, as

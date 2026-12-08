@@ -114,13 +114,19 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			// the line) has its other lines below: the panel does not
 			// change it.
 			some_lines := len(value) >= 3 && (value[:3] == `"""` || value[:3] == "'''") && !(len(value) >= 6 && strings.has_suffix(value, value[:3]))
+			// And no value whose range or whose form the panel does not
+			// know: a key in quotes (the mark of the value can be in
+			// it), an array or a table that does not end on the line,
+			// and an array with an item that is no text in quotes (the
+			// panel writes each item as a text).
+			fixed := some_lines || quoted(trimmed) || (is_sequence ? !all_quoted(value) : opens_group(value))
 			append(
 				&entries,
 				Front_Entry {
 					key = key,
 					value = is_sequence ? "" : unquote(value),
 					blank = is_sequence && len(sequence) == 0,
-					form = is_sequence ? .Flow : some_lines ? .Fixed : .Plain,
+					form = fixed ? .Fixed : is_sequence ? .Flow : .Plain,
 					at = value == "" ? after(source, line[:equals + 1]) : place(source, value),
 					lines = lines,
 				},
@@ -181,7 +187,7 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			continue
 		}
 		if sequence, is_sequence := flow_items(value); is_sequence {
-			append(&entries, Front_Entry{key = key, form = .Flow, at = place(source, value), lines = lines})
+			append(&entries, Front_Entry{key = key, form = quoted(trimmed) ? .Fixed : .Flow, at = place(source, value), lines = lines})
 			append(&items, sequence)
 			continue
 		}
@@ -204,6 +210,10 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 					spot = place(source, value)
 				}
 			}
+		}
+		if quoted(trimmed) || opens_group(value) {
+			// As for TOML: the range of the value is not known.
+			form = .Fixed
 		}
 		append(
 			&entries,
@@ -263,6 +273,39 @@ flow_items :: proc(value: string) -> (items: [dynamic]string, ok: bool) {
 	}
 	take(&items, inner[start:])
 	return items, true
+}
+
+// A line that starts with a quote: its key is in quotes.
+@(private)
+quoted :: proc(line: string) -> bool {
+	return line != "" && (line[0] == '"' || line[0] == '\'')
+}
+
+// A value that starts a sequence or a table and is no sequence of one
+// line (`flow_items`): it goes on in other lines, or has one in it.
+@(private)
+opens_group :: proc(value: string) -> bool {
+	return value != "" && (value[0] == '[' || value[0] == '{')
+}
+
+// True when each item of a sequence in brackets is a text in quotes.
+@(private)
+all_quoted :: proc(value: string) -> bool {
+	quote: u8
+	for i in 1 ..< len(value) - 1 {
+		ch := value[i]
+		switch {
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			quote = ch
+		case ch != ',' && ch != ' ' && ch != '\t':
+			return false
+		}
+	}
+	return true
 }
 
 // A text with no blank characters at its two ends: the space, the tab,

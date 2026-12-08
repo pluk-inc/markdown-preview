@@ -3229,6 +3229,12 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	if ctx.caret < 0 || ctx.doc.count == 0 || move < min(Move) || move > max(Move) {
 		return false
 	}
+	if _, _, selected := document.selection_range(ctx.selection); !selected && front_rows_selected(ctx) {
+		// Rows of the panel of front matter are selected, and no text:
+		// a delete (Backspace, Cut) takes nothing out at the caret, which
+		// does not show. No key changes rows yet.
+		return false
+	}
 	command(ctx, move == .Left ? .Back : move == .Right ? .Forward : .Other)
 	defer command_end(ctx)
 	if changed, handled := table_delete(ctx, move); handled {
