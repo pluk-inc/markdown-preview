@@ -91,6 +91,12 @@ typedef struct {
     // space, of all text but code. 0 for none.
     double letter_spacing;
     double word_spacing;
+    // The colors of the icon and the title of an alert or callout, by
+    // kind, as the web page has them (`.markdown-alert-*`): note, tip,
+    // important, warning, caution, abstract, question. The other kinds
+    // take one of these, and a quote the soft color of text. A color with
+    // alpha 0 takes the core's own one (GitHub's, on a light page).
+    mdcore_color alert[7];
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

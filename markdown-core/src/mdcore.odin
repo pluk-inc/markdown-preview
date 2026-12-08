@@ -2842,6 +2842,23 @@ insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bo
 insert_locked :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 	command(ctx, kind)
 	defer command_end(ctx)
+	// Text with line breaks for a cell of a table (a paste) would end
+	// the row, or the table: the breaks are the ones of a cell. Not for
+	// a selection over more than the cell, which takes the text as it is.
+	text := text
+	given := text
+	defer if raw_data(text) != raw_data(given) {
+		delete(text)
+	}
+	if ctx.doc.count > 0 && ctx.caret_at.empty == 0 && document.block_at(&ctx.doc, ctx.caret_at.block).kind == .Table {
+		from, to, selected := document.selection_range(ctx.selection)
+		if !selected || (from.block == to.block && from.cell == to.cell) {
+			text = document.cell_text(text)
+			if text == "" {
+				return false
+			}
+		}
+	}
 	if selected, changed := replace_selection(ctx, text); selected {
 		return changed
 	}
@@ -2862,7 +2879,7 @@ insert_locked :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 }
 
 // The line break that Return puts in a cell of a table.
-CELL_BREAK :: "<br>"
+CELL_BREAK :: document.CELL_BREAK
 
 // Puts "<br>" at the caret in a cell of a table. In inline code it would
 // be code that shows as text: the break goes before the code at its

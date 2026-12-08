@@ -148,7 +148,7 @@ with each change to the parser or the layout.
 Diagrams of types other than the flowchart and the sequence diagram,
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
-shows in one color), alerts, the
+shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`), print, export, and VoiceOver.
@@ -165,6 +165,15 @@ the text an item, Backspace selects the item before the caret and then
 takes it out, and a double click makes an item text again. The value
 keeps its form in the source: its quotes, a sequence in brackets or in
 lines, a folded text in lines below its key.
+
+Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
+renderer reads them: GitHub's five kinds and the other kinds of Obsidian
+with their other names (a type that is none of them looks like a note),
+a title after the tag (with no title, the type, "Faq"), and a fold mark.
+An alert is a card, the one of code, around all of its blocks, with the
+icon and the color of its kind before its title, light and dark. Not
+yet: the tag does not show at the caret in Edit Mode, and a callout with
+a fold mark shows open and does not fold.
 
 Images are in, for the files of the folder of the document, for
 addresses of the web (`http`, `https`), and for a picture that is in its
@@ -381,9 +390,18 @@ in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. The native view does not have
-images that are pasted (the paste of a picture does
-nothing), or a caret in a table cell that the line of its row does
+the web editor is not there. A picture that is pasted, or dragged to
+the page from another app, goes into the document at the caret (for a
+drag, where the pointer lets it go): the pixels of the pasteboard are
+saved as a PNG in the pictures folder beside the document, as the web
+editor saves them, and image files that were copied or dragged in
+Finder are copied there in their own format, each as an image in a
+paragraph of its own (in a cell of a table with `<br>` between them, as
+each pasted text with line breaks has there: a line break of the source
+would end the row). The document is saved at once after that. A
+document with no file takes no picture, and the picture of a nearby
+device (the Services menu) goes to the web editor only. The native view
+does not have a caret in a table cell that the line of its row does
 not have (a row with fewer cells than the table). Return in a table
 cell puts `<br>` at the caret, a new line in the same cell; Down Arrow from a table that ends the document makes an empty
 line below it. Delete in a table goes in steps: Backspace in a cell

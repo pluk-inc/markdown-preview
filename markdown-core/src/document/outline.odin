@@ -37,7 +37,7 @@ outline :: proc(doc: ^Document, titles: ^[dynamic]u8, out: ^[dynamic]Heading) {
 			trimmed := start + len(title)
 			copy(titles[start:], title)
 			resize(titles, trimmed)
-			append(out, Heading{b.level, line, {start, trimmed}})
+			append(out, Heading{int(b.level), line, {start, trimmed}})
 		}
 	}
 }

@@ -6,7 +6,7 @@ The Markdown parser of the core: https://github.com/mity/md4c, commit
 
 Only the files the core needs are here: `md4c.c`, `md4c.h`, and the
 entity table `entity.c`, `entity.h`. They are the files of that commit
-with four changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
+with five changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
 are in the source, through five new optional callbacks at the end of
 `MD_PARSER`. `block_offset` gives the start of each block and where its
 lines end (the closing fence of code and the line under a heading are
@@ -57,11 +57,12 @@ core: two readers of the same source do not agree in each case. `build.sh` compi
 `mdcore_entity_lookup`, and the two for labels), so a host app that links another copy has no
 symbol conflict.
 
-To update: copy the same four files from a newer commit, apply the four
+To update: copy the same four files from a newer commit, apply the five
 patches in this folder (`patch -p1 < source-offsets.patch`, then
 `patch -p1 < footnotes-in-place.patch`, then
 `patch -p1 < math-flanks.patch`, then
-`patch -p1 < table-cells.patch`), make each patch file again
+`patch -p1 < table-cells.patch`, then
+`patch -p1 < alert-tags.patch`), make each patch file again
 from the files before and after it, and change the commit above. The
 tests of the core check each block's place and each definition
 (`markdown-core/test.sh`).
@@ -83,3 +84,15 @@ so the cells are in the order of the source). Only the parser knows which pipes 
 one in a code span or in a tag of raw HTML does not, and a run of more
 than 32 backticks opens no code span. The edits of an editor that clear
 cells or move a row up to the header need these edges.
+
+The fifth, `alert-tags.patch`, is for `MD_FLAG_ADMONITIONS`, and reads
+the tags of alerts as the web renderer of the app reads them: any type
+of a letter and then letters, digits, "-" and "_" ("> [!NOTE]", the
+callouts of Obsidian, "> [!faq]"), with a fold mark ("-" or "+") after
+the "]" or not, and a title after the tag. Upstream reads only GitHub's
+five types, alone on their line, and makes the line blank. The line of
+the tag is the first block of the admonition, an `MD_BLOCK_H` of level
+0 whose text is the title (none for no title), so its tag is the mark
+of its line, as the "#" of a header is; the detail of
+`MD_BLOCK_ADMONITION` gives the type as written, where the tag is, and
+its fold mark.
