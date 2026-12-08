@@ -151,7 +151,8 @@ syntax colors for a language that is not one of the 37 of
 shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
-no folded text (`>`), print, export, and VoiceOver.
+no folded text (`>`) or to a sequence with a comment between its items,
+print, export, and VoiceOver.
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are

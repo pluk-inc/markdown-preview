@@ -116,6 +116,22 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		{"+++\ndraft = false\n+++\n", "draft", "true", "+++\ndraft = true\n+++\n"},
 		{"+++\ndraft = false\n+++\n", "draft", "maybe", "+++\ndraft = \"maybe\"\n+++\n"},
 		{"+++\ntags = [\"a\"]\n+++\n", "tags", "a, b", "+++\ntags = [\"a\", \"b\"]\n+++\n"},
+		// The escapes of a text in quotes are written as the panel
+		// showed them, not escaped again.
+		{"+++\npath = \"C:\\\\Users\"\n+++\n", "path", "C:\\\\Users\\\\me", "+++\npath = \"C:\\\\Users\\\\me\"\n+++\n"},
+		{"---\ntitle: 'It''s'\n---\n", "title", "It''s here", "---\ntitle: 'It''s here'\n---\n"},
+		// A literal text of TOML has no escape for its quote.
+		{"+++\ntitle = 'Draft'\n+++\n", "title", "It's \"ready\"", "+++\ntitle = \"It's \\\"ready\\\"\"\n+++\n"},
+		// Only a number or a date of TOML stays with no quotes.
+		{"+++\ncount = 1\n+++\n", "count", "2.5e3", "+++\ncount = 2.5e3\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "1 2", "+++\ncount = \"1 2\"\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "01", "+++\ncount = \"01\"\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "1e", "+++\ncount = \"1e\"\n+++\n"},
+		{"+++\nday = 2026-01-02\n+++\n", "day", "2026-12-08", "+++\nday = 2026-12-08\n+++\n"},
+		// A folded text whose first word the reader takes for a comment
+		// or an item goes on the line of its key, in quotes.
+		{"---\ntext: >-\n  a\nlast: 1\n---\n", "text", "# heading", "---\ntext: \"# heading\"\nlast: 1\n---\n"},
+		{"---\ntext: >\n  a\n---\n", "text", "- item", "---\ntext: \"- item\"\n---\n"},
 	}
 	for c in cases {
 		source := transmute([]u8)c.source
@@ -134,8 +150,8 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		testing.expectf(t, found, "%q: no key %q", c.source, c.key)
 	}
 	// A value of more than one line is not changed in the panel, and no
-	// sequence with a comma in an item.
-	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n"}) {
+	// sequence with a comma in an item or a comment between its items.
+	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n", "---\ntags:\n  - a\n  # a note\n  - b\n---\n", "+++\ntitle = \"\"\"\nx\n\"\"\"\n+++\n"}) {
 		bytes := transmute([]u8)source
 		hidden, _ := hidden_start(bytes)
 		entries := front_matter(bytes, hidden, context.temp_allocator)

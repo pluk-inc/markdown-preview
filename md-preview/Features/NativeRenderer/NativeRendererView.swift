@@ -594,6 +594,9 @@ final class NativeRendererView: NSView {
     /// layout settings, and the appearance one at a time, and a third
     /// frame in the same turn waits a second for a drawable.
     func applyStyle() {
+        // The field of a value of front matter has the font, the colors,
+        // and the sizes of the style that it opened with.
+        endFrontValue(commit: true)
         styleIsStale = true
         needsLayout = true
     }
@@ -3542,6 +3545,9 @@ private final class FrontTagsView: NSTextView, NSLayoutManagerDelegate {
         typingAttributes = plainAttributes
         needsDisplay = true
         owner?.frontValueTyped()
+        // The document has a change that is not saved: the owner asks
+        // for the text, and gets the value with it (`fetchMarkdown`).
+        owner?.contentDidChange?()
     }
 
     /// The text that is no item yet, with no spaces around it.

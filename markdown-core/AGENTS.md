@@ -250,8 +250,9 @@ These came from the maintainer. Do not undo one without asking.
   kept (`document.front_value_edit`, `Front_Form`): quotes stay, a
   sequence stays in brackets or in lines, a folded text (`>`) stays in
   lines below its key. A literal text (`|`), a value that goes on in
-  lines with no mark, and a folded text with an empty line in it are
-  `Fixed`: the panel shows them and does not change them. The edit is
+  lines with no mark, a folded text with an empty line in it, a
+  sequence in lines with a comment or an empty line in it, and a TOML
+  text of some lines (`"""`) are `Fixed`: the panel shows them and does not change them. The edit is
   one change of the source through the one entry point, so Undo takes
   it back. The arrows up and down go from value to value, and between
   the first line of the text and the last value. The Go menu has the

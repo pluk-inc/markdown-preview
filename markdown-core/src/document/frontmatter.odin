@@ -110,13 +110,17 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 				continue
 			}
 			sequence, is_sequence := flow_items(value)
+			// A text of some lines (three quotes that do not close on
+			// the line) has its other lines below: the panel does not
+			// change it.
+			some_lines := len(value) >= 3 && (value[:3] == `"""` || value[:3] == "'''") && !(len(value) >= 6 && strings.has_suffix(value, value[:3]))
 			append(
 				&entries,
 				Front_Entry {
 					key = key,
 					value = is_sequence ? "" : unquote(value),
 					blank = is_sequence && len(sequence) == 0,
-					form = is_sequence ? .Flow : .Plain,
+					form = is_sequence ? .Flow : some_lines ? .Fixed : .Plain,
 					at = value == "" ? after(source, line[:equals + 1]) : place(source, value),
 					lines = lines,
 				},
@@ -135,6 +139,10 @@ front_matter :: proc(source: []u8, hidden: int, allocator := context.allocator) 
 			last := &entries[len(entries) - 1]
 			last.lines[1] = lines[1]
 			switch {
+			case gap_for == len(entries) - 1:
+				// A comment or an empty line is in the sequence: the
+				// panel writes only item lines, and would drop it.
+				last.form = .Fixed
 			case last.form == .Block || (last.form == .Plain && last.at[0] == last.at[1]):
 				last.form = .Block
 				last.at[1] = place(source, trimmed)[1]
@@ -372,6 +380,17 @@ front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocat
 			width = max(width, len(content))
 		}
 		nl := line_ending(source)
+		if flat == "-" || strings.has_prefix(flat, "- ") || strings.has_prefix(flat, "#") {
+			// The first word starts the first line, and the reader takes
+			// such a line for an item or a comment: the text goes on the
+			// line of its key, with quotes, in the place of the mark.
+			start := entry.at[0]
+			for start > 0 && (source[start - 1] == '>' || source[start - 1] == '-' || source[start - 1] == '+') {
+				start -= 1
+			}
+			write_scalar(&out, flat, 0, false, false, false)
+			return start, entry.at[1], strings.to_string(out), true
+		}
 		length := -1 // of the line that is written now; -1 for none
 		for word in strings.split(flat, " ", context.temp_allocator) {
 			if word == "" {
@@ -409,6 +428,10 @@ FOLDED_WIDTH :: 72
 @(private)
 write_scalar :: proc(out: ^strings.Builder, value: string, quote: u8, toml, bare, in_flow: bool) {
 	quote := quote
+	// The panel shows a value that has quotes as it is written between
+	// them, with its escapes (`unquote`): they are written as they are,
+	// and not escaped a second time.
+	raw := quote != 0
 	if quote == 0 && !bare && (toml || yaml_needs_quotes(value, in_flow)) {
 		quote = '"'
 	}
@@ -416,21 +439,36 @@ write_scalar :: proc(out: ^strings.Builder, value: string, quote: u8, toml, bare
 		strings.write_string(out, value)
 		return
 	}
-	// The panel shows a value as it is written between its quotes: the
-	// quote that the text does not have needs no mark in the text.
-	if strings.index_byte(value, quote) >= 0 {
+	switch {
+	case toml && quote == '\'' && strings.index_byte(value, '\'') >= 0:
+		// A literal text of TOML has no escape for its quote.
+		quote, raw = '"', false
+	case strings.index_byte(value, quote) >= 0 && strings.index_byte(value, '\\') < 0 && !strings.contains(value, "''"):
+		// The quote that the text does not have needs no mark in the
+		// text. Not with an escape in the text, which the other quote
+		// reads in another way.
 		other: u8 = quote == '"' ? '\'' : '"'
 		if strings.index_byte(value, other) < 0 {
 			quote = other
 		}
 	}
 	strings.write_byte(out, quote)
-	for i in 0 ..< len(value) {
+	for i := 0; i < len(value); i += 1 {
 		ch := value[i]
+		pair := raw && i + 1 < len(value)
 		switch {
-		case ch == quote && quote == '\'':
-			strings.write_string(out, toml ? "\\'" : "''")
-		case ch == quote, ch == '\\' && quote == '"':
+		case quote == '\'' && ch == '\'':
+			// Two of them are one in the text.
+			strings.write_string(out, "''")
+			if pair && value[i + 1] == '\'' {
+				i += 1
+			}
+		case quote == '"' && ch == '\\' && pair:
+			// An escape of the text, with the character after it.
+			strings.write_byte(out, ch)
+			strings.write_byte(out, value[i + 1])
+			i += 1
+		case quote == '"' && (ch == '"' || ch == '\\'):
 			strings.write_byte(out, '\\')
 			strings.write_byte(out, ch)
 		case:
@@ -468,15 +506,56 @@ toml_bare :: proc(value: string) -> bool {
 	if value == "true" || value == "false" {
 		return true
 	}
-	if value == "" || !(value[0] >= '0' && value[0] <= '9' || value[0] == '+' || value[0] == '-') {
+	digit :: proc(ch: u8) -> bool {
+		return ch >= '0' && ch <= '9'
+	}
+	// A run of digits from `at`, with one `_` between two of them.
+	digits :: proc(value: string, at: int) -> int {
+		at := at
+		for at < len(value) && (digit(value[at]) || (value[at] == '_' && at > 0 && digit(value[at - 1]) && at + 1 < len(value) && digit(value[at + 1]))) {
+			at += 1
+		}
+		return at
+	}
+	if value == "" {
 		return false
 	}
-	for i in 1 ..< len(value) {
-		switch value[i] {
-		case '0' ..= '9', '.', '_', '-', '+', ':', 'e', 'E', 'T', 'Z', ' ':
-		case:
+	// A date or a time: digits with the marks of one, in its form.
+	if len(value) >= 8 && digit(value[0]) && ((digit(value[3]) && value[4] == '-') || value[2] == ':') {
+		for i in 0 ..< len(value) {
+			switch value[i] {
+			case '0' ..= '9', '.', '-', '+', ':', 'T', 'Z', ' ':
+			case:
+				return false
+			}
+		}
+		return digit(value[len(value) - 1]) || value[len(value) - 1] == 'Z'
+	}
+	// A number: a sign, digits with no zero before them, a part after a
+	// point, an exponent.
+	at := value[0] == '+' || value[0] == '-' ? 1 : 0
+	whole := digits(value, at)
+	if whole == at || (value[at] == '0' && whole > at + 1) {
+		return false
+	}
+	at = whole
+	if at < len(value) && value[at] == '.' {
+		part := digits(value, at + 1)
+		if part == at + 1 {
 			return false
 		}
+		at = part
 	}
-	return true
+	if at < len(value) && (value[at] == 'e' || value[at] == 'E') {
+		at += 1
+		if at < len(value) && (value[at] == '+' || value[at] == '-') {
+			at += 1
+		}
+		exponent := digits(value, at)
+		if exponent == at {
+			return false
+		}
+		at = exponent
+	}
+	return at == len(value)
 }
