@@ -3841,7 +3841,7 @@ mdcore_tasks :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Task, c
 	size := f64(layout.task_box_size(ctx.page.m))
 	shown := 0
 	for t in tasks[:min(count, len(tasks))] {
-		if y, visible := fold_shown(ctx, t.y, size); visible {
+		if y, visible := fold_shown(ctx, t.y, size); visible && y < bottom {
 			out[shown] = {f64(t.x), y, size, c.long(document.task_line(&ctx.doc, t.part, t.block)), t.block.marker == .Task_Done}
 			shown += 1
 		}
@@ -4958,7 +4958,7 @@ mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Ho
 	count := layout.code_blocks_between(&ctx.page, top, bottom + fold_body_height(ctx), blocks)
 	shown := 0
 	for b in blocks[:min(count, len(blocks))] {
-		if y, visible := fold_shown(ctx, b.top, f64(b.height)); visible {
+		if y, visible := fold_shown(ctx, b.top, f64(b.height)); visible && y < bottom {
 			out[shown] = {f64(b.left), y, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
 			shown += 1
 		}

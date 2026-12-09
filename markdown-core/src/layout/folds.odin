@@ -24,9 +24,9 @@ import "core:math"
 // is text to change.
 
 // How many levels of containers have a title that is remembered
-// (`Layout.fold_memo`): a deeper one is found again for each block.
+// (`Layout.fold_memo`): each level that a block can have.
 @(private)
-FOLD_MEMO :: 8
+FOLD_MEMO :: document.NEST_MOST
 
 // The first block of a container that a block was found in, for that
 // block again and for the next one: the blocks of a layout come in
@@ -325,7 +325,7 @@ fold_body_last :: proc(l: ^Layout, title: int) -> (b: ^document.Block, last: int
 	}
 	b = document.block_at(l.doc, title)
 	last = alert_last(l, title, b)
-	if last == title || last - title > FOLD_SLIDE_MOST {
+	if last == title || last - title >= FOLD_SLIDE_MOST {
 		return
 	}
 	start, _ := document.block_source(l.doc, title)
@@ -391,7 +391,9 @@ folds_show_all :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 	// The alerts that are closed when not all show: the ones that the
 	// other rule lays out in another way.
 	l.unfolded = false
-	closed := make([dynamic]int, context.temp_allocator)
+	// Memory of its own: the layout of a block frees the working memory.
+	closed := make([dynamic]int)
+	defer delete(closed)
 	if l.doc != nil {
 		// Past the blocks of a closed alert: an alert in it shows with
 		// neither rule, or with its own state in the blocks of this one.

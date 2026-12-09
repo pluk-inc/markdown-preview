@@ -323,3 +323,16 @@ test_a_title_that_changes_in_its_place_keeps_what_the_reader_did :: proc(t: ^tes
 		testing.expect(t, !alert_closed(l, 0, document.block_at(l.doc, 0)))
 	})
 }
+
+@(test)
+test_an_editor_opens_each_closed_alert :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- One\n> Body one.\n\nBetween\n\n> [!tip]- Two\n> Body two.\n\n> [!note]- Three\n> Body three.\n", proc(t: ^testing.T, l: ^Layout) {
+		closed := l.parts[0].top + f64(l.parts[0].boxes[l.doc.count - 1].bottom)
+		testing.expect(t, folds_show_all(l, true))
+		for block in 0 ..< l.doc.count {
+			box := l.parts[0].boxes[block]
+			testing.expectf(t, box.bottom > box.top, "block %v has no height in an editor", block)
+		}
+		testing.expect(t, l.parts[0].top + f64(l.parts[0].boxes[l.doc.count - 1].bottom) > closed)
+	})
+}

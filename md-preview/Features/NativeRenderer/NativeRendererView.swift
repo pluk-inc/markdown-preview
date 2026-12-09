@@ -321,6 +321,8 @@ final class NativeRendererView: NSView {
             updateTaskCheckBoxes()
             codeScrollerRange = nil
             updateCodeScrollers()
+            // And another place of the page is under the pointer.
+            updatePointerShape()
         }
         // And a picture that moves can be in the view now.
         imageAnimator.play()
@@ -2660,7 +2662,7 @@ private final class PageArea: NSView {
     /// not given to the core as the start of a selection.
     private var downOnImage = false
     /// The button went down on the title of an alert that folds, in Read
-    /// mode.
+    /// mode, and no drag started from there.
     private var downOnFold = false
 
     /// Where the button went down, for a click (a mouse up at that place),
@@ -2689,6 +2691,7 @@ private final class PageArea: NSView {
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
+            downOnFold = false
             // A drag from a value whose field is open, or from another
             // place of the panel while one is: the field closes with its
             // value kept, and the drag selects rows of the panel.
@@ -2729,7 +2732,7 @@ private final class PageArea: NSView {
                          withCommand: event.modifierFlags.contains(.command), onImage: opens && downOnImage)
             // A plain click on nothing that opens: the title of an alert
             // that folds opens and closes it.
-            if opens, downNote == nil, downLink == nil, !event.modifierFlags.contains(.command) {
+            if opens, downOnFold, !event.modifierFlags.contains(.command) {
                 owner?.toggleFold(at: point)
             }
             // The second click of a double click on a picture.
