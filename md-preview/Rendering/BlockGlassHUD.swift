@@ -50,7 +50,8 @@ final class BlockGlassHUD: NSView {
     /// Shows a popover of the owner below the name of the language.
     func present(_ popover: NSPopover) {
         self.popover = popover
-        popover.show(relativeTo: languageButton.bounds, of: languageButton, preferredEdge: .maxY)
+        // The button is not flipped: its lower edge is `minY`.
+        popover.show(relativeTo: languageButton.bounds, of: languageButton, preferredEdge: .minY)
     }
     /// The web view under the pill, which scrolls when the wheel turns over it.
     weak var scrollTarget: NSView?

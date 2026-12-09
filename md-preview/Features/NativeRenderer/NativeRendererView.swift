@@ -1648,13 +1648,18 @@ final class NativeRendererView: NSView {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: CodeLanguagePopover(
+        let list = NSHostingController(rootView: CodeLanguagePopover(
             languages: Self.codeLanguages, offersOther: true, current: language
         ) { [weak self, weak popover] name in
             popover?.close()
             CodeLanguageCatalog.remember(name, in: Self.codeLanguages)
             self?.setCodeLanguage(id, to: name)
         })
+        popover.contentViewController = list
+        // The size of the list before the popover shows: a popover that
+        // gets its size after that grows up from its lower edge, over the
+        // pill, and its arrow is then above the name.
+        popover.contentSize = list.view.fittingSize
         languagePopover = popover
         // The pill stays while its popover shows, also with the pointer
         // on the popover and not on the block.
