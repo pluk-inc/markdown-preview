@@ -10,7 +10,7 @@ Markdown Preview 0.0.77 brings a faster, lighter way to read and edit, French an
 - **Opens Up to 20 Times Faster.** Short documents open a third sooner, and a 1 MB document opens in under a second instead of 13.
 - **Half the Memory.** The native renderer uses about half the memory, and up to 80% less on large documents, leaving more room for your other apps.
 - **Help Shape It.** Export and some editing tools are not there yet, so please [share what is missing or looks wrong](https://github.com/pluk-inc/markdown-preview/issues/new).
-- **French and Traditional Chinese.** Use Markdown Preview in French or Traditional Chinese by choosing your language in Settings → General ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- **French and Traditional Chinese.** Markdown Preview is now available in French and Traditional Chinese ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
 - **A4 Serif PDF Export.** Export a clean A4 PDF with serif text and no headers or footers, ready to print or share ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
 
 ### Fixed
