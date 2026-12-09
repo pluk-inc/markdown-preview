@@ -115,3 +115,37 @@ test_the_type_of_an_alert_after_a_line_of_its_quote :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, titles, 1)
 }
+
+// The tag of an alert is the mark of its title line: with the caret in
+// that line it shows as text before the title, as the "#" of a heading
+// does, and with the caret in another block it does not.
+@(test)
+test_the_tag_of_an_alert_shows_at_the_caret :: proc(t: ^testing.T) {
+	cases := []struct {
+		source: string,
+		at:     int,
+		title:  string,
+		shown:  bool,
+	} {
+		{"> [!NOTE]\n> Body.\n", 3, "> [!NOTE]", true},
+		{"> [!NOTE]\n> Body.\n", 12, "", false},
+		{"> [!faq]- Why **b**?\n> Because.\n", 12, "> [!faq]- Why b?", true},
+		{"> [!TIP]Close\n", 9, "> [!TIP]Close", true},
+		{"- a\n  > [!NOTE] T\n  > b\n", 12, "> [!NOTE] T", true},
+	}
+	for c in cases {
+		doc := parse_owned(transmute([]u8)strings.clone(c.source), c.at)
+		defer destroy(&doc)
+		for i in 0 ..< doc.count {
+			b := block_at(&doc, i)
+			if b.marker != .Alert {
+				continue
+			}
+			testing.expectf(t, string(b.text.bytes) == c.title && b.mark_shown == c.shown, "%q at %d: %q", c.source, c.at, string(b.text.bytes))
+			// The kind and the fold are the ones of the tag either way.
+			if c.shown && len(b.text.spans) > 0 {
+				testing.expectf(t, .Mark in b.text.spans[0].style, "%q: no mark", c.source)
+			}
+		}
+	}
+}

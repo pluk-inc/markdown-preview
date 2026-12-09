@@ -181,9 +181,14 @@ renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),
 a title after the tag (with no title, the type, "Faq"), and a fold mark.
 An alert is a card, the one of code, around all of its blocks, with the
-icon and the color of its kind before its title, light and dark. Not
-yet: the tag does not show at the caret in Edit Mode, and a callout with
-a fold mark shows open and does not fold.
+icon and the color of its kind before its title, light and dark. A
+callout with a fold mark folds in Read mode: a chevron after its title,
+closed first for "-" and open for "+", and a click on the title opens
+or closes it, with its body sliding into view and out of it (at once
+for a reader who asked for less motion). What a click did stays while
+the document is open, and the file keeps its mark. A match of Find, a
+heading of the outline, and a footnote in a closed callout open it. In
+Edit Mode each callout shows open, and the tag shows at the caret.
 
 Images are in, for the files of the folder of the document, for
 addresses of the web (`http`, `https`), and for a picture that is in its

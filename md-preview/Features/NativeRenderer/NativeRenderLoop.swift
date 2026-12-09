@@ -202,8 +202,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
             MainActor.assumeIsolated { didWantImages?() }
         }
         // This frame can be the first one of the bounce of a match of
-        // Find: the next ones come from the clock.
-        if mdcore_find_bounces(ctx) { requestFrame(at: y) }
+        // Find, or of the slide of an alert: the next ones come from the
+        // clock.
+        if mdcore_animates(ctx) { requestFrame(at: y) }
         return y
     }
 
@@ -372,8 +373,9 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
                 self?.didWantImages?()
             }
         }
-        // The bounce of a match of Find goes on in the next frame.
-        let bounces = mdcore_find_bounces(ctx)
+        // The bounce of a match of Find, or the slide of an alert, goes on
+        // in the next frame.
+        let bounces = mdcore_animates(ctx)
         // With no display link no clock asks for that frame.
         if bounces, link == nil {
             queue.asyncAfter(deadline: .now() + 1.0 / 60) { [self] in tick() }
@@ -386,8 +388,10 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         lastRevision = revision
         lock.unlock()
         // The main thread has work after a frame only for a step of a
-        // scroll or a layout that changed: no hop for the other frames.
-        guard step != nil || layoutChanged else { return }
+        // scroll, a layout that changed, or a frame of the slide of an
+        // alert, which moves the page under the views of the host: no
+        // hop for the other frames.
+        guard step != nil || layoutChanged || bounces else { return }
         DispatchQueue.main.async { [weak self] in
             self?.didDraw?(step)
         }

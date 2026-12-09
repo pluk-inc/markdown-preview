@@ -365,7 +365,7 @@ These came from the maintainer. Do not undo one without asking.
   glyphs of the match are copied, dark, onto the color of the match
   over the page in a list of its own, so the letters grow with the
   shape and the display list is as it is, and the render loop of the
-  host draws one more frame while it runs (`mdcore_find_bounces`). A
+  host draws one more frame while it runs (`mdcore_animates`). A
   reader who asked for less motion has no bounce. Two programs were read for it: an
   editor that searches its buffer on a thread in pieces and keeps each
   match as an address that moves with the text, and a terminal that
@@ -1083,6 +1083,38 @@ These came from the maintainer. Do not undo one without asking.
   drawn as shapes of the gray atlas) and its color (`Style.alert`, the
   web page's colors from the host); with no title of its own, the type
   shows (`alert_default_title`), as the number of a list item does.
+- **A closed alert is blocks with no height, and a slide is of the
+  frame, not of the layout** (2026-12-09, `layout/folds.odin`). An alert
+  with a fold mark has a chevron after its title and folds in Read mode
+  (`Layout.unfolded` is true in an editor, where each alert is open and
+  its tag shows at the caret as the mark of a heading does). What the
+  reader did is a map from the title block to open or closed
+  (`Layout.folds`), only for what differs from the mark; it follows a
+  change of the document (`folds_moved`) and goes with the document.
+  A block in the body of a closed alert gets an empty box
+  (`block_hidden`), and the title ends the card that the last block of
+  the alert ends (`shown_closes`). A change of the document of one
+  block covers only that block, so the layout makes the blocks of the
+  quote or alert around the change again (`folds_spread`): a title
+  whose mark changed hides or shows blocks that the change did not
+  reach. Find, the outline, and a footnote open the closed alerts
+  around their target (`fold_reveal`).
+  The slide after a click (`mdcore_fold_toggle`) makes no layout in its
+  frames. The alert is open in the layout and in its state for all of
+  the slide, also one that closes: it closes at the last frame
+  (`fold_slide_end`), so no layout pass of a frame sees a state that
+  the boxes are not of. The renderer draws the same display list in
+  three bands with a scissor (`renderer.Slide`): the page above the
+  body, the part of the body that shows (its text and pictures by an
+  alpha, in the shader), and from the cut on the page with a larger
+  scroll offset, so the hidden part of the body is skipped. A click on
+  the same title in the slide turns it back from where it is. The
+  chevron turns through twelve shapes of the gray atlas
+  (`CHEVRON_TURNS`), chosen when the display list is made
+  (`fold_turn`). Tried and removed: a title that gets smaller while the
+  button is down (no control of the system does that). Each press on a
+  title that folds is one on a control: the second click of a fast
+  pair toggles and selects no word (`mdcore_fold_at`, the host).
 
 ## Rules for the code
 
@@ -2200,9 +2232,14 @@ Design, before the features that need it:
   more take of its lock; the pictures that the core knows
   (`layout.Pictures`) stay for the life of the view, a few bytes for
   each address.
-- **Alerts, the open parts**: the tag ("[!NOTE]") does not show at the
-  caret in Edit Mode yet, and a callout with a fold mark shows open and
-  does not fold (the next pull request). The space above and below the
+- **Alerts, the open parts**: while the body of an alert slides, the
+  pills of a code block and the selection of a drag are at the places
+  of the layout, not of the frame (the check boxes, the scroll views of
+  code, and the pointer go through the slide: `fold_shown`,
+  `fold_page_y`), and the height of the page changes at the last frame
+  of a close. Copy and Select All in Read mode were not checked against
+  the body of a closed alert. An alert with more than 256 blocks opens
+  and closes with no slide (`FOLD_SLIDE_MOST`). The space above and below the
   card of an alert is the one of a large block of the native page, as
   above and below a table; the web page has about 4.5 points more at the
   two sides, as it has below a table. Under a fill of the card with an
@@ -4868,3 +4905,14 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `/simplify` ran before the first push: the title in the parser copy
   as a header of level 0 with the tag as its mark, in the place of a
   split of the first paragraph and a reader of the tag in the core.
+- **2026-12-09** — Alerts that fold, the third of three pull requests:
+  a click on the title of a callout with a fold mark opens and closes
+  it in Read mode, with a slide of its body, a fade of its text, and a
+  chevron that turns (Decisions, "A closed alert is blocks with no
+  height"). `/simplify` ran two times before the first push. The first
+  found that a change of only the title left the other blocks of the
+  alert as they were (`folds_spread`). The second found that a close
+  had its state closed and its boxes open for the time of the slide, so
+  a layout pass in a frame gave the body no height: the alert is open
+  until the last frame now. It also found that the check boxes of the
+  host stayed while the page slid under them (`fold_shown`).

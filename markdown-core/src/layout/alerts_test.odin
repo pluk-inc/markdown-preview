@@ -3,6 +3,7 @@ package layout
 import "../base"
 import "../document"
 import "../text"
+import "core:strings"
 import "core:testing"
 
 // A layout of a source, with its records checked.
@@ -77,7 +78,7 @@ test_an_alert_is_one_card_with_an_icon_and_a_title :: proc(t: ^testing.T) {
 		testing.expect(t, abs(slices[2].y + slices[2].h - (last.top + last.height) - ALERT_PAD_Y) < 0.01)
 		// The icon, and the title of its type in the color of its kind.
 		icons := records_of(l, 0, .Icon)
-		testing.expect(t, len(icons) == 1 && icons[0].icon == .Warning && icons[0].x == l.column_x + ALERT_PAD_X)
+		testing.expect(t, len(icons) == 1 && icons[0].icon == Icon(document.Alert_Kind.Warning) && icons[0].x == l.column_x + ALERT_PAD_X)
 		title := part.paras[part.lines[part.boxes[0].line_first].para]
 		testing.expect_value(t, title.tint, u8(document.Alert_Kind.Warning) + 1)
 		testing.expect(t, title.src == nil && title.heading)
@@ -93,7 +94,7 @@ test_an_alert_is_one_card_with_an_icon_and_a_title :: proc(t: ^testing.T) {
 // alert has its own card first in its box, and a slice of the alert's.
 @(test)
 test_an_alert_with_a_title_and_code :: proc(t: ^testing.T) {
-	alert_layout(t, "> [!faq]- Why?\n> ```\n> code\n> ```\n", proc(t: ^testing.T, l: ^Layout) {
+	alert_layout(t, "> [!faq]+ Why?\n> ```\n> code\n> ```\n", proc(t: ^testing.T, l: ^Layout) {
 		part := &l.parts[0]
 		title := part.paras[part.lines[part.boxes[0].line_first].para]
 		testing.expect(t, title.src != nil && title.tint == u8(document.Alert_Kind.Question) + 1)
@@ -129,4 +130,185 @@ test_a_list_after_the_title_is_near_it :: proc(t: ^testing.T) {
 		boxes := l.parts[0].boxes
 		testing.expect(t, abs(boxes[1].top - boxes[0].bottom - ALERT_TITLE_GAP) < 0.01)
 	})
+}
+
+// A closed alert shows its title only: its card is one slice, round at
+// its four corners, with its padding below the title; the blocks of its
+// body have boxes of no height with no records, and the block after it
+// is where it is after a card. The chevron after the title points right.
+@(test)
+test_a_closed_alert_shows_its_title_only :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		if !testing.expect_value(t, len(part.boxes), 4) {
+			return
+		}
+		cards := records_of(l, 0, .Card)
+		if !testing.expect_value(t, len(cards), 1) {
+			return
+		}
+		testing.expect_value(t, cards[0].corners, bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right})
+		title := part.lines[part.boxes[0].line_end - 1]
+		testing.expect(t, abs(cards[0].y + cards[0].h - (title.top + title.height) - ALERT_PAD_Y) < 0.01)
+		for slot in 1 ..< 3 {
+			box := part.boxes[slot]
+			testing.expect(t, box.top == box.bottom && box.top == part.boxes[0].bottom)
+			testing.expect(t, box.line_first == box.line_end && box.decor_first == box.decor_end && box.para_first == box.para_end)
+		}
+		testing.expect(t, abs(part.boxes[3].top - part.boxes[0].bottom - space_above(l, document.block_at(l.doc, 3), l.m.body)) < 0.01)
+		icons := records_of(l, 0, .Icon)
+		if testing.expect_value(t, len(icons), 2) {
+			testing.expect_value(t, icons[1].icon, ICON_CLOSED)
+			testing.expect(t, icons[1].x >= title.x + title.line.width && icons[1].x + icons[1].w <= l.column_x + l.column - ALERT_PAD_X + 0.01)
+		}
+		testing.expect(t, block_hidden(l, 1, document.block_at(l.doc, 1)) && !block_hidden(l, 0, document.block_at(l.doc, 0)) && !block_hidden(l, 3, document.block_at(l.doc, 3)))
+	})
+}
+
+// A click opens a closed alert and closes an open one: the page is then
+// as the page of the same alert with the other mark, and the state stays
+// with the title block through a change of the document above it.
+@(test)
+test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
+	heights :: proc(l: ^Layout) -> [4]f32 {
+		boxes := l.parts[0].boxes
+		return {boxes[0].bottom - boxes[0].top, boxes[1].bottom - boxes[1].top, boxes[2].bottom - boxes[2].top, boxes[3].top}
+	}
+	@(static) open, closed: [4]f32
+	alert_layout(t, "> [!faq]+ Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		open = heights(l)
+		icons := records_of(l, 0, .Icon)
+		testing.expect(t, len(icons) == 2 && icons[1].icon == ICON_OPEN)
+		testing.expect(t, open[1] > 0 && open[2] > 0)
+		// The title of an alert with a mark, at a point of its line.
+		title, on := fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[0].top) + 2)
+		testing.expect(t, on && title == 0)
+		_, on = fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[1].top) + 2)
+		testing.expect(t, !on)
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, check(l), "")
+		closed = heights(l)
+		testing.expect(t, closed[1] == 0 && closed[2] == 0 && closed[3] < open[3])
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, check(l), "")
+		testing.expect_value(t, heights(l), open)
+		testing.expect_value(t, len(l.folds), 0)
+	})
+	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		testing.expect_value(t, heights(l), closed)
+		// An editor shows it open, and a reader as it was.
+		testing.expect(t, folds_show_all(l, true))
+		testing.expect_value(t, check(l), "")
+		testing.expect_value(t, heights(l), open)
+		_, on := fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[0].top) + 2)
+		testing.expect(t, !on && !fold_toggle(l, 0))
+		testing.expect(t, folds_show_all(l, false))
+		testing.expect_value(t, heights(l), closed)
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, heights(l), open)
+		// A block more above it: the state is at the new number.
+		folds_moved(l, {first = 0, removed = 0, added = 2})
+		open_now, has := l.folds[2]
+		testing.expect(t, has && open_now && len(l.folds) == 1)
+	})
+}
+
+// A closed alert that is the last thing of a quote: its title ends the
+// bar of the quote too, as its last block does when it shows. And an
+// alert with no mark does not fold.
+@(test)
+test_a_closed_alert_ends_the_containers_around_it :: proc(t: ^testing.T) {
+	alert_layout(t, "> Quote.\n>\n> > [!note]- Title\n> > Body.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		bars := records_of(l, 1, .Bar)
+		cards := records_of(l, 1, .Card)
+		if !testing.expect(t, len(bars) == 1 && len(cards) == 1) {
+			return
+		}
+		testing.expect(t, .Bottom_Left in bars[0].corners && .Top_Left not_in bars[0].corners)
+		testing.expect(t, abs(bars[0].y + bars[0].h - (cards[0].y + cards[0].h)) < 0.01)
+		testing.expect_value(t, len(records_of(l, 2, .Bar)), 0)
+	})
+	alert_layout(t, "> [!NOTE] Title\n> Body.\n", proc(t: ^testing.T, l: ^Layout) {
+		testing.expect_value(t, len(records_of(l, 0, .Icon)), 1)
+		_, on := fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[0].top) + 2)
+		testing.expect(t, !on && !fold_toggle(l, 0))
+	})
+}
+
+// A match of Find in the body of a closed alert opens it, and each
+// closed alert around it.
+@(test)
+test_a_block_in_a_closed_alert_shows_for_find :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- Outer\n> One.\n>\n> > [!note]- Inner\n> > Two.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		boxes := l.parts[0].boxes
+		testing.expect(t, boxes[1].top == boxes[1].bottom && boxes[3].top == boxes[3].bottom)
+		testing.expect(t, !fold_reveal(l, 4) && !fold_reveal(l, 0))
+		testing.expect(t, fold_reveal(l, 3))
+		testing.expect_value(t, check(l), "")
+		boxes = l.parts[0].boxes
+		testing.expect(t, boxes[1].bottom > boxes[1].top && boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+		testing.expect(t, !fold_reveal(l, 3))
+	})
+}
+
+// A change of the document that reaches only the title of an alert, or
+// only its last block: the blocks of the alert that the change did not
+// reach show as the title says now, and a closed title ends what the new
+// last block ends.
+@(test)
+test_a_change_in_an_alert_reaches_its_other_blocks :: proc(t: ^testing.T) {
+	alert_layout(t, "Before\n\n> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		edit :: proc(l: ^Layout, at: int, text: string) {
+			change := document.apply(l.doc, {at, at + 1, text})
+			folds_moved(l, change)
+			apply_change(l, change)
+			lay_out(l, -1e30, 1e9, 0)
+		}
+		boxes := l.parts[0].boxes
+		testing.expect(t, boxes[2].top == boxes[2].bottom && boxes[3].top == boxes[3].bottom)
+		// The mark of the title is a plus now: only that block changed.
+		edit(l, strings.index(string(l.doc.source), "]-") + 1, "+")
+		testing.expect_value(t, check(l), "")
+		boxes = l.parts[0].boxes
+		testing.expect(t, boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+		// And a minus again.
+		edit(l, strings.index(string(l.doc.source), "]+") + 1, "-")
+		testing.expect_value(t, check(l), "")
+		boxes = l.parts[0].boxes
+		testing.expect(t, boxes[2].top == boxes[2].bottom && boxes[3].top == boxes[3].bottom)
+		// The reader opened it; a change of its last block keeps that.
+		testing.expect(t, fold_toggle(l, 1))
+		edit(l, strings.index(string(l.doc.source), "More"), "m")
+		testing.expect_value(t, check(l), "")
+		boxes = l.parts[0].boxes
+		testing.expect(t, boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+	})
+}
+
+// The body of an alert that slides: the page below its range, moved up by
+// the height of the range, is where the layout of the closed alert has
+// it, so the last frame of a slide and the frame after it are the same.
+@(test)
+test_the_body_of_an_alert_is_what_a_closed_one_leaves_out :: proc(t: ^testing.T) {
+	sources := []string {
+		"Before\n\n> [!faq]+ Why?\n> Because.\n>\n> - item\n>\n> ```\n> code\n> ```\n>\n> More.\n\nAfter\n",
+		"> Quote.\n>\n> > [!note]+ Title\n> > Body.\n> >\n> > > Deeper.\n\nAfter\n",
+		"> [!tip]+ T\n> Body.\n\n# After\n",
+	}
+	for source in sources {
+		alert_layout(t, source, proc(t: ^testing.T, l: ^Layout) {
+			title := 0
+			for !folds(document.block_at(l.doc, title)) {
+				title += 1
+			}
+			after := l.doc.count - 1
+			fold_body_lay(l, title)
+			top, bottom, ok := fold_body(l, title)
+			testing.expect(t, ok && bottom > top)
+			open := l.parts[0].top + f64(l.parts[0].boxes[after].top)
+			testing.expect(t, fold_toggle(l, title))
+			closed := l.parts[0].top + f64(l.parts[0].boxes[after].top)
+			testing.expectf(t, abs(open - (bottom - top) - closed) < 0.01, "open %v less %v is not %v", open, bottom - top, closed)
+		})
+	}
 }
