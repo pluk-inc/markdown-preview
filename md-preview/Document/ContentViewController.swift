@@ -293,7 +293,7 @@ final class ContentViewController: NSViewController {
             scheduleNavigationTargetAttempt()
         }
         resetScrollspy()
-        if RendererSetting.current == .native {
+        if renderer(for: markdown) == .native {
             // The saved picture of the web page is not this renderer's page.
             removeSnapshotOverlay()
             showNativeRenderer(markdown: markdown, keepsScroll: isSameFile)
@@ -459,6 +459,13 @@ final class ContentViewController: NSViewController {
     /// frame (`nativeDocumentDidOpen` comes then).
     var openNativeRenderer: NativeRendererView? {
         deferredNativeMarkdown == nil ? nativeRenderer : nil
+    }
+
+    /// The renderer that shows a document. The release notes are a page
+    /// that the web view's stylesheet lays out (`releaseNotesCSS`), so the
+    /// web view shows them with either setting.
+    private func renderer(for markdown: String) -> RendererSetting {
+        MarkdownHTML.isReleaseNotes(markdown) ? .web : RendererSetting.current
     }
 
     private func removeNativeRenderer() {
@@ -877,7 +884,7 @@ final class ContentViewController: NSViewController {
     func reloadPreviewForSettingChange() {
         applyContentWidthMode()
         // The renderer itself changed: show the document again with it.
-        if (RendererSetting.current == .native) != isShowingNativeRenderer, let source = exportSource {
+        if let source = exportSource, (renderer(for: source.markdown) == .native) != isShowingNativeRenderer {
             display(markdown: source.markdown, sourceURL: source.sourceURL, assetBaseURL: source.assetBaseURL)
             documentRendererDidChange?(source.markdown, source.sourceURL)
             return

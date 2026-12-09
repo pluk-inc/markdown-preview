@@ -513,7 +513,7 @@ nonisolated enum MarkdownHTML {
             "<style id=\"\(themeStyleElementID)\">\(themeOverrides?.css ?? "")</style>"
         // Only the app's release notes start with the marker; other pages skip
         // the rules, and the :has() matching they would cost.
-        let isReleaseNotes = body.hasPrefix(releaseNotesMarker)
+        let isReleaseNotes = Self.isReleaseNotes(body)
         let releaseNotesStyleBlock = isReleaseNotes ? "<style>\(releaseNotesCSS)</style>" : ""
         let html = """
         <!DOCTYPE html>
