@@ -242,7 +242,9 @@ selection_source :: proc(doc: ^Document, s: Selection, out: ^[dynamic]u8) {
 //    source: a rule or HTML before the first text, definitions of links
 //    and the last line break after the last one. Front matter only when
 //    all of the text is selected: the page has it in a panel that no
-//    selection is in, and a selection from the first heading has none.
+//    address is in, and a selection from the first heading has none
+//    (the core puts the rows of the panel that a drag selected before
+//    this copy).
 reader_copy :: proc(doc: ^Document, from, to: Address, out: ^[dynamic]u8) {
 	if doc.count == 0 || !before(from, to) || from.block < 0 || to.block >= doc.count {
 		return

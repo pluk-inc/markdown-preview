@@ -149,9 +149,32 @@ Diagrams of types other than the flowchart and the sequence diagram,
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), the
-tags of raw HTML that are not in the list below, a change to front
-matter in Edit Mode (the page shows it as a panel of keys and values at
-the top, which is not text of the editor), print, export, and VoiceOver.
+tags of raw HTML that are not in the list below, a new key of front
+matter and a change to a value of it that has more than one line and is
+no folded text (`>`) or to a sequence with a comment between its items,
+print, export, and VoiceOver.
+
+Front matter shows as a panel of keys and values at the top of the page,
+in a card in the font of code: the items of a sequence (`tags`) are
+each on a token, and the arrow at the right of the first row closes the
+panel to that row. The panel is not text of the editor, and a drag
+selects whole rows of it, as the cells of a table, in the two modes:
+from the row of the press to the row at the pointer, and below the
+panel to the last row with the text from its start; a drag from the
+text up into the panel selects the rows from the pointer down. A copy
+has the lines of the rows before the text, and all of the front matter
+for all of its rows; Select All selects the rows too. Not yet: a
+selection of a part of a value in Read mode, and a key (Delete, a typed
+character) that changes selected rows. In Edit
+Mode a click on a value opens it in place, with the caret at the click:
+Return and a click out of it keep
+the new value, Escape drops it, Tab and the arrows up and down go to the
+next value and the one before, and the arrow up in the first line of the
+text goes into the last value. In a sequence a comma or Return makes
+the text an item, Backspace selects the item before the caret and then
+takes it out, and a double click makes an item text again. The value
+keeps its form in the source: its quotes, a sequence in brackets or in
+lines, a folded text in lines below its key.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian

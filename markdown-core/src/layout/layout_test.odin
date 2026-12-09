@@ -1796,39 +1796,63 @@ test_front_matter_is_a_panel_above_the_first_part :: proc(t: ^testing.T) {
 	// The records of the first part are the ones of a page with no panel.
 	testing.expect_value(t, only(&f.page).boxes[0].top, only(&plain.page).boxes[0].top)
 	testing.expect_value(t, len(only(&f.page).lines), len(only(&plain.page).lines))
-	// Three keys, a value, two pills, and the dash of a value that is
-	// empty: one line each. The two pills and the hairline.
+	// Three keys, a value, two items, and the dash of a value that is
+	// empty: one line each. The card, and a token behind each item.
 	testing.expect_value(t, len(panel.texts), 7)
 	testing.expect_value(t, len(panel.lines), 7)
 	testing.expect_value(t, len(panel.decor), 3)
-	rule := panel.decor[2]
-	testing.expect_value(t, rule.h, f32(1))
-	testing.expect_value(t, rule.w, f.page.column)
-	testing.expect(t, rule.y + rule.h < panel.height)
+	card := panel.decor[0]
+	testing.expect(t, card.radius > 0 && has_edge(card))
+	testing.expect_value(t, card.w, f.page.column)
+	testing.expect_value(t, card.y + card.h, panel.height)
 	for line in panel.lines {
-		testing.expect(t, line.top >= f.page.m.page_pad * TOP_PAD && line.top < rule.y)
+		testing.expect(t, line.top > card.y && line.top + line.line.ascent < card.y + card.h)
+		testing.expect(t, line.x > card.x && line.x + line.line.width < card.x + card.w)
 	}
-	// The two pills are in one row, beside each other, right of the keys,
-	// each with its text in it.
-	one, two := panel.decor[0], panel.decor[1]
-	testing.expect(t, one.radius > 0 && one.y == two.y && two.x > one.x + one.w)
-	testing.expect(t, one.x >= f.page.column_x + PANEL_KEYS * f.page.column)
-	testing.expect(t, panel.lines[3].x > one.x && panel.lines[3].x + panel.lines[3].line.width < one.x + one.w)
-	testing.expect(t, panel.lines[4].x > two.x && panel.lines[4].x + panel.lines[4].line.width < two.x + two.w)
+	// The two items are in one row, beside each other, right of the keys.
+	testing.expect_value(t, len(panel.items), 2)
+	one, two := panel.items[0], panel.items[1]
+	testing.expect(t, one.w > 0 && one.y == two.y && two.x > one.x + one.w)
+	testing.expect(t, one.x > f.page.column_x + panel.lines[0].line.width)
+	// Each item is on a token. The token below the pointer is darker,
+	// and the page has the same height. The pointer on no item makes
+	// it as the others again.
+	token := panel.decor[2]
+	testing.expect(t, token.radius > 0 && token.x < two.x && token.x + token.w > two.x + two.w)
+	testing.expect_value(t, token.color, f.page.style.token)
+	high := panel.height
+	testing.expect(t, panel_point(&f.page, two.x + 1, f.page.origin + f64(two.y) + 2, true))
+	testing.expect_value(t, len(f.page.panel.decor), 3)
+	testing.expect_value(t, f.page.panel.decor[2].color, f.page.style.token_hover)
+	testing.expect_value(t, f.page.panel.decor[1].color, f.page.style.token)
+	testing.expect_value(t, f.page.panel.height, high)
+	testing.expect(t, !panel_point(&f.page, two.x + 1, f.page.origin + f64(two.y) + 2, true))
+	testing.expect(t, panel_point(&f.page, 0, 0, false))
+	testing.expect_value(t, f.page.panel.decor[2].color, f.page.style.token)
+	// A closed panel has its first row only, and is lower.
+	f.page.panel_closed = true
+	panel_remake(&f.page)
+	testing.expect_value(t, len(f.page.panel.lines), 2)
+	testing.expect_value(t, len(f.page.panel.decor), 1)
+	testing.expect(t, f.page.panel.height < high)
+	testing.expect_value(t, f.page.panel.entries, 3)
+	f.page.panel_closed = false
+	panel_remake(&f.page)
+	panel = &f.page.panel
 	// A point on a text of the panel is on no text of the document, and
 	// a caret there goes to the text of the document.
 	key := panel.lines[0]
 	testing.expect(t, !text_at(&f.page, key.x + 2, f.page.origin + f64(key.top) + 4))
 	at, _, placed := caret_hit(&f.page, key.x + 2, f.page.origin + f64(key.top) + 4)
 	testing.expect(t, placed && at.block == 0)
-	// A narrow page: the pills are in rows of their own, in the column.
+	// A narrow page: the items are in rows of their own, in the column.
 	narrow: Fixture
 	setup(&narrow, "---\ntags: [a long first tag, a long second tag, third]\n---\nText.\n", 260)
 	defer teardown(&narrow)
 	step(&narrow.page, 1e30)
 	rows := 0
 	last: f32 = -1
-	for d in narrow.page.panel.decor[:3] {
+	for d in narrow.page.panel.items {
 		testing.expect(t, d.x + d.w <= narrow.page.column_x + narrow.page.column + 0.5)
 		rows += int(d.y != last)
 		last = d.y
@@ -2793,4 +2817,50 @@ test_wrapped_inline_code_has_the_same_room_on_each_line :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, lines >= 2)
+}
+
+// A drag selects whole rows of the panel, as the cells of a table: a
+// point of the card is in a row, the highlight is over the rows, and
+// the copy of rows is the lines of their entries.
+@(test)
+test_rows_of_the_front_matter_panel_are_selected_as_cells :: proc(t: ^testing.T) {
+	source :: "---\ntitle: A draft\ntags:\n  - one\n  - two\nempty:\n---\n# Title\n\nText.\n"
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	panel := &f.page.panel
+	testing.expect_value(t, len(panel.rows), 3)
+	card := panel.decor[0]
+	x := card.x + card.w / 2
+	for r, i in panel.rows {
+		row, ok := panel_row_at(&f.page, x, f.page.origin + f64(r.y + r.h / 2))
+		testing.expect(t, ok)
+		testing.expect_value(t, row, i)
+	}
+	// The room of the card above the first row is of that row, and a
+	// point out of the card is in no row, but for a drag.
+	row, ok := panel_row_at(&f.page, x, f.page.origin + f64(card.y + 1))
+	testing.expect(t, ok && row == 0)
+	_, ok = panel_row_at(&f.page, card.x - 4, f.page.origin + f64(panel.rows[1].y + 1))
+	testing.expect(t, !ok)
+	row, ok = panel_row_at(&f.page, card.x - 4, f.page.origin + f64(panel.rows[1].y + 1), true)
+	testing.expect(t, ok && row == 1)
+	_, ok = panel_row_at(&f.page, x, f.page.origin + f64(panel.height + 1), true)
+	testing.expect(t, !ok)
+	// The lines of the entries, with the lines of the items.
+	testing.expect_value(t, string(panel_rows_source(&f.page, 1, 2)), "tags:\n  - one\n  - two\n")
+	testing.expect_value(t, string(panel_rows_source(&f.page, 0, 2)), "title: A draft\ntags:\n  - one\n  - two\n")
+	// All of the rows: the front matter with its marks.
+	testing.expect_value(t, string(panel_rows_source(&f.page, 0, 3)), "---\ntitle: A draft\ntags:\n  - one\n  - two\nempty:\n---\n")
+	testing.expect_value(t, len(panel_rows_source(&f.page, 2, 2)), 0)
+	// One highlight over the rows, in the card.
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	panel_rows_quad(&f.page, 1, 3, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+	testing.expect(t, quads[0].pos.x > card.x && quads[0].pos.x + quads[0].size.x < card.x + card.w)
+	testing.expect_value(t, quads[0].color, f.page.style.selection)
+	panel_rows_quad(&f.page, 1, 4, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
 }

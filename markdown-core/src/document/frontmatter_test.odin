@@ -76,3 +76,115 @@ test_a_front_matter_value_of_many_lines :: proc(t: ^testing.T) {
 	testing.expect_value(t, entries[1].value, "one two")
 	testing.expect_value(t, entries[2].value, "end")
 }
+
+// A value that a reader changes in the panel is written in the form
+// that it had, and the panel then shows what the reader typed.
+@(test)
+test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
+	Case :: struct {
+		source: string,
+		key:    string,
+		text:   string,
+		after:  string,
+	}
+	cases := []Case {
+		// A value on the line of its key, with and with no quotes.
+		{"---\ntitle: Draft\n---\n", "title", "Final", "---\ntitle: Final\n---\n"},
+		{"---\ntitle: \"Draft\"\n---\n", "title", "Final", "---\ntitle: \"Final\"\n---\n"},
+		{"---\ntitle: 'Draft'\n---\n", "title", "It's", "---\ntitle: \"It's\"\n---\n"},
+		// The comment after a value stays, and a value gets quotes when
+		// YAML would read it as something else.
+		{"---\nstatus: shipped # since 0.0.38\n---\n", "status", "open", "---\nstatus: open # since 0.0.38\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "A: B", "---\ntitle: \"A: B\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "# one", "---\ntitle: \"# one\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "a\nb", "---\ntitle: a b\n---\n"},
+		// No value, before and after.
+		{"---\ntitle:\nb: 1\n---\n", "title", "New", "---\ntitle: New\nb: 1\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "", "---\ntitle: \n---\n"},
+		// A sequence in brackets and one in lines.
+		{"---\ntags: [a, \"b c\"]\n---\n", "tags", "a, d, e f", "---\ntags: [a, d, e f]\n---\n"},
+		{"---\ntags:\n  - a\n  - b\nlast: 1\n---\n", "tags", "x, y z", "---\ntags:\n  - x\n  - y z\nlast: 1\n---\n"},
+		{"---\ntags:\n- a\n---\n", "tags", "", "---\ntags: []\n---\n"},
+		{"---\ntags: []\n---\n", "tags", "a: b", "---\ntags: [\"a: b\"]\n---\n"},
+		// A folded text stays one, in lines with the indent that it had.
+		{"---\ntext: >-\n  Line one\n  line two.\nlast: 1\n---\n", "text", "Line one, and more.", "---\ntext: >-\n  Line one, and more.\nlast: 1\n---\n"},
+		{"---\ntext: >\n    a\n---\n", "text", "word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5", "---\ntext: >\n    word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5 word5\n    word5 word5 word5\n---\n"},
+		{"---\ntext: >-\n  a\n---\n", "text", "", "---\ntext: >-\n---\n"},
+		{"---\ntext: >-\nlast: 1\n---\n", "text", "new - # text", "---\ntext: >-\n  new - # text\nlast: 1\n---\n"},
+		// TOML: quotes around each text, none around a number.
+		{"+++\ntitle = \"Draft\"\n+++\n", "title", "Final", "+++\ntitle = \"Final\"\n+++\n"},
+		{"+++\ndraft = false\n+++\n", "draft", "true", "+++\ndraft = true\n+++\n"},
+		{"+++\ndraft = false\n+++\n", "draft", "maybe", "+++\ndraft = \"maybe\"\n+++\n"},
+		{"+++\ntags = [\"a\"]\n+++\n", "tags", "a, b", "+++\ntags = [\"a\", \"b\"]\n+++\n"},
+		// The escapes of a text in quotes are written as the panel
+		// showed them, not escaped again.
+		{"+++\npath = \"C:\\\\Users\"\n+++\n", "path", "C:\\\\Users\\\\me", "+++\npath = \"C:\\\\Users\\\\me\"\n+++\n"},
+		{"---\ntitle: 'It''s'\n---\n", "title", "It''s here", "---\ntitle: 'It''s here'\n---\n"},
+		// A literal text of TOML has no escape for its quote.
+		{"+++\ntitle = 'Draft'\n+++\n", "title", "It's \"ready\"", "+++\ntitle = \"It's \\\"ready\\\"\"\n+++\n"},
+		// Only a number or a date of TOML stays with no quotes.
+		{"+++\ncount = 1\n+++\n", "count", "2.5e3", "+++\ncount = 2.5e3\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "1 2", "+++\ncount = \"1 2\"\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "01", "+++\ncount = \"01\"\n+++\n"},
+		{"+++\ncount = 1\n+++\n", "count", "1e", "+++\ncount = \"1e\"\n+++\n"},
+		{"+++\nday = 2026-01-02\n+++\n", "day", "2026-12-08", "+++\nday = 2026-12-08\n+++\n"},
+		// The comment after a value stays, also after a text in quotes
+		// and in TOML. A quote with an escape before it ends no item.
+		{"+++\nport = 8080 # default\n+++\n", "port", "9090", "+++\nport = 9090 # default\n+++\n"},
+		{"---\ntitle: \"Draft\" # note\n---\n", "title", "Final", "---\ntitle: \"Final\" # note\n---\n"},
+		{"+++\ntags = [\"say \\\"hi\\\"\"]\n+++\n", "tags", "b", "+++\ntags = [\"b\"]\n+++\n"},
+		// A tab is a blank for YAML: the value gets quotes.
+		{"---\ntitle: Draft\n---\n", "title", "a:\tb", "---\ntitle: \"a:\tb\"\n---\n"},
+		{"---\ntitle: Draft\n---\n", "title", "a:b", "---\ntitle: a:b\n---\n"},
+		// A backslash in a text that gets quotes: single quotes, and the
+		// same source when the same text is written again.
+		{"---\ntitle: Draft\n---\n", "title", "a\\q\tb", "---\ntitle: 'a\\q\tb'\n---\n"},
+		{"---\ntitle: 'a\\q\tb'\n---\n", "title", "a\\q\tb", "---\ntitle: 'a\\q\tb'\n---\n"},
+		// The spaces between two words of a folded text stay.
+		{"---\ntext: >-\n  a\n---\n", "text", "a  b", "---\ntext: >-\n  a  b\n---\n"},
+		// A folded text whose first word the reader takes for a comment
+		// or an item goes on the line of its key, in quotes.
+		{"---\ntext: >-\n  a\nlast: 1\n---\n", "text", "# heading", "---\ntext: \"# heading\"\nlast: 1\n---\n"},
+		{"---\ntext: >\n  a\n---\n", "text", "- item", "---\ntext: \"- item\"\n---\n"},
+	}
+	for c in cases {
+		source := transmute([]u8)c.source
+		hidden, _ := hidden_start(source)
+		found := false
+		for e in front_matter(source, hidden, context.temp_allocator) {
+			if e.key != c.key {
+				continue
+			}
+			found = true
+			start, end, with, ok := front_value_edit(source, e, c.text, context.temp_allocator)
+			testing.expectf(t, ok, "%q: no edit", c.source)
+			after := strings.concatenate({c.source[:start], with, c.source[end:]}, context.temp_allocator)
+			testing.expectf(t, after == c.after, "%q with %q: %q, not %q", c.source, c.text, after, c.after)
+		}
+		testing.expectf(t, found, "%q: no key %q", c.source, c.key)
+	}
+	// A field that got its text from a value with no quotes writes the
+	// same source each time, also after its first change gave the value
+	// quotes: its text has no escapes.
+	for c in ([][3]string{{"---\na: Draft\n---\n", "at: C:\\O''Brien", "---\na: 'at: C:\\O''''Brien'\n---\n"}, {"---\na: Draft\n---\n", "a: \\n \"b\" 'c'", "---\na: 'a: \\n \"b\" ''c'''\n---\n"}, {"+++\na = 1\n+++\n", "C:\\O'B", "+++\na = \"C:\\\\O'B\"\n+++\n"}}) {
+		source := c[0]
+		for _ in 0 ..< 2 {
+			bytes := transmute([]u8)source
+			hidden, _ := hidden_start(bytes)
+			entries := front_matter(bytes, hidden, context.temp_allocator)
+			start, end, with, ok := front_value_edit(bytes, entries[0], c[1], context.temp_allocator, typed = true)
+			testing.expectf(t, ok, "%q: no edit", source)
+			source = strings.concatenate({source[:start], with, source[end:]}, context.temp_allocator)
+			testing.expectf(t, source == c[2], "%q typed in %q: %q, not %q", c[1], c[0], source, c[2])
+		}
+	}
+	// A value of more than one line is not changed in the panel, and no
+	// sequence with a comma in an item or a comment between its items.
+	for source in ([]string{"---\ntext: |\n  a\n  b\n---\n", "---\ntext: one\n  two\n---\n", "---\ntext: >\n  a\n\n  b\n---\n", "---\nnames: [\"Doe, Jane\", Roe]\n---\n", "---\ntags:\n  - a\n  # a note\n  - b\n---\n", "+++\ntitle = \"\"\"\nx\n\"\"\"\n+++\n", "+++\ntags = [\n  \"a\",\n]\n+++\n", "+++\nnumbers = [1, 2]\n+++\n", "---\n\"a:b\": old\n---\n", "+++\n\"a=b\" = \"old\"\n+++\n", "---\ntext: >-\n  a\n  # keep\n---\n", "---\npeople:\n  - name: Jane\n  - b\n---\n", "---\ntags:\n  - - a\n  - c\n---\n", "+++\ntags = [\"a\\\", b\\\" c\", \"d\"]\n+++\n", "---\ntags:\n  - \"\"\n  - b\n---\n", "---\ntags: [\"\", b]\n---\n"}) {
+		bytes := transmute([]u8)source
+		hidden, _ := hidden_start(bytes)
+		entries := front_matter(bytes, hidden, context.temp_allocator)
+		_, _, _, ok := front_value_edit(bytes, entries[0], "x", context.temp_allocator)
+		testing.expectf(t, !ok, "%q: an edit", source)
+	}
+}

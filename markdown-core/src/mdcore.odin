@@ -14,6 +14,7 @@ package mdcore
 
 import "base"
 import "base:runtime"
+import "core:bytes"
 import "core:c"
 import "core:math"
 import "core:slice"
@@ -76,6 +77,7 @@ Ctx :: struct {
 	// (`mdcore_set_image_sizes`). The layout reads it.
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
+	front_out:       [dynamic]u8, // the text that `mdcore_front_value_of` gave last
 	// The figures that wait for their pixels, which the core makes
 	// (`mdcore_draw_figures`), in the order that frames showed them.
 	figure_jobs:     [dynamic]Figure_Job,
@@ -165,6 +167,18 @@ Ctx :: struct {
 	history:         history.History,
 	// A change of Undo or Redo is in progress: it is no new step.
 	replaying:       bool,
+	// The last move of the caret was up in the first line or down in
+	// the last one (`mdcore_caret_off_edge`).
+	caret_off_edge:  bool,
+	// The rows of the panel of front matter that are selected: the first
+	// one and the one after the last. A drag selects whole rows, as the
+	// cells of a table, with the text below them or alone. The panel is
+	// no text of the document, so no address is in it.
+	front_rows:      [2]int,
+	// The row that the button went down in, for the drag from there.
+	front_press:     Maybe(int),
+	// The selection changes with the rows that the drag selects.
+	front_keep:      bool,
 	caret_hidden:    bool, // the off half of a blink; the caret is there
 	// A byte where a line of a paragraph ends and the next one starts
 	// is two places on the page. The caret is at the end of the first
@@ -320,6 +334,8 @@ default_style :: proc() -> base.Style {
 		find = {0xff, 0xd8, 0x4d, 255},
 		find_active = {0xff, 0xbf, 0x00, 255},
 		selection_edge = {0x00, 0x7a, 0xff, 255},
+		token = {0xbf, 0xdc, 0xff, 255},
+		token_hover = {0x9b, 0xc0, 0xfa, 255},
 		// No colors of code (`code`): each role has the color of the
 		// text until the host gives its palette.
 	}
@@ -463,6 +479,80 @@ keep_window :: proc(ctx: ^Ctx) {
 	layout.keep(&ctx.page, ctx.scroll - KEPT_ABOVE * height, ctx.scroll + KEPT_BELOW * height)
 }
 
+// Each other selection than the one of a drag over the panel ends the
+// selection of its rows.
+@(private)
+front_rows_end :: proc(ctx: ^Ctx) {
+	if !ctx.front_keep {
+		ctx.front_rows = {}
+	}
+}
+
+// True when rows of the panel are selected, and the panel has them.
+@(private)
+front_rows_selected :: proc(ctx: ^Ctx) -> bool {
+	return ctx.front_rows[0] < ctx.front_rows[1] && ctx.front_rows[1] <= len(ctx.page.panel.rows)
+}
+
+// A drag with the pointer at (x, y). From a row of the panel: the rows
+// from that one to the one at the pointer when that is another row, and
+// below the panel the rows from that one down with the text from its start to the pointer. From
+// the text up into the panel: the text from its start, with the rows
+// from the pointer down. False for a drag that the panel has no part
+// in.
+@(private)
+front_drag :: proc(ctx: ^Ctx, x, y: f64) -> bool {
+	rows := len(ctx.page.panel.rows)
+	row, in_panel := layout.panel_row_at(&ctx.page, f32(x), y, true)
+	press, pressed := ctx.front_press.?
+	if rows == 0 || (!pressed && !in_panel) {
+		if ctx.front_rows != {} {
+			ctx.front_rows = {}
+			show_selection(ctx)
+		}
+		return false
+	}
+	ctx.front_keep = true
+	defer ctx.front_keep = false
+	if pressed && in_panel {
+		// In the row of the press nothing is selected, as in the cell
+		// of a table that a drag started in: a click with a pointer
+		// that moves some points selects no row.
+		rows_now := row == press ? [2]int{} : [2]int{min(press, row), max(press, row) + 1}
+		if rows_now != ctx.front_rows || ctx.selection.active {
+			ctx.selection = {}
+			ctx.front_rows = rows_now
+			show_selection(ctx)
+		}
+		return true
+	}
+	// The rows down to the last one, and the text from its start.
+	start, _, has_text := document.text_ends(&ctx.doc)
+	rows_now := [2]int{row, rows}
+	anchor, focus := ctx.selection.anchor, start
+	if pressed {
+		rows_now[0] = min(press, rows - 1)
+		pos, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
+		anchor, focus = start, pos
+		has_text &&= hit
+	} else {
+		has_text &&= ctx.selection.active
+	}
+	// Nothing to do while the pointer is at the same place (the timer
+	// of a drag).
+	same_text := !has_text || (ctx.selection.active && ctx.selection.anchor == anchor && ctx.selection.focus == focus)
+	if rows_now == ctx.front_rows && same_text {
+		return true
+	}
+	ctx.front_rows = rows_now
+	if has_text {
+		select_between(ctx, anchor, focus)
+	} else {
+		show_selection(ctx)
+	}
+	return true
+}
+
 @(private)
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
@@ -470,6 +560,7 @@ show_selection :: proc(ctx: ^Ctx) {
 	find_refresh(ctx)
 	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	layout.selection_quads(&ctx.page, ctx.selection, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
+	layout.panel_rows_quad(&ctx.page, ctx.front_rows[0], ctx.front_rows[1], ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	if ctx.caret >= 0 && !ctx.caret_hidden && ctx.layout_valid {
 		if ctx.doc.count == 0 {
 			layout.caret_quad_empty(&ctx.page, ctx.scale, ctx.origin_px, &ctx.selection_quads)
@@ -678,6 +769,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	layout.code_colors_destroy(&ctx.code_colors)
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
+	delete(ctx.front_out)
 	delete(ctx.figure_jobs)
 	for parsed in ctx.figure_parsed {
 		svg.close(parsed.drawing)
@@ -996,6 +1088,7 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 		// An edit ends the selection, at the caret: the ends that the
 		// change moved with the text are no place of the caret.
 		ctx.selection = {anchor = ctx.caret_at, focus = ctx.caret_at, active = true}
+		front_rows_end(ctx)
 	}
 	if ctx.layout_valid {
 		layout.restore_place(&ctx.page, ctx.place)
@@ -1080,6 +1173,7 @@ select_to :: proc(ctx: ^Ctx, anchor, caret: int) {
 	caret_changed(ctx)
 	ctx.select_from = anchor
 	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true}
+	front_rows_end(ctx)
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -1608,6 +1702,7 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 		caret_placed(ctx)
 	}
 	ctx.selection = {anchor = from, focus = ctx.caret_at, active = true, all = anchor >= 0 && group.all_before}
+	front_rows_end(ctx)
 	if anchor >= 0 && group.cell_before >= 0 && ctx.caret_at.block >= 0 && ctx.caret_at.block < ctx.doc.count {
 		if b := document.block_at(&ctx.doc, ctx.caret_at.block); b.kind == .Table && group.cell_before < len(b.cells) {
 			ctx.selection.focus = {block = ctx.caret_at.block, cell = group.cell_before, byte = len(b.cells[group.cell_before].bytes)}
@@ -2072,6 +2167,7 @@ set_caret :: proc(ctx: ^Ctx, stop: Stop, upstream: bool, anchor: document.Addres
 	ctx.caret, ctx.caret_at = stop.offset, stop.at
 	ctx.caret_upstream, ctx.caret_goal = upstream, nil
 	ctx.selection = {anchor = anchor, focus = stop.at, active = true}
+	front_rows_end(ctx)
 	caret_placed(ctx)
 }
 
@@ -2165,6 +2261,7 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	hold(ctx)
 	// A change after a move of the caret is a step of its own.
 	history.seal(&ctx.history)
+	ctx.caret_off_edge = false
 	went := Move.Left
 	if !extend {
 		ctx.select_from = nil
@@ -2381,6 +2478,7 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil, start
 	if !found && move in MOVES_VERTICAL {
 		// No line above the first line and none below the last one: to
 		// that end of the document.
+		ctx.caret_off_edge = true
 		move = move == .Up ? .Document_Start : .Document_End
 		next, next_upstream, found = move_from(ctx, at, upstream, move, goal)
 	}
@@ -2461,6 +2559,10 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if _, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && ctx.layout_valid {
+		// The panel of front matter is no text of the document.
+		return false
+	}
 	if ctx.doc.count == 0 {
 		// A document with no text yet: text goes at its start, after
 		// the bytes that are no Markdown (front matter, which does not
@@ -2485,6 +2587,7 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	if !placed {
 		if ctx.caret >= 0 {
 			ctx.selection = {anchor = ctx.caret_at, focus = ctx.caret_at, active = true}
+			front_rows_end(ctx)
 			show_selection(ctx)
 			ctx.select_from = nil
 			reveal_update(ctx)
@@ -2584,6 +2687,7 @@ mdcore_caret_clear :: proc "c" (handle: rawptr) {
 	if ctx.doc.reveal != nil {
 		if _, _, selected := document.selection_range(ctx.selection); selected {
 			ctx.selection = {}
+			front_rows_end(ctx)
 		}
 	}
 	ctx.caret = -1
@@ -3106,6 +3210,7 @@ delete_to :: proc(ctx: ^Ctx, move: Move) -> bool {
 	ctx.caret = start
 	caret_changed(ctx)
 	ctx.selection = {anchor = ctx.caret_at, focus = ctx.caret_at, active = true}
+	front_rows_end(ctx)
 	show_selection(ctx)
 	reveal_update(ctx)
 	return false
@@ -3122,6 +3227,12 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	// The bytes of the delete before are of that delete only.
 	clear(&ctx.gone)
 	if ctx.caret < 0 || ctx.doc.count == 0 || move < min(Move) || move > max(Move) {
+		return false
+	}
+	if _, _, selected := document.selection_range(ctx.selection); !selected && front_rows_selected(ctx) {
+		// Rows of the panel of front matter are selected, and no text:
+		// a delete (Backspace, Cut) takes nothing out at the caret, which
+		// does not show. No key changes rows yet.
 		return false
 	}
 	command(ctx, move == .Left ? .Back : move == .Right ? .Forward : .Other)
@@ -3415,6 +3526,7 @@ mdcore_select_none :: proc "c" (handle: rawptr) {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	ctx.selection = {}
+	front_rows_end(ctx)
 	show_selection(ctx)
 	reveal_update(ctx)
 }
@@ -4199,6 +4311,248 @@ mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
 	return true
 }
 
+// A value of front matter for the host (`mdcore_front_value_of`).
+Host_Front_Value :: struct {
+	x, y, width, height: f64,
+	text:                [^]u8,
+	text_length:         c.long,
+	items:               bool,
+	entry:               c.long,
+	quoted:              bool,
+}
+
+// See the header.
+@(export)
+mdcore_front_value_count :: proc "c" (handle: rawptr) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	return ctx.layout_valid ? c.long(len(ctx.page.panel.values)) : 0
+}
+
+// See the header.
+@(export)
+mdcore_front_value_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid {
+		return -1
+	}
+	index, ok := layout.panel_value_at(&ctx.page, f32(x), y)
+	return ok ? c.long(index) : -1
+}
+
+// See the header.
+@(export)
+mdcore_front_has :: proc "c" (handle: rawptr, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	_, in_panel := layout.panel_row_at(&ctx.page, f32(x), y)
+	return in_panel && ctx.layout_valid
+}
+
+// See the header.
+@(export)
+mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Front_Value) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || index < 0 || int(index) >= len(ctx.page.panel.values) {
+		return false
+	}
+	value := ctx.page.panel.values[index]
+	// A copy: the panel is made again after a change.
+	clear(&ctx.front_out)
+	append(&ctx.front_out, value.entry.value)
+	if len(ctx.front_out) == 0 {
+		reserve(&ctx.front_out, 1)
+	}
+	out^ = {
+		x           = f64(value.x),
+		y           = ctx.page.origin + f64(value.y),
+		width       = f64(value.w),
+		height      = f64(value.h),
+		text        = raw_data(ctx.front_out),
+		text_length = c.long(len(ctx.front_out)),
+		items       = value.entry.form == .Flow || value.entry.form == .Block,
+		entry       = c.long(value.number),
+		quoted      = document.front_value_quoted(ctx.page.panel.source, value.entry),
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_text_width :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> f64 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	return f64(layout.panel_text_width(&ctx.page, length > 0 ? string(utf8[:length]) : ""))
+}
+
+// See the header.
+@(export)
+mdcore_front_point :: proc "c" (handle: rawptr, x, y: f64, inside: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || !layout.panel_point(&ctx.page, f32(x), y, inside) {
+		return false
+	}
+	// A color only: the layout is the same one for the host.
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_caret_off_edge :: proc "c" (handle: rawptr) -> bool {
+	ctx := cast(^Ctx)handle
+	context = runtime.default_context()
+	hold(ctx)
+	return ctx.caret_off_edge
+}
+
+// The panel of front matter for the host (`mdcore_front_panel`).
+Host_Front_Panel :: struct {
+	x, y, line:                                         f64,
+	entries:                                            c.long,
+	closed:                                             bool,
+	size:                                               f64,
+	token_inset, token_gap, token_height, token_radius: f64,
+}
+
+// See the header.
+@(export)
+mdcore_front_panel :: proc "c" (handle: rawptr, out: ^Host_Front_Panel) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if !ctx.layout_valid || ctx.page.panel.height == 0 {
+		return false
+	}
+	panel := &ctx.page.panel
+	out^ = {
+		x       = f64(panel.x),
+		y       = ctx.page.origin + f64(panel.top),
+		line    = f64(panel.line),
+		entries = c.long(panel.entries),
+		closed  = ctx.page.panel_closed,
+	}
+	m := layout.panel_metrics(&ctx.page)
+	out.size = f64(m.size)
+	out.token_inset, out.token_gap = f64(m.token_inset), f64(m.token_gap)
+	out.token_height, out.token_radius = f64(m.token_height), f64(m.token_radius)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_front_closed :: proc "c" (handle: rawptr, closed: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if ctx.page.panel_closed == closed {
+		return
+	}
+	ctx.page.panel_closed = closed
+	ctx.page.panel_hover = 0
+	if ctx.layout_valid {
+		layout.panel_remake(&ctx.page)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_front_typing :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, height: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	edit := &ctx.page.panel_edit
+	if index < 0 {
+		if !edit.typing {
+			return false
+		}
+		edit.typing = false
+		clear(&edit.text)
+	} else {
+		if !ctx.layout_valid || int(index) >= len(ctx.page.panel.values) {
+			return false
+		}
+		number := ctx.page.panel.values[index].number
+		typed := length > 0 ? string(utf8[:length]) : ""
+		if edit.typing && edit.entry == number && edit.height == f32(height) && string(edit.text[:]) == typed {
+			return false
+		}
+		edit.typing = true
+		ctx.page.panel_hover = 0
+		edit.entry = number
+		edit.height = f32(height)
+		clear(&edit.text)
+		if length > 0 {
+			append(&edit.text, ..utf8[:length])
+		}
+	}
+	// The panel again: the page has other heights, and the host other
+	// places for its field.
+	if ctx.layout_valid {
+		layout.panel_remake(&ctx.page)
+		layout_changed(ctx)
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, typed: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	start, end: int
+	with: string
+	{
+		hold(ctx)
+		if !ctx.layout_valid || index < 0 || int(index) >= len(ctx.page.panel.values) {
+			return false
+		}
+		// The panel is of the front matter as the source has it now:
+		// each change of it makes the panel again before the next call
+		// can come (`panel_begin` compares the bytes).
+		panel := &ctx.page.panel
+		hidden := min(ctx.doc.hidden, len(ctx.doc.source))
+		if !bytes.equal(panel.source, ctx.doc.source[:hidden]) {
+			return false
+		}
+		entry := panel.values[index].entry
+		text := length > 0 ? string(utf8[:length]) : ""
+		// The same text is no change. But a typed text is another one
+		// than the same text of a value that has quotes now.
+		if text == entry.value && !(typed && document.front_value_quoted(ctx.doc.source, entry)) {
+			return false
+		}
+		ok: bool
+		start, end, with, ok = document.front_value_edit(ctx.doc.source, entry, text, typed = typed)
+		if !ok {
+			return false
+		}
+	}
+	defer delete(with)
+	if with == string(ctx.doc.source[start:end]) {
+		return false
+	}
+	edit_away(ctx, with, start, end)
+	return true
+}
+
 // See the header.
 @(export)
 mdcore_forget_images :: proc "c" (handle: rawptr) {
@@ -4920,6 +5274,23 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	hold(ctx)
 	history.seal(&ctx.history)
 	if phase != 1 {
+		ctx.front_press = nil
+		had_rows := ctx.front_rows != {}
+		ctx.front_rows = {}
+		if row, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && ctx.layout_valid {
+			// A press in the panel of front matter: a drag from here
+			// selects rows (`front_drag`), and a click selects nothing.
+			ctx.front_press = row
+			ctx.mouse_down, ctx.mouse_dragged = {x, y}, false
+			ctx.unit, ctx.press = nil, nil
+			ctx.selection = {}
+			show_selection(ctx)
+			reveal_update(ctx)
+			return
+		}
+		if had_rows {
+			show_selection(ctx)
+		}
 		// The second and the third click of a double or a triple click
 		// select at the first one.
 		again := phase >= 2 && abs(x - ctx.mouse_down.x) + abs(y - ctx.mouse_down.y) < MOUSE_SLOP
@@ -4950,6 +5321,9 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 			return
 		}
 		ctx.mouse_dragged = true
+	}
+	if phase == 1 && ctx.unit == nil && front_drag(ctx, x, y) {
+		return
 	}
 	if unit, held := ctx.unit.?; held {
 		// A drag after a double or a triple click: whole words or lines
@@ -5050,6 +5424,7 @@ press_address :: proc(ctx: ^Ctx) -> (at: document.Address, ok: bool) {
 @(private)
 select_between :: proc(ctx: ^Ctx, anchor, focus: document.Address) {
 	ctx.selection = {anchor = anchor, focus = focus, active = true}
+	front_rows_end(ctx)
 	// The caret of an editor is the end of the selection, so the next
 	// key with the selection goes on from there.
 	if ctx.caret >= 0 {
@@ -5072,6 +5447,10 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if row, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && row >= ctx.front_rows[0] && row < ctx.front_rows[1] {
+		// Selected rows of the panel that have the place stay.
+		return true
+	}
 	at, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
 	if hit {
 		// A selection that has the place stays.
@@ -5087,6 +5466,7 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	// a click there, so the menu is not for text away from the point.
 	if ctx.caret < 0 {
 		ctx.selection = {}
+		front_rows_end(ctx)
 		show_selection(ctx)
 	} else if hit {
 		if stop, placed := stop_at(ctx, at); placed {
@@ -5137,7 +5517,7 @@ mdcore_has_selection :: proc "c" (handle: rawptr) -> bool {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	_, _, selected := document.selection_range(ctx.selection)
-	return selected
+	return selected || front_rows_selected(ctx)
 }
 
 @(export)
@@ -5161,6 +5541,8 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 			ctx.selection.all = true
 		}
 	}
+	// The panel of front matter too, as a copy of all has it.
+	ctx.front_rows = {0, ctx.layout_valid ? len(ctx.page.panel.rows) : 0}
 	reveal_update(ctx)
 }
 
@@ -5173,6 +5555,7 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	hold(ctx)
 	clear(&ctx.clipboard)
 	layout.selection_text(&ctx.page, &ctx.doc, ctx.style, ctx.selection, &ctx.clipboard)
+	front_rows_copy(ctx)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }
@@ -5205,8 +5588,29 @@ source_copy :: proc(ctx: ^Ctx, fill: proc(^document.Document, document.Selection
 	hold(ctx)
 	clear(&ctx.clipboard)
 	fill(&ctx.doc, ctx.selection, &ctx.clipboard)
+	front_rows_copy(ctx)
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
+}
+
+// Puts the source of the selected rows of the panel before the copy of
+// the text. A copy of all of the text has all of the front matter
+// (`document.reader_copy`): the rows are in its place then, but for all
+// of the rows that show (Select All, also with the panel closed).
+@(private = "file")
+front_rows_copy :: proc(ctx: ^Ctx) {
+	rows := layout.panel_rows_source(&ctx.page, ctx.front_rows[0], ctx.front_rows[1])
+	if len(rows) == 0 {
+		return
+	}
+	panel := ctx.page.panel.source
+	if all := panel[document.bom_size(panel):]; len(all) > 0 && bytes.has_prefix(ctx.clipboard[:], all) {
+		if ctx.front_rows == {0, len(ctx.page.panel.rows)} {
+			return
+		}
+		remove_range(&ctx.clipboard, 0, len(all))
+	}
+	inject_at(&ctx.clipboard, 0, ..rows)
 }
 
 // See the header: an SVG drawing that the core draws itself.

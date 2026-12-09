@@ -106,6 +106,9 @@ Style :: struct {
 	// The line around selected cells of a table (`document.Cells`),
 	// and a light tint of it fills them.
 	selection_edge:  Color,
+	// Behind an item of a sequence of front matter (`layout.Panel`).
+	token:           Color,
+	token_hover:     Color, // and behind the item below the pointer
 	// The colors of the series of a chart in a diagram and of what a
 	// diagram marks as critical. Alpha 0: the diagram library's color.
 	chart:           [8]Color,

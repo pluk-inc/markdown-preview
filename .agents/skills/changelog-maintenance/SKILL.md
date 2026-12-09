@@ -190,6 +190,7 @@ Every entry must read as if one person wrote all of them. The app shows these en
 - Three to eight items per release. Merge small related changes into one item instead of listing each.
 - Headline feature first. Within each section, order by how much a reader will notice. Upgrades last.
 - Keep `### Added`, `### Changed`, `### Fixed`, and `### Contributors` in the file; the app merges the first three into one list in this order, so the order across sections matters too.
+- A release with one change far larger than the rest may open with `### Highlights`, before `### Added`: one item, which the app shows at the full width above the columns. Merge that change's parts into this one item instead of several. It may take three sentences — what gets better, what was rebuilt to get there (here "we" is fine), and how to turn it on when it is optional.
 
 **Before and after** (0.0.70)
 

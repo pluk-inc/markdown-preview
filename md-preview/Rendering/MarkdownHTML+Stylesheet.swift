@@ -276,6 +276,10 @@ nonisolated extension MarkdownHTML {
     /// The element itself; a page whose Markdown holds it gets
     /// `releaseNotesCSS`, and no other page does.
     static let releaseNotesMarker = "<div class=\"\(releaseNotesClass)\"></div>"
+    /// True for the Markdown of the release notes: it starts with the marker.
+    static func isReleaseNotes(_ markdown: String) -> Bool {
+        markdown.hasPrefix(releaseNotesMarker)
+    }
     /// Every rule is scoped to an article that holds the marker.
     private static let releaseNotesPage = "article.markdown-body:has(> .\(releaseNotesClass))"
 
@@ -378,6 +382,12 @@ nonisolated extension MarkdownHTML {
     \(releaseNotesPage) > ul > li > p:first-child:not(:has(> strong:only-child)) {
         color: var(--mdp-rn-muted);
         line-height: 1.55;
+    }
+    /* A highlight takes the full row, with a larger title. */
+    \(releaseNotesPage) > ul > li:has(> p > .mdp-rn-highlight) { grid-column: 1 / -1; }
+    \(releaseNotesPage) > ul > li > p:has(> .mdp-rn-highlight) { display: none; }
+    \(releaseNotesPage) > ul > li:has(> p > .mdp-rn-highlight) > p:first-child > strong:only-child {
+        font-size: 1.385em;
     }
     /* Who shipped it: avatars, then the first name in medium weight. */
     \(releaseNotesPage) > ul > li > p:has(> .mdp-rn-shipped) {

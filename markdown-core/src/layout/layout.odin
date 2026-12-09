@@ -330,6 +330,12 @@ Layout :: struct {
 	// for the life of the layout.
 	breaks_shaped:  bool,
 	panel:          Panel, // of front matter, above the first part (panel.odin)
+	panel_edit:     Panel_Edit, // what a reader changes in the panel now
+	// The item of a sequence of the panel that the pointer is on: its
+	// number in `Panel.items` and one more, 0 for none.
+	panel_hover:    int,
+	// The panel shows its first row only.
+	panel_closed:   bool,
 	// What the owner knows of the pictures of the images (images.odin).
 	// Nil: no picture has a size.
 	pictures:       ^Pictures,
@@ -605,6 +611,7 @@ reset :: proc(l: ^Layout) {
 destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
+	delete(l.panel_edit.text)
 	for steps in l.icons {
 		delete(steps)
 	}

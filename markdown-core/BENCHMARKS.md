@@ -217,6 +217,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-06 | the character and word spacing of Customize Theme in the native page; with the two pull requests below it (see the section) | 490 / 498 to the drawn frame, 497 / 516 to the committed one (the base 494 / 497 and 501 / 515; not marked, the Mac had load) | 59.5 / 79.3 (the base 59.6 / 79.4); highest 158 / 174 (the base 156 / 174) | 445 / 469 (the base 452 / 476) | 12.5 / 12.0 (the base 14.6 / 12.1; instructions -0.1 % / +0.2 %); the parse 0.14 / 7.44 (the base 0.13 / 7.24) | none | 0.57 / 0.47 (the base 0.63 / 0.50; instructions -1.7 % / +1.9 %) | 5.78 / 14.3 at the first frame (the base 5.79 / 14.3) |
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
+| 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -4125,3 +4126,40 @@ this one in turns, ten launches of each document (load 4.3):
 | CPU of the app process 6 s after the frame, short / long (ms) | 509 / 509 | 494 / 554 | not marked |
 | Instructions then, short / long (millions) | 3023 / 3423 | 3032 / 3433 | +0.3 % / +0.3 % |
 | Memory then, short / long (MB) | 52.9 / 72.6 | 52.9 / 72.7 | not marked |
+
+## Front matter: the font of code, tokens, values that change in place, and rows that a drag selects (2026-12-08)
+
+The panel of front matter is in the font of code with a token behind
+each item of a sequence, a reader changes a value in a text view of the
+host over the value, and a drag selects whole rows of the panel
+(`Panel.rows`, `front_drag`). The font of code is a second font for a
+document with no code: its glyphs are made new in the first frame of a
+new process. `core.py --base origin/main --documents short,long,front`
+(27a2bac9; four runs, load 6 to 11) marks no difference for the short
+and the long document, which have no front matter. For `front`:
+
+| | Base | The change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 11.5 | 12.0 | +5.0 % (marked) |
+| The same in a later view of the process (ms) | 2.36 | 2.40 | -1.3 % |
+| A new width at the end: layout and frame (ms) | 8.50 | 8.50 | -5.1 % |
+| All of the document laid out, by frames through it (CPU ms) | 5.29 | 4.77 | -2.0 % |
+| Heap at the first frame (MB) | 6.43 | 6.49 | – |
+
+The 5 % of the first view (8 million instructions, about 0.5 ms) is the
+glyphs of the second font, one time for a process. A pointer that moves
+over the panel swaps two colors and makes no layout (`panel_point`).
+The cases ran before the last changes to the drag of rows, which no
+case of the benchmark runs: a drag in the text of a document with a
+panel has one look at the card more for each event (`panel_row_at`).
+
+`app.py`, Release builds of the base (27a2bac9) and of the change in
+turns, ten launches of each document (load 4 to 11, so the times have
+more noise than the instructions), marks no difference:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long / front (ms) | 645 / 628 / 611 | 575 / 615 / 608 | not marked (±8 to 13 %) |
+| CPU of the app process 6 s after the frame, short / long / front (ms) | 516 / 533 / 505 | 508 / 527 / 501 | not marked |
+| Instructions then, short / long / front (millions) | 3424 / 3846 / 3469 | 3424 / 3847 / 3486 | +0.0 % / +0.0 % / +0.5 % (not marked) |
+| Memory then, short / long / front (MB) | 58.7 / 78.6 / 60.1 | 58.5 / 78.4 / 60.2 | not marked |
