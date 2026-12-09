@@ -1,21 +1,21 @@
 # Changelog
 
-## [0.0.77] – 2026-12-09 – New native renderer, more languages
+## [0.0.77] – 2026-12-09 – New renderer, French and Traditional Chinese support
 
-Markdown Preview 0.0.77 brings a faster, lighter way to read and edit, French and Traditional Chinese, and an A4 serif PDF style.
+Markdown Preview 0.0.77 brings a faster new renderer, French and Traditional Chinese, and an A4 serif PDF style.
+
+### Highlights
+
+- **A Faster, Lighter Renderer.** With the new renderer, documents open faster and Markdown Preview uses about half the memory. We rebuilt how your documents are drawn from the ground up, with no web browser behind the page, so a large file that took 13 seconds now opens in under one. The new renderer is still experimental, so turn it on in Settings → Advanced → Renderer ([#665](https://github.com/pluk-inc/markdown-preview/pull/665)).
 
 ### Added
 
-- **Meet the Native Renderer.** A new way to read and edit your documents, built for speed. It is still experimental, so turn it on in Settings → Advanced and switch back at any time ([#665](https://github.com/pluk-inc/markdown-preview/pull/665)).
-- **Opens Up to 20 Times Faster.** Short documents open a third sooner, and a 1 MB document opens in under a second instead of 13.
-- **Half the Memory.** The native renderer uses about half the memory, and up to 80% less on large documents, leaving more room for your other apps.
-- **Help Shape It.** Export and some editing tools are not there yet, so please [share what is missing or looks wrong](https://github.com/pluk-inc/markdown-preview/issues/new).
-- **French and Traditional Chinese.** Markdown Preview is now available in French and Traditional Chinese ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
-- **A4 Serif PDF Export.** Export a clean A4 PDF with serif text and no headers or footers, ready to print or share ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
+- **French and Traditional Chinese.** Use Markdown Preview in French or Traditional Chinese ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- **A4 Serif PDF Export.** Export a clean A4 PDF with serif text, ready to print or share ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
 
 ### Fixed
 
-- **Input Methods Work in Table Cells.** Return, Tab, and Escape now act as you expect while you type Japanese, Chinese, or Korean in a table ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
+- **Input Methods Work in Table Cells.** Return, Tab, and Escape work as you expect while you type Japanese, Chinese, or Korean in a table ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
 
 ### Contributors
 
