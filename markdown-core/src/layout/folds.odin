@@ -183,7 +183,8 @@ closes_to :: proc(l: ^Layout, b: ^document.Block, alert_last: int) -> int {
 
 // After a change of the document: what the reader did to an alert whose
 // title the change did not reach is at the new number of that block; the
-// others go.
+// others go. A title that changed in its place (a key in it, its marks
+// at the caret) keeps it while it folds and its mark says another thing.
 folds_moved :: proc(l: ^Layout, change: document.Change) {
 	fold_memo_clear(l)
 	if len(l.folds) == 0 {
@@ -193,7 +194,10 @@ folds_moved :: proc(l: ^Layout, change: document.Change) {
 	if change.added == change.removed {
 		// No block has another number (a key in a paragraph).
 		for block in change.first ..< end {
-			delete_key(&l.folds, block)
+			open := l.folds[block] or_continue
+			if b := document.block_at(l.doc, block); !folds(b) || open == (fold_of(b) == .Open) {
+				delete_key(&l.folds, block)
+			}
 		}
 		return
 	}
@@ -305,12 +309,15 @@ fold_turn_end :: proc(l: ^Layout) {
 	l.turns = false
 }
 
-// The most blocks of an alert whose body slides (`fold_body`): all of
-// them are laid out for it at the click.
+// The most blocks of an alert whose body slides (`fold_body`), and the
+// most bytes of their source: all of them are laid out for it at the
+// click.
 FOLD_SLIDE_MOST :: 256
+FOLD_SLIDE_BYTES :: 64 << 10
 
 // The last block of the alert of a title block whose body can slide:
-// false for an alert with no body, and for one with too many blocks.
+// false for an alert with no body, and for one with too many blocks or
+// too much text.
 @(private)
 fold_body_last :: proc(l: ^Layout, title: int) -> (b: ^document.Block, last: int, ok: bool) {
 	if l.doc == nil || title < 0 || title >= l.doc.count {
@@ -318,7 +325,12 @@ fold_body_last :: proc(l: ^Layout, title: int) -> (b: ^document.Block, last: int
 	}
 	b = document.block_at(l.doc, title)
 	last = alert_last(l, title, b)
-	return b, last, last > title && last - title <= FOLD_SLIDE_MOST
+	if last == title || last - title > FOLD_SLIDE_MOST {
+		return
+	}
+	start, _ := document.block_source(l.doc, title)
+	_, end := document.block_source(l.doc, last)
+	return b, last, end - start <= FOLD_SLIDE_BYTES
 }
 
 // Lays out the blocks of an open alert down to its last one, for

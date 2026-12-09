@@ -2235,11 +2235,14 @@ Design, before the features that need it:
 - **Alerts, the open parts**: while the body of an alert slides, the
   pills of a code block and the selection of a drag are at the places
   of the layout, not of the frame (the check boxes, the scroll views of
-  code, and the pointer go through the slide: `fold_shown`,
-  `fold_page_y`), and the height of the page changes at the last frame
+  code, the pointer, and a click on a link, a footnote, a picture, or a
+  diagram go through the slide: `fold_shown`, `fold_page_y`), and the height of the page changes at the last frame
   of a close. Copy and Select All in Read mode were not checked against
-  the body of a closed alert. An alert with more than 256 blocks opens
-  and closes with no slide (`FOLD_SLIDE_MOST`). The space above and below the
+  the body of a closed alert. An alert with more than 256 blocks or 64 KB
+  of source opens and closes with no slide (`FOLD_SLIDE_MOST`,
+  `FOLD_SLIDE_BYTES`). What the reader did to an alert stays for a file
+  that takes the place of another in the same view, when the title
+  block is one that the two have the same (as the zoom of a diagram). The space above and below the
   card of an alert is the one of a large block of the native page, as
   above and below a table; the web page has about 4.5 points more at the
   two sides, as it has below a table. Under a fill of the card with an

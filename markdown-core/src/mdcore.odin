@@ -3834,21 +3834,19 @@ mdcore_tasks :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Task, c
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	tasks := make([]layout.Task_Place, max(int(capacity), 0), context.temp_allocator)
-	// The frames of a slide show the page below its cut higher.
-	_, _, hidden, _ := fold_hidden(ctx)
-	count := layout.tasks_between(&ctx.page, top, bottom + hidden, tasks)
-	if count > len(tasks) {
-		return c.long(count)
-	}
+	// The frames of a slide show the page below its cut higher: by the
+	// height of the body at most, which is the same for each call of a
+	// slide (a host that calls again has room for the same number).
+	count := layout.tasks_between(&ctx.page, top, bottom + fold_body_height(ctx), tasks)
 	size := f64(layout.task_box_size(ctx.page.m))
 	shown := 0
-	for t in tasks[:count] {
+	for t in tasks[:min(count, len(tasks))] {
 		if y, visible := fold_shown(ctx, t.y, size); visible {
 			out[shown] = {f64(t.x), y, size, c.long(document.task_line(&ctx.doc, t.part, t.block)), t.block.marker == .Task_Done}
 			shown += 1
 		}
 	}
-	return c.long(shown)
+	return c.long(count > len(tasks) ? count : shown)
 }
 
 @(export)
@@ -4286,7 +4284,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	if !ctx.layout_valid {
 		return false
 	}
-	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
 	// A host that asks only if an image is there.
 	if out == nil {
 		return true
@@ -4756,7 +4754,7 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	if !ctx.layout_valid {
 		return nil
 	}
-	link, on_link := layout.link_at(&ctx.page, f32(x), y)
+	link, on_link := layout.link_at(&ctx.page, f32(x), fold_page_y(ctx, y))
 	if !on_link {
 		return nil
 	}
@@ -4956,20 +4954,16 @@ mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Ho
 		return 0
 	}
 	blocks := make([]layout.Code_Block, max(int(capacity), 0), context.temp_allocator)
-	// The frames of a slide show the page below its cut higher.
-	_, _, hidden, _ := fold_hidden(ctx)
-	count := layout.code_blocks_between(&ctx.page, top, bottom + hidden, blocks)
-	if count > len(blocks) {
-		return c.long(count)
-	}
+	// As `mdcore_tasks`, for the frames of a slide.
+	count := layout.code_blocks_between(&ctx.page, top, bottom + fold_body_height(ctx), blocks)
 	shown := 0
-	for b in blocks[:count] {
+	for b in blocks[:min(count, len(blocks))] {
 		if y, visible := fold_shown(ctx, b.top, f64(b.height)); visible {
 			out[shown] = {f64(b.left), y, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
 			shown += 1
 		}
 	}
-	return c.long(shown)
+	return c.long(count > len(blocks) ? count : shown)
 }
 
 // See the header.
@@ -5021,6 +5015,9 @@ folds_update :: proc(ctx: ^Ctx) {
 		return
 	}
 	take_place(ctx)
+	// An alert that was closing is closed, before the editor shows it
+	// open: it is closed again in the reader.
+	fold_slide_end(ctx)
 	if layout.folds_show_all(&ctx.page, all) {
 		layout.restore_place(&ctx.page, ctx.place)
 		layout_changed(ctx)
@@ -5199,6 +5196,13 @@ fold_hidden :: proc(ctx: ^Ctx) -> (top, cut, hidden: f64, ok: bool) {
 	return top, bottom - hidden, hidden, true
 }
 
+// The height of the body that slides, 0 with no slide.
+@(private)
+fold_body_height :: proc(ctx: ^Ctx) -> f64 {
+	top, cut, hidden, _ := fold_hidden(ctx)
+	return cut + hidden - top
+}
+
 // Where the frames show something of the page that is `height` high at
 // a height of the page, for a view of the host that goes with it: a
 // slide moves what is below its cut. False for what the slide hides, or
@@ -5296,7 +5300,7 @@ mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definiti
 	if !ctx.layout_valid {
 		return false
 	}
-	found, is_definition := layout.note_at(&ctx.page, f32(x), y) or_return
+	found, is_definition := layout.note_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
 	number^, definition^ = c.long(found), is_definition
 	return true
 }
@@ -6029,7 +6033,7 @@ mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c
 	if !ctx.layout_valid {
 		return -1
 	}
-	block, on := layout.figure_at(&ctx.page, f32(x), y)
+	block, on := layout.figure_at(&ctx.page, f32(x), fold_page_y(ctx, y))
 	return on && host_figure(ctx, block, false, out) ? 1 : 0
 }
 

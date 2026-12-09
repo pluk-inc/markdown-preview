@@ -1129,8 +1129,8 @@ long mdcore_heading_at(void *ctx, double y);
 // moves with it (a host leaves it out for a reader who asked for less
 // motion); the page of an alert that closes has its new height after
 // the last one of those frames. The change is of the view only: the source keeps
-// its mark, and a title block that changes starts as its mark says
-// again. A view with a caret (an editor) shows each alert open, and this
+// its mark, and a title block whose mark changes starts as its mark
+// says again. A view with a caret (an editor) shows each alert open, and this
 // is false there. Find opens a closed alert that its match is in.
 // mdcore_pointer_shape gives the arrow over such a title.
 bool mdcore_fold_toggle(void *ctx, double x, double y, bool slide);

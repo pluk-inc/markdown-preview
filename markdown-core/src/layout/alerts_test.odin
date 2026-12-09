@@ -312,3 +312,14 @@ test_the_body_of_an_alert_is_what_a_closed_one_leaves_out :: proc(t: ^testing.T)
 		})
 	}
 }
+
+@(test)
+test_a_title_that_changes_in_its_place_keeps_what_the_reader_did :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- Why?\n> Because.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect(t, !alert_closed(l, 0, document.block_at(l.doc, 0)))
+		// The marks of the title at the caret: the same block, made again.
+		folds_moved(l, {first = 0, removed = 1, added = 1, count = l.doc.count})
+		testing.expect(t, !alert_closed(l, 0, document.block_at(l.doc, 0)))
+	})
+}
