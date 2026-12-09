@@ -261,8 +261,10 @@ final class ContentViewController: NSViewController {
         pendingShareDisplay = nil
         if !ShareLinkOpener.isReceivedCopy(sourceURL) {
             installedWebView?.remoteContentBlocker = nil
-        } else if RendererSetting.current == .web, webView.remoteContentBlocker == nil {
+        } else if renderer(for: markdown) == .web, webView.remoteContentBlocker == nil {
             // The rules are for the web page; the native page has none.
+            // By the renderer of this document, not the setting: a share
+            // that starts with the release notes marker is a web page.
             pendingShareDisplay = Task { @MainActor [weak self] in
                 guard let blocker = await ShareLinkOpener.remoteContentBlocker(),
                       !Task.isCancelled, let self else { return }
