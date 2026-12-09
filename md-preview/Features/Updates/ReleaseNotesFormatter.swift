@@ -5,10 +5,11 @@
 //  Turns the GitHub releases into one Markdown document, newest first:
 //  years and months as headings, then for each release its title, date,
 //  version, intro and a list of items. A release body is a CHANGELOG.md
-//  entry — an intro, then `### Added`, `### Changed` and `### Fixed` lists
-//  of `**Title.** Text ([#1](…)).` bullets and a `### Contributors` list —
-//  and its items are merged into one list, each with its title, text, who
-//  shipped it (the authors of its pull requests) and its links. The document
+//  entry — an intro, then `### Highlights` (optional), `### Added`,
+//  `### Changed` and `### Fixed` lists of `**Title.** Text ([#1](…)).`
+//  bullets and a `### Contributors` list — and its items are merged into
+//  one list, each with its title, text, who shipped it (the authors of its
+//  pull requests) and its links. A highlight takes the full width. The document
 //  is Markdown with a few classed inline elements; the marker at the top
 //  lets the app's stylesheet lay it out as a changelog page.
 //
@@ -31,6 +32,9 @@ nonisolated enum ReleaseNotesFormatter {
         let text: String
         /// Pull request and issue links, as Markdown.
         let links: [String]
+        /// From the `### Highlights` section: the page gives it the full
+        /// width, above the columns.
+        var isHighlight = false
     }
 
     /// Who opened a pull request.
@@ -108,6 +112,7 @@ nonisolated enum ReleaseNotesFormatter {
                 }
                 if !item.links.isEmpty { paragraphs.append(linkPills(item.links, version: release.version)) }
                 guard let first = paragraphs.first else { continue }
+                if item.isHighlight { paragraphs.append(highlightMarker) }
                 lines += ["- \(first)", ""]
                 for paragraph in paragraphs.dropFirst() { lines += ["  \(paragraph)", ""] }
             }
@@ -163,7 +168,7 @@ nonisolated enum ReleaseNotesFormatter {
             if section == "contributors" {
                 contributors += text.matches(of: contributorLink).map { String($0.output) }
             } else {
-                items.append(item(from: text))
+                items.append(item(from: text, isHighlight: section == "highlights"))
             }
         }
 
@@ -187,6 +192,10 @@ nonisolated enum ReleaseNotesFormatter {
         finishBullet()
         return Entry(intro: intro.joined(separator: " "), items: items, contributors: contributors)
     }
+
+    /// An empty element in an item of the `### Highlights` section, for the
+    /// stylesheet to find the item by.
+    static let highlightMarker = #"<span class="mdp-rn-highlight"></span>"#
 
     /// How many link pills an item shows before a "+N" pill that opens
     /// the release on GitHub, where every link is listed.
@@ -220,7 +229,7 @@ nonisolated enum ReleaseNotesFormatter {
         return #"<span class="mdp-rn-links">\#(pills.joined(separator: " "))</span>"#
     }
 
-    private static func item(from bullet: String) -> Item {
+    private static func item(from bullet: String, isHighlight: Bool) -> Item {
         var text = bullet
         var title: String?
         if let match = text.prefixMatch(of: boldTitle) {
@@ -233,7 +242,7 @@ nonisolated enum ReleaseNotesFormatter {
             text = String(text[..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
             if !text.isEmpty, !text.hasSuffix(".") { text += "." }
         }
-        return Item(title: title, text: text, links: links)
+        return Item(title: title, text: text, links: links, isHighlight: isHighlight)
     }
 
     /// "A, B, and C" in the reader's language.

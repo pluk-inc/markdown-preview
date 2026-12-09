@@ -91,6 +91,33 @@ final class ReleaseNotesFormatterTests: XCTestCase {
         XCTAssertEqual(markdown.components(separatedBy: "Shipped by").count - 1, 2)
     }
 
+    func testHighlightsAreMarkedForTheFullWidth() {
+        let body = """
+        Intro.
+
+        ### Highlights
+
+        - **A Faster Renderer.** Opens sooner ([#665](https://github.com/o/r/pull/665)).
+
+        ### Added
+
+        - **French.** Menus in French.
+        """
+        let entry = ReleaseNotesFormatter.parse(body)
+        XCTAssertEqual(entry.items.map(\.isHighlight), [true, false])
+        let release = ReleaseNotesFormatter.Release(version: "0.0.77", name: nil,
+                                                    date: date("2026-12-09T10:00:00Z"), body: body)
+        let markdown = ReleaseNotesFormatter.document([release])
+        XCTAssertTrue(markdown.contains("""
+          <span class="mdp-rn-links">[#665](https://github.com/o/r/pull/665)</span>
+
+          \(ReleaseNotesFormatter.highlightMarker)
+
+        - **French**
+        """))
+        XCTAssertEqual(markdown.components(separatedBy: ReleaseNotesFormatter.highlightMarker).count, 2)
+    }
+
     func testLongLinkListsEndInACountThatOpensTheRelease() {
         let links = (1...6).map { "[#\($0)](https://github.com/o/r/pull/\($0))" }.joined(separator: ", ")
         let release = ReleaseNotesFormatter.Release(version: "0.0.9", name: nil, date: date("2026-01-20T10:00:00Z"),

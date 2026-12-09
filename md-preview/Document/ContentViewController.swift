@@ -261,8 +261,10 @@ final class ContentViewController: NSViewController {
         pendingShareDisplay = nil
         if !ShareLinkOpener.isReceivedCopy(sourceURL) {
             installedWebView?.remoteContentBlocker = nil
-        } else if RendererSetting.current == .web, webView.remoteContentBlocker == nil {
+        } else if renderer(for: markdown) == .web, webView.remoteContentBlocker == nil {
             // The rules are for the web page; the native page has none.
+            // By the renderer of this document, not the setting: a share
+            // that starts with the release notes marker is a web page.
             pendingShareDisplay = Task { @MainActor [weak self] in
                 guard let blocker = await ShareLinkOpener.remoteContentBlocker(),
                       !Task.isCancelled, let self else { return }
@@ -293,7 +295,7 @@ final class ContentViewController: NSViewController {
             scheduleNavigationTargetAttempt()
         }
         resetScrollspy()
-        if RendererSetting.current == .native {
+        if renderer(for: markdown) == .native {
             // The saved picture of the web page is not this renderer's page.
             removeSnapshotOverlay()
             showNativeRenderer(markdown: markdown, keepsScroll: isSameFile)
@@ -459,6 +461,13 @@ final class ContentViewController: NSViewController {
     /// frame (`nativeDocumentDidOpen` comes then).
     var openNativeRenderer: NativeRendererView? {
         deferredNativeMarkdown == nil ? nativeRenderer : nil
+    }
+
+    /// The renderer that shows a document. The release notes are a page
+    /// that the web view's stylesheet lays out (`releaseNotesCSS`), so the
+    /// web view shows them with either setting.
+    private func renderer(for markdown: String) -> RendererSetting {
+        MarkdownHTML.isReleaseNotes(markdown) ? .web : RendererSetting.current
     }
 
     private func removeNativeRenderer() {
@@ -877,7 +886,7 @@ final class ContentViewController: NSViewController {
     func reloadPreviewForSettingChange() {
         applyContentWidthMode()
         // The renderer itself changed: show the document again with it.
-        if (RendererSetting.current == .native) != isShowingNativeRenderer, let source = exportSource {
+        if let source = exportSource, (renderer(for: source.markdown) == .native) != isShowingNativeRenderer {
             display(markdown: source.markdown, sourceURL: source.sourceURL, assetBaseURL: source.assetBaseURL)
             documentRendererDidChange?(source.markdown, source.sourceURL)
             return
