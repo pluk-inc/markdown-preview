@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.0.77] – 2026-12-09 – New renderer, French and Traditional Chinese support
+
+Markdown Preview 0.0.77 brings a faster new renderer, French and Traditional Chinese, and an A4 serif PDF style.
+
+### Highlights
+
+- **A Faster, Lighter Renderer.** With the new renderer, documents open faster and Markdown Preview uses about half the memory. We rebuilt how your documents are drawn from the ground up, with no web browser behind the page, so a large file that took 13 seconds now opens in under one. The new renderer is still experimental, so turn it on in Settings → Advanced → Renderer ([#665](https://github.com/pluk-inc/markdown-preview/pull/665)).
+
+### Added
+
+- **French and Traditional Chinese.** Use Markdown Preview in French or Traditional Chinese ([#727](https://github.com/pluk-inc/markdown-preview/pull/727), [#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- **A4 Serif PDF Export.** Export a clean A4 PDF with serif text, ready to print or share ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
+
+### Fixed
+
+- **Input Methods Work in Table Cells.** Return, Tab, and Escape work as you expect while you type Japanese, Chinese, or Korean in a table ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
+
+### Contributors
+
+- [@rokkios](https://github.com/rokkios) — French menus, settings, and dialogs ([#727](https://github.com/pluk-inc/markdown-preview/pull/727)).
+- [@yuoward1206](https://github.com/yuoward1206) — Traditional Chinese for Taiwan ([#758](https://github.com/pluk-inc/markdown-preview/pull/758)).
+- [@wzz6423](https://github.com/wzz6423) — the A4 serif PDF style ([#785](https://github.com/pluk-inc/markdown-preview/pull/785)).
+- [@kota113](https://github.com/kota113) — input method keys in table cells and inputs ([#788](https://github.com/pluk-inc/markdown-preview/pull/788)).
+
 ## [0.0.76] – 2026-11-28 – Steadier Quick Look, faster counts
 
 Markdown Preview 0.0.76 brings Quick Look previews that work after an update, faster counts in the inspector, and a command line tool that stays current.
