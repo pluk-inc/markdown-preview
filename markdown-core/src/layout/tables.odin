@@ -429,9 +429,7 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	if shaped != nil && !sorted {
 		slice.sort_by(shaped[:], proc(a, b: Shaped_Cell) -> bool {return a.cell < b.cell})
 	}
-	// A table with a picture is as wide as its room: a picture is as
-	// wide as its cell, and has no width that its column must have.
-	return table_widths_sum(l, widths, width, false, scrolls && !b.pictured)
+	return table_widths_sum(l, widths, width, false, scrolls)
 }
 
 // The end of `table_widths`: no column is narrower than

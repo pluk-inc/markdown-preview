@@ -130,10 +130,13 @@ table_room :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // room: one of the page itself. A move is of each record of its box
 // with no cut (`table_move`), so a table in a quote, a list, or an alert
 // would take the bars and the mark with it, and show over its card.
+// Not a table with a picture: a picture is as wide as its cell, and has
+// no width that its column must have, so such a table is as wide as its
+// room, also with widths of the reader.
 @(private)
 table_scrolls :: proc(l: ^Layout, b: ^document.Block) -> bool {
 	left, right := nest_x(l, b)
-	return left == 0 && right == 0 && b.quote_depth == 0
+	return left == 0 && right == 0 && b.quote_depth == 0 && !b.pictured
 }
 
 // How far a table of the width `total` goes left in a room of `width`.

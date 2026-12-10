@@ -1258,6 +1258,27 @@ test_an_edit_in_a_table_lays_out_only_its_rows :: proc(t: ^testing.T) {
 // the drag, the other columns keep theirs, and a cell that is wider
 // than its column wraps. Each kind of table: one that shapes its cells
 // and one that measures them.
+// A table with a picture is as wide as its room at most, also when the
+// reader drags a column far out: it does not scroll sideways.
+@(test)
+test_table_with_a_picture_stays_in_its_room :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| Picture | Text |\n|---|---|\n| ![alt](missing.png) | words |\n", 400)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	head := part.decor[part.boxes[0].decor_first]
+	edge, on := table_edge_at(&f.page, head.x + head.w - 2, part.top + f64(head.y + head.h / 2))
+	testing.expect(t, on)
+	table_set_column(&f.page, edge.key, edge.column, 3000)
+	part = &f.page.parts[0]
+	head = part.decor[part.boxes[0].decor_first]
+	testing.expectf(t, head.w <= f.page.column + 0.5, "%v is wider than the room %v", head.w, f.page.column)
+	testing.expect_value(t, part.boxes[0].code_x, 0)
+	found: [2]Code_Block
+	testing.expect_value(t, code_blocks_between(&f.page, 0, 10000, found[:]), 0)
+}
+
 @(test)
 test_table_column_of_the_reader :: proc(t: ^testing.T) {
 	SOURCE :: "| Name | A long header of words |\n| --- | --- |\n| one | two words here and more |\n| three | four |\n\nAfter.\n"

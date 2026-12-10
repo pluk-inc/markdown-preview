@@ -2085,6 +2085,9 @@ final class NativeRendererView: NSView {
         // The pill stays while the pointer is on it (`BlockGlassHUD.leave`).
         hoverCodeBlock(at: nil)
         hoverFrontItem(at: nil)
+        // The line of an edge goes with the pointer, but not the one of a
+        // drag, which can go out of the page.
+        if columnDrag == nil { showColumnEdge(nil) }
     }
 
     // MARK: - The address of a link under the pointer
