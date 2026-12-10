@@ -2328,6 +2328,10 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	if l.next == 0 {
 		// A new block: the state that the reader gave it.
 		view = card ? l.code_views[key] : {wrapped = true}
+		if view.table {
+			// Of a table that was here before this block.
+			view = {}
+		}
 		box.widest = view.wrapped ? -1 : 0
 		box.code_x = view.x
 	} else {

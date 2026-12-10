@@ -4241,7 +4241,22 @@ now leaves out a line that is more than 24 points out of the view at a
 side (`LINE_SIDE_ROOM` in `display`), and the scroll frames are at the
 numbers of `origin/main` again (not marked).
 
-Not measured: `app.py` (the launch of the app), a drag of an edge on a
-table of many rows (each step lays out all the rows that had records),
-and a step of the sideways scroll (it moves each line and each record
-of the table). Both are in the open work of `AGENTS.md`.
+`app.py`, Release builds of the base (4426c4bb) and of the change in
+turns, ten launches of each document:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 676 / 676 | 661 / 592 | -2.2 % / -12.4 % (marked for long) |
+| The start of the process to the drawn frame, short / long (ms) | 570 / 572 | 544 / 544 | not marked (±10 to 15 %) |
+| CPU of the app process 6 s after the frame, short / long (ms) | 508 / 592 | 513 / 603 | not marked |
+| Instructions then, short / long (millions) | 3537 / 4641 | 3533 / 4632 | -0.1 % / -0.2 % |
+| Memory then, short / long (MB) | 69.2 / 91.1 | 69.0 / 90.9 | not marked |
+
+The marked time of `long` is not of the change: the instructions are the
+same to 0.2 %, and the time from the start of the process is not
+marked, so the difference is in the time of the `open` command.
+
+Not measured: a drag of an edge on a table of many rows (each step lays
+out all the rows that had records), and a step of the sideways scroll
+(it moves each line and each record of the table). Both are in the open
+work of `AGENTS.md`.

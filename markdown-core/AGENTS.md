@@ -1932,7 +1932,9 @@ The columns of a table of the reader (2026-12-10, `table_columns.odin`):
   says how far the blocks after it moved) would keep both.
 - A drag lays out the table again at each step (`remake_blocks`), with
   no widths of cells to find: all the rows that had records, so each
-  row of a table that was laid out to its end. Not measured on a table
+  row of a table that was laid out to its end. When the place of the
+  reader is in the table (`restore_place`), the step also lays the
+  table out to its end, from a table that was in progress too. Not measured on a table
   of many rows; the way out is a table that is left in progress during
   the drag (the rows down to the view), and one width for each frame in
   the host.

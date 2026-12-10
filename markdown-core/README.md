@@ -178,8 +178,9 @@ lines, a folded text in lines below its key.
 
 The columns of a table have the widths of their widest cells. In a
 table that is too wide for the text, the columns that are wider than 24
-sizes of the text get narrower, down to that width, and their cells
-wrap. A table that is still too wide keeps those widths and scrolls
+sizes of the text get narrower, only as much as the table needs to fit
+and not below that width, and their cells wrap. A table that is still
+too wide with those columns at that width scrolls
 sideways, as a code block does, with the scroll bar of the system below
 it: it starts where the text starts and shows over all of the width of
 the view. A table in a quote, a list, or an alert, and one with a

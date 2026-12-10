@@ -171,8 +171,15 @@ table_move :: proc(l: ^Layout, key: Code_Key, slot: int, to: f32) -> bool {
 		d.x += dx
 	}
 	box.code_x = to
-	code_view_set(l, key, {x = to})
+	table_view_x_set(l, key, to)
 	return true
+}
+
+// Keeps how far the table of a key is left of its place, for a new
+// layout of it.
+@(private)
+table_view_x_set :: proc(l: ^Layout, key: Code_Key, x: f32) {
+	code_view_set(l, key, x == 0 ? Code_View{} : Code_View{x = x, table = true})
 }
 
 // A table that is wider than the text, as a code block that scrolls is
@@ -247,7 +254,9 @@ table_set_column :: proc(l: ^Layout, key: Code_Key, column: int, width: f32) -> 
 	// A table that scrolls sideways has no widest.
 	most := table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
 	to := clamp(width, least, most)
-	if _, had := l.table_views[key]; had && abs(to - now) < 0.01 {
+	// No change of the width is no widths of the reader: a press on an
+	// edge with no move leaves the table with the widths of its cells.
+	if abs(to - now) < 0.01 {
 		return false
 	}
 	view := make(Table_View, b.columns)
@@ -301,7 +310,9 @@ table_view_widths :: proc(l: ^Layout, key: Code_Key, columns: int, widths: []f32
 @(private)
 table_views_forget :: proc(l: ^Layout) -> (changed: bool) {
 	// The map is empty before a table is laid out again: a layout reads it.
-	keys := make([dynamic]Code_Key, 0, len(l.table_views), context.temp_allocator)
+	// Not in the memory of one step: a layout of a block frees that.
+	keys := make([dynamic]Code_Key, 0, len(l.table_views))
+	defer delete(keys)
 	for key in l.table_views {
 		append(&keys, key)
 	}

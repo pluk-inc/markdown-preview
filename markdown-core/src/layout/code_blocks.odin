@@ -31,6 +31,9 @@ Code_Key :: struct {
 // it: not wrapped, at its left edge.
 Code_View :: struct {
 	wrapped: bool,
+	// The view is of a table: a code block that comes at the place of
+	// the table in one change (the same key) does not start moved.
+	table:   bool,
 	x:       f32, // how far the lines start left of their place, in points
 }
 

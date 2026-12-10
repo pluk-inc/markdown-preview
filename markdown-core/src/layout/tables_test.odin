@@ -1268,11 +1268,15 @@ test_table_with_a_picture_stays_in_its_room :: proc(t: ^testing.T) {
 	all_of(&f.page)
 	part := &f.page.parts[0]
 	head := part.decor[part.boxes[0].decor_first]
+	// The table has room to grow: the drag changes it.
+	before := head.w
+	testing.expectf(t, before < f.page.column - 40, "%v leaves no room in %v", before, f.page.column)
 	edge, on := table_edge_at(&f.page, head.x + head.w - 2, part.top + f64(head.y + head.h / 2))
 	testing.expect(t, on)
-	table_set_column(&f.page, edge.key, edge.column, 3000)
+	testing.expect(t, table_set_column(&f.page, edge.key, edge.column, 3000))
 	part = &f.page.parts[0]
 	head = part.decor[part.boxes[0].decor_first]
+	testing.expectf(t, head.w > before + 40, "%v is not wider than %v", head.w, before)
 	testing.expectf(t, head.w <= f.page.column + 0.5, "%v is wider than the room %v", head.w, f.page.column)
 	testing.expect_value(t, part.boxes[0].code_x, 0)
 	found: [2]Code_Block
@@ -1290,6 +1294,7 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		pad_x, _ := cell_pad(&f.page)
 		part := &f.page.parts[0]
 		head := part.decor[part.boxes[0].decor_first]
+		head_height := head.h
 		middle := part.top + f64(head.y + head.h / 2)
 		// No edge in the middle of a cell and below the header.
 		_, in_cell := table_edge_at(&f.page, head.x + 12, middle)
@@ -1362,13 +1367,16 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		part = &f.page.parts[0]
 		head = part.decor[part.boxes[0].decor_first]
 		testing.expectf(t, abs(part.decor[part.boxes[0].decor_first + 3].x - (head.x + TABLE_COLUMN_LEAST + 2 * pad_x)) < 0.01, "%v is not %v", part.decor[part.boxes[0].decor_first + 3].x, head.x + TABLE_COLUMN_LEAST + 2 * pad_x)
-		// The width of the name of the column.
+		// The width of the name of the column, for both: the first one
+		// is at its least width, where its name wraps.
+		testing.expect(t, table_fit_column(&f.page, last.key, 0))
 		testing.expect(t, table_fit_column(&f.page, last.key, 1))
 		part = &f.page.parts[0]
 		box := part.boxes[0]
 		head = part.decor[box.decor_first]
 		// The header is one line again: as high as the header of the
 		// first layout was.
+		testing.expectf(t, abs(head.h - head_height) < 0.01, "the header is %v high, not %v", head.h, head_height)
 		testing.expect(t, head.w < f.page.column)
 		expect_ok(t, &f.page)
 		// Another document forgets the widths.

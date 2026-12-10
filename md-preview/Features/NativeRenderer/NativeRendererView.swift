@@ -1331,8 +1331,9 @@ final class NativeRendererView: NSView {
         hidePills()
         figureDrag = nil
         columnDrag = nil
-        // The core forgot the edge that it showed, with its table.
-        shownColumnEdge = nil
+        // The edge that showed goes in the core too: its table can have
+        // other columns now, and the pointer is asked again.
+        showColumnEdge(nil)
         releaseFigurePinch()
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.

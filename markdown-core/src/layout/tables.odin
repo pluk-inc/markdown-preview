@@ -451,7 +451,13 @@ table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bo
 	narrow = set
 	total: f32
 	for &w in widths[:columns] {
-		w = max(w, TABLE_COLUMN_LEAST)
+		// The widths of the reader are as they are: the one of a drag
+		// has its least (`table_set_column`), and the others are the
+		// ones that showed, which can be less in a table that was made
+		// narrower for its room.
+		if !set {
+			w = max(w, TABLE_COLUMN_LEAST)
+		}
 		total += w + 2 * pad_x
 	}
 	if total > width && scrolls {
@@ -516,10 +522,10 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 		key := Code_Key{l.open, b.source}
 		placed := &work.boxes[len(work.boxes) - 1]
 		placed.code_x = 0
-		if view, moved := l.code_views[key]; moved {
+		if view, moved := l.code_views[key]; moved && view.table {
 			placed.code_x = clamp(view.x, 0, table_most_x(l, b, part.table.columns[columns], width))
 			if placed.code_x != view.x {
-				code_view_set(l, key, {x = placed.code_x})
+				table_view_x_set(l, key, placed.code_x)
 			}
 		}
 		table_frame(l, b, x - placed.code_x, part.table.columns)
