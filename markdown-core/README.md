@@ -145,8 +145,10 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-A diagram of a type that a later version of the diagram library's
-upstream adds (such a block shows as its code),
+A diagram of a type that the diagram library does not draw (a type
+that it does not know shows the message of an error above its code;
+one that it knows and has not ported, of which there is none now, shows
+as its code),
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), the
