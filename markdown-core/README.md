@@ -145,7 +145,8 @@ with each change to the parser or the layout.
 
 ## What it does not do yet
 
-Diagrams of types other than the flowchart and the sequence diagram,
+A diagram of a type that a later version of the diagram library's
+upstream adds (such a block shows as its code),
 syntax colors for a language that is not one of the 37 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), the
@@ -277,7 +278,7 @@ starts in the source of a block and ends in another block shows the
 block as what it says again, and its end can be at another place; `style` attributes are not
 read; lists, tables, and quotes written in HTML show as text.
 
-Diagrams of the flowchart and the sequence types are in: a fenced code block of the
+Diagrams are in, all the types of the diagram library: a fenced code block of the
 language `mermaid` shows as its drawing, as the web page shows it (a
 frame of the width of the text with a thin line around it, the drawing
 in the middle at its own size, smaller when it is wider than the frame
