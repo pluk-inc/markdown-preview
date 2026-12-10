@@ -245,7 +245,9 @@ block_top :: proc(l: ^Layout, block: int) -> (y: f64, changed: bool, ok: bool) {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return
 	}
-	changed = lay_out_block(l, block)
+	// A block in the body of a closed alert: the alert opens for it.
+	changed = fold_reveal(l, block)
+	changed |= lay_out_block(l, block)
 	p, slot := document.locate(l.doc, block)
 	part := &l.parts[p]
 	if slot >= len(part.boxes) {

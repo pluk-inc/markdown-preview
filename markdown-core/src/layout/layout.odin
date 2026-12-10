@@ -194,7 +194,7 @@ Decor :: struct {
 		// The bar of a quote and the slice of the card of an alert
 		// (`.Bar`, `.Card`): its corners that are round.
 		corners:     bit_set[Corner;u8],
-		icon:        document.Alert_Kind, // `.Icon`
+		icon:        Icon, // `.Icon`
 	},
 	kind:       Decor_Kind,
 	above:      bool, // a line through text: drawn over the selection, as the text is
@@ -309,7 +309,19 @@ Layout :: struct {
 	gap:            f32,
 	// The steps of the icons of alerts, made the first time that each
 	// shows (`alert_icon`).
-	icons:          [document.Alert_Kind][]base.Step,
+	icons:          [ICONS][]base.Step,
+	// What the reader did to the alerts that fold, by the number of the
+	// title block: open or not (folds.odin). A new layout of the same
+	// document keeps it.
+	folds:          map[int]bool,
+	// Each alert shows open: the view is an editor.
+	unfolded:       bool,
+	// The chevron of one title block shows at a step of its turn
+	// (`fold_turn`).
+	turns:          bool,
+	turn_title:     int,
+	turn_icon:      Icon,
+	fold_memo:      [FOLD_MEMO]Fold_Memo,
 	y:              f32, // from the top of the open part
 	// The range of the page that keeps its shaped text (window.odin).
 	keep_y0:        f64,
@@ -387,6 +399,7 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.column_x += inset
 	l.column -= 2 * inset
 	l.keep_y0, l.keep_y1 = 0, 1e30
+	fold_memo_clear(l)
 	panel_begin(l, true)
 	if doc != nil {
 		for _, p in doc.parts {
@@ -423,15 +436,15 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
-		for block := change.first; block < change.first + change.added; {
-			p, slot := document.locate(l.doc, block)
-			count := min(change.first + change.added - block, l.doc.parts[p].count - slot)
-			if change.added != 1 || !remake_rows(l, p, slot, change) {
-				remake_blocks(l, p, slot, count)
-			}
-			block += count
+		rows := false
+		if change.added == 1 {
+			p, slot := document.locate(l.doc, change.first)
+			rows = remake_rows(l, p, slot, change)
 		}
-		if change.added > 0 {
+		if !rows {
+			remake_range(l, change.first, change.added)
+		}
+		if folds_spread(l, change) || change.added > 0 {
 			sum_tops(l)
 			when ODIN_DEBUG {
 				problem := check(l)
@@ -451,10 +464,23 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	for p in first ..< first + change.parts_added {
 		inject_at(&l.parts, p, part_new(l, p))
 	}
+	folds_spread(l, change)
 	sum_tops(l)
 	when ODIN_DEBUG {
 		problem := check(l)
 		assert(problem == "", problem)
+	}
+}
+
+// Some blocks of the document are laid out again, part by part
+// (`remake_blocks`). The caller sums the tops again.
+@(private)
+remake_range :: proc(l: ^Layout, first, count: int) {
+	for block := first; block < first + count; {
+		p, slot := document.locate(l.doc, block)
+		some := min(first + count - block, l.doc.parts[p].count - slot)
+		remake_blocks(l, p, slot, some)
+		block += some
 	}
 }
 
@@ -625,6 +651,7 @@ destroy :: proc(l: ^Layout) {
 	formulas_destroy(&l.formulas)
 	delete(l.shown)
 	delete(l.code_views)
+	delete(l.folds)
 	delete(l.parts)
 	work_delete(&l.work)
 	work_delete(&l.below)
@@ -1463,7 +1490,11 @@ empty_height :: proc(l: ^Layout) -> f32 {
 // The height of a block that is not laid out, with the space above it:
 // from the size of its text, with no shaping.
 @(private)
-estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
+estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
+	if block_hidden(l, block, b) {
+		return 0
+	}
+	first := block == 0
 	// The mean width of a character, in sizes of its font.
 	CHAR :: 0.5
 	MONO_CHAR :: 0.6
@@ -1506,7 +1537,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
 	// The padding of the cards of the alerts that start and end at it.
-	above, below := alert_room(b, 0)
+	above, below := alert_room(b, 0, shown_closes(l, block, b))
 	return height + (first ? 0 : space_above(l, b, size)) + above + below
 }
 
@@ -1515,7 +1546,7 @@ estimate_block :: proc(l: ^Layout, b: ^document.Block, first: bool) -> f32 {
 estimate :: proc(l: ^Layout, part, from: int) -> (height: f32) {
 	blocks := document.part_blocks(l.doc.parts[part])
 	for &b, slot in blocks[min(from, len(blocks)):] {
-		height += estimate_block(l, &b, part == 0 && from + slot == 0)
+		height += estimate_block(l, l.doc.starts[part] + from + slot, &b)
 	}
 	return
 }
@@ -1612,7 +1643,7 @@ QUOTE_BAR_RADIUS :: 1.5
 // containers that a block knows the kinds of (`document.NEST_MOST`), a
 // level is a quote until the block has a record for each.
 @(private)
-push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
+push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes: int) {
 	if b.quote_depth == 0 {
 		return
 	}
@@ -1628,7 +1659,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 			continue
 		}
 		records += 1
-		above, _ := alert_room(b, level)
+		above, _ := alert_room(b, level, closes)
 		gap: f32
 		corners: bit_set[Corner;u8]
 		if level < opens {
@@ -1637,7 +1668,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32) {
 			gap = above
 			corners += {.Top_Left, .Top_Right}
 		}
-		if level >= depth - document.nest_closes(b) {
+		if level >= depth - closes {
 			corners += {.Bottom_Left, .Bottom_Right}
 		}
 		if kind == .Alert {
@@ -1666,8 +1697,8 @@ level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kin
 // that start at the block (`above`) and that end at it (`below`): the
 // padding of each card above its first block and below its last one.
 @(private)
-alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
-	if b.quote_depth == 0 || (b.opens == 0 && b.closes == 0) {
+alert_room :: proc(b: ^document.Block, level, closes: int) -> (above, below: f32) {
+	if b.quote_depth == 0 || (b.opens == 0 && closes == 0) {
 		return
 	}
 	depth := min(document.nest_depth(b), document.NEST_MOST)
@@ -1678,7 +1709,7 @@ alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
 		if inner >= document.nest_depth(b) - document.nest_opens(b) {
 			above += ALERT_PAD_Y
 		}
-		if inner >= document.nest_depth(b) - document.nest_closes(b) {
+		if inner >= document.nest_depth(b) - closes {
 			below += ALERT_PAD_Y
 		}
 	}
@@ -1693,10 +1724,10 @@ alert_room :: proc(b: ^document.Block, level: int) -> (above, below: f32) {
 // that goes on reaches to the bottom of the box, so its record and the
 // one of the next block meet. Returns the bottom of the box.
 @(private)
-finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32) -> f32 {
-	_, closing := alert_room(b, 0)
+finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32, closes: int) -> f32 {
+	_, closing := alert_room(b, 0, closes)
 	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
-	set_container_bottoms(l.work.decor[box.decor_first:], b, text_bottom, bottom)
+	set_container_bottoms(l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
 	return bottom
 }
 
@@ -1704,7 +1735,7 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 // of its box: at the padding below the text for a container that ends at
 // the block, at the bottom of the box for one that goes on.
 @(private)
-set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, text_bottom, bottom: f32) {
+set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
 	if b.quote_depth == 0 {
 		return
 	}
@@ -1720,8 +1751,8 @@ set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, text_bottom, b
 		if level >= depth {
 			break
 		}
-		_, below := alert_room(b, level)
-		d.h = (level >= depth - document.nest_closes(b) ? text_bottom + below : bottom) - d.y
+		_, below := alert_room(b, level, closes)
+		d.h = (level >= depth - closes ? text_bottom + below : bottom) - d.y
 		level += 1
 		records += 1
 	}
@@ -1761,6 +1792,17 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 		progressed = true
 		b := &blocks.blocks[slot]
+		block := l.doc.starts[index] + slot
+		// A block of the body of a closed alert does not show: a box of
+		// no height, with no records (folds.odin).
+		if !l.in_block && block_hidden(l, block, b) {
+			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras)})
+			show_work(l)
+			continue
+		}
+		// The containers that end at the block as it shows: the title
+		// of a closed alert ends its card.
+		closes := shown_closes(l, block, b)
 		new_lines := len(work.lines)
 		left, right := nest_x(l, b)
 		x := l.column_x + left
@@ -1784,7 +1826,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
 			// The block right after the title of an alert is near it.
-			if above, _ := alert_room(b, 0); above > 0 {
+			if above, _ := alert_room(b, 0, closes); above > 0 {
 				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
 			} else if after_title(l, index, slot, b) {
 				l.gap = ALERT_TITLE_GAP
@@ -1794,7 +1836,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// the rest of the part. The estimate of a block is made one
 			// time for the first height of the part and one time here.
 			part := open_part(l)
-			part.block_rest = estimate_block(l, b, index == 0 && slot == 0)
+			part.block_rest = estimate_block(l, block, b)
 			part.rest -= part.block_rest
 			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras)})
 			l.in_block = true
@@ -1830,7 +1872,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// progress while the reader is in it. They are the first
 				// records of the box, so the marker comes after them.
 				push_decor(l, x, l.y, width, 0, l.style.code_block, CODE_RADIUS, l.style.code_border)
-				push_containers(l, b, l.y, 0)
+				push_containers(l, b, l.y, 0, closes)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
 				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
@@ -1871,10 +1913,10 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			if b.marker == .Alert {
 				// The title of an alert, after its icon (`place_marker`),
 				// in the color of its kind.
-				look = alert_title_look(l, max(width - alert_icon_room(l), ROOM_LEAST))
+				look = alert_title_look(l, alert_title_room(l, b, width))
 				if len(b.text.bytes) > 0 {
 					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
-					l.y = place_alert_title(l, b, para, x, l.y, width)
+					l.y = place_alert_title(l, block, b, para, x, l.y, width)
 					break
 				}
 				// No title of its own: the type of its tag, as the number
@@ -1886,7 +1928,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				}
 				append(&work.paras, Para{block = i32(slot), len = len(label), look = look})
 				shape_marker(l, &work.paras[len(work.paras) - 1], label)
-				l.y = place_alert_title(l, b, len(work.paras) - 1, x, l.y, width)
+				l.y = place_alert_title(l, block, b, len(work.paras) - 1, x, l.y, width)
 				break
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
@@ -1925,14 +1967,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// A code block and a table have their bars from their first
 			// step on.
 			if b.kind != .Code && b.kind != .Table {
-				push_containers(l, b, box.top, l.y - box.top)
+				push_containers(l, b, box.top, l.y - box.top, closes)
 			}
 			l.in_block = false
 			// Each empty paragraph after the block has a line of its
 			// own at the bottom of the box of the block, where a caret
 			// can be: below the padding of the cards of the alerts that
 			// end at it.
-			l.y = finish_containers(l, b, box, l.y)
+			l.y = finish_containers(l, b, box, l.y, closes)
 		}
 		box.bottom = l.y
 		box.line_end = len(work.lines)

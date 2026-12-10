@@ -27,13 +27,35 @@ alert_title_look :: proc(l: ^Layout, limit: f32 = 0) -> Text_Look {
 }
 
 // Places the title of an alert after its icon, in the color of its kind.
+// The title of an alert that folds has a chevron after its last line,
+// which points down while the alert is open and right while it is
+// closed, as the web page has it (`summary.markdown-alert-title::after`).
 // Returns the y below it.
 @(private)
-place_alert_title :: proc(l: ^Layout, b: ^document.Block, para: int, x, y, width: f32) -> f32 {
-	kind, _ := document.alert_of(b)
+place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int, x, y, width: f32) -> f32 {
+	kind, fold := document.alert_of(b)
 	l.work.paras[para].tint = u8(kind) + 1
-	room := alert_icon_room(l)
-	return place_para(l, para, x + room, y, max(width - room, ROOM_LEAST))
+	lines := len(l.work.lines)
+	bottom := place_para(l, para, x + alert_icon_room(l), y, alert_title_room(l, b, width))
+	if fold != .None && len(l.work.lines) > lines {
+		last := l.work.lines[len(l.work.lines) - 1]
+		size := alert_title_size(l)
+		icon := alert_closed(l, block, b) ? ICON_CLOSED : ICON_OPEN
+		append(&l.work.decor, Decor{x = last.x + last.line.width + alert_chevron_room(l) - size, y = last.top + (last.height - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
+	}
+	return bottom
+}
+
+// The room of the text of the title of an alert in the room of its
+// block: after its icon, and before its chevron when it folds.
+alert_title_room :: proc(l: ^Layout, b: ^document.Block, width: f32) -> f32 {
+	return max(width - alert_icon_room(l) - (folds(b) ? alert_chevron_room(l) : 0), ROOM_LEAST)
+}
+
+// The room of the chevron after the title of an alert that folds: the
+// space before it and the chevron, as high as the size of the title.
+alert_chevron_room :: proc(l: ^Layout) -> f32 {
+	return 1.35 * alert_title_size(l)
 }
 
 // The room of the icon before the title: the icon, as high as the size
@@ -102,23 +124,49 @@ ALERT_ICONS := [document.Alert_Kind]string {
 	.Quote = "M1.75 2.5h10.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1 0-1.5Zm4 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5ZM2.5 7.75v6a.75.75 0 0 1-1.5 0v-6a.75.75 0 0 1 1.5 0Z",
 }
 
-// The number of the shape of the icon of a kind in the gray atlas
+// The chevron of an alert that folds: GitHub's chevron that points
+// right, the one of the web page (`alertChevronMask`). The one that
+// points down is the same shape, turned.
+@(private)
+ALERT_CHEVRON :: "M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"
+
+// An icon of an alert (`Decor_Kind.Icon`): the one of a kind
+// (`document.Alert_Kind`, by its number), or a chevron.
+Icon :: distinct u8
+
+// The chevron of an alert that folds points right while the alert is
+// closed and down while it is open. The icons between the two are the
+// steps of its turn, for the frames after a click (`fold_turn`).
+CHEVRON_TURNS :: 12
+ICON_CLOSED :: Icon(len(document.Alert_Kind))
+ICON_OPEN :: ICON_CLOSED + CHEVRON_TURNS
+ICONS :: int(ICON_OPEN) + 1
+
+// The number of the shape of an icon in the gray atlas
 // (`text.cache_shape`).
 @(private)
 ALERT_ICON_SHAPE :: u64(0xA1E7_0000)
 
-// The steps of the icon of a kind, in parts of its size (0 to 1, y down).
-// Made from its path the first time, and kept by the layout.
+// The steps of an icon, in parts of its size (0 to 1, y down). Made from
+// its path the first time, and kept by the layout.
 @(private)
-alert_icon :: proc(l: ^Layout, kind: document.Alert_Kind) -> []base.Step {
-	if steps := l.icons[kind]; steps != nil {
+alert_icon :: proc(l: ^Layout, icon: Icon) -> []base.Step {
+	if steps := l.icons[icon]; steps != nil {
 		return steps
 	}
 	segments := make([dynamic]svg.Segment, context.temp_allocator)
-	svg.path_segments(ALERT_ICONS[kind], &segments)
+	svg.path_segments(icon < ICON_CLOSED ? ALERT_ICONS[document.Alert_Kind(icon)] : ALERT_CHEVRON, &segments)
 	steps := make([]base.Step, len(segments))
+	// A chevron is turned to the right around its middle, a quarter turn
+	// for the open one: each point (x, y) is at (1 - y, x) then.
+	turn := icon > ICON_CLOSED ? f32(icon - ICON_CLOSED) / CHEVRON_TURNS * math.PI / 2 : 0
+	sin, cos := math.sin(turn), math.cos(turn)
 	for s, i in segments {
-		p := [6]f32{f32(s.p[0]) / 16, f32(s.p[1]) / 16, f32(s.p[2]) / 16, f32(s.p[3]) / 16, f32(s.p[4]) / 16, f32(s.p[5]) / 16}
+		p: [6]f32
+		for at in 0 ..< 3 {
+			x, y := f32(s.p[at * 2]) / 16 - 0.5, f32(s.p[at * 2 + 1]) / 16 - 0.5
+			p[at * 2], p[at * 2 + 1] = 0.5 + x * cos - y * sin, 0.5 + x * sin + y * cos
+		}
 		switch s.kind {
 		case .Move:
 			steps[i] = {op = .Move, x = p[0], y = p[1]}
@@ -130,7 +178,7 @@ alert_icon :: proc(l: ^Layout, kind: document.Alert_Kind) -> []base.Step {
 			steps[i] = {op = .Close}
 		}
 	}
-	l.icons[kind] = steps
+	l.icons[icon] = steps
 	return steps
 }
 
@@ -153,7 +201,7 @@ alert_default_title :: proc(l: ^Layout, part, slot: int) -> string {
 place_alert_icon :: proc(l: ^Layout, b: ^document.Block, x, y: f32) {
 	kind, _ := document.alert_of(b)
 	size := alert_title_size(l)
-	append(&l.work.decor, Decor{x = x, y = y + (alert_title_line(l) - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = kind, kind = .Icon})
+	append(&l.work.decor, Decor{x = x, y = y + (alert_title_line(l) - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = Icon(kind), kind = .Icon})
 }
 
 // The quad of the icon of an alert (`Decor_Kind.Icon`), from the gray

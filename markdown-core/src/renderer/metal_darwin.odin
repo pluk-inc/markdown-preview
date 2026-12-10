@@ -25,6 +25,18 @@ foreign libobjc {
 Uniforms :: struct {
 	viewport: [2]f32,
 	scroll:   [2]f32,
+	fade:     [2]f32, // x: how much of each quad shows, 0 to 1; y: not used
+}
+
+// A frame that shows a part of the page moved up: the page from `cut`
+// of the view on (px from its top) shows what is `shift` px below it, so
+// the part of the page between is out of the frame. Between `fade_top`
+// and `cut`, the text and the pictures show by `alpha` (0 to 1) and the
+// rest as it is. The display list is as it is: for a part of the page
+// that comes into view or goes out of it over some frames.
+Slide :: struct {
+	cut, shift:      f32,
+	fade_top, alpha: f32,
 }
 
 // The device, the command queue and the pipeline are the same for every
@@ -400,6 +412,7 @@ Frame :: struct {
 	// the frame's.
 	using state: Renderer,
 	scroll_px:   f32,
+	slide:       Maybe(Slide),
 }
 
 // The GPU objects that a renderer, or a frame, has a reference to: the
@@ -420,13 +433,13 @@ release_objects :: proc(r: ^Renderer) {
 	}
 }
 
-frame_begin :: proc(r: ^Renderer, scroll_px: f32) -> Frame {
+frame_begin :: proc(r: ^Renderer, scroll_px: f32, slide: Maybe(Slide) = nil) -> Frame {
 	for object in objects(r) {
 		if object != nil {
 			objc_retain(object)
 		}
 	}
-	frame := Frame{state = r^, scroll_px = scroll_px}
+	frame := Frame{state = r^, scroll_px = scroll_px, slide = slide}
 	frame.textures, frame.draws = nil, nil
 	if len(r.draws) > 0 {
 		frame.draws = make([dynamic]Picture_Draw, 0, len(r.draws))
@@ -517,34 +530,57 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	cb := shared.queue->commandBuffer()
 	enc := cb->renderCommandEncoderWithDescriptor(pass)
 	if f.gray.texture != nil {
-		uniforms := Uniforms {
-			viewport = {f.width * f.scale, f.height * f.scale},
-			scroll   = {0, f.scroll_px},
-		}
 		texture := drawable->texture()
-		clip := MTL.ScissorRect {
-			width  = min(NS.UInteger(max(f.page_width * f.scale, 1)), texture->width()),
-			height = texture->height(),
-		}
-		MTL.RenderCommandEncoder_setScissorRects_slice(enc, {clip})
+		width := min(NS.UInteger(max(f.page_width * f.scale, 1)), texture->width())
+		height := texture->height()
 		enc->setRenderPipelineState(shared.pipeline)
-		enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
 		enc->setFragmentTexture(f.gray.texture, 0)
 		enc->setFragmentTexture(f.color.texture != nil ? f.color.texture : f.gray.texture, 1)
-		// A texture in each place that the shader has, also with no picture.
-		enc->setFragmentTexture(f.gray.texture, 2)
-		draw_quads(enc, &f.rects)
-		draw_quads(enc, &f.selection)
-		// Each picture is a draw of one quad with its texture. Over the
-		// selection, as the text is: a selection that has a picture in
-		// it shows around the picture and does not cover it.
-		for draw in f.draws {
-			enc->setVertexBuffer(f.pictures.buffer, NS.UInteger(draw.quad * size_of(base.Quad)), 0)
-			enc->setFragmentTexture(draw.texture, 2)
-			enc->drawPrimitives(.TriangleStrip, 0, 4, 1)
+		// The bands of a slide (`Slide`): the page down to the part that
+		// fades, that part down to the cut, and from the cut on what is
+		// `shift` below it. With no slide, all of the view is the last.
+		slide := f.slide.? or_else Slide{}
+		cut := min(NS.UInteger(max(slide.cut, 0)), height)
+		top := min(NS.UInteger(max(slide.fade_top, 0)), cut)
+		bands := [3]struct {
+			y, end:        NS.UInteger,
+			scroll, alpha: f32,
+		}{{0, top, f.scroll_px, 1}, {top, cut, f.scroll_px, slide.alpha}, {cut, height, f.scroll_px + slide.shift, 1}}
+		for band in bands {
+			if band.end <= band.y {
+				continue
+			}
+			uniforms := Uniforms {
+				viewport = {f.width * f.scale, f.height * f.scale},
+				scroll   = {0, band.scroll},
+				fade     = {1, 0},
+			}
+			MTL.RenderCommandEncoder_setScissorRects_slice(enc, {MTL.ScissorRect{y = band.y, width = width, height = band.end - band.y}})
+			enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
+			// A texture in each place that the shader has, also with no picture.
+			enc->setFragmentTexture(f.gray.texture, 2)
+			draw_quads(enc, &f.rects)
+			draw_quads(enc, &f.selection)
+			// The text and the pictures of a band that fades.
+			if band.alpha != 1 {
+				uniforms.fade.x = band.alpha
+				enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
+			}
+			// Each picture is a draw of one quad with its texture. Over the
+			// selection, as the text is: a selection that has a picture in
+			// it shows around the picture and does not cover it.
+			for draw in f.draws {
+				enc->setVertexBuffer(f.pictures.buffer, NS.UInteger(draw.quad * size_of(base.Quad)), 0)
+				enc->setFragmentTexture(draw.texture, 2)
+				enc->drawPrimitives(.TriangleStrip, 0, 4, 1)
+			}
+			draw_quads(enc, &f.glyphs)
+			if band.alpha != 1 {
+				uniforms.fade.x = 1
+				enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
+			}
+			draw_quads(enc, &f.overlay)
 		}
-		draw_quads(enc, &f.glyphs)
-		draw_quads(enc, &f.overlay)
 	}
 	enc->endEncoding()
 	if with_window {

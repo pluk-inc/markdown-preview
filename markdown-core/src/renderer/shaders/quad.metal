@@ -15,6 +15,7 @@ struct Instance {
 struct Uniforms {
     float2 viewport;       // px
     float2 scroll;         // px, from the origin of the display list
+    float2 fade;           // x: how much of each quad shows, 0 to 1; y: not used
 };
 
 struct VOut {
@@ -28,6 +29,7 @@ struct VOut {
     float second [[flat]];     // rects: the second radius and its corners
     uint corners [[flat]];
     uint kind [[flat]];
+    float fade [[flat]];
 };
 
 vertex VOut vs_main(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -49,6 +51,7 @@ vertex VOut vs_main(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.second = i.kind == 0 ? i.uvsize.x : 0.0;
     o.corners = i.kind == 0 ? uint(i.uvsize.y) : 0;
     o.kind = i.kind;
+    o.fade = u.fade.x;
     return o;
 }
 
@@ -58,10 +61,10 @@ fragment float4 fs_main(VOut in [[stage_in]],
                         texture2d<float> picture [[texture(2)]]) {
     if (in.kind == 1) {
         float a = gray.read(uint2(in.uv)).r * in.color.a;
-        return float4(in.color.rgb * a, a);
+        return float4(in.color.rgb * a, a) * in.fade;
     }
     if (in.kind == 2) {
-        return color.read(uint2(in.uv));
+        return color.read(uint2(in.uv)) * in.fade;
     }
     // How much of the pixel is inside the round corners.
     float inside = 1.0;
@@ -89,8 +92,8 @@ fragment float4 fs_main(VOut in [[stage_in]],
         // premultiplied.
         constexpr sampler smooth(address::clamp_to_edge, filter::linear);
         float in_pixels = all(in.uv >= 0.0) && all(in.uv <= 1.0) ? 1.0 : 0.0;
-        return picture.sample(smooth, in.uv) * inside * in_pixels;
+        return picture.sample(smooth, in.uv) * inside * in_pixels * in.fade;
     }
     float a = in.color.a * inside;
-    return float4(in.color.rgb * a, a);
+    return float4(in.color.rgb * a, a) * in.fade;
 }

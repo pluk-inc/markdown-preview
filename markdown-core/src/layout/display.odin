@@ -325,7 +325,11 @@ display_part :: proc(
 				append(rects, bar_quad(d, scale, part.top, origin_y))
 			case .Card:
 			case .Icon:
-				if quad, ok := icon_quad(l, cache, d, part.top, origin_y); ok {
+				shown := d
+				if l.turns && d.icon >= ICON_CLOSED && l.turn_title == l.doc.starts[p] + first + i {
+					shown.icon = l.turn_icon
+				}
+				if quad, ok := icon_quad(l, cache, shown, part.top, origin_y); ok {
 					append(glyphs, quad)
 				}
 			case .Fill:

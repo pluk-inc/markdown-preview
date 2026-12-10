@@ -274,6 +274,23 @@ Ctx :: struct {
 	find_bounced:    time.Tick,
 	bounce_shown:    bool,
 	bounce_quads:    [dynamic]base.Quad,
+	// The body of an alert that a click opened or closed comes into
+	// view or goes out of it, in the frames from a time on
+	// (`fold_frame`).
+	fold_slide:      Maybe(Fold_Slide),
+}
+
+// The slide of the body of an alert (`Ctx.fold_slide`). The alert is
+// open while it runs, in its state and in the layout: the frames leave
+// a part of the range of the body out, and show the page below it moved
+// up by that much.
+Fold_Slide :: struct {
+	title:       int, // the title block of the alert
+	started:     time.Tick,
+	closing:     bool, // the alert closes at the end of the slide
+	// How open the alert showed at the start (`fold_open`): 0 or 1, or
+	// between the two for a click while the slide before it ran.
+	from:        f64,
 }
 
 // A figure (a diagram) whose pixels the core makes: the number of its
@@ -360,6 +377,11 @@ show :: proc(ctx: ^Ctx) {
 	height := f64(ctx.height)
 	ctx.shown_y0 = max(ctx.scroll - SHOWN_ABOVE * height, ctx.page.origin)
 	ctx.shown_y1 = ctx.scroll + SHOWN_BELOW * height
+	// The page below the body of an alert that slides shows right below
+	// its title, however high the body is (`fold_frame`).
+	if _, cut, hidden, slides := fold_hidden(ctx); slides {
+		ctx.shown_y1 = max(ctx.shown_y1, cut + hidden + height)
+	}
 	ctx.origin_px = math.floor(ctx.shown_y0 * f64(ctx.scale))
 	clear(&ctx.rects)
 	clear(&ctx.glyphs)
@@ -1788,8 +1810,22 @@ mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
 @(private)
 change_moved :: proc(ctx: ^Ctx, change: document.Change) {
 	layout.code_colors_moved(&ctx.code_colors, change)
+	// Before the layout of the new blocks, which asks which alerts are
+	// closed.
+	layout.folds_moved(&ctx.page, change)
+	// The body of an alert that slides: its range of the page is another
+	// one now. The slide is over, and an alert that was closing is
+	// closed, when the change left its title.
+	slide, slid := fold_slide_stop(ctx)
 	if ctx.layout_valid {
 		layout.apply_change(&ctx.page, change)
+		if title := slide.title; slid && slide.closing {
+			if title >= change.first + change.removed {
+				fold_close(ctx, title + change.added - change.removed)
+			} else if title < change.first {
+				fold_close(ctx, title)
+			}
+		}
 	}
 	find_moved(ctx, change)
 	layout.zooms_moved(&ctx.zooms, change)
@@ -1918,6 +1954,7 @@ reveal_block :: proc(ctx: ^Ctx, block: int, reveal: Maybe(int)) {
 // caller holds the two locks.
 @(private)
 reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
+	folds_update(ctx)
 	if ctx.doc.count == 0 {
 		return
 	}
@@ -3740,7 +3777,18 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 		if !ctx.layout_valid {
 			return
 		}
+		// Before the layout of the frame: the last frame of a slide of
+		// an alert that closes makes its blocks again.
+		if s, slides := ctx.fold_slide.?; slides && fold_time(s) >= 1 {
+			take_place(ctx)
+			fold_slide_end(ctx)
+		}
 		scroll_to(ctx, scroll_y, anchor_y)
+		// The chevron of an alert whose body slides turns with it: a new
+		// display list for each step of the turn.
+		if s, slides := ctx.fold_slide.?; slides && layout.fold_turn(&ctx.page, s.title, fold_open(s)) {
+			ctx.display_valid = false
+		}
 		// A figure whose draw gave no pixels is asked for again now: a
 		// display list that stays would not ask (`show_pictures`).
 		if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
@@ -3761,7 +3809,7 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			bounce_show(ctx)
 		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
-		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx))
+		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx), fold_frame(ctx))
 	}
 	// The frame can wait for the display. Other calls go on meanwhile, but
 	// no other frame: the draw lock is held to its end.
@@ -3786,12 +3834,19 @@ mdcore_tasks :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Task, c
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	tasks := make([]layout.Task_Place, max(int(capacity), 0), context.temp_allocator)
-	count := layout.tasks_between(&ctx.page, top, bottom, tasks)
+	// The frames of a slide show the page below its cut higher: by the
+	// height of the body at most, which is the same for each call of a
+	// slide (a host that calls again has room for the same number).
+	count := layout.tasks_between(&ctx.page, top, bottom + fold_body_height(ctx), tasks)
 	size := f64(layout.task_box_size(ctx.page.m))
-	for t, i in tasks[:min(count, len(tasks))] {
-		out[i] = {f64(t.x), t.y, size, c.long(document.task_line(&ctx.doc, t.part, t.block)), t.block.marker == .Task_Done}
+	shown := 0
+	for t in tasks[:min(count, len(tasks))] {
+		if y, visible := fold_shown(ctx, t.y, size); visible && y < bottom {
+			out[shown] = {f64(t.x), y, size, c.long(document.task_line(&ctx.doc, t.part, t.block)), t.block.marker == .Task_Done}
+			shown += 1
+		}
 	}
-	return c.long(count)
+	return c.long(count > len(tasks) ? count : shown)
 }
 
 @(export)
@@ -4229,7 +4284,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	if !ctx.layout_valid {
 		return false
 	}
-	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), y) or_return
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
 	// A host that asks only if an image is there.
 	if out == nil {
 		return true
@@ -4651,6 +4706,7 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
 	if ctx.layout_valid {
+		y := fold_page_y(ctx, y)
 		if number, definition, on_note := layout.note_at(&ctx.page, f32(x), y); on_note {
 			// The number of a reference, for the text of its footnote
 			// beside the pointer; the mark of a text has none.
@@ -4673,6 +4729,11 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 		if _, on_figure := layout.figure_at(&ctx.page, f32(x), y); on_figure {
 			return .Figure
 		}
+		// The title of an alert that folds is what a click opens and
+		// closes it with: the arrow, as over the title of the web page.
+		if _, on_fold := layout.fold_at(&ctx.page, f32(x), y); on_fold {
+			return .Default
+		}
 		if layout.text_at(&ctx.page, f32(x), y) {
 			return .Text
 		}
@@ -4693,7 +4754,7 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	if !ctx.layout_valid {
 		return nil
 	}
-	link, on_link := layout.link_at(&ctx.page, f32(x), y)
+	link, on_link := layout.link_at(&ctx.page, f32(x), fold_page_y(ctx, y))
 	if !on_link {
 		return nil
 	}
@@ -4893,11 +4954,16 @@ mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Ho
 		return 0
 	}
 	blocks := make([]layout.Code_Block, max(int(capacity), 0), context.temp_allocator)
-	count := layout.code_blocks_between(&ctx.page, top, bottom, blocks)
-	for b, i in blocks[:min(count, len(blocks))] {
-		out[i] = {f64(b.left), b.top, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
+	// As `mdcore_tasks`, for the frames of a slide.
+	count := layout.code_blocks_between(&ctx.page, top, bottom + fold_body_height(ctx), blocks)
+	shown := 0
+	for b in blocks[:min(count, len(blocks))] {
+		if y, visible := fold_shown(ctx, b.top, f64(b.height)); visible && y < bottom {
+			out[shown] = {f64(b.left), y, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
+			shown += 1
+		}
 	}
-	return c.long(count)
+	return c.long(count > len(blocks) ? count : shown)
 }
 
 // See the header.
@@ -4935,6 +5001,227 @@ mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) 
 	layout.restore_place(&ctx.page, ctx.place)
 	layout_changed(ctx)
 	return true
+}
+
+// A view with a caret is an editor, which shows each alert open: the
+// body of a closed one is text to change too (`layout.folds_show_all`).
+// With each change of the caret, as the marks at it (`reveal_update`).
+// The text that the reader is at stays where it is.
+@(private)
+folds_update :: proc(ctx: ^Ctx) {
+	all := ctx.caret >= 0
+	if !ctx.layout_valid {
+		ctx.page.unfolded = all
+		return
+	}
+	take_place(ctx)
+	// An alert that was closing is closed, before the editor shows it
+	// open: it is closed again in the reader.
+	fold_slide_end(ctx)
+	if layout.folds_show_all(&ctx.page, all) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
+}
+
+// See the header.
+@(export)
+mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	title, on_title := layout.fold_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	if !on_title {
+		return false
+	}
+	// The alert gets another height: the text that the reader is at
+	// stays where it is.
+	take_place(ctx)
+	// The alert is open while its body slides, in the two directions:
+	// one that closes does it at the end of the slide (`fold_slide_end`).
+	from: f64
+	closing: bool
+	if s, slides := ctx.fold_slide.?; slides && s.title == title && slide {
+		// A click on the title whose alert slides: the slide goes back
+		// from where it is, with no jump.
+		from, closing = fold_open(s), !s.closing
+	} else {
+		// A slide of another alert is at its end now.
+		fold_slide_end(ctx)
+		closing = !layout.alert_closed(&ctx.page, title, document.block_at(&ctx.doc, title))
+		from = closing ? 1 : 0
+		if !closing || !slide {
+			layout.fold_toggle(&ctx.page, title)
+		}
+	}
+	if slide {
+		layout.fold_body_lay(&ctx.page, title)
+		if _, bottom, ok := layout.fold_body(&ctx.page, title); ok {
+			ctx.fold_slide = Fold_Slide{title, time.tick_now(), closing, from}
+			// The page below the body shows right below the title in
+			// the frames of the slide: one height of the view of it has
+			// its records, however high the body is.
+			layout.lay_out(&ctx.page, bottom, bottom + f64(ctx.height), ctx.scroll)
+		} else {
+			// No body to slide (or too many blocks): the alert is as
+			// the click asks at once.
+			fold_slide_stop(ctx)
+			if closing {
+				fold_close(ctx, title)
+			}
+		}
+	}
+	layout.restore_place(&ctx.page, ctx.place)
+	layout_changed(ctx)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_fold_at :: proc "c" (handle: rawptr, x, y: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	_, on_title := layout.fold_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	return on_title
+}
+
+// How long the body of an alert takes to come into view after a click
+// on its title, and to go out of view: what goes away is a little
+// faster than what comes.
+FOLD_OPEN_SECONDS :: 0.22
+FOLD_CLOSE_SECONDS :: 0.18
+
+// How much of the time of the slide of an alert is over, from 0 to 1.
+@(private)
+fold_time :: proc(s: Fold_Slide) -> f64 {
+	seconds := s.closing ? FOLD_CLOSE_SECONDS : FOLD_OPEN_SECONDS
+	return min(time.duration_seconds(time.tick_since(s.started)) / seconds, 1)
+}
+
+// No slide of the body of an alert from now on: the frames show the
+// page as the layout has it. Gives the slide that ran.
+@(private)
+fold_slide_stop :: proc(ctx: ^Ctx) -> (slide: Fold_Slide, ok: bool) {
+	slide, ok = ctx.fold_slide.?
+	if ok {
+		ctx.fold_slide = nil
+		layout.fold_turn_end(&ctx.page)
+		ctx.display_valid = false
+	}
+	return
+}
+
+// Closes the alert of a title block that is open and folds.
+@(private)
+fold_close :: proc(ctx: ^Ctx, title: int) {
+	if title >= 0 && title < ctx.doc.count && !layout.alert_closed(&ctx.page, title, document.block_at(&ctx.doc, title)) {
+		layout.fold_toggle(&ctx.page, title)
+	}
+}
+
+// The slide of the body of an alert is at its end: an alert that was
+// closing is closed now, with the text that the reader is at where it
+// is. The caller took the reader's place. Also before the reader goes
+// to a place of the page (a match of Find, a heading, a footnote),
+// which can open that alert again.
+@(private)
+fold_slide_end :: proc(ctx: ^Ctx) {
+	slide, slid := fold_slide_stop(ctx)
+	if !slid {
+		return
+	}
+	if slide.closing {
+		fold_close(ctx, slide.title)
+		layout.restore_place(&ctx.page, ctx.place)
+	}
+	// Also for an alert that opened: what the host has from the layout
+	// was of a frame of the slide.
+	layout_changed(ctx)
+}
+
+// How open the alert whose body slides shows now: from 0, closed, to 1,
+// open. Very fast first and then slow (the fifth power: the page
+// answers the click in the first frame, and comes to rest softly).
+@(private)
+fold_open :: proc(s: Fold_Slide) -> f64 {
+	rest := 1 - fold_time(s)
+	moved := 1 - rest * rest * rest * rest * rest
+	target: f64 = s.closing ? 0 : 1
+	return s.from + (target - s.from) * moved
+}
+
+// What a frame shows of the body of an alert that slides
+// (`renderer.Slide`): the body comes into view from its top, and goes out
+// of view from its end, and the page below it is right below what shows
+// of it. Its text and its pictures show more as the alert opens. Nil
+// for no slide. The frame after the time of the slide ends it, before
+// its layout (`draw`).
+@(private)
+fold_frame :: proc(ctx: ^Ctx) -> Maybe(renderer.Slide) {
+	top, cut, hidden, slides := fold_hidden(ctx)
+	if !slides {
+		return nil
+	}
+	scale := f64(ctx.scale)
+	view := math.floor(ctx.scroll * scale)
+	return renderer.Slide {
+		cut = f32(math.round(cut * scale) - view),
+		shift = f32(math.round(hidden * scale)),
+		fade_top = f32(math.round(top * scale) - view),
+		alpha = f32(fold_open(ctx.fold_slide.?)),
+	}
+}
+
+// What the frames of a slide leave out of the page now: the heights
+// from `cut` on, `hidden` of them. The page below that shows `hidden`
+// higher. And where the body that slides starts (`top`). False with no
+// slide.
+@(private)
+fold_hidden :: proc(ctx: ^Ctx) -> (top, cut, hidden: f64, ok: bool) {
+	s := ctx.fold_slide.? or_return
+	// The range of the body as the layout has it now: a frame can lay
+	// out a part above it.
+	bottom: f64
+	top, bottom = layout.fold_body(&ctx.page, s.title) or_return
+	hidden = (bottom - top) * (1 - fold_open(s))
+	return top, bottom - hidden, hidden, true
+}
+
+// The height of the body that slides, 0 with no slide.
+@(private)
+fold_body_height :: proc(ctx: ^Ctx) -> f64 {
+	top, cut, hidden, _ := fold_hidden(ctx)
+	return cut + hidden - top
+}
+
+// Where the frames show something of the page that is `height` high at
+// a height of the page, for a view of the host that goes with it: a
+// slide moves what is below its cut. False for what the slide hides, or
+// a part of it.
+@(private)
+fold_shown :: proc(ctx: ^Ctx, y, height: f64) -> (shown: f64, visible: bool) {
+	_, cut, hidden, slides := fold_hidden(ctx)
+	if !slides || y + height <= cut {
+		return y, true
+	}
+	return y - hidden, y >= cut + hidden
+}
+
+// The height of the page that the frames show at a height of it: the
+// one that a pointer is over, while a slide moves what is below its cut.
+@(private)
+fold_page_y :: proc(ctx: ^Ctx, y: f64) -> f64 {
+	_, cut, hidden, slides := fold_hidden(ctx)
+	return slides && y >= cut ? y + hidden : y
 }
 
 // See the header.
@@ -4994,6 +5281,7 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 	}
 	// The reader's place, before a part gets another height.
 	take_place(ctx)
+	fold_slide_end(ctx)
 	top, changed, ok := layout.heading_top(&ctx.page, int(index))
 	if changed {
 		layout_changed(ctx)
@@ -5012,7 +5300,7 @@ mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definiti
 	if !ctx.layout_valid {
 		return false
 	}
-	found, is_definition := layout.note_at(&ctx.page, f32(x), y) or_return
+	found, is_definition := layout.note_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
 	number^, definition^ = c.long(found), is_definition
 	return true
 }
@@ -5047,6 +5335,7 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 	}
 	// The reader's place, before a part gets another height.
 	take_place(ctx)
+	fold_slide_end(ctx)
 	top: f64
 	changed, ok: bool
 	if reference == 0 {
@@ -5137,6 +5426,12 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	}
 	// The reader's place, before a part gets another height.
 	take_place(ctx)
+	fold_slide_end(ctx)
+	// A match in the body of a closed alert: the alert opens for it.
+	if layout.fold_reveal(&ctx.page, int(m.block)) {
+		layout.restore_place(&ctx.page, ctx.place)
+		layout_changed(ctx)
+	}
 	_, y, line, placed := layout.caret_y(&ctx.page, ctx.find_at, false)
 	if !placed {
 		if layout.lay_out_block(&ctx.page, int(m.block)) {
@@ -5174,7 +5469,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 // small shadow. It is drawn over the page: a copy of the glyphs of the
 // match, dark on the color of the match, in a list of its own for the
 // frames of the bounce (`renderer.set_overlay`), so the display list is
-// as it is. The host draws those frames (mdcore_find_bounces).
+// as it is. The host draws those frames (mdcore_animates).
 BOUNCE_SECONDS :: 0.12
 BOUNCE_SCALE :: 1.25
 BOUNCE_MARGIN :: [2]f32{2, 1} // points: the highlight is that much larger than the text
@@ -5230,13 +5525,14 @@ bounce_show :: proc(ctx: ^Ctx) {
 
 // See the header.
 @(export)
-mdcore_find_bounces :: proc "c" (handle: rawptr) -> bool {
+mdcore_animates :: proc "c" (handle: rawptr) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	// Only for a view that draws: with no layout no frame ends the bounce.
-	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown)
+	// Only for a view that draws: with no layout no frame ends the bounce
+	// or the slide.
+	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown || ctx.fold_slide != nil)
 }
 
 // The match that a search starts at: the first one at or after the first
@@ -5737,7 +6033,7 @@ mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c
 	if !ctx.layout_valid {
 		return -1
 	}
-	block, on := layout.figure_at(&ctx.page, f32(x), y)
+	block, on := layout.figure_at(&ctx.page, f32(x), fold_page_y(ctx, y))
 	return on && host_figure(ctx, block, false, out) ? 1 : 0
 }
 

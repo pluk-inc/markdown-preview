@@ -452,7 +452,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	columns, rows := b.columns, table_rows(b)
 	if rows == 0 {
 		// Its place in a quote shows.
-		push_containers(l, b, l.y, 0)
+		push_containers(l, b, l.y, 0, document.nest_closes(b))
 		return true
 	}
 	work := &l.work
@@ -709,7 +709,7 @@ table_frame :: proc(l: ^Layout, b: ^document.Block, x: f32, columns: []f32) {
 	for line_x in column_lines(x, widths, pad_x) {
 		push_grid(l, line_x, box.top, 1, 0)
 	}
-	push_containers(l, b, box.top, 0)
+	push_containers(l, b, box.top, 0, document.nest_closes(b))
 	append(&work.decor, ..mark)
 }
 
@@ -905,7 +905,7 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	boxed.bottom += down
 	// The cards of the alerts that end at the table keep their padding
 	// below it (`finish_containers`).
-	set_container_bottoms(work.decor[box.decor_first:box.decor_end + decor], b, frame_bottom + down, boxed.bottom)
+	set_container_bottoms(work.decor[box.decor_first:box.decor_end + decor], b, document.nest_closes(b), frame_bottom + down, boxed.bottom)
 	boxed.line_end += lines
 	boxed.decor_end += decor
 	boxed.para_end += paras

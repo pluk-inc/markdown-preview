@@ -1118,6 +1118,27 @@ bool mdcore_heading_top(void *ctx, long index, double *y);
 // it shows.
 long mdcore_heading_at(void *ctx, double y);
 
+// Alerts that fold. An alert with a fold mark after its tag ("[!faq]-",
+// "[!faq]+") shows a chevron after its title, closed or open as the mark
+// says. In a view with no caret (a reader), a click on the title opens
+// and closes it: the host gives the point of the click here. True when
+// the point was on such a title and the alert changed; the page has
+// another height then (mdcore_page_area), with the text that the reader
+// was at where it was. With `slide`, the body comes into view or goes
+// out of it in the next frames (mdcore_animates), and the page below it
+// moves with it (a host leaves it out for a reader who asked for less
+// motion); the page of an alert that closes has its new height after
+// the last one of those frames. The change is of the view only: the source keeps
+// its mark, and a title block whose mark changes starts as its mark
+// says again. A view with a caret (an editor) shows each alert open, and this
+// is false there. Find opens a closed alert that its match is in.
+// mdcore_pointer_shape gives the arrow over such a title.
+bool mdcore_fold_toggle(void *ctx, double x, double y, bool slide);
+// True for a point of the page on the title of an alert that
+// mdcore_fold_toggle opens and closes: a press there is one on a
+// control, which selects no word with its second click.
+bool mdcore_fold_at(void *ctx, double x, double y);
+
 // Footnotes. A reference in the text shows as the number of its
 // footnote, and the text of a footnote has that number as its mark. The
 // text is where its definition is in the source, in a page that is read
@@ -1152,9 +1173,13 @@ bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // motion). The matches follow a change of the text.
 bool mdcore_find(void *ctx, const char *query, long length, bool word_start, bool backwards, bool bounce,
                  long *index, long *total, double *top, double *height);
-// True while the match that mdcore_find went to has its bounce: the host
-// draws one more frame after each frame until this is false.
-bool mdcore_find_bounces(void *ctx);
+// True while the page moves with no call of the host: the match that
+// mdcore_find went to has its bounce, or the body of an alert slides
+// (mdcore_fold_toggle). The host draws one more frame after each frame
+// until this is false. While the body of an alert slides, mdcore_tasks
+// and mdcore_scrolling_codes give the places of the frame, and leave
+// out what the frame hides: a host asks them again after each frame.
+bool mdcore_animates(void *ctx);
 // Which match the reader is at and how many there are, as mdcore_find
 // gives them: for a host that shows the two, after a change of the text.
 void mdcore_find_count(void *ctx, long *index, long *total);

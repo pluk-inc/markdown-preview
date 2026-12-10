@@ -313,6 +313,17 @@ final class NativeRendererView: NSView {
         // a heading of a part that had no records has its place now, so
         // the heading that the reader is in can be another one.
         scrollDidChange?()
+        // The body of an alert that slides moves the page below it in
+        // each frame: the check boxes and the scroll views of code go
+        // with it. (The frame after the slide is one of a new layout.)
+        if mdcore_animates(ctx) {
+            taskBoxRange = nil
+            updateTaskCheckBoxes()
+            codeScrollerRange = nil
+            updateCodeScrollers()
+            // And another place of the page is under the pointer.
+            updatePointerShape()
+        }
         // And a picture that moves can be in the view now.
         imageAnimator.play()
         // Not for a scroll that the reader took over or that another key
@@ -1819,6 +1830,26 @@ final class NativeRendererView: NSView {
                                        forType: .string)
     }
 
+    /// True for a point of the page on the title of an alert that folds
+    /// (in Read mode only).
+    fileprivate func isFoldTitle(at point: NSPoint) -> Bool {
+        hasDocument && mdcore_fold_at(ctx, point.x, point.y)
+    }
+
+    /// Opens or closes the alert that folds whose title is at a point of
+    /// the page, as a click on that title does in Read mode. The core
+    /// refuses in Edit mode, where each alert shows open. The alert gets
+    /// another height.
+    fileprivate func toggleFold(at point: NSPoint) {
+        let slide = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard hasDocument, mdcore_fold_toggle(ctx, point.x, point.y, slide) else { return }
+        // A key scroll in progress would go on from the old page.
+        endScrollAnimation()
+        setNeedsDraw()
+        updatePageArea()
+        updatePointerShape()
+    }
+
     /// Wraps the lines of a block, or makes them one line each again. The
     /// block gets another height.
     private func wrapCodeBlock(_ id: Int, _ wrapped: Bool) {
@@ -2605,6 +2636,10 @@ private final class PageArea: NSView {
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
         downLink = downNote == nil ? owner?.link(at: point) : nil
+        // The title of an alert that folds: each press on it opens or
+        // closes the alert, also the second one of a fast pair, which
+        // selects no word there.
+        downOnFold = downNote == nil && downLink == nil && owner?.isFoldTitle(at: point) == true
         // A press is no wait on a number: no bubble comes up in a drag.
         owner?.pointerLeftPage()
         // In Edit mode a press on a picture puts no caret: a click there
@@ -2624,13 +2659,16 @@ private final class PageArea: NSView {
         } else {
             // The second click of a double click selects a word, the
             // third one a paragraph.
-            owner?.pointer(at: point, phase: event.clickCount >= 2 ? Int32(min(event.clickCount, 3)) : 0)
+            owner?.pointer(at: point, phase: event.clickCount >= 2 && !downOnFold ? Int32(min(event.clickCount, 3)) : 0)
         }
     }
 
     /// The button went down on a picture in Edit mode, and the press was
     /// not given to the core as the start of a selection.
     private var downOnImage = false
+    /// The button went down on the title of an alert that folds, in Read
+    /// mode, and no drag started from there.
+    private var downOnFold = false
 
     /// Where the button went down, for a click (a mouse up at that place),
     /// and the footnote that was at that point then.
@@ -2658,6 +2696,7 @@ private final class PageArea: NSView {
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
+            downOnFold = false
             // A drag from a value whose field is open, or from another
             // place of the panel while one is: the field closes with its
             // value kept, and the drag selects rows of the panel.
@@ -2693,9 +2732,14 @@ private final class PageArea: NSView {
             // One click only: the second click of a double click selects
             // a word and opens nothing again. And not with Control, which
             // is the click for a menu.
-            let opens = event.clickCount == 1 && !event.modifierFlags.contains(.control)
+            let opens = (event.clickCount == 1 || downOnFold) && !event.modifierFlags.contains(.control)
             owner?.click(on: downNote, link: opens ? downLink : nil, at: point,
                          withCommand: event.modifierFlags.contains(.command), onImage: opens && downOnImage)
+            // A plain click on nothing that opens: the title of an alert
+            // that folds opens and closes it.
+            if opens, downOnFold, !event.modifierFlags.contains(.command) {
+                owner?.toggleFold(at: point)
+            }
             // The second click of a double click on a picture.
             if event.clickCount == 2 { owner?.doubleClick(at: point) }
         }

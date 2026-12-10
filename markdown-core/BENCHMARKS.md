@@ -4163,3 +4163,38 @@ more noise than the instructions), marks no difference:
 | CPU of the app process 6 s after the frame, short / long / front (ms) | 516 / 533 / 505 | 508 / 527 / 501 | not marked |
 | Instructions then, short / long / front (millions) | 3424 / 3846 / 3469 | 3424 / 3847 / 3486 | +0.0 % / +0.0 % / +0.5 % (not marked) |
 | Memory then, short / long / front (MB) | 58.7 / 78.6 / 60.1 | 58.5 / 78.4 / 60.2 | not marked |
+
+## Alerts that fold, with a slide of the body (2026-12-09)
+
+The third of three pull requests for alerts: a callout with a fold mark
+opens and closes at a click on its title in Read mode, and its body
+slides. For a document with no alert the change is in three places of
+each run: a layout asks for each block in a quote if a closed alert
+hides it (`block_hidden`, a read of `quote_depth` for the others), a
+change of the document looks at the block before and after it
+(`folds_spread`), and each frame has one more value for the shader
+(`fade`, with a multiply in the fragment) and draws its quads in the
+last of three bands (`renderer.Slide`). The documents of `core.py` have
+no alert that folds, so it measures that cost and not a slide.
+
+`core.py --base origin/main --documents all` (4130c283; four runs, load
+21, so the times have the noise of that load) marks one difference of
+all eleven documents: the start of the system for `cjk`, 36.7 to
+45.4 ms with 2.0 % fewer instructions, which is the load. The frame of
+a scroll with its glyphs ready has from 1.1 % fewer to 0.6 % more
+instructions in ten documents and 2.9 % more in `paragraph` (0.63
+million instructions, not marked).
+
+`app.py`, Release builds of the base (4130c283) and of the change in
+turns, ten launches of each document, marks no difference:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 660 / 662 | 654 / 663 | not marked (±10 to 13 %) |
+| CPU of the app process 6 s after the frame, short / long (ms) | 505 / 607 | 510 / 606 | not marked |
+| Instructions then, short / long (millions) | 3577 / 4686 | 3580 / 4683 | +0.1 % / -0.1 % |
+| Memory then, short / long (MB) | 54.7 / 77.1 | 54.9 / 77.0 | not marked |
+
+The frames of a slide were not measured: about 26 frames after a click,
+each with three draws of the same quads, and a new display list for
+each of the twelve steps of the chevron.

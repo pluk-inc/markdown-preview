@@ -443,7 +443,7 @@ place_figure :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure, x, y,
 	frame, drawing := figure_frame(l, figure, x, y, width)
 	append(&l.work.decor, Decor{x = drawing[0], y = drawing[1], w = drawing[2], h = drawing[3], picture = figure.id, kind = .Picture})
 	append(&l.work.decor, frame_decor(l, frame[0], frame[1], frame[2], frame[3]))
-	push_containers(l, b, y, frame[3])
+	push_containers(l, b, y, frame[3], document.nest_closes(b))
 	return y + frame[3]
 }
 
@@ -480,7 +480,7 @@ message_text_look :: proc(l: ^Layout, b: ^document.Block, figure: Block_Figure) 
 @(private)
 message_begin :: proc(l: ^Layout, b: ^document.Block, x, width: f32) {
 	append(&l.work.decor, frame_decor(l, x, l.y, width, 0, message = true))
-	push_containers(l, b, l.y, 0)
+	push_containers(l, b, l.y, 0, document.nest_closes(b))
 }
 
 // Lays out the message of a figure that failed and the code of its
