@@ -353,6 +353,13 @@ display_part :: proc(
 			if line.top + line.height < from || line.top > to {
 				continue
 			}
+			// A line of a table that scrolls sideways (or of a code block)
+			// can be out of the view at a side: it is not shaped, and has
+			// no quads. The room is for a glyph that goes out of the
+			// width of its line.
+			if l.width > 0 && (line.x - LINE_SIDE_ROOM >= l.width || line.x + line.line.width + LINE_SIDE_ROOM <= 0) {
+				continue
+			}
 			glyph_first := len(glyphs)
 			defer if clipped && para.src != nil {
 				clip_x(glyphs, glyph_first, clip_x0, clip_x1)

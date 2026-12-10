@@ -107,6 +107,11 @@ table_edge_quad :: proc(l: ^Layout, key: Code_Key, column: int, scale: f32, orig
 @(private)
 TABLE_COLUMN_MOST :: 24
 
+// How far out of the view at a side a line is before a frame leaves it
+// out (`display`), in points.
+@(private)
+LINE_SIDE_ROOM :: 24
+
 // The room below a table that scrolls for the scroll bar of the host's
 // scroll view, in points: the bar is clear of the last row, in the space
 // that the page has below the table. No block is lower for it.
