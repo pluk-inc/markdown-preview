@@ -938,6 +938,35 @@ These came from the maintainer. Do not undo one without asking.
   frame was a `.Ring` record of half a point that the shader drew as a
   half-pixel line at 1x). A decoration stays 32 bytes: the color of
   the line shares its place with `to_baseline` (a mark has no line).
+- **The widths of columns that the reader sets are of the view**
+  (2026-12-10, `layout/table_columns.odin`). A drag of the right edge
+  of a cell of the header gives its column a width
+  (`mdcore_table_edge_at`, `mdcore_table_set_column`; a double click:
+  `mdcore_table_fit_column`), as on the web page. At the first drag each
+  column of the table gets the width that it has, so only the column of
+  the drag changes, and `table_widths` reads no cell for such a table.
+  The widths are kept in the layout by the key of the table, as parts
+  of the size of the text of the body, so a zoom keeps them; the
+  document and its file know nothing of them (the web page forgets
+  them at each new render, and Markdown has no place for a width). The
+  host does the drag: the core says where an edge is and what the
+  pointer shows there (`MDCORE_POINTER_COLUMN`), and draws the edge at
+  the pointer as a line in the accent color (`mdcore_table_edge_show`;
+  the maintainer chose the color and that it shows at a hover too).
+- **A table that is too wide scrolls sideways, and is not squeezed**
+  (2026-12-10, `layout/table_columns.odin`; the maintainer asked for
+  it, with a recording of another app). Before, each column of such a
+  table got narrower by the same part, and a column of one short word
+  broke in the middle of the word. Now only the columns wider than
+  `TABLE_COLUMN_MOST` get narrower, down to that, and what is still too
+  wide scrolls. The scroll is the one of code blocks: the box has how
+  far the table is left (`Box.code_x`), all of its lines and of the
+  records of its frame are that much left (so clicks, the selection,
+  the caret, Find, and the edges of columns need nothing more), and the
+  host has its scroll view on it (`mdcore_scrolling_codes`,
+  `mdcore_code_scroll_to`). Its place for the host is all of the width
+  of the view, so nothing is cut, and the scroll bar is below the
+  table. Only a table of the page itself: Open work.
 - **A table shapes only the cells that it must** (2026-12-04,
   `layout/tables.odin`, `text.Widths` in `text/coretext_darwin.odin`).
   The time of a table is the shaping of its cells by the text system,
@@ -1880,6 +1909,47 @@ Copy (2026-12-01):
 - Cut takes what a delete takes, not the range of a copy: Cut of all of
   the text of a heading leaves "# " and puts only the text on the
   pasteboard.
+
+The columns of a table of the reader (2026-12-10, `table_columns.odin`):
+
+- A table in a quote, a list, or an alert, and one with a picture,
+  does not scroll sideways (`table_scrolls`): it would need a cut at
+  the card or the bar that it is in (`clip_x`, as code has it), and a
+  picture has no width that its column must have. A column of such a
+  table stops where the table is as wide as its room.
+- A table that scrolls shows over all of the width of the view, with
+  no cut: also over the margins of the page. A drag of a selection does
+  not move it sideways, the caret is not hidden when its cell is out of
+  the view (`code_hides`), and text from right to left starts at the
+  left.
+- `TABLE_COLUMN_MOST` (24 sizes of the text) and the room for the
+  scroll bar (20 points) are first values, not measured against other
+  apps.
+- The widths are kept by the part and the start of the table
+  (`Code_Key`), as the view of a code block is: an edit above the table
+  in its part gives it another start, and the widths go when its
+  records are made again. A key that follows such an edit (the change
+  says how far the blocks after it moved) would keep both.
+- A drag lays out the table again at each step (`remake_blocks`), with
+  no widths of cells to find: all the rows that had records, so each
+  row of a table that was laid out to its end. Not measured on a table
+  of many rows; the way out is a table that is left in progress during
+  the drag (the rows down to the view), and one width for each frame in
+  the host.
+- A step of the sideways scroll of a table moves each line and each
+  record of its box (`table_move`), as the one of a code block moves
+  each line: more records for a table of many rows. The way out is the
+  move in the display only (`Box.code_x` taken off where the quads are
+  made).
+- The names are of code blocks, and tables use them too: `Code_Key`,
+  `Code_View`, `Box.code_x`, `code_scroll_to`, `code_reveal`,
+  `code_blocks_between`, `mdcore_scrolling_codes`,
+  `mdcore_code_scroll_to`, `mdcore_forget_code_views` (which also
+  forgets the widths of columns). A rename to names of blocks, with the
+  three procedures that both use in a file of their own, is a change of
+  its own.
+- The text of a table from right to left has its first column at the
+  left, as each table here; the edge that a drag moves is the right one.
 
 Tables (2026-12-04, what the work on tables of many rows left; the
 numbers are of an M3 Pro):
@@ -4919,3 +4989,10 @@ in (Decisions, "Syntax colors"); what is open of them is above
   a layout pass in a frame gave the body no height: the alert is open
   until the last frame now. It also found that the check boxes of the
   host stayed while the page slid under them (`fold_shown`).
+- **2026-12-10** — The reader gives a column of a table another width
+  with a drag of its edge in the header, and a double click fits it to
+  its name (Decisions, "The widths of columns that the reader sets are
+  of the view"). A table that is too wide for the text scrolls
+  sideways and keeps the widths of its columns (Decisions, "A table
+  that is too wide scrolls sideways"). Open: "The columns of a table
+  of the reader" in Open work.

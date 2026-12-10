@@ -175,6 +175,8 @@ Ctx :: struct {
 	// cells of a table, with the text below them or alone. The panel is
 	// no text of the document, so no address is in it.
 	front_rows:      [2]int,
+	// The edge of a column of a table that shows as a line.
+	table_edge:      Maybe(Table_Edge_Shown),
 	// The row that the button went down in, for the drag from there.
 	front_press:     Maybe(int),
 	// The selection changes with the rows that the drag selects.
@@ -583,6 +585,9 @@ show_selection :: proc(ctx: ^Ctx) {
 	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	layout.selection_quads(&ctx.page, ctx.selection, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
 	layout.panel_rows_quad(&ctx.page, ctx.front_rows[0], ctx.front_rows[1], ctx.scale, ctx.origin_px, &ctx.selection_quads)
+	if edge, shown := ctx.table_edge.?; shown && ctx.layout_valid {
+		layout.table_edge_quad(&ctx.page, edge.key, edge.column, ctx.scale, ctx.origin_px, &ctx.selection_quads)
+	}
 	if ctx.caret >= 0 && !ctx.caret_hidden && ctx.layout_valid {
 		if ctx.doc.count == 0 {
 			layout.caret_quad_empty(&ctx.page, ctx.scale, ctx.origin_px, &ctx.selection_quads)
@@ -4688,6 +4693,7 @@ Pointer_Shape :: enum c.int {
 	Note    = 4, // on the number of a footnote, which a click follows
 	Picture = 5, // on a picture that is in a link
 	Figure  = 6, // on the drawing of a figure, which a drag moves
+	Column  = 7, // at the edge of a column of a table, which a drag moves
 }
 
 // The one export that does not wait for the view's state (`hold`): the
@@ -4697,7 +4703,7 @@ Pointer_Shape :: enum c.int {
 // for the place of a footnote number uses the working memory of the
 // view, which the lock makes safe.
 @(export)
-mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> Pointer_Shape {
+mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge: ^Host_Table_Edge) -> Pointer_Shape {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
@@ -4707,6 +4713,14 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long) -> P
 	context.temp_allocator = ctx.temp
 	if ctx.layout_valid {
 		y := fold_page_y(ctx, y)
+		// Before the text and the links of the header: the edge is the
+		// few points beside the line between two columns.
+		if found, on_edge := layout.table_edge_at(&ctx.page, f32(x), y); on_edge {
+			if edge != nil {
+				edge^ = host_table_edge(found)
+			}
+			return .Column
+		}
 		if number, definition, on_note := layout.note_at(&ctx.page, f32(x), y); on_note {
 			// The number of a reference, for the text of its footnote
 			// beside the pointer; the mark of a text has none.
@@ -5003,6 +5017,84 @@ mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) 
 	return true
 }
 
+// The edge of a column of a table that shows as a line: the one that
+// the pointer is at or drags (`mdcore_table_edge_show`).
+Table_Edge_Shown :: struct {
+	key:    layout.Code_Key,
+	column: int,
+}
+
+// The edge of a column of a table for the host (`mdcore_table_edge`).
+Host_Table_Edge :: struct {
+	id, column: c.long,
+	width:      f64,
+}
+
+@(private)
+host_table_edge :: proc(edge: layout.Table_Edge) -> Host_Table_Edge {
+	return {code_id(edge.key), c.long(edge.column), f64(edge.width)}
+}
+
+// See the header.
+@(export)
+mdcore_table_edge_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Edge) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	edge, on_edge := layout.table_edge_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	if on_edge && out != nil {
+		out^ = host_table_edge(edge)
+	}
+	return on_edge
+}
+
+// See the header.
+@(export)
+mdcore_table_edge_show :: proc "c" (handle: rawptr, id, column: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	now: Maybe(Table_Edge_Shown)
+	if column >= 0 {
+		now = Table_Edge_Shown{code_key(id), int(column)}
+	}
+	if now == ctx.table_edge {
+		return false
+	}
+	ctx.table_edge = now
+	if ctx.display_valid {
+		show_selection(ctx)
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_table_set_column :: proc "c" (handle: rawptr, id, column: c.long, width: f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	// The table gets another height: the text that the reader is at
+	// stays where it is.
+	take_place(ctx)
+	key := code_key(id)
+	if !(width > 0 ? layout.table_set_column(&ctx.page, key, int(column), f32(width)) : layout.table_fit_column(&ctx.page, key, int(column))) {
+		return false
+	}
+	layout.restore_place(&ctx.page, ctx.place)
+	layout_changed(ctx)
+	return true
+}
+
 // A view with a caret is an editor, which shows each alert open: the
 // body of a closed one is text to change too (`layout.folds_show_all`).
 // With each change of the caret, as the marks at it (`reveal_update`).
@@ -5241,8 +5333,10 @@ mdcore_forget_code_views :: proc "c" (handle: rawptr) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	ctx.table_edge = nil
 	if !ctx.layout_valid {
 		clear(&ctx.page.code_views)
+		layout.table_views_clear(&ctx.page)
 		return
 	}
 	take_place(ctx)

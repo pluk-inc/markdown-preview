@@ -1070,6 +1070,14 @@ final class NativeRendererView: NSView {
     /// pointer was at the last step, in the window: a scroll during the
     /// drag moves the page's coordinates, not the pointer.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
+    /// The column of a table whose edge a drag moves
+    /// (`mdcore_table_set_column`): the edge as it was at the press, and
+    /// the x of the press in the window.
+    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat)?
+    /// The edge of a column that the core shows as a line
+    /// (`mdcore_table_edge_show`).
+    private struct ColumnEdge: Equatable { let id, column: Int }
+    private var shownColumnEdge: ColumnEdge?
 
     /// The time of the frame that asks again for a figure whose draw gave
     /// no pixels (`mdcore_figures_retry_in`), while one is scheduled.
@@ -1322,6 +1330,9 @@ final class NativeRendererView: NSView {
         // diagram ends, and so does the zoom of a pinch of one.
         hidePills()
         figureDrag = nil
+        columnDrag = nil
+        // The core forgot the edge that it showed, with its table.
+        shownColumnEdge = nil
         releaseFigurePinch()
         // The text changed under the text of an input method that is not
         // final: its range is of the text before.
@@ -1540,8 +1551,11 @@ final class NativeRendererView: NSView {
         var onLink = false
         // The pointer is on the drawing of a diagram.
         var onFigure = false
+        // The pointer is at the edge of a column of a table.
+        var onColumnEdge = false
+        var columnEdge = mdcore_table_edge()
         if hasDocument, shown.contains(point) {
-            switch mdcore_pointer_shape(ctx, point.x, point.y, &note) {
+            switch mdcore_pointer_shape(ctx, point.x, point.y, &note, &columnEdge) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
             case MDCORE_POINTER_NOTE: cursor = .pointingHand
             case MDCORE_POINTER_LINK:
@@ -1562,6 +1576,9 @@ final class NativeRendererView: NSView {
                 // A drag moves the drawing, as in the web page (Read mode:
                 // in Edit mode a click puts the caret there).
                 if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
+            case MDCORE_POINTER_COLUMN:
+                cursor = .columnResize
+                onColumnEdge = true
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -1574,6 +1591,12 @@ final class NativeRendererView: NSView {
         if isEditable, hasDocument, shown.contains(point), mdcore_front_value_at(ctx, point.x, point.y) >= 0 {
             cursor = .iBeam
         }
+        // While a drag moves the edge of a column, also where the edge
+        // does not follow the pointer (a column at its least width).
+        if columnDrag != nil { cursor = .columnResize }
+        // The edge at the pointer shows as a line down its table, and the
+        // one of a drag stays until the button goes up.
+        if columnDrag == nil { showColumnEdge(onColumnEdge ? columnEdge : nil) }
         if scrollView.documentCursor !== cursor { scrollView.documentCursor = cursor }
         hoverNote(note, at: point)
         hoverLink(onLink)
@@ -1850,6 +1873,38 @@ final class NativeRendererView: NSView {
         updatePointerShape()
     }
 
+    // MARK: - The columns of a table
+
+    /// The edge of a column of a table at `point` of the page: in the
+    /// header, at the right edge of a cell. A drag of it gives the column
+    /// another width, in Read mode and in Edit Mode.
+    fileprivate func columnEdge(at point: NSPoint) -> mdcore_table_edge? {
+        var edge = mdcore_table_edge()
+        return hasDocument && mdcore_table_edge_at(ctx, point.x, point.y, &edge) ? edge : nil
+    }
+
+    /// Shows the edge of a column as a line down its table, or none. The
+    /// core is asked only for another edge: this runs for each move of
+    /// the pointer.
+    fileprivate func showColumnEdge(_ edge: mdcore_table_edge?) {
+        let shown = edge.map { ColumnEdge(id: $0.id, column: $0.column) }
+        guard shown != shownColumnEdge else { return }
+        shownColumnEdge = shown
+        if mdcore_table_edge_show(ctx, shown?.id ?? 0, shown?.column ?? -1) { setNeedsDraw() }
+    }
+
+    /// Gives the column of an edge another width, or with no width the
+    /// width of its name. The table gets another height.
+    fileprivate func setColumn(_ edge: mdcore_table_edge, width: CGFloat?) {
+        // No width: 0, which is the width of the name for the core.
+        guard mdcore_table_set_column(ctx, edge.id, edge.column, width.map { max($0, 1) } ?? 0) else { return }
+        // A key scroll in progress would go on from the old page.
+        endScrollAnimation()
+        setNeedsDraw()
+        updatePageArea()
+        updateCaretIndicator()
+    }
+
     /// Wraps the lines of a block, or makes them one line each again. The
     /// block gets another height.
     private func wrapCodeBlock(_ id: Int, _ wrapped: Bool) {
@@ -1865,7 +1920,9 @@ final class NativeRendererView: NSView {
     // MARK: - The scroll views of code blocks
 
     /// The system's own scroll view on each code block that scrolls
-    /// sideways, near the visible part of the page: over the card, for
+    /// sideways, and on each table that is wider than the text (over all
+    /// of the width of the page, to a little below the table), near the
+    /// visible part of the page: over the card, for
     /// its scroller and its scrolling (the wheel, the trackpad with its
     /// momentum and its bounce). The core draws the text and moves it to
     /// where the scroll view is. By the number of the block.
@@ -2632,6 +2689,21 @@ private final class PageArea: NSView {
             if event.clickCount == 2 { owner.doubleClickFigure(figure.block, at: point) }
             return
         }
+        // A press on the edge of a column of a table moves the edge: no
+        // selection starts there. The second press of a double click
+        // gives the column the width of its name.
+        if let owner, let edge = owner.columnEdge(at: point) {
+            window?.makeFirstResponder(owner)
+            owner.pointerLeftPage()
+            if event.clickCount == 2 {
+                owner.setColumn(edge, width: nil)
+            } else {
+                owner.columnDrag = (edge, event.locationInWindow.x)
+                owner.showColumnEdge(edge)
+            }
+            owner.updatePointerShape()
+            return
+        }
         downPoint = point
         // Before the caret goes there (see `click`).
         downNote = owner?.note(at: point)
@@ -2693,6 +2765,10 @@ private final class PageArea: NSView {
             owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
             return
         }
+        if let owner, let drag = owner.columnDrag {
+            owner.setColumn(drag.edge, width: drag.edge.width + event.locationInWindow.x - drag.downX)
+            return
+        }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
             downNote = nil
             downLink = nil
@@ -2721,8 +2797,9 @@ private final class PageArea: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let owner, owner.figureDrag != nil {
+        if let owner, owner.figureDrag != nil || owner.columnDrag != nil {
             owner.figureDrag = nil
+            owner.columnDrag = nil
             owner.updatePointerShape()
             return
         }
@@ -2838,6 +2915,7 @@ private final class PageArea: NSView {
         // A drag of a diagram that got no mouse up ends too: the next
         // press on text selects.
         owner?.figureDrag = nil
+        owner?.columnDrag = nil
     }
 
     /// Scrolls when the drag is outside the visible part, then moves the
@@ -4332,6 +4410,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // give another block (as a new text in `open`).
         hidePills()
         figureDrag = nil
+        columnDrag = nil
         releaseFigurePinch()
         noteFindCount()
         // `open` compares with the text that it showed; that is another

@@ -992,6 +992,11 @@ void mdcore_note_scroll(void *ctx, double scroll_y);
 // under it. This call never waits: when a layout call or a frame works on
 // the renderer, it returns MDCORE_POINTER_BUSY, and the host keeps the
 // shape that it shows and asks again a little later.
+// The edge of a column of a table (mdcore_table_edge_at).
+typedef struct {
+    long id, column;
+    double width;
+} mdcore_table_edge;
 typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
     MDCORE_POINTER_TEXT = 1,
@@ -1000,11 +1005,12 @@ typedef enum {
     MDCORE_POINTER_NOTE = 4, // on the number of a footnote: a click follows it
     MDCORE_POINTER_PICTURE = 5, // on a picture that is in a link: the host says what a click does
     MDCORE_POINTER_FIGURE = 6, // on the drawing of a figure: a drag moves it (mdcore_figure_pan)
+    MDCORE_POINTER_COLUMN = 7, // at the edge of a column of a table: a drag moves it (mdcore_table_edge_at)
 } mdcore_pointer;
 // `note`: for a point on the number of a reference to a footnote, that
 // number; it is not changed for each other point. NULL for a caller that
 // does not need it.
-mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note);
+mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note, mdcore_table_edge *edge);
 
 // Links. The target of the link that a point of the page is on, as the
 // document has it (UTF-8, not resolved: "https://…", "other.md#part",
@@ -1078,7 +1084,12 @@ bool mdcore_code_set_language(void *ctx, long id, const char *utf8, long length)
 // than their cards (and are not wrapped), down the page: for a host that
 // puts its own scroll view on each. The core draws no scroll bar. The
 // card, in the space of mdcore_code_block_at; how far the lines start
-// left of their place, and how far they can. Writes at most `capacity`
+// left of their place, and how far they can. A table of the page itself
+// that is wider than the text is in the list too, with a number as a
+// code block has one: its place is all of the width of the view, from
+// its top to 20 points below it (the room for a scroll bar, in the
+// space below the table: no block is lower for it), and all of
+// the table moves. Writes at most `capacity`
 // of them and returns how many there are: with a larger number, call
 // again with more room.
 typedef struct {
@@ -1087,13 +1098,41 @@ typedef struct {
     double scroll_x, most_x;
 } mdcore_scrolling_code;
 long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolling_code *out, long capacity);
-// Moves a code block sideways: `to` is how far its lines start left of
-// their place, as `scroll_x`. For the host's scroll view on the block,
+// Moves a code block, or a table that is wider than the text, sideways:
+// `to` is how far its lines start left of their place, as `scroll_x`. For the host's scroll view on the block,
 // which the reader scrolls: also past the two edges, in its bounce. True
 // when the block moved; the page is the same for the host, only the
 // next frame is another. A caret in a code block moves its block for
 // itself, as far as it must to show.
 bool mdcore_code_scroll_to(void *ctx, long id, double to);
+// The edge of a column of a table at a point of the view: in the header
+// of the table, at most 5 points from the right edge of one of its
+// cells. The reader gives the column another width with a drag of it.
+// `id` is the table, as a code block has one, and `width` is the width
+// of the column with its padding. False, with nothing written, for each
+// other point. mdcore_pointer_shape writes the same to its `edge` (when
+// that is not NULL) for MDCORE_POINTER_COLUMN, with no wait.
+bool mdcore_table_edge_at(void *ctx, double x, double y, mdcore_table_edge *out);
+// Shows the edge of a column as a line down its table, for the edge
+// that the pointer is at and the one that a drag moves; a column below
+// 0 shows none. The line follows the edge when the column gets another
+// width. True when what shows changed: the host draws a frame.
+bool mdcore_table_edge_show(void *ctx, long id, long column);
+// Gives a column of a table the width `width` (with its padding), for a
+// drag of its edge. Each column of the table then keeps the width that
+// it has, and a cell that is wider than its column wraps. The width is
+// not less than the least width of a column. A table of the page itself
+// can get wider than the text, and then scrolls sideways
+// (mdcore_scrolling_codes); a column of a table in a quote, a list, or
+// an alert is not wider than what the width of its room leaves beside
+// the other columns. The widths are of
+// the view: the document does not change, a zoom keeps them, and
+// mdcore_forget_code_views forgets them. An edit above the table in its
+// part of the document also forgets them. The table gets another
+// height; the text that the reader is at stays where it is. True when
+// the table changed. A width of 0 or less is the width of the text of
+// the header of the column on one line: for a double click on the edge.
+bool mdcore_table_set_column(void *ctx, long id, long column, double width);
 // Wraps the lines of a code block, or makes them one line each again.
 // The block gets another height; the text that the reader is at stays
 // where it is. True when the block changed.

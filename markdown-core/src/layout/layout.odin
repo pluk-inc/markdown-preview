@@ -215,6 +215,8 @@ Box :: struct {
 	// A code block: how far its lines start left of their place now.
 	// The box has it, and not only the state of the block by its key:
 	// an edit above the block gives it another key and keeps its lines.
+	// A table that is wider than the text: how far all of it is left of
+	// its place (table_columns.odin).
 	code_x:                  f32,
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
@@ -326,6 +328,9 @@ Layout :: struct {
 	// The range of the page that keeps its shaped text (window.odin).
 	keep_y0:        f64,
 	keep_y1:        f64,
+	// The width of the view, and the place and the width of the text
+	// in it.
+	width:          f32,
 	column_x:       f32,
 	column:         f32,
 	fonts:          [dynamic]Sized_Font,
@@ -362,9 +367,14 @@ Layout :: struct {
 	// How the reader zoomed and moved figures, the owner's (`Zooms`).
 	// Nil: no figure is zoomed.
 	zooms:          ^Zooms,
-	// The code blocks that the reader wrapped or moved sideways
-	// (code_blocks.odin). A new layout of the same document keeps them.
+	// The code blocks that the reader wrapped or moved sideways, and
+	// the tables that the reader moved sideways (code_blocks.odin). A
+	// new layout of the same document keeps them.
 	code_views:     map[Code_Key]Code_View,
+	// The widths that the reader gave the columns of tables
+	// (table_columns.odin). A new layout of the same document keeps
+	// them.
+	table_views:    map[Code_Key]Table_View,
 	// The layouts of the formulas of math (formulas.odin).
 	formulas:       Formulas,
 	// The runs of color of the code blocks, the owner's
@@ -389,6 +399,7 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.doc = doc
 	l.style = style
 	l.m = base.metrics(style)
+	l.width = width
 	l.column = width - 2 * l.m.page_pad
 	if l.m.column > 0 {
 		l.column = min(l.column, l.m.column)
@@ -456,7 +467,8 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	// The numbers of the parts are other ones after it.
 	close_part(l)
 	first := change.part_first
-	code_views_renumber(l, first, change.parts_removed, change.parts_added)
+	views_renumber(&l.code_views, first, change.parts_removed, change.parts_added)
+	views_renumber(&l.table_views, first, change.parts_removed, change.parts_added, proc(view: Table_View) {delete(view)})
 	for &part in l.parts[first:][:change.parts_removed] {
 		part_destroy(&part)
 	}
@@ -651,6 +663,7 @@ destroy :: proc(l: ^Layout) {
 	formulas_destroy(&l.formulas)
 	delete(l.shown)
 	delete(l.code_views)
+	table_views_delete(l)
 	delete(l.folds)
 	delete(l.parts)
 	work_delete(&l.work)
