@@ -33,7 +33,7 @@ images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
 `<img>` with a size, `<a>`, `<br>`),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
-diagrams of the flowchart and the sequence types (a `mermaid` code
+diagrams of all the types of the diagram library (a `mermaid` code
 block, drawn by the core from the Odin diagram library), with the
 message of an error, zoom and move in the frame, and the pills of the
 web reader on hover,
