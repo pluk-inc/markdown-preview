@@ -104,3 +104,18 @@ test_an_edit_of_columns_keeps_what_a_row_has :: proc(t: ^testing.T) {
 	testing.expect_value(t, edited(t, "- | A | B |\n  |---|---|\n  | a | b |\n", 0, .Column_Delete, 1, 0, 2, 1, {1, 0}), "- | B |\n  | --- |\n  | b |\n")
 	testing.expect_value(t, edited(t, "- | A | B |\n  |---|---|\n  | a | b |\n", 0, .Row_Below, 0, 0, 3, 2, {1, 0}), "- | A | B |\n  |---|---|\n  |  |  |\n  | a | b |\n")
 }
+
+@(test)
+test_an_edit_of_columns_keeps_the_mark_of_a_task :: proc(t: ^testing.T) {
+	source := "- [x] | A | B |\n  |---|---|\n  | a | b |\n"
+	testing.expect_value(t, edited(t, source, 0, .Column_Right, 0, 1, 2, 3, {0, 2}), "- [x] | A | B |  |\n  | --- | --- | --- |\n  | a | b |  |\n")
+	// A header with no pipe at its start.
+	testing.expect_value(t, edited(t, "- [ ] A | B\n  ---|---\n  a | b\n", 0, .Column_Delete, 0, 1, 2, 1, {0, 0}), "- [ ] | A |\n  | --- |\n  | a |\n")
+	// A delete of the header: the next row is the header, after the mark.
+	doc := parse(source)
+	defer destroy(&doc)
+	start, end, text, _, _, ok := table_op_edit(&doc, 0, .Row_Delete, 0, 0)
+	defer delete(text)
+	testing.expect(t, ok)
+	testing.expect_value(t, strings.concatenate({source[:start], text, source[end:]}, context.temp_allocator), "- [x] | a | b |\n  |---|---|\n")
+}

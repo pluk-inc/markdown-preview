@@ -5146,12 +5146,13 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 	command(ctx, .Other)
 	defer command_end(ctx)
 	change_source_held(ctx, text, [2]int{start, end}, start)
-	// The table has the block number that it had.
-	if b := document.block_at(&ctx.doc, block); to_row >= 0 && b.kind == .Table {
-		caret_to_cell(ctx, block, to_row * b.columns + to_column)
-	} else {
+	// A table that went (its last row) has no block any more; one that
+	// stays has the block number that it had.
+	if to_row < 0 {
 		caret_to_place(ctx)
+		return true
 	}
+	caret_to_cell(ctx, block, to_row * document.block_at(&ctx.doc, block).columns + to_column)
 	return true
 }
 

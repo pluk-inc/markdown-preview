@@ -865,6 +865,23 @@ row_text_start :: proc(source: []u8, line, line_end: int, first: bool) -> int {
 	return at
 }
 
+// Where the header row of a table starts in its line (`row_text_start`),
+// and after the mark of the task that the table starts ("[x]") with the
+// spaces after it: the mark is no text of a cell.
+@(private)
+header_text_start :: proc(doc: ^Document, block, line, line_end: int) -> int {
+	source := doc.source
+	at := row_text_start(source, line, line_end, true)
+	part, slot := locate(doc, block)
+	if mark := doc.parts[part].blocks[slot].task_mark; mark != 0 {
+		at = max(at, min(doc.parts[part].source + mark + 2, line_end))
+		for at < line_end && (source[at] == ' ' || source[at] == '\t') {
+			at += 1
+		}
+	}
+	return at
+}
+
 // The range of the source of a cell of a table: what is between the
 // pipes around it in the line of its row, as the parser splits the line
 // (`Block.edges`). False for a cell that the line does not have (a row

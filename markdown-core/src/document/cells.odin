@@ -315,7 +315,7 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	// header line with no pipe at its start ("# a | b") or with fewer
 	// cells than the alignments is no header for the parser.
 	_, first_end, _ := row_line(doc, block, 0) or_return
-	first = row_text_start(doc.source, first, first_end, true)
+	first = header_text_start(doc, block, first, first_end)
 	_, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
 	align, align_end, align_next := table_line(doc, block, 1) or_return
 	out := make([dynamic]u8, allocator)

@@ -168,7 +168,7 @@ columns_edit :: proc(doc: ^Document, block: int, op: Table_Op, column: int, allo
 			start = line_start
 		}
 		end = line_end
-		text_start := row_text_start(source, line_start, line_end, line == 0)
+		text_start := line == 0 ? header_text_start(doc, block, line_start, line_end) : row_text_start(source, line_start, line_end, false)
 		clear(&cells)
 		// What a new column has in this line.
 		fresh: []u8

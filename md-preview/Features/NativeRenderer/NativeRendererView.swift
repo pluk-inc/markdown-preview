@@ -2902,8 +2902,12 @@ private final class PageArea: NSView {
         if let owner { window?.makeFirstResponder(owner) }
         // As in a text view: the word under the pointer is what the
         // menu is for, unless the selection has the point.
+        // The cell of a table under the pointer, before the selection
+        // changes: a caret that goes to a cell can scroll a wide table
+        // under the pointer.
+        let cell = owner?.tableCell(at: point)
         owner?.selectWord(at: point)
-        return owner?.textMenu(at: point) ?? super.menu(for: event)
+        return owner?.textMenu(at: point, tableCell: cell) ?? super.menu(for: event)
     }
 
     /// A view that leaves its window in the middle of a drag gets no mouse up.
@@ -2975,7 +2979,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// and Insert Table, and on a cell of a table the edits of its row and
     /// its column. `point` is in page coordinates. Nil for a menu with no
     /// item.
-    fileprivate func textMenu(at point: NSPoint) -> NSMenu? {
+    fileprivate func textMenu(at point: NSPoint, tableCell: mdcore_table_cell? = nil) -> NSMenu? {
         var selected: String?
         if mdcore_has_selection(ctx) {
             finishLoading()
@@ -2998,7 +3002,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
                 appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
                 EditorBlockStyleItem.codeItems(setBlockStyle),
                 [EditorBlockStyleItem.tableItem(setBlockStyle)],
-                tableItems(at: point),
+                tableCell.map(tableItems) ?? [],
             ]
         } else {
             groups.append(edits)
@@ -3018,12 +3022,16 @@ extension NativeRendererView: NSServicesMenuRequestor {
         return menu.items.isEmpty ? nil : menu
     }
 
-    /// The items for the table at `point` of the page: a Row and a Column
-    /// submenu with the edits of the row and the column of the cell
-    /// there. Empty for a point that is in no table.
-    private func tableItems(at point: NSPoint) -> [NSMenuItem] {
+    /// The cell of a table at `point` of the page, with the edits that
+    /// the table has there. Nil for a point that is in no table.
+    fileprivate func tableCell(at point: NSPoint) -> mdcore_table_cell? {
         var cell = mdcore_table_cell()
-        guard mdcore_table_cell_at(ctx, point.x, point.y, &cell) else { return [] }
+        return hasDocument && mdcore_table_cell_at(ctx, point.x, point.y, &cell) ? cell : nil
+    }
+
+    /// The items for a cell of a table: a Row and a Column submenu with
+    /// the edits of its row and its column.
+    private func tableItems(_ cell: mdcore_table_cell) -> [NSMenuItem] {
         func submenu(_ title: String, _ groups: [[(String, mdcore_table_op_kind)]]) -> NSMenuItem {
             let menu = NSMenu()
             for group in groups {
