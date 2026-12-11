@@ -186,8 +186,8 @@ it: it starts where the text starts and shows over all of the width of
 the view. A table in a quote, a list, or an alert, and one with a
 picture, does not scroll: all of its columns get narrower by the same
 part.
-The reader gives a column another width with a drag of the right edge
-of its cell of the header, in Read mode and in Edit Mode: each column
+The reader gives a column another width with a drag of its right edge,
+in each row of the table, in Read mode and in Edit Mode: each column
 then keeps the width that it has, the one of the drag follows the
 pointer, and a cell that is wider than its column wraps. A double click
 on the edge gives the column the width of its name. The widths are of

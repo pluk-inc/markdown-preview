@@ -1296,11 +1296,16 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		head := part.decor[part.boxes[0].decor_first]
 		head_height := head.h
 		middle := part.top + f64(head.y + head.h / 2)
-		// No edge in the middle of a cell and below the header.
+		// No edge in the middle of a cell and below the table; the edge
+		// is in each row, also below the header.
 		_, in_cell := table_edge_at(&f.page, head.x + 12, middle)
 		testing.expect(t, !in_cell)
 		line := part.decor[part.boxes[0].decor_first + 3].x
-		_, below := table_edge_at(&f.page, line, part.top + f64(head.y + head.h + 4))
+		in_row, below_head := table_edge_at(&f.page, line, part.top + f64(head.y + head.h + 4))
+		testing.expect(t, below_head)
+		testing.expect_value(t, in_row.column, 0)
+		around := part.decor[part.boxes[0].decor_first + 2]
+		_, below := table_edge_at(&f.page, line, part.top + f64(around.y + around.h + 4))
 		testing.expect(t, !below)
 		// The edge between the two columns, and the one at the right of
 		// the table.

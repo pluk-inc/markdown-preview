@@ -1876,8 +1876,8 @@ final class NativeRendererView: NSView {
 
     // MARK: - The columns of a table
 
-    /// The edge of a column of a table at `point` of the page: in the
-    /// header, at the right edge of a cell. A drag of it gives the column
+    /// The edge of a column of a table at `point` of the page: in a row
+    /// of the table, at the right edge of a column. A drag of it gives the column
     /// another width, in Read mode and in Edit Mode.
     fileprivate func columnEdge(at point: NSPoint) -> mdcore_table_edge? {
         var edge = mdcore_table_edge()

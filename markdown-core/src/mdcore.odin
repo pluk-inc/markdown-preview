@@ -4713,7 +4713,7 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge
 	context.temp_allocator = ctx.temp
 	if ctx.layout_valid {
 		y := fold_page_y(ctx, y)
-		// Before the text and the links of the header: the edge is the
+		// Before the text and the links of the cells: the edge is the
 		// few points beside the line between two columns.
 		if found, on_edge := layout.table_edge_at(&ctx.page, f32(x), y); on_edge {
 			if edge != nil {

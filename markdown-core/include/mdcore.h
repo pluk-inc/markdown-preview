@@ -1105,9 +1105,9 @@ long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolli
 // next frame is another. A caret in a code block moves its block for
 // itself, as far as it must to show.
 bool mdcore_code_scroll_to(void *ctx, long id, double to);
-// The edge of a column of a table at a point of the view: in the header
-// of the table, at most 5 points from the right edge of one of its
-// cells. The reader gives the column another width with a drag of it.
+// The edge of a column of a table at a point of the view: in a row of
+// the table, at most 5 points from the right edge of one of its
+// columns. The reader gives the column another width with a drag of it.
 // `id` is the table, as a code block has one, and `width` is the width
 // of the column with its padding. False, with nothing written, for each
 // other point. mdcore_pointer_shape writes the same to its `edge` (when

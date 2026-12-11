@@ -940,7 +940,8 @@ These came from the maintainer. Do not undo one without asking.
   the line shares its place with `to_baseline` (a mark has no line).
 - **The widths of columns that the reader sets are of the view**
   (2026-12-10, `layout/table_columns.odin`). A drag of the right edge
-  of a cell of the header gives its column a width
+  of a column, in each row of the table (first only in the header; the
+  maintainer asked for all rows), gives the column a width
   (`mdcore_table_edge_at`, `mdcore_table_set_column`; a double click:
   `mdcore_table_fit_column`), as on the web page. At the first drag each
   column of the table gets the width that it has, so only the column of
@@ -4992,7 +4993,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
   until the last frame now. It also found that the check boxes of the
   host stayed while the page slid under them (`fold_shown`).
 - **2026-12-10** — The reader gives a column of a table another width
-  with a drag of its edge in the header, and a double click fits it to
+  with a drag of its edge, and a double click fits it to
   its name (Decisions, "The widths of columns that the reader sets are
   of the view"). A table that is too wide for the text scrolls
   sideways and keeps the widths of its columns (Decisions, "A table

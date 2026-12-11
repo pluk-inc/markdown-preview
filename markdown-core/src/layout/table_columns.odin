@@ -39,9 +39,9 @@ Table_Edge :: struct {
 	width:  f32,
 }
 
-// The edge of a column that a point of the page is at: in the header of
-// a table, near the right edge of one of its cells. False for each other
-// point, and for what is not laid out.
+// The edge of a column that a point of the page is at: in a table, in
+// each of its rows that are laid out, near the right edge of a column.
+// False for each other point, and for what is not laid out.
 table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool) {
 	p := first_part_below(l, y)
 	if p >= len(l.parts) {
@@ -55,8 +55,8 @@ table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool
 	}
 	b := &l.doc.parts[p].blocks[slot]
 	frame := table_frame_of(part, part.boxes[slot], b) or_return
-	head := frame[FRAME_HEAD]
-	if from_top < head.y || from_top >= head.y + head.h {
+	head, around := frame[FRAME_HEAD], frame[FRAME_AROUND]
+	if from_top < around.y || from_top >= around.y + around.h {
 		return
 	}
 	left := head.x
