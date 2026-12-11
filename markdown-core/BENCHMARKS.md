@@ -4331,7 +4331,26 @@ control of a column selects the column with the caret in the header
 row: with the caret in the last row, the selection laid out all of the
 rows, 351 to 376 ms for 20,000 rows (the table edits section above).
 
-Not measured yet: the time of the look and of a press in the app on a
-table of 20,000 rows that is laid out to its end. A row index that the
-layout keeps (a binary search for the row, with no walk) is the next
-step for this and for the selection of cells.
+In the app (Debug build, the core at `-o:speed` as in Release), a
+table of 4 columns and 20,000 rows, timers around the calls, the real
+pointer:
+
+| | Part of the table laid out | All of it laid out |
+| --- | --- | --- |
+| The look at a move of the pointer, in the table (µs, median) | 4 | 5 |
+| The same at the left edge, with the row (µs, median / most) | 4 / 27 | 33 / 226 |
+| A press on the control of a column (ms) | 0.32 to 0.39 | 1.9 to 3.4 |
+| A press on the control of a row (ms) | 0.13 | – |
+
+The press on a column took 27 to 33 ms first. Two maps of all of the
+table were in it: the caret in the header cell had no map of the rows
+around it (the map of the first row did not cover the start of the
+header line), and `address_of` mapped all of the block for the end of
+the selection in the last row. The map of the first row now covers the
+header from the start of the table, and `address_of` and `source_of`
+take the map of the rows around the offset or the cell. A click in a
+header cell of a large table had the same 20 ms and has it no more.
+The rest of the press with all rows laid out is the box of the
+selection over them. A row index that the layout keeps (a binary search
+for the row, with no walk) is the next step for the look at the left
+edge and for that box.

@@ -103,8 +103,8 @@ test_an_edit_of_a_row_after_open_html_keeps_it :: proc(t: ^testing.T) {
 	expect_document(t, &doc, after)
 }
 
-// The map of the row of the caret in a table has, for each offset of the
-// row, the address that the map of all of the table has, and each such
+// The map of the row of the caret in a table (the header too) has, for
+// each offset of the row, the address that the map of all of the table has, and each such
 // address has the same offset in the two; and it has the marks of the
 // row. Also with the marks of a cell shown.
 @(test)
@@ -119,7 +119,7 @@ test_the_map_of_a_row_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
 	_, _, ok := table_lines(&doc, block)
 	testing.expect(t, ok)
 	rows_mapped := 0
-	for row in 1 ..< 61 {
+	for row in 0 ..< 61 {
 		line, end, _, has := row_line(&doc, block, row)
 		testing.expect(t, has)
 		for shown in ([]bool{false, true}) {
@@ -166,7 +166,7 @@ test_the_map_of_a_row_is_the_map_of_the_table_there :: proc(t: ^testing.T) {
 			}
 		}
 	}
-	testing.expect(t, rows_mapped > 60, fmt.tprintf("%d maps of a row", rows_mapped))
+	testing.expect(t, rows_mapped > 61, fmt.tprintf("%d maps of a row", rows_mapped))
 }
 
 // A caret in a row whose cells are empty, after a row with empty cells

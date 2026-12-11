@@ -949,7 +949,8 @@ empty_cell_at :: proc(doc: ^Document, block, offset: int) -> (cell: int, ok: boo
 
 // `place_of` with a map that is made for the call.
 source_of :: proc(doc: ^Document, at: Address) -> (offset: int, ok: bool) {
-	places := block_map(doc, at.block)
+	// The rows around the cell in a table of many rows (`cell_map`).
+	places, _ := cell_map(doc, at.block, at.cell)
 	defer delete(places)
 	return place_of(doc, places[:], at)
 }
@@ -958,7 +959,9 @@ source_of :: proc(doc: ^Document, at: Address) -> (offset: int, ok: bool) {
 // block.
 address_of :: proc(doc: ^Document, offset: int) -> Address {
 	block := block_at_offset(doc, offset)
-	places := block_map(doc, block)
+	// The rows around the offset in a table of many rows, which the map
+	// of all of the block is the same as there.
+	places, _ := caret_map(doc, block, offset)
 	defer delete(places)
 	return address_for(doc, places[:], block, offset)
 }

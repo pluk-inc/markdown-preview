@@ -110,7 +110,15 @@ map_has_offset :: proc(cover: Map_Cover, offset: int) -> bool {
 // block when not.
 caret_map :: proc(doc: ^Document, block, offset: int, pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, cover: Map_Cover) {
 	if start, body, ok := table_lines(doc, block); ok {
-		if row, line, end, has := row_of_offset(doc, block, body, offset); has {
+		row, line, end, has := row_of_offset(doc, block, body, offset)
+		// In the header: the map of the first row has the header too, and
+		// a table of many rows is not all mapped for a caret there.
+		if !has && offset >= start && offset < body {
+			b := block_at(doc, block)
+			row, line, has = 1, body, len(b.cells) / b.columns > 1
+			end, _ = line_at(doc.source, body)
+		}
+		if has {
 			had := pairs != nil ? len(pairs) : 0
 			if places, cover, ok = row_map(doc, block, start, body, row, line, end, pairs); ok {
 				if map_has_offset(cover, offset) {
@@ -216,7 +224,9 @@ row_map :: proc(doc: ^Document, block, start, body, row, line, end: int, pairs: 
 			append(pairs, moved)
 		}
 	}
-	from := places[0].source
+	// With the header, from the start of the table: the map of all of it
+	// has no place before the first text of the header either.
+	from := row == 1 ? start : places[0].source
 	first_cell := row == 1 ? 0 : first_row * columns
 	return places, {first_cell, (row + 1) * columns, from, end}, true
 }
