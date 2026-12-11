@@ -262,15 +262,10 @@ final class BlockGlassHUD: NSView {
         // keeps the hover fill clear of the rounded ends lives here.
         stack.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let surface: NSView
-        if #available(macOS 26.0, *), usesGlass {
-            let glass = NSGlassEffectView()
-            glass.style = .regular
-            glass.cornerRadius = 16
+        let surface = Self.surface(cornerRadius: 16)
+        if #available(macOS 26.0, *), let glass = surface as? NSGlassEffectView {
             glass.contentView = stack
-            surface = glass
         } else {
-            surface = PillMaterialView(cornerRadius: 16)
             surface.addSubview(stack)
         }
         surface.translatesAutoresizingMaskIntoConstraints = false
@@ -282,6 +277,20 @@ final class BlockGlassHUD: NSView {
             surface.heightAnchor.constraint(equalToConstant: 32),
         ])
         return surface
+    }
+
+    /// The surface of a control that floats over the page: glass on
+    /// macOS 26, and before it a material of the system with the edge of
+    /// the page's own pills. Also for the controls on the edges of a
+    /// table (`TableHandles`).
+    static func surface(cornerRadius: CGFloat) -> NSView {
+        if #available(macOS 26.0, *), usesGlass {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = cornerRadius
+            return glass
+        }
+        return PillMaterialView(cornerRadius: cornerRadius)
     }
 
     #if DEBUG

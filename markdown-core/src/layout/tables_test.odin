@@ -1392,3 +1392,47 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		expect_ok(t, &f.page)
 	}
 }
+
+@(test)
+test_the_cell_of_a_table_at_a_point_has_its_places :: proc(t: ^testing.T) {
+	SOURCE :: "| Name | A long header of words |\n| --- | --- |\n| one | two words here and more |\n| three | four |\n\nAfter.\n"
+	f: Fixture
+	setup(&f, SOURCE, 800, .Shaped)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	head := part.decor[part.boxes[0].decor_first]
+	around := part.decor[part.boxes[0].decor_first + 2]
+	line := part.decor[part.boxes[0].decor_first + 3].x
+	// The second column, in the row below the header.
+	cell, found := table_cell_at(&f.page, line + 10, part.top + f64(head.y + head.h + 6))
+	testing.expect(t, found)
+	testing.expect_value(t, [2]int{cell.row, cell.column}, [2]int{1, 1})
+	testing.expect_value(t, cell.x, line)
+	testing.expectf(t, abs(cell.x + cell.width - (around.x + around.w)) < 0.01, "the column ends at %v, the table at %v", cell.x + cell.width, around.x + around.w)
+	testing.expectf(t, abs(cell.y - (part.top + f64(head.y + head.h))) < 1.01, "the row starts at %v, the header ends at %v", cell.y, part.top + f64(head.y + head.h))
+	testing.expect_value(t, cell.frame_x, around.x)
+	testing.expect_value(t, cell.frame_y, part.top + f64(around.y))
+	testing.expect_value(t, cell.frame_width, around.w)
+	testing.expect_value(t, cell.frame_height, around.h)
+	// The header, and no cell below the table or beside it.
+	first, in_head := table_cell_at(&f.page, head.x + 4, part.top + f64(head.y + 4))
+	testing.expect(t, in_head)
+	testing.expect_value(t, [2]int{first.row, first.column}, [2]int{0, 0})
+	testing.expect_value(t, first.height, head.h)
+	_, below := table_cell_at(&f.page, line, part.top + f64(around.y + around.h + 4))
+	testing.expect(t, !below)
+	_, beside := table_cell_at(&f.page, around.x - 4, part.top + f64(head.y + 4))
+	testing.expect(t, !beside)
+	// With a band for the row: the row only near the left edge, and the
+	// places of the column and the table for each point.
+	near, at_left := table_cell_at(&f.page, around.x + 6, part.top + f64(head.y + head.h + 6), 10)
+	testing.expect(t, at_left)
+	testing.expect_value(t, [2]int{near.row, near.column}, [2]int{1, 0})
+	far, in_table := table_cell_at(&f.page, line + 10, part.top + f64(head.y + head.h + 6), 10)
+	testing.expect(t, in_table)
+	testing.expect_value(t, [2]int{far.row, far.column}, [2]int{-1, 1})
+	testing.expect_value(t, far.x, cell.x)
+	testing.expect_value(t, far.width, cell.width)
+	testing.expect_value(t, far.frame_height, cell.frame_height)
+}

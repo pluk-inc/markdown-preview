@@ -4290,3 +4290,48 @@ first run and -31.1 % in a second run of `long,table`. That case of
 `long` moves by ±32 % to ±45 % from run to run in the two builds, so it
 says nothing here; `table`, whose copy goes through the code that
 changed (the line of the alignments), is at +0.2 %.
+
+## Controls on the edges of a table that open its menus (2026-12-11)
+
+In native Edit Mode the page asks for the cell under the pointer at each
+move of the pointer (`mdcore_table_cell_near`), which is new work on a
+path that runs often. No code of a launch, a frame, or a key changed.
+The base is `main` (137c73c7).
+
+`app.py`, Release builds, ten launches each:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3577 | 3583 | +0.2 % |
+| `short`: memory then (MB) | 68.7 | 69.2 ±6 % | +0.7 % |
+| `short`: launch to the first document frame, drawn (ms) | 652 ±9 % | 684 ±15 % | +5.0 %, not marked |
+| `long`: instructions of the app process (millions) | 4682 | 4685 | +0.1 % |
+| `long`: memory then (MB) | 91.0 | 91.5 ±5 % | +0.4 % |
+| `long`: launch to the first document frame, drawn (ms) | 656 ±10 % | 699 ±9 % | +6.5 %, not marked |
+
+The program marked no row: the launch times are in the spread of the
+runs, with the same instructions.
+
+`core.py --base origin/main --documents short,long,table,table-mixed`,
+on a busy Mac (load 4.1): two rows marked, the 99th scroll frame of
+`short` (+12.1 % of time, mean instructions +0.8 %) and the heap of
+`table-mixed` after the scroll passes (9.03 to 9.18 MB). A second run of
+`short,table-mixed` has the two at +0.2 % and -0.7 %, and marks a step
+of the caret in `short` (+3.4 % of instructions), which was -2.6 % in
+the first run. No row is marked in the two runs: the noise of the runs.
+
+The look at the pointer, from the code and not measured: a point in no
+table is two binary searches (the part, the box); a point in a table is
+also a loop over its columns in the records of its frame, so its time
+does not grow with the rows. The row is a walk of the rows that are
+laid out (`table_grid`), and the look does it only for a point at most
+24 points from the left edge of the table, and the host does not ask
+again while the pointer stays in the same row there. A press on the
+control of a column selects the column with the caret in the header
+row: with the caret in the last row, the selection laid out all of the
+rows, 351 to 376 ms for 20,000 rows (the table edits section above).
+
+Not measured yet: the time of the look and of a press in the app on a
+table of 20,000 rows that is laid out to its end. A row index that the
+layout keeps (a binary search for the row, with no walk) is the next
+step for this and for the selection of cells.

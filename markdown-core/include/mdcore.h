@@ -1156,11 +1156,28 @@ typedef enum {
 // mdcore_table_edge has it), the row (0 is the header) and the column of
 // the cell, and in `allowed` a bit for each edit that the table has at
 // the cell (1 << MDCORE_TABLE_ROW_ABOVE, ...): for the state of the
-// items of a menu. False, with nothing written, for each other point.
+// items of a menu. With the places in the view's page: the left and the width of the column,
+// the top and the height of the row, and the frame of the rows of the
+// table that are laid out (a table of many rows has some of them).
+// False, with nothing written, for each other point.
 typedef struct {
     long id, row, column, allowed;
+    double x, width, y, height;
+    double frame_x, frame_y, frame_width, frame_height;
 } mdcore_table_cell;
 bool mdcore_table_cell_at(void *ctx, double x, double y, mdcore_table_cell *out);
+// The same for a move of the pointer: it does not wait, and returns -1
+// when the core works on a frame (ask again a little later), 0 for a
+// point in no cell, 1 for a cell. The row, with its top and height, is
+// only there for a point at most `row_band` points from the left edge of
+// the table, and is -1 for each other point (to find the row of a table
+// of many rows is not for each move): `allowed` then has the edits of
+// the column only.
+long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdcore_table_cell *out);
+// Selects all of the cells of a column of a table (`row` below 0) or of
+// a row (`column` below 0), as a drag over them does, in a view with a
+// caret. True when the table has the column or the row.
+bool mdcore_table_select(void *ctx, long id, long row, long column);
 // Makes the edit, as one step of Undo, in a view with a caret. The caret
 // goes to the new row or column, to the one that moved, or to where the
 // one that went was. An edit of columns writes each line of the table

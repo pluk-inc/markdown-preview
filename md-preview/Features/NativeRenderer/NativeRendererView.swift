@@ -267,6 +267,9 @@ final class NativeRendererView: NSView {
         // The pills go with their block (a conversion, no call of the
         // core), and then another place of the page is under the pointer.
         followPills()
+        // The controls of a table are at the place of before: they go,
+        // and the look at the pointer that follows shows them again.
+        tableHandles?.hide()
         updatePointerShape()
         updateTaskCheckBoxes()
         updateCodeScrollers()
@@ -430,6 +433,9 @@ final class NativeRendererView: NSView {
             // The block of the pills has another frame after a new size,
             // zoom, or theme.
             followPills()
+            // The places that the controls of a table have are old: the
+            // look at the pointer that follows asks the core again.
+            tableHandles?.layoutChanged()
             // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
@@ -1536,7 +1542,7 @@ final class NativeRendererView: NSView {
     /// the shape, and the scroll view shows it as the cursor of its
     /// document, which is the system's way for a scrolled page: no cursor
     /// is set by hand, and none is left behind when the pointer goes out.
-    fileprivate func updatePointerShape() {
+    func updatePointerShape() {
         guard let window, window.isKeyWindow else { return }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         // Only for a pointer on the part of the page that shows below the
@@ -1604,6 +1610,76 @@ final class NativeRendererView: NSView {
         hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
         hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
+        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
+    }
+
+    // MARK: - The controls on the edges of a table
+
+    /// Made for the first table that the pointer is on in Edit Mode.
+    private var tableHandles: TableHandles?
+
+    /// Where the controls of a table can show: not over the toolbar.
+    var tableControlsArea: NSRect {
+        NSRect(x: bounds.minX, y: topInset, width: bounds.width, height: bounds.maxY - topInset)
+    }
+
+    /// The place of the pointer in this view from the system: the
+    /// window's own value is late while a menu has the events.
+    func pointerNow() -> NSPoint {
+        window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) } ?? .zero
+    }
+
+    /// Selects the column (`true`) or the row of a cell of a table, for
+    /// the control that opens its menu.
+    func selectTable(_ cell: mdcore_table_cell, column: Bool) {
+        guard mdcore_table_select(ctx, cell.id, column ? -1 : cell.row, column ? cell.column : -1) else { return }
+        // As Select All: the place of the page stays.
+        updatePageArea()
+        noteFormatting()
+        setNeedsDraw()
+    }
+
+    /// The cell of a table at a point of this view with its places, for
+    /// the controls: with no wait for the core. `probe` moves the point
+    /// that the core looks at, for a pointer on a control.
+    func tableTarget(at pointer: NSPoint, probe: NSSize = .zero) -> TableHandles.Pointer {
+        let point = page.convert(NSPoint(x: pointer.x + probe.width, y: pointer.y + probe.height), from: self)
+        var cell = mdcore_table_cell()
+        let found = mdcore_table_cell_near(ctx, point.x, point.y, TableHandles.rowBand, &cell)
+        guard found > 0 else { return found < 0 ? .busy : .none }
+        let all = convert(NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height), from: page)
+        // The page is not turned or scaled in this view: the places of
+        // the column and the row move as the frame of the table does.
+        let dx = all.minX - cell.frame_x, dy = all.minY - cell.frame_y
+        return .cell(.init(
+            cell: cell,
+            columnFrame: NSRect(x: cell.x + dx, y: all.minY, width: cell.width, height: all.height),
+            rowFrame: cell.row < 0 ? nil : NSRect(x: all.minX, y: cell.y + dy, width: all.width, height: cell.height),
+            tableFrame: all, pointer: pointer))
+    }
+
+    /// The pointer is at `point` of the page, or not on the page (`nil`):
+    /// in Edit Mode, the controls of the table there show.
+    private func hoverTable(at point: NSPoint?) {
+        guard isEditable, let point, NSEvent.pressedMouseButtons == 0 else {
+            tableHandles?.show(nil)
+            return
+        }
+        let pointer = convert(point, from: page)
+        if tableHandles?.follows(pointer) == true { return }
+        // A pointer on a control can be a little out of the table: the
+        // look goes into the table from the edge of the control.
+        var probe = NSSize.zero
+        if let onColumn = tableHandles?.control(at: pointer) {
+            probe = onColumn ? NSSize(width: 0, height: TableHandles.reach) : NSSize(width: TableHandles.reach, height: 0)
+        }
+        switch tableTarget(at: pointer, probe: probe) {
+        case .busy: retryPointerShapeSoon()
+        case .none: tableHandles?.show(nil)
+        case .cell(let target):
+            if tableHandles == nil { tableHandles = TableHandles(host: self, above: scrollView) }
+            tableHandles?.show(target)
+        }
     }
 
     /// The core worked on a frame: what the pointer shows stays, and one
@@ -3032,40 +3108,47 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// The items for a cell of a table: a Row and a Column submenu with
     /// the edits of its row and its column.
     private func tableItems(_ cell: mdcore_table_cell) -> [NSMenuItem] {
-        func submenu(_ title: String, _ groups: [[(String, mdcore_table_op_kind)]]) -> NSMenuItem {
-            let menu = NSMenu()
-            for group in groups {
-                if !menu.items.isEmpty { menu.addItem(.separator()) }
-                for (title, op) in group {
-                    let item = NSMenuItem(title: title, action: #selector(editTable(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.representedObject = cell
-                    item.tag = Int(op.rawValue)
-                    item.isEnabled = cell.allowed & (1 << Int(op.rawValue)) != 0
-                    menu.addItem(item)
-                }
-            }
-            menu.autoenablesItems = false
+        [(NSLocalizedString("Row", comment: "Table context menu submenu"), false),
+         (NSLocalizedString("Column", comment: "Table context menu submenu"), true)].map { title, column in
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.submenu = menu
+            item.submenu = tableMenu(cell, column: column)
             return item
         }
-        return [
-            submenu(NSLocalizedString("Row", comment: "Table context menu submenu"), [
-                [(NSLocalizedString("Add Row Above", comment: "Table context menu item"), MDCORE_TABLE_ROW_ABOVE),
-                 (NSLocalizedString("Add Row Below", comment: "Table context menu item"), MDCORE_TABLE_ROW_BELOW)],
-                [(NSLocalizedString("Move Row Up", comment: "Table context menu item of the native editor: the row changes places with the row above it"), MDCORE_TABLE_ROW_UP),
-                 (NSLocalizedString("Move Row Down", comment: "Table context menu item of the native editor: the row changes places with the row below it"), MDCORE_TABLE_ROW_DOWN)],
-                [(NSLocalizedString("Delete Row", comment: "Table context menu item"), MDCORE_TABLE_ROW_DELETE)],
-            ]),
-            submenu(NSLocalizedString("Column", comment: "Table context menu submenu"), [
+    }
+
+    /// The menu of the column (`column`) or the row of a cell of a table:
+    /// its edits. The submenus of the menu of the right button, and the
+    /// menus of the controls on the edges of the table.
+    func tableMenu(_ cell: mdcore_table_cell, column: Bool) -> NSMenu {
+        let groups: [[(String, mdcore_table_op_kind)]] = column
+            ? [
                 [(NSLocalizedString("Add Column Left", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_LEFT),
                  (NSLocalizedString("Add Column Right", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_RIGHT)],
                 [(NSLocalizedString("Move Column Left", comment: "Table context menu item of the native editor: the column changes places with the column at its left"), MDCORE_TABLE_COLUMN_MOVE_LEFT),
                  (NSLocalizedString("Move Column Right", comment: "Table context menu item of the native editor: the column changes places with the column at its right"), MDCORE_TABLE_COLUMN_MOVE_RIGHT)],
                 [(NSLocalizedString("Delete Column", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_DELETE)],
-            ]),
-        ]
+            ]
+            : [
+                [(NSLocalizedString("Add Row Above", comment: "Table context menu item"), MDCORE_TABLE_ROW_ABOVE),
+                 (NSLocalizedString("Add Row Below", comment: "Table context menu item"), MDCORE_TABLE_ROW_BELOW)],
+                [(NSLocalizedString("Move Row Up", comment: "Table context menu item of the native editor: the row changes places with the row above it"), MDCORE_TABLE_ROW_UP),
+                 (NSLocalizedString("Move Row Down", comment: "Table context menu item of the native editor: the row changes places with the row below it"), MDCORE_TABLE_ROW_DOWN)],
+                [(NSLocalizedString("Delete Row", comment: "Table context menu item"), MDCORE_TABLE_ROW_DELETE)],
+            ]
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for group in groups {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            for (title, op) in group {
+                let item = NSMenuItem(title: title, action: #selector(editTable(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = cell
+                item.tag = Int(op.rawValue)
+                item.isEnabled = cell.allowed & (1 << Int(op.rawValue)) != 0
+                menu.addItem(item)
+            }
+        }
+        return menu
     }
 
     /// An item of the Row or the Column submenu: its edit, at its cell.

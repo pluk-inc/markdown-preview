@@ -39,27 +39,35 @@ Table_Edge :: struct {
 	width:  f32,
 }
 
-// The edge of a column that a point of the page is at: in a table, in
-// each of its rows that are laid out, near the right edge of a column.
-// False for each other point, and for what is not laid out.
-table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool) {
-	p := first_part_below(l, y)
+// The table that a height of the page is in, between the top and the
+// bottom of the rows that are laid out: its part, its box, its block,
+// its frame, and the height from the top of the part. False for each
+// other height.
+@(private)
+table_frame_at :: proc(l: ^Layout, y: f64) -> (p, slot: int, b: ^document.Block, frame: []Decor, from_top: f32, ok: bool) {
+	p = first_part_below(l, y)
 	if p >= len(l.parts) {
 		return
 	}
 	part := &l.parts[p]
-	from_top := f32(y - part.top)
-	slot := first_box_below(part, from_top)
+	from_top = f32(y - part.top)
+	slot = first_box_below(part, from_top)
 	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
 		return
 	}
-	b := &l.doc.parts[p].blocks[slot]
-	frame := table_frame_of(part, part.boxes[slot], b) or_return
-	head, around := frame[FRAME_HEAD], frame[FRAME_AROUND]
-	if from_top < around.y || from_top >= around.y + around.h {
-		return
-	}
-	left := head.x
+	b = &l.doc.parts[p].blocks[slot]
+	frame = table_frame_of(part, part.boxes[slot], b) or_return
+	around := frame[FRAME_AROUND]
+	ok = from_top >= around.y && from_top < around.y + around.h
+	return
+}
+
+// The edge of a column that a point of the page is at: in a table, in
+// each of its rows that are laid out, near the right edge of a column.
+// False for each other point, and for what is not laid out.
+table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool) {
+	p, _, b, frame, _ := table_frame_at(l, y) or_return
+	left := frame[FRAME_HEAD].x
 	for column in 0 ..< b.columns {
 		right := column_right(frame, b, column)
 		if abs(x - right) <= TABLE_EDGE_REACH {
@@ -230,31 +238,61 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 }
 
 // The cell of a table that a point of the page is in: the table, and
-// the row and the column of the cell. False for each other point, and
-// for a row that is not laid out.
+// the row and the column of the cell. With their places on the page:
+// the left and the width of the column, the top and the height of the
+// row, and the frame of the rows of the table that are laid out. `row`
+// is -1, with no place, for a point that is more than `row_band` points
+// from the left edge of the table: to find the row is a walk of all of
+// the rows that are laid out (`table_grid`), and a caller that looks at
+// each move of the pointer needs the row only near that edge. False
+// for each other point, and for a row that is not laid out.
 Table_Cell :: struct {
-	key:         Code_Key,
-	table:       ^document.Block,
-	row, column: int,
+	key:          Code_Key,
+	table:        ^document.Block,
+	row, column:  int,
+	x, width:     f32,
+	y:            f64,
+	height:       f32,
+	frame_x:      f32,
+	frame_y:      f64,
+	frame_width:  f32,
+	frame_height: f32,
 }
 
-table_cell_at :: proc(l: ^Layout, x: f32, y: f64) -> (cell: Table_Cell, ok: bool) {
-	p := first_part_below(l, y)
-	if p >= len(l.parts) {
-		return
-	}
+table_cell_at :: proc(l: ^Layout, x: f32, y: f64, row_band := max(f32)) -> (cell: Table_Cell, ok: bool) {
+	p, slot, b, frame, from_top := table_frame_at(l, y) or_return
 	part := &l.parts[p]
-	from_top := f32(y - part.top)
-	slot := first_box_below(part, from_top)
-	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+	around := frame[FRAME_AROUND]
+	if x < around.x || x >= around.x + around.w {
 		return
 	}
-	b := &l.doc.parts[p].blocks[slot]
-	if b.kind != .Table {
-		return
+	column := 0
+	for column < b.columns - 1 && x >= column_right(frame, b, column) {
+		column += 1
 	}
-	row, column := table_cell_hit(part, part.boxes[slot], b, x, from_top) or_return
-	return {{p, b.source}, b, row, column}, true
+	left := column_left(frame, b, column)
+	cell = {
+		key = {p, b.source},
+		table = b,
+		row = -1,
+		column = column,
+		x = left,
+		width = column_right(frame, b, column) - left,
+		frame_x = around.x,
+		frame_y = part.top + f64(around.y),
+		frame_width = around.w,
+		frame_height = around.h,
+	}
+	if x - around.x <= row_band {
+		_, ys := table_grid(part, part.boxes[slot], table_rows(b), b.columns) or_return
+		cell.row = 0
+		for cell.row + 2 < len(ys) && from_top >= ys[cell.row + 1] {
+			cell.row += 1
+		}
+		cell.y = part.top + f64(ys[cell.row])
+		cell.height = ys[cell.row + 1] - ys[cell.row]
+	}
+	return cell, true
 }
 
 // The table of a key that has a frame, with its place in its part, for
@@ -277,7 +315,7 @@ table_of :: proc(l: ^Layout, key: Code_Key, column: int) -> (slot: int, b: ^docu
 table_set_column :: proc(l: ^Layout, key: Code_Key, column: int, width: f32) -> bool {
 	slot, b, frame := table_of(l, key, column) or_return
 	pad_x, _ := cell_pad(l)
-	now := column_right(frame, b, column) - (column > 0 ? column_right(frame, b, column - 1) : frame[FRAME_HEAD].x)
+	now := column_right(frame, b, column) - column_left(frame, b, column)
 	least := TABLE_COLUMN_LEAST + 2 * pad_x
 	// A table that scrolls sideways has no widest.
 	most := table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
