@@ -758,6 +758,8 @@ final class NativeRendererView: NSView {
         didSet {
             guard isEditable != oldValue else { return }
             markedText = nil
+            // The controls of a table are for Edit Mode only.
+            tableHandles?.hide()
             discardImagePopover()
             discardLanguagePopover()
             endFrontValue(commit: false)
@@ -2090,6 +2092,8 @@ final class NativeRendererView: NSView {
     /// The scroll view of a block moved: the text goes with it.
     private func codeBlockScrolled(_ scroller: CodeScrollView, to x: CGFloat) {
         guard mdcore_code_scroll_to(ctx, scroller.id, x) else { return }
+        // The columns of a table that scrolls moved under the controls.
+        tableHandles?.hide()
         setNeedsDraw()
         updateCaretIndicator()
     }

@@ -141,7 +141,7 @@ final class TableHandles {
     private var pressedOn: Bool?
 
     private func openMenu(column: Bool) {
-        guard let host, let t = target else { return }
+        guard let host, host.isEditable, let t = target else { return }
         // The press that closed the menu: the system gives it to no
         // view. One on another control opens that control's menu at
         // once, with no second press.
