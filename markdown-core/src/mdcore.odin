@@ -3372,10 +3372,11 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 // end of its last one. The caret is at the end of the last one, or of
 // the cell before it in its row that the source has, for a row with
 // fewer cells in its line than the table has columns: the selection
-// keeps all of the rectangle. With `caret_row`, the caret is in that
-// row of the rectangle and not in the last one.
+// keeps all of the rectangle. With `backward`, the selection is from
+// the end of the last cell back to the start of the first one, where the
+// caret is then, as after a drag up the table.
 @(private)
-select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, caret_row := -1) {
+select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := false) {
 	// A rectangle that the table no longer has (an edit changed it).
 	if block < 0 || block >= ctx.doc.count {
 		return
@@ -3390,8 +3391,15 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, caret_row := 
 	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	caret_start := (caret_row < 0 ? cells.rows[1] : caret_row) * b.columns
-	for cell := caret_start + cells.columns[1]; cell >= caret_start; cell -= 1 {
+	if backward {
+		if stop, ok := stop_at(ctx, first); ok {
+			ctx.select_from = nil
+			set_caret(ctx, stop, false, last)
+			reveal_update(ctx)
+			return
+		}
+	}
+	for cell := last_cell; cell >= row_start; cell -= 1 {
 		if stop, ok := stop_at(ctx, {block = block, cell = cell, byte = len(b.cells[cell].bytes)}); ok {
 			ctx.select_from = nil
 			set_caret(ctx, stop, false, first)
@@ -5209,10 +5217,10 @@ mdcore_table_select :: proc "c" (handle: rawptr, id, row, column: c.long) -> boo
 	case:
 		return false
 	}
-	// The caret of a column in its first row, which is laid out: a caret
-	// in the last row is a layout of all of the rows of the table, a
-	// third of a second for 20,000 of them.
-	select_cells(ctx, block, cells, cells.rows[0])
+	// A column from its end back to the header, which is laid out and
+	// has the caret then: a caret in the last row is a layout of all of
+	// the rows of the table, a third of a second for 20,000 of them.
+	select_cells(ctx, block, cells, cells.columns[0] == cells.columns[1])
 	return true
 }
 

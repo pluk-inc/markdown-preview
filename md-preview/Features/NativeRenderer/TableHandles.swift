@@ -65,11 +65,15 @@ final class TableHandles {
         rowControl.setAccessibilityLabel(NSLocalizedString("Row", comment: "Table context menu submenu"))
     }
 
-    /// The control that a point of the host is on: true for the one of a
-    /// column, false for the one of a row. A pointer on a control can be
-    /// a little out of the table.
-    func control(at point: NSPoint) -> Bool? {
-        columnControl.reaches(point) ? true : rowControl.reaches(point) ? false : nil
+    /// How far from the pointer the host looks for the cell: a pointer on
+    /// a control can be a little out of the table, and the look goes
+    /// into the table from the edge of the control. While a menu is
+    /// open, the controls are the ones of the second pair.
+    func probe(at pointer: NSPoint) -> NSSize {
+        let pair = open == nil ? (columnControl, rowControl) : (hoverColumnControl, hoverRowControl)
+        if pair.0.reaches(pointer) { return NSSize(width: 0, height: Self.reach) }
+        if pair.1.reaches(pointer) { return NSSize(width: Self.reach, height: 0) }
+        return .zero
     }
 
     /// True for a pointer that is in the row and the column of before,
@@ -237,7 +241,8 @@ final class TableHandles {
         let now = (NSEvent.mouseLocation, NSEvent.pressedMouseButtons)
         if let last = lastPointer, last == now { return }
         guard let open, let host else { return }
-        let look = host.tableTarget(at: host.pointerNow())
+        let pointer = host.pointerNow()
+        let look = host.tableTarget(at: pointer, probe: probe(at: pointer))
         // The core works on a frame: the pair stays, and the next look
         // asks again.
         if case .busy = look { return }

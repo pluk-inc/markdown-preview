@@ -1632,6 +1632,9 @@ final class NativeRendererView: NSView {
     /// Selects the column (`true`) or the row of a cell of a table, for
     /// the control that opens its menu.
     func selectTable(_ cell: mdcore_table_cell, column: Bool) {
+        // The keys go to the page, as after a click in it: a copy or a
+        // delete is of the cells, not of the text of a Find field.
+        window?.makeFirstResponder(self)
         guard mdcore_table_select(ctx, cell.id, column ? -1 : cell.row, column ? cell.column : -1) else { return }
         // As Select All: the place of the page stays.
         updatePageArea()
@@ -1667,13 +1670,7 @@ final class NativeRendererView: NSView {
         }
         let pointer = convert(point, from: page)
         if tableHandles?.follows(pointer) == true { return }
-        // A pointer on a control can be a little out of the table: the
-        // look goes into the table from the edge of the control.
-        var probe = NSSize.zero
-        if let onColumn = tableHandles?.control(at: pointer) {
-            probe = onColumn ? NSSize(width: 0, height: TableHandles.reach) : NSSize(width: TableHandles.reach, height: 0)
-        }
-        switch tableTarget(at: pointer, probe: probe) {
+        switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
         case .cell(let target):
@@ -3120,6 +3117,10 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// its edits. The submenus of the menu of the right button, and the
     /// menus of the controls on the edges of the table.
     func tableMenu(_ cell: mdcore_table_cell, column: Bool) -> NSMenu {
+        // A cell with no row, from a control of a column: the edits of a
+        // column are the same in each row, and the header is always there.
+        var cell = cell
+        if cell.row < 0 { cell.row = 0 }
         let groups: [[(String, mdcore_table_op_kind)]] = column
             ? [
                 [(NSLocalizedString("Add Column Left", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_LEFT),
