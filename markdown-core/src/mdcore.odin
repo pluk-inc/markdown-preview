@@ -3396,6 +3396,7 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := f
 			ctx.select_from = nil
 			set_caret(ctx, stop, false, last)
 			reveal_update(ctx)
+			select_cells_corner(ctx, &ctx.selection.anchor, block, last_cell)
 			return
 		}
 	}
@@ -3405,14 +3406,23 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := f
 			set_caret(ctx, stop, false, first)
 			ctx.selection.focus = last
 			reveal_update(ctx)
-			// The caret gave the page the box of a selection that ends
-			// at the caret: the box of all of the rectangle, also when
-			// no marks changed.
-			if ctx.display_valid {
-				show_selection(ctx)
-			}
+			select_cells_corner(ctx, &ctx.selection.focus, block, last_cell)
 			return
 		}
+	}
+}
+
+// The end of the last cell of selected cells, after `reveal_update`: it
+// makes the ends of a selection again from their offsets, and a cell
+// that the line of its row does not have has no offset of its own, so
+// the rectangle lost its last column. The box of the selection is the
+// one of the rectangle then, also when no marks changed.
+@(private)
+select_cells_corner :: proc(ctx: ^Ctx, end: ^document.Address, block, cell: int) {
+	b := document.block_at(&ctx.doc, block)
+	end^ = {block = block, cell = cell, byte = len(b.cells[cell].bytes)}
+	if ctx.display_valid {
+		show_selection(ctx)
 	}
 }
 

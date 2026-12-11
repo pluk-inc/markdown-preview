@@ -92,7 +92,15 @@ final class TableHandles {
     /// False after a new layout, until the core gave the places again.
     private var current = false
 
-    func layoutChanged() { current = false }
+    func layoutChanged() {
+        current = false
+        // While a menu is open: the second pair is for a cell that can be
+        // at another place now. It goes, and a press on its place does
+        // nothing until the next look of the timer places it again.
+        guard open != nil else { return }
+        lastPointer = nil
+        clearHover()
+    }
 
     /// Shows the controls for a cell, or none.
     func show(_ new: Target?) {

@@ -2092,8 +2092,10 @@ final class NativeRendererView: NSView {
     /// The scroll view of a block moved: the text goes with it.
     private func codeBlockScrolled(_ scroller: CodeScrollView, to x: CGFloat) {
         guard mdcore_code_scroll_to(ctx, scroller.id, x) else { return }
-        // The columns of a table that scrolls moved under the controls.
+        // The columns of a table that scrolls moved under the controls:
+        // they go, and the look at the pointer shows them again.
         tableHandles?.hide()
+        updatePointerShape()
         setNeedsDraw()
         updateCaretIndicator()
     }

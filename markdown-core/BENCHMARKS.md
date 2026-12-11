@@ -4354,3 +4354,9 @@ The rest of the press with all rows laid out is the box of the
 selection over them. A row index that the layout keeps (a binary search
 for the row, with no walk) is the next step for the look at the left
 edge and for that box.
+
+`core.py --base origin/main` again after the change of the maps (load
+3.4): one row marked, a change in the middle of `table` (+7.5 % of time,
++0.0 % of instructions), and no row differs by its instructions: the
+documents of the benchmark have no caret in a header and no selection
+that ends far from the caret.
