@@ -272,6 +272,10 @@
 "Add Column Left" = "Ajouter une colonne à gauche";
 "Add Column Right" = "Ajouter une colonne à droite";
 "Delete Column" = "Supprimer la colonne";
+"Move Row Up" = "Déplacer la ligne vers le haut";
+"Move Row Down" = "Déplacer la ligne vers le bas";
+"Move Column Left" = "Déplacer la colonne vers la gauche";
+"Move Column Right" = "Déplacer la colonne vers la droite";
 "Edit Table Cell" = "Modifier la cellule";
 "Add Row" = "Ajouter une ligne";
 "Add Column" = "Ajouter une colonne";

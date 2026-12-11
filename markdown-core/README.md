@@ -201,6 +201,21 @@ table (they go when the table is laid out again after it), and a scroll
 for a table in a quote, a list, or an alert (a column there stops
 where the table is as wide as its room).
 
+In Edit Mode the menu of the right button on a cell of a table has a
+Row and a Column submenu, for the row and the column of that cell
+(`mdcore_table_cell_at`, `mdcore_table_op`): a new row above or below,
+a new column at the left or the right, a move by one place, and a
+delete. Each is one step of Undo, and the caret goes to the new row or
+column, to the one that moved, or to where the one that went was. A
+row is a line of the source: an edit of rows changes only its lines. An
+edit of columns writes each line of the table again, with one space at
+each side of each cell and the line of the alignments in its short form
+("---", ":---:", "---:"), so spaces that lined the pipes up in the
+source go. The header stays the first row (no row goes above it or changes
+places with it; a delete of it makes the next row the header), and a
+table keeps one column. Not yet: these edits for more than one selected
+row or column, a sort, and a change of the alignment of a column.
+
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),
@@ -515,7 +530,8 @@ system), Share, Writing Tools, Speech, and what the system adds itself
 because the page gives it the selected text (Ask Siri, Services). Read
 mode has Copy and Copy as Plain Text; Edit Mode has Cut, Copy, and
 Paste, and the items of the web editor's menu: Format, the inline
-styles, the code blocks, and Insert Table. Look Up shows the dictionary
+styles, the code blocks, and Insert Table; on a cell of a table also
+the Row and the Column submenu. Look Up shows the dictionary
 panel at the first selected character (`mdcore_selection_rect`), and
 Translate and Writing Tools put their panels at the selected text
 (`mdcore_selection_bounds`). Writing Tools shows its results in its

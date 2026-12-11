@@ -4260,3 +4260,33 @@ Not measured: a drag of an edge on a table of many rows (each step lays
 out all the rows that had records), and a step of the sideways scroll
 (it moves each line and each record of the table). Both are in the open
 work of `AGENTS.md`.
+
+## Rows and columns of a table that the menu adds, deletes, and moves (2026-12-11)
+
+The edits run for one item of a menu, and the page asks for the cell at
+a point only for a press of the right button: no code of a launch, a
+frame, or a key changed. The numbers are the check that nothing else
+moved. The base is the branch before it
+(`feature/native-table-column-resize`, e088c441).
+
+`app.py`, Release builds, ten launches each:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3557 | 3565 | +0.2 % |
+| `short`: memory then (MB) | 68.9 | 69.2 | +0.4 % |
+| `short`: the start of the process to the drawn frame (ms) | 598 ±8 % | 531 ±13 % | -11.2 %, marked |
+| `long`: instructions of the app process (millions) | 4667 | 4675 | +0.2 % |
+| `long`: memory then (MB) | 91.1 | 91.3 | +0.2 % |
+| `long`: launch to the first document frame, drawn (ms) | 634 ±9 % | 693 ±8 % | +9.4 %, marked |
+
+The two marked times go in opposite directions with the same
+instructions: the load of the Mac, not the change.
+
+`core.py --base feature/native-table-column-resize --documents
+short,long,table,table-mixed` (four runs): no row differs by its
+instructions but "Copy of all of the text" of `long`, +48.6 % in the
+first run and -31.1 % in a second run of `long,table`. That case of
+`long` moves by ±32 % to ±45 % from run to run in the two builds, so it
+says nothing here; `table`, whose copy goes through the code that
+changed (the line of the alignments), is at +0.2 %.

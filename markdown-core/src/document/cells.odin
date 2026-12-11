@@ -1,5 +1,6 @@
 package document
 
+import "../base"
 import "core:slice"
 
 // The selection of cells of a table. A selection whose two ends are in
@@ -201,18 +202,26 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 			// The line of the alignments, under the first row.
 			append(out, '|')
 			for column in cells.columns[0] ..= cells.columns[1] {
-				switch b.aligns[column] {
-				case .Left, .Justified:
-					append(out, " --- |")
-				case .Center:
-					append(out, " :---: |")
-				case .Right:
-					append(out, " ---: |")
-				}
+				append(out, ' ')
+				append(out, align_mark(b.aligns[column]))
+				append(out, " |")
 			}
 			append(out, '\n')
 		}
 	}
+}
+
+// What the line of the alignments of a table has for a column.
+@(private)
+align_mark :: proc(align: base.Align) -> string {
+	switch align {
+	case .Center:
+		return ":---:"
+	case .Right:
+		return "---:"
+	case .Left, .Justified:
+	}
+	return "---"
 }
 
 // True when no cell of the rectangle has text.
@@ -306,7 +315,7 @@ rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := 
 	// header line with no pipe at its start ("# a | b") or with fewer
 	// cells than the alignments is no header for the parser.
 	_, first_end, _ := row_line(doc, block, 0) or_return
-	first = row_text_start(doc.source, first, first_end, true)
+	first = header_text_start(doc, block, first, first_end)
 	_, header_end, header_next := row_line(doc, block, rows[1] + 1) or_return
 	align, align_end, align_next := table_line(doc, block, 1) or_return
 	out := make([dynamic]u8, allocator)

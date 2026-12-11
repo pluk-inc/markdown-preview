@@ -272,6 +272,10 @@
 "Add Column Left" = "Spalte links hinzufügen";
 "Add Column Right" = "Spalte rechts hinzufügen";
 "Delete Column" = "Spalte löschen";
+"Move Row Up" = "Zeile nach oben verschieben";
+"Move Row Down" = "Zeile nach unten verschieben";
+"Move Column Left" = "Spalte nach links verschieben";
+"Move Column Right" = "Spalte nach rechts verschieben";
 "Edit Table Cell" = "Tabellenzelle bearbeiten";
 "Add Row" = "Zeile hinzufügen";
 "Add Column" = "Spalte hinzufügen";

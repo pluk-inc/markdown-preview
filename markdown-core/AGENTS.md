@@ -4999,3 +4999,14 @@ in (Decisions, "Syntax colors"); what is open of them is above
   sideways and keeps the widths of its columns (Decisions, "A table
   that is too wide scrolls sideways"). Open: "The columns of a table
   of the reader" in Open work.
+- **2026-12-11** — The menu of the right button on a cell of a table
+  in Edit Mode adds, deletes, and moves its row and its column
+  (`document/table_edits.odin`, `mdcore_table_op`). An edit of rows is
+  an edit of lines; an edit of columns writes each line of the table
+  again from the cells of the parser (`cell_source`), never from a scan
+  for pipes, and with one space around each cell: the maintainer's
+  files are not lined up, and a writer that keeps the pads of a source
+  must first say what a pad is in a row with a wide character. Next in
+  this work: the controls on the edges of a table that open the same
+  menus (a prototype exists; the maintainer chose the controls on the
+  edges, with the system's menu), then sort, alignment, and copy.

@@ -272,6 +272,10 @@
 "Add Column Left" = "Add Column Left";
 "Add Column Right" = "Add Column Right";
 "Delete Column" = "Delete Column";
+"Move Row Up" = "Move Row Up";
+"Move Row Down" = "Move Row Down";
+"Move Column Left" = "Move Column Left";
+"Move Column Right" = "Move Column Right";
 "Edit Table Cell" = "Edit Table Cell";
 "Add Row" = "Add Row";
 "Add Column" = "Add Column";

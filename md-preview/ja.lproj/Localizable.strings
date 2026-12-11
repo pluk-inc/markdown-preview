@@ -272,6 +272,10 @@
 "Add Column Left" = "左に列を追加";
 "Add Column Right" = "右に列を追加";
 "Delete Column" = "列を削除";
+"Move Row Up" = "行を上へ移動";
+"Move Row Down" = "行を下へ移動";
+"Move Column Left" = "列を左へ移動";
+"Move Column Right" = "列を右へ移動";
 "Edit Table Cell" = "表のセルを編集";
 "Add Row" = "行を追加";
 "Add Column" = "列を追加";

@@ -272,6 +272,10 @@
 "Add Column Left" = "افزودن ستون در چپ";
 "Add Column Right" = "افزودن ستون در راست";
 "Delete Column" = "حذف ستون";
+"Move Row Up" = "انتقال ردیف به بالا";
+"Move Row Down" = "انتقال ردیف به پایین";
+"Move Column Left" = "انتقال ستون به چپ";
+"Move Column Right" = "انتقال ستون به راست";
 "Edit Table Cell" = "ویرایش خانهٔ جدول";
 "Add Row" = "افزودن سطر";
 "Add Column" = "افزودن ستون";
