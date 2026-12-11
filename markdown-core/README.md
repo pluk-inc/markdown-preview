@@ -179,6 +179,28 @@ takes it out, and a double click makes an item text again. The value
 keeps its form in the source: its quotes, a sequence in brackets or in
 lines, a folded text in lines below its key.
 
+The columns of a table have the widths of their widest cells. In a
+table that is too wide for the text, the columns that are wider than 24
+sizes of the text get narrower, only as much as the table needs to fit
+and not below that width, and their cells wrap. A table that is still
+too wide with those columns at that width scrolls
+sideways, as a code block does, with the scroll bar of the system below
+it: it starts where the text starts and shows over all of the width of
+the view. A table in a quote, a list, or an alert, and one with a
+picture, does not scroll: all of its columns get narrower by the same
+part.
+The reader gives a column another width with a drag of its right edge,
+in each row of the table, in Read mode and in Edit Mode: each column
+then keeps the width that it has, the one of the drag follows the
+pointer, and a cell that is wider than its column wraps. A double click
+on the edge gives the column the width of its name. The widths are of
+the view, as on the web page: the file does not change, and they go
+with another document. A table that the drag makes wider than the text
+scrolls sideways. Not yet: widths that stay after an edit above the
+table (they go when the table is laid out again after it), and a scroll
+for a table in a quote, a list, or an alert (a column there stops
+where the table is as wide as its room).
+
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),

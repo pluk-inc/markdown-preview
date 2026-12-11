@@ -4,7 +4,10 @@ import "../base"
 import "../document"
 import "core:math"
 
-// Code blocks that scroll sideways.
+// Code blocks that scroll sideways. A table that is wider than the text
+// scrolls with the same state and through the same procedures
+// (`Box.code_x`, `Code_View.x`, `code_blocks_between`, `code_scroll_to`,
+// `code_reveal`; table_columns.odin has what is of a table only).
 //
 // A line of code is one line, as wide as its text: a long one goes past
 // the right edge of its card, and the reader moves the block sideways to
@@ -13,8 +16,8 @@ import "core:math"
 // and Find have the place of the text with no other step. The display
 // cuts what is out of the card (`clip_x`).
 
-// A code block, by its part and the start of the block in the part
-// (`document.Block.source`): what the reader did to it, for when its
+// A code block or a table, by its part and the start of the block in
+// the part (`document.Block.source`): what the reader did to it, for when its
 // records are made again (a new width, an edit in it). An edit above the
 // block in its part gives it another start; its box keeps its state
 // (`Box.code_x`, `Box.widest`) until its records are made again, and it
@@ -23,10 +26,14 @@ Code_Key :: struct {
 	part, source: int,
 }
 
-// What the reader did to a code block. The zero value is the block as a
-// layout makes it: not wrapped, at its left edge.
+// What the reader did to a code block, and how far a table is left of
+// its place (`x` only). The zero value is the block as a layout makes
+// it: not wrapped, at its left edge.
 Code_View :: struct {
 	wrapped: bool,
+	// The view is of a table: a code block that comes at the place of
+	// the table in one change (the same key) does not start moved.
+	table:   bool,
 	x:       f32, // how far the lines start left of their place, in points
 }
 
@@ -75,6 +82,14 @@ code_card :: proc(part: ^Part, box: Box) -> (card: Decor, ok: bool) {
 // The place in its part of the code block of a key, if it has a box.
 @(private)
 code_slot :: proc(l: ^Layout, key: Code_Key) -> (slot: int, ok: bool) {
+	slot = block_slot(l, key) or_return
+	return slot, l.doc.parts[key.part].blocks[slot].kind == .Code
+}
+
+// The place in its part of the block of a key (its part and its start
+// in the part), if it has a box.
+@(private)
+block_slot :: proc(l: ^Layout, key: Code_Key) -> (slot: int, ok: bool) {
 	if key.part < 0 || key.part >= len(l.parts) {
 		return
 	}
@@ -89,14 +104,15 @@ code_slot :: proc(l: ^Layout, key: Code_Key) -> (slot: int, ok: bool) {
 			hi = mid
 		}
 	}
-	if lo >= min(len(blocks), len(l.parts[key.part].boxes)) || blocks[lo].source != key.source || blocks[lo].kind != .Code {
+	if lo >= min(len(blocks), len(l.parts[key.part].boxes)) || blocks[lo].source != key.source {
 		return
 	}
 	return lo, true
 }
 
 // A code block for the host: its key, the place of its card (left and
-// width in the view, top on the page, and height), and its view.
+// width in the view, top on the page, and height), and its view. Also a
+// table that scrolls sideways (`table_scroller`).
 Code_Block :: struct {
 	key:           Code_Key,
 	left:          f32,
@@ -168,8 +184,8 @@ code_text :: proc(l: ^Layout, key: Code_Key) -> (code: []u8, ok: bool) {
 }
 
 // Writes the code blocks between two heights of the page whose lines are
-// wider than their cards to `out`, down the page: for a host that puts
-// a scroll view on each. Returns how many there are, which can be more
+// wider than their cards, and the tables that are wider than the text,
+// to `out`, down the page: for a host that puts a scroll view on each. Returns how many there are, which can be more
 // than `out` has room for.
 code_blocks_between :: proc(l: ^Layout, top, bottom: f64, out: []Code_Block) -> (count: int) {
 	for p in first_part_below(l, top) ..< len(l.parts) {
@@ -180,6 +196,16 @@ code_blocks_between :: proc(l: ^Layout, top, bottom: f64, out: []Code_Block) -> 
 		for slot in first_box_below(part, f32(top - part.top)) ..< len(part.boxes) {
 			if part.top + f64(part.boxes[slot].top) >= bottom {
 				break
+			}
+			// A table that is wider than the text scrolls too.
+			if l.doc.parts[p].blocks[slot].kind == .Table {
+				if found, scrolls := table_scroller(l, p, slot); scrolls {
+					if count < len(out) {
+						out[count] = found
+					}
+					count += 1
+				}
+				continue
 			}
 			// Only an unwrapped code block has a widest line.
 			if part.boxes[slot].widest <= 0 {
@@ -217,8 +243,14 @@ code_move :: proc(l: ^Layout, key: Code_Key, slot: int, to: f32) -> bool {
 // edges: the host's scroll view goes past them in its bounce, and the
 // text goes with it. True when the block moved.
 code_scroll_to :: proc(l: ^Layout, key: Code_Key, to: f32) -> bool {
-	slot := code_slot(l, key) or_return
-	return code_move(l, key, slot, to)
+	slot := block_slot(l, key) or_return
+	#partial switch l.doc.parts[key.part].blocks[slot].kind {
+	case .Table:
+		return table_move(l, key, slot, to)
+	case .Code:
+		return code_move(l, key, slot, to)
+	}
+	return false
 }
 
 // Wraps the code block of a key, or makes its lines one line again. The
@@ -246,6 +278,9 @@ code_reveal :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (moved:
 		return
 	}
 	p, slot := document.locate(l.doc, at.block)
+	if slot < len(l.parts[p].boxes) && l.doc.parts[p].blocks[slot].kind == .Table {
+		return table_reveal(l, p, slot, at, upstream)
+	}
 	if slot >= len(l.parts[p].boxes) || l.parts[p].boxes[slot].widest <= 0 {
 		return
 	}
@@ -288,22 +323,25 @@ code_hides :: proc(l: ^Layout, at: document.Address, upstream: bool) -> bool {
 }
 
 // Parts of the document were made again (`apply_change`): `removed` parts
-// from `first` on went, and `added` came. The code blocks of those parts
-// are new ones, and the ones of the parts after them have other numbers
-// of their parts.
+// from `first` on went, and `added` came. The blocks of those parts are
+// new ones, and the ones of the parts after them have other numbers of
+// their parts. For each map of what the reader did to blocks; `drop`
+// frees the view of a block that went.
 @(private)
-code_views_renumber :: proc(l: ^Layout, first, removed, added: int) {
-	if len(l.code_views) == 0 {
+views_renumber :: proc(views: ^map[Code_Key]$V, first, removed, added: int, drop: proc(view: V) = nil) {
+	if len(views) == 0 {
 		return
 	}
-	old := l.code_views
-	l.code_views = make(map[Code_Key]Code_View, len(old))
+	old := views^
+	views^ = make(map[Code_Key]V, len(old))
 	for key, view in old {
 		switch {
 		case key.part < first:
-			l.code_views[key] = view
+			views[key] = view
 		case key.part >= first + removed:
-			l.code_views[{key.part - removed + added, key.source}] = view
+			views[{key.part - removed + added, key.source}] = view
+		case drop != nil:
+			drop(view)
 		}
 	}
 	delete(old)
@@ -314,6 +352,9 @@ code_views_renumber :: proc(l: ^Layout, first, removed, added: int) {
 // new one. True when one was.
 code_views_forget :: proc(l: ^Layout) -> (changed: bool) {
 	clear(&l.code_views)
+	// The tables whose columns the reader gave a width, first: one that
+	// also moved sideways is at its place after it.
+	changed = table_views_forget(l)
 	for p in 0 ..< len(l.parts) {
 		for slot := 0; slot < len(l.parts[p].boxes); slot += 1 {
 			box := l.parts[p].boxes[slot]

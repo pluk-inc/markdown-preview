@@ -351,7 +351,7 @@ table_looks :: proc(l: ^Layout, b: ^document.Block, width: f32) -> (head, body: 
 // the order of the table. The caller frees the shaped texts in it
 // (`shaped_texts_free`).
 @(private)
-table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynamic]Shaped_Cell = nil) -> (widths: []f32, narrow: bool) {
+table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shaped: ^[dynamic]Shaped_Cell = nil) -> (widths: []f32, narrow: bool) {
 	Top :: struct {
 		width: f32,
 		cell:  int,
@@ -361,6 +361,12 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 	head, body := table_looks(l, b, width)
 	pad_x, _ := cell_pad(l)
 	widths = make([]f32, columns + 1)
+	// The widths of the reader are the widths: no cell is read for them,
+	// and a cell that is wider than its column wraps.
+	scrolls := table_scrolls(l, b)
+	if table_view_widths(l, {part, b.source}, columns, widths) {
+		return table_widths_sum(l, widths, width, true, scrolls)
+	}
 	// For each column, its widest cells that were measured, the widest
 	// first.
 	tops := make([][TABLE_CHECKED]Top, columns, context.temp_allocator)
@@ -415,7 +421,7 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 					shaped_texts_free(shaped[:])
 					clear(shaped)
 				}
-				return table_widths(l, b, width, shaped)
+				return table_widths(l, part, b, width, shaped)
 			}
 			widths[col] = max(widths[col], natural + 1)
 		}
@@ -423,12 +429,52 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 	if shaped != nil && !sorted {
 		slice.sort_by(shaped[:], proc(a, b: Shaped_Cell) -> bool {return a.cell < b.cell})
 	}
+	return table_widths_sum(l, widths, width, false, scrolls)
+}
+
+// The end of `table_widths`: no column is narrower than
+// `TABLE_COLUMN_LEAST`, and the width of the table comes after the
+// widths. A table that is too wide for its room:
+//
+// - One that scrolls sideways (`table_scrolls`) keeps the widths of its
+//   columns, but the ones wider than `TABLE_COLUMN_MOST`: those are
+//   narrower by the same part of what they have over it, as much as the
+//   room needs, and their cells wrap. The table is wider than its room
+//   when that is not enough, and for widths of the reader (`set`),
+//   which stay as they are.
+// - Each other one (a table in a quote, a list, or an alert) has all of
+//   its columns narrower by the same part, and is as wide as its room.
+@(private)
+table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bool) -> (summed: []f32, narrow: bool) {
+	columns := len(widths) - 1
+	pad_x, _ := cell_pad(l)
+	narrow = set
 	total: f32
 	for &w in widths[:columns] {
-		w = max(w, 24)
+		// The widths of the reader are as they are: the one of a drag
+		// has its least (`table_set_column`), and the others are the
+		// ones that showed, which can be less in a table that was made
+		// narrower for its room.
+		if !set {
+			w = max(w, TABLE_COLUMN_LEAST)
+		}
 		total += w + 2 * pad_x
 	}
-	if total > width {
+	if total > width && scrolls {
+		narrow = true
+		most := TABLE_COLUMN_MOST * l.m.body
+		over: f32
+		for w in widths[:columns] {
+			over += max(w - most, 0)
+		}
+		if !set && over > 0 {
+			part := min((total - width) / over, 1)
+			for &w in widths[:columns] {
+				w -= max(w - most, 0) * part
+			}
+			total -= over * part
+		}
+	} else if total > width {
 		narrow = true
 		padding := f32(columns) * 2 * pad_x
 		room := max(width - padding, f32(columns))
@@ -438,7 +484,7 @@ table_widths :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynam
 		total = room + padding
 	}
 	widths[columns] = total
-	return
+	return widths, narrow
 }
 
 // Lays out rows of a table down to `until`, so a table of many rows does
@@ -470,10 +516,23 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	known := part.table.shaped
 	if l.next == 0 {
 		table_progress_delete(&part.table)
-		part.table.columns, part.table.narrow = table_widths(l, b, width, &shaped)
-		table_frame(l, b, x, part.table.columns)
+		part.table.columns, part.table.narrow = table_widths(l, l.open, b, width, &shaped)
+		// As far left as the reader moved it, and not further than it
+		// is wider than its room now.
+		key := Code_Key{l.open, b.source}
+		placed := &work.boxes[len(work.boxes) - 1]
+		placed.code_x = 0
+		if view, moved := l.code_views[key]; moved && view.table {
+			placed.code_x = clamp(view.x, 0, table_most_x(l, b, part.table.columns[columns], width))
+			if placed.code_x != view.x {
+				table_view_x_set(l, key, placed.code_x)
+			}
+		}
+		table_frame(l, b, x - placed.code_x, part.table.columns)
 		known = shaped[:]
 	}
+	// The rows of a table that moved sideways start that much left.
+	x := x - work.boxes[len(work.boxes) - 1].code_x
 	// The shaped texts are of the first cells, which are the first of
 	// the list.
 	defer shaped_texts_free(shaped[:min(len(shaped), TABLE_KEPT)])
@@ -678,10 +737,37 @@ place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cel
 	return bottom, true
 }
 
+// The records of the frame of a table, in the order of `table_frame`:
+// the round part of the background of its header, which has the left
+// edge, the width, and the top of the table, and the height of the
+// header; the line around the table, which has its height; and the
+// first of the lines between two columns.
+@(private)
+FRAME_HEAD :: 0
+@(private)
+FRAME_AROUND :: 2
+@(private)
+FRAME_LINES :: 3
+
 // How many records the frame of a table is (`table_frame`).
 @(private)
 table_frame_count :: proc(b: ^document.Block) -> int {
-	return 2 + 1 + (b.columns - 1) + b.quote_depth
+	return FRAME_LINES + (b.columns - 1) + b.quote_depth
+}
+
+// The frame of a table that has records (`table_frame`).
+@(private)
+table_frame_of :: proc(part: ^Part, box: Box, b: ^document.Block) -> (frame: []Decor, ok: bool) {
+	if b.kind != .Table || table_rows(b) == 0 || box.decor_end - box.decor_first < table_frame_count(b) {
+		return
+	}
+	return part.decor[box.decor_first:][:table_frame_count(b)], true
+}
+
+// The right edge of a column in the frame of a table.
+@(private)
+column_right :: proc(frame: []Decor, b: ^document.Block, column: int) -> f32 {
+	return column < b.columns - 1 ? frame[FRAME_LINES + column].x : frame[FRAME_HEAD].x + frame[FRAME_HEAD].w
 }
 
 // The frame of a table, at the start of the records of its box (before
@@ -730,7 +816,7 @@ column_lines :: proc(x: f32, widths: []f32, pad_x: f32) -> []f32 {
 // (`table_frame`), down to `bottom`.
 @(private)
 frame_down_to :: proc(work: ^Work, box: Box, b: ^document.Block, bottom: f32) {
-	for &d in work.decor[box.decor_first:][2:table_frame_count(b)] {
+	for &d in work.decor[box.decor_first:][FRAME_AROUND:table_frame_count(b)] {
 		d.h = bottom - d.y
 	}
 }
@@ -740,13 +826,13 @@ frame_down_to :: proc(work: ^Work, box: Box, b: ^document.Block, bottom: f32) {
 @(private)
 frame_has_widths :: proc(frame: []Decor, x: f32, columns: []f32, pad_x: f32) -> bool {
 	widths, total := columns[:len(columns) - 1], columns[len(columns) - 1]
-	if frame[0].x != x || frame[0].w != total {
+	if frame[FRAME_HEAD].x != x || frame[FRAME_HEAD].w != total {
 		return false
 	}
 	// After the two records of the background of the header and the
 	// line around the table.
 	for line_x, col in column_lines(x, widths, pad_x) {
-		if frame[3 + col].x != line_x {
+		if frame[FRAME_LINES + col].x != line_x {
 			return false
 		}
 	}
@@ -838,10 +924,10 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	// makes them. The cells shaped for them are known to the later rows;
 	// their shaped texts are not kept.
 	shaped := make([dynamic]Shaped_Cell, context.temp_allocator)
-	widths, narrow := table_widths(l, b, width, &shaped)
+	widths, narrow := table_widths(l, index, b, width, &shaped)
 	shaped_texts_free(shaped[:])
 	pad_x, _ := cell_pad(l)
-	if !frame_has_widths(part.decor[part.boxes[slot].decor_first:], x, widths, pad_x) {
+	if !frame_has_widths(part.decor[part.boxes[slot].decor_first:], x - part.boxes[slot].code_x, widths, pad_x) {
 		delete(widths)
 		return false
 	}
@@ -877,7 +963,7 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	// A table with all its rows: the records of the rows that changed go,
 	// and the ones below them, and of the blocks below, wait in `below`.
 	head := row_start(work, box, b, keep)
-	frame_bottom := box.top + work.decor[box.decor_first + 2].h
+	frame_bottom := box.top + work.decor[box.decor_first + FRAME_AROUND].h
 	// From the end of the rows of the change on: the rows that are the
 	// same at the end, or the end of the table, whose last row has no rule.
 	rest := Cut{line = box.line_end, decor = box.decor_end, para = box.para_end, top = frame_bottom}

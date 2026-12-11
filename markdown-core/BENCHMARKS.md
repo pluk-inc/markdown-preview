@@ -4198,3 +4198,65 @@ turns, ten launches of each document, marks no difference:
 The frames of a slide were not measured: about 26 frames after a click,
 each with three draws of the same quads, and a new display list for
 each of the twelve steps of the chevron.
+
+## Table columns that the reader sets, and wide tables that scroll sideways (2026-12-10)
+
+A table of the page itself that is too wide for the text is no longer
+made as narrow as the text: only its columns over 24 sizes of the text
+get narrower, and what is still too wide scrolls sideways. So the cells
+of such a table wrap less, its rows are lower, and all of the table is
+shorter. That is a change of what the page shows, and the numbers below
+are of it, not of a faster or slower way to do the same work. The drag
+of an edge and the line on it cost nothing in a document where the
+pointer is on no edge.
+
+`core.py --base origin/main --documents table,table-mixed,prose`
+(4426c4bb; four runs, load 5, so judge from the instructions):
+
+| | origin/main | The change | Instructions |
+| --- | --- | --- | --- |
+| `table`: to the end, layout and first frame there (ms) | 11.8 | 8.75 | -33.5 % |
+| `table`: all of the document laid out, by frames through it (CPU ms) | 221 | 180 | -36.1 % |
+| `table`: scroll frame, glyphs ready, mean (CPU ms) | 0.510 | 0.516 | +3.6 %, not marked |
+| `table-mixed`: to the end, layout and first frame there (ms) | 51.3 | 13.3 | -78.9 % |
+| `table-mixed`: a new width at the end (ms) | 35.2 | 9.49 | -76.0 % |
+| `table-mixed`: a change of the text in its middle (ms) | 34.3 | 9.83 | -68.8 % |
+| `table-mixed`: all of the document laid out (CPU ms) | 597 | 228 | -46.4 % |
+| `table-mixed`: frame after a jump to the top (CPU ms) | 9.62 | 13.0 | +25.8 % |
+| `prose`: layout of the first view and its frame (ms) | 11.3 | 12.4 | +19.2 % |
+| `prose`: the same in a later view (ms) | 2.46 | 2.78 | +14.4 % |
+
+The two that cost more are of the same cause: lower rows, so a view has
+more rows and more text. `prose` has a table in its first view; with the
+sideways scroll turned off for one run, its first view has the
+instructions of `origin/main` to 0.1 % (100 million, against 120 with
+the scroll). The other nine documents of `core.py` (a run of all of
+them before the cut below) have no marked difference in instructions
+that is not of a table.
+
+A first run showed 25 % to 44 % more instructions for a scroll frame of
+the two table documents: a frame also shaped the lines of the cells
+that were out of the view at the right, and made their quads. A frame
+now leaves out a line that is more than 24 points out of the view at a
+side (`LINE_SIDE_ROOM` in `display`), and the scroll frames are at the
+numbers of `origin/main` again (not marked).
+
+`app.py`, Release builds of the base (4426c4bb) and of the change in
+turns, ten launches of each document:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| Launch to the first document frame, drawn, short / long (ms) | 676 / 676 | 661 / 592 | -2.2 % / -12.4 % (marked for long) |
+| The start of the process to the drawn frame, short / long (ms) | 570 / 572 | 544 / 544 | not marked (±10 to 15 %) |
+| CPU of the app process 6 s after the frame, short / long (ms) | 508 / 592 | 513 / 603 | not marked |
+| Instructions then, short / long (millions) | 3537 / 4641 | 3533 / 4632 | -0.1 % / -0.2 % |
+| Memory then, short / long (MB) | 69.2 / 91.1 | 69.0 / 90.9 | not marked |
+
+The marked time of `long` is not of the change: the instructions are the
+same to 0.2 %, and the time from the start of the process is not
+marked, so the difference is in the time of the `open` command.
+
+Not measured: a drag of an edge on a table of many rows (each step lays
+out all the rows that had records), and a step of the sideways scroll
+(it moves each line and each record of the table). Both are in the open
+work of `AGENTS.md`.

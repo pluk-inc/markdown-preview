@@ -5,6 +5,7 @@ import "../document"
 import "../text"
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:math/rand"
 import "core:mem"
 import "core:os"
@@ -190,9 +191,9 @@ compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: str
 				continue
 			}
 			x := list_x(&cheap.page, &b) + f32(b.quote_depth) * cheap.page.m.quote_indent
-			got, _ := table_widths(&cheap.page, &b, cheap.page.column - x)
+			got, _ := table_widths(&cheap.page, p, &b, cheap.page.column - x)
 			defer delete(got)
-			want, _ := table_widths(&shaped.page, &shaped.doc.parts[p].blocks[slot], shaped.page.column - x)
+			want, _ := table_widths(&shaped.page, p, &shaped.doc.parts[p].blocks[slot], shaped.page.column - x)
 			defer delete(want)
 			for w, col in got {
 				testing.expect(t, w == want[col], fmt.tprintf("%s: column %d of the table in block %d of part %d is %v wide, and %v with each cell shaped", what, col, slot, p, w, want[col]), loc = loc)
@@ -742,11 +743,13 @@ test_the_lines_with_no_shaping_are_checked_when_a_table_is_laid_out :: proc(t: ^
 	f: Fixture
 	setup(&f, source, 600)
 	defer teardown(&f)
-	lay_out(&f.page, 0, 800, 0)
+	// Only the cells of the columns that are wider than
+	// `TABLE_COLUMN_MOST` wrap: the table scrolls sideways.
+	lay_out(&f.page, 0, 3000, 0)
 	testing.expect_value(t, f.page.parts[0].table.wraps, TABLE_WRAPS_CHECKED)
 	all_of(&f.page)
 	testing.expect(t, !f.page.breaks_shaped)
-	testing.expect(t, wrapped(&f.page) > 300, fmt.tprintf("%d lines", wrapped(&f.page)))
+	testing.expect(t, wrapped(&f.page) > 150, fmt.tprintf("%d lines", wrapped(&f.page)))
 	// As after a difference: no cell of two lines has lines with no
 	// shaping, and the table is the one with each cell shaped.
 	f.page.breaks_shaped = true
@@ -1072,7 +1075,7 @@ test_the_lines_and_the_bars_of_a_table_in_progress :: proc(t: ^testing.T) {
 	// The cells of a row end at the same distance from the right edge
 	// of their column: here all of the right column, whose cells are
 	// one or two digits apart in width.
-	widths, _ := table_widths(&f.page, &f.doc.parts[0].blocks[0], f.page.column - f.page.m.quote_indent)
+	widths, _ := table_widths(&f.page, 0, &f.doc.parts[0].blocks[0], f.page.column - f.page.m.quote_indent)
 	defer delete(widths)
 	pad_x, _ := cell_pad(&f.page)
 	right := f.page.column_x + f.page.m.quote_indent + widths[3] - pad_x
@@ -1248,5 +1251,144 @@ test_an_edit_in_a_table_lays_out_only_its_rows :: proc(t: ^testing.T) {
 		}
 		all_of(&f.page)
 		expect_fresh(t, &f.page, string(f.doc.source), 900, complete ? "complete" : "in progress")
+	}
+}
+
+// The reader drags the edge of a column: the column has the width of
+// the drag, the other columns keep theirs, and a cell that is wider
+// than its column wraps. Each kind of table: one that shapes its cells
+// and one that measures them.
+// A table with a picture is as wide as its room at most, also when the
+// reader drags a column far out: it does not scroll sideways.
+@(test)
+test_table_with_a_picture_stays_in_its_room :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| Picture | Text |\n|---|---|\n| ![alt](missing.png) | words |\n", 400)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	head := part.decor[part.boxes[0].decor_first]
+	// The table has room to grow: the drag changes it.
+	before := head.w
+	testing.expectf(t, before < f.page.column - 40, "%v leaves no room in %v", before, f.page.column)
+	edge, on := table_edge_at(&f.page, head.x + head.w - 2, part.top + f64(head.y + head.h / 2))
+	testing.expect(t, on)
+	testing.expect(t, table_set_column(&f.page, edge.key, edge.column, 3000))
+	part = &f.page.parts[0]
+	head = part.decor[part.boxes[0].decor_first]
+	testing.expectf(t, head.w > before + 40, "%v is not wider than %v", head.w, before)
+	testing.expectf(t, head.w <= f.page.column + 0.5, "%v is wider than the room %v", head.w, f.page.column)
+	testing.expect_value(t, part.boxes[0].code_x, 0)
+	found: [2]Code_Block
+	testing.expect_value(t, code_blocks_between(&f.page, 0, 10000, found[:]), 0)
+}
+
+@(test)
+test_table_column_of_the_reader :: proc(t: ^testing.T) {
+	SOURCE :: "| Name | A long header of words |\n| --- | --- |\n| one | two words here and more |\n| three | four |\n\nAfter.\n"
+	for cells in ([2]Cell_Shaping{.Shaped, .Measured}) {
+		f: Fixture
+		setup(&f, SOURCE, 800, cells)
+		defer teardown(&f)
+		all_of(&f.page)
+		pad_x, _ := cell_pad(&f.page)
+		part := &f.page.parts[0]
+		head := part.decor[part.boxes[0].decor_first]
+		head_height := head.h
+		middle := part.top + f64(head.y + head.h / 2)
+		// No edge in the middle of a cell and below the table; the edge
+		// is in each row, also below the header.
+		_, in_cell := table_edge_at(&f.page, head.x + 12, middle)
+		testing.expect(t, !in_cell)
+		line := part.decor[part.boxes[0].decor_first + 3].x
+		in_row, below_head := table_edge_at(&f.page, line, part.top + f64(head.y + head.h + 4))
+		testing.expect(t, below_head)
+		testing.expect_value(t, in_row.column, 0)
+		around := part.decor[part.boxes[0].decor_first + 2]
+		_, below := table_edge_at(&f.page, line, part.top + f64(around.y + around.h + 4))
+		testing.expect(t, !below)
+		// The edge between the two columns, and the one at the right of
+		// the table.
+		first, on_first := table_edge_at(&f.page, line + 3, middle)
+		testing.expect(t, on_first)
+		testing.expect_value(t, first.column, 0)
+		testing.expect_value(t, first.x, line)
+		testing.expectf(t, abs(first.width - (line - head.x)) < 0.01, "%v is not %v", first.width, line - head.x)
+		last, on_last := table_edge_at(&f.page, head.x + head.w - 2, middle)
+		testing.expect(t, on_last)
+		testing.expect_value(t, last.column, 1)
+		lines := part.boxes[0].line_end - part.boxes[0].line_first
+		after := part.boxes[1].top
+		// The last column narrower: its cells wrap, and the table is
+		// higher. The first column keeps its width.
+		testing.expect(t, table_set_column(&f.page, last.key, 1, 90))
+		expect_ok(t, &f.page)
+		part = &f.page.parts[0]
+		head = part.decor[part.boxes[0].decor_first]
+		testing.expectf(t, abs(part.decor[part.boxes[0].decor_first + 3].x - (line)) < 0.01, "%v is not %v", part.decor[part.boxes[0].decor_first + 3].x, line)
+		testing.expectf(t, abs(head.w - (line - head.x + 90)) < 0.01, "%v is not %v", head.w, line - head.x + 90)
+		testing.expect(t, part.boxes[0].line_end - part.boxes[0].line_first > lines)
+		testing.expect(t, part.boxes[1].top > after)
+		testing.expect(t, !table_set_column(&f.page, last.key, 1, 90))
+		// Not less than the least width, and not wider than the room.
+		testing.expect(t, table_set_column(&f.page, last.key, 0, 1))
+		part = &f.page.parts[0]
+		head = part.decor[part.boxes[0].decor_first]
+		testing.expectf(t, abs(part.decor[part.boxes[0].decor_first + 3].x - (head.x + TABLE_COLUMN_LEAST + 2 * pad_x)) < 0.01, "%v is not %v", part.decor[part.boxes[0].decor_first + 3].x, head.x + TABLE_COLUMN_LEAST + 2 * pad_x)
+		// Wider than the text: the table scrolls sideways, as far as it
+		// is wider, and all of it moves.
+		testing.expect(t, table_set_column(&f.page, last.key, 1, 1000))
+		part = &f.page.parts[0]
+		head = part.decor[part.boxes[0].decor_first]
+		least := TABLE_COLUMN_LEAST + 2 * pad_x
+		testing.expectf(t, abs(head.w - (least + 1000)) < 0.01, "%v is not %v", head.w, least + 1000)
+		expect_ok(t, &f.page)
+		listed: [2]Code_Block
+		testing.expect_value(t, code_blocks_between(&f.page, 0, 1e30, listed[:]), 1)
+		testing.expect_value(t, listed[0].key, last.key)
+		testing.expect_value(t, listed[0].width, f32(800))
+		most := math.ceil(least + 1000 - f.page.column)
+		testing.expect_value(t, listed[0].most_x, most)
+		first_line := part.lines[part.boxes[0].line_first].x
+		testing.expect(t, code_scroll_to(&f.page, last.key, 50))
+		testing.expect_value(t, part.decor[part.boxes[0].decor_first].x, head.x - 50)
+		testing.expect_value(t, part.lines[part.boxes[0].line_first].x, first_line - 50)
+		expect_ok(t, &f.page)
+		// A new layout keeps the place, and not past the end.
+		testing.expect(t, code_scroll_to(&f.page, last.key, most + 40))
+		remake_blocks(&f.page, 0, 0, 1)
+		part = &f.page.parts[0]
+		testing.expect_value(t, part.boxes[0].code_x, most)
+		testing.expect_value(t, part.decor[part.boxes[0].decor_first].x, head.x - most)
+		expect_ok(t, &f.page)
+		// The edge of a column is where the table is now.
+		moved, on_moved := table_edge_at(&f.page, head.x - most + least + 2, middle)
+		testing.expect(t, on_moved)
+		testing.expect_value(t, moved.column, 0)
+		// A new layout of the document (another width of the view) keeps
+		// the widths.
+		begin(&f.page, &f.doc, f.style, 900)
+		all_of(&f.page)
+		part = &f.page.parts[0]
+		head = part.decor[part.boxes[0].decor_first]
+		testing.expectf(t, abs(part.decor[part.boxes[0].decor_first + 3].x - (head.x + TABLE_COLUMN_LEAST + 2 * pad_x)) < 0.01, "%v is not %v", part.decor[part.boxes[0].decor_first + 3].x, head.x + TABLE_COLUMN_LEAST + 2 * pad_x)
+		// The width of the name of the column, for both: the first one
+		// is at its least width, where its name wraps.
+		testing.expect(t, table_fit_column(&f.page, last.key, 0))
+		testing.expect(t, table_fit_column(&f.page, last.key, 1))
+		part = &f.page.parts[0]
+		box := part.boxes[0]
+		head = part.decor[box.decor_first]
+		// The header is one line again: as high as the header of the
+		// first layout was.
+		testing.expectf(t, abs(head.h - head_height) < 0.01, "the header is %v high, not %v", head.h, head_height)
+		testing.expect(t, head.w < f.page.column)
+		expect_ok(t, &f.page)
+		// Another document forgets the widths.
+		testing.expect(t, code_views_forget(&f.page))
+		testing.expect_value(t, len(f.page.table_views), 0)
+		part = &f.page.parts[0]
+		testing.expectf(t, abs(part.decor[part.boxes[0].decor_first + 3].x - (line)) < 0.01, "%v is not %v", part.decor[part.boxes[0].decor_first + 3].x, line)
+		expect_ok(t, &f.page)
 	}
 }
