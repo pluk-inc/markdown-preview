@@ -3419,12 +3419,19 @@ delete_rows :: proc(ctx: ^Ctx, block: int, cells: document.Cells) -> bool {
 		caret_to_place(ctx)
 		return true
 	}
+	caret_to_cell(ctx, block, row * columns)
+	return true
+}
+
+// Puts the caret at the start of a cell of a table. The caller holds
+// `source_lock`.
+@(private)
+caret_to_cell :: proc(ctx: ^Ctx, block, cell: int) {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	if stop, placed := stop_at(ctx, {block = block, cell = row * columns}); placed {
+	if stop, placed := stop_at(ctx, {block = block, cell = cell}); placed {
 		caret_put(ctx, stop, stop.at, false)
 	}
-	return true
 }
 
 // See the header.
@@ -4867,18 +4874,19 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 	return raw_data(ctx.source_out)
 }
 
-// The number in the document of the code block of a number of the host.
+// The number in the document of the block of a kind (a code block, a
+// table) of a number of the host.
 // From the document only: for a caller that holds `source_lock` and not
 // the state of the view.
 @(private)
-code_block_number :: proc(ctx: ^Ctx, id: c.long) -> (block: int, ok: bool) {
+keyed_block_number :: proc(ctx: ^Ctx, id: c.long, kind: document.Block_Kind) -> (block: int, ok: bool) {
 	key := code_key(id)
 	if key.part < 0 || key.part >= len(ctx.doc.parts) {
 		return
 	}
 	for &b, slot in document.part_blocks(ctx.doc.parts[key.part]) {
 		if b.source == key.source {
-			return ctx.doc.starts[key.part] + slot, b.kind == .Code
+			return ctx.doc.starts[key.part] + slot, b.kind == kind
 		}
 	}
 	return
@@ -4910,7 +4918,7 @@ mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	length^ = 0
-	block, found := code_block_number(ctx, id)
+	block, found := keyed_block_number(ctx, id, .Code)
 	if !found {
 		return nil
 	}
@@ -4935,7 +4943,7 @@ mdcore_code_set_language :: proc "c" (handle: rawptr, id: c.long, utf8: [^]u8, l
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	block, found := code_block_number(ctx, id)
+	block, found := keyed_block_number(ctx, id, .Code)
 	if !found {
 		return false
 	}
@@ -5092,6 +5100,58 @@ mdcore_table_set_column :: proc "c" (handle: rawptr, id, column: c.long, width: 
 	}
 	layout.restore_place(&ctx.page, ctx.place)
 	layout_changed(ctx)
+	return true
+}
+
+// The cell of a table at a point, for the host.
+Host_Table_Cell :: struct {
+	id, row, column: c.long,
+	// A bit for each `document.Table_Op` that the table has at the cell.
+	allowed:         c.long,
+}
+
+// See the header.
+@(export)
+mdcore_table_cell_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Cell) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	cell := layout.table_cell_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
+	out^ = {code_id(cell.key), c.long(cell.row), c.long(cell.column), 0}
+	for op in document.Table_Op {
+		if document.table_op_allowed(cell.table, op, cell.row, cell.column) {
+			out.allowed |= 1 << uint(op)
+		}
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: document.Table_Op) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
+	block := keyed_block_number(ctx, id, .Table) or_return
+	start, end, text, to_row, to_column := document.table_op_edit(&ctx.doc, block, op, int(row), int(column)) or_return
+	defer delete(text)
+	command(ctx, .Other)
+	defer command_end(ctx)
+	change_source_held(ctx, text, [2]int{start, end}, start)
+	// The table has the block number that it had.
+	if b := document.block_at(&ctx.doc, block); to_row >= 0 && b.kind == .Table {
+		caret_to_cell(ctx, block, to_row * b.columns + to_column)
+	} else {
+		caret_to_place(ctx)
+	}
 	return true
 }
 

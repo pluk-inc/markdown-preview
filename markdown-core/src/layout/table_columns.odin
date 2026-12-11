@@ -229,6 +229,34 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 	return table_move(l, {p, b.source}, slot, to) ? to - now : 0
 }
 
+// The cell of a table that a point of the page is in: the table, and
+// the row and the column of the cell. False for each other point, and
+// for a row that is not laid out.
+Table_Cell :: struct {
+	key:         Code_Key,
+	table:       ^document.Block,
+	row, column: int,
+}
+
+table_cell_at :: proc(l: ^Layout, x: f32, y: f64) -> (cell: Table_Cell, ok: bool) {
+	p := first_part_below(l, y)
+	if p >= len(l.parts) {
+		return
+	}
+	part := &l.parts[p]
+	from_top := f32(y - part.top)
+	slot := first_box_below(part, from_top)
+	if slot >= len(part.boxes) || from_top < part.boxes[slot].top {
+		return
+	}
+	b := &l.doc.parts[p].blocks[slot]
+	if b.kind != .Table {
+		return
+	}
+	row, column := table_cell_hit(part, part.boxes[slot], b, x, from_top) or_return
+	return {{p, b.source}, b, row, column}, true
+}
+
 // The table of a key that has a frame, with its place in its part, for
 // a column that it has.
 @(private)

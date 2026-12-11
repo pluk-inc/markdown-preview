@@ -1,5 +1,6 @@
 package document
 
+import "../base"
 import "core:slice"
 
 // The selection of cells of a table. A selection whose two ends are in
@@ -201,18 +202,26 @@ cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8
 			// The line of the alignments, under the first row.
 			append(out, '|')
 			for column in cells.columns[0] ..= cells.columns[1] {
-				switch b.aligns[column] {
-				case .Left, .Justified:
-					append(out, " --- |")
-				case .Center:
-					append(out, " :---: |")
-				case .Right:
-					append(out, " ---: |")
-				}
+				append(out, ' ')
+				append(out, align_mark(b.aligns[column]))
+				append(out, " |")
 			}
 			append(out, '\n')
 		}
 	}
+}
+
+// What the line of the alignments of a table has for a column.
+@(private)
+align_mark :: proc(align: base.Align) -> string {
+	switch align {
+	case .Center:
+		return ":---:"
+	case .Right:
+		return "---:"
+	case .Left, .Justified:
+	}
+	return "---"
 }
 
 // True when no cell of the rectangle has text.

@@ -859,19 +859,27 @@ empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, 
 // are laid out.
 @(private)
 empty_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> (cell: int, ok: bool) {
+	row, column := table_cell_hit(part, box, b, x, y) or_return
+	cell = row * b.columns + column
+	return cell, cell < len(b.cells) && len(b.cells[cell].bytes) == 0
+}
+
+// The row and the column of the cell of a table that a point is in (in
+// points of the part). False for a point out of the rows that are laid
+// out.
+@(private)
+table_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> (row, column: int, ok: bool) {
 	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
 	if x < xs[0] || x >= xs[len(xs) - 1] || y < ys[0] || y >= ys[len(ys) - 1] {
 		return
 	}
-	column, row := 0, 0
 	for column + 1 < b.columns && x >= xs[column + 1] {
 		column += 1
 	}
 	for row + 2 < len(ys) && y >= ys[row + 1] {
 		row += 1
 	}
-	cell = row * b.columns + column
-	return cell, cell < len(b.cells) && len(b.cells[cell].bytes) == 0
+	return row, column, true
 }
 
 // `caret_place` with the top of the line as a height of the page.

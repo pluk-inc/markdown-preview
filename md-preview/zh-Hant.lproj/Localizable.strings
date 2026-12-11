@@ -272,6 +272,10 @@
 "Add Column Left" = "在左側加入一欄";
 "Add Column Right" = "在右側加入一欄";
 "Delete Column" = "刪除欄";
+"Move Row Up" = "上移列";
+"Move Row Down" = "下移列";
+"Move Column Left" = "左移欄";
+"Move Column Right" = "右移欄";
 "Edit Table Cell" = "編輯表格儲存格";
 "Add Row" = "加入一列";
 "Add Column" = "加入一欄";

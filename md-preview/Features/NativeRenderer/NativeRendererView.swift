@@ -2972,8 +2972,9 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// itself (Ask Siri, Services). Read mode has Copy and Copy as Plain
     /// Text; Edit Mode has Cut, Copy, and Paste, and the groups of the web
     /// editor's menu: the Format menu, the inline styles, the code blocks,
-    /// and Insert Table. `point` is in page coordinates. Nil for a menu
-    /// with no item.
+    /// and Insert Table, and on a cell of a table the edits of its row and
+    /// its column. `point` is in page coordinates. Nil for a menu with no
+    /// item.
     fileprivate func textMenu(at point: NSPoint) -> NSMenu? {
         var selected: String?
         if mdcore_has_selection(ctx) {
@@ -2997,6 +2998,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
                 appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
                 EditorBlockStyleItem.codeItems(setBlockStyle),
                 [EditorBlockStyleItem.tableItem(setBlockStyle)],
+                tableItems(at: point),
             ]
         } else {
             groups.append(edits)
@@ -3014,6 +3016,56 @@ extension NativeRendererView: NSServicesMenuRequestor {
             group.forEach { menu.addItem($0) }
         }
         return menu.items.isEmpty ? nil : menu
+    }
+
+    /// The items for the table at `point` of the page: a Row and a Column
+    /// submenu with the edits of the row and the column of the cell
+    /// there. Empty for a point that is in no table.
+    private func tableItems(at point: NSPoint) -> [NSMenuItem] {
+        var cell = mdcore_table_cell()
+        guard mdcore_table_cell_at(ctx, point.x, point.y, &cell) else { return [] }
+        func submenu(_ title: String, _ groups: [[(String, mdcore_table_op_kind)]]) -> NSMenuItem {
+            let menu = NSMenu()
+            for group in groups {
+                if !menu.items.isEmpty { menu.addItem(.separator()) }
+                for (title, op) in group {
+                    let item = NSMenuItem(title: title, action: #selector(editTable(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = cell
+                    item.tag = Int(op.rawValue)
+                    item.isEnabled = cell.allowed & (1 << Int(op.rawValue)) != 0
+                    menu.addItem(item)
+                }
+            }
+            menu.autoenablesItems = false
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            return item
+        }
+        return [
+            submenu(NSLocalizedString("Row", comment: "Table context menu submenu"), [
+                [(NSLocalizedString("Add Row Above", comment: "Table context menu item"), MDCORE_TABLE_ROW_ABOVE),
+                 (NSLocalizedString("Add Row Below", comment: "Table context menu item"), MDCORE_TABLE_ROW_BELOW)],
+                [(NSLocalizedString("Move Row Up", comment: "Table context menu item of the native editor: the row changes places with the row above it"), MDCORE_TABLE_ROW_UP),
+                 (NSLocalizedString("Move Row Down", comment: "Table context menu item of the native editor: the row changes places with the row below it"), MDCORE_TABLE_ROW_DOWN)],
+                [(NSLocalizedString("Delete Row", comment: "Table context menu item"), MDCORE_TABLE_ROW_DELETE)],
+            ]),
+            submenu(NSLocalizedString("Column", comment: "Table context menu submenu"), [
+                [(NSLocalizedString("Add Column Left", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_LEFT),
+                 (NSLocalizedString("Add Column Right", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_RIGHT)],
+                [(NSLocalizedString("Move Column Left", comment: "Table context menu item of the native editor: the column changes places with the column at its left"), MDCORE_TABLE_COLUMN_MOVE_LEFT),
+                 (NSLocalizedString("Move Column Right", comment: "Table context menu item of the native editor: the column changes places with the column at its right"), MDCORE_TABLE_COLUMN_MOVE_RIGHT)],
+                [(NSLocalizedString("Delete Column", comment: "Table context menu item"), MDCORE_TABLE_COLUMN_DELETE)],
+            ]),
+        ]
+    }
+
+    /// An item of the Row or the Column submenu: its edit, at its cell.
+    @objc private func editTable(_ sender: NSMenuItem) {
+        guard isEditable, let cell = sender.representedObject as? mdcore_table_cell else { return }
+        finishLoading()
+        markedText = nil
+        if mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) { didEdit() }
     }
 
     /// Look Up and Translate of the selected text, and the search of the

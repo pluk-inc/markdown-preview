@@ -1133,6 +1133,40 @@ bool mdcore_table_edge_show(void *ctx, long id, long column);
 // the table changed. A width of 0 or less is the width of the text of
 // the header of the column on one line: for a double click on the edge.
 bool mdcore_table_set_column(void *ctx, long id, long column, double width);
+
+
+// An edit of the rows or the columns of a table, at one of its cells.
+// A new row has no text; a new column has no text and no alignment. A
+// row or a column moves by one place. The header stays the first row:
+// no row goes above it or changes places with it, and a delete of it
+// makes the next row the header. A table keeps one column.
+typedef enum {
+    MDCORE_TABLE_ROW_ABOVE = 0,
+    MDCORE_TABLE_ROW_BELOW = 1,
+    MDCORE_TABLE_ROW_DELETE = 2,
+    MDCORE_TABLE_ROW_UP = 3,
+    MDCORE_TABLE_ROW_DOWN = 4,
+    MDCORE_TABLE_COLUMN_LEFT = 5,
+    MDCORE_TABLE_COLUMN_RIGHT = 6,
+    MDCORE_TABLE_COLUMN_DELETE = 7,
+    MDCORE_TABLE_COLUMN_MOVE_LEFT = 8,
+    MDCORE_TABLE_COLUMN_MOVE_RIGHT = 9,
+} mdcore_table_op_kind;
+// The cell of a table that a point of the view is in: the table (as
+// mdcore_table_edge has it), the row (0 is the header) and the column of
+// the cell, and in `allowed` a bit for each edit that the table has at
+// the cell (1 << MDCORE_TABLE_ROW_ABOVE, ...): for the state of the
+// items of a menu. False, with nothing written, for each other point.
+typedef struct {
+    long id, row, column, allowed;
+} mdcore_table_cell;
+bool mdcore_table_cell_at(void *ctx, double x, double y, mdcore_table_cell *out);
+// Makes the edit, as one step of Undo, in a view with a caret. The caret
+// goes to the new row or column, to the one that moved, or to where the
+// one that went was. An edit of columns writes each line of the table
+// again, with one space at each side of each cell. True when the source
+// changed.
+bool mdcore_table_op(void *ctx, long id, long row, long column, mdcore_table_op_kind op);
 // Wraps the lines of a code block, or makes them one line each again.
 // The block gets another height; the text that the reader is at stays
 // where it is. True when the block changed.
