@@ -1170,9 +1170,9 @@ bool mdcore_table_cell_at(void *ctx, double x, double y, mdcore_table_cell *out)
 // when the core works on a frame (ask again a little later), 0 for a
 // point in no cell, 1 for a cell. The row, with its top and height, is
 // only there for a point at most `row_band` points from the left edge of
-// the table, and is -1 for each other point (to find the row of a table
-// of many rows is not for each move): `allowed` then has the edits of
-// the column only.
+// the table, and is -1 for each other point (the edits of a row are
+// only for a point near that edge): `allowed` then has the edits of the
+// column only.
 long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdcore_table_cell *out);
 // Selects all of the cells of a column of a table (`row` below 0) or of
 // a row (`column` below 0), as a drag over them does, in a view with a

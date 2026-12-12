@@ -246,18 +246,25 @@ display_part :: proc(
 	part := &l.parts[p]
 	first := first_box_below(part, from - edge_out(scale, zoom))
 	for box, i in part.boxes[first:] {
+		// Of a table, the records of the rows in the view only: a table of
+		// many rows has many more.
+		spans := box_spans(part, box, from - edge_out(scale, zoom), to + edge_out(scale, zoom))
 		if box.top >= to {
 			// The bars of the quotes of the first box below the view reach
 			// up through the space above it (`push_containers`), into the
 			// view.
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Card && d.y < to {
-					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Card && d.y < to {
+						append_card(l, rects, d, scale, zoom, part.top, origin_y)
+					}
 				}
 			}
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Bar && d.y < to {
-					append(rects, bar_quad(d, scale, part.top, origin_y))
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Bar && d.y < to {
+						append(rects, bar_quad(d, scale, part.top, origin_y))
+					}
 				}
 			}
 			break
@@ -289,13 +296,15 @@ display_part :: proc(
 		// blocks are on them (`Decor_Kind.Card`).
 		if block.quote_depth > 0 {
 			out := edge_out(scale, zoom)
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
-					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
+						append_card(l, rects, d, scale, zoom, part.top, origin_y)
+					}
 				}
 			}
 		}
-		for d in part.decor[box.decor_first:box.decor_end] {
+		for span in spans.decor do for d in part.decor[span[0]:span[1]] {
 			if d.kind == .Card {
 				continue
 			}
@@ -347,7 +356,7 @@ display_part :: proc(
 		// The text of a code block shows only in its card; the number of
 		// a list item beside it is no text of the block, and stays.
 		clip_x0, clip_x1, clipped := code_clip(l, part, first + i, scale)
-		for i in box.line_first ..< box.line_end {
+		for span in spans.lines do for i in span[0] ..< span[1] {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if line.top + line.height < from || line.top > to {
