@@ -748,6 +748,8 @@ void mdcore_set_figure_messages(void *ctx, const mdcore_figure_messages *message
 // Copy "count" alternating tag/title pairs, each supplied as a NUL-terminated
 // UTF-8 string. Tag names are lower case. Tags without a localized title
 // keep the default capitalization of their tag name.
+// Call before the first document. If titles change later, call mdcore_resize
+// afterward so the renderer lays out the new titles.
 void mdcore_set_alert_titles(void *ctx, const char *const *pairs, long count);
 
 // Zoom and move. The reader can make the drawing of a figure larger and

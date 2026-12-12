@@ -5030,3 +5030,8 @@ in (Decisions, "Syntax colors"); what is open of them is above
   0.3 s after it closes before a next press counts: the host sees a
   press on a control with a timer while the menu is open, closes the
   menu, and opens the next one itself. Edit Mode only for now.
+- **2026-12-12** — #828 localizes generated table headings and built-in
+  callout titles through the app’s string catalog. The two editors share
+  the same table headings, and the core selects the first header after
+  insertion. Authored callout titles and custom tag names keep their
+  prior rendering.
