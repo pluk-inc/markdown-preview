@@ -209,6 +209,22 @@ next_box :: proc(l: ^Layout, part, slot, step: int) -> (p, s: int, ok: bool) {
 	return p, s, true
 }
 
+// How far a line of text is from a point of the page, for `hit_test`:
+// the height away counts much more than the width away. False for a
+// line of no text (the mark of a list item).
+@(private)
+line_score :: proc(part: ^Part, line: Line, x: f32, y: f64) -> (score: f64, ok: bool) {
+	if part.paras[line.para].src == nil {
+		return
+	}
+	top := part.top + f64(line.top)
+	bottom := top + f64(line.height)
+	right := line.x + line.line.width
+	dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
+	dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
+	return dy * 1000 + f64(dx), true
+}
+
 // The caret position nearest to a point of the page, in what is laid out.
 hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool) {
 	// A figure is one thing: its start or its end.
@@ -234,34 +250,51 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	look :: proc(l: ^Layout, p, slot: int, x: f32, y: f64, best: ^Best) {
 		part := &l.parts[p]
 		box := part.boxes[slot]
-		first, end := box.line_first, box.line_end
-		// Of a table, the lines of the row at y and of the rows beside
-		// it: a line of a row further away is further from y. More rows
-		// while these have no line.
+		// Of a table, the row at y first, then the rows above and below
+		// it while a line of theirs can be nearer than the best one: a
+		// line of a row is as far from y as the row at least. A tie goes
+		// to the line that comes first, as in a look at each line.
 		if box.row_end > box.row_first {
-			row := row_at(part.rows, box, f32(y - part.top))
-			lo, hi := max(row - 1, int(box.row_first)), min(row + 2, int(box.row_end))
-			for {
-				first, end = int(part.rows[lo].line), int(row_edge(part.rows, part.decor, box, hi).line)
-				if end > first || (lo == int(box.row_first) && hi == int(box.row_end)) {
-					break
+			at := f32(y - part.top)
+			local := Best{-1, -1, -1, 1e30}
+			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best) {
+				first := int(part.rows[row].line)
+				end := int(row_edge(part.rows, part.decor, box, row + 1).line)
+				for i in first ..< end {
+					if score, ok := line_score(part, part.lines[i], x, y); ok && (score < local.score || (score == local.score && i < local.line)) {
+						local^ = {p, slot, i, score}
+					}
 				}
-				lo, hi = max(lo - 1, int(box.row_first)), min(hi + 1, int(box.row_end))
 			}
+			row := row_at(part.rows, box, at)
+			scan(l, part, box, p, slot, row, x, y, &local)
+			up, down := row - 1, row + 1
+			for up >= int(box.row_first) || down < int(box.row_end) {
+				if up >= int(box.row_first) {
+					// The bottom of the row above is the top of the next one.
+					if away := max(at - part.rows[up + 1].top, 0); local.line < 0 || f64(away) * 1000 <= local.score {
+						scan(l, part, box, p, slot, up, x, y, &local)
+						up -= 1
+					} else {
+						up = int(box.row_first) - 1
+					}
+				}
+				if down < int(box.row_end) {
+					if away := max(part.rows[down].top - at, 0); local.line < 0 || f64(away) * 1000 < local.score {
+						scan(l, part, box, p, slot, down, x, y, &local)
+						down += 1
+					} else {
+						down = int(box.row_end)
+					}
+				}
+			}
+			if local.line >= 0 && local.score < best.score {
+				best^ = local
+			}
+			return
 		}
-		for i in first ..< end {
-			line := part.lines[i]
-			para := &part.paras[line.para]
-			if para.src == nil {
-				continue
-			}
-			top := part.top + f64(line.top)
-			bottom := top + f64(line.height)
-			right := line.x + line.line.width
-			dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
-			dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
-			score := dy * 1000 + f64(dx)
-			if score < best.score {
+		for i in box.line_first ..< box.line_end {
+			if score, ok := line_score(part, part.lines[i], x, y); ok && score < best.score {
 				best^ = {p, slot, i, score}
 			}
 		}
