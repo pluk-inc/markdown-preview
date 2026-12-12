@@ -1539,41 +1539,42 @@ test_the_records_of_a_table_in_a_view_are_in_its_spans :: proc(t: ^testing.T) {
 // are nearer.)
 @(test)
 test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testing.T) {
-	source := "Above.\n\n| A | B | C |\n|---|---|---|\n| a1 | | c1 |\n|  |  |  |\n| a long cell that has more words than its column has room for in one line | b3 | |\n| a4 | b4 | c4 |\n\nBelow.\n"
-	f: Fixture
-	setup(&f, source, 360)
-	defer teardown(&f)
-	all_of(&f.page)
-	expect_ok(t, &f.page)
-	part := &f.page.parts[0]
-	slot := 1
-	box := part.boxes[slot]
-	testing.expect(t, box.row_end - box.row_first == 5)
-	b := &f.doc.parts[0].blocks[slot]
-	frame := part.decor[box.decor_first + FRAME_AROUND]
-	for y := frame.y; y < frame.y + frame.h; y += 2 {
-		for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 9 {
-			// All of the lines of the table, as before.
-			best, score := -1, f64(1e30)
-			for line, i in part.lines[box.line_first:box.line_end] {
-				if part.paras[line.para].src == nil {
-					continue
+	SOURCES :: []string {
+		"Above.\n\n| A | B | C |\n|---|---|---|\n| a1 | | c1 |\n|  |  |  |\n| a long cell that has more words than its column has room for in one line | b3 | |\n| a4 | b4 | c4 |\n\nBelow.\n",
+		// Two rows with no text between two with text: a point in them is
+		// as high above the one as below the other.
+		"Above.\n\n| H |\n|---|\n| long text |\n| |\n| |\n| b |\n\nBelow.\n",
+	}
+	for source in SOURCES {
+		f: Fixture
+		setup(&f, source, 360)
+		defer teardown(&f)
+		all_of(&f.page)
+		expect_ok(t, &f.page)
+		part := &f.page.parts[0]
+		slot := 1
+		box := part.boxes[slot]
+		b := &f.doc.parts[0].blocks[slot]
+		testing.expect_value(t, int(box.row_end - box.row_first), table_rows(b))
+		frame := part.decor[box.decor_first + FRAME_AROUND]
+		for y := frame.y; y < frame.y + frame.h; y += 1 {
+			for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 3 {
+				// All of the lines of the table, as before.
+				best, score := -1, f64(1e30)
+				for line, i in part.lines[box.line_first:box.line_end] {
+					if s, ok := line_score(part, line, x, part.top + f64(y)); ok && s < score {
+						best, score = box.line_first + i, s
+					}
 				}
-				dy := y < line.top ? line.top - y : (y >= line.top + line.height ? y - line.top - line.height : 0)
-				right := line.x + line.line.width
-				dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
-				if s := f64(dy) * 1000 + f64(dx); s < score {
-					best, score = box.line_first + i, s
+				at, ok := hit_test(&f.page, x, part.top + f64(y))
+				if !testing.expect(t, ok && best >= 0) {
+					return
 				}
+				line := shaped_line(&f.page, 0, best)
+				para := &part.paras[line.para]
+				want := document.Address{block = f.doc.starts[0] + slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, x - line.x)}
+				testing.expect(t, at == want, fmt.tprintf("a click at %v, %v is at %v, not %v", x, y, at, want))
 			}
-			at, ok := hit_test(&f.page, x, part.top + f64(y))
-			if !testing.expect(t, ok && best >= 0) {
-				return
-			}
-			line := shaped_line(&f.page, 0, best)
-			para := &part.paras[line.para]
-			want := document.Address{block = f.doc.starts[0] + slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, x - line.x)}
-			testing.expect(t, at == want, fmt.tprintf("a click at %v, %v is at %v, not %v", x, y, at, want))
 		}
 	}
 }
