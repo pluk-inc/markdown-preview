@@ -4365,9 +4365,10 @@ that ends far from the caret.
 
 The layout keeps a record of each row of a table that is laid out (its
 top, its first record, its first line). The frame of a view, the
-highlights of text and of Find, the look at the pointer, a click, the
-box of selected cells, and the edit of rows find their rows with a
-binary search, and no more walk all of the records of the table. The
+highlights of text and of Find, the looks at the pointer (text, link,
+picture, cell), a click, the line of the caret, the box of selected
+cells, and the edit of rows find their rows with a binary search, and
+no more walk all of the records of the table. The
 base is `main` with the controls on the edges of a table (#820).
 
 In the core, a table of 4 columns and 20,000 rows, all laid out
@@ -4378,9 +4379,16 @@ In the core, a table of 4 columns and 20,000 rows, all laid out
 | The look at the left edge, with the row (`table_cell_at`, µs, median / most) | 25.8 / 40 | 0.1 / 1.8 |
 | The box of a selected column of all rows (`selection_quads`, µs, median) | 21.7 | under 0.1 |
 | A frame of the view in the middle of the table (`display`, µs, median) | 156 | 9 |
-| The look for text at the pointer and a click (`text_at` and `place_at`, µs, median) | 77 | 0.3 |
+| The look for text at the pointer and the reader's place (`text_at` and `place_at`, µs, median) | 77 | 0.3 |
+| A click (`caret_hit`: the line at the point, then the place of the caret on it, µs, median) | 197 | 8.5 |
 
-The frame has the same 481 quads in the two builds. A record of a row
+The frame has the same 481 quads in the two builds. A click looked at
+each line of the table two times: for the line nearest to the point
+(`hit_test`), and for the line of the caret that it found
+(`line_of_byte`, which each place of a caret in a table uses: each key
+and each frame with the caret there). Both look at the rows around the
+point or at the row of the cell now. The click numbers are from a later
+run, against `main`. A record of a row
 is 12 bytes: 240 KB for 20,000 rows. A box (each block) has 8 bytes
 more.
 

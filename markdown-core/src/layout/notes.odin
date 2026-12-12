@@ -173,8 +173,10 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 		return
 	}
 	if b.kind == .Table {
-		// The cells of a row are side by side: each line is a candidate.
-		for i in box.line_first ..< box.line_end {
+		// The cells of the row at the point are side by side: each line
+		// of the row is a candidate.
+		first, end := lines_near(part, box, from_top)
+		for i in first ..< end {
 			if link, ok = on_line(l, p, i, x, from_top); ok {
 				return
 			}

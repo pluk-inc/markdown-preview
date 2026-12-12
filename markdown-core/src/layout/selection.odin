@@ -182,11 +182,7 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 	if l.doc.parts[p].blocks[i].kind == .Table {
 		// The cells of the row at y are side by side: each line of the
 		// row is a candidate.
-		if box.row_end <= box.row_first {
-			return false
-		}
-		row := row_at(part.rows, box, y)
-		first, end := part.rows[row].line, row_edge(part.rows, part.decor, box, row + 1).line
+		first, end := lines_near(part, box, y)
 		for line in part.lines[first:end] {
 			if on_line(l, part, line, x, y) {
 				return true
@@ -238,7 +234,22 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	look :: proc(l: ^Layout, p, slot: int, x: f32, y: f64, best: ^Best) {
 		part := &l.parts[p]
 		box := part.boxes[slot]
-		for i in box.line_first ..< box.line_end {
+		first, end := box.line_first, box.line_end
+		// Of a table, the lines of the row at y and of the rows beside
+		// it: a line of a row further away is further from y. More rows
+		// while these have no line.
+		if box.row_end > box.row_first {
+			row := row_at(part.rows, box, f32(y - part.top))
+			lo, hi := max(row - 1, int(box.row_first)), min(row + 2, int(box.row_end))
+			for {
+				first, end = int(part.rows[lo].line), int(row_edge(part.rows, part.decor, box, hi).line)
+				if end > first || (lo == int(box.row_first) && hi == int(box.row_end)) {
+					break
+				}
+				lo, hi = max(lo - 1, int(box.row_first)), min(hi + 1, int(box.row_end))
+			}
+		}
+		for i in first ..< end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if para.src == nil {
@@ -592,7 +603,16 @@ line_of_byte :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.T
 			found = lo - 1
 		}
 	} else if src != nil {
-		for i in box.line_first ..< box.line_end {
+		// In a table, the lines of the row of the cell only.
+		first, end := box.line_first, box.line_end
+		if box.row_end > box.row_first {
+			row := int(box.row_first) + document.cell_of(b, src) / max(b.columns, 1)
+			if row < int(box.row_first) || row >= int(box.row_end) {
+				return
+			}
+			first, end = int(part.rows[row].line), int(row_edge(part.rows, part.decor, box, row + 1).line)
+		}
+		for i in first ..< end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if para.src == src && para.base + line.line.start <= byte {

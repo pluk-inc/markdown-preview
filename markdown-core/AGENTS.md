@@ -5033,9 +5033,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   records of a part. A row at a height is a binary search
   (`row_at`), and the end of the rows is one helper (`row_edge`).
   The frame of a view, the highlights of selected text and of the
-  matches of Find, the look at the pointer, a click, the box of
-  selected cells, and the edit of rows (`row_start`) use only the
-  rows in their range (`box_spans`), not a walk of all of the
-  records of the table. A table of 20,000 rows: a frame 156 to 9 µs,
-  the look and a click 77 to 0.3 µs. Still a walk of all of a table:
-  `cells_of` after an edit of rows.
+  matches of Find, the looks at the pointer (text, link, picture,
+  cell), a click (`hit_test`), the line of a caret (`line_of_byte`),
+  the box of selected cells, and the edit of rows (`row_start`) use
+  only the rows in their range (`box_spans`, `lines_near`), not a walk
+  of all of the records of the table. A table of 20,000 rows: a frame
+  156 to 9 µs, a click 197 to 8.5 µs. Still a walk of all of a table:
+  `cells_of` after an edit of rows, and a sideways scroll of a wide
+  table (`table_move` moves each record).

@@ -894,6 +894,18 @@ row_edge :: proc(rows: []Row, decor: []Decor, box: Box, row: int) -> Row {
 	return {top = frame_bottom(decor, box), decor = i32(box.decor_end), line = i32(box.line_end)}
 }
 
+// The lines of a box that a point at a height (from the top of the part)
+// can be on: of a table, the lines of the row at that height; of each
+// other box, all of its lines.
+@(private)
+lines_near :: proc(part: ^Part, box: Box, y: f32) -> (first, end: int) {
+	if box.row_end <= box.row_first {
+		return box.line_first, box.line_end
+	}
+	row := row_at(part.rows, box, y)
+	return int(part.rows[row].line), int(row_edge(part.rows, part.decor, box, row + 1).line)
+}
+
 // The records of a table box that can show between two heights (from the
 // top of the part): the ones before its first row (its frame, which is
 // as high as the rows, and the mark of a list item), and the ones of the
