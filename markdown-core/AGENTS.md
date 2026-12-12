@@ -2011,11 +2011,9 @@ numbers are of an M3 Pro):
     rows go to `below` and back, also when the rows kept their
     height and their number of records: about 17 MB for a key at the
     top of a table of 20,000 rows.
-  - `row_start` and `frame_has_widths` read the records of the table
-    back to find a row and the widths of its columns: a full-width
-    line of 1 point in a cell would be read as the rule of a row. The
-    layout state of the block (`Part.table`) could keep where each
-    row starts and the widths.
+  - `frame_has_widths` reads the widths of the columns back from the
+    frame of the table. Where each row starts is a record of the
+    layout since 2026-12-12 (`Row`, below).
   - A change of the header row, or of the widths of the columns, lays
     out all of the table, as before.
   - An edit of the header, of a row with a bracket or a "<", or in a
@@ -5023,8 +5021,21 @@ in (Decisions, "Syntax colors"); what is open of them is above
   as high as all of a table of 20,000 rows. For each move of the
   pointer the host asks `mdcore_table_cell_near`: the frame records
   give the column in a time that does not grow with the rows, and the
-  row (a walk of the rows that are laid out, `table_grid`) is found
-  only near the left edge. The menu of the system takes about
-  0.3 s after it closes before a next press counts: the host sees a
-  press on a control with a timer while the menu is open, closes the
-  menu, and opens the next one itself. Edit Mode only for now.
+  row (a binary search in the records of the rows, `row_at`) is given
+  only near the left edge, where the row has its edits. The menu of
+  the system takes about 0.3 s after it closes before a next press
+  counts: the host sees a press on a control with a timer while the
+  menu is open, closes the menu, and opens the next one itself. Edit
+  Mode only for now.
+- **2026-12-12** — The layout keeps a record of each row of a table
+  that is laid out (`Row`: its top, its first record, its first line;
+  `Box.row_first`, `row_end`), cut, moved, and packed with the other
+  records of a part. A row at a height is a binary search
+  (`row_at`), and the end of the rows is one helper (`row_edge`).
+  The frame of a view, the highlights of selected text and of the
+  matches of Find, the look at the pointer, a click, the box of
+  selected cells, and the edit of rows (`row_start`) use only the
+  rows in their range (`box_spans`), not a walk of all of the
+  records of the table. A table of 20,000 rows: a frame 156 to 9 µs,
+  the look and a click 77 to 0.3 µs. Still a walk of all of a table:
+  `cells_of` after an edit of rows.

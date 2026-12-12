@@ -242,10 +242,9 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 // the left and the width of the column, the top and the height of the
 // row, and the frame of the rows of the table that are laid out. `row`
 // is -1, with no place, for a point that is more than `row_band` points
-// from the left edge of the table: to find the row is a walk of all of
-// the rows that are laid out (`table_grid`), and a caller that looks at
-// each move of the pointer needs the row only near that edge. False
-// for each other point, and for a row that is not laid out.
+// from the left edge of the table: a caller that looks at each move of
+// the pointer has the edits of a row only near that edge. False for each
+// other point, and for a row that is not laid out.
 Table_Cell :: struct {
 	key:          Code_Key,
 	table:        ^document.Block,
@@ -284,13 +283,15 @@ table_cell_at :: proc(l: ^Layout, x: f32, y: f64, row_band := max(f32)) -> (cell
 		frame_height = around.h,
 	}
 	if x - around.x <= row_band {
-		_, ys := table_grid(part, part.boxes[slot], table_rows(b), b.columns) or_return
-		cell.row = 0
-		for cell.row + 2 < len(ys) && from_top >= ys[cell.row + 1] {
-			cell.row += 1
+		box := part.boxes[slot]
+		if box.row_end <= box.row_first {
+			return
 		}
-		cell.y = part.top + f64(ys[cell.row])
-		cell.height = ys[cell.row + 1] - ys[cell.row]
+		row := row_at(part.rows, box, from_top)
+		top := part.rows[row].top
+		cell.row = row - int(box.row_first)
+		cell.y = part.top + f64(top)
+		cell.height = row_edge(part.rows, part.decor, box, row + 1).top - top
 	}
 	return cell, true
 }

@@ -143,7 +143,6 @@ Decor_Kind :: enum u8 {
 	// A line of the grid of a table between two rows or two columns,
 	// drawn as a `Fill` with no edge; or, with a radius, the frame of the
 	// table: a line of one point in the rectangle, with round corners.
-	// The kind says where the cells are (`table_grid`).
 	Grid,
 	// The bar of a quote: a `Fill` with no edge, whose corners are round
 	// only where the quote starts and ends (`corners`). Where it goes on
@@ -203,6 +202,7 @@ Decor :: struct {
 }
 
 #assert(size_of(Decor) == 32)
+#assert(size_of(Row) == 12)
 
 // The place of one block and the range of its records in its part. The
 // top and the bottom count from the top of the part.
@@ -221,6 +221,22 @@ Box :: struct {
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
 	para_first, para_end:    int,
+	// A table: its rows that are laid out (`Row`). None for each other
+	// block.
+	row_first, row_end:      i32,
+}
+
+// A row of a table that is laid out (`place_table`): its top, from the
+// top of its part, and its first record and first line (each row but the
+// last ends with its rule, a line of the grid as wide as the frame). The
+// records of the box before the first row are of its frame and of the
+// mark of a list item. The rows go down the page, so a height finds its
+// row with a binary search, and a row finds its records with no walk of
+// the ones above it (`row_at`, `row_edge`).
+Row :: struct {
+	top:   f32,
+	decor: i32,
+	line:  i32,
 }
 
 // The records of the blocks of one part of the document
@@ -249,6 +265,7 @@ Part :: struct {
 	decor:       []Decor,
 	boxes:       []Box, // do not overlap and go down the page
 	tasks:       []Task, // down the page
+	rows:        []Row, // of its tables, in the order of the boxes
 	memory:      rawptr, // of the records, while the layout does not work on the part
 	// How far the layout of the part is.
 	complete:    bool, // each block has all its records
@@ -280,6 +297,7 @@ Work :: struct {
 	decor: [dynamic]Decor,
 	boxes: [dynamic]Box,
 	tasks: [dynamic]Task,
+	rows:  [dynamic]Row,
 }
 
 Layout :: struct {
@@ -541,7 +559,7 @@ open_part :: proc(l: ^Layout) -> ^Part {
 show_work :: proc(l: ^Layout) {
 	part := open_part(l)
 	part.paras, part.lines, part.decor = l.work.paras[:], l.work.lines[:], l.work.decor[:]
-	part.boxes, part.tasks = l.work.boxes[:], l.work.tasks[:]
+	part.boxes, part.tasks, part.rows = l.work.boxes[:], l.work.tasks[:], l.work.rows[:]
 }
 
 // Ends the work on the open part: its records go from the arrays that
@@ -566,10 +584,11 @@ close_part :: proc(l: ^Layout) {
 		len(work.lines) * size_of(Line) +
 		len(work.boxes) * size_of(Box) +
 		len(work.tasks) * size_of(Task) +
+		len(work.rows) * size_of(Row) +
 		len(work.decor) * size_of(Decor)
 	// The kinds with the largest alignment first, so each kind starts at
 	// an address that it can have.
-	#assert(align_of(Para) == 8 && align_of(Line) == 8 && align_of(Box) == 8 && align_of(Task) == 8 && align_of(Decor) <= 8)
+	#assert(align_of(Para) == 8 && align_of(Line) == 8 && align_of(Box) == 8 && align_of(Task) == 8 && align_of(Decor) <= 8 && align_of(Row) <= align_of(Decor))
 	memory, _ := mem.alloc_bytes_non_zeroed(bytes, 8)
 	part.memory = raw_data(memory)
 	part.paras = take(&memory, &work.paras)
@@ -577,6 +596,7 @@ close_part :: proc(l: ^Layout) {
 	part.boxes = take(&memory, &work.boxes)
 	part.tasks = take(&memory, &work.tasks)
 	part.decor = take(&memory, &work.decor)
+	part.rows = take(&memory, &work.rows)
 	l.open = -1
 }
 
@@ -595,6 +615,7 @@ open_for_work :: proc(l: ^Layout, index: int) {
 	append(&work.lines, ..part.lines)
 	append(&work.boxes, ..part.boxes)
 	append(&work.tasks, ..part.tasks)
+	append(&work.rows, ..part.rows)
 	append(&work.decor, ..part.decor)
 	free(part.memory)
 	part.memory = nil
@@ -609,6 +630,7 @@ work_delete :: proc(work: ^Work) {
 	delete(work.decor)
 	delete(work.boxes)
 	delete(work.tasks)
+	delete(work.rows)
 	work^ = {}
 }
 
@@ -619,6 +641,7 @@ work_clear :: proc(work: ^Work) {
 	clear(&work.decor)
 	clear(&work.boxes)
 	clear(&work.tasks)
+	clear(&work.rows)
 }
 
 @(private)
@@ -823,7 +846,7 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 TABLE_RADIUS :: 8
 
 // A line of the grid of a table (`Decor_Kind.Grid`), or with a radius
-// its frame, a ring with round corners (`layout.table_grid` reads them).
+// its frame, a ring with round corners.
 @(private)
 push_grid :: proc(l: ^Layout, x, y, w, h: f32, radius: f32 = 0) {
 	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = l.style.rule, radius = radius, kind = .Grid})
@@ -1809,7 +1832,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		// A block of the body of a closed alert does not show: a box of
 		// no height, with no records (folds.odin).
 		if !l.in_block && block_hidden(l, block, b) {
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras)})
+			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows))})
 			show_work(l)
 			continue
 		}
@@ -1851,7 +1874,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			part := open_part(l)
 			part.block_rest = estimate_block(l, block, b)
 			part.rest -= part.block_rest
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras)})
+			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras), row_first = i32(len(work.rows))})
 			l.in_block = true
 			l.next = 0
 			l.figure = figure
@@ -1993,6 +2016,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		box.line_end = len(work.lines)
 		box.decor_end = len(work.decor)
 		box.para_end = len(work.paras)
+		box.row_end = i32(len(work.rows))
 		show_work(l)
 		part := open_part(l)
 		// The new lines keep their shaped text only inside the window.
@@ -2083,8 +2107,9 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	b := stays ? work.boxes[first + count - 1] : work.boxes[len(work.boxes) - 1]
 	// Out of the way of the layout of the changed blocks, which puts its
 	// records at the end.
-	rest := Cut{first + count, b.line_end, b.decor_end, b.para_end, tasks_before(work, first + count), b.bottom}
-	cut_work(work, below, {first, a.line_first, a.decor_first, a.para_first, tasks_before(work, first), a.top}, rest, stays)
+	rest := Cut{box = first + count, line = b.line_end, decor = b.decor_end, para = b.para_end, task = tasks_before(work, first + count), row = int(b.row_end), top = b.bottom}
+	keep := Cut{box = first, line = a.line_first, decor = a.decor_first, para = a.para_first, task = tasks_before(work, first), row = int(a.row_first), top = a.top}
+	cut_work(work, below, keep, rest, stays)
 	show_work(l)
 	l.y, l.in_block, l.next, l.figure = above, false, 0, {}
 	// The lines that can have shaped text: the ones above the change now,
@@ -2118,11 +2143,11 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 }
 
 // Where the records of a part are cut: the first box, line, decor, text,
-// and task from there on, and the top of what is there.
+// task, and row of a table from there on, and the top of what is there.
 @(private)
 Cut :: struct {
-	box, line, decor, para, task: int,
-	top:                          f32,
+	box, line, decor, para, task, row: int,
+	top:                               f32,
 }
 
 // How many tasks of the work are of blocks before `block`: the tasks go
@@ -2152,31 +2177,34 @@ cut_work :: proc(work, below: ^Work, keep, rest: Cut, stash: bool) {
 		append(&below.decor, ..work.decor[rest.decor:])
 		append(&below.paras, ..work.paras[rest.para:])
 		append(&below.tasks, ..work.tasks[rest.task:])
+		append(&below.rows, ..work.rows[rest.row:])
 	}
 	resize(&work.boxes, keep.box)
 	resize(&work.lines, keep.line)
 	resize(&work.decor, keep.decor)
 	resize(&work.paras, keep.para)
 	resize(&work.tasks, keep.task)
+	resize(&work.rows, keep.row)
 }
 
 // The records of `below` (`cut_work`) again, after the ones of the work,
 // as much lower as `down`; `rest` is where they were. Gives how many
-// lines, decor, and texts more are before them now.
+// lines, decor, texts, and rows more are before them now.
 @(private)
-put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (lines, decor, paras: int) {
+put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (lines, decor, paras, rows: int) {
 	work, below := &l.work, &l.below
-	lines, decor, paras = len(work.lines) - rest.line, len(work.decor) - rest.decor, len(work.paras) - rest.para
-	boxes, lines_at, decor_at, tasks_at := len(work.boxes), len(work.lines), len(work.decor), len(work.tasks)
+	lines, decor, paras, rows = len(work.lines) - rest.line, len(work.decor) - rest.decor, len(work.paras) - rest.para, len(work.rows) - rest.row
+	boxes, lines_at, decor_at, tasks_at, rows_at := len(work.boxes), len(work.lines), len(work.decor), len(work.tasks), len(work.rows)
 	append(&work.boxes, ..below.boxes[:])
 	append(&work.lines, ..below.lines[:])
 	append(&work.decor, ..below.decor[:])
 	append(&work.paras, ..below.paras[:])
 	append(&work.tasks, ..below.tasks[:])
+	append(&work.rows, ..below.rows[:])
 	work_clear(below)
 	// Nothing to move for a change that keeps the height and the count of
 	// each record, as a key in a cell of a table most often does.
-	if down != 0 || lines != 0 || decor != 0 || paras != 0 {
+	if down != 0 || lines != 0 || decor != 0 || paras != 0 || rows != 0 {
 		for &box in work.boxes[boxes:] {
 			box.top += down
 			box.bottom += down
@@ -2186,6 +2214,8 @@ put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (
 			box.decor_end += decor
 			box.para_first += paras
 			box.para_end += paras
+			box.row_first += i32(rows)
+			box.row_end += i32(rows)
 		}
 		for &line in work.lines[lines_at:] {
 			line.para += i32(paras)
@@ -2196,6 +2226,11 @@ put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (
 		}
 		for &task in work.tasks[tasks_at:] {
 			task.y += down
+		}
+		for &row in work.rows[rows_at:] {
+			row.top += down
+			row.decor += i32(decor)
+			row.line += i32(lines)
 		}
 	}
 	show_work(l)

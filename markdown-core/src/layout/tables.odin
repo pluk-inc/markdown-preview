@@ -560,6 +560,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 		row := l.next
 		look := row == 0 ? head : body
 		y := l.y
+		append(&work.rows, Row{top = y, decor = i32(len(work.decor)), line = i32(len(work.lines))})
 		row_bottom := y
 		cx := x
 		for col in 0 ..< columns {
@@ -856,39 +857,83 @@ first_cell_para :: proc(work: ^Work, box: Box) -> int {
 	return first
 }
 
-// Where the records of a row of a table start in its box, and the top of
-// the row (the box and the task are the caller's). Each row but the last
-// ends with its rule, a line of the grid as wide as the frame
-// (`place_table`). For a row after the first, down to the last row with
-// records.
+// The bottom of the frame of a table that has records (`table_frame`):
+// of the last row that is laid out.
 @(private)
-row_start :: proc(work: ^Work, box: Box, b: ^document.Block, row: int) -> (at: Cut) {
-	assert(row > 0)
-	at.para = first_cell_para(work, box) + row * b.columns
-	// The lines of the texts come in their order.
-	lo, hi := box.line_first, box.line_end
+frame_bottom :: proc(decor: []Decor, box: Box) -> f32 {
+	around := decor[box.decor_first + FRAME_AROUND]
+	return around.y + around.h
+}
+
+// The last row of a table box whose top is at or above y (from the top
+// of the part), as an index into the rows of the part; the first row for
+// a y above all of them. The box has rows.
+@(private)
+row_at :: proc(rows: []Row, box: Box, y: f32) -> int {
+	lo, hi := int(box.row_first) + 1, int(box.row_end)
 	for lo < hi {
 		mid := (lo + hi) / 2
-		if int(work.lines[mid].para) < at.para {
+		if rows[mid].top <= y {
 			lo = mid + 1
 		} else {
 			hi = mid
 		}
 	}
-	at.line = lo
-	frame := work.decor[box.decor_first]
-	rules := 0
-	for i in box.decor_first + table_frame_count(b) ..< box.decor_end {
-		d := work.decor[i]
-		if d.kind == .Grid && d.h == 1 && d.x == frame.x && d.w == frame.w && d.radius == 0 {
-			rules += 1
-			if rules == row {
-				at.decor, at.top = i + 1, d.y + 1
-				return
-			}
-		}
+	return lo - 1
+}
+
+// Where a row of a table box starts (`Row`, `row` an index into the rows
+// of the part), and for the row after the last one that is laid out,
+// where the records and the lines of the box end, at the bottom of the
+// frame.
+@(private)
+row_edge :: proc(rows: []Row, decor: []Decor, box: Box, row: int) -> Row {
+	if row < int(box.row_end) {
+		return rows[row]
 	}
-	panic("a row of a table with no records")
+	return {top = frame_bottom(decor, box), decor = i32(box.decor_end), line = i32(box.line_end)}
+}
+
+// The records of a table box that can show between two heights (from the
+// top of the part): the ones before its first row (its frame, which is
+// as high as the rows, and the mark of a list item), and the ones of the
+// rows that reach into the range. All of its records for a box with no
+// rows.
+@(private)
+Box_Spans :: struct {
+	decor, lines: [2][2]int,
+}
+
+@(private)
+box_spans :: proc(part: ^Part, box: Box, from, to: f32) -> (s: Box_Spans) {
+	if box.row_end <= box.row_first {
+		s.decor[0], s.lines[0] = {box.decor_first, box.decor_end}, {box.line_first, box.line_end}
+		return
+	}
+	head := part.rows[box.row_first]
+	// A row that starts at `from` has the rule of the row above it there.
+	first := row_at(part.rows, box, from)
+	if first > int(box.row_first) && part.rows[first].top >= from {
+		first -= 1
+	}
+	end := row_edge(part.rows, part.decor, box, row_at(part.rows, box, to) + 1)
+	s.decor = {{box.decor_first, int(head.decor)}, {int(part.rows[first].decor), int(end.decor)}}
+	s.lines = {{box.line_first, int(head.line)}, {int(part.rows[first].line), int(end.line)}}
+	return
+}
+
+// Where the records of a row of a table start in its box, and the top of
+// the row (the box and the task are the caller's), from the record of the
+// row (`row_edge`). For a row after the first, down to the row after the
+// last one that is laid out.
+@(private)
+row_start :: proc(work: ^Work, box: Box, b: ^document.Block, row: int) -> (at: Cut) {
+	assert(row > 0 && row <= int(box.row_end - box.row_first))
+	at.para = first_cell_para(work, box) + row * b.columns
+	at.row = int(box.row_first) + row
+	edge := row_edge(work.rows[:], work.decor[:], box, at.row)
+	at.decor, at.line, at.top = int(edge.decor), int(edge.line), edge.top
+	return
 }
 
 // A change of one table to one table whose first rows, last rows, or
@@ -952,11 +997,11 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 		next := min(keep, was.next)
 		head := row_start(work, box, b, next)
 		head.box, head.task = slot + 1, tasks
-		cut_work(work, below, head, {line = len(work.lines), para = len(work.paras)}, false)
+		cut_work(work, below, head, {line = len(work.lines), para = len(work.paras), row = len(work.rows)}, false)
 		l.y, l.next = head.top, next
 		frame_down_to(work, box, b, l.y)
 		boxed := &work.boxes[slot]
-		boxed.bottom, boxed.line_end, boxed.decor_end, boxed.para_end = l.y, head.line, head.decor, head.para
+		boxed.bottom, boxed.line_end, boxed.decor_end, boxed.para_end, boxed.row_end = l.y, head.line, head.decor, head.para, i32(head.row)
 		part.live_first, part.live_end = min(was.live_first, head.line), min(was.live_end, head.line)
 		table_progress_delete(&part.table)
 		part.table = progress
@@ -969,13 +1014,10 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	// A table with all its rows: the records of the rows that changed go,
 	// and the ones below them, and of the blocks below, wait in `below`.
 	head := row_start(work, box, b, keep)
-	frame_bottom := box.top + work.decor[box.decor_first + FRAME_AROUND].h
+	table_bottom := frame_bottom(work.decor[:], box)
 	// From the end of the rows of the change on: the rows that are the
 	// same at the end, or the end of the table, whose last row has no rule.
-	rest := Cut{line = box.line_end, decor = box.decor_end, para = box.para_end, top = frame_bottom}
-	if change.rows_tail > 0 {
-		rest = row_start(work, box, b, change.rows_was - change.rows_tail)
-	}
+	rest := row_start(work, box, b, change.rows_tail > 0 ? change.rows_was - change.rows_tail : int(box.row_end - box.row_first))
 	head.box, rest.box, head.task, rest.task = slot + 1, slot + 1, tasks, tasks
 	cut_work(work, below, head, rest, true)
 	show_work(l)
@@ -991,16 +1033,17 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	}
 	// The records below again, as much lower as the new rows are higher.
 	down := l.y - rest.top
-	lines, decor, paras := put_below(l, part, rest, down, was)
-	frame_down_to(work, box, b, frame_bottom + down)
+	lines, decor, paras, rows := put_below(l, part, rest, down, was)
+	frame_down_to(work, box, b, table_bottom + down)
 	boxed := &work.boxes[slot]
 	boxed.bottom += down
 	// The cards of the alerts that end at the table keep their padding
 	// below it (`finish_containers`).
-	set_container_bottoms(work.decor[box.decor_first:box.decor_end + decor], b, document.nest_closes(b), frame_bottom + down, boxed.bottom)
+	set_container_bottoms(work.decor[box.decor_first:box.decor_end + decor], b, document.nest_closes(b), table_bottom + down, boxed.bottom)
 	boxed.line_end += lines
 	boxed.decor_end += decor
 	boxed.para_end += paras
+	boxed.row_end += i32(rows)
 	cells_of(work, boxed^, b)
 	l.y, l.in_block, l.next, l.figure = was.y + down, was.in_block, was.next, was.figure
 	part.table = was.table
