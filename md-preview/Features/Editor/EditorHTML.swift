@@ -813,6 +813,25 @@ nonisolated enum EditorHTML {
             })();
             window.__mdTableExpandLabel = \(jsStringLiteral(NSLocalizedString("Expand Table", comment: "Open a table in full screen")));
             window.__mdMathEditLabel = \(jsStringLiteral(NSLocalizedString("Math formula. Click to edit source.", comment: "Accessibility label for a rendered equation in the editor")));
+            window.__mdEditorText = {
+                imageSource: \(jsStringLiteral(NSLocalizedString("Click to edit image source", comment: "Tooltip on the Markdown source of an image in Edit Mode"))),
+                language: \(jsStringLiteral(NSLocalizedString("Language", comment: "Placeholder for a code block language"))),
+                codeLanguage: \(jsStringLiteral(NSLocalizedString("Code block language", comment: "Accessibility label for the code block language field"))),
+                wrapCode: \(jsStringLiteral(NSLocalizedString("Wrap code", comment: "Code block wrap button"))),
+                unwrapCode: \(jsStringLiteral(NSLocalizedString("Unwrap code", comment: "Code block unwrap button"))),
+                copyCode: \(jsStringLiteral(NSLocalizedString("Copy code", comment: "Code block copy button"))),
+                codeCopied: \(jsStringLiteral(NSLocalizedString("Code copied", comment: "Code block copy confirmation"))),
+                column: \(jsStringLiteral(tableColumnFormat)),
+                selectedRange: \(jsStringLiteral(NSLocalizedString("Selected %1$d rows by %2$d columns.", comment: "Accessibility announcement for selected row and column counts"))),
+                selectedRow: \(jsStringLiteral(NSLocalizedString("Selected row %d. Press Delete to remove it.", comment: "Accessibility announcement for a selected table row"))),
+                selectedColumn: \(jsStringLiteral(NSLocalizedString("Selected column %d. Press Delete to remove it.", comment: "Accessibility announcement for a selected table column"))),
+                mermaidEdit: \(jsStringLiteral(NSLocalizedString("Mermaid diagram. Click to edit source.", comment: "Accessibility label for an editable Mermaid diagram"))),
+                renderingDiagram: \(jsStringLiteral(NSLocalizedString("Rendering diagram…", comment: "Loading text for a Mermaid diagram"))),
+                taskIncomplete: \(jsStringLiteral(NSLocalizedString("Mark task incomplete", comment: "Accessibility label for a completed task checkbox"))),
+                taskComplete: \(jsStringLiteral(NSLocalizedString("Mark task complete", comment: "Accessibility label for an incomplete task checkbox"))),
+                firstColumn: \(jsStringLiteral(newTableHeading(1))),
+                secondColumn: \(jsStringLiteral(newTableHeading(2))),
+            };
             window.__mdOpenTablePopup = function (markdown) { post({kind: "tablePopup", markdown}); };
             window.__mdRequestTableContextMenu = function (details) {
                 post(Object.assign({ kind: "tableContextMenu" }, details));
@@ -921,6 +940,17 @@ nonisolated enum EditorHTML {
         </body>
         </html>
         """
+    }
+
+    private static var tableColumnFormat: String {
+        NSLocalizedString("Column %d", comment: "Empty table header, followed by its column number")
+    }
+
+    static func newTableHeading(_ number: Int) -> String {
+        String(format: tableColumnFormat, number)
+            .components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "|", with: "\\|")
     }
 
     /// JSON string literal safe for embedding in an inline <script>:

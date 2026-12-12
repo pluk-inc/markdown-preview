@@ -1111,8 +1111,9 @@ These came from the maintainer. Do not undo one without asking.
   are, from `opens` and `closes`, first in its box. The title has the
   icon of its kind (`Decor_Kind.Icon`: GitHub's icons of the web page,
   drawn as shapes of the gray atlas) and its color (`Style.alert`, the
-  web page's colors from the host); with no title of its own, the type
-  shows (`alert_default_title`), as the number of a list item does.
+  web page's colors from the host). With no authored title, a built-in type
+  uses the host's translation; an unknown type uses its own name
+  (`alert_default_title`).
 - **A closed alert is blocks with no height, and a slide is of the
   frame, not of the layout** (2026-12-09, `layout/folds.odin`). An alert
   with a fold mark has a chevron after its title and folds in Read mode
@@ -1732,8 +1733,9 @@ The formatting bar (2026-12-04):
   nothing for a table (the web editor makes lines with tabs of it),
   and nothing for code right after the last line of a paragraph with
   no empty line between them (its lines would be lines of that
-  paragraph). The two cells of the first row of a new table say
-  "Column 1" and "Column 2" in each language.
+  paragraph). The native app passes localized first-row headings to
+  the core through mdcore_insert_table. The web editor receives the same
+  headings through EditorHTML.
 - The popovers of the bar are checked on the hidden display by the
   accessibility actions of their buttons (`AXPress`), which need no
   pointer.

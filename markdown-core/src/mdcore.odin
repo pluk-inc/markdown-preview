@@ -791,6 +791,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
+	clear_alert_titles(&ctx.page)
+	delete(ctx.page.alert_titles)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
 	layout.code_colors_destroy(&ctx.code_colors)
@@ -1503,9 +1505,6 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 	defer free_all(context.temp_allocator)
 	name := length > 0 ? string(language[:length]) : ""
 	empty := format_in_empty(ctx)
-	// The block that an empty paragraph is after; the document can
-	// have none.
-	block := ctx.doc.count == 0 ? 0 : ctx.caret_at.block
 	switch Block_Style(style) {
 	case .None:
 		#partial switch block_style(ctx, caret_formats(ctx)) {
@@ -1542,22 +1541,38 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 		format_apply(ctx, edit, from, to, from_after, to_after)
 		return true
 	case .Table:
-		at := ctx.caret
-		if !empty {
-			_, last := format_blocks(ctx) or_return
-			block = last
-			at = document.content_end(&ctx.doc, last)
-		}
-		edit, from_after, to_after := document.table_edit(&ctx.doc, block, at) or_return
-		defer delete(edit.text)
-		// The text of the first cell is selected: text that is typed
-		// next takes its place.
-		// Undo selects the text of before again.
-		from, to := format_offsets(ctx)
-		format_apply(ctx, edit, from, to, from_after, to_after)
-		return true
+		return insert_table(ctx, document.DEFAULT_TABLE_HEADINGS)
 	}
 	return false
+}
+
+insert_table :: proc(ctx: ^Ctx, headings: [2]string) -> bool {
+	at := ctx.caret
+	block := ctx.doc.count == 0 ? 0 : ctx.caret_at.block
+	if !format_in_empty(ctx) {
+		_, last := format_blocks(ctx) or_return
+		block = last
+		at = document.content_end(&ctx.doc, last)
+	}
+	edit, from_after, to_after := document.table_edit(&ctx.doc, block, at, headings) or_return
+	defer delete(edit.text)
+	// Typing next replaces the selected first header. Undo restores the old selection.
+	from, to := format_offsets(ctx)
+	format_apply(ctx, edit, from, to, from_after, to_after)
+	return true
+}
+
+@(export)
+mdcore_insert_table :: proc "c" (handle: rawptr, first: [^]u8, first_length: c.long, second: [^]u8, second_length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 || first_length <= 0 || second_length <= 0 || first == nil || second == nil {
+		return false
+	}
+	defer free_all(context.temp_allocator)
+	return insert_table(ctx, {string(first[:first_length]), string(second[:second_length])})
 }
 
 // The range of a link command, and the text that it shows: see
@@ -6248,6 +6263,32 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 		position = piece(b, ends[:], 6),
 	}
 	// The messages that show have other words: a new layout.
+	take_place(ctx)
+	ctx.layout_valid = false
+}
+
+@(private)
+clear_alert_titles :: proc(page: ^layout.Layout) {
+	for tag, title in page.alert_titles {
+		delete(tag)
+		delete(title)
+	}
+	clear(&page.alert_titles)
+}
+
+@(export)
+mdcore_set_alert_titles :: proc "c" (handle: rawptr, pairs: [^]cstring, count: c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear_alert_titles(&ctx.page)
+	for i in 0 ..< count {
+		tag, title := pairs[i * 2], pairs[i * 2 + 1]
+		if tag != nil && title != nil {
+			ctx.page.alert_titles[strings.clone(string(tag))] = strings.clone(string(title))
+		}
+	}
 	take_place(ctx)
 	ctx.layout_valid = false
 }

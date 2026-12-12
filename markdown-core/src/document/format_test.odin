@@ -679,6 +679,15 @@ test_a_table_command_puts_a_table_after_a_block :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_a_table_command_selects_the_first_localized_header :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	doc := parse("")
+	edit, from, to, ok := table_edit(&doc, 0, 0, {"Première colonne", "Deuxième colonne"})
+	testing.expect(t, ok)
+	testing.expect_value(t, marked(edit.text, from, to), "| [Première colonne] | Deuxième colonne |\n| --- | --- |\n|  |  |")
+}
+
+@(test)
 test_the_longest_run_of_backticks_is_the_one_of_a_simple_loop :: proc(t: ^testing.T) {
 	simple :: proc(text: []u8) -> (longest: int) {
 		run := 0
