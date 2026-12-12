@@ -115,7 +115,8 @@ Change :: struct {
 // One in the range that changed has no text that is its own any more: it
 // goes to the start of the range (or to the last block, for a range at
 // the end), and `same` is false. Of a table that changed in some rows, one
-// in a row that changed goes to the start of that row.
+// in a row that changed goes to the start of that row, or of the first
+// row after the new ones.
 moved :: proc(change: Change, at: Address) -> (now: Address, same: bool) {
 	now = at
 	if at.block < change.first {
@@ -136,7 +137,11 @@ moved :: proc(change: Change, at: Address) -> (now: Address, same: bool) {
 			now.cell += change.rows_grew * change.columns
 			return now, true
 		}
-		return {block = at.block, cell = min(row, change.rows_was + change.rows_grew - 1) * change.columns}, false
+		// The rows that came for the changed ones end where the same rows
+		// at the end start: no further, so a selection of changed rows
+		// gets no row that it did not have.
+		rows_now := change.rows_was + change.rows_grew
+		return {block = at.block, cell = min(row, rows_now - change.rows_tail, rows_now - 1) * change.columns}, false
 	}
 	// In a block that got other text at its place: text before the
 	// change and text after it are the reader's text still.

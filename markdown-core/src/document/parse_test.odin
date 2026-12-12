@@ -1025,4 +1025,18 @@ test_an_address_in_a_table_stays_in_its_row_across_an_edit :: proc(t: ^testing.T
 	// The block after the table: as before.
 	now, same = moved(change, Address{block = 2, byte = 1})
 	testing.expect(t, same && now == Address{block = 2, byte = 1})
+	// Seven rows of nine become one: an address in a row that went is in
+	// the first of the rows that stayed at the end, not in a row after it.
+	{
+		before := "| H |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n| 5 |\n| 6 |\n| 7 |\n| 8 |\n| 9 |\n"
+		after := "| H |\n|---|\n| X |\n| 8 |\n| 9 |\n"
+		rows := parse(before)
+		defer destroy(&rows)
+		change = change_to(&rows, after)
+		testing.expect_value(t, change.rows_tail, 2)
+		now, same = moved(change, Address{block = 0, cell = 7})
+		testing.expect(t, !same && now == Address{block = 0, cell = 2})
+		now, same = moved(change, Address{block = 0, cell = 8, byte = 1})
+		testing.expect(t, same && now == Address{block = 0, cell = 2, byte = 1})
+	}
 }

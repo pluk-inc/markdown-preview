@@ -1624,3 +1624,36 @@ test_an_edit_in_a_long_table_keeps_the_row_of_the_reader :: proc(t: ^testing.T) 
 		kept = again
 	}
 }
+
+// The same with an empty first cell in each row: the place in the row
+// that changes goes to the start of the row, a cell with no line, and
+// the row keeps its height in the view.
+@(test)
+test_an_edit_in_a_row_with_an_empty_first_cell_keeps_the_row_of_the_reader :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| A | B |\n|---|---|\n")
+	for row in 0 ..< 2000 {
+		fmt.sbprintf(&b, "| | note %d |\n", row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	columns := f.doc.parts[0].blocks[0].columns
+	y := part.top + f64(part.rows[box.row_first + 1000].top) + 3
+	kept := take_place(&f.page, y)
+	testing.expect_value(t, kept.place.cell / columns, 1000)
+	now, _ := strings.replace(string(f.doc.source), "| note 999 |", "| note 999x |", 1)
+	change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+	delete(now)
+	kept.place.at, _ = document.moved(change, kept.place.at)
+	testing.expect_value(t, kept.place.at, document.Address{block = 0, cell = 1000 * columns})
+	apply_change(&f.page, change)
+	restore_place(&f.page, kept)
+	all_of(&f.page)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, take_place(&f.page, y).place.cell / columns, 1000)
+}
