@@ -4495,3 +4495,11 @@ lays out no rows at the top of the table for it. The +1.1 % of `table`
 is in the two rows that compare the rows of a table; the times of the
 two are 8.84 to 8.74 ms and 8.74 to 7.67 ms. No other row is marked by
 its instructions.
+
+`core.py --base perf/native-table-row-index --documents all` (each
+document, for the change of the layout): no row marked for a
+regression. `table`: a step of the caret to the left or to the right,
+-36.3 % instructions (0.317 to 0.229 ms), a typed character at a caret
+that a click put in the view, -9.9 %, and a new width at the end,
+-1.2 %. `prose`: a change of the text in its middle, 8.29 to 7.62 ms
+(the time only; the instructions are +0.2 %).
