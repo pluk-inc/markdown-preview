@@ -255,7 +255,8 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 		// line of a row is as far from y as the row at least. A tie goes
 		// to the line that comes first, as in a look at each line.
 		if box.row_end > box.row_first {
-			at := f32(y - part.top)
+			// The height in the part, unrounded for the bounds below.
+			at := y - part.top
 			local := Best{-1, -1, -1, 1e30}
 			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best) {
 				first := int(part.rows[row].line)
@@ -266,13 +267,13 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 					}
 				}
 			}
-			row := row_at(part.rows, box, at)
+			row := row_at(part.rows, box, f32(at))
 			scan(l, part, box, p, slot, row, x, y, &local)
 			up, down := row - 1, row + 1
 			for up >= int(box.row_first) || down < int(box.row_end) {
 				if up >= int(box.row_first) {
 					// The bottom of the row above is the top of the next one.
-					if away := max(at - part.rows[up + 1].top, 0); local.line < 0 || f64(away) * 1000 <= local.score {
+					if away := max(at - f64(part.rows[up + 1].top), 0); local.line < 0 || away * 1000 <= local.score {
 						scan(l, part, box, p, slot, up, x, y, &local)
 						up -= 1
 					} else {
@@ -280,7 +281,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 					}
 				}
 				if down < int(box.row_end) {
-					if away := max(part.rows[down].top - at, 0); local.line < 0 || f64(away) * 1000 < local.score {
+					if away := max(f64(part.rows[down].top) - at, 0); local.line < 0 || away * 1000 < local.score {
 						scan(l, part, box, p, slot, down, x, y, &local)
 						down += 1
 					} else {
