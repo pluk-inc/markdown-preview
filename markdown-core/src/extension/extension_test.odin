@@ -13,14 +13,12 @@ TWO := [?]Block{{name = "one", languages = {"one", "uno"}, figure = nothing}, {n
 
 @(test)
 test_a_language_and_its_extension :: proc(t: ^testing.T) {
-	use(TWO[:])
-	defer use(nil)
-	testing.expect_value(t, claims("uno"), 1)
-	testing.expect_value(t, block_numbered(claims("uno")).name, "one")
-	testing.expect_value(t, block_numbered(claims("two")).name, "two")
+	testing.expect_value(t, claims_in(TWO[:], "uno"), 1)
+	testing.expect_value(t, TWO[claims_in(TWO[:], "uno") - 1].name, "one")
+	testing.expect_value(t, TWO[claims_in(TWO[:], "two") - 1].name, "two")
 	// The language as the info string has it: no other letters.
-	testing.expect_value(t, claims("Two"), 0)
-	testing.expect_value(t, claims(""), 0)
+	testing.expect_value(t, claims_in(TWO[:], "Two"), 0)
+	testing.expect_value(t, claims_in(TWO[:], ""), 0)
 }
 
 @(test)
@@ -41,13 +39,11 @@ no_runs :: proc(language, source: string, runs: ^[dynamic]Run) {}
 @(test)
 test_a_language_and_its_colors :: proc(t: ^testing.T) {
 	list := [?]Colors{{name = "code", languages = {"swift", "js"}, runs = no_runs}}
-	use_colors(list[:])
-	defer use_colors(nil)
-	testing.expect(t, colors_of("swift") == &list[0])
+	testing.expect(t, colors_in(list[:], "swift") == &list[0])
 	// The web page reads the name in small letters.
-	testing.expect(t, colors_of("Swift") == &list[0] && colors_of("JS") == &list[0])
-	testing.expect(t, colors_of("") == nil && colors_of("swiftly") == nil)
-	testing.expect(t, colors_of("a name that is much longer than a name of a language") == nil)
+	testing.expect(t, colors_in(list[:], "Swift") == &list[0] && colors_in(list[:], "JS") == &list[0])
+	testing.expect(t, colors_in(list[:], "") == nil && colors_in(list[:], "swiftly") == nil)
+	testing.expect(t, colors_in(list[:], "a name that is much longer than a name of a language") == nil)
 }
 
 @(test)
@@ -56,16 +52,14 @@ test_the_names_of_the_languages_with_colors :: proc(t: ^testing.T) {
 		{name = "code", languages = {"swift", "javascript", "js"}, main = {"swift", "javascript"}, runs = no_runs},
 		{name = "more", languages = {"go", "golang"}, main = {"go"}, runs = no_runs},
 	}
-	use_colors(list[:])
-	defer use_colors(nil)
 	for want, index in ([?]string{"swift", "javascript", "go"}) {
-		name, ok := color_language(index)
+		name, ok := color_language_in(list[:], index)
 		testing.expect(t, ok)
 		testing.expect_value(t, name, want)
 	}
-	_, after := color_language(3)
+	_, after := color_language_in(list[:], 3)
 	testing.expect(t, !after)
-	_, before := color_language(-1)
+	_, before := color_language_in(list[:], -1)
 	testing.expect(t, !before)
 }
 
