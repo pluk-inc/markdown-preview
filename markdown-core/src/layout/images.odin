@@ -490,7 +490,9 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 		return
 	}
 	box := part.boxes[slot]
-	for i in box.line_first ..< box.line_end {
+	// Of a table, the lines of the row at the point only.
+	first_line, end_line := lines_near(part, box, from_top)
+	for i in first_line ..< end_line {
 		line := part.lines[i]
 		para := &part.paras[line.para]
 		if para.src == nil || from_top < line.top || from_top >= line.top + line.height || x < line.x || x > line.x + line.line.width {

@@ -70,12 +70,15 @@ place_at :: proc(l: ^Layout, y: f64) -> (place: Place, ok: bool) {
 				return {{block = l.doc.starts[p] + i}, (y - box.top) / max(box.bottom - box.top, 1)}, true
 			}
 			// The first line of text that ends below y. In a table that is
-			// a cell of the row at y, and each line is a candidate. In
-			// another block it is the line at y, or the first one for a y
-			// above them.
+			// a cell of the row at y (the first line of that row; a row
+			// above it ends above y), and each line of the row is a
+			// candidate. In another block it is the line at y, or the
+			// first one for a y above them.
 			from := box.line_first
 			if b.kind != .Table {
 				from = max(line_at_or_above(part, box, y), text_first(part, box))
+			} else if box.row_end > box.row_first {
+				from = int(part.rows[row_at(part.rows, box, y)].line)
 			}
 			for line in part.lines[from:box.line_end] {
 				para := &part.paras[line.para]
@@ -177,8 +180,10 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 		return x <= max(l.column_x + l.column, line.x + line.line.width)
 	}
 	if l.doc.parts[p].blocks[i].kind == .Table {
-		// The cells of a row are side by side: each line is a candidate.
-		for line in part.lines[box.line_first:box.line_end] {
+		// The cells of the row at y are side by side: each line of the
+		// row is a candidate.
+		first, end := lines_near(part, box, y)
+		for line in part.lines[first:end] {
 			if on_line(l, part, line, x, y) {
 				return true
 			}
@@ -202,6 +207,22 @@ next_box :: proc(l: ^Layout, part, slot, step: int) -> (p, s: int, ok: bool) {
 		s = step > 0 ? 0 : len(l.parts[p].boxes) - 1
 	}
 	return p, s, true
+}
+
+// How far a line of text is from a point of the page, for `hit_test`:
+// the height away counts much more than the width away. False for a
+// line of no text (the mark of a list item).
+@(private)
+line_score :: proc(part: ^Part, line: Line, x: f32, y: f64) -> (score: f64, ok: bool) {
+	if part.paras[line.para].src == nil {
+		return
+	}
+	top := part.top + f64(line.top)
+	bottom := top + f64(line.height)
+	right := line.x + line.line.width
+	dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
+	dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
+	return dy * 1000 + f64(dx), true
 }
 
 // The caret position nearest to a point of the page, in what is laid out.
@@ -229,19 +250,52 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	look :: proc(l: ^Layout, p, slot: int, x: f32, y: f64, best: ^Best) {
 		part := &l.parts[p]
 		box := part.boxes[slot]
-		for i in box.line_first ..< box.line_end {
-			line := part.lines[i]
-			para := &part.paras[line.para]
-			if para.src == nil {
-				continue
+		// Of a table, the row at y first, then the rows above and below
+		// it while a line of theirs can be nearer than the best one: a
+		// line of a row is as far from y as the row at least. A tie goes
+		// to the line that comes first, as in a look at each line.
+		if box.row_end > box.row_first {
+			// The height in the part, unrounded for the bounds below.
+			at := y - part.top
+			local := Best{-1, -1, -1, 1e30}
+			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best) {
+				first := int(part.rows[row].line)
+				end := int(row_edge(part.rows, part.decor, box, row + 1).line)
+				for i in first ..< end {
+					if score, ok := line_score(part, part.lines[i], x, y); ok && (score < local.score || (score == local.score && i < local.line)) {
+						local^ = {p, slot, i, score}
+					}
+				}
 			}
-			top := part.top + f64(line.top)
-			bottom := top + f64(line.height)
-			right := line.x + line.line.width
-			dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
-			dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
-			score := dy * 1000 + f64(dx)
-			if score < best.score {
+			row := row_at(part.rows, box, f32(at))
+			scan(l, part, box, p, slot, row, x, y, &local)
+			up, down := row - 1, row + 1
+			for up >= int(box.row_first) || down < int(box.row_end) {
+				if up >= int(box.row_first) {
+					// The bottom of the row above is the top of the next one.
+					if away := max(at - f64(part.rows[up + 1].top), 0); local.line < 0 || away * 1000 <= local.score {
+						scan(l, part, box, p, slot, up, x, y, &local)
+						up -= 1
+					} else {
+						up = int(box.row_first) - 1
+					}
+				}
+				if down < int(box.row_end) {
+					if away := max(f64(part.rows[down].top) - at, 0); local.line < 0 || away * 1000 < local.score {
+						scan(l, part, box, p, slot, down, x, y, &local)
+						down += 1
+					} else {
+						down = int(box.row_end)
+					}
+				}
+			}
+			if local.line >= 0 && local.score < best.score {
+				best^ = local
+			}
+			return
+		}
+		for i in box.line_first ..< box.line_end {
+			if score, ok := line_score(part, part.lines[i], x, y); ok && score < best.score {
 				best^ = {p, slot, i, score}
 			}
 		}
@@ -330,7 +384,9 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			// In the card of a code block only, as its text.
 			quad_first := len(out)
 			defer clip_box(l, part, first + n, scale, out, quad_first)
-			for i in box.line_first ..< box.line_end {
+			// Of a table, the lines of the rows in the range only.
+			spans := box_spans(part, box, top, bottom)
+			for span in spans.lines do for i in span[0] ..< span[1] {
 				line := part.lines[i]
 				para := &part.paras[line.para]
 				if line.top + line.height < top || line.top > bottom {
@@ -362,51 +418,41 @@ CELLS_OUTSET :: 1
 // lines of the grid show through.
 CELLS_TINT :: 0.1
 
-// The edges of the cells of a table, from its grid (`table_frame`,
-// `place_table`): `xs` has the left edge of each column and the right
-// edge of the table, `ys` the top of each row that is laid out and the
-// bottom of the last one, in points from the top of the part. A table
-// of many rows has some of its rows laid out (`len(ys) - 1` of them).
-// The frame gives the outer edges, the line at the bottom of each row
-// but the last and the line at the left of each column but the first
-// give the others. False when the records do not have the grid of a
-// table of `columns` columns and of `rows` rows at most.
+// The edges of the cells of a table, in points from the top of the
+// part: `xs` has the left edge of each column and the right edge of the
+// table, from its frame (`table_frame`); `rows` the records of the rows
+// that are laid out (`place_table`), which a table of many rows has some
+// of; and `bottom` the bottom of the last of them.
 @(private)
-table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := context.temp_allocator) -> (xs, ys: []f32, ok: bool) {
-	xs = make([]f32, columns + 1, allocator)
-	// A table of many rows has the records of the rows that are laid
-	// out: room for as many tops as there are records.
-	tops := make([dynamic]f32, 0, min(rows, box.decor_end - box.decor_first) + 1, allocator)
-	bottom: f32
-	down, frames := 0, 0
-	for d in part.decor[box.decor_first:box.decor_end] {
-		switch {
-		case d.kind != .Grid:
-		case d.radius > 0:
-			xs[0], xs[columns] = d.x, d.x + d.w
-			append(&tops, d.y)
-			bottom = d.y + d.h
-			frames += 1
-		case d.h == 1 && d.w > 1:
-			// The lines under the rows come in the order of the rows.
-			append(&tops, d.y + 1)
-		case:
-			down += 1
-			if down < columns {
-				xs[down] = d.x
-			}
-		}
-	}
-	if frames != 1 || down != columns - 1 || len(tops) > rows || len(tops) == 0 {
+Table_Grid :: struct {
+	xs:     []f32,
+	rows:   []Row,
+	bottom: f32,
+}
+
+// The grid of a table that has records, with `xs` in temporary memory.
+// False when it has no rows laid out.
+@(private)
+table_grid :: proc(part: ^Part, box: Box, b: ^document.Block) -> (g: Table_Grid, ok: bool) {
+	frame := table_frame_of(part, box, b) or_return
+	if box.row_end <= box.row_first {
 		return
 	}
-	// The bottom of the last row that is laid out. In a table that is
-	// laid out in part, that row has its line under it already, whose
-	// top is the bottom of the frame.
-	if tops[len(tops) - 1] < bottom {
-		append(&tops, bottom)
+	g.xs = make([]f32, b.columns + 1, context.temp_allocator)
+	for col in 0 ..< b.columns {
+		g.xs[col] = column_left(frame, b, col)
 	}
-	return xs, tops[:], true
+	g.xs[b.columns] = column_right(frame, b, b.columns - 1)
+	g.rows = part.rows[box.row_first:box.row_end]
+	g.bottom = frame_bottom(part.decor, box)
+	return g, true
+}
+
+// The top of a row of a grid that is laid out, or for the row after the
+// last of them, its bottom.
+@(private)
+grid_top :: proc(g: Table_Grid, row: int) -> f32 {
+	return row < len(g.rows) ? g.rows[row].top : g.bottom
 }
 
 // The quads of the box over selected cells of a table: a light tint of
@@ -419,10 +465,10 @@ table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := conte
 // place it on.
 @(private)
 cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells: document.Cells, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) -> bool {
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	g := table_grid(part, box, b) or_return
 	// Of a table of many rows, the rows that are laid out: the box goes
 	// down to the last of them, on the frame.
-	laid := len(ys) - 1
+	laid := len(g.rows)
 	if cells.rows[0] >= laid {
 		return true
 	}
@@ -433,8 +479,8 @@ cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells
 	// The lines of the grid around the cells: the frame is in the table,
 	// the line above a row is in the row before, and the line left of a
 	// column is in that column.
-	x0, x1 := xs[cells.columns[0]], xs[cells.columns[1] + 1]
-	y0, y1 := ys[cells.rows[0]], ys[cells.rows[1] + 1]
+	x0, x1 := g.xs[cells.columns[0]], g.xs[cells.columns[1] + 1]
+	y0, y1 := grid_top(g, cells.rows[0]), grid_top(g, cells.rows[1] + 1)
 	if !top {
 		y0 -= 1
 	}
@@ -490,7 +536,9 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			}
 			quad_first := len(out)
 			defer clip_box(l, part, first + n, scale, out, quad_first)
-			for i in box.line_first ..< box.line_end {
+			// Of a table, the lines of the rows in the range only.
+			spans := box_spans(part, box, top, bottom)
+			for span in spans.lines do for i in span[0] ..< span[1] {
 				line := part.lines[i]
 				para := &part.paras[line.para]
 				if line.top + line.height < top || line.top > bottom || para.src == nil {
@@ -589,7 +637,16 @@ line_of_byte :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.T
 			found = lo - 1
 		}
 	} else if src != nil {
-		for i in box.line_first ..< box.line_end {
+		// In a table, the lines of the row of the cell only.
+		first, end := box.line_first, box.line_end
+		if box.row_end > box.row_first {
+			row := int(box.row_first) + document.cell_of(b, src) / max(b.columns, 1)
+			if row < int(box.row_first) || row >= int(box.row_end) {
+				return
+			}
+			first, end = int(part.rows[row].line), int(row_edge(part.rows, part.decor, box, row + 1).line)
+		}
+		for i in first ..< end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if para.src == src && para.base + line.line.start <= byte {
@@ -845,13 +902,13 @@ empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, 
 	if cell < 0 || cell >= len(b.cells) {
 		return
 	}
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	g := table_grid(part, box, b) or_return
 	row, column := cell / b.columns, cell % b.columns
-	if row >= len(ys) - 1 {
+	if row >= len(g.rows) {
 		return
 	}
 	pad_x, pad_y := cell_pad(l)
-	return xs[column] + pad_x + aligned(b.aligns[column], xs[column + 1] - xs[column] - 2 * pad_x), ys[row] + pad_y, true
+	return g.xs[column] + pad_x + aligned(b.aligns[column], g.xs[column + 1] - g.xs[column] - 2 * pad_x), g.rows[row].top + pad_y, true
 }
 
 // The cell of a table with no text that a point is in (in points of the
@@ -869,17 +926,14 @@ empty_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> 
 // out.
 @(private)
 table_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> (row, column: int, ok: bool) {
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
-	if x < xs[0] || x >= xs[len(xs) - 1] || y < ys[0] || y >= ys[len(ys) - 1] {
+	g := table_grid(part, box, b) or_return
+	if x < g.xs[0] || x >= g.xs[b.columns] || y < g.rows[0].top || y >= g.bottom {
 		return
 	}
-	for column + 1 < b.columns && x >= xs[column + 1] {
+	for column + 1 < b.columns && x >= g.xs[column + 1] {
 		column += 1
 	}
-	for row + 2 < len(ys) && y >= ys[row + 1] {
-		row += 1
-	}
-	return row, column, true
+	return row_at(part.rows, box, y) - int(box.row_first), column, true
 }
 
 // `caret_place` with the top of the line as a height of the page.

@@ -4360,3 +4360,57 @@ edge and for that box.
 +0.0 % of instructions), and no row differs by its instructions: the
 documents of the benchmark have no caret in a header and no selection
 that ends far from the caret.
+
+## A record of each row of a table, for the rows in a range (2026-12-12)
+
+The layout keeps a record of each row of a table that is laid out (its
+top, its first record, its first line). The frame of a view, the
+highlights of text and of Find, the looks at the pointer (text, link,
+picture, cell), a click, the line of the caret, the box of selected
+cells, and the edit of rows find their rows with a binary search, and
+no more walk all of the records of the table. The
+base is `main` with the controls on the edges of a table (#820).
+
+In the core, a table of 4 columns and 20,000 rows, all laid out
+(timers in a test, `-o:speed`, three turns each):
+
+| | Base | The change |
+| --- | --- | --- |
+| The look at the left edge, with the row (`table_cell_at`, µs, median / most) | 25.8 / 40 | 0.1 / 1.8 |
+| The box of a selected column of all rows (`selection_quads`, µs, median) | 21.7 | under 0.1 |
+| A frame of the view in the middle of the table (`display`, µs, median) | 156 | 9 |
+| The look for text at the pointer and the reader's place (`text_at` and `place_at`, µs, median) | 77 | 0.3 |
+| A click (`caret_hit`: the line at the point, then the place of the caret on it, µs, median) | 197 | 8.5 |
+
+The frame has the same 481 quads in the two builds. A click looked at
+each line of the table two times: for the line nearest to the point
+(`hit_test`), and for the line of the caret that it found
+(`line_of_byte`, which each place of a caret in a table uses: each key
+and each frame with the caret there). Both look at the rows around the
+point or at the row of the cell now. The click numbers are from a later
+run, against `main`. A record of a row
+is 12 bytes: 240 KB for 20,000 rows. A box (each block) has 8 bytes
+more.
+
+`app.py`, Release builds, ten launches each:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3598 | 3596 | -0.1 % |
+| `short`: launch to the first document frame, drawn (ms) | 617 ±8 % | 582 ±12 % | -5.7 %, not marked |
+| `long`: instructions (millions) | 4706 | 4705 | -0.0 % |
+| `long`: memory then (MB) | 82.6 | 82.6 | -0.0 % |
+| `table`: instructions (millions) | 3463 | 3462 | -0.0 % |
+| `table-mixed20`: instructions (millions) | 4221 | 4217 | -0.1 % |
+| `table-mixed20`: memory then (MB) | 86.6 | 86.7 | +0.1 % |
+| `table-mixed20`: launch to the first document frame, drawn (ms) | 649 ±8 % | 609 ±10 % | -6.2 %, not marked |
+
+The program marked no row.
+
+`core.py --base origin/feature/native-table-handles --documents
+short,long,table,table-mixed`, two runs (load 14, then 2.3): each
+marked row of `table` and `table-mixed` has fewer instructions, -1 % to
+-19 % (a typed character at the end of `table-mixed`), Find -4.9 %,
+Select All -79 %. No row has more instructions. The rows marked by time
+only (`short` typing +24 % in the busy run, `long` Find +6 to +9.5 %)
+have the same instructions: the noise of the runs.
