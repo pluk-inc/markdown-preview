@@ -3372,9 +3372,11 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 // end of its last one. The caret is at the end of the last one, or of
 // the cell before it in its row that the source has, for a row with
 // fewer cells in its line than the table has columns: the selection
-// keeps all of the rectangle.
+// keeps all of the rectangle. With `backward`, the selection is from
+// the end of the last cell back to the start of the first one, where the
+// caret is then, as after a drag up the table.
 @(private)
-select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
+select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := false) {
 	// A rectangle that the table no longer has (an edit changed it).
 	if block < 0 || block >= ctx.doc.count {
 		return
@@ -3389,14 +3391,44 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells) {
 	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if backward {
+		if stop, ok := stop_at(ctx, first); ok {
+			ctx.select_from = nil
+			set_caret(ctx, stop, false, last)
+			reveal_update(ctx)
+			select_cells_corner(ctx, &ctx.selection.anchor, last_cell)
+			return
+		}
+	}
 	for cell := last_cell; cell >= row_start; cell -= 1 {
 		if stop, ok := stop_at(ctx, {block = block, cell = cell, byte = len(b.cells[cell].bytes)}); ok {
 			ctx.select_from = nil
 			set_caret(ctx, stop, false, first)
 			ctx.selection.focus = last
 			reveal_update(ctx)
+			select_cells_corner(ctx, &ctx.selection.focus, last_cell)
 			return
 		}
+	}
+}
+
+// The end of the last cell of selected cells, after `reveal_update`: it
+// makes the ends of a selection again from their offsets, and a cell
+// that the line of its row does not have has no offset of its own, so
+// the rectangle lost its last column. The box of the selection is the
+// one of the rectangle then, also when no marks changed. The table is
+// the block of the caret: the update can give the blocks before it
+// other numbers (the source of HTML that shows as blocks again).
+@(private)
+select_cells_corner :: proc(ctx: ^Ctx, end: ^document.Address, cell: int) {
+	block := ctx.caret_at.block
+	if block >= 0 && block < ctx.doc.count {
+		if b := document.block_at(&ctx.doc, block); b.kind == .Table && cell < len(b.cells) {
+			end^ = {block = block, cell = cell, byte = len(b.cells[cell].bytes)}
+		}
+	}
+	if ctx.display_valid {
+		show_selection(ctx)
 	}
 }
 
@@ -5108,6 +5140,39 @@ Host_Table_Cell :: struct {
 	id, row, column: c.long,
 	// A bit for each `document.Table_Op` that the table has at the cell.
 	allowed:         c.long,
+	// In points of the page.
+	x, width, y, height:                              f64,
+	frame_x, frame_y, frame_width, frame_height: f64,
+}
+
+// The cell of a table of the layout as the host has it. The caller holds
+// the view's state.
+@(private)
+host_table_cell :: proc(cell: layout.Table_Cell) -> (out: Host_Table_Cell) {
+	out = {
+		id = code_id(cell.key),
+		row = c.long(cell.row),
+		column = c.long(cell.column),
+		x = f64(cell.x),
+		width = f64(cell.width),
+		y = cell.y,
+		height = f64(cell.height),
+		frame_x = f64(cell.frame_x),
+		frame_y = cell.frame_y,
+		frame_width = f64(cell.frame_width),
+		frame_height = f64(cell.frame_height),
+	}
+	// With no row (`mdcore_table_cell_near`), only the edits of the
+	// column, which are the same in each row.
+	for op in document.Table_Op {
+		if cell.row < 0 && op < .Column_Left {
+			continue
+		}
+		if document.table_op_allowed(cell.table, op, max(cell.row, 0), cell.column) {
+			out.allowed |= 1 << uint(op)
+		}
+	}
+	return
 }
 
 // See the header.
@@ -5121,12 +5186,57 @@ mdcore_table_cell_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Ce
 		return false
 	}
 	cell := layout.table_cell_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
-	out^ = {code_id(cell.key), c.long(cell.row), c.long(cell.column), 0}
-	for op in document.Table_Op {
-		if document.table_op_allowed(cell.table, op, cell.row, cell.column) {
-			out.allowed |= 1 << uint(op)
-		}
+	out^ = host_table_cell(cell)
+	return true
+}
+
+// See the header. It never waits, as `mdcore_pointer_shape` does not.
+@(export)
+mdcore_table_cell_near :: proc "c" (handle: rawptr, x, y, row_band: f64, out: ^Host_Table_Cell) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	if !sync.try_lock(&ctx.lock) {
+		return -1
 	}
+	defer release(ctx)
+	context.temp_allocator = ctx.temp
+	if !ctx.layout_valid {
+		return -1
+	}
+	cell, found := layout.table_cell_at(&ctx.page, f32(x), fold_page_y(ctx, y), f32(row_band))
+	if !found {
+		return 0
+	}
+	out^ = host_table_cell(cell)
+	return 1
+}
+
+// See the header.
+@(export)
+mdcore_table_select :: proc "c" (handle: rawptr, id, row, column: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
+	block := keyed_block_number(ctx, id, .Table) or_return
+	b := document.block_at(&ctx.doc, block)
+	rows := len(b.cells) / b.columns
+	cells := document.Cells{{0, rows - 1}, {0, b.columns - 1}}
+	switch {
+	case row < 0 && column >= 0 && int(column) < b.columns:
+		cells.columns = {int(column), int(column)}
+	case column < 0 && row >= 0 && int(row) < rows:
+		cells.rows = {int(row), int(row)}
+	case:
+		return false
+	}
+	// A column from its end back to the header, which is laid out and
+	// has the caret then: a caret in the last row is a layout of all of
+	// the rows of the table, a third of a second for 20,000 of them.
+	select_cells(ctx, block, cells, cells.columns[0] == cells.columns[1])
 	return true
 }
 

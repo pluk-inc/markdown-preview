@@ -5010,3 +5010,21 @@ in (Decisions, "Syntax colors"); what is open of them is above
   this work: the controls on the edges of a table that open the same
   menus (a prototype exists; the maintainer chose the controls on the
   edges, with the system's menu), then sort, alignment, and copy.
+- **2026-12-11** — The controls on the edges of a table open the Row
+  and the Column menu (`TableHandles.swift` in the host;
+  `mdcore_table_cell_near` gives the places of the column, the row,
+  and the table). The maintainer's choices from the prototype, to keep: a
+  control only near its edge, with a small area; the accent color only
+  while its menu is open, no change for the pointer on it; the menu of
+  the system; the controls of other cells stay in reach while a menu is
+  open; the box of the selected column or row has the radius of the
+  table at the table's corners: it is the core's own selection of
+  cells (`mdcore_table_select`), not a view of the host, which would be
+  as high as all of a table of 20,000 rows. For each move of the
+  pointer the host asks `mdcore_table_cell_near`: the frame records
+  give the column in a time that does not grow with the rows, and the
+  row (a walk of the rows that are laid out, `table_grid`) is found
+  only near the left edge. The menu of the system takes about
+  0.3 s after it closes before a next press counts: the host sees a
+  press on a control with a timer while the menu is open, closes the
+  menu, and opens the next one itself. Edit Mode only for now.

@@ -770,6 +770,12 @@ column_right :: proc(frame: []Decor, b: ^document.Block, column: int) -> f32 {
 	return column < b.columns - 1 ? frame[FRAME_LINES + column].x : frame[FRAME_HEAD].x + frame[FRAME_HEAD].w
 }
 
+// The left edge of a column in the frame of a table.
+@(private)
+column_left :: proc(frame: []Decor, b: ^document.Block, column: int) -> f32 {
+	return column > 0 ? column_right(frame, b, column - 1) : frame[FRAME_HEAD].x
+}
+
 // The frame of a table, at the start of the records of its box (before
 // the mark of a list item, which `advance` made already): the
 // background of its header (a round part and a square one), the line

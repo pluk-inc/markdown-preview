@@ -216,6 +216,21 @@ places with it; a delete of it makes the next row the header), and a
 table keeps one column. Not yet: these edits for more than one selected
 row or column, a sort, and a change of the alignment of a column.
 
+The same two menus open from two small controls of the host on the
+edges of a table, in Edit Mode: one on the top edge over the column of
+the pointer, one on the left edge beside its row. A control shows only
+while the pointer is near its edge (8 points from the top, 10 from the
+left) or on it. A press selects all of the cells of the column or the
+row (`mdcore_table_select`: the selection of cells of the page, which
+stays after the menu, for a copy or a delete) and opens the menu. While
+a menu is open, the controls of the cell under the pointer show too: a
+press on one closes the open menu and opens its own. The places come
+from `mdcore_table_cell_near`, which does not wait for a frame and
+finds the row only near the left edge of the table: the row of a table
+of many rows is a walk of its rows, which is not for each move of the
+pointer. Not yet: the controls in Read mode, and the control of a row
+of a table whose left edge is scrolled out of the view.
+
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),
