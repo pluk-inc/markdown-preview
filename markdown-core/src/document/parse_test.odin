@@ -996,3 +996,33 @@ test_a_document_after_edits_is_the_document_of_its_source :: proc(t: ^testing.T)
 		testing.expect(t, pieces > EDITS / 2, fmt.tprintf("%d of %d edits parsed a piece", pieces, EDITS))
 	}
 }
+
+// An edit in a row of a table: an address in a row that is the same
+// before it or after it stays in that row, and one in the row that
+// changed is at the start of that row. So the reader's place in a long
+// table does not go to the top of the table when a row below it changes.
+@(test)
+test_an_address_in_a_table_stays_in_its_row_across_an_edit :: proc(t: ^testing.T) {
+	doc := parse("intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| a2 | b2 |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	defer destroy(&doc)
+	// Text typed in the cell b2 (row 2, from the head row 0).
+	change := change_to(&doc, "intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| a2 | b2x |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	testing.expect_value(t, change.first, 1)
+	testing.expect_value(t, change.columns, 2)
+	now, same := moved(change, Address{block = 1, cell = 2, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 2, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 7, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 7, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 5, byte = 1})
+	testing.expect(t, !same && now == Address{block = 1, cell = 4})
+	// A row more after a1: the rows after it are one row lower.
+	change = change_to(&doc, "intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| new | row |\n| a2 | b2x |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	testing.expect_value(t, change.rows_grew, 1)
+	now, same = moved(change, Address{block = 1, cell = 3, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 3, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 6, byte = 2})
+	testing.expect(t, same && now == Address{block = 1, cell = 8, byte = 2})
+	// The block after the table: as before.
+	now, same = moved(change, Address{block = 2, byte = 1})
+	testing.expect(t, same && now == Address{block = 2, byte = 1})
+}

@@ -1578,3 +1578,49 @@ test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testin
 		}
 	}
 }
+
+// A key in a row of a long table, below or above the reader's place: the
+// view shows the same row at the same height after it. (The place moved
+// to the top of the table before, and the view with it.)
+@(test)
+test_an_edit_in_a_long_table_keeps_the_row_of_the_reader :: proc(t: ^testing.T) {
+	EDITS :: []struct {
+		find, text: string,
+		down:       int, // the rows that came in above the place
+	} {
+		{"| row 1500 |", "| row 1500x |", 0},
+		{"| row 10 |", "| new | 1 | row |\n| row 10 |", 1},
+	}
+	source := rows_source(2000)
+	f: Fixture
+	setup(&f, source, 900)
+	delete(source)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	columns := f.doc.parts[0].blocks[1].columns
+	y := part.top + f64(part.rows[box.row_first + 1000].top) + 3
+	kept := take_place(&f.page, y)
+	testing.expect_value(t, kept.place.cell / columns, 1000)
+	for edit in EDITS {
+		now, replaced := strings.replace(string(f.doc.source), edit.find, edit.text, 1)
+		if !testing.expect(t, replaced, edit.find) {
+			return
+		}
+		change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+		delete(now)
+		row := kept.place.cell / columns
+		same: bool
+		kept.place.at, same = document.moved(change, kept.place.at)
+		testing.expect(t, same, edit.find)
+		testing.expect_value(t, kept.place.cell / columns, row + edit.down)
+		apply_change(&f.page, change)
+		restore_place(&f.page, kept)
+		all_of(&f.page)
+		expect_ok(t, &f.page)
+		again := take_place(&f.page, y)
+		testing.expect_value(t, again.place.at, kept.place.at)
+		kept = again
+	}
+}
