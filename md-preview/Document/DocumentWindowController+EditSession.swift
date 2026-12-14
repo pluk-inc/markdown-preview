@@ -706,6 +706,9 @@ extension DocumentWindowController {
             currentMarkdown = updated
             hasUnsavedEditorChanges = true
             markdownDocument?.replaceContents(markdown: updated)
+            // The preview keeps the text that it shows for a change of the
+            // renderer and for export: it must be the draft.
+            renderCurrentDocument(text: updated, fileURL: nil)
             return
         }
 

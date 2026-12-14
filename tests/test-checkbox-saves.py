@@ -145,7 +145,7 @@ final class Controller {
     var markdownDocument: Document? = Document()
     var documentWindow = Window()
     var rendered = ""
-    func renderCurrentDocument(text: String, fileURL: URL) { rendered = text }
+    func renderCurrentDocument(text: String, fileURL: URL?) { rendered = text }
     func handleRename(to url: URL) { currentFileURL = url }
 '''
 for name in ['enterEditMode', 'beginEditorBaseline', 'editorContentDidChange', 'previewPendingEdits', 'diskFileState', 'saveEditedMarkdown', 'toggleTaskCheckbox', 'saveReadModeChange', 'rerenderCurrentPreview',
@@ -240,7 +240,8 @@ do {
     let c = Controller()
     c.currentMarkdown = original
     c.saveReadModeChange(checked)
-    precondition(c.editorDraftMarkdown == checked && c.currentMarkdown == checked && c.hasUnsavedEditorChanges,
+    precondition(c.editorDraftMarkdown == checked && c.currentMarkdown == checked && c.hasUnsavedEditorChanges
+                 && c.rendered == checked,
                  "A change to a document with no file must stay in its draft")
 }
 // The native renderer's view as the editor: the session takes the text
