@@ -4360,3 +4360,46 @@ edge and for that box.
 +0.0 % of instructions), and no row differs by its instructions: the
 documents of the benchmark have no caret in a header and no selection
 that ends far from the caret.
+
+## Localized callout titles and generated table headings (2026-12-12, #828)
+
+Measured on a MacBookPro18,1 (Apple M1 Pro, 16 GiB), macOS 27.2.1,
+Xcode 27.2, and Odin 709b1cf. The base is `main` at `e96a377d`. The
+change is `b8e2b405` with the review follow-up for the editor's test
+bundle. The two programs ran in sequence and alternated the builds.
+The documents are the standard `short` and `long` corpus. These runs
+measure the normal native rendering and editing workload. They do
+not time inserting a table or updating a callout title separately.
+
+`core.py --base e96a377 --runs 4 --documents short,long`:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: layout of the first view and its frame, fonts and glyphs new (ms) | 13.0 ±5% | 13.1 ±3% | +0.8% time, -0.9% instructions |
+| `long`: layout of the first view and its frame, fonts and glyphs new (ms) | 13.2 ±6% | 13.3 ±2% | +0.9% time, +0.2% instructions |
+| `long`: same in a later view of the process (ms) | 5.40 ±1% | 4.91 ±5% | -9.2% time (marked), -0.4% instructions |
+| `long`: all of the document laid out, by frames through it (CPU ms) | 1163 ±14% | 1150 ±15% | -1.1% time, -0.0% instructions |
+| `long`: heap with all of the document laid out (MB) | 20.1 | 20.1 | +0.0% |
+
+The Mac had a starting load of 5.4. The only marked core change was
+the timing of a later view of `long`, with instructions within 0.4%.
+The program reported no marked change in instructions or heap.
+
+`app.py --runs 10 --documents short,long <base.app> <change.app>`:
+Release arm64 builds with separate bundle identifiers. Both benchmark
+copies used ad hoc signatures, with extensions, updates, and telemetry
+disabled for the measurement.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: launch to the first document frame, committed (ms) | 505 ±8% | 498 ±8% | -1.4% |
+| `short`: CPU of the app process, 6 s after the frame (ms) | 497 ±17% | 498 ±30% | +0.3% |
+| `short`: instructions of the app process then (millions) | 2665 ±11% | 2650 ±22% | -0.6% |
+| `short`: memory of the app process then (MB) | 70.4 ±14% | 70.2 ±19% | -0.2% |
+| `long`: launch to the first document frame, committed (ms) | 527 ±8% | 528 ±8% | +0.3% |
+| `long`: CPU of the app process, 6 s after the frame (ms) | 527 ±2% | 533 ±4% | +1.1% |
+| `long`: instructions of the app process then (millions) | 3049 ±1% | 3051 ±1% | +0.1% |
+| `long`: memory of the app process then (MB) | 90.7 ±1% | 90.5 ±1% | -0.2% |
+
+The program marked no app measurement. The launch times overlap, and
+the median instruction counts are within 0.6% on both documents.

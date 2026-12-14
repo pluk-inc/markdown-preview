@@ -458,6 +458,11 @@ typedef enum {
 // side.
 bool mdcore_format_block(void *ctx, int style, const char *language, long length);
 
+// Insert a table with two host-localized headings. Each is already escaped
+// for a Markdown table cell and is supplied as a non-empty UTF-8 byte span.
+bool mdcore_insert_table(void *ctx, const char *first, long first_length,
+                         const char *second, long second_length);
+
 // The range of the source that a link command is for, and its text:
 // the selection in one block, or the caret (an empty text). With
 // `expand`, a selection or a caret in a link gives all of the link, and
@@ -739,6 +744,13 @@ typedef struct {
 } mdcore_figure_messages;
 
 void mdcore_set_figure_messages(void *ctx, const mdcore_figure_messages *messages);
+
+// Copy "count" alternating tag/title pairs, each supplied as a NUL-terminated
+// UTF-8 string. Tag names are lower case. Tags without a localized title
+// keep the default capitalization of their tag name.
+// Call before the first document. If titles change later, call mdcore_resize
+// afterward so the renderer lays out the new titles.
+void mdcore_set_alert_titles(void *ctx, const char *const *pairs, long count);
 
 // Zoom and move. The reader can make the drawing of a figure larger and
 // smaller in its frame, and move it, as in the web page: the frame stays,

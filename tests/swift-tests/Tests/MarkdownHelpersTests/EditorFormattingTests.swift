@@ -908,6 +908,62 @@ final class EditorFormattingTests: XCTestCase {
         XCTAssertEqual(source, "Example\n\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n")
     }
 
+    func testFrenchEditorControlsAndNewTableHeaders() async throws {
+        let french = try XCTUnwrap(Bundle(url: TestVendor.repositoryRoot.appendingPathComponent("md-preview/fr.lproj")))
+        let script = try TestVendor.script("md-preview/Vendor/CodeMirror/mdedit.min.js")
+        let markdown = "Example\n\n```swift\nlet x = 1\n```\n\n|  |  |\n|---|---|\n| A | B |"
+        let editor = WebViewLayoutHarness(
+            html: EditorHTML.render(markdown: markdown, editorJavaScript: script,
+                                    configuration: .init(localizationBundle: french)),
+            width: 900, isEditor: true, height: 400)
+        defer { editor.close() }
+        _ = try await editor.layout(texts: [], imageCount: 0)
+
+        let result = try await editor.webView.callAsyncJavaScript("""
+            const language = document.querySelector('.cm-md-code-language-input');
+            const wrap = document.querySelector('.cm-md-code-toggle-wrap');
+            const copy = document.querySelector('.cm-md-code-copy');
+            const header = document.querySelector('th [data-table-column="1"]');
+            const value = {
+              language: language?.getAttribute('aria-label') ?? '',
+              wrap: wrap?.getAttribute('aria-label') ?? '',
+              copy: copy?.getAttribute('aria-label') ?? '',
+              header: header?.getAttribute('aria-label') ?? ''
+            };
+            window.__mdEditor.setBlockStyle('table', '');
+            return { ...value, markdown: window.__mdEditor.getMarkdown() };
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let values = try XCTUnwrap(result as? [String: String])
+        XCTAssertEqual(values["language"], "Langage du bloc de code")
+        XCTAssertEqual(values["wrap"], "Renvoyer le code à la ligne")
+        XCTAssertEqual(values["copy"], "Copier le code")
+        XCTAssertEqual(values["header"], "Colonne 2")
+        XCTAssertTrue(try XCTUnwrap(values["markdown"]).contains("| Colonne 1 | Colonne 2 |"))
+    }
+
+    func testFrenchImageSourceTooltipInWebKit() async throws {
+        let french = try XCTUnwrap(Bundle(url: TestVendor.repositoryRoot.appendingPathComponent("md-preview/fr.lproj")))
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>"#
+        let markdown = "Example\n\n![Image](data:image/svg+xml;base64,\(Data(svg.utf8).base64EncodedString()))"
+        let script = try TestVendor.script("md-preview/Vendor/CodeMirror/mdedit.min.js")
+        let editor = WebViewLayoutHarness(
+            html: EditorHTML.render(markdown: markdown, editorJavaScript: script,
+                                    configuration: .init(localizationBundle: french)),
+            width: 900, isEditor: true, height: 400)
+        defer { editor.close() }
+        _ = try await editor.layout(texts: [], imageCount: 1)
+
+        let result = try await editor.webView.callAsyncJavaScript("""
+            const imageSource = document.querySelector('.cm-md-image-source');
+            const tooltip = imageSource?.title ?? '';
+            imageSource?.click();
+            return { tooltip, markdown: window.__mdEditor.getMarkdown() };
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let values = try XCTUnwrap(result as? [String: String])
+        XCTAssertEqual(values["tooltip"], "Cliquez pour modifier la source de l’image")
+        XCTAssertEqual(values["markdown"], markdown)
+    }
+
     func testListPopoverReplacesMarkersAndPreservesIndentation() async throws {
         let script = try TestVendor.script("md-preview/Vendor/CodeMirror/mdedit.min.js")
         let editor = WebViewLayoutHarness(

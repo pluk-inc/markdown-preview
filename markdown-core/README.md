@@ -234,7 +234,8 @@ of a table whose left edge is scrolled out of the view.
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),
-a title after the tag (with no title, the type, "Faq"), and a fold mark.
+a title after the tag, and a fold mark. Without an authored title, the app
+localizes built-in types and capitalizes the name of custom types.
 An alert is a card, the one of code, around all of its blocks, with the
 icon and the color of its kind before its title, light and dark. A
 callout with a fold mark folds in Read mode: a chevron after its title,
