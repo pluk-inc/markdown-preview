@@ -19,7 +19,7 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     /// `documentURL` and `openMarkdownFile` are of the page that the table
     /// came from: a link of the table goes where it goes there.
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
-                 documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Void)?, relativeTo parent: NSWindow?) {
+                 documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Bool)?, relativeTo parent: NSWindow?) {
         guard !markdown.isEmpty else { return }
         let window: NSWindow
         let renderer: NativeRendererView
@@ -48,6 +48,9 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         openedZoom = textZoom
         // A link resolves against the document that the table came from,
         // also after that window shows another one.
+        // Expand Table in this window keeps the same document for links.
+        renderer.documentURL = documentURL
+        renderer.markdownFileOpened = openMarkdownFile
         renderer.linkActivated = { [weak self] href, inNewTab in
             self?.openLink(href, inNewTab: inNewTab, assetBase: assetBaseURL, document: documentURL, openMarkdownFile: openMarkdownFile)
         }
@@ -77,16 +80,24 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     /// page opens one, another file with its app. A place of the document
     /// is a place of its file: the page goes there, or opens it again.
     private func openLink(_ href: String, inNewTab: Bool, assetBase: URL?, document: URL?,
-                          openMarkdownFile: ((URL, Bool) -> Void)?) {
+                          openMarkdownFile: ((URL, Bool) -> Bool)?) {
+        // With the page of the table gone, the file opens as a document.
+        func open(_ file: URL) {
+            if openMarkdownFile?(file, inNewTab) != true {
+                DocumentWindowController.openDocument(file) { error in
+                    if let error { NSApp.presentError(error) }
+                }
+            }
+        }
         guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
         switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
         case .external(let address): ExternalLinkOpener.open(address, window: tableWindow)
-        case .markdownFile(let file): openMarkdownFile?(file, inNewTab)
+        case .markdownFile(let file): open(file)
         case .file(let file): NSWorkspace.shared.open(file)
         case .fragment(let fragment):
             guard let document, var place = URLComponents(url: document, resolvingAgainstBaseURL: false) else { return }
             place.fragment = fragment
-            if let file = place.url { openMarkdownFile?(file, inNewTab) }
+            if let file = place.url { open(file) }
         case nil: break
         }
     }

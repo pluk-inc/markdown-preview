@@ -964,8 +964,9 @@ final class NativeRendererView: NSView {
     /// a link there to a place of the document goes to this file.
     var documentURL: URL?
     /// Opens a Markdown file (with a place in it) as a link of the page
-    /// does: in its window, or in a new tab (`inNewTab`).
-    var markdownFileOpened: ((_ file: URL, _ inNewTab: Bool) -> Void)?
+    /// does: in its window, or in a new tab (`inNewTab`). False when the
+    /// page that opens it is gone.
+    var markdownFileOpened: ((_ file: URL, _ inNewTab: Bool) -> Bool)?
 
     var assetBaseURL: URL? {
         didSet {

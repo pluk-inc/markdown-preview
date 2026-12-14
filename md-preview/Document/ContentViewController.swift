@@ -397,7 +397,9 @@ final class ContentViewController: NSViewController {
                 self?.activateNativeLink(href, inNewTab: inNewTab)
             }
             renderer.markdownFileOpened = { [weak self] file, inNewTab in
-                if inNewTab { self?.localMarkdownLinkOpenedInNewTab?(file) } else { self?.localMarkdownLinkActivated?(file) }
+                guard let self else { return false }
+                if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
+                return true
             }
             renderer.linkMenu = { [weak self] href in
                 self?.nativeLinkMenu(for: href)
