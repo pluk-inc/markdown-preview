@@ -1580,7 +1580,9 @@ final class NativeRendererView: NSView {
         var columnEdge = mdcore_table_edge()
         // A control of a table is over its table, and over the edge of a
         // column there: the page under it has no pointer shape and no
-        // line of an edge.
+        // line of an edge. The controls are placed first, so a control
+        // that shows now counts.
+        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
         let onTableControl = tableHandles?.covers(convert(point, from: page)) == true
         if hasDocument, shown.contains(point), !onTableControl {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note, &columnEdge) {
@@ -1631,7 +1633,6 @@ final class NativeRendererView: NSView {
         hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
         hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
-        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
     // MARK: - The controls on the edges of a table
