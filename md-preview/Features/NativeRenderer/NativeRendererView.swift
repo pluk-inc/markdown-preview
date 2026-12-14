@@ -969,10 +969,6 @@ final class NativeRendererView: NSView {
     /// The Markdown file of the page, for a window of one of its tables:
     /// a link there to a place of the document goes to this file.
     var documentURL: URL?
-    /// The owner saves a change that a control makes in Read mode (an
-    /// edit of a table): false for a document that refuses a save, and
-    /// for the window of one table.
-    var savesReadModeChanges = false
     /// Opens a Markdown file (with a place in it) as a link of the page
     /// does: in its window, or in a new tab (`inNewTab`). False when the
     /// page that opens it is gone.
@@ -3269,8 +3265,9 @@ extension NativeRendererView: NSServicesMenuRequestor {
     }
 
     /// The edits of a table: in Edit Mode, and in Read mode for a page
-    /// whose owner saves the change.
-    var editsTables: Bool { isEditable || savesReadModeChanges }
+    /// with an owner that saves the change (not the window of one
+    /// table). A read-only document says so when it saves.
+    var editsTables: Bool { isEditable || documentChangedInReadMode != nil }
 
     /// Look Up and Translate of the selected text, and the search of the
     /// web with the engine that the reader chose for the system, as the

@@ -690,6 +690,15 @@ extension DocumentWindowController {
             rerenderCurrentPreview()
             return
         }
+        // The page allows the change in each document; one that is
+        // read-only says so here, and shows its text again.
+        if let readOnlyReason {
+            rerenderCurrentPreview()
+            let alert = NSAlert()
+            alert.messageText = readOnlyReason
+            alert.beginSheetModal(for: documentWindow)
+            return
+        }
 
         let diskState = diskFileState(for: currentFileURL, expectedMarkdown: baseline)
         saveEditedMarkdown(updated, diskState: diskState) { [weak self] result in

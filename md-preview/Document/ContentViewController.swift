@@ -431,7 +431,7 @@ final class ContentViewController: NSViewController {
             }
         }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        setNativeDocumentURL(exportSource?.sourceURL)
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.
@@ -503,7 +503,7 @@ final class ContentViewController: NSViewController {
         installedWebView?.clearContent()
         deferredNativeMarkdown = nil
         nativeRenderer?.assetBaseURL = nil
-        setNativeDocumentURL(nil)
+        nativeRenderer?.documentURL = nil
         nativeRenderer?.open("", keepsScroll: false)
     }
 
@@ -542,7 +542,7 @@ final class ContentViewController: NSViewController {
         )
         // The pictures of the native page are files of the new folder.
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        setNativeDocumentURL(exportSource?.sourceURL)
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.reloadImagesOfAnotherFolder()
     }
 
@@ -1244,14 +1244,6 @@ final class ContentViewController: NSViewController {
 
     /// Where a link of the native page goes, from its target as the
     /// document has it: resolved against the folder of the document.
-    /// The file of the native page, and whether the owner saves a change
-    /// that a control makes in Read mode: not for a document with no
-    /// file, a received share, or the release notes, which refuse a save.
-    private func setNativeDocumentURL(_ url: URL?) {
-        nativeRenderer?.documentURL = url
-        nativeRenderer?.savesReadModeChanges = url != nil && !DocumentWindowController.isReadOnlyDocument(at: url)
-    }
-
     private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
         let assetBase = exportSource?.assetBaseURL
         guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
