@@ -23,9 +23,9 @@ License:    MIT (in the file LICENSE beside this one, after the first license)
 
 The grammar of Scala (scala.odin) is not in the common build of that
 version: scripts/bundle-highlight.py adds the official file of the same
-release, with four fixes (GRAMMAR_FIXES there), and the port has the
+release, with five fixes (GRAMMAR_FIXES there), and the port has the
 same fixes, so the two renderers keep the same colors: a name before an
 "=" with no space ends before it ("def f=1"), the spaces of a directive
 ("//> using") do not end a line, and an interpolated string with three
-quotes (s"""...""") is tried before one with one quote, and block comments
-nest.
+quotes (s"""...""") is tried before one with one quote and ends at the
+last three quotes of a run, and block comments nest.

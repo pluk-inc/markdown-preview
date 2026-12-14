@@ -67,6 +67,21 @@ prefixed_triple_quote :: proc(text: string, at: int, m: ^Match) -> (end: int, ok
 	return prefixed_string_begin(text, at, m, `"""`)
 }
 
+// `"""+`: the end of a string with three quotes, with the quotes before
+// it, which are text of the string in Scala. The upstream ends at the
+// first three (the fix of `scripts/bundle-highlight.py`).
+@(private = "file")
+three_quotes_or_more :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	if !has_at(text, at, `"""`) {
+		return at, false
+	}
+	end = at + 3
+	for end < len(text) && text[end] == '"' {
+		end += 1
+	}
+	return end, true
+}
+
 // `\b[A-Z][A-Za-z0-9_]*`
 @(private = "file")
 type_name :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
@@ -314,7 +329,7 @@ scala :: proc(shared: ^Common) -> ^Mode {
 		{
 			scope = {.String},
 			variants = variants(
-				{begin = lit(`"""`), end = lit(`"""`)},
+				{begin = lit(`"""`), end = {match = three_quotes_or_more, first = set(`"`)}},
 				{begin = lit(`"`), end = lit(`"`), illegal = lit("\n"), contains = list(shared.BACKSLASH_ESCAPE)},
 				// Before the one with one quote, which the upstream tries first
 				// and which ends at the second quote of `s"""` (the fix of
@@ -322,7 +337,7 @@ scala :: proc(shared: ^Common) -> ^Mode {
 				{
 					scope = {.String},
 					begin = {match = prefixed_triple_quote, first = set("a-z")},
-					end = lit(`"""`),
+					end = {match = three_quotes_or_more, first = set(`"`)},
 					contains = list(SUBST),
 				},
 				{

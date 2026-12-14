@@ -64,6 +64,9 @@ GRAMMAR_FIXES = {
             SCALA_ONE_QUOTE + "," + SCALA_THREE_QUOTES,
             SCALA_THREE_QUOTES + "," + SCALA_ONE_QUOTE,
         ),
+        # A string with three quotes ends at the last three of a run of
+        # quotes ("a""""" is the text a and two quotes), as in Scala.
+        ("end:'\"\"\"'", 'end:/"""+/', 2),
         # Block comments nest ("/* a /* b */ c */"), as in the Rust grammar.
         (
             "e.C_BLOCK_COMMENT_MODE",
