@@ -5041,3 +5041,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   156 to 9 µs, a click 197 to 8.5 µs. Still a walk of all of a table:
   `cells_of` after an edit of rows, and a sideways scroll of a wide
   table (`table_move` moves each record).
+- **2026-12-12** — An address in a table stays in its row across an
+  edit of other rows (`document.moved` with `Change.rows_head`,
+  `rows_tail`, `rows_grew`, `columns`); one in the row that changed
+  is at the start of that row. Before, the reader's place in a long
+  table went to the top of the table on each key in Edit Mode, and the
+  view went there until the scroll to the caret brought it back, some
+  rows lower than before. The selection ends and the match of Find
+  keep their rows the same way.

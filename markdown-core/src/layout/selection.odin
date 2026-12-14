@@ -147,6 +147,10 @@ place_y :: proc(l: ^Layout, place: Place) -> (y: f64, ok: bool) {
 	src := document.text_at(l.doc, place.at)
 	found := line_of_byte(part, box, b, src, place.byte)
 	if found < 0 {
+		// An empty cell has no line: the top of its row.
+		if row := int(box.row_first) + place.cell / max(b.columns, 1); b.columns > 0 && row < int(box.row_end) {
+			return part.top + f64(part.rows[row].top), true
+		}
 		// The text of the block is another one now: its top.
 		return part.top + f64(box.top), true
 	}

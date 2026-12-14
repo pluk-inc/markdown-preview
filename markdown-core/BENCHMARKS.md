@@ -4466,3 +4466,40 @@ marked row of `table` and `table-mixed` has fewer instructions, -1 % to
 Select All -79 %. No row has more instructions. The rows marked by time
 only (`short` typing +24 % in the busy run, `long` Find +6 to +9.5 %)
 have the same instructions: the noise of the runs.
+
+## An address in a table keeps its row across an edit (2026-12-12)
+
+An edit in a table moved the reader's place, the selection ends, and
+the Find match to the top of the table: on each key the view went there,
+and the scroll to the caret brought it back some rows lower. An address
+in the rows that the edit did not change keeps its row now. The base is
+the record of each row of a table (#823).
+
+`app.py`, Release builds, ten launches each: no row marked for a
+regression. `short`, the start of the process to the drawn frame:
+581 ±10 % to 529 ±12 % (the time only; the instructions are the same,
+4731 and 4735 million). `table` and `table-mixed20`: the same
+instructions (+0.0 %, +0.1 %) and memory.
+
+`core.py --base perf/native-table-row-index --documents
+short,long,table,table-mixed`:
+
+| | Base | The change |
+| --- | --- | --- |
+| `table`: a typed character at a caret that a click put in the view, instructions | | -7.6 % |
+| `table-mixed`: the same, instructions | | -5.9 % |
+| `table`: a new width at the end, and a change of the text in its middle, instructions | | +1.1 % each |
+
+A key in a table no longer moves the reader's place, so the layout
+lays out no rows at the top of the table for it. The +1.1 % of `table`
+is in the two rows that compare the rows of a table; the times of the
+two are 8.84 to 8.74 ms and 8.74 to 7.67 ms. No other row is marked by
+its instructions.
+
+`core.py --base perf/native-table-row-index --documents all` (each
+document, for the change of the layout): no row marked for a
+regression. `table`: a step of the caret to the left or to the right,
+-36.3 % instructions (0.317 to 0.229 ms), a typed character at a caret
+that a click put in the view, -9.9 %, and a new width at the end,
+-1.2 %. `prose`: a change of the text in its middle, 8.29 to 7.62 ms
+(the time only; the instructions are +0.2 %).
