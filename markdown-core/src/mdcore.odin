@@ -4906,6 +4906,33 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 	return raw_data(ctx.source_out)
 }
 
+// See the header.
+@(export)
+mdcore_table_markdown :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	length^ = 0
+	block, found := keyed_block_number(ctx, id, .Table)
+	if !found {
+		return nil
+	}
+	// All of its cells, as Copy gives selected cells: a table with no
+	// marks of a quote or a list around it.
+	b := document.block_at(&ctx.doc, block)
+	rows := b.columns > 0 ? len(b.cells) / b.columns : 0
+	if rows == 0 {
+		return nil
+	}
+	clear(&ctx.source_out)
+	document.cells_source(&ctx.doc, block, {rows = {0, rows - 1}, columns = {0, b.columns - 1}}, &ctx.source_out)
+	length^ = c.long(len(ctx.source_out))
+	return raw_data(ctx.source_out)
+}
+
 // The number in the document of the block of a kind (a code block, a
 // table) of a number of the host.
 // From the document only: for a caller that holds `source_lock` and not

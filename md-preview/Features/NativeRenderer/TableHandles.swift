@@ -1,13 +1,15 @@
 import AppKit
 import MDCore
 
-/// The controls on the edges of a table in native Edit Mode that open
-/// the menu of a column (on the top edge, over the column) and of a row
-/// (on the left edge, beside the row). A control shows only while the
-/// pointer is near its edge. A press selects the column or the row in
-/// the page and opens its menu. While a menu is open, a second pair of
-/// controls follows the pointer, so a press on another column or row
-/// opens that menu at once.
+/// The controls of a table of the native page. In each mode, Expand
+/// Table at the top right corner opens the table alone in a window. In
+/// Edit Mode, the controls on the edges open the menu of a column (on the
+/// top edge, over the column) and of a row (on the left edge, beside the
+/// row). A control shows only while the pointer is near its edge or its
+/// corner. A press on an edge selects the column or the row in the page
+/// and opens its menu. While a menu is open, a second pair of controls
+/// follows the pointer, so a press on another column or row opens that
+/// menu at once.
 @MainActor
 final class TableHandles {
 
@@ -46,13 +48,17 @@ final class TableHandles {
     /// open: the pair of the open menu stays where it is.
     private let hoverColumnControl = HandleControl(vertical: false)
     private let hoverRowControl = HandleControl(vertical: true)
-    private let controls: [HandleControl]
+    private let expandControl = ExpandControl()
+    private let controls: [TableControl]
+    /// The controls on the edges show (Edit Mode); Expand Table shows in
+    /// each mode.
+    var editable = false
     private var hoverTarget: Target?
     private var target: Target?
 
     init(host: NativeRendererView, above sibling: NSView) {
         self.host = host
-        controls = [columnControl, rowControl, hoverColumnControl, hoverRowControl]
+        controls = [columnControl, rowControl, hoverColumnControl, hoverRowControl, expandControl]
         var below = sibling
         for control in controls {
             control.isHidden = true
@@ -61,6 +67,10 @@ final class TableHandles {
         }
         columnControl.onPress = { [weak self] in self?.openMenu(column: true) }
         rowControl.onPress = { [weak self] in self?.openMenu(column: false) }
+        expandControl.onPress = { [weak self] in
+            guard let self, let cell = self.target?.cell else { return }
+            self.host?.expandTable(cell.id, top: cell.frame_y)
+        }
         columnControl.setAccessibilityLabel(NSLocalizedString("Column", comment: "Table context menu submenu"))
         rowControl.setAccessibilityLabel(NSLocalizedString("Row", comment: "Table context menu submenu"))
     }
@@ -70,6 +80,7 @@ final class TableHandles {
     /// into the table from the edge of the control. While a menu is
     /// open, the controls are the ones of the second pair.
     func probe(at pointer: NSPoint) -> NSSize {
+        if open == nil, expandControl.reaches(pointer) { return NSSize(width: -ExpandControl.reach, height: ExpandControl.reach) }
         let pair = open == nil ? (columnControl, rowControl) : (hoverColumnControl, hoverRowControl)
         if pair.0.reaches(pointer) { return NSSize(width: 0, height: Self.reach) }
         if pair.1.reaches(pointer) { return NSSize(width: Self.reach, height: 0) }
@@ -109,6 +120,19 @@ final class TableHandles {
         current = true
         guard let new else { return hide() }
         place(columnControl, rowControl, for: new)
+        guard let visible = host?.tableControlsArea else { return }
+        expandControl.place(on: new.tableFrame, pointer: new.pointer, visible: visible)
+        // The pointer on Expand Table is not for the edges under it.
+        if expandControl.reaches(new.pointer) {
+            columnControl.isHidden = true
+            rowControl.isHidden = true
+        }
+    }
+
+    /// True for a pointer on a control (or a little out of it): the page
+    /// under it shows nothing for the pointer.
+    func covers(_ pointer: NSPoint) -> Bool {
+        controls.contains { $0.reaches(pointer) }
     }
 
     /// The page moved under the controls: they go, and come back at the
@@ -124,7 +148,11 @@ final class TableHandles {
     /// shows each one only for a pointer near its edge or on it.
     private func place(_ columnControl: HandleControl, _ rowControl: HandleControl, for t: Target) {
         // Nothing over the toolbar, and nothing out of the view.
-        guard let visible = host?.tableControlsArea else { return }
+        guard editable, let visible = host?.tableControlsArea else {
+            columnControl.isHidden = true
+            rowControl.isHidden = true
+            return
+        }
         func show(_ control: HandleControl, at center: NSPoint, near: Bool) {
             control.center(on: center)
             control.isHidden = !(near || control.reaches(t.pointer)) || !visible.contains(control.frame)
@@ -277,37 +305,31 @@ final class TableHandles {
     }
 }
 
-/// A small control with three dots, on the surface of the page's pills
-/// (glass on macOS 26, a material before it). A press opens the menu at
-/// once (mouse down, as a pull-down). It has the accent color only while
-/// its menu is open: the pointer on it changes nothing.
-private final class HandleControl: NSView {
-    static let thickness: CGFloat = 14, length: CGFloat = 26
+/// A small control on an edge or a corner of a table, on the surface of
+/// the page's pills (glass on macOS 26, a material before it), or a glass
+/// button of the system itself.
+private class TableControl: NSView {
     /// How far out of a control a point still is on it.
     static let slack: CGFloat = 4
 
-    var onPress: (() -> Void)?
-    /// The menu of the control is open.
-    var pressed: Bool {
-        get { dots.pressed }
-        set { dots.pressed = newValue }
-    }
-    private let dots: Dots
-
-    init(vertical: Bool) {
-        dots = Dots(vertical: vertical)
-        let size = vertical ? NSSize(width: Self.thickness, height: Self.length) : NSSize(width: Self.length, height: Self.thickness)
+    init(size: NSSize, surface cornerRadius: CGFloat?) {
         super.init(frame: NSRect(origin: .zero, size: size))
-        for view in [BlockGlassHUD.surface(cornerRadius: Self.thickness / 2), dots] {
-            view.frame = bounds
-            view.autoresizingMask = [.width, .height]
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.menuButton)
+        guard let cornerRadius else { return }
+        let surface = BlockGlassHUD.surface(cornerRadius: cornerRadius)
+        // The glass shows the system's response to a press, as a glass
+        // button does.
+        if #available(macOS 27.0, *), let glass = surface as? NSGlassEffectView { glass.effectIsInteractive = true }
+        fill(with: surface)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// A view over all of the control.
+    func fill(with view: NSView) {
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+    }
 
     /// Puts the middle of the control on a point of the view above it.
     func center(on point: NSPoint) {
@@ -323,8 +345,142 @@ private final class HandleControl: NSView {
     /// Not a hidden one: the view above asks each of its views, and a
     /// hidden control of the second pair is over the one that shows.
     override func hitTest(_ point: NSPoint) -> NSView? { !isHidden && frame.contains(point) ? self : nil }
-    override func mouseDown(with event: NSEvent) { onPress?() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+}
+
+/// Expand Table: a small round control with the symbol of Expand, with its
+/// middle on the top right corner of the table. On a table that goes past
+/// the top of the view, the corner is the top right of the part that
+/// shows. With glass, a glass button of the system, which shows the
+/// system's response to a press; before it, the surface of the pills,
+/// darker while pressed. The pointer on it changes nothing, as on the
+/// controls on the edges.
+private final class ExpandControl: TableControl {
+    static let size: CGFloat = 18
+    /// How far a point on the control can be from the corner: the host
+    /// looks that far into the table for the table of the pointer.
+    static let reach = size / 2 + slack + 1
+    /// How near the corner, in the table, the pointer is for the control.
+    private static let near: CGFloat = 28
+
+    var onPress: (() -> Void)?
+    private var button: NSButton?
+    private let pressFill = NSView()
+    private var isPressed = false { didSet { updateFill() } }
+
+    init() {
+        let glass: Bool
+        if #available(macOS 26.0, *) { glass = BlockGlassHUD.usesGlass } else { glass = false }
+        super.init(size: NSSize(width: Self.size, height: Self.size), surface: glass ? nil : Self.size / 2)
+        let title = NSLocalizedString("Expand Table", comment: "Open a table in full screen")
+        let image = NSImage(systemSymbolName: "arrow.up.left.and.arrow.down.right", accessibilityDescription: title)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8.5, weight: .semibold))
+        toolTip = title
+        if #available(macOS 26.0, *), glass, let image {
+            let button = NSButton(image: image, target: self, action: #selector(pressButton))
+            button.bezelStyle = .glass
+            button.borderShape = .circle
+            button.controlSize = .mini
+            fill(with: button)
+            self.button = button
+        } else {
+            pressFill.wantsLayer = true
+            pressFill.layer?.cornerRadius = Self.size / 2
+            let symbol = NSImageView()
+            symbol.image = image
+            symbol.contentTintColor = .labelColor
+            fill(with: pressFill)
+            fill(with: symbol)
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(title)
+            updateFill()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Puts the control on the corner of a table (`table`, in the view
+    /// above). It shows for a pointer near the corner or on the control,
+    /// and only in `visible`.
+    func place(on table: NSRect, pointer: NSPoint, visible: NSRect) {
+        let half = Self.size / 2, margin: CGFloat = 2
+        let corner = NSPoint(x: min(table.maxX, visible.maxX - half - margin),
+                             y: min(max(table.minY, visible.minY + half + margin), table.maxY))
+        center(on: corner)
+        let near = pointer.x >= corner.x - Self.near && pointer.y <= corner.y + Self.near
+        isHidden = !(near || reaches(pointer)) || !visible.contains(frame)
+    }
+
+    /// The glass button takes the press itself.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let control = super.hitTest(point) else { return nil }
+        return button ?? control
+    }
+
+    override func accessibilityPerformPress() -> Bool { press(); return true }
+    override func mouseDown(with event: NSEvent) { isPressed = true }
+
+    override func mouseDragged(with event: NSEvent) {
+        isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        if inside { press() }
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        isPressed = false
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateFill()
+    }
+
+    @objc private func pressButton() { press() }
+
+    private func press() {
+        isHidden = true
+        onPress?()
+    }
+
+    private func updateFill() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            pressFill.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(isPressed ? 0.16 : 0).cgColor
+        }
+    }
+}
+
+/// A small control with three dots on an edge of a table. A press opens
+/// the menu at once (mouse down, as a pull-down). It has the accent color
+/// only while its menu is open: the pointer on it changes nothing.
+private final class HandleControl: TableControl {
+    static let thickness: CGFloat = 14, length: CGFloat = 26
+
+    var onPress: (() -> Void)?
+    /// The menu of the control is open.
+    var pressed: Bool {
+        get { dots.pressed }
+        set { dots.pressed = newValue }
+    }
+    private let dots: Dots
+
+    init(vertical: Bool) {
+        dots = Dots(vertical: vertical)
+        let size = vertical ? NSSize(width: Self.thickness, height: Self.length) : NSSize(width: Self.length, height: Self.thickness)
+        super.init(size: size, surface: Self.thickness / 2)
+        fill(with: dots)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.menuButton)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func mouseDown(with event: NSEvent) { onPress?() }
     override func accessibilityPerformPress() -> Bool { onPress?(); return true }
 
     /// The dots, and under them the accent color while the menu is open.
