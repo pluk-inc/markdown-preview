@@ -1436,3 +1436,145 @@ test_the_cell_of_a_table_at_a_point_has_its_places :: proc(t: ^testing.T) {
 	testing.expect_value(t, far.width, cell.width)
 	testing.expect_value(t, far.frame_height, cell.frame_height)
 }
+
+// A point in a table of many rows, laid out in part and then all of it,
+// is in the row whose top is the last one above it: each row is found
+// from the records of the rows with a binary search, and the box of the
+// table holds one record for each row that is laid out.
+@(test)
+test_a_point_in_a_table_of_many_rows_finds_its_row :: proc(t: ^testing.T) {
+	source := rows_source(2000)
+	f: Fixture
+	setup(&f, source, 900)
+	delete(source)
+	defer teardown(&f)
+	for complete in ([]bool{false, true}) {
+		if complete {
+			all_of(&f.page)
+		} else {
+			lay_out(&f.page, 0, 700, 0)
+		}
+		expect_ok(t, &f.page)
+		part := &f.page.parts[0]
+		// After the heading.
+		box := part.boxes[1]
+		b := &f.doc.parts[0].blocks[1]
+		g, ok := table_grid(part, box, b)
+		if !testing.expect(t, ok) {
+			return
+		}
+		testing.expect_value(t, len(g.rows), complete ? table_rows(b) : part.next)
+		testing.expect(t, len(g.rows) > 1)
+		x := (g.xs[0] + g.xs[1]) / 2
+		for row in 0 ..< len(g.rows) {
+			top, bottom := grid_top(g, row), grid_top(g, row + 1)
+			testing.expect(t, bottom > top)
+			for y in ([]f32{top, (top + bottom) / 2, bottom - 0.5}) {
+				at, _, hit := table_cell_hit(part, box, b, x, y)
+				testing.expect(t, hit)
+				testing.expect_value(t, at, row)
+			}
+		}
+		// Out of the rows that are laid out.
+		_, _, below := table_cell_hit(part, box, b, x, g.bottom)
+		testing.expect(t, !below)
+	}
+}
+
+// The records of a table that the view draws (`box_spans`) are all of
+// the ones that reach into the view: each line and each record of the
+// table in a range of heights is in a span, also in a table of a list
+// item, whose mark comes before the rows.
+@(test)
+test_the_records_of_a_table_in_a_view_are_in_its_spans :: proc(t: ^testing.T) {
+	plain := rows_source(2000)
+	defer delete(plain)
+	listed := strings.concatenate({"- Item\n\n  | A | B |\n  |---|---|\n  | a | b |\n  | c | d |\n  | e | f |\n"})
+	defer delete(listed)
+	for source in ([]string{plain, listed}) {
+		for complete in ([]bool{false, true}) {
+			f: Fixture
+			setup(&f, source, 900)
+			defer teardown(&f)
+			if complete {
+				all_of(&f.page)
+			} else {
+				lay_out(&f.page, 0, 700, 0)
+			}
+			expect_ok(t, &f.page)
+			part := &f.page.parts[0]
+			for box, slot in part.boxes {
+				if f.doc.parts[0].blocks[slot].kind != .Table {
+					continue
+				}
+				testing.expect(t, box.row_end > box.row_first)
+				height := box.bottom - box.top
+				for i in 0 ..< 60 {
+					from := box.top - 20 + (height + 40) * f32(i) / 60
+					to := from + 37 * f32(i % 7 + 1)
+					s := box_spans(part, box, from, to)
+					in_span :: proc(spans: [2][2]int, at: int) -> bool {
+						return (at >= spans[0][0] && at < spans[0][1]) || (at >= spans[1][0] && at < spans[1][1])
+					}
+					for line, at in part.lines[box.line_first:box.line_end] {
+						if line.top + line.height >= from && line.top <= to {
+							testing.expect(t, in_span(s.lines, box.line_first + at), "a line in the view is not in a span")
+						}
+					}
+					for d, at in part.decor[box.decor_first:box.decor_end] {
+						if d.y + d.h >= from && d.y <= to {
+							testing.expect(t, in_span(s.decor, box.decor_first + at), "a record in the view is not in a span")
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A click in a table finds the line that a look at all of the lines of
+// the table finds (`hit_test` looks at the rows around the point only):
+// in cells of two lines, in empty cells, in a row with no text, in the
+// padding of the cells. (Out of the frame, the blocks above and below
+// are nearer.)
+@(test)
+test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testing.T) {
+	SOURCES :: []string {
+		"Above.\n\n| A | B | C |\n|---|---|---|\n| a1 | | c1 |\n|  |  |  |\n| a long cell that has more words than its column has room for in one line | b3 | |\n| a4 | b4 | c4 |\n\nBelow.\n",
+		// Two rows with no text between two with text: a point in them is
+		// as high above the one as below the other.
+		"Above.\n\n| H |\n|---|\n| long text |\n| |\n| |\n| b |\n\nBelow.\n",
+	}
+	for source in SOURCES {
+		f: Fixture
+		setup(&f, source, 360)
+		defer teardown(&f)
+		all_of(&f.page)
+		expect_ok(t, &f.page)
+		part := &f.page.parts[0]
+		slot := 1
+		box := part.boxes[slot]
+		b := &f.doc.parts[0].blocks[slot]
+		testing.expect_value(t, int(box.row_end - box.row_first), table_rows(b))
+		frame := part.decor[box.decor_first + FRAME_AROUND]
+		for y := frame.y; y < frame.y + frame.h; y += 1 {
+			for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 3 {
+				// All of the lines of the table, as before.
+				best, score := -1, f64(1e30)
+				for line, i in part.lines[box.line_first:box.line_end] {
+					if s, ok := line_score(part, line, x, part.top + f64(y)); ok && s < score {
+						best, score = box.line_first + i, s
+					}
+				}
+				at, ok := hit_test(&f.page, x, part.top + f64(y))
+				if !testing.expect(t, ok && best >= 0) {
+					return
+				}
+				line := shaped_line(&f.page, 0, best)
+				para := &part.paras[line.para]
+				want := document.Address{block = f.doc.starts[0] + slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, x - line.x)}
+				testing.expect(t, at == want, fmt.tprintf("a click at %v, %v is at %v, not %v", x, y, at, want))
+			}
+		}
+	}
+}

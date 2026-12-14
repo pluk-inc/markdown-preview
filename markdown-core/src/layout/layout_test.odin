@@ -2668,6 +2668,17 @@ test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
 	testing.expect(t, !clipped)
 }
 
+// The edges of the cells of a table as two lists (`Table_Grid`): the
+// top of each row that is laid out, and the bottom of the last one.
+grid_edges :: proc(part: ^Part, box: Box, b: ^document.Block) -> (xs, ys: []f32, ok: bool) {
+	g := table_grid(part, box, b) or_return
+	ys = make([]f32, len(g.rows) + 1, context.temp_allocator)
+	for &y, row in ys {
+		y = grid_top(g, row)
+	}
+	return g.xs, ys, true
+}
+
 @(test)
 test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
 	f: Fixture
@@ -2679,8 +2690,9 @@ test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
-	xs, ys, ok := table_grid(part, box, 3, 3)
+	xs, ys, ok := grid_edges(part, box, &f.doc.parts[0].blocks[0])
 	testing.expect(t, ok)
+	testing.expect_value(t, len(ys), 4)
 	// The grid goes left to right and down, and holds the text of each
 	// cell.
 	for i in 1 ..< len(xs) {
@@ -2755,7 +2767,7 @@ test_a_click_in_a_cell_with_no_text_is_in_that_cell :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
-	xs, ys, ok := table_grid(part, box, 2, 2)
+	xs, ys, ok := grid_edges(part, box, &f.doc.parts[0].blocks[0])
 	testing.expect(t, ok)
 	// The middle of the second cell of the header, and of the first cell
 	// of the second row: no line is there.

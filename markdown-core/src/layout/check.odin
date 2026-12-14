@@ -44,8 +44,8 @@ check :: proc(l: ^Layout) -> string {
 			return "the records of a part are not in its own memory"
 		}
 		bottom: f32
-		lines, decor, paras := 0, 0, 0
-		for box in part.boxes {
+		lines, decor, paras, rows := 0, 0, 0, 0
+		for box, slot in part.boxes {
 			if box.top < bottom || box.bottom < box.top {
 				return "the boxes of a part do not go down the page"
 			}
@@ -60,9 +60,25 @@ check :: proc(l: ^Layout) -> string {
 					return "a line of a paragraph of another box"
 				}
 			}
-			bottom, lines, decor, paras = box.bottom, box.line_end, box.decor_end, box.para_end
+			if int(box.row_first) != rows || int(box.row_end) < rows || int(box.row_end) > len(part.rows) {
+				return "the rows of a box do not come after the ones of the box before it"
+			}
+			b := &l.doc.parts[p].blocks[slot]
+			if box.row_end > box.row_first && (b.kind != .Table || int(box.row_end - box.row_first) > table_rows(b)) {
+				return "a block has more rows than its table"
+			}
+			// Each row of a table starts below the one before it, and its
+			// records and lines after the ones of that row, in the box.
+			row_top, row_decor, row_line := box.top, box.decor_first, box.line_first
+			for row in part.rows[box.row_first:box.row_end] {
+				if row.top < row_top || row.top > box.bottom || int(row.decor) < row_decor || int(row.decor) > box.decor_end || int(row.line) < row_line || int(row.line) > box.line_end {
+					return "the rows of a table do not go down its box"
+				}
+				row_top, row_decor, row_line = row.top, int(row.decor), int(row.line)
+			}
+			bottom, lines, decor, paras, rows = box.bottom, box.line_end, box.decor_end, box.para_end, int(box.row_end)
 		}
-		if lines != len(part.lines) || decor != len(part.decor) || paras != len(part.paras) {
+		if lines != len(part.lines) || decor != len(part.decor) || paras != len(part.paras) || rows != len(part.rows) {
 			return "a part has records that are in no box"
 		}
 		if len(part.boxes) > 0 && y != bottom {
