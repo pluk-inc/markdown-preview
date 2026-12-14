@@ -25,7 +25,12 @@ extension DocumentWindowController {
     /// A document the app downloaded and replaces when it is opened again:
     /// a received share or a release's notes.
     var isReadOnlyDocument: Bool {
-        isReceivedShare || isReleaseNotes
+        Self.isReadOnlyDocument(at: currentFileURL)
+    }
+
+    /// The rule of `isReadOnlyDocument`, for the file of a page.
+    static func isReadOnlyDocument(at url: URL?) -> Bool {
+        ShareLinkOpener.isReceivedCopy(url) || ReleaseNotes.isCachedCopy(url)
     }
 
     var isReleaseNotes: Bool {

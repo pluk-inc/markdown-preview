@@ -753,7 +753,7 @@ final class NativeRendererView: NSView {
     /// The reader changed the document with a control of the page in
     /// Read mode (the language of a code block, an edit of a table): the
     /// text of the document now, which the owner saves. The view shows it
-    /// already. With none, the tables of the page have no edits.
+    /// already.
     var documentChangedInReadMode: ((_ markdown: String) -> Void)?
 
     // MARK: Edit mode
@@ -969,6 +969,10 @@ final class NativeRendererView: NSView {
     /// The Markdown file of the page, for a window of one of its tables:
     /// a link there to a place of the document goes to this file.
     var documentURL: URL?
+    /// The owner saves a change that a control makes in Read mode (an
+    /// edit of a table): false for a document that refuses a save, and
+    /// for the window of one table.
+    var savesReadModeChanges = false
     /// Opens a Markdown file (with a place in it) as a link of the page
     /// does: in its window, or in a new tab (`inNewTab`). False when the
     /// page that opens it is gone.
@@ -1854,6 +1858,9 @@ final class NativeRendererView: NSView {
         hidePills()
         setNeedsDraw()
         updatePageArea()
+        // The saved text comes back as the text that shows, which tells
+        // Find nothing: the count of the matches is told here.
+        noteFindCount()
         documentChangedInReadMode?(markdown)
     }
 
@@ -3262,8 +3269,8 @@ extension NativeRendererView: NSServicesMenuRequestor {
     }
 
     /// The edits of a table: in Edit Mode, and in Read mode for a page
-    /// whose owner saves a change (not the window of one table).
-    var editsTables: Bool { isEditable || documentChangedInReadMode != nil }
+    /// whose owner saves the change.
+    var editsTables: Bool { isEditable || savesReadModeChanges }
 
     /// Look Up and Translate of the selected text, and the search of the
     /// web with the engine that the reader chose for the system, as the
