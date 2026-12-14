@@ -4418,8 +4418,10 @@ top, its first record, its first line). The frame of a view, the
 highlights of text and of Find, the looks at the pointer (text, link,
 picture, cell), a click, the line of the caret, the box of selected
 cells, and the edit of rows find their rows with a binary search, and
-no more walk all of the records of the table. The
-base is `main` with the controls on the edges of a table (#820).
+no more walk all the records of the table. One walk over the table
+stays: after an edit of rows, `cells_of` gives each text of a cell its
+new cell. The base is `main` with the controls on the edges of a table
+(#820).
 
 In the core, a table of 4 columns and 20,000 rows, all laid out
 (timers in a test, `-o:speed`, three turns each):
