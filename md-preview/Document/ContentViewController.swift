@@ -396,6 +396,9 @@ final class ContentViewController: NSViewController {
             renderer.linkActivated = { [weak self] href, inNewTab in
                 self?.activateNativeLink(href, inNewTab: inNewTab)
             }
+            renderer.markdownFileOpened = { [weak self] file, inNewTab in
+                if inNewTab { self?.localMarkdownLinkOpenedInNewTab?(file) } else { self?.localMarkdownLinkActivated?(file) }
+            }
             renderer.linkMenu = { [weak self] href in
                 self?.nativeLinkMenu(for: href)
             }
@@ -426,6 +429,7 @@ final class ContentViewController: NSViewController {
             }
         }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.
@@ -497,6 +501,7 @@ final class ContentViewController: NSViewController {
         installedWebView?.clearContent()
         deferredNativeMarkdown = nil
         nativeRenderer?.assetBaseURL = nil
+        nativeRenderer?.documentURL = nil
         nativeRenderer?.open("", keepsScroll: false)
     }
 
@@ -535,6 +540,7 @@ final class ContentViewController: NSViewController {
         )
         // The pictures of the native page are files of the new folder.
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.reloadImagesOfAnotherFolder()
     }
 

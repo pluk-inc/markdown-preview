@@ -960,6 +960,13 @@ final class NativeRendererView: NSView {
     /// The folder of the document: an image with a relative address is a
     /// file in it. Set before the document is opened. `nil` for a
     /// document with no file, which has no pictures.
+    /// The Markdown file of the page, for a window of one of its tables:
+    /// a link there to a place of the document goes to this file.
+    var documentURL: URL?
+    /// Opens a Markdown file (with a place in it) as a link of the page
+    /// does: in its window, or in a new tab (`inNewTab`).
+    var markdownFileOpened: ((_ file: URL, _ inNewTab: Bool) -> Void)?
+
     var assetBaseURL: URL? {
         didSet {
             if assetBaseURL != oldValue { imagesAreOfAnotherFolder = true }
@@ -1912,7 +1919,8 @@ final class NativeRendererView: NSView {
         let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
         let title = sectionTitle(atTop: top)
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: assetBaseURL,
-                                         textZoom: textZoom, relativeTo: window)
+                                         textZoom: textZoom, documentURL: documentURL,
+                                         openMarkdownFile: markdownFileOpened, relativeTo: window)
     }
 
     /// The title of the section that a height of the page is in: the

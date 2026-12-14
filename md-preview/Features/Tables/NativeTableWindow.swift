@@ -16,8 +16,10 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     /// The text size that the window opened with: Actual Size goes back to it.
     private var openedZoom: CGFloat = 1
 
+    /// `documentURL` and `openMarkdownFile` are of the page that the table
+    /// came from: a link of the table goes where it goes there.
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
-                 relativeTo parent: NSWindow?) {
+                 documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Void)?, relativeTo parent: NSWindow?) {
         guard !markdown.isEmpty else { return }
         let window: NSWindow
         let renderer: NativeRendererView
@@ -44,9 +46,11 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         window.title = title.flatMap { $0.isEmpty ? nil : $0 }
             ?? NSLocalizedString("Table", comment: "Expanded table window title")
         openedZoom = textZoom
-        // A link resolves against the folder of the document that the
-        // table came from, also after that window shows another one.
-        renderer.linkActivated = { [weak self] href, _ in self?.openLink(href, assetBase: assetBaseURL) }
+        // A link resolves against the document that the table came from,
+        // also after that window shows another one.
+        renderer.linkActivated = { [weak self] href, inNewTab in
+            self?.openLink(href, inNewTab: inNewTab, assetBase: assetBaseURL, document: documentURL, openMarkdownFile: openMarkdownFile)
+        }
         renderer.assetBaseURL = assetBaseURL
         // The theme and the reading settings of now (a new text size lays
         // out with them): a window that stays open does not follow a
@@ -69,18 +73,21 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     }
 
     /// A link of the table, as the page opens it: an address with the
-    /// checks of an address, a Markdown file as a document, another file
-    /// with its app. A place of the document is not in the table alone.
-    private func openLink(_ href: String, assetBase: URL?) {
+    /// checks of an address, a Markdown file (and a place in it) as the
+    /// page opens one, another file with its app. A place of the document
+    /// is a place of its file: the page goes there, or opens it again.
+    private func openLink(_ href: String, inNewTab: Bool, assetBase: URL?, document: URL?,
+                          openMarkdownFile: ((URL, Bool) -> Void)?) {
         guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
         switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
         case .external(let address): ExternalLinkOpener.open(address, window: tableWindow)
-        case .markdownFile(let file):
-            NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, error in
-                if let error { NSApp.presentError(error) }
-            }
+        case .markdownFile(let file): openMarkdownFile?(file, inNewTab)
         case .file(let file): NSWorkspace.shared.open(file)
-        case .fragment, nil: break
+        case .fragment(let fragment):
+            guard let document, var place = URLComponents(url: document, resolvingAgainstBaseURL: false) else { return }
+            place.fragment = fragment
+            if let file = place.url { openMarkdownFile?(file, inNewTab) }
+        case nil: break
         }
     }
 
