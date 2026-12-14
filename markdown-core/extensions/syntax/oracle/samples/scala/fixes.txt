@@ -20,8 +20,3 @@ val n2 = 1
 val t = s"$n and ${n2}"
 val u = raw"""a"b""""
 val v = s"" + s""""""
-/* outer /* inner */ val hidden = 1 */
-val shown = 2
-/** doc /* nested */ TODO: still doc */
-class A[T /* a /* b */ c */](/* x /* y */ z */ a: T) extends B /* p /* q */ r */
-/* open /* only */ val in = 3

@@ -496,6 +496,28 @@
    ]
   },
   {
+   "name": "samples/comments.txt",
+   "source": "/* outer /* inner */ val hidden = 1 */\nval shown = 2\n/** doc /* nested */ TODO: still doc */\nclass A[T /* a /* b */ c */](/* x /* y */ z */ a: T) extends B /* p /* q */ r */\n/* open /* only */ val in = 3\n",
+   "runs": [
+    [0, 38, 3, 0],
+    [39, 42, 1, 0],
+    [51, 52, 5, 0],
+    [53, 74, 3, 0],
+    [74, 79, 4, 0],
+    [79, 92, 3, 0],
+    [93, 98, 1, 0],
+    [99, 100, 9, 0],
+    [101, 102, 6, 0],
+    [103, 120, 3, 0],
+    [122, 139, 3, 0],
+    [143, 144, 6, 0],
+    [146, 153, 1, 0],
+    [154, 155, 9, 0],
+    [156, 173, 3, 0],
+    [174, 204, 3, 0]
+   ]
+  },
+  {
    "name": "samples/edges.txt",
    "source": "//> using\n//>  using  scala\n//>using x y\n//> using dep a b\n//>\n// using plain\n(using)\n(using )\n(using  )\n( using x)\n(usingFoo)\n    end\n  end   extension\nendpoint = 1\nend\nextension\n  extension [T](x: T)\nextension   (x: Int)\nextensionx (x)\na\"b\"c\nabc\"\"\"triple $x ${y}\"\"\"\ns\"unclosed\nx.inline y\ninline\ninline\tx\n_inline x\nclassy Foo\ntype T = Int\nobject O { val x = 1 }\ndef f[T](x: T): T\ndef =(x: Int)\ndef ==(x: Int)\nclass A[T /* c */](a: T // c\n) extends B with C\n\"\"\"multi\nline\"\"\"\né = 1\ncafé_x\n😀\n💥 x\n@main def run = ()\n@ x\n$x\n",
    "runs": [
@@ -538,7 +560,7 @@
   },
   {
    "name": "samples/fixes.txt",
-   "source": "def f=1\ntype T=Int\ndef x_=(v: Int) = ()\ndef _f=1\ndef $f=2\ndef _=1\ndef ==(x: Int) = true\ndef =>(x: Int) = x\ndef f = 1\ndef g =1\ntype U[A]=List[A]\n//> using\nval n = 1\n//>\nusing x y\n//> using\tscala 3.5.0\n//>\tusing scala\nval s = s\"\"\"{\"a\": 1, \" }\"\"\"\nval n2 = 1\nval t = s\"$n and ${n2}\"\nval u = raw\"\"\"a\"b\"\"\"\"\nval v = s\"\" + s\"\"\"\"\"\"\n/* outer /* inner */ val hidden = 1 */\nval shown = 2\n/** doc /* nested */ TODO: still doc */\nclass A[T /* a /* b */ c */](/* x /* y */ z */ a: T) extends B /* p /* q */ r */\n/* open /* only */ val in = 3\n",
+   "source": "def f=1\ntype T=Int\ndef x_=(v: Int) = ()\ndef _f=1\ndef $f=2\ndef _=1\ndef ==(x: Int) = true\ndef =>(x: Int) = x\ndef f = 1\ndef g =1\ntype U[A]=List[A]\n//> using\nval n = 1\n//>\nusing x y\n//> using\tscala 3.5.0\n//>\tusing scala\nval s = s\"\"\"{\"a\": 1, \" }\"\"\"\nval n2 = 1\nval t = s\"$n and ${n2}\"\nval u = raw\"\"\"a\"b\"\"\"\"\nval v = s\"\" + s\"\"\"\"\"\"\n",
    "runs": [
     [0, 3, 1, 0],
     [4, 5, 9, 0],
@@ -595,7 +617,7 @@
     [267, 272, 2, 0],
     [277, 278, 2, 0],
     [279, 282, 1, 0],
-    [287, 527, 2, 0]
+    [287, 323, 2, 0]
    ]
   },
   {
