@@ -270,6 +270,7 @@ final class NativeRendererView: NSView {
         // The controls of a table are at the place of before: they go,
         // and the look at the pointer that follows shows them again.
         tableHandles?.hide()
+        noteScrolling()
         updatePointerShape()
         updateTaskCheckBoxes()
         updateCodeScrollers()
@@ -1611,8 +1612,13 @@ final class NativeRendererView: NSView {
                 // in Edit mode a click puts the caret there).
                 if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
             case MDCORE_POINTER_COLUMN:
-                cursor = .columnResize
-                onColumnEdge = true
+                // Not while the page or a table scrolls: the edges go past
+                // the pointer then, and each would show its line for a
+                // moment. The end of the scroll looks again.
+                if scrollEnd == nil {
+                    cursor = .columnResize
+                    onColumnEdge = true
+                }
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -2150,9 +2156,37 @@ final class NativeRendererView: NSView {
         return event
     }
 
+    /// Not nil while the page or a table scrolls: each move comes less
+    /// than `scrollPause` after the one before, and the timer fires after
+    /// the last one.
+    private var scrollEnd: Timer?
+    private static let scrollPause: TimeInterval = 0.15
+
+    private func noteScrolling() {
+        if let scrollEnd {
+            scrollEnd.fireDate = Date(timeIntervalSinceNow: Self.scrollPause)
+            return
+        }
+        let timer = Timer(timeInterval: Self.scrollPause, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scrollingEnded() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        scrollEnd = timer
+    }
+
+    /// The scroll stopped: what is under the pointer shows again.
+    private func scrollingEnded() {
+        scrollEnd = nil
+        updatePointerShape()
+    }
+
     /// The scroll view of a block moved: the text goes with it.
     private func codeBlockScrolled(_ scroller: CodeScrollView, to x: CGFloat) {
         guard mdcore_code_scroll_to(ctx, scroller.id, x) else { return }
+        // AppKit moves the scroll view with the steps of a gesture and its
+        // momentum, not each through the window's monitor: each move says
+        // that the scroll goes on.
+        noteScrolling()
         // The columns of a table that scrolls moved under the controls:
         // they go, and the look at the pointer shows them again.
         tableHandles?.hide()
