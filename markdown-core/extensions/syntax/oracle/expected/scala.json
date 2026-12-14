@@ -538,7 +538,7 @@
   },
   {
    "name": "samples/fixes.txt",
-   "source": "def f=1\ntype T=Int\ndef x_=(v: Int) = ()\ndef _f=1\ndef $f=2\ndef _=1\ndef ==(x: Int) = true\ndef =>(x: Int) = x\ndef f = 1\ndef g =1\ntype U[A]=List[A]\n//> using\nval n = 1\n//>\nusing x y\n//> using\tscala 3.5.0\n//>\tusing scala\nval s = s\"\"\"{\"a\": 1, \" }\"\"\"\nval n2 = 1\nval t = s\"$n and ${n2}\"\nval u = raw\"\"\"a\"b\"\"\"\"\nval v = s\"\" + s\"\"\"\"\"\"\n",
+   "source": "def f=1\ntype T=Int\ndef x_=(v: Int) = ()\ndef _f=1\ndef $f=2\ndef _=1\ndef ==(x: Int) = true\ndef =>(x: Int) = x\ndef f = 1\ndef g =1\ntype U[A]=List[A]\n//> using\nval n = 1\n//>\nusing x y\n//> using\tscala 3.5.0\n//>\tusing scala\nval s = s\"\"\"{\"a\": 1, \" }\"\"\"\nval n2 = 1\nval t = s\"$n and ${n2}\"\nval u = raw\"\"\"a\"b\"\"\"\"\nval v = s\"\" + s\"\"\"\"\"\"\n/* outer /* inner */ val hidden = 1 */\nval shown = 2\n/** doc /* nested */ TODO: still doc */\nclass A[T /* a /* b */ c */](/* x /* y */ z */ a: T) extends B /* p /* q */ r */\n/* open /* only */ val in = 3\n",
    "runs": [
     [0, 3, 1, 0],
     [4, 5, 9, 0],
@@ -595,7 +595,7 @@
     [267, 272, 2, 0],
     [277, 278, 2, 0],
     [279, 282, 1, 0],
-    [287, 323, 2, 0]
+    [287, 527, 2, 0]
    ]
   },
   {

@@ -294,6 +294,11 @@ using_directive_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok
 }
 
 scala :: proc(shared: ^Common) -> ^Mode {
+	// Block comments nest ("/* a /* b */ c */"), as in the grammar of
+	// Rust; the upstream uses `C_BLOCK_COMMENT_MODE` (the fix of
+	// `scripts/bundle-highlight.py`).
+	BLOCK_COMMENT := COMMENT(lit("/*"), lit("*/"))
+	BLOCK_COMMENT.contains = concat(list(SELF), BLOCK_COMMENT.contains)
 	SPACE_FIRST := set("\\s")
 	ANNOTATION := mode({scope = {.Meta}, begin = {match = at_letters, first = set("@")}})
 
@@ -347,14 +352,14 @@ scala :: proc(shared: ^Common) -> ^Mode {
 			flags = {.Exclude_End},
 			contains = list(
 				shared.C_LINE_COMMENT_MODE,
-				shared.C_BLOCK_COMMENT_MODE,
+				BLOCK_COMMENT,
 				mode({begin_keywords = "extends with"}),
 				mode(
 					{
 						begin = lit("["),
 						end = lit("]"),
 						flags = {.Exclude_Begin, .Exclude_End},
-						contains = list(TYPE, shared.C_LINE_COMMENT_MODE, shared.C_BLOCK_COMMENT_MODE),
+						contains = list(TYPE, shared.C_LINE_COMMENT_MODE, BLOCK_COMMENT),
 					},
 				),
 				mode(
@@ -363,7 +368,7 @@ scala :: proc(shared: ^Common) -> ^Mode {
 						begin = lit("("),
 						end = lit(")"),
 						flags = {.Exclude_Begin, .Exclude_End},
-						contains = list(TYPE, shared.C_LINE_COMMENT_MODE, shared.C_BLOCK_COMMENT_MODE),
+						contains = list(TYPE, shared.C_LINE_COMMENT_MODE, BLOCK_COMMENT),
 					},
 				),
 				NAME,
@@ -422,7 +427,7 @@ scala :: proc(shared: ^Common) -> ^Mode {
 			contains = list(
 				USING_DIRECTIVE,
 				shared.C_LINE_COMMENT_MODE,
-				shared.C_BLOCK_COMMENT_MODE,
+				BLOCK_COMMENT,
 				STRING,
 				TYPE,
 				METHOD,

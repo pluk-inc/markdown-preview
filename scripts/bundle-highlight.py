@@ -24,7 +24,8 @@ TERRAFORM_CDN = (
 DEST = Path("md-preview/Vendor/Highlight")
 # Official grammars of the same release that are not in the common bundle.
 EXTRA_LANGUAGES = ["scala"]
-# Fixes of those grammars, as (text, replacement) pairs of the minified file.
+# Fixes of those grammars, as (text, replacement) of the minified file, or
+# (text, replacement, count) for a text that is there `count` times.
 # The native renderer's port (markdown-core/extensions/syntax) has the same
 # fixes, so the two renderers keep the same colors; its UPSTREAM file lists
 # them. A release whose text differs stops the script.
@@ -63,6 +64,12 @@ GRAMMAR_FIXES = {
             SCALA_ONE_QUOTE + "," + SCALA_THREE_QUOTES,
             SCALA_THREE_QUOTES + "," + SCALA_ONE_QUOTE,
         ),
+        # Block comments nest ("/* a /* b */ c */"), as in the Rust grammar.
+        (
+            "e.C_BLOCK_COMMENT_MODE",
+            'e.COMMENT("/\\\\*","\\\\*/",{contains:["self"]})',
+            4,
+        ),
     ],
 }
 
@@ -98,8 +105,8 @@ def main() -> int:
     for language in EXTRA_LANGUAGES:
         # Each file registers itself on the global `hljs`.
         grammar = fetch(f"{CDN}/languages/{language}.min.js").decode("utf-8").strip()
-        for text, replacement in GRAMMAR_FIXES.get(language, []):
-            if grammar.count(text) != 1:
+        for text, replacement, *count in GRAMMAR_FIXES.get(language, []):
+            if grammar.count(text) != (count[0] if count else 1):
                 raise RuntimeError(f"Unexpected {language} grammar text: {text}")
             grammar = grammar.replace(text, replacement)
         js += with_instance(grammar)
