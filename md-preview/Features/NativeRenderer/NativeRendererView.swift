@@ -126,6 +126,16 @@ final class NativeRendererView: NSView {
         )
     }
 
+    /// Room below the end of the page, for a control that the host puts
+    /// over the lower edge of the view (the Copy button of a Quick Look
+    /// preview): the last line scrolls up from under it.
+    var bottomInset: CGFloat = 0 {
+        didSet {
+            guard bottomInset != oldValue else { return }
+            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: bottomInset, right: 0)
+        }
+    }
+
     /// The offset of the page in the view, in points. Below `topScrollY`
     /// and past the end while the scroll view stretches at an end.
     private var scrollY: CGFloat { scrollView.contentView.bounds.origin.y }
@@ -140,7 +150,7 @@ final class NativeRendererView: NSView {
             // A page at its top stays at its top.
             let wasAtTop = scrollY <= topScrollY + 0.5
             endScrollAnimation()
-            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: bottomInset, right: 0)
             // The first line that the reader sees is another one now.
             mdcore_set_top_inset(ctx, topInset)
             updateCoveredEdgeBacking()
@@ -964,6 +974,12 @@ final class NativeRendererView: NSView {
     /// Table, as the table is at the width of the window already.
     var expandsTables = true
 
+    /// False for a page that only shows its document (a Quick Look
+    /// preview): no owner saves a change, so a task cannot be checked
+    /// and a code block does not offer another language. Set before the
+    /// document is opened.
+    var changesDocument = true
+
     /// The Markdown file of the page, for a window of one of its tables:
     /// a link there to a place of the document goes to this file.
     var documentURL: URL?
@@ -1157,8 +1173,14 @@ final class NativeRendererView: NSView {
     /// The window is on screen and not covered (not a tab in the back,
     /// not minimized).
     private var windowShows: Bool {
-        window?.occlusionState.contains(.visible) == true
+        if windowIsInAnotherProcess { return window != nil }
+        return window?.occlusionState.contains(.visible) == true
     }
+
+    /// True for a view that another process shows (a Quick Look preview):
+    /// its own window is never on screen, so it never says that it is
+    /// visible.
+    var windowIsInAnotherProcess = false
 
     @objc private func imagesCanMoveChanged() {
         imageAnimator.play()
@@ -1256,6 +1278,7 @@ final class NativeRendererView: NSView {
         for task in tasks {
             let button = taskCheckBoxes[task.line] ?? spareTaskCheckBoxes.popLast() ?? {
                 let button = TaskCheckBox(checkboxWithTitle: "", target: self, action: #selector(taskCheckBoxClicked))
+                button.isEnabled = changesDocument
                 button.setFrameSize(shape.size)
                 page.addSubview(button)
                 return button
@@ -1907,7 +1930,7 @@ final class NativeRendererView: NSView {
         let hud = blockGlassHUD
         hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
                        level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped,
-                       language: target.language),
+                       language: changesDocument ? target.language : nil),
                  scale: textZoom, visibleTop: topInset)
         if hud.shownBlock == nil { pillTarget = nil }
     }
@@ -1930,9 +1953,7 @@ final class NativeRendererView: NSView {
         guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return }
         let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
         let title = sectionTitle(atTop: top)
-        NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: assetBaseURL,
-                                         textZoom: textZoom, documentURL: documentURL,
-                                         openMarkdownFile: markdownFileOpened, relativeTo: window)
+        (NSApp.delegate as? NativeRendererAppParts)?.presentTable(markdown: markdown, title: title, of: self)
     }
 
     /// The title of the section that a height of the page is in: the
@@ -3139,7 +3160,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
             selected = selectedText
         }
         guard isEditable || selected != nil || tableCell != nil else { return nil }
-        let appDelegate = NSApp.delegate as? AppDelegate
+        let appDelegate = NSApp.delegate as? NativeRendererAppParts
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
@@ -3587,7 +3608,7 @@ extension NativeRendererView {
             button.imagePosition = .imageOnly
             button.contentTintColor = .tertiaryLabelColor
             button.setAccessibilityRole(.disclosureTriangle)
-            button.setAccessibilityLabel(L("Properties"))
+            button.setAccessibilityLabel(NSLocalizedString("Properties", comment: ""))
             page.addSubview(button)
             frontDisclosure = button
             return button
@@ -4552,7 +4573,7 @@ extension NativeRendererView: FormattingEditor {
         noteFormatting()
     }
 
-    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorViewController.LinkSelection?) -> Void) {
+    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorLinkSelection?) -> Void) {
         guard isEditable, hasCaret, markedText == nil else {
             completion(nil)
             return
@@ -5412,14 +5433,14 @@ extension NativeRendererView {
     #endif
 
     /// The diagram in a window of its own, the one of the web page
-    /// (`MermaidDiagramPopup`), with the title of the heading above it.
+    /// (`NativeRendererAppParts.presentDiagram`), with the title of the heading above it.
     private func openFigureInWindow(_ block: Int, top: CGFloat) {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
         guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: sectionTitle(atTop: top)), relativeTo: window)
+        (NSApp.delegate as? NativeRendererAppParts)?.presentDiagram(svg: svg, title: sectionTitle(atTop: top), of: self)
     }
 }
 

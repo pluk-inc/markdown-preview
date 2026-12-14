@@ -6,6 +6,7 @@
 //
 
 import Cocoa
+import Metal
 import Quartz
 import WebKit
 
@@ -435,7 +436,16 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     // Reserve bottom space for the overlay without narrowing the whole page.
     private static let floatingButtonVerticalClearance: CGFloat = 44
 
-    private var webView: QuickLookWebView!
+    /// The web page, made for the first preview that it draws: a preview
+    /// in the native page starts no WebKit process.
+    private var webView: QuickLookWebView?
+    // The test package compiles this file with no core (`MDCore`), so it
+    // has the web page only.
+    #if canImport(MDCore)
+    /// The page of the native renderer, made for the first preview with
+    /// the renderer setting of the app at native.
+    private var nativeRenderer: NativeRendererView?
+    #endif
     private var copyButton: NSButton!
     private var copyFeedbackWork: DispatchWorkItem?
     private var currentNavigation: WKNavigation?
@@ -446,23 +456,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     override func loadView() {
         let rootView = NSView()
 
-        webView = QuickLookWebView(
-            frame: .zero,
-            configuration: WKWebViewConfiguration()
-        )
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        webView.navigationDelegate = self
-        rootView.addSubview(webView)
-
         copyButton = makeCopyButton()
-        rootView.addSubview(copyButton, positioned: .above, relativeTo: webView)
+        rootView.addSubview(copyButton)
 
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: rootView.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
-
             copyButton.trailingAnchor.constraint(
                 equalTo: rootView.safeAreaLayoutGuide.trailingAnchor,
                 constant: -Self.floatingButtonTrailingInset
@@ -482,6 +479,25 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             width: MarkdownHTML.preferredPageWidth,
             height: MarkdownHTML.preferredPageWidth
         )
+    }
+
+    private func installedWebView() -> QuickLookWebView {
+        if let webView { return webView }
+        let made = QuickLookWebView(
+            frame: .zero,
+            configuration: WKWebViewConfiguration()
+        )
+        made.translatesAutoresizingMaskIntoConstraints = false
+        made.navigationDelegate = self
+        view.addSubview(made, positioned: .below, relativeTo: copyButton)
+        NSLayoutConstraint.activate([
+            made.topAnchor.constraint(equalTo: view.topAnchor),
+            made.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            made.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            made.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        webView = made
+        return made
     }
 
     private func makeCopyButton() -> NSButton {
@@ -610,6 +626,16 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     func preparePreviewOfFile(at url: URL) async throws {
         let text = try String(contentsOf: url, encoding: .utf8)
         let appearanceMode = AppearanceMode.current
+        // The renderer that the reader chose in the app draws the preview
+        // too (Settings > Advanced). A Mac with no Metal device keeps the
+        // web page.
+        #if canImport(MDCore)
+        if RendererSetting.current == .native, MTLCreateSystemDefaultDevice() != nil {
+            showNativePreview(of: text, at: url, appearanceMode: appearanceMode)
+            return
+        }
+        nativeRenderer?.isHidden = true
+        #endif
         let colorScheme: MarkdownHTML.ColorScheme
         switch appearanceMode {
         case .automatic:
@@ -635,6 +661,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         )
 
         loadViewIfNeeded()
+        let webView = installedWebView()
+        webView.isHidden = false
         markdownSource = text
         isPreviewReady = false
         resetCopyButton()
@@ -647,6 +675,74 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             baseURL: nil
         )
     }
+
+    #if canImport(MDCore)
+    /// Shows the document in the native page, in the place of the web
+    /// page. The page only shows: no task is checked and no table or code
+    /// block changes, as the web page of a preview has no edits.
+    private func showNativePreview(of text: String, at url: URL, appearanceMode: AppearanceMode) {
+        loadViewIfNeeded()
+        let renderer = nativeRenderer ?? makeNativeRenderer()
+        // The setting of the app; `nil` follows the system.
+        switch appearanceMode {
+        case .automatic: renderer.appearance = nil
+        case .light: renderer.appearance = NSAppearance(named: .aqua)
+        case .dark: renderer.appearance = NSAppearance(named: .darkAqua)
+        }
+        let folder = url.deletingLastPathComponent()
+        renderer.assetBaseURL = folder
+        renderer.documentURL = url
+        renderer.linkActivated = { [weak self] href, _ in
+            self?.activateNativeLink(href, assetBase: folder)
+        }
+        webView?.isHidden = true
+        webView?.clearCursorRegions()
+        currentNavigation = nil
+        renderer.isHidden = false
+        renderer.open(text, keepsScroll: false)
+        markdownSource = text
+        resetCopyButton()
+        isPreviewReady = true
+        activatePreviewIfReady()
+    }
+
+    private func makeNativeRenderer() -> NativeRendererView {
+        let renderer = NativeRendererView(frame: view.bounds)
+        renderer.changesDocument = false
+        renderer.windowIsInAnotherProcess = true
+        renderer.bottomInset = Self.floatingButtonVerticalClearance
+        renderer.expandsTables = false
+        renderer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(renderer, positioned: .below, relativeTo: copyButton)
+        NSLayoutConstraint.activate([
+            renderer.topAnchor.constraint(equalTo: view.topAnchor),
+            renderer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            renderer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            renderer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        nativeRenderer = renderer
+        return renderer
+    }
+
+    /// A click on a link of the native page: a place of the page scrolls
+    /// to it, and each other address opens as from the web page.
+    private func activateNativeLink(_ href: String, assetBase: URL) {
+        guard let renderer = nativeRenderer,
+              let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase),
+              let target = MarkdownLinkTarget.resolve(url, assetBase: assetBase) else { return }
+        switch target {
+        case .fragment(let fragment):
+            let titles = renderer.outlineHeadings().map(\.title)
+            if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
+                _ = renderer.scroll(toHeading: heading)
+            } else if fragment.isEmpty || MarkdownLinkTarget.isTopFragment(fragment) {
+                renderer.scrollToTop()
+            }
+        case .markdownFile(let file), .file(let file): openExternalLink(file, view.window)
+        case .external(let address): openExternalLink(address, view.window)
+        }
+    }
+    #endif
 
     // Quick Look opens with keyboard focus in the host (Finder), and it
     // stays there: the host handles arrows (file navigation) and space

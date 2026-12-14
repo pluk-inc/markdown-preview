@@ -5,9 +5,10 @@
 
 import Foundation
 
-/// Which renderer draws a document in Read mode. The web view is the
-/// default and has every feature. The native renderer is experimental: it
-/// is faster to open, and it gets the web view's features one at a time.
+/// Which renderer draws a document in Read mode, and a Quick Look preview.
+/// The web view is the default and has every feature. The native renderer
+/// is experimental: it is faster to open, and it gets the web view's
+/// features one at a time.
 enum RendererSetting: String {
     case web
     case native
@@ -23,17 +24,32 @@ enum RendererSetting: String {
 
     static var current: RendererSetting {
         get {
-            chosenThisLaunch
-                ?? UserDefaults.standard.string(forKey: defaultsKey).flatMap(RendererSetting.init(rawValue:))
-                ?? .web
+            (chosenThisLaunch?.rawValue
+                ?? UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[defaultsKey] as? String
+                ?? store.string(forKey: defaultsKey))
+                .flatMap(RendererSetting.init(rawValue:)) ?? .web
         }
         set {
             chosenThisLaunch = newValue
             if newValue == .web {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
+                store.removeObject(forKey: defaultsKey)
             } else {
-                UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
+                store.set(newValue.rawValue, forKey: defaultsKey)
             }
         }
+    }
+
+    /// The settings that the app shares with its Quick Look extension,
+    /// which draws a preview with the renderer of the app.
+    private static var store: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
+
+    /// Up to 0.0.77 the choice was in the app's own settings, which the
+    /// extension cannot read: the app moves it at its launch.
+    static func moveToSharedSettings() {
+        guard let shared = AppearanceMode.sharedDefaults(), shared.string(forKey: defaultsKey) == nil,
+              let own = Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:)),
+              let chosen = own[defaultsKey] as? String else { return }
+        shared.set(chosen, forKey: defaultsKey)
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
     }
 }

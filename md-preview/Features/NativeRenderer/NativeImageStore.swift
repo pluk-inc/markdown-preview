@@ -173,7 +173,7 @@ actor NativeImageStore {
         case "http", "https":
             // An address with no TLS as one with it: the system loads no
             // other, and most hosts of pictures have the two.
-            guard loadsWebImages, let secure = ShareLinkAssets.secureURL(url.absoluteString) else { return nil }
+            guard loadsWebImages, let secure = SecureWebAddress.url(url.absoluteString) else { return nil }
             return .web(secure)
         case "data":
             // The system reads the address: its bytes.

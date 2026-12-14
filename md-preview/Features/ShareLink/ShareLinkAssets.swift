@@ -177,13 +177,7 @@ nonisolated enum ShareLinkAssets {
     /// as `https`, since App Transport Security blocks plain `http` and most
     /// image hosts serve both. The asset keeps the document's address.
     static func secureURL(_ source: String) -> URL? {
-        guard var components = URLComponents(string: source) else { return nil }
-        switch components.scheme?.lowercased() {
-        case "https": break
-        case "http": components.scheme = "https"
-        default: return nil
-        }
-        return components.url
+        SecureWebAddress.url(source)
     }
 
     /// No cookies, no cache, 20 seconds in all for each image.

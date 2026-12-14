@@ -391,11 +391,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         webView.evaluateJavaScript("window.__mdEditor && window.__mdEditor.setListStyle(\(EditorHTML.jsStringLiteral(style)))") { _, _ in }
     }
 
-    struct LinkSelection {
-        let text: String
-        let from: Int
-        let to: Int
-    }
+    typealias LinkSelection = EditorLinkSelection
 
     /// The selection, widened to the whole link it is in unless
     /// `expandingLink` is false.
@@ -787,4 +783,16 @@ private extension NSMenu {
         if kept.last?.isSeparatorItem == true { kept.removeLast() }
         items = kept
     }
+}
+
+// The web editor has each control and command of the formatting bar. The
+// protocols are in `DocumentEditor.swift`, which the Quick Look extension
+// compiles too, with no editor.
+extension EditorViewController: DocumentEditor {}
+
+extension EditorViewController: FormattingEditor {
+    var formattingControls: FormattingControls { .all }
+    func canExec(_ command: String) -> Bool { true }
+    var linkUsesPopover: Bool { false }
+    func formattingControlClosed() {}
 }

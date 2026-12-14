@@ -100,6 +100,27 @@
 		9A0209432FA10E6600092060 /* Exceptions for "md-preview" folder in "quick-look" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Features/NativeRenderer/NativeImageAnimator.swift,
+				Features/NativeRenderer/NativeImagePopover.swift,
+				Features/NativeRenderer/NativeImageStore.swift,
+				Features/NativeRenderer/NativeRenderLoop.swift,
+				Features/NativeRenderer/NativeRendererAppParts.swift,
+				Features/NativeRenderer/NativeRendererStyle.swift,
+				"Features/NativeRenderer/NativeRendererView+PinchCheck.swift",
+				Features/NativeRenderer/NativeRendererView.swift,
+				Features/NativeRenderer/NativeSVGDrawing.swift,
+				Features/NativeRenderer/NativeSVGMasks.swift,
+				Features/NativeRenderer/StagedOpen.swift,
+				Features/NativeRenderer/TableHandles.swift,
+				Features/Editor/CodeLanguageCatalog.swift,
+				Features/Editor/CodeLanguagePopover.swift,
+				Features/Editor/DocumentEditor.swift,
+				Features/Editor/EditorBlockStyleItem.swift,
+				Features/Sidebar/MarkdownTOC.swift,
+				Preferences/RendererSetting.swift,
+				Preferences/TextSizeSetting.swift,
+				Rendering/BlockGlassHUD.swift,
+				"Features/Settings/DocumentFontSetting+Font.swift",
 				Helpers/ChromeStripClickThrough.swift,
 				en.lproj/Localizable.strings,
 				"zh-Hans.lproj/Localizable.strings",
@@ -125,9 +146,11 @@
 				Rendering/MarkdownWebView.swift,
 				Rendering/QuickLookAppearance.swift,
 				Rendering/ReaderLayoutSetting.swift,
+				Rendering/SecureWebAddress.swift,
 				Rendering/StrictLineBreaksSetting.swift,
 				Rendering/TextAlignmentSetting.swift,
 				Rendering/URLSchemeTaskCallbackGate.swift,
+				Theme/ThemeColorsSetting.swift,
 			);
 			target = 9A02092C2FA10D4C00092060 /* quick-look */;
 		};
@@ -263,6 +286,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9A0209412FA10D4C00092060 /* Build configuration list for PBXNativeTarget "quick-look" */;
 			buildPhases = (
+				9AC0DE012FC0000100010002 /* Build Markdown Core */,
 				9A0209292FA10D4C00092060 /* Sources */,
 				9A02092A2FA10D4C00092060 /* Frameworks */,
 				9A02092B2FA10D4C00092060 /* Resources */,
@@ -359,6 +383,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		9AC0DE012FC0000100010002 /* Build Markdown Core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Markdown Core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/libmdcore.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The script skips the build when the Odin source did not change.\n\"$SRCROOT/markdown-core/build.sh\" \"$DERIVED_FILE_DIR\"\n";
+			showEnvVarsInLog = 0;
+		};
 		9AC0DE012FC0000100010001 /* Build Markdown Core */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -671,6 +716,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "quick-look/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "quick-look";
@@ -681,7 +727,14 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "sh.pluk.md-preview.dev.quick-look";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(DERIVED_FILE_DIR)/libmdcore.a",
+					"-framework",
+					Metal,
+				);
 				PRODUCT_NAME = MarkdownPreviewQuickLook;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/markdown-core/include";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "QUICK_LOOK_EXTENSION $(inherited)";
@@ -702,6 +755,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "quick-look/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "quick-look";
@@ -712,7 +766,14 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "sh.pluk.md-preview.quick-look";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(DERIVED_FILE_DIR)/libmdcore.a",
+					"-framework",
+					Metal,
+				);
 				PRODUCT_NAME = MarkdownPreviewQuickLook;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/markdown-core/include";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "QUICK_LOOK_EXTENSION $(inherited)";
