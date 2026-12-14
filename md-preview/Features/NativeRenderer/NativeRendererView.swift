@@ -1542,8 +1542,9 @@ final class NativeRendererView: NSView {
 
     /// Shows the cursor for the place of the pointer. The core decides
     /// the shape, and the scroll view shows it as the cursor of its
-    /// document, which is the system's way for a scrolled page: no cursor
-    /// is set by hand, and none is left behind when the pointer goes out.
+    /// document, which is the system's way for a scrolled page. The one
+    /// cursor set by hand is the arrow when the pointer goes out of the
+    /// page (`dropPageCursor`).
     func updatePointerShape() {
         guard let window, window.isKeyWindow else { return }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -2159,6 +2160,17 @@ final class NativeRendererView: NSView {
         noteBubble = bubble
     }
 
+    /// The pointer went out of the page: the cursor of the page does not
+    /// go with it. The system sets the arrow when the pointer leaves the
+    /// scroll view, but not when the cursor of the document changed a
+    /// moment before (text, then the space between two lines): then the
+    /// text cursor stayed in the toolbar. Only for the cursor that the
+    /// page showed: the one of the view that the pointer went into stays.
+    fileprivate func dropPageCursor() {
+        guard NSCursor.current === scrollView.documentCursor else { return }
+        NSCursor.arrow.set()
+    }
+
     fileprivate func pointerLeftPage() {
         hideNoteBubble()
         hoverLink(false)
@@ -2745,10 +2757,12 @@ private final class PageArea: NSView {
     override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
-    /// The pointer is on no footnote of the page now, and on no diagram.
+    /// The pointer is on no footnote of the page now, and on no diagram,
+    /// and the cursor of the page does not go with it.
     override func mouseExited(with event: NSEvent) {
         owner?.pointerLeftPage()
         owner?.hoverFigure(nil)
+        owner?.dropPageCursor()
     }
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
