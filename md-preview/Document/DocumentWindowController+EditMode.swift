@@ -25,7 +25,20 @@ extension DocumentWindowController {
     /// A document the app downloaded and replaces when it is opened again:
     /// a received share or a release's notes.
     var isReadOnlyDocument: Bool {
-        isReceivedShare || isReleaseNotes
+        readOnlyReason != nil
+    }
+
+    /// Why the document is read-only, for the Edit button and for the
+    /// alert after a change that cannot be saved. `nil` for a document
+    /// that saves.
+    var readOnlyReason: String? {
+        if isReceivedShare {
+            return NSLocalizedString("Shared documents are read-only", comment: "Edit toolbar item tooltip for a received shared document")
+        }
+        if isReleaseNotes {
+            return NSLocalizedString("Release notes are read-only", comment: "Edit toolbar item tooltip for the release notes document")
+        }
+        return nil
     }
 
     var isReleaseNotes: Bool {
@@ -108,10 +121,8 @@ extension DocumentWindowController {
         button.state = editing ? .on : .off
         if editing {
             button.toolTip = NSLocalizedString("Stop editing and return to preview", comment: "Edit toolbar item tooltip while editing")
-        } else if isReceivedShare {
-            button.toolTip = NSLocalizedString("Shared documents are read-only", comment: "Edit toolbar item tooltip for a received shared document")
-        } else if isReleaseNotes {
-            button.toolTip = NSLocalizedString("Release notes are read-only", comment: "Edit toolbar item tooltip for the release notes document")
+        } else if let readOnlyReason {
+            button.toolTip = readOnlyReason
         } else {
             button.toolTip = NSLocalizedString("Edit document", comment: "Edit toolbar item tooltip")
         }

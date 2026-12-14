@@ -752,8 +752,9 @@ final class NativeRendererView: NSView {
     /// already; the owner changes the source and saves it.
     var taskCheckboxToggled: ((_ line: Int, _ checked: Bool) -> Void)?
     /// The reader changed the document with a control of the page in
-    /// Read mode (the language of a code block): the text of the
-    /// document now, which the owner saves. The view shows it already.
+    /// Read mode (the language of a code block, an edit of a table): the
+    /// text of the document now, which the owner saves. The view shows it
+    /// already.
     var documentChangedInReadMode: ((_ markdown: String) -> Void)?
 
     // MARK: Edit mode
@@ -765,7 +766,8 @@ final class NativeRendererView: NSView {
         didSet {
             guard isEditable != oldValue else { return }
             markedText = nil
-            // The controls on the edges of a table are for Edit Mode only.
+            // The controls of a table are of the mode of before: they come
+            // again with the next look at the pointer.
             tableHandles?.hide()
             discardImagePopover()
             discardLanguagePopover()
@@ -1714,7 +1716,6 @@ final class NativeRendererView: NSView {
         case .none: tableHandles?.show(nil)
         case .cell(let target):
             if tableHandles == nil { tableHandles = TableHandles(host: self, above: scrollView) }
-            tableHandles?.editable = isEditable
             tableHandles?.show(target)
         }
     }
@@ -1846,6 +1847,12 @@ final class NativeRendererView: NSView {
             didEditAwayFromCaret()
             return
         }
+        changedInReadMode()
+    }
+
+    /// A control of the page changed the text in Read mode: the owner
+    /// saves it at once, as it does a click on a task.
+    private func changedInReadMode() {
         let markdown = sourceText()
         // `open` compares with the text that the view shows: the owner
         // gives this text back after it saved it, and nothing is to do.
@@ -1853,6 +1860,9 @@ final class NativeRendererView: NSView {
         hidePills()
         setNeedsDraw()
         updatePageArea()
+        // The saved text comes back as the text that shows, which tells
+        // Find nothing: the count of the matches is told here.
+        noteFindCount()
         documentChangedInReadMode?(markdown)
     }
 
@@ -3163,8 +3173,8 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// itself (Ask Siri, Services). Read mode has Copy and Copy as Plain
     /// Text; Edit Mode has Cut, Copy, and Paste, and the groups of the web
     /// editor's menu: the Format menu, the inline styles, the code blocks,
-    /// and Insert Table, and on a cell of a table the edits of its row and
-    /// its column. `point` is in page coordinates. Nil for a menu with no
+    /// and Insert Table. On a cell of a table, both modes have the edits
+    /// of its row and its column (Read mode saves them at once). `point` is in page coordinates. Nil for a menu with no
     /// item.
     fileprivate func textMenu(at point: NSPoint, tableCell: mdcore_table_cell? = nil) -> NSMenu? {
         var selected: String?
@@ -3189,11 +3199,11 @@ extension NativeRendererView: NSServicesMenuRequestor {
                 appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
                 EditorBlockStyleItem.codeItems(setBlockStyle),
                 [EditorBlockStyleItem.tableItem(setBlockStyle)],
-                tableCell.map(tableItems) ?? [],
             ]
         } else {
             groups.append(edits)
         }
+        if editsTables, let tableCell { groups.append(tableItems(tableCell)) }
         if let tableCell, expandsTables {
             let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
                                   action: #selector(expandTableItem(_:)), keyEquivalent: "")
@@ -3281,11 +3291,17 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     /// An item of the Row or the Column submenu: its edit, at its cell.
     @objc private func editTable(_ sender: NSMenuItem) {
-        guard isEditable, let cell = sender.representedObject as? mdcore_table_cell else { return }
+        guard editsTables, let cell = sender.representedObject as? mdcore_table_cell else { return }
         finishLoading()
         markedText = nil
-        if mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) { didEdit() }
+        guard mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) else { return }
+        if isEditable { didEdit() } else { changedInReadMode() }
     }
+
+    /// The edits of a table: in Edit Mode, and in Read mode for a page
+    /// with an owner that saves the change (not the window of one
+    /// table). A read-only document says so when it saves.
+    var editsTables: Bool { isEditable || documentChangedInReadMode != nil }
 
     /// Look Up and Translate of the selected text, and the search of the
     /// web with the engine that the reader chose for the system, as the
