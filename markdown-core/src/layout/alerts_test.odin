@@ -8,19 +8,21 @@ import "core:testing"
 
 // A layout of a source, with its records checked.
 @(private = "file")
-alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout)) {
+alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1) {
 	doc := document.parse(source)
 	defer document.destroy(&doc)
+	size := f32(15 * zoom)
 	style := base.Style {
-		body_font       = text.font_system(.Regular, 15),
-		bold_font       = text.font_system(.Bold, 15),
-		heading_font    = text.font_system(.Semibold, 15),
-		code_font       = text.font_system(.Mono, 15),
-		body_size       = 15,
+		body_font       = text.font_system(.Regular, size),
+		bold_font       = text.font_system(.Bold, size),
+		heading_font    = text.font_system(.Semibold, size),
+		code_font       = text.font_system(.Mono, size),
+		body_size       = f64(size),
 		line_height     = 1.6,
 		page_padding    = 40,
 		code_background = {7, 7, 7, 255},
 		code_block      = {3, 3, 3, 255},
+		zoom            = zoom,
 	}
 	defer for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
 		text.font_release(font)
@@ -335,4 +337,27 @@ test_an_editor_opens_each_closed_alert :: proc(t: ^testing.T) {
 		}
 		testing.expect(t, l.parts[0].top + f64(l.parts[0].boxes[l.doc.count - 1].bottom) > closed)
 	})
+}
+
+// The padding of the card of an alert and of a code block is larger with
+// the zoom of the page, as the text is.
+@(test)
+test_the_padding_of_an_alert_and_of_a_code_block_has_the_zoom :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!NOTE]\n> One.\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		cards := records_of(l, 0, .Card)
+		if !testing.expect_value(t, len(cards), 1) {
+			return
+		}
+		testing.expect(t, abs(part.boxes[0].top - cards[0].y - 2 * ALERT_PAD_Y) < 0.01)
+		testing.expect_value(t, part.lines[part.boxes[1].line_first].x, l.column_x + 2 * ALERT_PAD_X)
+		testing.expect(t, abs(part.boxes[1].top - part.boxes[0].bottom - 2 * ALERT_TITLE_GAP) < 0.01)
+	}, 2)
+	alert_layout(t, "```\ncode\n```\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		box := part.boxes[0]
+		line := part.lines[box.line_first]
+		testing.expect_value(t, line.x, part.decor[box.decor_first].x + 2 * CODE_PAD)
+		testing.expect(t, abs(line.top - box.top - 2 * CODE_PAD) < 1)
+	}, 2)
 }
