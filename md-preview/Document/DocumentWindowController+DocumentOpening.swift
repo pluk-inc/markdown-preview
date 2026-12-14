@@ -44,17 +44,25 @@ extension DocumentWindowController {
     }
 
     private func openDocumentWindow(for fileURL: URL, completion: (() -> Void)? = nil) {
-        let fragment = fileURL.fragment?.removingPercentEncoding
-        NSDocumentController.shared.openDocument(withContentsOf: Self.fileURLWithoutFragment(fileURL),
-                                                 display: true) { [weak self] document, _, error in
+        Self.openDocument(fileURL) { [weak self] error in
             completion?()
+            guard let self, let error else { return }
+            NSAlert(error: error).beginSheetModal(for: self.documentWindow)
+        }
+    }
+
+    /// Opens a Markdown file as a document, and shows the heading of the
+    /// address's fragment when it has one.
+    static func openDocument(_ fileURL: URL, completion: @escaping (Error?) -> Void) {
+        let fragment = fileURL.fragment?.removingPercentEncoding
+        NSDocumentController.shared.openDocument(withContentsOf: fileURLWithoutFragment(fileURL),
+                                                 display: true) { document, _, error in
             if let fragment,
                let controller = document?.windowControllers.first as? DocumentWindowController,
                let split = controller.documentWindow.contentViewController as? MainSplitViewController {
                 split.scrollToAnchorWhenReady(fragment)
             }
-            guard let self, let error else { return }
-            NSAlert(error: error).beginSheetModal(for: self.documentWindow)
+            completion(error)
         }
     }
 

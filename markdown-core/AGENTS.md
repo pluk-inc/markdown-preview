@@ -5049,3 +5049,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
   view went there until the scroll to the caret brought it back, some
   rows lower than before. The selection ends and the match of Find
   keep their rows the same way.
+- **2026-12-14** — Expand Table on the native page: a small control at
+  the top right corner of a table, in each mode, opens the table alone
+  in a window of the native renderer at the full width of the window
+  (`NativeTableWindow.swift`, a style with `column_width = 0`). The
+  core gives the table as a Markdown table, the source of each cell
+  (`mdcore_table_markdown`), so a table in a quote or a list opens
+  alone. The control is in `TableHandles`, which now works in Read
+  mode too (the controls on the edges stay in Edit Mode); the look at
+  the pointer is the one `mdcore_table_cell_near` already gives. The
+  maintainer's choices: a small control like the ones on the edges,
+  only near the corner, no change for the pointer on it, and the
+  system's response to a press (a glass button; the glass of the edge
+  controls is interactive on macOS 27); Expand Table also in the menu
+  of the right button. Not yet: the header row does not stay at the
+  top of the window.

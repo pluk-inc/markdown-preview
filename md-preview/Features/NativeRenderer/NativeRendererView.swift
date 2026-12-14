@@ -436,7 +436,7 @@ final class NativeRendererView: NSView {
             // The places that the controls of a table have are old: the
             // look at the pointer that follows asks the core again.
             tableHandles?.layoutChanged()
-            // After each layout and each frame that laid out more: other
+                // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
         }
@@ -603,6 +603,12 @@ final class NativeRendererView: NSView {
         layoutSubtreeIfNeeded()
     }
 
+    /// The text has all of the width of the view, whatever the width of
+    /// the text in the settings is: a window of one table.
+    var fillsWidth = false {
+        didSet { if fillsWidth != oldValue { applyStyle() } }
+    }
+
     /// Reads the reader settings and the theme again and shows the document
     /// with them. For a change of a setting, the theme, or the appearance.
     ///
@@ -629,7 +635,7 @@ final class NativeRendererView: NSView {
     private var coreStyle: NativeRendererStyle?
 
     private func giveStyleToCore() {
-        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, fillsWidth: fillsWidth)
         style.apply(to: ctx)
         coreStyle = style
         // The scroll view paints the page color. The system makes its edge
@@ -758,7 +764,7 @@ final class NativeRendererView: NSView {
         didSet {
             guard isEditable != oldValue else { return }
             markedText = nil
-            // The controls of a table are for Edit Mode only.
+            // The controls on the edges of a table are for Edit Mode only.
             tableHandles?.hide()
             discardImagePopover()
             discardLanguagePopover()
@@ -954,6 +960,18 @@ final class NativeRendererView: NSView {
     /// The folder of the document: an image with a relative address is a
     /// file in it. Set before the document is opened. `nil` for a
     /// document with no file, which has no pictures.
+    /// False for the page of a window of one table: it has no Expand
+    /// Table, as the table is at the width of the window already.
+    var expandsTables = true
+
+    /// The Markdown file of the page, for a window of one of its tables:
+    /// a link there to a place of the document goes to this file.
+    var documentURL: URL?
+    /// Opens a Markdown file (with a place in it) as a link of the page
+    /// does: in its window, or in a new tab (`inNewTab`). False when the
+    /// page that opens it is gone.
+    var markdownFileOpened: ((_ file: URL, _ inNewTab: Bool) -> Bool)?
+
     var assetBaseURL: URL? {
         didSet {
             if assetBaseURL != oldValue { imagesAreOfAnotherFolder = true }
@@ -1564,7 +1582,13 @@ final class NativeRendererView: NSView {
         // The pointer is at the edge of a column of a table.
         var onColumnEdge = false
         var columnEdge = mdcore_table_edge()
-        if hasDocument, shown.contains(point) {
+        // A control of a table is over its table, and over the edge of a
+        // column there: the page under it has no pointer shape and no
+        // line of an edge. The controls are placed first, so a control
+        // that shows now counts.
+        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
+        let onTableControl = tableHandles?.covers(convert(point, from: page)) == true
+        if hasDocument, shown.contains(point), !onTableControl {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note, &columnEdge) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
             case MDCORE_POINTER_NOTE: cursor = .pointingHand
@@ -1613,12 +1637,11 @@ final class NativeRendererView: NSView {
         hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
         hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
-        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
     // MARK: - The controls on the edges of a table
 
-    /// Made for the first table that the pointer is on in Edit Mode.
+    /// Made for the first table that the pointer is on.
     private var tableHandles: TableHandles?
 
     /// Where the controls of a table can show: not over the toolbar.
@@ -1665,19 +1688,27 @@ final class NativeRendererView: NSView {
     }
 
     /// The pointer is at `point` of the page, or not on the page (`nil`):
-    /// in Edit Mode, the controls of the table there show.
+    /// the controls of the table there show (Expand Table, and in Edit
+    /// Mode the controls on its edges).
     private func hoverTable(at point: NSPoint?) {
-        guard isEditable, let point, NSEvent.pressedMouseButtons == 0 else {
+        guard let point else {
             tableHandles?.show(nil)
             return
         }
         let pointer = convert(point, from: page)
-        if tableHandles?.follows(pointer) == true { return }
+        // While a button is down the controls go, but not the one that the
+        // press is on: its target stays until the button goes up.
+        if NSEvent.pressedMouseButtons != 0 {
+            if tableHandles?.covers(pointer) != true { tableHandles?.show(nil) }
+            return
+        }
+        if tableHandles?.follows(pointer) == true || tableHandles?.holdsExpand(at: pointer) == true { return }
         switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
         case .cell(let target):
             if tableHandles == nil { tableHandles = TableHandles(host: self, above: scrollView) }
+            tableHandles?.editable = isEditable
             tableHandles?.show(target)
         }
     }
@@ -1887,6 +1918,35 @@ final class NativeRendererView: NSView {
         guard let hud = blockHUD else { return }
         hud.leave(diagram ? .diagram : .code)
         if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// Opens a table alone in a window, at all of its width (Expand).
+    /// `top` is the top of the table in the page: the title of the window
+    /// is the heading above it.
+    func expandTable(_ id: Int, top: CGFloat) {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
+        var length = 0
+        guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return }
+        let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        let title = sectionTitle(atTop: top)
+        NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: assetBaseURL,
+                                         textZoom: textZoom, documentURL: documentURL,
+                                         openMarkdownFile: markdownFileOpened, relativeTo: window)
+    }
+
+    /// The title of the section that a height of the page is in: the
+    /// heading above it, for the title of a window of one block.
+    private func sectionTitle(atTop top: CGFloat) -> String? {
+        var heading = mdcore_heading_at(ctx, top)
+        // -2: a frame has the core for a short time, so it asks again.
+        for _ in 0..<50 where heading == -2 {
+            usleep(1000)
+            heading = mdcore_heading_at(ctx, top)
+        }
+        guard heading >= 0 else { return nil }
+        let headings = outlineHeadings()
+        return headings.indices.contains(heading) ? headings[heading].title : nil
     }
 
     /// The pills go now, also while the pointer is on them.
@@ -3078,7 +3138,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
             finishLoading()
             selected = selectedText
         }
-        guard isEditable || selected != nil else { return nil }
+        guard isEditable || selected != nil || tableCell != nil else { return nil }
         let appDelegate = NSApp.delegate as? AppDelegate
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
@@ -3099,6 +3159,13 @@ extension NativeRendererView: NSServicesMenuRequestor {
             ]
         } else {
             groups.append(edits)
+        }
+        if let tableCell, expandsTables {
+            let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
+                                  action: #selector(expandTableItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tableCell
+            groups.append([item])
         }
         if let selected {
             groups.append([NSSharingServicePicker(items: [selected]).standardShareMenuItem])
@@ -3170,6 +3237,12 @@ extension NativeRendererView: NSServicesMenuRequestor {
             }
         }
         return menu
+    }
+
+    /// The Expand Table item of the menu of the right button.
+    @objc private func expandTableItem(_ sender: NSMenuItem) {
+        guard let cell = sender.representedObject as? mdcore_table_cell else { return }
+        expandTable(cell.id, top: cell.frame_y)
     }
 
     /// An item of the Row or the Column submenu: its edit, at its cell.
@@ -5346,10 +5419,7 @@ extension NativeRendererView {
         var length = 0
         guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        let heading = mdcore_heading_at(ctx, top)
-        let headings = heading >= 0 ? outlineHeadings() : []
-        let title = heading >= 0 && heading < headings.count ? headings[heading].title : nil
-        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: window)
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: sectionTitle(atTop: top)), relativeTo: window)
     }
 }
 

@@ -24,8 +24,10 @@ nonisolated struct NativeRendererStyle {
     private var style = mdcore_style()
 
     /// The current reader settings, for a view with the given appearance.
+    /// `fillsWidth`: the text has all of the width of the view, with the
+    /// padding of a page and no margins (a window of one table).
     @MainActor
-    init(appearance: NSAppearance, zoom: CGFloat) {
+    init(appearance: NSAppearance, zoom: CGFloat, fillsWidth: Bool = false) {
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let scheme: ThemeColorScheme = isDark ? .dark : .light
         let theme = ThemeColorsSetting.current
@@ -50,6 +52,11 @@ nonisolated struct NativeRendererStyle {
         // zero it takes away from the padding around the column.
         style.page_padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, layout.marginsPercent) / 100)
         style.column_inset = CGFloat(layout.pageInset)
+        if fillsWidth {
+            style.column_width = 0
+            style.page_padding = MarkdownHTML.pagePaddingHorizontal
+            style.column_inset = 0
+        }
         // Settings → Reading → Text alignment, as the web page gives it
         // to paragraphs, headings, and list items (`TextAlignmentSetting`).
         style.text_align = switch TextAlignmentSetting.current {

@@ -296,9 +296,9 @@ final class BlockGlassHUD: NSView {
     #if DEBUG
     /// Debug builds launched with `-MarkdownPreview.htmlBlockControls YES`
     /// show the pills macOS 15 gets, to check them on a newer system.
-    private static let usesGlass = !UserDefaults.standard.bool(forKey: "MarkdownPreview.htmlBlockControls")
+    static let usesGlass = !UserDefaults.standard.bool(forKey: "MarkdownPreview.htmlBlockControls")
     #else
-    private static let usesGlass = true
+    static let usesGlass = true
     #endif
 
     private func showCopyIcon() {

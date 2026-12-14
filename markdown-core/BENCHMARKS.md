@@ -4522,3 +4522,20 @@ the top +1.6 % instructions (11.4 to 10.0 ms), and the heap after the
 scroll passes and with all laid out 9.07 to 9.18 MB and 12.5 to
 12.6 MB (+1.2 %). The change has no memory of its own and no work for
 tables, so these are of the runs, from one run only.
+
+## Expand Table opens a table in a native window (2026-12-14)
+
+A small control at the top right corner of a table opens the table
+alone in a window of the native renderer; the core gives the table as
+Markdown (`mdcore_table_markdown`). The look at the pointer is the one
+the controls of a table already had (`mdcore_table_cell_near`), now
+also in Read mode. The base is #825.
+
+`app.py`, Release builds, ten launches each: no row marked. The
+instructions of `short`, `long`, `table`, and `table-mixed20` are the
+same (-0.1 % to +0.8 %, inside their spread), and so is memory.
+
+`core.py --base fix/extension-tests-no-shared-colors --documents
+short,long,table,table-mixed`: one row marked, `table` parse -1.0 %
+instructions (1.30 to 1.31 ms). The core change is a new call that the
+benchmark does not make, so this is of the runs.
