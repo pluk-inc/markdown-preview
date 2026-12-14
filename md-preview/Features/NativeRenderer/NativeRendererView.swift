@@ -1912,7 +1912,7 @@ final class NativeRendererView: NSView {
         let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
         let title = sectionTitle(atTop: top)
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: assetBaseURL,
-                                         textZoom: textZoom, relativeTo: window)
+                                         textZoom: textZoom, linkActivated: linkActivated, relativeTo: window)
     }
 
     /// The title of the section that a height of the page is in: the

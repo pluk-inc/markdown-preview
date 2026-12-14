@@ -1047,7 +1047,9 @@ typedef struct {
 long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out);
 // All of a table as a Markdown table, with the source of each cell and no
 // marks of a quote or a list around it (UTF-8, not ended by a zero byte),
-// for a host that shows it alone. Good until the next call of this or of
+// for a host that shows it alone. After it come the definitions of links
+// and of footnotes of the document, so the links and the notes of its
+// cells work in a page of the table only. Good until the next call of this or of
 // a call that gives text as mdcore_code_text. NULL for no such table.
 const char *mdcore_table_markdown(void *ctx, long id, long *length);
 // The text of a code block, with no fence lines (UTF-8, not ended by a

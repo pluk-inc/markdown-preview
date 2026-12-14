@@ -16,8 +16,11 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     /// The text size that the window opened with: Actual Size goes back to it.
     private var openedZoom: CGFloat = 1
 
+    /// `linkActivated` is the one of the page that the table came from:
+    /// a link of the table goes where it goes there (the checks of an
+    /// address, a link to a place of the document or to a file next to it).
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
-                 relativeTo parent: NSWindow?) {
+                 linkActivated: ((String, Bool) -> Void)?, relativeTo parent: NSWindow?) {
         guard !markdown.isEmpty else { return }
         let window: NSWindow
         let renderer: NativeRendererView
@@ -35,20 +38,20 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
             window.delegate = self
             renderer = NativeRendererView(frame: window.contentLayoutRect)
             renderer.fillsWidth = true
-            // A link opens in the app that the system has for it; a link
-            // to a place in the document has no document here.
-            renderer.linkActivated = { href, _ in
-                guard let url = URL(string: href), url.scheme != nil else { return }
-                NSWorkspace.shared.open(url)
-            }
+            // A pinch changes the text size of this window only.
+            renderer.pinchZoomed = { [weak renderer] zoom, _ in renderer?.textZoom = zoom }
             window.contentView = renderer
             tableWindow = window
         }
         window.title = title.flatMap { $0.isEmpty ? nil : $0 }
             ?? NSLocalizedString("Table", comment: "Expanded table window title")
         openedZoom = textZoom
-        renderer.textZoom = textZoom
+        renderer.linkActivated = linkActivated
         renderer.assetBaseURL = assetBaseURL
+        // The theme and the reading settings of now (a new text size lays
+        // out with them): a window that stays open does not follow a
+        // change of them, as the table window of the web page.
+        if renderer.textZoom != textZoom { renderer.textZoom = textZoom } else { renderer.applyStyle() }
         renderer.open(markdown, keepsScroll: false)
         // The page takes the keys, so Escape is caught before it.
         escapeMonitor.start { [weak self] in

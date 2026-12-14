@@ -4929,8 +4929,43 @@ mdcore_table_markdown :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) 
 	}
 	clear(&ctx.source_out)
 	document.cells_source(&ctx.doc, block, {rows = {0, rows - 1}, columns = {0, b.columns - 1}}, &ctx.source_out)
+	table_definitions(&ctx.doc, &ctx.source_out)
 	length^ = c.long(len(ctx.source_out))
 	return raw_data(ctx.source_out)
+}
+
+// After a table alone: what its cells can use from the rest of the
+// document, the definitions of links ("[x]: address") and of footnotes,
+// each after an empty line, so the links and the notes of the cells
+// work in a page of the table only.
+@(private)
+table_definitions :: proc(doc: ^document.Document, out: ^[dynamic]u8) {
+	open_line :: proc(out: ^[dynamic]u8) {
+		if len(out) > 0 && out[len(out) - 1] != '\n' {
+			append(out, '\n')
+		}
+		append(out, '\n')
+	}
+	if len(doc.defs) > 0 {
+		open_line(out)
+		for def in doc.defs {
+			append(out, ..doc.source[def.start:def.end])
+			append(out, '\n')
+		}
+	}
+	// The blocks of a definition of a footnote follow each other.
+	first := true
+	for i in 0 ..< doc.count {
+		if !document.block_at(doc, i).noted {
+			continue
+		}
+		if first {
+			open_line(out)
+			first = false
+		}
+		start, end := document.block_source(doc, i)
+		append(out, ..doc.source[start:end])
+	}
 }
 
 // The number in the document of the block of a kind (a code block, a
