@@ -173,7 +173,9 @@ Block :: struct {
 blocks: []Block
 
 // Sets the block extensions. The main package calls it when the runtime
-// starts; a test calls it with the extensions that it needs.
+// starts. The tests of a package run at the same time: a test of
+// another package sets one fixed list and never another one, and a
+// test of this one asks its own list (`claims_in`).
 use :: proc "contextless" (list: []Block) {
 	blocks = list
 }
@@ -182,10 +184,16 @@ use :: proc "contextless" (list: []Block) {
 // for none. Only the parser asks, one time for a block, and the block
 // keeps the number (`document.Shape.figure`).
 claims :: proc(language: string) -> u8 {
+	return claims_in(blocks, language)
+}
+
+// `claims` in a list of block extensions.
+@(private)
+claims_in :: proc(list: []Block, language: string) -> u8 {
 	if len(language) == 0 {
 		return 0
 	}
-	for b, i in blocks {
+	for b, i in list {
 		for claimed in b.languages {
 			if claimed == language {
 				return u8(i + 1)
@@ -262,7 +270,8 @@ Colors :: struct {
 color_extensions: []Colors
 
 // Sets the color extensions. The main package calls it when the runtime
-// starts; a test calls it with the ones that it needs.
+// starts. A test sets them as for `use`: a test of this package asks its
+// own list (`colors_in`, `color_language_in`).
 use_colors :: proc "contextless" (list: []Colors) {
 	color_extensions = list
 }
@@ -270,11 +279,17 @@ use_colors :: proc "contextless" (list: []Colors) {
 // The name of a language that has colors, by its number from 0 on over
 // all the color extensions (`Colors.main`); false after the last one.
 color_language :: proc "contextless" (index: int) -> (name: string, ok: bool) {
+	return color_language_in(color_extensions, index)
+}
+
+// `color_language` in a list of color extensions.
+@(private)
+color_language_in :: proc "contextless" (list: []Colors, index: int) -> (name: string, ok: bool) {
 	index := index
 	if index < 0 {
 		return
 	}
-	for e in color_extensions {
+	for e in list {
 		if index < len(e.main) {
 			return e.main[index], true
 		}
@@ -286,6 +301,12 @@ color_language :: proc "contextless" (index: int) -> (name: string, ok: bool) {
 // The extension that gives the colors of a language (the first word of
 // the info string, in any case of letters); nil for none.
 colors_of :: proc(language: string) -> ^Colors {
+	return colors_in(color_extensions, language)
+}
+
+// `colors_of` in a list of color extensions.
+@(private)
+colors_in :: proc(list: []Colors, language: string) -> ^Colors {
 	if len(language) == 0 || len(language) > 32 {
 		return nil
 	}
@@ -295,7 +316,7 @@ colors_of :: proc(language: string) -> ^Colors {
 		lower[i] = c >= 'A' && c <= 'Z' ? c + 32 : c
 	}
 	name := string(lower[:len(language)])
-	for &e in color_extensions {
+	for &e in list {
 		for known in e.languages {
 			if known == name {
 				return &e

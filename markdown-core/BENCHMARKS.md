@@ -4503,3 +4503,22 @@ regression. `table`: a step of the caret to the left or to the right,
 that a click put in the view, -9.9 %, and a new width at the end,
 -1.2 %. `prose`: a change of the text in its middle, 8.29 to 7.62 ms
 (the time only; the instructions are +0.2 %).
+
+## The color lookups take their list (2026-12-12)
+
+The tests of the color extensions set a global list at the same time
+and failed at random; the lookups take a list now, and the app's
+lookups pass the global one (one more call for each code block). The
+base is #824.
+
+`app.py`, Release builds, ten launches each: no row marked. The
+instructions of `short`, `table`, and `table-mixed20` are the same
+(-0.1 %, +0.0 %, +0.0 %), and so is memory.
+
+`core.py --base fix/native-table-edit-keeps-reader-place --documents
+short,long,table,table-mixed`: no case of `short`, `long`, or `table`
+marked by its instructions. `table-mixed`: the frame after a jump to
+the top +1.6 % instructions (11.4 to 10.0 ms), and the heap after the
+scroll passes and with all laid out 9.07 to 9.18 MB and 12.5 to
+12.6 MB (+1.2 %). The change has no memory of its own and no work for
+tables, so these are of the runs, from one run only.
