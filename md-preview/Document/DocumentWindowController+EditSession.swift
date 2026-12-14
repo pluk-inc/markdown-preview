@@ -683,8 +683,8 @@ extension DocumentWindowController {
     }
 
     /// Saves the document after a control of the page changed it in Read
-    /// mode (a click on a task, another language of a code block):
-    /// `updated` is all of its text now.
+    /// mode (a click on a task, another language of a code block, an edit
+    /// of a table): `updated` is all of its text now.
     func saveReadModeChange(_ updated: String) {
         guard !isEditing, let baseline = currentMarkdown, updated != baseline else {
             rerenderCurrentPreview()
@@ -697,6 +697,15 @@ extension DocumentWindowController {
             let alert = NSAlert()
             alert.messageText = readOnlyReason
             alert.beginSheetModal(for: documentWindow)
+            return
+        }
+        // A document with no file yet: the change stays in its draft, as
+        // the text of Edit Mode does, and Save writes it (with the panel).
+        guard currentFileURL != nil else {
+            editorDraftMarkdown = updated
+            currentMarkdown = updated
+            hasUnsavedEditorChanges = true
+            markdownDocument?.replaceContents(markdown: updated)
             return
         }
 
