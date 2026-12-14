@@ -38,8 +38,9 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
             window.delegate = self
             renderer = NativeRendererView(frame: window.contentLayoutRect)
             renderer.fillsWidth = true
-            // A pinch changes the text size of this window only.
-            renderer.pinchZoomed = { [weak renderer] zoom, _ in renderer?.textZoom = zoom }
+            // A pinch changes the text size of this window only, in the
+            // limits of the zoom of a document.
+            renderer.pinchZoomed = { [weak renderer] zoom, _ in renderer?.textZoom = MarkdownWebView.clampedZoom(zoom) }
             window.contentView = renderer
             tableWindow = window
         }
