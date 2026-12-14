@@ -4539,3 +4539,19 @@ same (-0.1 % to +0.8 %, inside their spread), and so is memory.
 short,long,table,table-mixed`: one row marked, `table` parse -1.0 %
 instructions (1.30 to 1.31 ms). The core change is a new call that the
 benchmark does not make, so this is of the runs.
+
+## The Row and Column menus of a table in Read mode (2026-12-14)
+
+The controls on the edges of a table and the Row and Column menus of
+the right button work in Read mode too, and an edit saves the file at
+once. In the core, `mdcore_table_op` in a view with no caret changes
+the source with `edit_away`; no other path changed. The base is `main`
+with Expand Table (#831).
+
+`app.py --renderer native --documents short,table`, Release builds,
+ten launches each: no row marked; the instructions are the same
+(+0.1 %), and so is memory.
+
+`core.py --base origin/main --documents short,long,table`: no case
+marked. The benchmark makes no table edit, so this is the check that
+the rest is the same.
