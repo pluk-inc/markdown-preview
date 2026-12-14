@@ -31,7 +31,7 @@ import { yaml } from "@codemirror/legacy-modes/mode/yaml"
 import { go } from "@codemirror/legacy-modes/mode/go"
 import { ruby } from "@codemirror/legacy-modes/mode/ruby"
 import { rust } from "@codemirror/legacy-modes/mode/rust"
-import { c, cpp, java, kotlin, objectiveC, csharp } from "@codemirror/legacy-modes/mode/clike"
+import { c, cpp, java, kotlin, scala, objectiveC, csharp } from "@codemirror/legacy-modes/mode/clike"
 import { sql } from "@codemirror/legacy-modes/mode/sql"
 import { toml } from "@codemirror/legacy-modes/mode/toml"
 import { mathSyntax } from "./math.js"
@@ -118,6 +118,7 @@ const codeLanguages = [
   legacy("cpp", ["c++", "cc", "hpp"], cpp),
   legacy("java", [], java),
   legacy("kotlin", ["kt"], kotlin),
+  legacy("scala", [], scala),
   legacy("objective-c", ["objc", "objectivec"], objectiveC),
   legacy("csharp", ["cs", "c#"], csharp),
   legacy("sql", [], sql({})),

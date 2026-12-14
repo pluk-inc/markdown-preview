@@ -72,7 +72,7 @@ a block, the owner of the document keeps them by the number of the
 block (`layout/code_colors.odin`), and the display takes the color of
 each role from the style (`mdcore_style.code`; alpha 0 is the color of
 the text). One color extension is registered (`src/extensions.odin`):
-the package `extensions/syntax`, with 37 languages.
+the package `extensions/syntax`, with 38 languages.
 
 ### Platform code
 
@@ -149,7 +149,7 @@ A diagram of a type that the diagram library does not draw (a type
 that it does not know shows the message of an error above its code;
 one that it knows and has not ported, of which there is none now, shows
 as its code),
-syntax colors for a language that is not one of the 37 of
+syntax colors for a language that is not one of the 38 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front

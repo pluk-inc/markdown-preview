@@ -1,0 +1,43 @@
+//> using
+//>  using  scala
+//>using x y
+//> using dep a b
+//>
+// using plain
+(using)
+(using )
+(using  )
+( using x)
+(usingFoo)
+    end
+  end   extension
+endpoint = 1
+end
+extension
+  extension [T](x: T)
+extension   (x: Int)
+extensionx (x)
+a"b"c
+abc"""triple $x ${y}"""
+s"unclosed
+x.inline y
+inline
+inline	x
+_inline x
+classy Foo
+type T = Int
+object O { val x = 1 }
+def f[T](x: T): T
+def =(x: Int)
+def ==(x: Int)
+class A[T /* c */](a: T // c
+) extends B with C
+"""multi
+line"""
+é = 1
+café_x
+😀
+💥 x
+@main def run = ()
+@ x
+$x

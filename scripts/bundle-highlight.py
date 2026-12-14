@@ -3,6 +3,7 @@
 
 Downloads highlight.min.js (the common-languages bundle from
 @highlightjs/cdn-assets) and the LICENSE from jsDelivr, then adds the
+official grammars that the common bundle leaves out (EXTRA_LANGUAGES) and the
 third-party Terraform/HCL grammar. No theme CSS: token colours come from the
 app's own stylesheet.
 
@@ -21,6 +22,8 @@ TERRAFORM_CDN = (
     f"{TERRAFORM_VERSION}"
 )
 DEST = Path("md-preview/Vendor/Highlight")
+# Official grammars of the same release that are not in the common bundle.
+EXTRA_LANGUAGES = ["scala"]
 
 
 def fetch(url: str) -> bytes:
@@ -31,10 +34,30 @@ def fetch(url: str) -> bytes:
     ).stdout
 
 
+def with_instance(body: str) -> bytes:
+    """Wraps a script that is added after the official bundle in an IIFE
+    whose `hljs` is the bundle's instance.
+
+    The UMD bundle sets the global `hljs` in a browser but not under
+    CommonJS, so the instance comes from `module.exports` there. The IIFE
+    also keeps the script's names out of the global scope.
+    """
+    return f"""
+;(function(hljs) {{
+{body}
+}})((typeof globalThis !== 'undefined' ? globalThis : this).hljs ||
+   (typeof module !== 'undefined' ? module.exports : null));
+""".encode("utf-8")
+
+
 def main() -> int:
     DEST.mkdir(parents=True, exist_ok=True)
 
     js = fetch(f"{CDN}/highlight.min.js")
+    for language in EXTRA_LANGUAGES:
+        # Each file registers itself on the global `hljs`.
+        grammar = fetch(f"{CDN}/languages/{language}.min.js").decode("utf-8").strip()
+        js += with_instance(grammar)
     license_text = fetch(LICENSE_URL)
     terraform = fetch(f"{TERRAFORM_CDN}/dist/index.js").decode("utf-8").strip()
     terraform_license = fetch(f"{TERRAFORM_CDN}/LICENSE")
@@ -52,18 +75,10 @@ export { hljsDefineTerraform as definer };
         raise RuntimeError("Unexpected @taga3s/highlightjs-terraform export shape")
     terraform = terraform.removesuffix(export_footer).rstrip()
 
-    # Keep the official UMD bundle usable both as a browser global and through
-    # CommonJS. Isolate the grammar in an IIFE and pass the already-created
-    # Highlight.js instance in before registering its terraform/tf/hcl aliases.
-    terraform_addon = f"""
-;(function(root, core) {{
-{terraform}
-var instance = root.hljs || core;
-if (instance) instance.registerLanguage('terraform', hljsDefineTerraform);
-}})(typeof globalThis !== 'undefined' ? globalThis : this,
-   typeof module !== 'undefined' ? module.exports : null);
-"""
-    js += terraform_addon.encode("utf-8")
+    js += with_instance(
+        terraform
+        + "\nif (hljs) hljs.registerLanguage('terraform', hljsDefineTerraform);"
+    )
 
     combined_license = (
         license_text.rstrip()
