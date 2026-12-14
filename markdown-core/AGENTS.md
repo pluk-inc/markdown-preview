@@ -53,7 +53,7 @@ The colors of code: the display gives each glyph of a code block the
 color of its role, from the runs that a color extension gives
 (`extension.Colors`) and the 13 colors of code of the style. One color
 extension is registered (`src/extensions.odin`: the package
-`extensions/syntax`, 37 languages with their other names), and the host
+`extensions/syntax`, 38 languages with their other names), and the host
 gives the palette of the app in `mdcore_style.code`
 (`NativeRendererStyle`). A bold or italic run has that face of the font
 of code, and a line that a diff adds or takes out has a tint behind it.

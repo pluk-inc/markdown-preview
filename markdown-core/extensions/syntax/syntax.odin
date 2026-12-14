@@ -100,6 +100,7 @@ grammars := [?]Grammar {
 	{names = {"objectivec", "mm", "objc", "obj-c", "objective-c", "obj-c++", "objective-c++"}, build = objectivec},
 	{names = {"java", "jsp"}, build = java},
 	{names = {"kotlin", "kt", "kts", "ktm", "ktx"}, build = kotlin},
+	{names = {"scala"}, build = scala},
 	{names = {"csharp", "cs", "c#"}, build = csharp},
 	{names = {"ruby", "rb", "gemspec", "podspec", "thor", "irb"}, build = ruby},
 	{names = {"yaml", "yml"}, build = yaml},

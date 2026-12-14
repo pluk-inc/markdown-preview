@@ -231,7 +231,7 @@ test_the_words_of_the_list_of_the_app_have_colors :: proc(t: ^testing.T) {
 		"json", "jsonc", "kotlin", "kt", "objective-c", "objc", "objectivec", "text", "txt", "plaintext",
 		"python", "py", "ruby", "rb", "rust", "rs", "sql", "swift", "toml", "typescript", "ts", "tsx", "yaml", "yml",
 		"diff", "patch", "graphql", "gql", "ini", "less", "lua", "makefile", "make", "mk", "markdown", "md",
-		"perl", "pl", "php", "php-template", "python-repl", "pycon", "r", "shellsession", "vbnet", "vb", "wasm",
+		"perl", "pl", "php", "php-template", "python-repl", "pycon", "r", "shellsession", "vbnet", "vb", "wasm", "scala",
 	}
 	for word in words {
 		testing.expectf(t, grammar_of(word) != nil, "%q has no grammar", word)

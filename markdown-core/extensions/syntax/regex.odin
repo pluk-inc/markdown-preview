@@ -651,6 +651,41 @@ one_space :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	return at + n, n > 0
 }
 
+// `\S+` from a place: where the characters that are no white space end.
+non_spaces_end :: proc "contextless" (text: string, at: int) -> int {
+	end := at
+	for end < len(text) && space_length(text, end) == 0 {
+		end += char_length(text, end)
+	}
+	return end
+}
+
+// `\S+`
+non_spaces :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	end = non_spaces_end(text, at)
+	return end, end > at
+}
+
+// The set of first bytes of `\S`: each byte that is not white space of
+// ASCII (a character of more bytes can be a space; the matcher looks).
+non_space_first :: proc() -> First {
+	first := ANY
+	first.end = false
+	for b in ([?]u8{'\t', '\n', '\v', '\f', '\r', ' '}) {
+		first.bytes[b >> 6] &~= 1 << uint(b & 63)
+	}
+	return first
+}
+
+// `\$\w+`
+subst_variable :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	if at + 1 >= len(text) || text[at] != '$' || !is_word(text[at + 1]) {
+		return at, false
+	}
+	end = word_end(text, at + 2)
+	return end, true
+}
+
 // `\S`
 not_space :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if at >= len(text) || space_length(text, at) > 0 {

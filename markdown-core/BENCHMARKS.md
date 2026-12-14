@@ -4360,3 +4360,53 @@ edge and for that box.
 +0.0 % of instructions), and no row differs by its instructions: the
 documents of the benchmark have no caret in a header and no selection
 that ends far from the caret.
+
+## Colors of Scala code (2026-12-14)
+
+The syntax extension has a grammar of Scala, and two matchers that the
+grammars of YAML and PHP had for themselves are shared now
+(`regex.odin`). A grammar is built at the first block of its language,
+so a document with no Scala block does no new work. M3 Pro, 36 GB,
+macOS 27.2.1. The base is `origin/main` (e96a377d). The short routine:
+four runs for the core, ten launches for the app, the two builds in
+turns.
+
+`app.py`, Release builds, ten launches each (load 5.8):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3576 | 3576 | +0.0 % |
+| `short`: memory then (MB) | 64.6 ±8 % | 60.6 ±8 % | -6.2 %, not marked |
+| `short`: the start of the process to the drawn frame (ms) | 568 ±13 % | 531 ±13 % | -6.5 %, not marked |
+| `long`: instructions of the app process (millions) | 4679 | 4682 | +0.1 % |
+| `long`: memory then (MB) | 82.3 ±6 % | 82.7 ±6 % | +0.5 % |
+| `long`: the start of the process to the drawn frame (ms) | 564 ±15 % | 525 ±12 % | -7.0 %, not marked |
+
+The program marked no row.
+
+`core.py --base origin/main --documents short,long`: no row is marked,
+and each case has the instructions of the base within 2.4 %, but the
+copy of all of the text of `long` (-31.0 %), a case that moves by ±32 %
+to ±45 % from run to run in the two builds.
+
+A document that is full of the change (not in `corpus.py`): 200 code
+blocks of Scala, 53 lines each (the sample `real.txt` of the oracle),
+with one line of text between two blocks (294 KB). The base has no
+grammar of Scala, so it shows the blocks in one color: the rows are the
+cost of the colors.
+
+| `scala`, 200 blocks | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 4.97 | 4.92 | +2.1 %, marked |
+| The same in a later view of the process (ms) | 0.971 | 0.982 | +6.0 % |
+| To the end: layout and first frame there (ms) | 10.1 | 12.4 | +12.8 %, marked |
+| A typed character at the end of the text (CPU ms) | 0.935 | 0.992 | +10.0 %, marked |
+| A typed character at a caret that a click put in the view (CPU ms) | 1.20 | 1.13 | +9.1 %, marked |
+| Find: a step to the next match (ms) | 0.134 | 0.149 | +13.7 %, marked |
+| All of the document laid out, by frames through it (CPU ms) | 234 | 335 | +11.3 %, marked |
+| Heap with all of the document laid out (MB) | 7.79 | 8.34 | +7.2 %, marked |
+
+The same order as the colors of the first languages on a document of
+200 code blocks (2026-12-03: +9.1 % for the first view, +29.7 % for a
+typed character at the end). The work of the grammar stays below 1.5
+of the limit of 64 for a byte on each test text of Scala.

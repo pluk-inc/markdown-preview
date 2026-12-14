@@ -254,16 +254,6 @@ this_variable :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) 
 	return at, false
 }
 
-// `\$\w+`
-@(private = "file")
-subst_variable :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
-	if at + 1 >= len(text) || text[at] != '$' || !is_word(text[at + 1]) {
-		return at, false
-	}
-	end = word_end(text, at + 2)
-	return end, true
-}
-
 // `<<<[ \t]*(?:(\w+)|"(\w+)")\n`, and with the quote "'" as the word of
 // the pattern `<<<[ \t]*'(\w+)'\n`.
 @(private = "file")

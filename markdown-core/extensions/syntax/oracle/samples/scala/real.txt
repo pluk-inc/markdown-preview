@@ -1,0 +1,53 @@
+//> using scala 3.5.0
+//> using dep "com.lihaoyi::os-lib:0.11.3"
+package example.shapes
+
+import scala.collection.mutable
+import scala.util.{Try, Success, Failure}
+
+/** A shape on a plane.
+  * TODO: add more shapes
+  */
+sealed trait Shape extends Product with Serializable:
+  def area: Double
+
+final case class Circle(radius: Double) extends Shape:
+  def area: Double = math.Pi * radius * radius
+
+case class Rect[A <: Double](w: A, h: A) extends Shape {
+  override def area: Double = w * h
+}
+
+enum Color(val rgb: Int):
+  case Red   extends Color(0xFF0000)
+  case Green extends Color(0x00FF00)
+end Color
+
+object Main extends App {
+  given ord: Ordering[Shape] = Ordering.by(_.area)
+
+  extension (s: Shape)
+    def describe(using fmt: String): String = f"${s.area}%.2f $fmt"
+  end extension
+
+  inline def twice(inline x: Int): Int = x * 2
+  val q = "inline".inline
+
+  def sum(xs: List[Int]): Int = xs.foldLeft(0)(_ + _)
+  val shapes = List(Circle(1.5), Rect(2.0, 3.0))
+  for s <- shapes do println(s"area: ${s.area} of $s")
+  val raw = raw"""a\nb $shapes"""
+  val big = 1_000L + 3.14e-2 - 0x1F
+  @tailrec def loop(n: Int): Unit = if n > 0 then loop(n - 1) else ()
+  val sym = 'sym
+  val ch = 'c'
+  lazy val m = mutable.Map.empty[String, Int]
+  Try(1 / 0) match {
+    case Success(v) => println(v)
+    case Failure(e) => throw new RuntimeException(e)
+  }
+  def summon(using ctx: Ctx)(  using   ): Unit = ()
+  type Pair[A] = (A, A)
+  def ::(x: Int) = x
+  def unary_! : Boolean = false
+}
