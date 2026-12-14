@@ -277,9 +277,10 @@ final class ContentViewController: NSViewController {
         if installedWebView?.hasRequestedDocument != true, let sourceURL {
             snapshotSource = (sourceURL, DocumentSnapshotCache.hash(markdown))
         }
-        // The same file again (a task was checked, another app saved it):
-        // the native reader stays at its place.
-        let isSameFile = sourceURL != nil && exportSource?.sourceURL == sourceURL
+        // The same document again (a task was checked, another app saved
+        // it): the native reader stays at its place. A window shows one
+        // document, so a second text with no file is its draft again.
+        let isSameFile = exportSource != nil && exportSource?.sourceURL == sourceURL
         exportSource = ExportSource(
             markdown: markdown,
             sourceURL: sourceURL,
