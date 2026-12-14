@@ -47,7 +47,26 @@ with `grep -rl <changed type or function> tests/swift-tests/Tests`. The full
 suite runs once, before opening the PR.
 
 To check the app on screen without taking over the user's screen, mouse, or
-focus, run it on a hidden virtual display: load the `headless-ui-test` skill.
+focus, drive it in the background with Cua Driver (`brew install --cask
+cuadriver`; the `cua-driver` MCP server, or `cua-driver call <tool> '<json>'`
+from a shell). It launches the app without bringing it to the front, takes a
+screenshot of one window, and sends clicks, scrolls, and keys to that window
+only. `cua-driver call get_guide '{}'` lists its own instructions. What this
+app needs on top of them:
+
+- Launch your own build with `launch_app` (`name` = the `.app` path,
+  `creates_new_application_instance: true`) and keep the `pid` it returns:
+  other sessions run debug builds too.
+- From a shell, pass the same `session` label on every call. Without it the
+  element tokens of the last snapshot are refused as stale.
+- Element numbers change between snapshots. Take the token from the snapshot
+  you just read, never from an earlier one: an old number can be the window's
+  close button.
+- The native renderer's page has no accessibility elements. The toolbar,
+  sidebar, tabs, and formatting bar do; inside the page, click and scroll by
+  `x, y` from the screenshot, and pass `x, y` to `type_text` (it refuses to
+  type with no text field in focus). The driver reports these page actions as
+  `unverifiable`, so confirm each one with a new screenshot.
 
 ## Pull requests
 
