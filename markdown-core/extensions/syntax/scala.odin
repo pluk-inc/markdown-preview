@@ -85,12 +85,32 @@ not_in_name :: #force_inline proc "contextless" (b: u8) -> bool {
 	return strings.index_byte(NAME_STOP, b) >= 0
 }
 
-// `[^0-9\n\t "'(),.`{}\[\]:;][^\n\t "'(),.`{}\[\]:;]+|[^0-9\n\t "'(),.`{}\[\]:;=]`:
-// a name, which can be an operator (`+`, `::`), and not a lone `=`.
+// `(?!=[\w$])(?:[A-Za-z$](?==)|[A-Za-z_$][\w$]*[A-Za-z0-9$](?==)|`
+// `[^0-9\n\t "'(),.`{}\[\]:;][^\n\t "'(),.`{}\[\]:;]+|[^0-9\n\t "'(),.`{}\[\]:;=])`:
+// a name, which can be an operator (`+`, `::`), and not a lone `=`. The
+// upstream has no first two choices and no look ahead: a name before an
+// `=` with no space ("f=1") ends before it, and no name starts with `=`
+// and a letter or digit, so the `=` ends the declaration (the fix of
+// `scripts/bundle-highlight.py`).
 @(private = "file")
 name :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
+	is_word_or_dollar :: #force_inline proc "contextless" (b: u8) -> bool {
+		return is_word(b) || b == '$'
+	}
 	if at >= len(text) || is_digit(text[at]) || not_in_name(text[at]) {
 		return at, false
+	}
+	if text[at] == '=' && at + 1 < len(text) && is_word_or_dollar(text[at + 1]) {
+		return at, false
+	}
+	if is_word_or_dollar(text[at]) {
+		run := at + 1
+		for run < len(text) && is_word_or_dollar(text[run]) {
+			run += 1
+		}
+		if run < len(text) && text[run] == '=' && text[run - 1] != '_' {
+			return run, true
+		}
 	}
 	first := char_length(text, at)
 	end = at + first
@@ -231,20 +251,35 @@ using_param_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bo
 	return end, true
 }
 
+// `[^\S\n\r\u2028\u2029]*` from a place: where the white space of the
+// line ends.
+@(private = "file")
+skip_line_spaces :: proc "contextless" (text: string, at: int) -> int {
+	end := at
+	for {
+		n := space_length(text, end)
+		if n == 0 || line_end_length(text, end) > 0 {
+			return end
+		}
+		end += n
+	}
+}
+
 // The list `['//>', /\s+/, /using/, /\s+/, /\S+/]`: a directive of the
-// command line tool.
+// command line tool. The spaces do not end a line, which the upstream
+// lets them do (the fix of `scripts/bundle-highlight.py`).
 @(private = "file")
 using_directive_begin :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	if !has_at(text, at, "//>") {
 		return at, false
 	}
-	word := skip_spaces(text, at + 3)
+	word := skip_line_spaces(text, at + 3)
 	if word == at + 3 || !has_at(text, word, "using") {
 		m.work += word - at
 		return at, false
 	}
 	after := word + len("using")
-	value := skip_spaces(text, after)
+	value := skip_line_spaces(text, after)
 	end = non_spaces_end(text, value)
 	if value == after || end == value {
 		m.work += value - at
@@ -276,17 +311,20 @@ scala :: proc(shared: ^Common) -> ^Mode {
 			variants = variants(
 				{begin = lit(`"""`), end = lit(`"""`)},
 				{begin = lit(`"`), end = lit(`"`), illegal = lit("\n"), contains = list(shared.BACKSLASH_ESCAPE)},
-				{
-					begin = {match = prefixed_quote, first = set("a-z")},
-					end = lit(`"`),
-					illegal = lit("\n"),
-					contains = list(shared.BACKSLASH_ESCAPE, SUBST),
-				},
+				// Before the one with one quote, which the upstream tries first
+				// and which ends at the second quote of `s"""` (the fix of
+				// `scripts/bundle-highlight.py`).
 				{
 					scope = {.String},
 					begin = {match = prefixed_triple_quote, first = set("a-z")},
 					end = lit(`"""`),
 					contains = list(SUBST),
+				},
+				{
+					begin = {match = prefixed_quote, first = set("a-z")},
+					end = lit(`"`),
+					illegal = lit("\n"),
+					contains = list(shared.BACKSLASH_ESCAPE, SUBST),
 				},
 			),
 		},

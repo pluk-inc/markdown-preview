@@ -24,6 +24,47 @@ TERRAFORM_CDN = (
 DEST = Path("md-preview/Vendor/Highlight")
 # Official grammars of the same release that are not in the common bundle.
 EXTRA_LANGUAGES = ["scala"]
+# Fixes of those grammars, as (text, replacement) pairs of the minified file.
+# The native renderer's port (markdown-core/extensions/syntax) has the same
+# fixes, so the two renderers keep the same colors; its UPSTREAM file lists
+# them. A release whose text differs stops the script.
+SCALA_ONE_QUOTE = (
+    "{begin:'[a-z]+\"',end:'\"',\n"
+    "illegal:\"\\\\n\",contains:[e.BACKSLASH_ESCAPE,a]}"
+)
+SCALA_THREE_QUOTES = (
+    "{className:\"string\",\n"
+    "begin:'[a-z]+\"\"\"',end:'\"\"\"',contains:[a],relevance:10}"
+)
+SCALA_NAME = (
+    "/[^0-9\\n\\t \"'(),.`{}\\[\\]:;][^\\n\\t \"'(),.`{}\\[\\]:;]+"
+    "|[^0-9\\n\\t \"'(),.`{}\\[\\]:;=]/"
+)
+GRAMMAR_FIXES = {
+    "scala": [
+        # A name before an "=" with no space ("def f=1", "type T=Int") ends
+        # before it, and no name starts with "=" and a letter or digit, so
+        # the "=" ends the declaration. A setter ("x_=") and an operator
+        # ("==") are still one name.
+        (
+            SCALA_NAME,
+            "/(?!=[\\w$])(?:[A-Za-z$](?==)|[A-Za-z_$][\\w$]*[A-Za-z0-9$](?==)|"
+            + SCALA_NAME[1:-1]
+            + ")/",
+        ),
+        # A Scala CLI directive ("//> using scala 3") stays on its line.
+        (
+            'begin:["//>",/\\s+/,/using/,/\\s+/,/\\S+/]',
+            'begin:["//>",/[^\\S\\n\\r\\u2028\\u2029]+/,/using/,/[^\\S\\n\\r\\u2028\\u2029]+/,/\\S+/]',
+        ),
+        # An interpolated string with three quotes (s"""...""") is tried
+        # before one with one quote, which would end at its second quote.
+        (
+            SCALA_ONE_QUOTE + "," + SCALA_THREE_QUOTES,
+            SCALA_THREE_QUOTES + "," + SCALA_ONE_QUOTE,
+        ),
+    ],
+}
 
 
 def fetch(url: str) -> bytes:
@@ -57,6 +98,10 @@ def main() -> int:
     for language in EXTRA_LANGUAGES:
         # Each file registers itself on the global `hljs`.
         grammar = fetch(f"{CDN}/languages/{language}.min.js").decode("utf-8").strip()
+        for text, replacement in GRAMMAR_FIXES.get(language, []):
+            if grammar.count(text) != 1:
+                raise RuntimeError(f"Unexpected {language} grammar text: {text}")
+            grammar = grammar.replace(text, replacement)
         js += with_instance(grammar)
     license_text = fetch(LICENSE_URL)
     terraform = fetch(f"{TERRAFORM_CDN}/dist/index.js").decode("utf-8").strip()
