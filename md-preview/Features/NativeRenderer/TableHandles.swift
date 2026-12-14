@@ -62,6 +62,7 @@ final class TableHandles {
         var below = sibling
         for control in controls {
             control.isHidden = true
+            control.scrollTarget = sibling
             host.addSubview(control, positioned: .above, relativeTo: below)
             below = control
         }
@@ -356,6 +357,13 @@ private class TableControl: NSView {
     /// Not a hidden one: the view above asks each of its views, and a
     /// hidden control of the second pair is over the one that shows.
     override func hitTest(_ point: NSPoint) -> NSView? { !isHidden && frame.contains(point) ? self : nil }
+
+    /// The page under the control: it scrolls with the wheel or the
+    /// trackpad on the control too, as under the pills of a block.
+    weak var scrollTarget: NSView?
+    override func scrollWheel(with event: NSEvent) {
+        if let scrollTarget { scrollTarget.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+    }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
 
