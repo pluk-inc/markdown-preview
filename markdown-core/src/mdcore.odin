@@ -4949,8 +4949,12 @@ table_definitions :: proc(doc: ^document.Document, out: ^[dynamic]u8) {
 	if len(doc.defs) > 0 {
 		open_line(out)
 		for def in doc.defs {
-			append(out, ..doc.source[def.start:def.end])
-			append(out, '\n')
+			// A definition in a quote or a list has its marks and its
+			// indent at the start of its later lines: not here.
+			for line, i in strings.split_lines(string(doc.source[def.start:def.end]), context.temp_allocator) {
+				append(out, i == 0 ? line : strings.trim_left(line, " \t>"))
+				append(out, '\n')
+			}
 		}
 	}
 	// The blocks of a definition of a footnote follow each other.

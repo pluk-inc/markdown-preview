@@ -1683,7 +1683,7 @@ final class NativeRendererView: NSView {
             return
         }
         let pointer = convert(point, from: page)
-        if tableHandles?.follows(pointer) == true { return }
+        if tableHandles?.follows(pointer) == true || tableHandles?.holdsExpand(at: pointer) == true { return }
         switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
@@ -1912,7 +1912,7 @@ final class NativeRendererView: NSView {
         let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
         let title = sectionTitle(atTop: top)
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: assetBaseURL,
-                                         textZoom: textZoom, linkActivated: linkActivated, relativeTo: window)
+                                         textZoom: textZoom, relativeTo: window)
     }
 
     /// The title of the section that a height of the page is in: the

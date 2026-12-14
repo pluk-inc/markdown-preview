@@ -100,6 +100,16 @@ final class TableHandles {
         return true
     }
 
+    /// True for a pointer on Expand Table of the table of before, with the
+    /// places of now: the control stays for the same table. A look into
+    /// the table from the control can miss it, for a table with only a
+    /// little of it below the top of the view.
+    func holdsExpand(at pointer: NSPoint) -> Bool {
+        guard open == nil, current, target != nil, expandControl.reaches(pointer) else { return false }
+        target?.pointer = pointer
+        return true
+    }
+
     /// False after a new layout, until the core gave the places again.
     private var current = false
 

@@ -16,11 +16,8 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     /// The text size that the window opened with: Actual Size goes back to it.
     private var openedZoom: CGFloat = 1
 
-    /// `linkActivated` is the one of the page that the table came from:
-    /// a link of the table goes where it goes there (the checks of an
-    /// address, a link to a place of the document or to a file next to it).
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
-                 linkActivated: ((String, Bool) -> Void)?, relativeTo parent: NSWindow?) {
+                 relativeTo parent: NSWindow?) {
         guard !markdown.isEmpty else { return }
         let window: NSWindow
         let renderer: NativeRendererView
@@ -47,7 +44,9 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         window.title = title.flatMap { $0.isEmpty ? nil : $0 }
             ?? NSLocalizedString("Table", comment: "Expanded table window title")
         openedZoom = textZoom
-        renderer.linkActivated = linkActivated
+        // A link resolves against the folder of the document that the
+        // table came from, also after that window shows another one.
+        renderer.linkActivated = { [weak self] href, _ in self?.openLink(href, assetBase: assetBaseURL) }
         renderer.assetBaseURL = assetBaseURL
         // The theme and the reading settings of now (a new text size lays
         // out with them): a window that stays open does not follow a
@@ -67,6 +66,22 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(renderer)
         NSApp.activate()
+    }
+
+    /// A link of the table, as the page opens it: an address with the
+    /// checks of an address, a Markdown file as a document, another file
+    /// with its app. A place of the document is not in the table alone.
+    private func openLink(_ href: String, assetBase: URL?) {
+        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
+        switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
+        case .external(let address): ExternalLinkOpener.open(address, window: tableWindow)
+        case .markdownFile(let file):
+            NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, error in
+                if let error { NSApp.presentError(error) }
+            }
+        case .file(let file): NSWorkspace.shared.open(file)
+        case .fragment, nil: break
+        }
     }
 
     // The window delegate is in the responder chain, so View > Zoom reaches
