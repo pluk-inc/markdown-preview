@@ -1562,8 +1562,8 @@ markdown-core/test.sh                      # unit tests, no window
 xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
 ```
 
-Then look at it in the app with the hidden-display skill
-(`headless-ui-test`), launched with `-MarkdownPreview.renderer native`.
+Then look at it in the app in the background (Cua Driver, see the root
+`AGENTS.md`), launched with `-MarkdownPreview.renderer native`.
 `samples/full.md` covers most block kinds.
 
 Things that cost time before:
