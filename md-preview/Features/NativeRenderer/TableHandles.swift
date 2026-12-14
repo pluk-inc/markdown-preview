@@ -2,12 +2,12 @@ import AppKit
 import MDCore
 
 /// The controls of a table of the native page. In each mode, Expand
-/// Table at the top right corner opens the table alone in a window. In
-/// Edit Mode, the controls on the edges open the menu of a column (on the
-/// top edge, over the column) and of a row (on the left edge, beside the
-/// row). A control shows only while the pointer is near its edge or its
-/// corner. A press on an edge selects the column or the row in the page
-/// and opens its menu. While a menu is open, a second pair of controls
+/// Table at the top right corner opens the table alone in a window. The
+/// controls on the edges open the menu of a column (on the top edge, over
+/// the column) and of a row (on the left edge, beside the row), in Edit
+/// Mode and in Read mode, which saves an edit at once. A control shows
+/// only while the pointer is near its edge or its corner. A press on an
+/// edge opens its menu, and in Edit Mode selects the column or the row. While a menu is open, a second pair of controls
 /// follows the pointer, so a press on another column or row opens that
 /// menu at once.
 @MainActor
@@ -50,9 +50,6 @@ final class TableHandles {
     private let hoverRowControl = HandleControl(vertical: true)
     private let expandControl = ExpandControl()
     private let controls: [TableControl]
-    /// The controls on the edges show (Edit Mode); Expand Table shows in
-    /// each mode.
-    var editable = false
     private var hoverTarget: Target?
     private var target: Target?
 
@@ -160,7 +157,7 @@ final class TableHandles {
     /// shows each one only for a pointer near its edge or on it.
     private func place(_ columnControl: HandleControl, _ rowControl: HandleControl, for t: Target) {
         // Nothing over the toolbar, and nothing out of the view.
-        guard editable, let visible = host?.tableControlsArea else {
+        guard host?.editsTables == true, let visible = host?.tableControlsArea else {
             columnControl.isHidden = true
             rowControl.isHidden = true
             return
@@ -189,7 +186,7 @@ final class TableHandles {
     private var pressedOn: Bool?
 
     private func openMenu(column: Bool) {
-        guard let host, host.isEditable, let t = target else { return }
+        guard let host, host.editsTables, let t = target else { return }
         // The press that closed the menu: the system gives it to no
         // view. One on another control opens that control's menu at
         // once, with no second press.
@@ -238,7 +235,8 @@ final class TableHandles {
         open = (t, column)
         // After `open`: the selection is a change of the page, and the
         // controls stay through a change while a menu is open.
-        host.selectTable(t.cell, column: column)
+        // Read mode has no caret, so no cells to select.
+        if host.isEditable { host.selectTable(t.cell, column: column) }
         // The other control of this cell goes: the second pair shows what
         // is under the pointer while the menu is open.
         (column ? rowControl : columnControl).isHidden = true

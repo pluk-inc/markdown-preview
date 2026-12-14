@@ -5064,3 +5064,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   controls is interactive on macOS 27); Expand Table also in the menu
   of the right button. Not yet: the header row does not stay at the
   top of the window.
+- **2026-12-14** — The Row and Column menus in Read mode: the controls
+  on the edges of a table and the menu of the right button on a cell
+  show in Read mode too, and an edit saves the file at once, as a
+  click on a task does (`documentChangedInReadMode`). `mdcore_table_op`
+  works in a view with no caret: it changes the source with
+  `edit_away`, as `mdcore_code_set_language` does, and no caret comes.
+  Read mode selects no cells while the menu is open: a selection there
+  needs a caret, and a caret makes the page an editor (each alert
+  opens). The window of an expanded table has no edits (its owner does
+  not save).
