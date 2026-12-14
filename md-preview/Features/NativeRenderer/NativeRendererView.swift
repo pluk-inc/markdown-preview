@@ -960,6 +960,10 @@ final class NativeRendererView: NSView {
     /// The folder of the document: an image with a relative address is a
     /// file in it. Set before the document is opened. `nil` for a
     /// document with no file, which has no pictures.
+    /// False for the page of a window of one table: it has no Expand
+    /// Table, as the table is at the width of the window already.
+    var expandsTables = true
+
     /// The Markdown file of the page, for a window of one of its tables:
     /// a link there to a place of the document goes to this file.
     var documentURL: URL?
@@ -1687,11 +1691,17 @@ final class NativeRendererView: NSView {
     /// the controls of the table there show (Expand Table, and in Edit
     /// Mode the controls on its edges).
     private func hoverTable(at point: NSPoint?) {
-        guard let point, NSEvent.pressedMouseButtons == 0 else {
+        guard let point else {
             tableHandles?.show(nil)
             return
         }
         let pointer = convert(point, from: page)
+        // While a button is down the controls go, but not the one that the
+        // press is on: its target stays until the button goes up.
+        if NSEvent.pressedMouseButtons != 0 {
+            if tableHandles?.covers(pointer) != true { tableHandles?.show(nil) }
+            return
+        }
         if tableHandles?.follows(pointer) == true || tableHandles?.holdsExpand(at: pointer) == true { return }
         switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
         case .busy: retryPointerShapeSoon()
@@ -1928,7 +1938,12 @@ final class NativeRendererView: NSView {
     /// The title of the section that a height of the page is in: the
     /// heading above it, for the title of a window of one block.
     private func sectionTitle(atTop top: CGFloat) -> String? {
-        let heading = mdcore_heading_at(ctx, top)
+        var heading = mdcore_heading_at(ctx, top)
+        // -2: a frame has the core for a short time, so it asks again.
+        for _ in 0..<50 where heading == -2 {
+            usleep(1000)
+            heading = mdcore_heading_at(ctx, top)
+        }
         guard heading >= 0 else { return nil }
         let headings = outlineHeadings()
         return headings.indices.contains(heading) ? headings[heading].title : nil
@@ -3145,7 +3160,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
         } else {
             groups.append(edits)
         }
-        if let tableCell {
+        if let tableCell, expandsTables {
             let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
                                   action: #selector(expandTableItem(_:)), keyEquivalent: "")
             item.target = self
