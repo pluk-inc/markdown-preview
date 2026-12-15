@@ -1203,6 +1203,75 @@ test_random_edits_in_a_table_give_the_records_of_a_new_layout :: proc(t: ^testin
 	}
 }
 
+// Edits that follow each other in one layout, as the keys of a reader
+// do: from the second one on, the widths of the columns come from the
+// kept widths of the cells (`Kept_Cells`), and only the cells of the
+// changed rows are measured. After each edit the table has the records
+// of a new layout, and the kept widths are the ones that a table with
+// none kept makes. An edit outside of the table between them ends the
+// kept widths, and the next edit in the table keeps them again.
+@(test)
+test_edits_that_follow_each_other_in_a_table_keep_the_widths_of_its_cells :: proc(t: ^testing.T) {
+	state := rand.create(0x5eed5)
+	context.random_generator = rand.default_random_generator(&state)
+	table := mixed_source(300)
+	source := strings.concatenate({"# Title\n\n", table, "\nAfter the table.\n\n- an item\n"})
+	delete(table)
+	defer delete(source)
+	for width in ([]f32{900, 520}) {
+		f: Fixture
+		setup(&f, source, width)
+		defer teardown(&f)
+		all_of(&f.page)
+		read, outside := 0, 0
+		for step in 0 ..< 60 {
+			now: string
+			in_table := step % 9 != 8
+			if in_table {
+				now = random_table_edit(string(f.doc.source))
+			} else {
+				now, _ = strings.replace(string(f.doc.source), "After", "xAfter", 1)
+			}
+			// What the widths of the columns of this edit are read from.
+			was_ready := f.page.kept.state == .Ready
+			change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+			apply_change(&f.page, change)
+			expect_ok(t, &f.page)
+			all_of(&f.page)
+			what := fmt.tprintf("edit %d at %v", step, width)
+			expect_fresh(t, &f.page, now, width, what)
+			if !in_table {
+				outside += 1
+				testing.expectf(t, f.page.kept.state != .Ready, "%s: kept widths after an edit outside of the table", what)
+			} else if f.page.kept.state == .Ready {
+				read += was_ready && change.rows_head > 0 ? 1 : 0
+				// The numbers of a layout that keeps them for the first
+				// time: one more edit that changes no cell (a space at the
+				// end of the source) in a new layout of the same text.
+				fresh: Fixture
+				setup(&fresh, now, width)
+				all_of(&fresh.page)
+				fresh.page.kept.wanted, fresh.page.kept.part, fresh.page.kept.slot = true, f.page.kept.part, f.page.kept.slot
+				b := &fresh.doc.parts[f.page.kept.part].blocks[f.page.kept.slot]
+				left, right := nest_x(&fresh.page, b)
+				widths, _ := table_widths(&fresh.page, f.page.kept.part, b, fresh.page.column - left - right)
+				delete(widths)
+				free_all(context.temp_allocator)
+				same := len(fresh.page.kept.cells) == len(f.page.kept.cells)
+				for value, i in fresh.page.kept.cells {
+					same &&= transmute(u32)value == transmute(u32)f.page.kept.cells[i]
+				}
+				testing.expectf(t, same, "edit %d at %v: other kept widths than a new layout has", step, width)
+				teardown(&fresh)
+			}
+			delete(now)
+		}
+		// Most edits of rows read the kept widths.
+		testing.expectf(t, read >= 25, "%d edits read the kept widths at %v", read, width)
+		testing.expect(t, outside > 0)
+	}
+}
+
 // An edit in a row of a table that keeps the widths of its columns lays
 // out the rows of the edit only: the other rows keep their records, also
 // the shaped text of the ones that showed. A table in progress keeps the

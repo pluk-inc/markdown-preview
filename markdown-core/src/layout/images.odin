@@ -243,6 +243,9 @@ remake_pictured :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 		}
 	}
 	if changed {
+		// A picture in a cell has another size: the kept widths of the
+		// cells (`Kept_Cells`) are old.
+		l.kept.state = .None
 		sum_tops(l)
 	}
 	return
