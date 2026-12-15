@@ -704,6 +704,7 @@ destroy :: proc(l: ^Layout) {
 	delete(l.widths)
 	delete(l.kept.cells)
 	delete(l.kept.checked)
+	delete(l.kept.made)
 	for f in l.fonts {
 		text.font_release(f.font)
 	}

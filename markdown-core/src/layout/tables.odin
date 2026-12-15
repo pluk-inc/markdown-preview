@@ -170,6 +170,12 @@ Kept_Cells :: struct {
 	// the layout (a new layout keeps none, `reset`).
 	columns: int,
 	width:   f32,
+	// The columns of the table, as its last widths made them
+	// (`table_widths`).
+	made:    [dynamic]Kept_Column,
+	// How many times a change of the widths of the columns moved the
+	// rows of a table sideways (`columns_move`), for the tests.
+	moves:   int,
 	// For each cell, in the order of the table: no number for an empty
 	// cell (`KEPT_EMPTY`), the width that it was measured with, or the
 	// width of its shaped text below zero, for a cell that is not
@@ -179,6 +185,16 @@ Kept_Cells :: struct {
 	// (`TABLE_CHECKED`), with the width of their shaped text: a cell
 	// that is one of them again is not shaped again.
 	checked: [dynamic]Shaped_Cell,
+}
+
+// A column of a table: its width, and if it is narrower than its widest
+// cell, or has a width of the reader (`table_widths_sum`). A cell of such
+// a column can have two lines, and another width can give it another
+// height.
+@(private)
+Kept_Column :: struct {
+	width:    f32,
+	narrowed: bool,
 }
 
 @(private)
@@ -207,6 +223,7 @@ kept_below_zero :: proc(value: f32) -> bool {
 kept_clear :: proc(l: ^Layout) {
 	clear(&l.kept.cells)
 	clear(&l.kept.checked)
+	clear(&l.kept.made)
 	l.kept.state = .None
 }
 
@@ -247,11 +264,17 @@ kept_change :: proc(l: ^Layout) {
 // start and at the end keep their numbers, and the cells of the rows
 // between are measured. With none to go on from, the next widths of the
 // columns of this table (`table_widths`) keep them.
+//
+// The columns that they kept (`Kept_Cells.made`) stay only when they were
+// of this table before the change: then they are the ones of its layout.
 @(private)
 kept_rows :: proc(l: ^Layout, index, slot: int, b: ^document.Block, width: f32, change: document.Change) {
 	k := &l.kept
 	columns, rows := b.columns, table_rows(b)
 	before := k.state == .Before && k.part == index && k.slot == slot && k.columns == columns && k.width == width
+	if !before {
+		clear(&k.made)
+	}
 	k.state = .None
 	if b.pictured || !table_measured(l, b) {
 		return
@@ -519,8 +542,12 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	// The widths of the reader are the widths: no cell is read for them,
 	// and a cell that is wider than its column wraps.
 	scrolls := table_scrolls(l, b)
+	// The widths of the cells are kept for the table that the reader
+	// types in, and its columns with them.
+	wanted := kept_wanted(l, part, b, width)
+	made := wanted ? &l.kept.made : nil
 	if table_view_widths(l, {part, b.source}, columns, widths) {
-		return table_widths_sum(l, widths, width, true, scrolls)
+		return table_widths_sum(l, widths, width, true, scrolls, made)
 	}
 	// For each column, its widest cells that were measured, the widest
 	// first.
@@ -533,7 +560,6 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	// The number of each cell: read from the ones that are kept of this
 	// table, or from the cell, and then kept when this is the table to
 	// keep them of (`Kept_Cells`).
-	wanted := kept_wanted(l, part, b, width)
 	kept: []f32
 	if wanted && l.kept.state == .Ready && len(l.kept.cells) == len(cells) {
 		kept = l.kept.cells[:]
@@ -653,7 +679,7 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	if shaped != nil && !sorted {
 		slice.sort_by(shaped[:], proc(a, b: Shaped_Cell) -> bool {return a.cell < b.cell})
 	}
-	return table_widths_sum(l, widths, width, false, scrolls)
+	return table_widths_sum(l, widths, width, false, scrolls, made)
 }
 
 // The end of `table_widths`: no column is narrower than
@@ -668,11 +694,20 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 //   which stay as they are.
 // - Each other one (a table in a quote, a list, or an alert) has all of
 //   its columns narrower by the same part, and is as wide as its room.
+//
+// `made`, when it is given, gets each column: its width, and if that is
+// less than its widest cell needs (or is a width of the reader).
 @(private)
-table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bool) -> (summed: []f32, narrow: bool) {
+table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bool, made: ^[dynamic]Kept_Column = nil) -> (summed: []f32, narrow: bool) {
 	columns := len(widths) - 1
 	pad_x, _ := cell_pad(l)
 	narrow = set
+	// The widths that the cells need, to compare with the ones that the
+	// columns get.
+	natural: []f32
+	if made != nil {
+		natural = slice.clone(widths[:columns], context.temp_allocator)
+	}
 	total: f32
 	for &w in widths[:columns] {
 		// The widths of the reader are as they are: the one of a drag
@@ -708,6 +743,12 @@ table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bo
 		total = room + padding
 	}
 	widths[columns] = total
+	if made != nil {
+		clear(made)
+		for w, col in widths[:columns] {
+			append(made, Kept_Column{w, set || w < max(natural[col], TABLE_COLUMN_LEAST)})
+		}
+	}
 	return widths, narrow
 }
 
@@ -1183,9 +1224,10 @@ row_start :: proc(work: ^Work, box: Box, b: ^document.Block, row: int) -> (at: C
 //
 // Returns false, with nothing changed, where that is not the table of a
 // new layout: its first row changed (the header has the frame's
-// background), the widths of its columns are other ones, it has no
-// records, or it does not measure its cells. The caller then makes all of
-// the block again.
+// background), the widths of its columns are other ones and a cell can
+// have other lines for them (`columns_can_move`; if not, the rows that
+// stay move sideways to the new widths), it has no records, or it does
+// not measure its cells. The caller then makes all of the block again.
 @(private)
 remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bool {
 	part := &l.parts[index]
@@ -1200,6 +1242,9 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	x := l.column_x + left
 	width := l.column - left - right
 	kept_rows(l, index, slot, b, width, change)
+	// The columns of the table as it is laid out, before the widths of
+	// the change take their place.
+	was_made := slice.clone(l.kept.made[:], context.temp_allocator)
 	keep := min(change.rows_head, change.rows_was - 1, table_rows(b) - 1)
 	if keep <= 0 || slot >= len(part.boxes) || !table_measured(l, b) {
 		return false
@@ -1216,15 +1261,31 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	widths, narrow := table_widths(l, index, b, width, &shaped)
 	shaped_texts_free(shaped[:])
 	pad_x, _ := cell_pad(l)
-	if !frame_has_widths(part.decor[part.boxes[slot].decor_first:], x - part.boxes[slot].code_x, widths, pad_x) {
-		delete(widths)
-		return false
+	// Other widths of the columns: the rows that stay move sideways when
+	// each of them keeps its height, and if not, all of the table is made
+	// again.
+	move := false
+	placed := part.boxes[slot]
+	if !frame_has_widths(part.decor[placed.decor_first:], x - placed.code_x, widths, pad_x) {
+		move = l.kept.state == .Ready && columns_can_move(l, part, placed, b, x - placed.code_x, was_made, widths)
+		if !move {
+			delete(widths)
+			return false
+		}
 	}
 	open_for_work(l, index)
 	defer free_all(context.temp_allocator)
 	part = open_part(l)
 	work, below := &l.work, &l.below
 	was := part^
+	if move {
+		// Not further left than the table is wider than its room now.
+		to := clamp(placed.code_x, 0, table_most_x(l, b, widths[b.columns], width))
+		columns_move(l, work, &work.boxes[slot], b, x - to, to, widths, was_made)
+		if to != placed.code_x {
+			table_view_x_set(l, {index, b.source}, to)
+		}
+	}
 	box := work.boxes[slot]
 	tasks := tasks_before(work, slot + 1)
 	progress := Table_Progress{columns = widths, narrow = narrow, shaped = slice.clone(shaped[:]), wraps = TABLE_WRAPS_CHECKED}
@@ -1287,6 +1348,118 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	part.table = was.table
 	end_work(l)
 	return true
+}
+
+// True when the rows of a table that is laid out can go to the places
+// of other widths of its columns with no new layout of them
+// (`columns_move`): each cell keeps its lines, and each row its height.
+// That is so when each column that is narrower than its widest cell,
+// before (`was`) or now, has the width that it had: only there can a
+// cell have other lines. And: the rows are where the widths before put
+// them, and no line is wider than its column, so the place of a record
+// of a cell says which column it is of. `x`: the left edge of the table.
+@(private)
+columns_can_move :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, x: f32, was: []Kept_Column, widths: []f32) -> bool {
+	columns := b.columns
+	now := l.kept.made[:]
+	if len(was) != columns || len(now) != columns || box.row_end <= box.row_first {
+		return false
+	}
+	narrowed := false
+	for column, col in now {
+		if column.narrowed || was[col].narrowed {
+			if column.width != was[col].width {
+				return false
+			}
+			narrowed = true
+		}
+	}
+	frame := part.decor[box.decor_first:]
+	placed := make([]f32, columns + 1, context.temp_allocator)
+	for column, col in was {
+		placed[col] = column.width
+	}
+	placed[columns] = frame[FRAME_HEAD].w
+	pad_x, _ := cell_pad(l)
+	if !frame_has_widths(frame, x, placed, pad_x) {
+		return false
+	}
+	if narrowed {
+		// A word that cannot break is wider than a narrow column.
+		first_para := box.para_first
+		for first_para < box.para_end && part.paras[first_para].src == nil {
+			first_para += 1
+		}
+		for line in part.lines[part.rows[box.row_first].line:box.line_end] {
+			col := (int(line.para) - first_para) % columns
+			if now[col].narrowed && line.line.width > now[col].width {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Puts the records of a table that is laid out at the places of other
+// widths of its columns: its frame, the rule under each row, and each
+// line of each cell, with the sums that `place_table` puts them there
+// with. A row keeps its top and its height. `x`: the left edge of the
+// table, which is `to` left of its place (`Box.code_x`). `was`: its
+// columns before.
+//
+// A record of a cell (the box of inline code, a line through text) has
+// its place from the shaped text of its line, which is not there for a
+// row that does not show: it moves as far as the lines of its column
+// do. That is its place in a new layout but for the last digits.
+@(private)
+columns_move :: proc(l: ^Layout, work: ^Work, box: ^Box, b: ^document.Block, x, to: f32, widths: []f32, was: []Kept_Column) {
+	columns := b.columns
+	total := widths[columns]
+	pad_x, _ := cell_pad(l)
+	frame := work.decor[box.decor_first:]
+	// Where each column started and ended before, from the frame; where
+	// its text starts now; and how far its lines move.
+	ends_were := make([]f32, columns, context.temp_allocator)
+	starts := make([]f32, columns, context.temp_allocator)
+	shifts := make([]f32, columns, context.temp_allocator)
+	lines := column_lines(x, widths[:columns], pad_x)
+	left_was := frame[FRAME_HEAD].x
+	for col in 0 ..< columns {
+		left := col == 0 ? x : lines[col - 1]
+		starts[col] = left + pad_x
+		shifts[col] = left - left_was + aligned(b.aligns[col], widths[col]) - aligned(b.aligns[col], was[col].width)
+		if col < columns - 1 {
+			left_was = frame[FRAME_LINES + col].x
+			ends_were[col] = left_was
+			frame[FRAME_LINES + col].x = lines[col]
+		}
+	}
+	for &d in frame[:FRAME_LINES] {
+		d.x, d.w = x, total
+	}
+	first_row := work.rows[box.row_first]
+	col := 0
+	for &d in work.decor[first_row.decor:box.decor_end] {
+		if d.kind == .Grid {
+			// The rule under a row: the records of the next row follow.
+			d.x, d.w = x, total
+			col = 0
+			continue
+		}
+		// The records of a row are in the order of its cells.
+		for col < columns - 1 && d.x >= ends_were[col] {
+			col += 1
+		}
+		d.x += shifts[col]
+	}
+	// One text for each cell, in the order of the cells (`cells_of`).
+	first_para := first_cell_para(work, box^)
+	for &line in work.lines[first_row.line:box.line_end] {
+		c := (int(line.para) - first_para) % columns
+		line.x = starts[c] + aligned(b.aligns[c], widths[c] - line.line.width)
+	}
+	box.code_x = to
+	l.kept.moves += 1
 }
 
 // Gives the texts of the cells of a table their cells in the block: the

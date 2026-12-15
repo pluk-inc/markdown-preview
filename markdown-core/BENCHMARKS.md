@@ -4677,3 +4677,48 @@ all the kept numbers (0.1 to 0.25 ms for 120,000 cells).
 `app.py --renderer native --documents short,table`, the two Release
 builds, ten launches each: no row marked; instructions -0.1 %, memory
 -0.2 %.
+
+## A key that changes the width of a column moves the rows (2026-12-15)
+
+A cell that becomes the widest of its column changes the width of the
+column with each key. The rows-only path of the layout then gave up,
+and all rows of the table were laid out again. The rows that stay now
+move sideways to the new widths, when each cell keeps its lines (no
+column that is narrower than its widest cell gets another width).
+
+In the app (Release builds of `main` and the change in turns, native
+Edit Mode, the caret near the top of the document, 40 keys sent to the
+process 150 ms apart, CPU and instructions of the app process for each
+key, with what the app does when it is idle taken off). The app was
+not in front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table-mixed20` (20,000 rows), 40 characters into one cell | 52.5 ms, 791 M | 14.6 to 16.7 ms, 52 M |
+| `table-mixed20`, a character and Backspace in turns | 12.5 ms, 45.1 M | 12.6 ms, 45.1 M |
+| `table`, a character and Backspace in turns | 4.9 ms, 6.5 M | 4.8 ms, 6.5 M |
+| `real` (no large table), a character and Backspace in turns | 5.5 ms, 7.0 M | 5.6 ms, 6.9 M |
+
+In the core, a copy of `bench.m` that puts the caret in a cell of the
+body of `table-mixed20` and types into it (CPU and instructions for
+each key):
+
+| Keys | `main` | The change |
+| --- | --- | --- |
+| 19 characters (8 of them change the width of the column) | 21.7 ms, 393 M | 4.4 ms, 40.5 M |
+| 40 characters (one more takes the column over its widest) | 13.1 ms, 219 M | 5.3 ms, 51.8 M |
+
+A key that moves the rows costs what a key that leaves the widths
+costs: the move is about 3 M instructions for 140,000 lines. The one
+key that takes a column over the widest that a column can be
+(`TABLE_COLUMN_MOST`) still lays out all of the table: its cells wrap
+from there on.
+
+`core.py --case type --base origin/main --documents
+long,real,table,table-mixed,table-mixed20`: a typed character at a
+caret and a step of the caret, instructions -0.1 % to +0.1 % (the keys
+of that case leave the widths).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 % and
++0.0 %, memory -0.1 % and -0.3 %.
