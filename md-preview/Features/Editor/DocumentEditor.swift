@@ -27,8 +27,6 @@ extension DocumentEditor {
     func currentOutline() -> [TOCItem]? { nil }
 }
 
-extension EditorViewController: DocumentEditor {}
-
 /// The groups of controls of the formatting bar. An editor names the
 /// ones that it has commands for; the bar shows only those.
 struct FormattingControls: OptionSet {
@@ -79,7 +77,7 @@ protocol FormattingEditor: AnyObject {
     /// The range of the source that a link is for, and its text: the
     /// selection, or with `expandingLink` all of the link that it is in.
     /// Nil where the editor makes no link.
-    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorViewController.LinkSelection?) -> Void)
+    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorLinkSelection?) -> Void)
     /// Puts a link in the place of a range that `fetchLinkSelection` gave.
     func insertLink(text: String, url: String, from: Int, to: Int)
     /// True when the Link command opens the popover of the bar and the
@@ -90,9 +88,10 @@ protocol FormattingEditor: AnyObject {
     func formattingControlClosed()
 }
 
-extension EditorViewController: FormattingEditor {
-    var formattingControls: FormattingControls { .all }
-    func canExec(_ command: String) -> Bool { true }
-    var linkUsesPopover: Bool { false }
-    func formattingControlClosed() {}
+/// The range of the source that a link is for, and its text
+/// (`FormattingEditor.fetchLinkSelection`).
+struct EditorLinkSelection {
+    let text: String
+    let from: Int
+    let to: Int
 }

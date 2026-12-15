@@ -4567,3 +4567,43 @@ date of one timer, so the cost is in the scroll, not in the launch.
 `app.py --renderer native --documents short,table`, Release builds of
 `main` and the change, ten launches each: no row marked; the
 instructions are the same (+0.0 %, +0.1 %), and so is memory.
+
+## Quick Look previews with the native page (2026-12-15)
+
+With the renderer setting on native, the Quick Look extension draws a
+preview with the native page. No core change. The measure is the
+preview itself: `qlmanage -p` with a Release copy of the app, the
+extension stopped before each run, web and native in turns, six runs,
+medians. "Window": the preview window is on the screen. "Text": the
+first text of the document is on the screen.
+
+| Document | Window, web | Window, native | Text, web | Text, native |
+| --- | --- | --- | --- | --- |
+| 9 KB, no picture | 630 ms | 499 ms | 817 ms | 545 ms |
+| README, 26 KB, 7 web pictures | 590 ms | 503 ms | 774 ms | 546 ms |
+
+The first web run after a pause was 1255 / 1516 ms (WebKit starts its
+processes); the native runs do not have such a run.
+
+Memory (`footprint`, 4 s after the open). Web: the extension and the
+WebKit processes that it starts. Native: the extension, and for a
+document with web pictures the service that loads them (about 17 MB).
+
+| Document | Web | Native |
+| --- | --- | --- |
+| 9 KB, no picture | 30 + 60 MB | 41 MB |
+| README, 7 web pictures | 29 + 66 MB | 140 MB + service |
+| 2 web pictures | not measured | 43 MB + service |
+
+The README is not smaller in memory with the native page. The cause
+is its logo, an animated SVG drawing (359 animation elements, 11
+filters): a document with only that logo has 146 MB in the preview.
+The app has the same cost for it (178 MB against 75 MB for the short
+document), so it is not from the preview or the service. It is open
+work in the animated drawings of the native page.
+
+The app, for the changes in the host view: `app.py --renderer native
+--documents short,pictures`, Release builds, the base at `main` with
+#836, ten launches each: no row marked. Instructions are the same
+(0.0 %), memory is the same (-0.5 %), and the times are inside the
+spread of the runs (-1 to -4 %).

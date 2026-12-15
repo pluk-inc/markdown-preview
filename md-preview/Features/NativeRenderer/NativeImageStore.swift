@@ -70,6 +70,10 @@ actor NativeImageStore {
 
     private let assetBase: URL?
     private let loadsWebImages: Bool
+    /// The bytes of an address of the web, or only its first bytes; nil
+    /// for no picture.
+    typealias WebLoader = @Sendable (_ url: URL, _ first: Int?) async -> WebPictureDownload.Loaded?
+    private let webLoader: WebLoader
     /// The size of each address that was asked for, or the read that
     /// gets it.
     private var sizes: [String: Task<Size?, Never>] = [:]
@@ -88,7 +92,9 @@ actor NativeImageStore {
     ///     with no file, which has no pictures of files.
     ///   - loadsWebImages: pictures of the web are loaded. With false,
     ///     an image with such an address has no picture.
-    init(assetBase: URL?, loadsWebImages: Bool) {
+    ///   - webLoader: loads a picture of the web, or its first bytes.
+    init(assetBase: URL?, loadsWebImages: Bool, webLoader: @escaping WebLoader = WebPictureDownload.load) {
+        self.webLoader = webLoader
         self.assetBase = assetBase
         self.loadsWebImages = loadsWebImages
     }
@@ -173,7 +179,7 @@ actor NativeImageStore {
         case "http", "https":
             // An address with no TLS as one with it: the system loads no
             // other, and most hosts of pictures have the two.
-            guard loadsWebImages, let secure = ShareLinkAssets.secureURL(url.absoluteString) else { return nil }
+            guard loadsWebImages, let secure = SecureWebAddress.url(url.absoluteString) else { return nil }
             return .web(secure)
         case "data":
             // The system reads the address: its bytes.
@@ -190,26 +196,8 @@ actor NativeImageStore {
 
     // MARK: - Loads of the web
 
-    /// A picture of the web larger than this is not loaded: the page
-    /// shows its box.
-    private static let largestDownload = 64 * 1024 * 1024
     /// How much of a picture of the web is read for its size.
     private static let startLength = 64 * 1024
-
-    /// With the system's cache for loads on the disk, and with no cookie,
-    /// so a server of pictures cannot follow a reader from one document
-    /// to the next.
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 30
-        // On the disk only: the store keeps what it uses in memory.
-        configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 256 * 1024 * 1024,
-                                          directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-                                              .first?.appendingPathComponent("NativeImages", isDirectory: true))
-        return URLSession(configuration: configuration)
-    }()
 
     /// How many loads of the web go on at one time. A server that gives
     /// all of a picture when only its start is asked for makes each load
@@ -219,8 +207,8 @@ actor NativeImageStore {
     private var downloads = 0
     private var downloadWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// `download`, when one of the few places for a load is free.
-    private func queuedDownload(_ url: URL, first limit: Int? = nil) async -> (data: Data, whole: Bool, isDrawing: Bool)? {
+    /// `webLoader`, when one of the few places for a load is free.
+    private func queuedDownload(_ url: URL, first limit: Int? = nil) async -> WebPictureDownload.Loaded? {
         if downloads >= Self.mostDownloads {
             // The load that ends gives its place to the first that waits.
             await withCheckedContinuation { downloadWaiters.append($0) }
@@ -237,33 +225,7 @@ actor NativeImageStore {
             }
         }
         guard !closed else { return nil }
-        return await Self.download(url, first: limit)
-    }
-
-    /// The bytes of an address of the web, or only its first `limit`
-    /// bytes. `whole`: the bytes are all of the picture (also for a
-    /// server that gives all of it when only its start is asked for).
-    /// `nil` for a load that failed, an answer that is no success, and a
-    /// picture that is too large; the body of such an answer is not read.
-    private static func download(_ url: URL, first limit: Int? = nil) async -> (data: Data, whole: Bool, isDrawing: Bool)? {
-        var request = URLRequest(url: url)
-        if let limit { request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range") }
-        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-        guard (200..<300).contains(status), response.expectedContentLength <= Int64(largestDownload) else { return nil }
-        var data = Data()
-        data.reserveCapacity(max(0, min(Int(response.expectedContentLength), largestDownload)))
-        do {
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count > largestDownload { return nil }
-            }
-        } catch {
-            return nil
-        }
-        guard !data.isEmpty else { return nil }
-        // 206: the server gave the part that was asked for.
-        return (data, status != 206, response.mimeType?.lowercased() == "image/svg+xml")
+        return await webLoader(url, limit)
     }
 
     // MARK: - A picture
