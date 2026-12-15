@@ -750,8 +750,11 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 				if s.look & LOOK_STRIKE == 0 {
 					continue
 				}
-				x0 := text.line_x_for_index(row, max(int(s.start), row.start))
-				x1 := text.line_x_for_index(row, min(int(s.end), row.end))
+				// (The end is left of the start in text that goes from
+				// right to left.)
+				a := text.line_x_for_index(row, max(int(s.start), row.start))
+				b := text.line_x_for_index(row, min(int(s.end), row.end))
+				x0, x1 := min(a, b), max(a, b)
 				if x1 > x0 {
 					append(glyphs, rect(v.text_x + x0, x1 - x0, row_top + f64(v.to_baseline - strike_up), strike, look_color(v, s.look), scale, origin_y))
 				}

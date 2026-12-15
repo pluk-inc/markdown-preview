@@ -193,15 +193,18 @@ paint_spans :: proc(p: ^Paint) -> []source.Span {
 plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: bool) {
 	doc := &ctx.doc
 	src := doc.source
-	if offset < doc.hidden {
-		return plain_front_make(src, doc.hidden), true
+	// (A byte order mark alone is hidden too: it is no front matter,
+	// and the first line goes on after it.)
+	front := doc.hidden > document.bom_size(src) ? doc.hidden : 0
+	if offset < front {
+		return plain_front_make(src, front), true
 	}
 	if doc.count == 0 {
 		return
 	}
 	marks := document.piece_marks(doc, document.block_at_offset(doc, offset))
 	defer document.piece_marks_destroy(&marks)
-	piece.start, piece.end = max(marks.start, doc.hidden), marks.end
+	piece.start, piece.end = max(marks.start, front), marks.end
 	if piece.end <= piece.start {
 		return
 	}

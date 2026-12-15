@@ -39,6 +39,9 @@ piece_marks :: proc(doc: ^Document, block: int) -> (marks: Piece_Marks) {
 	had := piece_notes(doc, start, end)
 	fresh := parse_piece(text[:], 0, len(doc.source), doc.line_breaks, pairs = &marks.pairs, at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = &marks.images, lines = &marks.lines, note_all = true)
 	defer destroy(&fresh)
+	// (A parse that the limit cut only for some uses of definitions,
+	// `defs_cut`, is kept: its other marks are right, and a piece with
+	// some links that have no look is better than one with no looks.)
 	if fresh.count < last - first {
 		clear(&marks.pairs)
 		clear(&marks.lines)
