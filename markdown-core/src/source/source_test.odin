@@ -139,6 +139,25 @@ test_layout_keeps_the_anchor :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_layout_reaches_the_anchor_below_lines_that_grow :: proc(t: ^testing.T) {
+	f: Fixture
+	wide := strings.repeat("語", 120, context.temp_allocator)
+	source := strings.concatenate({strings.repeat(strings.concatenate({wide, "\n"}, context.temp_allocator), 20, context.temp_allocator), "here\n", "after\n"}, context.temp_allocator)
+	setup(&f, source, 500)
+	defer teardown(&f)
+	v := &f.view
+	// A range that starts some lines above the anchor: those lines get
+	// more rows than their guess, and the line of the anchor must have
+	// its shaped text all the same.
+	anchor := line_top(v, 20)
+	y0, y1 := line_top(v, 15), anchor + 10
+	testing.expect(t, lay_out(v, y0, y1, anchor))
+	testing.expect_value(t, line_top(v, 20), anchor)
+	testing.expect(t, kept_of(v, 20) != nil)
+	testing.expect(t, laid_out(v, y0, y1))
+}
+
+@(test)
 test_place_stays_through_a_new_width :: proc(t: ^testing.T) {
 	f: Fixture
 	long := strings.repeat("some words of a line ", 30, context.temp_allocator)

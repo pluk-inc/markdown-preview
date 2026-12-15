@@ -369,27 +369,35 @@ laid_out :: proc(v: ^View, y0, y1: f64) -> bool {
 // shaped.
 lay_out :: proc(v: ^View, y0, y1, anchor: f64) -> (changed: bool) {
 	place := take_place(v, anchor)
-	first, _ := line_at(v, y0)
-	// The lines above the kept ones first, from the kept ones up, when
-	// the range reaches the kept ones: so they stay kept.
-	if len(v.kept) > 0 && first < v.kept_first && line_top(v, v.kept_first) < y1 {
-		for line := v.kept_first - 1; line >= first; line -= 1 {
-			shape(v, line)
+	// A line that has more rows than its guess moves the lines below it
+	// down, and the walk can end before the lines that the range had:
+	// with the anchor back at its height, the range is walked again,
+	// until it has no line to shape.
+	for {
+		shaped := false
+		first, _ := line_at(v, y0)
+		// The lines above the kept ones first, from the kept ones up,
+		// when the range reaches the kept ones: so they stay kept.
+		if len(v.kept) > 0 && first < v.kept_first && line_top(v, v.kept_first) < y1 {
+			for line := v.kept_first - 1; line >= first; line -= 1 {
+				shape(v, line)
+			}
+			shaped = true
+		}
+		walk := walk_from(v, y0)
+		for line in walk_next(&walk, y1) {
+			if kept_of(v, line) == nil {
+				shape(v, line)
+				shaped = true
+			}
+			walk_step(&walk)
+		}
+		if !shaped {
+			return
 		}
 		changed = true
-	}
-	walk := walk_from(v, y0)
-	for line in walk_next(&walk, y1) {
-		if kept_of(v, line) == nil {
-			shape(v, line)
-			changed = true
-		}
-		walk_step(&walk)
-	}
-	if changed {
 		restore_place(v, place)
 	}
-	return
 }
 
 // Keeps the shaped text of the lines between two heights of the page

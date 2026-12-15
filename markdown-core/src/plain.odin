@@ -11,6 +11,7 @@ import "core:sync"
 import "base:runtime"
 import "document"
 import "layout"
+import "renderer"
 import "source"
 import "text"
 
@@ -49,6 +50,12 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		front_rows_end(ctx)
 		reveal_update(ctx)
 		ctx.fold_slide = nil
+		// The pictures of the page show no more (an animated one would
+		// go on with its frames), and the bounce of a match of Find is
+		// of the page: a frame of the source ends neither.
+		clear(&ctx.page.shown)
+		ctx.find_bounce, ctx.bounce_shown = false, false
+		renderer.set_overlay(&ctx.gpu, nil)
 		layout.begin(&ctx.page, nil, ctx.style, 0)
 		ctx.layout_valid = false
 		ctx.plain_on = true
@@ -56,7 +63,7 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 			plain_begin(ctx)
 		}
 	} else {
-		// The block of the first line of the view goes to the top of
+		// The text of the first line of the view goes to the top of
 		// the view.
 		// A view of the source that never had a width has the place of
 		// the page still.
@@ -64,7 +71,7 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 			ctx.place = {}
 			if place, known := ctx.plain_place.?; known && ctx.doc.count > 0 && place.y > ctx.plain.origin + 0.5 {
 				start, _ := source.line_range(&ctx.plain, clamp(place.line, 0, source.line_count(&ctx.plain) - 1))
-				ctx.place = {known = true, place = {at = {block = document.block_at_offset(&ctx.doc, start)}}, y = place.y}
+				ctx.place = {known = true, place = {at = document.address_of(&ctx.doc, start)}, y = place.y}
 			}
 		}
 		plain_end(ctx)
@@ -78,8 +85,7 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 
 // Starts the view of the source at the width of the view, with the place
 // of the reader where it was. A view that comes from the page has the
-// line of the source that the block at the top of the page starts at,
-// at the top.
+// line of the source of the text at the top of the page, at the top.
 @(private)
 plain_begin :: proc(ctx: ^Ctx) {
 	size := f32(ctx.style.body_size) * PLAIN_SIZE
@@ -95,7 +101,15 @@ plain_begin :: proc(ctx: ^Ctx) {
 	source.begin(&ctx.plain, ctx.doc.source, style, ctx.layout_width, plain_past_end(ctx))
 	ctx.plain_valid = true
 	if ctx.place.known && ctx.doc.count > 0 {
-		start := document.block_start(&ctx.doc, clamp(ctx.place.place.block, 0, ctx.doc.count - 1))
+		// Of the line of the page, not of its block: a reader in the
+		// middle of long code stays there. A line with no place in the
+		// source (a drawing) has the start of its block.
+		at := ctx.place.place.at
+		at.block = clamp(at.block, 0, ctx.doc.count - 1)
+		start, mapped := document.source_of(&ctx.doc, at)
+		if !mapped {
+			start = document.block_start(&ctx.doc, at.block)
+		}
 		ctx.plain_place = source.Place{line = source.line_of(&ctx.plain, start), y = ctx.place.y}
 	}
 	ctx.place = {}

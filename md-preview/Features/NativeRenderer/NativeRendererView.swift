@@ -815,11 +815,15 @@ final class NativeRendererView: NSView {
             discardLanguagePopover()
             endFrontValue(commit: true)
             let on = showsSource
-            guard hasPageToDraw else {
+            // The source has no caret yet: the keys scroll there, and
+            // the page has a caret again when it comes back.
+            if on { clearCaret() }
+            if hasPageToDraw {
+                drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
+            } else {
                 mdcore_set_source_mode(ctx, on)
-                return
             }
-            drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
+            if !on { placeCaretInView() }
             updateCaretIndicator()
         }
     }
