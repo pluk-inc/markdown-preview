@@ -56,6 +56,7 @@ final class Document {
     func replaceContents(markdown: String, fileURL: URL? = nil) { contents = markdown }
 }
 enum NSSound { static func beep() {} }
+enum RendererSetting { case web, native; static var current = RendererSetting.web }
 // What the session needs of an editor, as in production.
 protocol DocumentEditor: AnyObject {
     var contentDidChange: (() -> Void)? { get set }
@@ -92,6 +93,8 @@ final class Split {
     // The native renderer's view, when a case has one: it is the editor
     // then, and the web editor is not used.
     var nativeEditor: NativeEditor?
+    // The view that a render makes, for a window that had no page.
+    var nativeEditorOfRender: NativeEditor?
     var isNativeEditing = false
     var documentEditor: (any DocumentEditor)? { isNativeEditing ? nativeEditor : editorViewController }
     func enterNativeEditMode() -> NativeEditor? {
@@ -145,7 +148,10 @@ final class Controller {
     var markdownDocument: Document? = Document()
     var documentWindow = Window()
     var rendered = ""
-    func renderCurrentDocument(text: String, fileURL: URL?) { rendered = text }
+    func renderCurrentDocument(text: String, fileURL: URL?) {
+        rendered = text
+        if let made = mainSplit?.nativeEditorOfRender { mainSplit?.nativeEditor = made }
+    }
     func handleRename(to url: URL) { currentFileURL = url }
 '''
 for name in ['enterEditMode', 'beginEditorBaseline', 'editorContentDidChange', 'previewPendingEdits', 'diskFileState', 'saveEditedMarkdown', 'toggleTaskCheckbox', 'saveReadModeChange', 'rerenderCurrentPreview',
@@ -243,6 +249,26 @@ do {
     precondition(c.editorDraftMarkdown == checked && c.currentMarkdown == checked && c.hasUnsavedEditorChanges
                  && c.rendered == checked,
                  "A change to a document with no file must stay in its draft")
+}
+// A new document with no file and the native renderer: the window has no
+// page yet, so Edit Mode renders the text first and the native view is
+// the editor. With the web renderer nothing is rendered.
+for setting in [RendererSetting.native, .web] {
+    RendererSetting.current = setting
+    defer { RendererSetting.current = .web }
+    let c = Controller()
+    c.currentMarkdown = ""
+    c.rendered = "not rendered"
+    let native = NativeEditor()
+    c.mainSplit!.nativeEditorOfRender = native
+    c.enterEditMode()
+    if setting == .native {
+        precondition(c.rendered == "" && c.mainSplit!.documentEditor === native,
+                     "A new document must open in the native view with the native renderer")
+    } else {
+        precondition(c.rendered == "not rendered" && c.mainSplit!.documentEditor !== native,
+                     "A new document must open in the web editor with the web renderer")
+    }
 }
 // The native renderer's view as the editor: the session takes the text
 // from it, wires only what each editor has, and leaves the web editor alone.
