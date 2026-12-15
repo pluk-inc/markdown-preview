@@ -1643,6 +1643,10 @@ test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testin
 		// Two rows with no text between two with text: a point in them is
 		// as high above the one as below the other.
 		"Above.\n\n| H |\n|---|\n| long text |\n| |\n| |\n| b |\n\nBelow.\n",
+		// A last row with a cell of many lines beside a cell of one: a
+		// point low in the short cell is nearer in height to the text
+		// below the table than to the line of its cell.
+		"Above.\n\n| A | B |\n|---|---|\n| a | b |\n| one<br>two<br>three<br>four<br>five<br>six<br>seven | short |\n\nBelow.\n",
 	}
 	for source in SOURCES {
 		f: Fixture
@@ -1824,6 +1828,11 @@ test_the_caret_keeps_its_column_beside_a_cell_of_two_lines :: proc(t: ^testing.T
 			at = next
 		}
 	}
+	// Up from the second line of a cell of two lines is its first line.
+	low := document.Address{block = block, cell = 6, byte = 8}
+	low_x, _, _, _ := caret_y(&f.page, low, false)
+	high, _, went := caret_line_step(&f.page, low, false, low_x, false)
+	testing.expect(t, went && high.cell == 6 && high.byte < 4, fmt.tprintf("up in a cell of two lines is %v", high))
 	// In the cell of two lines, the caret goes to its second line first.
 	first := document.Address{block = block, cell = 3}
 	x, _, _, _ := caret_y(&f.page, first, false)

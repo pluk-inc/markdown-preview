@@ -249,8 +249,11 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	Best :: struct {
 		part, slot, line: int,
 		score:            f64,
+		// The line is of the cell of a table that the point is in: no
+		// text of another block is nearer to the point.
+		in_cell:          bool,
 	}
-	best := Best{-1, -1, -1, 1e30}
+	best := Best{-1, -1, -1, 1e30, false}
 	look :: proc(l: ^Layout, p, slot: int, x: f32, y: f64, best: ^Best) {
 		part := &l.parts[p]
 		box := part.boxes[slot]
@@ -261,7 +264,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 		if box.row_end > box.row_first {
 			// The height in the part, unrounded for the bounds below.
 			at := y - part.top
-			local := Best{-1, -1, -1, 1e30}
+			local := Best{-1, -1, -1, 1e30, false}
 			// `of`: only the lines of this text; nil for each line.
 			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best, of: ^document.Text = nil) {
 				first := int(part.rows[row].line)
@@ -271,7 +274,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 						continue
 					}
 					if score, ok := line_score(part, part.lines[i], x, y); ok && (score < local.score || (score == local.score && i < local.line)) {
-						local^ = {p, slot, i, score}
+						local^ = {p, slot, i, score, false}
 					}
 				}
 			}
@@ -292,9 +295,8 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 				}
 			}
 			if local.line >= 0 {
-				if local.score < best.score {
-					best^ = local
-				}
+				local.in_cell = true
+				best^ = local
 				return
 			}
 			scan(l, part, box, p, slot, row, x, y, &local)
@@ -325,7 +327,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 		}
 		for i in box.line_first ..< box.line_end {
 			if score, ok := line_score(part, part.lines[i], x, y); ok && score < best.score {
-				best^ = {p, slot, i, score}
+				best^ = {p, slot, i, score, false}
 			}
 		}
 	}
@@ -334,7 +336,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	// text.
 	up_p, up_s, down_p, down_s := p, slot, p, slot
 	up, down := true, true
-	for reach := 1; (up || down) && (best.line < 0 || reach == 1); reach *= 4 {
+	for reach := 1; (up || down) && !best.in_cell && (best.line < 0 || reach == 1); reach *= 4 {
 		for _ in 0 ..< reach {
 			if up {
 				up_p, up_s, up = next_box(l, up_p, up_s, -1)
@@ -986,7 +988,14 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 	// with no text is found only by a point in it. Less than a line of
 	// text also from a line that a picture made higher.
 	reach := f64(max(min(height, text_line_height(l, nil)) / 2, 4))
-	for probe := down ? here + f64(height) + 1 : here - 1; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
+	start := down ? here + f64(height) + 1 : here - 1
+	// From the last line of a cell of a table (the first one, for a step
+	// up), the next line is out of its row: no look at the height of the
+	// row that a higher cell beside it gives it.
+	if edge, last := cell_row_edge(l, at, here, down); last {
+		start = down ? max(start, edge + 1) : min(start, edge - 1)
+	}
+	for probe := start; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
 		next, next_upstream = caret_hit(l, goal, probe) or_return
 		_, y, _ := caret_y(l, next, next_upstream) or_return
 		if down ? y > here : y < here {
@@ -994,6 +1003,34 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 		}
 	}
 	return {}, false, false
+}
+
+// For a caret in a cell of a table, in the line at the height `here` of
+// the page: the bottom of its row when the cell has no line below that
+// one (`down`), or the top of its row when it has no line above it.
+// False for each other caret, and where the cell has a line that way.
+@(private)
+cell_row_edge :: proc(l: ^Layout, at: document.Address, here: f64, down: bool) -> (edge: f64, ok: bool) {
+	p, slot := document.locate(l.doc, at.block)
+	b := &l.doc.parts[p].blocks[slot]
+	part := &l.parts[p]
+	if b.kind != .Table || slot >= len(part.boxes) || at.cell < 0 || at.cell >= len(b.cells) {
+		return
+	}
+	box := part.boxes[slot]
+	row := int(box.row_first) + at.cell / b.columns
+	if row >= int(box.row_end) {
+		return
+	}
+	src := &b.cells[at.cell]
+	top := f32(here - part.top)
+	below := row_edge(part.rows, part.decor, box, row + 1)
+	for line in part.lines[part.rows[row].line:below.line] {
+		if part.paras[line.para].src == src && (down ? line.top > top + 0.5 : line.top < top - 0.5) {
+			return
+		}
+	}
+	return part.top + f64(down ? below.top : part.rows[row].top), true
 }
 
 // The place at the start or at the end of the line that a caret is in.
