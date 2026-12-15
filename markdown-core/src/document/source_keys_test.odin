@@ -28,8 +28,14 @@ test_return_in_the_source_goes_on_with_a_list :: proc(t: ^testing.T) {
 	expect_break(t, "3. three|\n", "3. three\n4. |\n")
 	expect_break(t, "- [x] done|\n", "- [x] done\n- [ ] |\n")
 	expect_break(t, "- a\n  - nested|\n", "- a\n  - nested\n  - |\n")
-	// An item with no text: its mark goes.
+	// An item with no text: its mark goes. Not with the caret before
+	// the mark.
 	expect_break(t, "- one\n- |\n", "- one\n|\n")
+	expect_break(t, "- one\n|- \n", "- one\n\n|- \n")
+	// A list in a quote, and a quote in an item.
+	expect_break(t, "> - one|\n", "> - one\n> - |\n")
+	expect_break(t, "> - one\n> - |\n", "> - one\n> |\n")
+	expect_break(t, "- > one|\n", "- > one\n- > |\n")
 	// Before the mark, and in text that is no item: a line break.
 	expect_break(t, "|- one\n", "\n|- one\n")
 	expect_break(t, "a par|agraph\n", "a par\n|agraph\n")
@@ -50,6 +56,9 @@ test_return_in_the_source_keeps_quotes_and_indents :: proc(t: ^testing.T) {
 	// In a list item and in a quote: under the fence.
 	expect_break(t, "- ```|", "- ```\n  |\n  ```")
 	expect_break(t, "> ```|", "> ```\n> |\n> ```")
+	expect_break(t, "> ```|\n> \n> text\n", "> ```\n> |\n> ```\n> \n> text\n")
+	// A fence that is closed: the new line is under the fence too.
+	expect_break(t, "- ```|\n  code\n  ```\n", "- ```\n  |\n  code\n  ```\n")
 	// Before text that the parser reads as its code, after an empty
 	// line.
 	expect_break(t, "- a\n  - ```|\n\n> quote\n", "- a\n  - ```\n    |\n    ```\n\n> quote\n")

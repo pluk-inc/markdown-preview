@@ -20,9 +20,10 @@ import "core:strings"
 //   the mark of the next item (a number one higher, a task that is not
 //   done). The text after the caret is the text of the new item.
 // - In a list item with no text, and in a line of a quote with no text:
-//   the mark goes, and the line is empty. Return two times ends a list.
-// - In a line of a quote, after its marks: a line break and the marks.
-// - In each other place: a line break.
+//   the mark goes (the marks of the quotes that a list is in stay).
+//   Return two times ends a list.
+// - In each other line of text: a line break, and the indent and the
+//   marks of quotes that the line starts with.
 //
 // `text` is memory of `allocator`, the caller's to delete, also when it
 // is empty.
@@ -40,13 +41,14 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	bare_quote :: proc(source: []u8, line, line_end: int) -> bool {
 		return skip_quote_marks(source, line, line_end) == line_end && !blank(source[line:line_end])
 	}
-	// The line after a fence is empty, or there is none: the fence was
+	// The line after a fence is empty (with the marks of its quotes at
+	// most), or there is none: the fence was
 	// typed in a line of its own, and the text after it is not its
 	// code. (The parser reads all of that text as code, to the end of
 	// what the fence is in.)
 	fence_alone :: proc(source: []u8, next: int) -> bool {
 		end, _ := line_at(source, next)
-		return next >= len(source) || blank(source[next:end])
+		return next >= len(source) || skip_quote_marks(source, next, end) == end
 	}
 	line := line_start(source, offset)
 	line_end, next := line_at(source, line)
@@ -65,15 +67,19 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	b := block_at(doc, block)
 	line = max(line, block_start(doc, block))
 	if b.kind == .Code {
-		if from, to, is_fence := fence_run(source, line, line_end); b.fenced && !b.closed && is_fence && line == fence_start(doc, block) && blank(source[offset:line_end]) && fence_alone(source, next) {
-			// As the page does it (`typed_fence`): the lines are
-			// under the fence, also in a list item and in a quote.
+		if from, to, is_fence := fence_run(source, line, line_end); b.fenced && is_fence && line == fence_start(doc, block) && blank(source[offset:line_end]) {
+			// After the fence: the first line of the code, under the
+			// fence, also in a list item and in a quote, as the page
+			// does it (`typed_fence`). A fence that is open and alone
+			// gets its closing fence.
 			strings.write_string(&out, nl)
 			write_code_lead(&out, doc, block)
 			caret = offset + strings.builder_len(out)
-			strings.write_string(&out, nl)
-			write_code_lead(&out, doc, block)
-			strings.write_bytes(&out, source[from:to])
+			if !b.closed && fence_alone(source, next) {
+				strings.write_string(&out, nl)
+				write_code_lead(&out, doc, block)
+				strings.write_bytes(&out, source[from:to])
+			}
 			return offset, offset, strings.to_string(out), caret
 		}
 		return carry(&out, nl, source[line:line_lead(source, line, offset, b.quote_depth)], offset)
@@ -81,35 +87,42 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	if b.kind != .Paragraph && b.kind != .Heading {
 		return carry(&out, nl, nil, offset)
 	}
-	if is_item(doc, block) {
-		if line != block_start(doc, block) {
-			// A later line of the item: under the text of the line.
-			return carry(&out, nl, source[line:line_lead(source, line, offset, 0)], offset)
-		}
-		if len(b.text.bytes) == 0 {
-			return line, line_end, "", line
-		}
-		// After the mark, and the box of a task.
-		mark_end, _, found := list_mark_at(source, line_lead(source, line, line_end, 0), line_end)
-		if !found || offset < mark_end {
+	// What the line starts with: its indent and the marks of its
+	// quotes.
+	lead := line_lead(source, line, line_end, b.quote_depth)
+	if mark_end, _, found := list_mark_at(source, lead, line_end); found && b.marker != .None && line == block_start(doc, block) {
+		// The first line of a list item. Before its mark: a line
+		// before the item.
+		if offset < mark_end {
 			return carry(&out, nl, nil, offset)
 		}
+		if len(b.text.bytes) == 0 {
+			// The mark goes; the marks of the quotes of the item stay.
+			quotes := lead
+			for quotes > line && source[quotes - 1] != '>' {
+				quotes -= 1
+			}
+			strings.write_bytes(&out, source[line:quotes > line ? lead : line])
+			return line, line_end, strings.to_string(out), line + strings.builder_len(out)
+		}
 		strings.write_string(&out, nl)
-		if !item_mark(doc, block, &out) {
+		strings.write_bytes(&out, source[line:lead])
+		if !item_mark_at(source, lead, b.marker == .Task_Open || b.marker == .Task_Done, &out) {
 			strings.builder_reset(&out)
 			return carry(&out, nl, nil, offset)
 		}
+		// A quote that starts in the item goes on in the new one.
+		if after := min(mark_end + 1, line_end); b.quote_depth > 0 && after < line_end && source[after] == '>' {
+			strings.write_bytes(&out, source[after:line_lead(source, after, line_end, b.quote_depth)])
+		}
 		return offset, offset, strings.to_string(out), offset + strings.builder_len(out)
 	}
-	if b.quote_depth > 0 {
-		if bare_quote(source, line, line_end) {
-			return line, line_end, "", line
-		}
-		if lead := line_lead(source, line, line_end, b.quote_depth); offset >= lead {
-			return carry(&out, nl, source[line:lead], offset)
-		}
+	if b.quote_depth > 0 && bare_quote(source, line, line_end) {
+		return line, line_end, "", line
 	}
-	return carry(&out, nl, nil, offset)
+	// Under the text of the line: after its indent and its marks of
+	// quotes.
+	return carry(&out, nl, source[line:min(lead, offset)], offset)
 }
 
 // What a typed character does when it is a bracket or a quote mark.

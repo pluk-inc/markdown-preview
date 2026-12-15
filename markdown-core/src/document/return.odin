@@ -238,8 +238,14 @@ empty_item :: proc(doc: ^Document, block: int) -> (start, end: int, ok: bool) {
 // that a list item cannot have.
 @(private)
 item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
-	source := doc.source
-	at := block_start(doc, block)
+	b := block_at(doc, block)
+	return item_mark_at(doc.source, block_start(doc, block), b.marker == .Task_Open || b.marker == .Task_Done, out)
+}
+
+// `item_mark` for a mark that is at `at` of the source, after spaces;
+// `task`: the item has a box.
+item_mark_at :: proc(source: []u8, at: int, task: bool, out: ^strings.Builder) -> bool {
+	at := at
 	start := at
 	for at < len(source) && (source[at] == ' ' || source[at] == '\t') {
 		at += 1
@@ -267,8 +273,7 @@ item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
 		return false
 	}
 	strings.write_byte(out, ' ')
-	b := block_at(doc, block)
-	if b.marker == .Task_Open || b.marker == .Task_Done {
+	if task {
 		strings.write_string(out, "[ ] ")
 	}
 	return true

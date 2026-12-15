@@ -75,8 +75,14 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		if from < document.block_start(doc, t.block) || to > document.content_end(doc, t.block) {
 			return t, true
 		}
-		if b.kind == .Table && strings.contains_any(string(src[from:to]), "|\r\n") {
-			return t, true
+		// In a table, in one cell: no line break and no bar of the
+		// cells (a bar after "\" is text of the cell).
+		if b.kind == .Table {
+			for c, i in src[from:to] {
+				if c == '\n' || c == '\r' || (c == '|' && (from + i == 0 || src[from + i - 1] != '\\')) {
+					return t, true
+				}
+			}
 		}
 	}
 	t.range = true
@@ -105,14 +111,18 @@ plain_format_pairs :: proc(ctx: ^Ctx, t: Target) -> []document.Pair {
 // line and its closing fence, with the caret in the line.
 @(private)
 plain_type_mark :: proc(ctx: ^Ctx, mark: string) -> bool {
-	at := ctx.plain_caret
-	text, caret := mark, at + len(mark)
+	// In the place of the spaces of the line: a mark after four of
+	// them would be code.
+	src := ctx.doc.source
+	line := document.line_start(src, ctx.plain_caret)
+	line_end, _ := document.line_at(src, line)
+	text, caret := mark, line + len(mark)
 	if strings.has_prefix(mark, "```") {
-		nl := document.line_ending(ctx.doc.source)
+		nl := document.line_ending(src)
 		text = strings.concatenate({mark, nl, nl, "```"}, context.temp_allocator)
 		caret += len(nl)
 	}
-	plain_apply(ctx, {at, at, text}, -1, caret, caret)
+	plain_apply(ctx, {line, line_end, text}, -1, caret, caret)
 	return true
 }
 
