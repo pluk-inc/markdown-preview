@@ -61,14 +61,6 @@ private extension AppearanceMode {
         case .dark: return NSLocalizedString("Dark", comment: "Appearance mode")
         }
     }
-
-    var appearance: NSAppearance? {
-        switch self {
-        case .automatic: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
 }
 
 @main
@@ -153,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
+        RendererSetting.moveToSharedSettings()
         NativeRendererWarmUp.start()
         ReleaseNotes.noteLaunch()
     }
@@ -1937,5 +1930,19 @@ private extension NSMenu {
             if let found = item.submenu?.firstItem(where: matches) { return found }
         }
         return nil
+    }
+}
+
+extension AppDelegate: NativeRendererAppParts {
+    var editorShowsSource: Bool { EditorSourceModeSetting.current }
+
+    func presentTable(markdown: String, title: String?, of page: NativeRendererView) {
+        NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: page.assetBaseURL,
+                                         textZoom: page.textZoom, documentURL: page.documentURL,
+                                         openMarkdownFile: page.markdownFileOpened, relativeTo: page.window)
+    }
+
+    func presentDiagram(svg: String, title: String?, of page: NativeRendererView) {
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: page.window)
     }
 }

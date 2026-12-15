@@ -122,7 +122,7 @@ cd markdown-preview
 open markdown-preview.xcodeproj
 ```
 
-The build needs the [Odin](https://odin-lang.org) compiler for the experimental native renderer in [`markdown-core/`](markdown-core/README.md). Turn that renderer on in Settings → Advanced; the web view is the default.
+The build needs the [Odin](https://odin-lang.org) compiler for the experimental native renderer in [`markdown-core/`](markdown-core/README.md). Turn that renderer on in Settings → Advanced; the web view is the default. The setting is also for Quick Look previews: with it on, a preview is drawn by the native renderer.
 
 Build and run the `markdown-preview` scheme. Swift Package Manager will resolve [Sparkle](https://github.com/sparkle-project/Sparkle), [Sentry](https://github.com/getsentry/sentry-cocoa), and [swift-markdown](https://github.com/swiftlang/swift-markdown) on first build.
 
@@ -147,6 +147,7 @@ Share as Link encrypts the document on your Mac (AES-256-GCM) before it is uploa
 ```
 md-preview/         Main app target (AppKit, WKWebView)
 quick-look/         Quick Look extension (.appex)
+quick-look-web-pictures/  Service of the extension that loads web images for a native preview
 scripts/            Release & rollback automation
 Version.xcconfig    Marketing & build version (single source of truth)
 appcast.xml         Sparkle update feed

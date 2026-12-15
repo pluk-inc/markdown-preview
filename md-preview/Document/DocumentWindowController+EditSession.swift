@@ -23,7 +23,13 @@ extension DocumentWindowController {
 
         // With the native renderer, its view is the editor: it has the
         // document already. The web editor comes in for the web renderer.
-        let native = split.enterNativeEditMode()
+        var native = split.enterNativeEditMode()
+        // A window with no file has no page yet (`display` renders only a
+        // file), and the native view comes with a render.
+        if native == nil, currentFileURL == nil, RendererSetting.current == .native {
+            renderCurrentDocument(text: markdown, fileURL: nil)
+            native = split.enterNativeEditMode()
+        }
         let editor: any DocumentEditor
         if let native {
             editor = native

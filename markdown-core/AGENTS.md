@@ -1184,6 +1184,33 @@ These came from the maintainer. Do not undo one without asking.
   title that folds is one on a control: the second click of a fast
   pair toggles and selects no word (`mdcore_fold_at`, the host).
 
+### Quick Look previews use the native page (2026-12-15)
+
+With the renderer setting on native, the Quick Look extension shows a
+preview in `NativeRendererView`, not in a web view. The setting is in
+the app group, which the extension reads (`RendererSetting`; the app
+moves an older value at its launch). No Metal device, or the setting on
+web: the web page, as before, and the web view is made only then.
+
+- The page of a preview only shows. It has no owner that saves, so the
+  view gives no table menus and no language list, and a task box is
+  off. The view decides this from its callbacks
+  (`documentChangedInReadMode`, `taskCheckboxToggled`), not from a flag.
+- The parts of the app around the page (items of the menu bar, the
+  window of a table, the window of a diagram) are behind
+  `NativeRendererAppParts`, which `AppDelegate` gives. The extension has
+  none, so Expand Table and the window button of a diagram do not show.
+- A window of the extension is in another process and never reports
+  that it shows: `windowIsInAnotherProcess`.
+- The system gives a Quick Look extension no network, also with the
+  entitlement (`deny network-outbound`). The pictures of the web load in
+  an XPC service of the extension, `quick-look-web-pictures`, with a
+  sandbox of its own: network, no files. The view takes the loader as a
+  parameter (`webPictureLoader`); the app loads in its own process. A
+  hidden web view for the loads was refused by the maintainer.
+- The extension compiles the whole view, with its editor. A split of
+  the view into a reader and the editor parts is open work.
+
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
@@ -2658,10 +2685,11 @@ The order of the next steps, from the review of the second step:
   mode) asks for `editorViewController`, which is nil in the native
   view's Edit Mode; a path that needs the text or the session asks for
   `documentEditor`.
-- A new document with no file opens in the web editor also with the
-  native renderer on: the native view comes with a document that has a
-  file. And a change of the renderer setting during Edit Mode in the
-  native view leaves Edit Mode, with the edits kept as the draft.
+- A new document with no file (File > New) opens in the native view
+  too: a window with no file is not rendered when it opens, so
+  `enterEditMode` renders its text first, and the native view is there
+  for Edit Mode. A change of the renderer setting during Edit Mode in
+  the native view leaves Edit Mode, with the edits kept as the draft.
 - Done: the keys that move the caret (`mdcore_caret_move`). A step of
   a character or a word is in the document (`document/move.odin`): a
   character is one as a reader sees it (the grapheme iterator of
