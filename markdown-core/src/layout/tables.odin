@@ -156,30 +156,29 @@ TABLE_CELL_MOST :: 4096
 // the others are read from here: four bytes for a cell.
 //
 // They are the numbers that `table_widths` gets from the cells, so the
-// widths of the columns that it makes from them are the same.
+// widths of the columns that it makes from them are the same. Only of a
+// table that measures its cells and has no picture: each other table
+// shapes each cell for its rows, and gains nothing.
 @(private)
 Kept_Cells :: struct {
-	state:    Kept_State,
+	state:   Kept_State,
 	// The table that they are of, or that the next ones are kept of
-	// (`wanted`): the one that the last change of rows was in.
-	wanted:   bool,
-	part:     int,
-	slot:     int,
+	// (`Kept_State.Wanted`): the one that the last change of rows was in.
+	part:    int,
+	slot:    int,
 	// What the numbers depend on, other than the text of the cells and
 	// the layout (a new layout keeps none, `reset`).
-	columns:  int,
-	pictured: bool,
-	measured: bool,
-	width:    f32,
+	columns: int,
+	width:   f32,
 	// For each cell, in the order of the table: no number for an empty
 	// cell (`KEPT_EMPTY`), the width that it was measured with, or the
 	// width of its shaped text below zero, for a cell that is not
 	// measured (`cell_measure`).
-	cells:    [dynamic]f32,
+	cells:   [dynamic]f32,
 	// The widest cells of the columns, which are shaped for the widths
 	// (`TABLE_CHECKED`), with the width of their shaped text: a cell
 	// that is one of them again is not shaped again.
-	checked:  [dynamic]Shaped_Cell,
+	checked: [dynamic]Shaped_Cell,
 }
 
 @(private)
@@ -189,6 +188,9 @@ Kept_State :: enum u8 {
 	// (`apply_change`): the change of its rows makes them the ones of
 	// the table after it (`kept_rows`), and each other change ends them.
 	Before,
+	// None, and the next widths of the columns of the table keep them
+	// (`table_widths`).
+	Wanted,
 	Ready,
 }
 
@@ -201,11 +203,21 @@ kept_below_zero :: proc(value: f32) -> bool {
 	return transmute(u32)value >> 31 != 0
 }
 
-// The number that is kept for a cell that is not empty, and false for one
-// that has no number that can be kept. `shaped`, `index`: as `cell_width`,
-// for a cell that is not measured.
+@(private)
+kept_clear :: proc(l: ^Layout) {
+	clear(&l.kept.cells)
+	clear(&l.kept.checked)
+	l.kept.state = .None
+}
+
+// The number that is kept for a cell, and false for one that has no
+// number that can be kept. `shaped`, `index`: as `cell_width`, for a cell
+// that is not measured.
 @(private)
 cell_kept :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look: Text_Look, shaped: ^[dynamic]Shaped_Cell = nil, index := 0) -> (value: f32, ok: bool) {
+	if len(cell.bytes) == 0 {
+		return KEPT_EMPTY, true
+	}
 	if m, measured := cell_measure(l, b, cell, look); measured {
 		return m.width, m.width == m.width && !kept_below_zero(m.width)
 	}
@@ -213,34 +225,20 @@ cell_kept :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look: Te
 	return -natural, kept_below_zero(-natural)
 }
 
-// The kept widths of the cells of a table, or nil when there are none
-// for it as it is now.
+// True for the table that the widths of the cells are kept of, in a room
+// of `width`.
 @(private)
-kept_of :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32) -> []f32 {
+kept_wanted :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32) -> bool {
 	k := &l.kept
-	if k.state != .Ready || !kept_wanted(l, part, b) {
-		return nil
-	}
-	if k.columns != b.columns || k.pictured != b.pictured || k.measured != table_measured(l, b) || k.width != width || len(k.cells) != table_rows(b) * b.columns {
-		return nil
-	}
-	return k.cells[:]
-}
-
-// True for the table that the widths of the cells are kept of.
-@(private)
-kept_wanted :: proc(l: ^Layout, part: int, b: ^document.Block) -> bool {
-	k := &l.kept
-	return k.wanted && k.part == part && k.slot < l.doc.parts[part].count && b == &l.doc.parts[part].blocks[k.slot]
+	return k.state >= .Wanted && k.part == part && k.slot < l.doc.parts[part].count && b == &l.doc.parts[part].blocks[k.slot] && k.columns == b.columns && k.width == width
 }
 
 // At the start of each change of the document: the kept widths are of
-// the table before it, and no table is the one to keep them of, until
-// the change says that it is one of rows (`kept_rows`).
+// the table before it, until the change says that it is one of rows of
+// that table (`kept_rows`).
 @(private)
 kept_change :: proc(l: ^Layout) {
 	l.kept.state = l.kept.state == .Ready ? .Before : .None
-	l.kept.wanted = false
 }
 
 // For a change of rows of the table `b`: the kept widths are of that
@@ -252,23 +250,21 @@ kept_change :: proc(l: ^Layout) {
 @(private)
 kept_rows :: proc(l: ^Layout, index, slot: int, b: ^document.Block, width: f32, change: document.Change) {
 	k := &l.kept
-	before := k.state == .Before && k.part == index && k.slot == slot
-	k.state = .None
-	k.wanted, k.part, k.slot = true, index, slot
 	columns, rows := b.columns, table_rows(b)
+	before := k.state == .Before && k.part == index && k.slot == slot && k.columns == columns && k.width == width
+	k.state = .None
+	if b.pictured || !table_measured(l, b) {
+		return
+	}
+	k.state = .Wanted
+	k.part, k.slot, k.columns, k.width = index, slot, columns, width
 	head, tail := change.rows_head, change.rows_tail
-	// The first row is the header, which has another look: a change of it
-	// makes all of the table again.
-	if !before || head < 1 || head + tail > min(change.rows_was, rows) || len(k.cells) != change.rows_was * columns {
+	if !before || head + tail > min(change.rows_was, rows) || len(k.cells) != change.rows_was * columns {
 		return
 	}
-	if k.columns != columns || k.pictured != b.pictured || k.measured != table_measured(l, b) || k.width != width {
-		return
-	}
-	first, end := head * columns, (rows - tail) * columns
+	first, end, was_end := head * columns, (rows - tail) * columns, (change.rows_was - tail) * columns
 	// The cells below the change have other numbers, and the ones of
 	// its rows are other cells.
-	was_end := (change.rows_was - tail) * columns
 	for i := len(k.checked) - 1; i >= 0; i -= 1 {
 		switch cell := int(k.checked[i].cell); {
 		case cell >= was_end:
@@ -277,22 +273,33 @@ kept_rows :: proc(l: ^Layout, index, slot: int, b: ^document.Block, width: f32, 
 			unordered_remove(&k.checked, i)
 		}
 	}
-	remove_range(&k.cells, first, was_end)
-	rest := len(k.cells) - first
-	resize(&k.cells, rows * columns)
-	copy(k.cells[end:], k.cells[first:][:rest])
-	_, body := table_looks(l, b, width)
+	if end != was_end {
+		rest := len(k.cells) - was_end
+		if end > was_end {
+			resize(&k.cells, rows * columns)
+		}
+		copy(k.cells[end:][:rest], k.cells[was_end:][:rest])
+		resize(&k.cells, rows * columns)
+	}
+	looks_head, body := table_looks(l, b, width)
 	for &cell, at in b.cells[first:end] {
-		value := f32(KEPT_EMPTY)
-		if len(cell.bytes) > 0 {
-			ok: bool
-			if value, ok = cell_kept(l, b, &cell, body); !ok {
-				return
-			}
+		// The first row is the header, which has another look.
+		value, ok := cell_kept(l, b, &cell, first + at < columns ? looks_head : body)
+		if !ok {
+			return
 		}
 		k.cells[first + at] = value
 	}
 	k.state = .Ready
+}
+
+// Adds a cell to the cells that were shaped for their widths. Returns
+// false for a cell that is before the last one of the list.
+@(private)
+shaped_add :: proc(shaped: ^[dynamic]Shaped_Cell, index: int, width: f32, shaped_text: ^text.Paragraph) -> (in_order: bool) {
+	in_order = len(shaped) == 0 || int(shaped[len(shaped) - 1].cell) < index
+	append(shaped, Shaped_Cell{i32(index), width, shaped_text})
+	return
 }
 
 @(private)
@@ -445,9 +452,8 @@ cell_width :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, shaped: ^[
 	}
 	in_order = true
 	if shaped != nil {
-		in_order = len(shaped) == 0 || int(shaped[len(shaped) - 1].cell) < index
 		kept := index < TABLE_KEPT ? para.handle : nil
-		append(shaped, Shaped_Cell{i32(index), width, kept})
+		in_order = shaped_add(shaped, index, width, kept)
 		if kept != nil {
 			return
 		}
@@ -525,24 +531,28 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	// The number of each cell: read from the ones that are kept of this
 	// table, or from the cell, and then kept when this is the table to
 	// keep them of (`Kept_Cells`).
-	kept := kept_of(l, part, b, width)
-	keep := kept == nil && kept_wanted(l, part, b)
+	wanted := kept_wanted(l, part, b, width)
+	kept: []f32
+	if wanted && l.kept.state == .Ready && len(l.kept.cells) == len(cells) {
+		kept = l.kept.cells[:]
+	}
+	keep := wanted && kept == nil
 	if keep {
-		l.kept.state = .None
+		l.kept.state = .Wanted
 		clear(&l.kept.cells)
 		reserve(&l.kept.cells, len(cells))
 	}
 	for &cell, index in cells {
-		value := f32(KEPT_EMPTY)
+		value: f32
 		if kept != nil {
 			value = kept[index]
-		} else if len(cell.bytes) > 0 {
+		} else {
 			ok: bool
 			value, ok = cell_kept(l, b, &cell, index < columns ? head : body, shaped, index)
-			keep &&= ok
-		}
-		if keep {
-			append(&l.kept.cells, value)
+			if keep {
+				keep = ok
+				append(&l.kept.cells, value)
+			}
 		}
 		if value != value {
 			continue
@@ -552,7 +562,7 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 			// Not measured: the width of its shaped text. One that is
 			// read has no shaped text for the rows of this step.
 			if kept != nil && shaped != nil {
-				append(shaped, Shaped_Cell{i32(index), -value, nil})
+				shaped_add(shaped, index, -value, nil)
 			}
 			widths[col] = max(widths[col], -value + 1)
 			continue
@@ -572,14 +582,12 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 		}
 	}
 	if keep {
-		k := &l.kept
-		k.columns, k.pictured, k.measured, k.width = columns, b.pictured, table_measured(l, b), width
-		k.state = .Ready
+		l.kept.state = .Ready
 	}
 	// A widest cell of a column is shaped after the cells before it.
 	// Not one that was shaped for the kept widths: its width is there.
 	was_checked := kept == nil ? nil : slice.clone(l.kept.checked[:], context.temp_allocator)
-	if kept != nil || keep {
+	if wanted {
 		clear(&l.kept.checked)
 	}
 	sorted := true
@@ -596,8 +604,7 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 				if int(was.cell) == checked.cell {
 					natural, known = was.width, true
 					if shaped != nil {
-						in_order = len(shaped) == 0 || int(shaped[len(shaped) - 1].cell) < checked.cell
-						append(shaped, Shaped_Cell{i32(checked.cell), natural, nil})
+						in_order = shaped_add(shaped, checked.cell, natural, nil)
 					}
 					break
 				}
@@ -605,7 +612,7 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 			if !known {
 				natural, in_order = cell_width(l, cell, look, shaped, checked.cell)
 			}
-			if kept != nil || keep {
+			if wanted {
 				append(&l.kept.checked, Shaped_Cell{i32(checked.cell), natural, nil})
 			}
 			sorted &&= in_order
@@ -620,7 +627,9 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 					clear(shaped)
 				}
 				// The kept numbers of the cells with such a font are wrong too.
-				l.kept.state = .None
+				if l.kept.state == .Ready {
+					l.kept.state = .Wanted
+				}
 				return table_widths(l, part, b, width, shaped)
 			}
 			widths[col] = max(widths[col], natural + 1)

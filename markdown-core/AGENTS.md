@@ -2048,6 +2048,9 @@ numbers are of an M3 Pro):
   - With the widths kept, what a key in a table of 20,000 rows costs
     is the copies of the records (next item) and `close_part`: about
     45 % of it.
+  - A key reads all the kept numbers for the widest cells of each
+    column (0.1 to 0.25 ms for 120,000 cells). The widest cells of
+    each column, kept too, would make that a read of the changed cells.
   - Each key copies the records of the part two times
     (`open_for_work`, `end_work`), and the records below the changed
     rows go to `below` and back, also when the rows kept their
@@ -2079,8 +2082,9 @@ numbers are of an M3 Pro):
     field of "what is the same in the one changed block" with a unit
     would be one concept.
 - The widths of the columns are made from each cell of the table in
-  its first step, at each new width, and at each typed character in
-  the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
+  its first step, at each new width, and at the first typed character
+  in the table (each later one reads the kept widths of the cells,
+  `Kept_Cells`, 2026-12-15): 0.03 microseconds for a cell of plain text (13 to 17 ms
   for the first view of a table of 100,000 rows of 6 cells). The
   natural widths of the columns (before the table is made narrower)
   do not depend on the width of the page, but for a picture: a new

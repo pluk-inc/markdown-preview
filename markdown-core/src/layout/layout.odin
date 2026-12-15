@@ -689,8 +689,7 @@ reset :: proc(l: ^Layout) {
 	l.open = -1
 	l.content_height = 0
 	// Of another layout: another width, another style.
-	clear(&l.kept.cells)
-	l.kept.state, l.kept.wanted = .None, false
+	kept_clear(l)
 }
 
 destroy :: proc(l: ^Layout) {

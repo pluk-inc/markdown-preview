@@ -1251,10 +1251,10 @@ test_edits_that_follow_each_other_in_a_table_keep_the_widths_of_its_cells :: pro
 				fresh: Fixture
 				setup(&fresh, now, width)
 				all_of(&fresh.page)
-				fresh.page.kept.wanted, fresh.page.kept.part, fresh.page.kept.slot = true, f.page.kept.part, f.page.kept.slot
 				b := &fresh.doc.parts[f.page.kept.part].blocks[f.page.kept.slot]
-				left, right := nest_x(&fresh.page, b)
-				widths, _ := table_widths(&fresh.page, f.page.kept.part, b, fresh.page.column - left - right)
+				fresh.page.kept.state, fresh.page.kept.part, fresh.page.kept.slot = .Wanted, f.page.kept.part, f.page.kept.slot
+				fresh.page.kept.columns, fresh.page.kept.width = b.columns, table_room(&fresh.page, b)
+				widths, _ := table_widths(&fresh.page, f.page.kept.part, b, table_room(&fresh.page, b))
 				delete(widths)
 				free_all(context.temp_allocator)
 				same := len(fresh.page.kept.cells) == len(f.page.kept.cells)

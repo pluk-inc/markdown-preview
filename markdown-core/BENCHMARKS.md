@@ -4626,3 +4626,54 @@ The app, for the changes in the host view: `app.py --renderer native
 #836, ten launches each: no row marked. Instructions are the same
 (0.0 %), memory is the same (-0.5 %), and the times are inside the
 spread of the runs (-1 to -4 %).
+
+## A key in a large table measures only the cells of its rows (2026-12-15)
+
+The widths of the columns of a table come from each of its cells, so
+each key in a table measured each cell of it: over 90 % of a key in a
+table of 20,000 rows (a profile of `bench.m` with 1,500 keys at the
+caret). The layout now keeps the width of each cell of the table of
+the last change of rows, four bytes for a cell, and a key measures the
+cells of the rows that it changed.
+
+`core.py --case type --base origin/main --documents
+table,table-mixed,table-mixed20,long,real`, four runs. A typed
+character at a caret that a click put in the view:
+
+| Document | `main` | The change | Instructions |
+| --- | --- | --- | --- |
+| `table`, 2,000 rows | 3.63 ms | 1.26 ms | 29 M to 6.3 M, -78.8 % |
+| `table-mixed`, 2,000 rows | 4.20 ms | 1.49 ms | -79.9 % |
+| `table-mixed20`, 20,000 rows | 13.6 ms | 3.66 ms | 304 M to 46.9 M, -84.6 % |
+| `long`, `real` (no large table) | 0.86, 1.24 ms | 0.81, 1.20 ms | +0.2 %, -0.0 % |
+
+The Mac was busy for this run, so the times of the two small tables
+are high; an earlier run of the same code gave 1.43 to 0.66 ms for
+`table`. The other cases of `type` change text with
+`mdcore_replace_text`, which parses the table as a piece: no change.
+
+In the app (Release builds of `main` and the change, native Edit Mode,
+the caret near the top of the document, 40 keys sent to the process
+150 ms apart, CPU and instructions of the app process for each key,
+with what the app does when it is idle taken off). The app was not in
+front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table`, a character and Backspace in turns | 12.0 ms, 31.0 M | 2.4 ms, 6.6 M |
+| `table-mixed20`, a character and Backspace in turns | 42.9 ms, 324 M | 6.5 ms, 45.4 M |
+| `table-mixed20`, 40 characters into one cell | 65.6 ms, 1,328 M | 52.6 ms, 792 M |
+| `real` (no large table), 40 characters | 5.6 ms, 7.3 M | no change, 7.3 M |
+
+The third row is a cell that becomes the widest of its column: each
+key then changes the width of the column, and all of the table is laid
+out again. The kept widths take away the two measures of all cells
+there, not the layout; that is the next step (`AGENTS.md`, Open work).
+
+What is left of a key that keeps the widths, from a profile of the
+core: the copies of the records of the part (about 45 %), and a read of
+all the kept numbers (0.1 to 0.25 ms for 120,000 cells).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 %, memory
+-0.2 %.
