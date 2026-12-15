@@ -391,18 +391,17 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         webView.evaluateJavaScript("window.__mdEditor && window.__mdEditor.setListStyle(\(EditorHTML.jsStringLiteral(style)))") { _, _ in }
     }
 
-    typealias LinkSelection = EditorLinkSelection
 
     /// The selection, widened to the whole link it is in unless
     /// `expandingLink` is false.
-    func fetchLinkSelection(expandingLink: Bool = true, _ completion: @escaping (LinkSelection?) -> Void) {
+    func fetchLinkSelection(expandingLink: Bool = true, _ completion: @escaping (EditorLinkSelection?) -> Void) {
         webView.evaluateJavaScript("window.__mdEditor && window.__mdEditor.getLinkSelection(\(expandingLink))") { result, _ in
             guard let value = result as? [String: Any], let text = value["text"] as? String,
                   let from = value["from"] as? Int, let to = value["to"] as? Int else {
                 completion(nil)
                 return
             }
-            completion(LinkSelection(text: text, from: from, to: to))
+            completion(EditorLinkSelection(text: text, from: from, to: to))
         }
     }
 

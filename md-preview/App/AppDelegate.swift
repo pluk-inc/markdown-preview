@@ -61,14 +61,6 @@ private extension AppearanceMode {
         case .dark: return NSLocalizedString("Dark", comment: "Appearance mode")
         }
     }
-
-    var appearance: NSAppearance? {
-        switch self {
-        case .automatic: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
 }
 
 @main

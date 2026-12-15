@@ -981,11 +981,16 @@ final class NativeRendererView: NSView {
     /// has no button for a window of its own there.
     private var appParts: NativeRendererAppParts? { NSApp.delegate as? NativeRendererAppParts }
 
-    /// False for a page that only shows its document (a Quick Look
-    /// preview): no owner saves a change, so a task cannot be checked
-    /// and a code block does not offer another language. Set before the
-    /// document is opened.
-    var changesDocument = true
+    /// A table opens in a window of its own: the page has Expand Table,
+    /// and the host has such windows.
+    var canExpandTables: Bool { expandsTables && appParts != nil }
+
+    /// Loads a picture of the web: all of it, or its first bytes. A host
+    /// with no network of its own gives another way (the service of a
+    /// Quick Look preview). Set before the document is opened.
+    var webPictureLoader: NativeImageStore.WebLoader = WebPictureDownload.load {
+        didSet { imagesAreOfAnotherFolder = true }
+    }
 
     /// The Markdown file of the page, for a window of one of its tables:
     /// a link there to a place of the document goes to this file.
@@ -1029,7 +1034,8 @@ final class NativeRendererView: NSView {
     private func forgetImagesOfAnotherFolder() {
         guard imagesAreOfAnotherFolder else { return }
         imagesAreOfAnotherFolder = false
-        replaceImageStore(with: NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages))
+        replaceImageStore(with: NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages,
+                                                 webLoader: webPictureLoader))
         pendingImageSizes = []
         mdcore_forget_images(ctx)
     }
@@ -1285,7 +1291,7 @@ final class NativeRendererView: NSView {
         for task in tasks {
             let button = taskCheckBoxes[task.line] ?? spareTaskCheckBoxes.popLast() ?? {
                 let button = TaskCheckBox(checkboxWithTitle: "", target: self, action: #selector(taskCheckBoxClicked))
-                button.isEnabled = changesDocument
+                button.isEnabled = isEditable || taskCheckboxToggled != nil
                 button.setFrameSize(shape.size)
                 page.addSubview(button)
                 return button
@@ -2364,6 +2370,26 @@ final class NativeRendererView: NSView {
         return String(decoding: UnsafeRawBufferPointer(start: target, count: length), as: UTF8.self)
     }
 
+    /// Goes to the place that a fragment of an address names: a heading,
+    /// by its text as an address has it, or the top of the page. False
+    /// for a fragment of no place.
+    @discardableResult
+    func scroll(toFragment fragment: String) -> Bool {
+        // The empty fragment is the top of the page, also when a heading
+        // has no letter and no digit, so that its name is empty too.
+        if fragment.isEmpty {
+            scrollToTop()
+            return true
+        }
+        let titles = outlineHeadings().map(\.title)
+        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
+            return scroll(toHeading: heading)
+        }
+        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
+        scrollToTop()
+        return true
+    }
+
     /// Scrolls to a heading, counted from 0 in the order of the outline.
     /// False for no such heading.
     @discardableResult
@@ -3175,20 +3201,19 @@ extension NativeRendererView: NSServicesMenuRequestor {
             selected = selectedText
         }
         guard isEditable || selected != nil || tableCell != nil else { return nil }
-        let appDelegate = appParts
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
-            .compactMap { appDelegate?.makeContextMenuItem(action: $0) }
+            .compactMap { appParts?.makeContextMenuItem(action: $0) }
             .filter { validateMenuItem($0) }
         var groups: [[NSMenuItem]] = []
         if let selected { groups += lookUpGroups(selected, at: point) }
         if isEditable {
             let setBlockStyle: (String, String) -> Void = { [weak self] in self?.setBlockStyle($0, language: $1) }
             groups += [
-                [appDelegate?.makeFormatContextMenuItem()].compactMap { $0 },
+                [appParts?.makeFormatContextMenuItem()].compactMap { $0 },
                 edits,
-                appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
+                appParts?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
                 EditorBlockStyleItem.codeItems(setBlockStyle),
                 [EditorBlockStyleItem.tableItem(setBlockStyle)],
             ]
@@ -3196,7 +3221,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
             groups.append(edits)
         }
         if editsTables, let tableCell { groups.append(tableItems(tableCell)) }
-        if let tableCell, expandsTables {
+        if let tableCell, canExpandTables {
             let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
                                   action: #selector(expandTableItem(_:)), keyEquivalent: "")
             item.target = self
@@ -3206,7 +3231,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
         if let selected {
             groups.append([NSSharingServicePicker(items: [selected]).standardShareMenuItem])
             if #available(macOS 15.2, *) { groups.append(NSMenuItem.writingToolsItems) }
-            if let speech = appDelegate?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
+            if let speech = appParts?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
         }
         let menu = NSMenu()
         // The items of Writing Tools are in their group above.
@@ -3293,7 +3318,12 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// The edits of a table: in Edit Mode, and in Read mode for a page
     /// with an owner that saves the change (not the window of one
     /// table). A read-only document says so when it saves.
-    var editsTables: Bool { isEditable || documentChangedInReadMode != nil }
+    var editsTables: Bool { changesDocument }
+
+    /// False for a page that only shows its document (a Quick Look
+    /// preview): no owner saves a change of Read mode, so a table has no
+    /// menus and a code block does not offer another language.
+    private var changesDocument: Bool { isEditable || documentChangedInReadMode != nil }
 
     /// Look Up and Translate of the selected text, and the search of the
     /// web with the engine that the reader chose for the system, as the

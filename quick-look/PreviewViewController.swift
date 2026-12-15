@@ -487,17 +487,22 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             frame: .zero,
             configuration: WKWebViewConfiguration()
         )
-        made.translatesAutoresizingMaskIntoConstraints = false
         made.navigationDelegate = self
-        view.addSubview(made, positioned: .below, relativeTo: copyButton)
-        NSLayoutConstraint.activate([
-            made.topAnchor.constraint(equalTo: view.topAnchor),
-            made.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            made.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            made.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        installPage(made)
         webView = made
         return made
+    }
+
+    /// Puts a page at the full size of the preview, below the Copy button.
+    private func installPage(_ page: NSView) {
+        page.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(page, positioned: .below, relativeTo: copyButton)
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: view.topAnchor),
+            page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            page.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
     }
 
     private func makeCopyButton() -> NSButton {
@@ -683,12 +688,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     private func showNativePreview(of text: String, at url: URL, appearanceMode: AppearanceMode) {
         loadViewIfNeeded()
         let renderer = nativeRenderer ?? makeNativeRenderer()
-        // The setting of the app; `nil` follows the system.
-        switch appearanceMode {
-        case .automatic: renderer.appearance = nil
-        case .light: renderer.appearance = NSAppearance(named: .aqua)
-        case .dark: renderer.appearance = NSAppearance(named: .darkAqua)
-        }
+        renderer.appearance = appearanceMode.appearance
         let folder = url.deletingLastPathComponent()
         renderer.assetBaseURL = folder
         renderer.documentURL = url
@@ -708,18 +708,11 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
 
     private func makeNativeRenderer() -> NativeRendererView {
         let renderer = NativeRendererView(frame: view.bounds)
-        renderer.changesDocument = false
         renderer.windowIsInAnotherProcess = true
         renderer.bottomInset = Self.floatingButtonVerticalClearance
-        renderer.expandsTables = false
-        renderer.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(renderer, positioned: .below, relativeTo: copyButton)
-        NSLayoutConstraint.activate([
-            renderer.topAnchor.constraint(equalTo: view.topAnchor),
-            renderer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            renderer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            renderer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        // The system gives the extension no network: its service loads.
+        renderer.webPictureLoader = { await WebPictureServiceClient.shared.download($0, first: $1) }
+        installPage(renderer)
         nativeRenderer = renderer
         return renderer
     }
@@ -732,12 +725,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
               let target = MarkdownLinkTarget.resolve(url, assetBase: assetBase) else { return }
         switch target {
         case .fragment(let fragment):
-            let titles = renderer.outlineHeadings().map(\.title)
-            if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-                _ = renderer.scroll(toHeading: heading)
-            } else if fragment.isEmpty || MarkdownLinkTarget.isTopFragment(fragment) {
-                renderer.scrollToTop()
-            }
+            renderer.scroll(toFragment: fragment)
         case .markdownFile(let file), .file(let file): openExternalLink(file, view.window)
         case .external(let address): openExternalLink(address, view.window)
         }

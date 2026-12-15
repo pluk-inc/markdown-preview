@@ -25,7 +25,7 @@ enum RendererSetting: String {
     static var current: RendererSetting {
         get {
             (chosenThisLaunch?.rawValue
-                ?? UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[defaultsKey] as? String
+                ?? launchArgument
                 ?? store.string(forKey: defaultsKey))
                 .flatMap(RendererSetting.init(rawValue:)) ?? .web
         }
@@ -39,6 +39,10 @@ enum RendererSetting: String {
         }
     }
 
+    /// The value of the launch argument; it does not change in a process.
+    private static let launchArgument = UserDefaults.standard
+        .volatileDomain(forName: UserDefaults.argumentDomain)[defaultsKey] as? String
+
     /// The settings that the app shares with its Quick Look extension,
     /// which draws a preview with the renderer of the app.
     private static var store: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
@@ -46,7 +50,9 @@ enum RendererSetting: String {
     /// Up to 0.0.77 the choice was in the app's own settings, which the
     /// extension cannot read: the app moves it at its launch.
     static func moveToSharedSettings() {
-        guard let shared = AppearanceMode.sharedDefaults(), shared.string(forKey: defaultsKey) == nil,
+        // The usual launch has nothing to move: one read of the key says so.
+        guard UserDefaults.standard.object(forKey: defaultsKey) != nil,
+              let shared = AppearanceMode.sharedDefaults(), shared.string(forKey: defaultsKey) == nil,
               let own = Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:)),
               let chosen = own[defaultsKey] as? String else { return }
         shared.set(chosen, forKey: defaultsKey)

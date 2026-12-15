@@ -163,7 +163,7 @@ nonisolated enum ShareLinkAssets {
         _ source: String, path: String,
         fetch: @Sendable (URL) async throws -> (Data, URLResponse)
     ) async -> SharePayload.Asset? {
-        guard let url = secureURL(source), let fetched = try? await fetch(url) else { return nil }
+        guard let url = SecureWebAddress.url(source), let fetched = try? await fetch(url) else { return nil }
         let (data, response) = fetched
         guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               !data.isEmpty, data.count <= maxWebImageBytes,
@@ -173,12 +173,6 @@ nonisolated enum ShareLinkAssets {
         return .init(path: "\(path).\(fileExtension)", type: type, data: data, source: source)
     }
 
-    /// The address to download from: `https` as is, and an `http` address
-    /// as `https`, since App Transport Security blocks plain `http` and most
-    /// image hosts serve both. The asset keeps the document's address.
-    static func secureURL(_ source: String) -> URL? {
-        SecureWebAddress.url(source)
-    }
 
     /// No cookies, no cache, 20 seconds in all for each image.
     private static let webImageSession = ShareLinkClient.makeSession(resourceTimeout: 20)

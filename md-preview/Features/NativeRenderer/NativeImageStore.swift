@@ -70,6 +70,10 @@ actor NativeImageStore {
 
     private let assetBase: URL?
     private let loadsWebImages: Bool
+    /// The bytes of an address of the web, or only its first bytes; nil
+    /// for no picture.
+    typealias WebLoader = @Sendable (_ url: URL, _ first: Int?) async -> WebPictureDownload.Loaded?
+    private let webLoader: WebLoader
     /// The size of each address that was asked for, or the read that
     /// gets it.
     private var sizes: [String: Task<Size?, Never>] = [:]
@@ -88,7 +92,9 @@ actor NativeImageStore {
     ///     with no file, which has no pictures of files.
     ///   - loadsWebImages: pictures of the web are loaded. With false,
     ///     an image with such an address has no picture.
-    init(assetBase: URL?, loadsWebImages: Bool) {
+    ///   - webLoader: loads a picture of the web, or its first bytes.
+    init(assetBase: URL?, loadsWebImages: Bool, webLoader: @escaping WebLoader = WebPictureDownload.load) {
+        self.webLoader = webLoader
         self.assetBase = assetBase
         self.loadsWebImages = loadsWebImages
     }
@@ -201,8 +207,7 @@ actor NativeImageStore {
     private var downloads = 0
     private var downloadWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// `WebPictureDownload.download`, when one of the few places for a
-    /// load is free.
+    /// `webLoader`, when one of the few places for a load is free.
     private func queuedDownload(_ url: URL, first limit: Int? = nil) async -> WebPictureDownload.Loaded? {
         if downloads >= Self.mostDownloads {
             // The load that ends gives its place to the first that waits.
@@ -220,7 +225,7 @@ actor NativeImageStore {
             }
         }
         guard !closed else { return nil }
-        return await WebPictureDownload.download(url, first: limit)
+        return await webLoader(url, limit)
     }
 
     // MARK: - A picture

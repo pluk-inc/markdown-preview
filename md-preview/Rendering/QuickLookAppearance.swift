@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     case automatic
@@ -64,6 +64,18 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
             return .light
         case .dark:
             return .dark
+        }
+    }
+}
+
+extension AppearanceMode {
+    /// The look that the mode gives to a window or a view; `nil` follows
+    /// the system.
+    var appearance: NSAppearance? {
+        switch self {
+        case .automatic: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
         }
     }
 }

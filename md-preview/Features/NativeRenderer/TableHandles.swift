@@ -130,7 +130,7 @@ final class TableHandles {
         place(columnControl, rowControl, for: new)
         guard let visible = host?.tableControlsArea else { return }
         expandControl.place(on: new.tableFrame, pointer: new.pointer, visible: visible)
-        if host?.expandsTables == false { expandControl.isHidden = true }
+        if host?.canExpandTables == false { expandControl.isHidden = true }
         // The pointer on Expand Table is not for the edges under it.
         if expandControl.reaches(new.pointer) {
             columnControl.isHidden = true

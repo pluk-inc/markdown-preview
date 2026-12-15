@@ -2,10 +2,10 @@
 //  WebPictureDownload.swift
 //  md-preview
 //
-//  The load of a picture of the web for the native page: in the app in
-//  its own process, and in a Quick Look preview in the service of the
-//  extension (`quick-look-web-pictures`), as the system gives the
-//  extension no network.
+//  The load of a picture of the web for the native page. The app runs it
+//  in its own process. The system gives a Quick Look extension no
+//  network, so a preview asks the service of the extension
+//  (`quick-look-web-pictures`), which runs it.
 //
 
 import Foundation
@@ -39,21 +39,10 @@ nonisolated enum WebPictureDownload {
         return URLSession(configuration: configuration)
     }()
 
-    /// The service that loads for this process: the one of the Quick
-    /// Look extension. Nil in the app, which loads itself.
-    private static let serviceName: String? = Bundle.main.bundleURL.pathExtension == "appex"
-        ? Bundle.main.bundleIdentifier.map { $0 + ".web-pictures" } : nil
-
     /// The bytes of an address of the web, or only its first `limit`
     /// bytes. `nil` for a load that failed, an answer that is no
-    /// success, and a picture that is too large.
-    static func download(_ url: URL, first limit: Int? = nil) async -> Loaded? {
-        guard let serviceName else { return await load(url, first: limit) }
-        return await WebPictureServiceClient.shared.download(url, first: limit, from: serviceName)
-    }
-
-    /// `download` in this process. The body of an answer that is no
-    /// success or too large is not read.
+    /// success, and a picture that is too large; the body of such an
+    /// answer is not read.
     static func load(_ url: URL, first limit: Int? = nil) async -> Loaded? {
         var request = URLRequest(url: url)
         if let limit { request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range") }
@@ -81,44 +70,4 @@ nonisolated enum WebPictureDownload {
 /// the bytes (nil for no picture), `whole`, and `isDrawing`.
 @objc nonisolated protocol WebPictureService {
     func download(_ address: String, first limit: Int, reply: @escaping @Sendable (Data?, Bool, Bool) -> Void)
-}
-
-/// The connection of the extension to its service, made for the first
-/// load and made again after the system stopped the service.
-private nonisolated final class WebPictureServiceClient: @unchecked Sendable {
-    static let shared = WebPictureServiceClient()
-    private let lock = NSLock()
-    private var connection: NSXPCConnection?
-
-    private func connection(to name: String) -> NSXPCConnection {
-        lock.lock()
-        defer { lock.unlock() }
-        if let connection { return connection }
-        let made = NSXPCConnection(serviceName: name)
-        made.remoteObjectInterface = NSXPCInterface(with: WebPictureService.self)
-        made.invalidationHandler = { [weak self] in
-            guard let self else { return }
-            lock.lock()
-            connection = nil
-            lock.unlock()
-        }
-        made.resume()
-        connection = made
-        return made
-    }
-
-    func download(_ url: URL, first limit: Int?, from name: String) async -> WebPictureDownload.Loaded? {
-        let connection = connection(to: name)
-        return await withCheckedContinuation { continuation in
-            // The system calls one of the two: the answer, or this for a
-            // connection that failed.
-            let service = connection.remoteObjectProxyWithErrorHandler { _ in
-                continuation.resume(returning: nil)
-            } as? WebPictureService
-            guard let service else { return continuation.resume(returning: nil) }
-            service.download(url.absoluteString, first: limit ?? 0) { data, whole, isDrawing in
-                continuation.resume(returning: data.map { .init(data: $0, whole: whole, isDrawing: isDrawing) })
-            }
-        }
-    }
 }
