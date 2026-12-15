@@ -4601,3 +4601,9 @@ filters): a document with only that logo has 146 MB in the preview.
 The app has the same cost for it (178 MB against 75 MB for the short
 document), so it is not from the preview or the service. It is open
 work in the animated drawings of the native page.
+
+The app, for the changes in the host view: `app.py --renderer native
+--documents short,pictures`, Release builds, the base at `main` with
+#836, ten launches each: no row marked. Instructions are the same
+(0.0 %), memory is the same (-0.5 %), and the times are inside the
+spread of the runs (-1 to -4 %).

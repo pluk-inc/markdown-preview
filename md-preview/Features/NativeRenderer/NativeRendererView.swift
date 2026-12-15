@@ -232,16 +232,18 @@ final class NativeRendererView: NSView {
     private func clamped(_ y: CGFloat) -> CGFloat {
         Self.clamped(
             y, top: page.frame.minY, height: page.frame.height,
-            inset: scrollView.contentInsets.top, viewHeight: scrollView.contentView.bounds.height
+            inset: scrollView.contentInsets.top, viewHeight: scrollView.contentView.bounds.height,
+            bottom: scrollView.contentInsets.bottom
         )
     }
 
     /// An offset, kept inside a page that is `height` tall from `top`
-    /// down, in a view whose first `inset` points are covered.
+    /// down, in a view whose first `inset` points are covered, with
+    /// `bottom` points of room below the end of the page.
     nonisolated private static func clamped(
-        _ y: CGFloat, top: CGFloat, height: CGFloat, inset: CGFloat, viewHeight: CGFloat
+        _ y: CGFloat, top: CGFloat, height: CGFloat, inset: CGFloat, viewHeight: CGFloat, bottom: CGFloat
     ) -> CGFloat {
-        min(max(top - inset, y), max(top - inset, top + height - viewHeight))
+        min(max(top - inset, y), max(top - inset, top + height + bottom - viewHeight))
     }
 
     @objc private func scrollerStyleDidChange() {
@@ -1486,6 +1488,7 @@ final class NativeRendererView: NSView {
         noteReturns.removeAll()
         let offset = scrollY
         let topInset = topInset
+        let bottomInset = bottomInset
         let viewHeight = scrollView.contentView.bounds.height
         // The new size, then its frame.
         drawNow { [ctx] in
@@ -1495,7 +1498,8 @@ final class NativeRendererView: NSView {
             // cannot go: the frame must be the one that stays.
             var top = 0.0, height = 0.0
             _ = mdcore_page_area(ctx, &top, &height)
-            return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight)
+            return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight,
+                                bottom: bottomInset)
         }
         if firstCaretWaits { placeCaretInView() }
     }
@@ -3244,6 +3248,20 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// and Insert Table. On a cell of a table, both modes have the edits
     /// of its row and its column (Read mode saves them at once). `point` is in page coordinates. Nil for a menu with no
     /// item.
+    /// Copy and Copy as Plain Text for a host with no menu bar to copy
+    /// the items from (a Quick Look preview).
+    private func plainMenuItem(action: Selector) -> NSMenuItem? {
+        let title: String
+        switch action {
+        case #selector(copy(_:)): title = NSLocalizedString("Copy", comment: "Context menu item")
+        case #selector(copyAsPlainText(_:)): title = NSLocalizedString("Copy as Plain Text", comment: "Context menu item")
+        default: return nil
+        }
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
     fileprivate func textMenu(at point: NSPoint, tableCell: mdcore_table_cell? = nil) -> NSMenu? {
         var selected: String?
         if mdcore_has_selection(ctx) {
@@ -3254,7 +3272,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
-            .compactMap { appParts?.makeContextMenuItem(action: $0) }
+            .compactMap { appParts?.makeContextMenuItem(action: $0) ?? plainMenuItem(action: $0) }
             .filter { validateMenuItem($0) }
         var groups: [[NSMenuItem]] = []
         if let selected { groups += lookUpGroups(selected, at: point) }
