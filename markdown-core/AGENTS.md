@@ -2036,9 +2036,21 @@ numbers are of an M3 Pro):
   of the table (`reveal_block`); the layout keeps the other rows since
   2026-12-06.
 - Left by the edit of rows of a table (2026-12-06, `remake_rows`):
-  - Each key measures each cell for the widths of the columns
-    (`table_widths`): a cache of the widths of the columns, with the
-    widest cells of each, would measure only the changed cells.
+  - Done 2026-12-15: each key measured each cell for the widths of the
+    columns (`table_widths`). The layout now keeps the width of each
+    cell of the table that the reader types in (`Kept_Cells`), and a
+    key measures the cells of its rows.
+  - A key that makes a column wider or narrower lays out all of the
+    table again (`frame_has_widths` says no): 792 M instructions for a
+    key at the top of a table of 20,000 rows, against 46 M for a key
+    that leaves the widths. The rows keep their heights when no cell
+    wraps, so they could move sideways with no new layout.
+  - With the widths kept, what a key in a table of 20,000 rows costs
+    is the copies of the records (next item) and `close_part`: about
+    45 % of it.
+  - A key reads all the kept numbers for the widest cells of each
+    column (0.1 to 0.25 ms for 120,000 cells). The widest cells of
+    each column, kept too, would make that a read of the changed cells.
   - Each key copies the records of the part two times
     (`open_for_work`, `end_work`), and the records below the changed
     rows go to `below` and back, also when the rows kept their
@@ -2070,8 +2082,9 @@ numbers are of an M3 Pro):
     field of "what is the same in the one changed block" with a unit
     would be one concept.
 - The widths of the columns are made from each cell of the table in
-  its first step, at each new width, and at each typed character in
-  the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
+  its first step, at each new width, and at the first typed character
+  in the table (each later one reads the kept widths of the cells,
+  `Kept_Cells`, 2026-12-15): 0.03 microseconds for a cell of plain text (13 to 17 ms
   for the first view of a table of 100,000 rows of 6 cells). The
   natural widths of the columns (before the table is made narrower)
   do not depend on the width of the page, but for a picture: a new
@@ -5108,3 +5121,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   needs a caret, and a caret makes the page an editor (each alert
   opens). The window of an expanded table has no edits (its owner does
   not save).
+- **2026-12-15** — Typing in a large table. A profile of the app, not
+  of the core alone, gave the order of the work: a key costs 5 to 14 ms
+  of CPU in the app for a document with no large table and 43 to 70 ms
+  in a table of 20,000 rows, and there over 90 % was the measure of
+  each cell for the widths of the columns. The layout keeps the widths
+  of the cells of the table of the last change of rows (`Kept_Cells`,
+  four bytes for a cell), and the widths of the shaped text of the
+  widest cells: 13.4 to 3.8 ms in the core, 43 to 6.5 ms in the app.
+  Open after it, from the same profile: a key that changes the width
+  of a column (above), the scroll views of code blocks and wide tables
+  that the host sets again after each key (their scrollers flash,
+  about 1.7 ms), and the outline of all of the document after keys
+  (3 ms at 10 MB).

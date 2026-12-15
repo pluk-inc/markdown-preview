@@ -377,6 +377,9 @@ Layout :: struct {
 	// Which tables measure their cells with no shaping (tables.odin). A
 	// test sets it, to compare the two ways for one table.
 	cells:          Cell_Shaping,
+	// The widths of the cells of the table that the reader types in
+	// (tables.odin).
+	kept:           Kept_Cells,
 	// A cell of two lines or more had other lines with no shaping than
 	// its shaped text has (`place_table`): each such cell is shaped,
 	// for the life of the layout.
@@ -479,6 +482,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	defer if panel_changed {
 		sum_tops(l)
 	}
+	kept_change(l)
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
@@ -684,6 +688,8 @@ reset :: proc(l: ^Layout) {
 	work_clear(&l.work)
 	l.open = -1
 	l.content_height = 0
+	// Of another layout: another width, another style.
+	kept_clear(l)
 }
 
 destroy :: proc(l: ^Layout) {
@@ -696,6 +702,8 @@ destroy :: proc(l: ^Layout) {
 	// Before the fonts go: it takes the widths from each of them.
 	widths_clear(l)
 	delete(l.widths)
+	delete(l.kept.cells)
+	delete(l.kept.checked)
 	for f in l.fonts {
 		text.font_release(f.font)
 	}
