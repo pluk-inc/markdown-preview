@@ -4567,3 +4567,31 @@ date of one timer, so the cost is in the scroll, not in the launch.
 `app.py --renderer native --documents short,table`, Release builds of
 `main` and the change, ten launches each: no row marked; the
 instructions are the same (+0.0 %, +0.1 %), and so is memory.
+
+## The source view: the display and the switch (2026-12-15)
+
+The Markdown source as plain text (`src/source`), with a new case of
+`bench.m`, `source`: the switch from the page at the top, a scroll
+pass, the jump to the end, new widths there, and the switch back.
+
+`core.py --base origin/main --documents long,cjk --runs 6`: no row of
+the page is marked, and the instructions of each are within 1.3 % of
+`main` (scroll frame, glyphs ready: +0.5 % and +0.6 %; a typed
+character: 0.0 to +0.5 %). Only the CPU of the full run is more, by the
+new case, which `main` does not have.
+
+| | long (1.1 MB) | cjk (293 KB) | prose10 (9.8 MB) |
+| --- | --- | --- | --- |
+| The switch from the page at the top, with its frame (ms) | 8.74 | 98.3 | 7.80 |
+| Scroll frame, mean (CPU ms) | 0.322 | 1.83 | 0.374 |
+| Scroll frame, 99 of 100 are below (CPU ms) | 2.88 | 60.9 | 4.42 |
+| To the end, layout and first frame there (ms) | 7.89 | 18.5 | 7.99 |
+| A new width at the end, layout and frame (ms) | 8.29 | 8.55 | 8.08 |
+| The switch back to the page at the end, with its frame (ms) | 7.80 | 89.4 | 29.2 |
+
+(`prose10` from a run of the case alone, before the last changes of
+the review.) The times of one frame have the wait for the display in
+them (about 8 ms). The numbers of `cjk` are the cost of the pictures of
+glyphs that the process draws for the first time, which the page has
+too: its first view of that document is 104 ms, and its scroll frames
+with new glyphs are 1.82 ms in the mean and 58 ms for 99 of 100.

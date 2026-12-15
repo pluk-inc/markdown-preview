@@ -62,6 +62,14 @@ METRICS = [
     Metric("find_type_cpu_ms", "A typed character with the matches of Find on the page (CPU ms)"),
     Metric("full_layout_cpu_ms", "All of the document laid out, by frames through it (CPU ms)"),
     Metric("estimate_error_percent", "Estimated page height against the real one (%)", VALUE),
+    Metric("source_switch_ms", "Source: the switch from the page at the top, with its frame (ms)"),
+    Metric("source_scroll_frame_cpu_ms", "Source: scroll frame, mean (CPU ms)"),
+    Metric("source_scroll_p99_frame_cpu_ms", "Source: scroll frame, 99 of 100 are below (CPU ms)"),
+    Metric("source_scroll_longest_frame_cpu_ms", "Source: scroll frame, longest (CPU ms)", VALUE),
+    Metric("source_end_ms", "Source: to the end, layout and first frame there (ms)"),
+    Metric("source_resize_ms", "Source: a new width at the end, layout and frame (ms)"),
+    Metric("source_back_ms", "Source: the switch back to the page at the end, with its frame (ms)"),
+    Metric("source_heap_mb", "Source: heap after those (MB)", COUNTED),
     Metric("total_cpu_ms", "CPU for the full run, with what each case makes ready (ms)"),
     Metric("first_frame_heap_mb", "Heap at the first frame (MB)", COUNTED),
     Metric("scrolled_heap_mb", "Heap after the scroll passes (MB)", COUNTED),
@@ -76,7 +84,9 @@ LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-fra
         # Nor one from before word selection.
         "-Wl,-U,_mdcore_select_word",
         # Nor one from before Tab in Edit Mode.
-        "-Wl,-U,_mdcore_indent"]
+        "-Wl,-U,_mdcore_indent",
+        # Nor one from before the view of the source.
+        "-Wl,-U,_mdcore_set_source_mode"]
 
 
 def recipe() -> str:

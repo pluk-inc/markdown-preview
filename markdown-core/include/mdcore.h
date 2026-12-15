@@ -569,6 +569,17 @@ void mdcore_resize(void *ctx, double width, double height, double scale);
 // width. Call mdcore_resize after it.
 void mdcore_set_page_width(void *ctx, double width);
 
+// Shows the source of the document as plain text, or the page again: each
+// line of the Markdown with its number, in the font of code, and no
+// picture, table, or formula. The document, its text, and the steps of
+// Undo are the same ones in the two. The text at the top of the view
+// stays there: the page of the other view has another height and
+// another top (mdcore_page_area). The source has no caret, no selection,
+// and no Find yet: the calls for those do nothing while it shows, and a
+// call that asks for a thing of the page (an image, a table, a task)
+// finds none.
+void mdcore_set_source_mode(void *ctx, bool on);
+
 // The core lays out a document where the view is, not from its top. What
 // nobody looked at has a height that is estimated from its text. So the
 // height of the page is near the real one from the start, and gets exact

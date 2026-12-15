@@ -213,5 +213,5 @@ icon_quad :: proc(l: ^Layout, cache: ^text.Glyph_Cache, d: Decor, top, origin_y:
 	if state == .No_Room || e.w == 0 {
 		return {}, false
 	}
-	return entry_quad(e, math.floor(d.x * scale), f32(page_pixel(top, d.y, scale) - origin_y), d.color), true
+	return text.entry_quad(e, math.floor(d.x * scale), f32(page_pixel(top, d.y, scale) - origin_y), d.color), true
 }
