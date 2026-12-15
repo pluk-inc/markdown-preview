@@ -2414,6 +2414,9 @@ final class NativeRendererView: NSView {
     /// for a fragment of no place.
     @discardableResult
     func scroll(toFragment fragment: String) -> Bool {
+        // The heading can be in the part of a large document that is
+        // not read yet.
+        finishLoading()
         // The empty fragment is the top of the page, also when a heading
         // has no letter and no digit, so that its name is empty too.
         if fragment.isEmpty {
@@ -2608,7 +2611,7 @@ final class NativeRendererView: NSView {
     /// keyboard takes them itself.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if appParts == nil, event.type == .keyDown, window?.firstResponder === self,
-           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "a": selectAll(nil); return true
             case "c": copy(nil); return true

@@ -31,11 +31,10 @@ enum RendererSetting: String {
         }
         set {
             chosenThisLaunch = newValue
-            if newValue == .web {
-                store.removeObject(forKey: defaultsKey)
-            } else {
-                store.set(newValue.rawValue, forKey: defaultsKey)
-            }
+            // The web view is stored too, not as no value: with no value,
+            // a build that did not move its old value yet would bring
+            // "native" back at its next launch (`moveToSharedSettings`).
+            store.set(newValue.rawValue, forKey: defaultsKey)
         }
     }
 
@@ -56,9 +55,8 @@ enum RendererSetting: String {
               let own = Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:)),
               let chosen = own[defaultsKey] as? String else { return }
         // The old value goes also when the shared settings have a choice
-        // (another build of the app moved its own): if it stayed, it
-        // came back at the launch after the reader chose the web view,
-        // which has no stored value.
+        // (another build of the app moved its own, or the reader chose
+        // in that build since): the newer choice stays.
         if shared.string(forKey: defaultsKey) == nil { shared.set(chosen, forKey: defaultsKey) }
         UserDefaults.standard.removeObject(forKey: defaultsKey)
     }
