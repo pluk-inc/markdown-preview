@@ -72,6 +72,7 @@ METRICS = [
     Metric("source_type_top_cpu_ms", "Source: a typed character, the view at the top (CPU ms)"),
     Metric("source_return_cpu_ms", "Source: Return at the caret (CPU ms)"),
     Metric("source_caret_cpu_ms", "Source: a step of the caret up or down (CPU ms)"),
+    Metric("source_type_state_cpu_ms", "Source: a typed character and the state of the bar (CPU ms)"),
     Metric("source_back_ms", "Source: the switch back to the page at the end, with its frame (ms)"),
     Metric("source_heap_mb", "Source: heap after those (MB)", COUNTED),
     Metric("total_cpu_ms", "CPU for the full run, with what each case makes ready (ms)"),

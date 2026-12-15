@@ -87,13 +87,7 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 			return done(&out, offset, offset, caret)
 		}
 		line := max(line_start(source, offset), block_begin)
-		// The indent, and as many marks of a quote as the block is in
-		// quotes: a ">" after those is a character of the code.
-		lead, quotes := line, 0
-		for lead < offset && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && quotes < b.quote_depth)) {
-			quotes += int(source[lead] == '>')
-			lead += 1
-		}
+		lead := line_lead(source, line, offset, b.quote_depth)
 		strings.write_string(&out, nl)
 		strings.write_bytes(&out, source[line:lead])
 		return done(&out, offset, offset, offset + len(nl) + lead - line)
@@ -320,6 +314,18 @@ new_list_mark :: proc(doc: ^Document, block: int) -> (at: int, mark: u8) {
 		return mark_end - 1, '.'
 	}
 	return
+}
+
+// Where the text of a line starts, at `limit` at most: after its indent
+// and as many marks of a quote as `quotes` (the quotes that its block is
+// in): a ">" after those is a character of the text.
+line_lead :: proc(source: []u8, line, limit, quotes: int) -> int {
+	lead, found := line, 0
+	for lead < limit && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && found < quotes)) {
+		found += int(source[lead] == '>')
+		lead += 1
+	}
+	return lead
 }
 
 // The marks of quotes and the spaces at the start of a line, from `at`:

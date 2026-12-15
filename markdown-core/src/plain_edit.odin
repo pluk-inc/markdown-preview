@@ -43,6 +43,7 @@ plain_set_caret :: proc(ctx: ^Ctx, caret: int, extend: bool, upstream := false) 
 	}
 	ctx.caret_upstream = upstream
 	ctx.caret_goal = nil
+	ctx.plain_closers = 0
 	if !ctx.plain_valid {
 		return
 	}
@@ -255,6 +256,22 @@ plain_select_word :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 	return false
 }
 
+// Makes an edit of the source as one command of the history, which
+// puts the caret and the selection of before back, and puts the caret
+// at `caret_after`, with the text from `anchor_after` selected when
+// that is another offset. `anchor`: the other end of the selection of
+// before, or -1. The caller holds `source_lock`, and not the lock of
+// the state.
+@(private)
+plain_apply :: proc(ctx: ^Ctx, edit: document.Edit, anchor, anchor_after, caret_after: int, kind := history.Kind.Other) {
+	history.begin(&ctx.history, kind, ctx.plain_caret, anchor, ctx.caret_upstream)
+	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end})
+	history.end(&ctx.history, caret_after)
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	plain_select(ctx, anchor_after, caret_after)
+}
+
 // Puts `text` in the place of a range of the source, as one command of
 // the history, and the caret after it. The bytes
 // that went are the ones of `mdcore_deleted_text`. False for a change
@@ -271,19 +288,14 @@ plain_replace :: proc(ctx: ^Ctx, from, to: int, text: string, kind: history.Kind
 	if _, _, selected := plain_selected(ctx); selected {
 		anchor = ctx.plain_anchor
 	}
-	history.begin(&ctx.history, anchor >= 0 ? .Other : kind, ctx.plain_caret, anchor, ctx.caret_upstream)
 	append(&ctx.gone, ..ctx.doc.source[from:to])
-	change_source_held(ctx, text, [2]int{from, to})
 	caret := from + len(text)
-	history.end(&ctx.history, caret)
-	context.temp_allocator = ctx.temp
-	hold(ctx)
-	plain_set_caret(ctx, caret, false)
+	plain_apply(ctx, {from, to, text}, anchor, caret, caret, anchor >= 0 ? .Other : kind)
 	return true
 }
 
-// `mdcore_insert` for the source: the text takes the place of the
-// selection, or goes in at the caret.
+// Text takes the place of the selection of the source, or goes in at
+// the caret.
 @(private)
 plain_insert :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 	if ctx.plain_caret < 0 {
@@ -301,6 +313,8 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 	clear(&ctx.gone)
 	from, to: int
 	kind := history.Kind.Other
+	closers := ctx.plain_closers
+	pair := false
 	{
 		// The rows of the lines are of the state: a frame lets shaped
 		// text go.
@@ -329,9 +343,18 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 				kind = .Forward
 			}
 			from, to = min(target, caret), max(target, caret)
+			// Backspace between a bracket and the one that a typed
+			// character put after it takes the two.
+			if pair = move == .Left && closers > 0 && from == caret - 1 && document.pair_at_caret(ctx.doc.source, caret); pair {
+				to += 1
+			}
 		}
 	}
-	return plain_replace(ctx, from, to, "", kind)
+	plain_replace(ctx, from, to, "", kind) or_return
+	if pair {
+		ctx.plain_closers = closers - 1
+	}
+	return true
 }
 
 // `mdcore_delete_lines` for the source: the lines of the selection or
@@ -391,6 +414,7 @@ plain_take_caret :: proc(ctx: ^Ctx) {
 	}
 	ctx.plain_caret, ctx.plain_anchor = caret, anchor
 	ctx.caret_upstream, ctx.caret_goal, ctx.plain_unit = false, nil, nil
+	ctx.plain_closers, ctx.plain_pairs_valid = 0, false
 }
 
 // An offset of the source of before a change, in the source after it:

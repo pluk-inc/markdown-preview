@@ -579,11 +579,15 @@ void mdcore_set_page_width(void *ctx, double width);
 // another top (mdcore_page_area). The caret and the selection go with
 // the switch, as offsets of the same source. While the source shows, the
 // calls for the caret, the selection, the mouse, typed text, the delete
-// keys, the copy, and Undo are for the source; mdcore_insert_break puts
-// in a line break and mdcore_indent a tab, with no rule of a list. The
-// source has no format commands and no Find yet: those calls do nothing
-// while it shows, and a call that asks for a thing of the page (an
-// image, a table, a task) finds none.
+// keys, the copy, Undo, and the format commands (mdcore_format_*,
+// mdcore_format_state) are for the source. The keys have the rules of
+// an editor of text there: mdcore_insert_break goes on with the mark of
+// a list item, the marks of a quote, or the indent of code (and takes
+// the mark of an item with no text away), mdcore_indent makes a level
+// of a list or puts in a tab, and one typed bracket or quote mark
+// (mdcore_insert) gets the one that closes it. The source has no Find
+// yet: those calls do nothing while it shows, and a call that asks for
+// a thing of the page (an image, a table, a task) finds none.
 void mdcore_set_source_mode(void *ctx, bool on);
 
 // The core lays out a document where the view is, not from its top. What

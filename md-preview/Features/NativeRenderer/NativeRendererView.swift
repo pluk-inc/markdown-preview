@@ -4713,8 +4713,7 @@ extension NativeRendererView: FormattingEditor {
     }
 
     func canExec(_ command: String) -> Bool {
-        // The source has no format commands yet.
-        !showsSource && Self.formatCommand(command) != nil
+        Self.formatCommand(command) != nil
     }
 
     func exec(_ command: String) {

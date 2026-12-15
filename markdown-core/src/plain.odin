@@ -194,6 +194,7 @@ plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change: docume
 		ctx.plain_anchor = offset_through(ctx.plain_anchor, edit.start, edit.end, bytes)
 	}
 	ctx.plain_unit = nil
+	ctx.plain_closers, ctx.plain_pairs_valid = 0, false
 	// Also with no lines yet (a view of no width): the looks that are
 	// kept are of the source of before.
 	looks := plain_colors_changed(ctx, edit, bytes, change)

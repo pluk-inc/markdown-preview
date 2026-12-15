@@ -1475,6 +1475,19 @@ static bool case_source(NSData *source) {
                 draw(ctx, scroll);
             }
             span_print(span, CPU, KEYS);
+            // A key as the app has it: the host asks for the state of
+            // the formatting bar after each change of the text.
+            span = span_begin("source_type_state_cpu_ms");
+            for (int key = 0; key < KEYS; key++) {
+                mdcore_formatting state;
+                mdcore_insert(ctx, "x", 1);
+                mdcore_format_state(ctx, &state);
+                draw(ctx, scroll);
+            }
+            span_print(span, CPU, KEYS);
+            for (int key = 0; key < KEYS; key++) {
+                mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+            }
         }
         for (int key = 0; caret && key < KEYS; key++) {
             mdcore_delete(ctx, MDCORE_MOVE_LEFT);

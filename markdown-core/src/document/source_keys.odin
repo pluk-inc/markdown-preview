@@ -1,0 +1,180 @@
+package document
+
+// The rules of the keys for an editor that shows the source as it is
+// (the view of the source): Return goes on with a list, a quote, or the
+// indent of code, and a bracket that is typed gets the one that closes
+// it. The page has other rules (`line_break`): there the marks do not
+// show, and Return makes paragraphs.
+
+import "core:strings"
+
+// What Return puts into the source at an offset, where, and where the
+// caret is after it:
+//
+// - At the end of the line of a fence with no closing fence, and an
+//   empty line or no line after it: an empty line and the closing
+//   fence, with the caret in the line.
+// - In code, a line break with what the line of the caret starts with
+//   (its indent, the marks of a quote).
+// - In the first line of a list item, after its mark: a line break and
+//   the mark of the next item (a number one higher, a task that is not
+//   done). The text after the caret is the text of the new item.
+// - In a list item with no text, and in a line of a quote with no text:
+//   the mark goes, and the line is empty. Return two times ends a list.
+// - In a line of a quote, after its marks: a line break and the marks.
+// - In each other place: a line break.
+//
+// `text` is memory of `allocator`, the caller's to delete, also when it
+// is empty.
+source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator) -> (start, end: int, text: string, caret: int) {
+	source := doc.source
+	nl := line_ending(source)
+	out := strings.builder_make(allocator)
+	// A line break at the offset, and what the new line starts with.
+	carry :: proc(out: ^strings.Builder, nl: string, lead: []u8, offset: int) -> (int, int, string, int) {
+		strings.write_string(out, nl)
+		strings.write_bytes(out, lead)
+		return offset, offset, strings.to_string(out^), offset + strings.builder_len(out^)
+	}
+	// A line with only the marks of a quote.
+	bare_quote :: proc(source: []u8, line, line_end: int) -> bool {
+		return skip_quote_marks(source, line, line_end) == line_end && !blank(source[line:line_end])
+	}
+	// The line after a fence is empty, or there is none: the fence was
+	// typed in a line of its own, and the text after it is not its
+	// code. (The parser reads all of that text as code, to the end of
+	// what the fence is in.)
+	fence_alone :: proc(source: []u8, next: int) -> bool {
+		end, _ := line_at(source, next)
+		return next >= len(source) || blank(source[next:end])
+	}
+	line := line_start(source, offset)
+	line_end, next := line_at(source, line)
+	if doc.count == 0 || offset < doc.hidden {
+		return carry(&out, nl, nil, offset)
+	}
+	block, inside := block_of_offset(doc, offset)
+	if !inside {
+		// In a line of no block: an empty line of a quote, which ends
+		// here.
+		if line >= doc.hidden && bare_quote(source, line, line_end) {
+			return line, line_end, "", line
+		}
+		return carry(&out, nl, nil, offset)
+	}
+	b := block_at(doc, block)
+	line = max(line, block_start(doc, block))
+	if b.kind == .Code {
+		if from, to, is_fence := fence_run(source, line, line_end); b.fenced && !b.closed && is_fence && line == fence_start(doc, block) && blank(source[offset:line_end]) && fence_alone(source, next) {
+			// As the page does it (`typed_fence`): the lines are
+			// under the fence, also in a list item and in a quote.
+			strings.write_string(&out, nl)
+			write_code_lead(&out, doc, block)
+			caret = offset + strings.builder_len(out)
+			strings.write_string(&out, nl)
+			write_code_lead(&out, doc, block)
+			strings.write_bytes(&out, source[from:to])
+			return offset, offset, strings.to_string(out), caret
+		}
+		return carry(&out, nl, source[line:line_lead(source, line, offset, b.quote_depth)], offset)
+	}
+	if b.kind != .Paragraph && b.kind != .Heading {
+		return carry(&out, nl, nil, offset)
+	}
+	if is_item(doc, block) {
+		if line != block_start(doc, block) {
+			// A later line of the item: under the text of the line.
+			return carry(&out, nl, source[line:line_lead(source, line, offset, 0)], offset)
+		}
+		if len(b.text.bytes) == 0 {
+			return line, line_end, "", line
+		}
+		// After the mark, and the box of a task.
+		mark_end, _, found := list_mark_at(source, line_lead(source, line, line_end, 0), line_end)
+		if !found || offset < mark_end {
+			return carry(&out, nl, nil, offset)
+		}
+		strings.write_string(&out, nl)
+		if !item_mark(doc, block, &out) {
+			strings.builder_reset(&out)
+			return carry(&out, nl, nil, offset)
+		}
+		return offset, offset, strings.to_string(out), offset + strings.builder_len(out)
+	}
+	if b.quote_depth > 0 {
+		if bare_quote(source, line, line_end) {
+			return line, line_end, "", line
+		}
+		if lead := line_lead(source, line, line_end, b.quote_depth); offset >= lead {
+			return carry(&out, nl, source[line:lead], offset)
+		}
+	}
+	return carry(&out, nl, nil, offset)
+}
+
+// What a typed character does when it is a bracket or a quote mark.
+Pair_Key :: enum {
+	None, // it is typed as each other character
+	Pair, // it goes in with the one that closes it, the caret between
+	Wrap, // the two go around the text that is selected
+	Skip, // the caret steps over the same character, which is there
+}
+
+// The character that closes a bracket or a quote mark; 0 for each other
+// character.
+pair_close :: proc(open: u8) -> u8 {
+	switch open {
+	case '(':
+		return ')'
+	case '[':
+		return ']'
+	case '{':
+		return '}'
+	case '"', '\'', '`':
+		return open
+	}
+	return 0
+}
+
+// The rule for a character that is typed at a range of the source.
+// `closers`: how many characters that close are right after the caret
+// because a `Pair` put them there, and the caret was not set to a place
+// since.
+//
+// A bracket gets its pair before a space, a bracket that closes, some
+// punctuation, and the end of a line. A quote mark also needs a
+// character before it that is no letter and no digit (an apostrophe in
+// a word is one mark), and no such mark before it (a fence is typed as
+// three marks).
+pair_typed :: proc(source: []u8, from, to: int, char: u8, closers: int) -> (key: Pair_Key, close: u8) {
+	close = pair_close(char)
+	if from < to {
+		return close != 0 ? .Wrap : .None, close
+	}
+	if closers > 0 && from < len(source) && source[from] == char && (close == char || char == ')' || char == ']' || char == '}') {
+		return .Skip, close
+	}
+	if close == 0 {
+		return .None, 0
+	}
+	if from < len(source) {
+		switch source[from] {
+		case ' ', '\t', '\n', '\r', ')', ']', '}', ':', ';', '>', ',', '.':
+		case:
+			return .None, close
+		}
+	}
+	if close == char && from > 0 {
+		before := source[from - 1]
+		if before == char || before >= 0x80 || before == '_' || (before >= '0' && before <= '9') || (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') {
+			return .None, close
+		}
+	}
+	return .Pair, close
+}
+
+// True for a caret between a bracket and the one that closes it: with
+// `closers` there (`pair_typed`), a delete of the first takes the two.
+pair_at_caret :: proc(source: []u8, at: int) -> bool {
+	return at > 0 && at < len(source) && pair_close(source[at - 1]) == source[at]
+}
