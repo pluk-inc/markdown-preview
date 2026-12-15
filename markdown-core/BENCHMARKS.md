@@ -4595,12 +4595,31 @@ document with web pictures the service that loads them (about 17 MB).
 | README, 7 web pictures | 29 + 66 MB | 140 MB + service |
 | 2 web pictures | not measured | 43 MB + service |
 
-The README is not smaller in memory with the native page. The cause
-is its logo, an animated SVG drawing (359 animation elements, 11
-filters): a document with only that logo has 146 MB in the preview.
-The app has the same cost for it (178 MB against 75 MB for the short
-document), so it is not from the preview or the service. It is open
-work in the animated drawings of the native page.
+The README is not smaller in memory with the native page, and the
+cause is not in the page. Its logo is an animated SVG drawing, so the
+page draws frames all the time, and a process that draws Metal frames
+has about 90 MB more of the system's graphics memory for as long as it
+draws (`footprint`: "Owned physical footprint (unmapped) (graphics)",
+33 blocks). Measured on 2026-12-15, macOS 27.2, Apple Silicon:
+
+| Case | Still | While it draws frames |
+| --- | --- | --- |
+| The app, a changelog with no picture, native page | 75 MB | 186 MB (a scroll), then 93 MB |
+| The app, only a still copy of the logo | 74 MB | — |
+| The app, only the animated logo | — | 173 MB |
+| A program of 30 lines that only clears a Metal view of 700 by 500 points | 24 MB | 121 MB |
+
+The 90 MB are the same for a window of 700 by 500 and of 1,400 by 900
+points, with two and with three drawables, and for each document.
+`MTLDevice.currentAllocatedSize` of the app does not change between
+still and a scroll (31 MB for the default window), and the layers of
+the window with contents are the same. Each frame of the logo is 256
+by 258 px, and one texture for all its frames changed nothing. So this
+is a cost of the system for a process that draws with Metal, not of
+the drawing, its frames, or the textures of the page: there is nothing
+to remove in the core. What the page can do is not draw: it draws no
+frame while nothing moves, and an animation that is not in the view
+makes no frame.
 
 The app, for the changes in the host view: `app.py --renderer native
 --documents short,pictures`, Release builds, the base at `main` with
