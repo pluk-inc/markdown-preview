@@ -5134,3 +5134,12 @@ in (Decisions, "Syntax colors"); what is open of them is above
   that the host sets again after each key (their scrollers flash,
   about 1.7 ms), and the outline of all of the document after keys
   (3 ms at 10 MB).
+- **2026-12-15** — The caret left its column in a table. A point in a
+  table found the line that was nearest in height (`hit_test`), so a
+  point below the one line of a cell, beside a cell of two lines, found
+  the second line of that other cell: the Down key went to another
+  column, and a click below the text of a cell put the caret in the
+  cell beside it. A point at the height of a row now finds the nearest
+  line of the cell of its column first (the first or the last column
+  for a point left or right of the table); a cell with no line keeps
+  the search by height.

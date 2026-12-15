@@ -262,16 +262,41 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 			// The height in the part, unrounded for the bounds below.
 			at := y - part.top
 			local := Best{-1, -1, -1, 1e30}
-			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best) {
+			// `of`: only the lines of this text; nil for each line.
+			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best, of: ^document.Text = nil) {
 				first := int(part.rows[row].line)
 				end := int(row_edge(part.rows, part.decor, box, row + 1).line)
 				for i in first ..< end {
+					if of != nil && part.paras[part.lines[i].para].src != of {
+						continue
+					}
 					if score, ok := line_score(part, part.lines[i], x, y); ok && (score < local.score || (score == local.score && i < local.line)) {
 						local^ = {p, slot, i, score}
 					}
 				}
 			}
 			row := row_at(part.rows, box, f32(at))
+			// A point at the height of a row is at the text of the cell of
+			// its column: the nearest line of that cell, and not a line of
+			// another cell of the row that is nearer in height (a cell of
+			// one line beside one of two). A point left or right of the
+			// table is at the first or the last column.
+			b := &l.doc.parts[p].blocks[slot]
+			if frame, framed := table_frame_of(part, box, b); framed && f32(at) >= part.rows[box.row_first].top && f32(at) < frame_bottom(part.decor, box) {
+				column := 0
+				for column < b.columns - 1 && x >= column_right(frame, b, column) {
+					column += 1
+				}
+				if cell := (row - int(box.row_first)) * b.columns + column; cell < len(b.cells) {
+					scan(l, part, box, p, slot, row, x, y, &local, &b.cells[cell])
+				}
+			}
+			if local.line >= 0 {
+				if local.score < best.score {
+					best^ = local
+				}
+				return
+			}
 			scan(l, part, box, p, slot, row, x, y, &local)
 			up, down := row - 1, row + 1
 			for up >= int(box.row_first) || down < int(box.row_end) {
