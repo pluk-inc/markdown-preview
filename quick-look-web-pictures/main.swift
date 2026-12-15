@@ -1,0 +1,35 @@
+//
+//  main.swift
+//  quick-look-web-pictures
+//
+//  The service of the Quick Look extension that loads the pictures of the
+//  web for a preview in the native page. The system gives a Quick Look
+//  extension no network, also with the entitlement for it; this service
+//  has a sandbox of its own, with the network and no files. It only loads
+//  the bytes of an `https` address, with the limits of the app
+//  (`WebPictureDownload`).
+//
+
+import Foundation
+
+final class WebPictureLoader: NSObject, NSXPCListenerDelegate, WebPictureService {
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        connection.exportedInterface = NSXPCInterface(with: WebPictureService.self)
+        connection.exportedObject = self
+        connection.resume()
+        return true
+    }
+
+    func download(_ address: String, first limit: Int, reply: @escaping @Sendable (Data?, Bool, Bool) -> Void) {
+        guard let url = SecureWebAddress.url(address) else { return reply(nil, false, false) }
+        Task {
+            let loaded = await WebPictureDownload.load(url, first: limit > 0 ? limit : nil)
+            reply(loaded?.data, loaded?.whole ?? false, loaded?.isDrawing ?? false)
+        }
+    }
+}
+
+let loader = WebPictureLoader()
+let listener = NSXPCListener.service()
+listener.delegate = loader
+listener.resume()

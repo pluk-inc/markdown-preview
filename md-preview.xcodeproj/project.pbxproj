@@ -28,6 +28,7 @@
 		9AF00000000000000000000B /* Highlight-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF000000000000000000109 /* Highlight-LICENSE.txt */; };
 		9AF00000000000000000000C /* purify.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 9AF00000000000000000010A /* purify.min.js */; };
 		9AF00000000000000000000D /* DOMPurify-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9AF00000000000000000010B /* DOMPurify-LICENSE.txt */; };
+		9AE7C001000000000000000F /* MarkdownPreviewWebPictures.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 9AE7C0010000000000000002 /* MarkdownPreviewWebPictures.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +38,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 9A02092C2FA10D4C00092060;
 			remoteInfo = "quick-look";
+		};
+		9AE7C001000000000000000C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9A0207B92FA0ED7C00092060 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9AE7C0010000000000000001;
+			remoteInfo = "quick-look-web-pictures";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -63,6 +71,17 @@
 			name = "Copy CLI Tool";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9AE7C001000000000000000E /* Embed XPC Services */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices";
+			dstSubfolderSpec = 16;
+			files = (
+				9AE7C001000000000000000F /* MarkdownPreviewWebPictures.xpc in Embed XPC Services */,
+			);
+			name = "Embed XPC Services";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -87,6 +106,7 @@
 		9AF000000000000000000109 /* Highlight-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Highlight-LICENSE.txt"; path = "md-preview/Vendor/Highlight/Highlight-LICENSE.txt"; sourceTree = "<group>"; };
 		9AF00000000000000000010A /* purify.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = purify.min.js; path = "md-preview/Vendor/DOMPurify/purify.min.js"; sourceTree = "<group>"; };
 		9AF00000000000000000010B /* DOMPurify-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "DOMPurify-LICENSE.txt"; path = "md-preview/Vendor/DOMPurify/DOMPurify-LICENSE.txt"; sourceTree = "<group>"; };
+		9AE7C0010000000000000002 /* MarkdownPreviewWebPictures.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = MarkdownPreviewWebPictures.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -150,9 +170,25 @@
 				Rendering/StrictLineBreaksSetting.swift,
 				Rendering/TextAlignmentSetting.swift,
 				Rendering/URLSchemeTaskCallbackGate.swift,
+				Rendering/WebPictureDownload.swift,
 				Theme/ThemeColorsSetting.swift,
 			);
 			target = 9A02092C2FA10D4C00092060 /* quick-look */;
+		};
+		9AE7C0010000000000000004 /* Exceptions for "quick-look-web-pictures" folder in "quick-look-web-pictures" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 9AE7C0010000000000000001 /* quick-look-web-pictures */;
+		};
+		9AE7C0010000000000000005 /* Exceptions for "md-preview" folder in "quick-look-web-pictures" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Rendering/SecureWebAddress.swift,
+				Rendering/WebPictureDownload.swift,
+			);
+			target = 9AE7C0010000000000000001 /* quick-look-web-pictures */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -161,6 +197,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				9A0209432FA10E6600092060 /* Exceptions for "md-preview" folder in "quick-look" target */,
+				9AE7C0010000000000000005 /* Exceptions for "md-preview" folder in "quick-look-web-pictures" target */,
 			);
 			path = "md-preview";
 			sourceTree = "<group>";
@@ -171,6 +208,14 @@
 				9A0209402FA10D4C00092060 /* Exceptions for "quick-look" folder in "quick-look" target */,
 			);
 			path = "quick-look";
+			sourceTree = "<group>";
+		};
+		9AE7C0010000000000000003 /* quick-look-web-pictures */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9AE7C0010000000000000004 /* Exceptions for "quick-look-web-pictures" folder in "quick-look-web-pictures" target */,
+			);
+			path = "quick-look-web-pictures";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -192,6 +237,13 @@
 			files = (
 				9A0209302FA10D4C00092060 /* Quartz.framework in Frameworks */,
 				9A33940C2FA5AF500015D9A4 /* Markdown in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9AE7C0010000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -219,6 +271,7 @@
 				9AF00000000000000000010B /* DOMPurify-LICENSE.txt */,
 				9A0207C32FA0ED7C00092060 /* md-preview */,
 				9A0209312FA10D4C00092060 /* quick-look */,
+				9AE7C0010000000000000003 /* quick-look-web-pictures */,
 				9A02092E2FA10D4C00092060 /* Frameworks */,
 				9A0207C22FA0ED7C00092060 /* Products */,
 			);
@@ -229,6 +282,7 @@
 			children = (
 				9A0207C12FA0ED7C00092060 /* Markdown Preview.app */,
 				9A02092D2FA10D4C00092060 /* MarkdownPreviewQuickLook.appex */,
+				9AE7C0010000000000000002 /* MarkdownPreviewWebPictures.xpc */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -290,10 +344,12 @@
 				9A0209292FA10D4C00092060 /* Sources */,
 				9A02092A2FA10D4C00092060 /* Frameworks */,
 				9A02092B2FA10D4C00092060 /* Resources */,
+				9AE7C001000000000000000E /* Embed XPC Services */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				9AE7C001000000000000000D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				9A0209312FA10D4C00092060 /* quick-look */,
@@ -305,6 +361,28 @@
 			productName = "quick-look";
 			productReference = 9A02092D2FA10D4C00092060 /* MarkdownPreviewQuickLook.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		9AE7C0010000000000000001 /* quick-look-web-pictures */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9AE7C0010000000000000009 /* Build configuration list for PBXNativeTarget "quick-look-web-pictures" */;
+			buildPhases = (
+				9AE7C0010000000000000006 /* Sources */,
+				9AE7C0010000000000000007 /* Frameworks */,
+				9AE7C0010000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				9AE7C0010000000000000003 /* quick-look-web-pictures */,
+			);
+			name = "quick-look-web-pictures";
+			packageProductDependencies = (
+			);
+			productName = "quick-look-web-pictures";
+			productReference = 9AE7C0010000000000000002 /* MarkdownPreviewWebPictures.xpc */;
+			productType = "com.apple.product-type.xpc-service";
 		};
 /* End PBXNativeTarget section */
 
@@ -347,6 +425,7 @@
 			targets = (
 				9A0207C02FA0ED7C00092060 /* md-preview */,
 				9A02092C2FA10D4C00092060 /* quick-look */,
+				9AE7C0010000000000000001 /* quick-look-web-pictures */,
 			);
 		};
 /* End PBXProject section */
@@ -377,6 +456,13 @@
 				9AF00000000000000000000B /* Highlight-LICENSE.txt in Resources */,
 				9AF00000000000000000000C /* purify.min.js in Resources */,
 				9AF00000000000000000000D /* DOMPurify-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9AE7C0010000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -462,6 +548,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9AE7C0010000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -469,6 +562,11 @@
 			isa = PBXTargetDependency;
 			target = 9A02092C2FA10D4C00092060 /* quick-look */;
 			targetProxy = 9A02093A2FA10D4C00092060 /* PBXContainerItemProxy */;
+		};
+		9AE7C001000000000000000D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9AE7C0010000000000000001 /* quick-look-web-pictures */;
+			targetProxy = 9AE7C001000000000000000C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -784,6 +882,54 @@
 			};
 			name = Release;
 		};
+		9AE7C001000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "quick-look-web-pictures/quick-look-web-pictures.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = 5P3TSMNV42;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "quick-look-web-pictures/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "quick-look-web-pictures";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				PRODUCT_BUNDLE_IDENTIFIER = "sh.pluk.md-preview.dev.quick-look.web-pictures";
+				PRODUCT_NAME = MarkdownPreviewWebPictures;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		9AE7C001000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "quick-look-web-pictures/quick-look-web-pictures.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = 5P3TSMNV42;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "quick-look-web-pictures/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "quick-look-web-pictures";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				PRODUCT_BUNDLE_IDENTIFIER = "sh.pluk.md-preview.quick-look.web-pictures";
+				PRODUCT_NAME = MarkdownPreviewWebPictures;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -810,6 +956,15 @@
 			buildConfigurations = (
 				9A02093E2FA10D4C00092060 /* Debug */,
 				9A02093F2FA10D4C00092060 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9AE7C0010000000000000009 /* Build configuration list for PBXNativeTarget "quick-look-web-pictures" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9AE7C001000000000000000A /* Debug */,
+				9AE7C001000000000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

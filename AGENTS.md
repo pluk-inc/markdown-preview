@@ -143,6 +143,11 @@ strings are not in Lokalise yet.
   filesystem exception) are narrowly scoped, notarization-review-sensitive
   capabilities. Don't broaden or "clean up" them without understanding why
   they're there (see the inline comments in each file).
+- `quick-look-web-pictures/` is an XPC service inside the Quick Look extension
+  (`MarkdownPreviewWebPictures.xpc`). The system gives a Quick Look extension
+  no network, also with the entitlement, so this service loads the pictures of
+  the web for a preview in the native page. Its entitlements are the sandbox
+  and outgoing network only: do not add file access to it.
 - A release PR must update **both** `MARKETING_VERSION` and
   `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, together with the matching
   `CHANGELOG.md` entry. Edit the version file directly during PR preparation.
