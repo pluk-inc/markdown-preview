@@ -174,6 +174,10 @@ test_place_in_a_row_stays_through_a_new_width :: proc(t: ^testing.T) {
 	testing.expect_value(t, place.below, 4)
 	resize(v, 350, 100)
 	restore_place(v, place)
+	// The lines that were kept stay as they were (none, after the new
+	// width): the frame of the view shapes its lines.
+	testing.expect_value(t, len(v.kept), 0)
+	lay_out(v, y - 100, y + 100, y)
 	// The row that has that byte now is at the height.
 	kept := kept_of(v, 2)
 	testing.expect(t, kept != nil)
@@ -187,6 +191,25 @@ test_place_in_a_row_stays_through_a_new_width :: proc(t: ^testing.T) {
 		testing.expect(t, at > 3)
 		testing.expect_value(t, line_top(v, 2) + f64(at) * f64(v.row) + 4, y)
 	}
+}
+
+@(test)
+test_layout_far_from_an_anchor_in_a_row_ends :: proc(t: ^testing.T) {
+	f: Fixture
+	long := strings.repeat("some words of a line ", 60, context.temp_allocator)
+	setup(&f, strings.repeat(strings.concatenate({long, "\n"}, context.temp_allocator), 400, context.temp_allocator), 700)
+	defer teardown(&f)
+	v := &f.view
+	// The reader is in the fourth row of the third line.
+	lay_out(v, line_top(v, 0), line_top(v, 5), line_top(v, 0))
+	anchor := line_top(v, 2) + 3 * f64(v.row)
+	// The lines at the end of the text, far from the anchor: the layout
+	// ends, and those lines have their shaped text after it.
+	bottom := v.origin + content_height(v)
+	testing.expect(t, lay_out(v, bottom - 600, bottom, anchor))
+	bottom = v.origin + content_height(v)
+	testing.expect(t, laid_out(v, bottom - 600, bottom))
+	testing.expect_value(t, line_top(v, 2) + 3 * f64(v.row), anchor)
 }
 
 @(test)

@@ -295,19 +295,32 @@ take_place :: proc(v: ^View, y: f64) -> Place {
 }
 
 // Moves the top of the page so that a place is at the height it had.
-// A place in a row after the first one of its line shapes that line.
+// A place in a row after the first one of its line shapes that line to
+// find the row, and gives the line the count of its rows. The kept
+// lines stay as they are: the place can be far from them (the lines at
+// the end of the text are laid out with the reader's place as the
+// anchor).
 restore_place :: proc(v: ^View, place: Place) {
 	line := line_of(v, clamp(place.offset, 0, len(v.text)))
 	start, _ := line_range(v, line)
 	below := place.below
 	if byte := place.offset - start; byte > 0 {
-		if kept_of(v, line) == nil {
-			shape(v, line)
+		rows: []text.Line
+		shaped: Kept
+		if kept := kept_of(v, line); kept != nil {
+			rows = kept.rows
+		} else {
+			shaped = shape_rows(v, line)
+			rows = shaped.rows
+			set_rows(v, line, len(rows))
 		}
-		for row, index in kept_of(v, line).rows {
+		for row, index in rows {
 			if row.start <= byte {
 				below = place.below + f64(index) * f64(v.row)
 			}
+		}
+		if shaped.para != nil {
+			kept_destroy(shaped)
 		}
 	}
 	// Not below the end of its line, which can have fewer rows now.
@@ -328,11 +341,7 @@ kept_of :: proc(v: ^View, line: int) -> ^Kept {
 @(private)
 forget :: proc(v: ^View, first, end: int) {
 	for kept in v.kept[first:end] {
-		for row in kept.rows {
-			text.line_destroy(row)
-		}
-		delete(kept.rows)
-		text.paragraph_destroy(kept.para)
+		kept_destroy(kept)
 	}
 	remove_range(&v.kept, first, end)
 	if first == 0 {
@@ -345,6 +354,24 @@ forget :: proc(v: ^View, first, end: int) {
 // them; for each other line the kept ones go first.
 @(private)
 shape :: proc(v: ^View, line: int) {
+	kept := shape_rows(v, line)
+	switch {
+	case line == v.kept_first + len(v.kept):
+		append(&v.kept, kept)
+	case line == v.kept_first - 1:
+		inject_at(&v.kept, 0, kept)
+		v.kept_first = line
+	case:
+		forget(v, 0, len(v.kept))
+		append(&v.kept, kept)
+		v.kept_first = line
+	}
+	set_rows(v, line, len(kept.rows))
+}
+
+// The shaped text of a line, which the caller owns.
+@(private)
+shape_rows :: proc(v: ^View, line: int) -> Kept {
 	start, end := line_range(v, line)
 	para := text.paragraph_create(string(v.text[start:end]), {{start = 0, end = end - start, font = v.font}})
 	rows := make([dynamic]text.Line, 0, 1)
@@ -353,18 +380,22 @@ shape :: proc(v: ^View, line: int) {
 		append(&rows, row)
 		at = row.end
 	}
-	switch {
-	case line == v.kept_first + len(v.kept):
-		append(&v.kept, Kept{para, rows[:]})
-	case line == v.kept_first - 1:
-		inject_at(&v.kept, 0, Kept{para, rows[:]})
-		v.kept_first = line
-	case:
-		forget(v, 0, len(v.kept))
-		append(&v.kept, Kept{para, rows[:]})
-		v.kept_first = line
+	return {para, rows[:]}
+}
+
+@(private)
+kept_destroy :: proc(kept: Kept) {
+	for row in kept.rows {
+		text.line_destroy(row)
 	}
-	count := max(len(rows), 1) // an empty line is one row with no text
+	delete(kept.rows)
+	text.paragraph_destroy(kept.para)
+}
+
+// Gives a line the count of rows that its shaped text has.
+@(private)
+set_rows :: proc(v: ^View, line, shaped: int) {
+	count := max(shaped, 1) // an empty line is one row with no text
 	grew := count - int(v.rows[line])
 	v.rows[line] = u32(count)
 	v.groups[line / GROUP] = u32(int(v.groups[line / GROUP]) + grew)
