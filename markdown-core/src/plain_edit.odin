@@ -59,9 +59,9 @@ plain_set_caret :: proc(ctx: ^Ctx, caret: int, extend: bool, upstream := false) 
 // Selects the text between two offsets of the source, with the caret at
 // the second one. The caller holds the two locks.
 @(private)
-plain_select :: proc(ctx: ^Ctx, anchor, caret: int) {
+plain_select :: proc(ctx: ^Ctx, anchor, caret: int, upstream := false) {
 	ctx.plain_anchor = clamp(anchor, 0, len(ctx.doc.source))
-	plain_set_caret(ctx, caret, true)
+	plain_set_caret(ctx, caret, true, upstream)
 }
 
 // The x that a caret keeps on its way up and down through the rows.
@@ -294,26 +294,44 @@ plain_insert :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 	return plain_replace(ctx, from, to, text, kind)
 }
 
-// `mdcore_delete` for the source.
+// `mdcore_delete` for the source. The caller holds `source_lock`, and
+// not the lock of the state.
 @(private)
 plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 	clear(&ctx.gone)
-	if ctx.plain_caret < 0 || !ctx.plain_valid {
-		return false
-	}
-	if from, to, selected := plain_selected(ctx); selected {
-		return plain_replace(ctx, from, to, "", .Other)
-	}
-	goal := move == .Up || move == .Down ? plain_goal(ctx, ctx.plain_caret, ctx.caret_upstream) : 0
-	target, _, _ := plain_target(ctx, move, ctx.plain_caret, ctx.caret_upstream, goal)
+	from, to: int
 	kind := history.Kind.Other
-	#partial switch move {
-	case .Left:
-		kind = .Back
-	case .Right:
-		kind = .Forward
+	{
+		// The rows of the lines are of the state: a frame lets shaped
+		// text go.
+		context.temp_allocator = ctx.temp
+		hold(ctx)
+		if ctx.plain_caret < 0 || !ctx.plain_valid {
+			return false
+		}
+		selected: bool
+		if from, to, selected = plain_selected(ctx); !selected {
+			caret, upstream := ctx.plain_caret, ctx.caret_upstream
+			goal := move == .Up || move == .Down ? plain_goal(ctx, caret, upstream) : 0
+			target, _, _ := plain_target(ctx, move, caret, upstream, goal)
+			move := move
+			// At the end of a line, to the end of the line takes the
+			// line break, and at its start, to the start takes the one
+			// before: as on the page.
+			if target == caret && (move == .Paragraph_End || move == .Paragraph_Start) {
+				move = move == .Paragraph_End ? .Right : .Left
+				target, _, _ = plain_target(ctx, move, caret, upstream, 0)
+			}
+			#partial switch move {
+			case .Left:
+				kind = .Back
+			case .Right:
+				kind = .Forward
+			}
+			from, to = min(target, caret), max(target, caret)
+		}
 	}
-	return plain_replace(ctx, min(target, ctx.plain_caret), max(target, ctx.plain_caret), "", kind)
+	return plain_replace(ctx, from, to, "", kind)
 }
 
 // `mdcore_delete_lines` for the source: the lines of the selection or
@@ -323,17 +341,23 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 @(private)
 plain_delete_lines :: proc(ctx: ^Ctx) -> bool {
 	clear(&ctx.gone)
-	if ctx.plain_caret < 0 || !ctx.plain_valid {
-		return false
-	}
-	from, to, selected := plain_selected(ctx)
-	first, _ := source.line_span(&ctx.plain, from)
-	_, last := source.line_span(&ctx.plain, selected ? to - 1 : to)
-	src := ctx.doc.source
-	if last == len(src) && (last == first || src[last - 1] != '\n') && first > 0 {
-		first -= 1
-		if first > 0 && src[first - 1] == '\r' {
+	first, last: int
+	{
+		// The lines of the view are of the state.
+		context.temp_allocator = ctx.temp
+		hold(ctx)
+		if ctx.plain_caret < 0 || !ctx.plain_valid {
+			return false
+		}
+		from, to, selected := plain_selected(ctx)
+		first, _ = source.line_span(&ctx.plain, from)
+		_, last = source.line_span(&ctx.plain, selected ? to - 1 : to)
+		src := ctx.doc.source
+		if last == len(src) && (last == first || src[last - 1] != '\n') && first > 0 {
 			first -= 1
+			if first > 0 && src[first - 1] == '\r' {
+				first -= 1
+			}
 		}
 	}
 	return plain_replace(ctx, first, last, "", .Other)
@@ -343,13 +367,13 @@ plain_delete_lines :: proc(ctx: ^Ctx) -> bool {
 // Redo: as they were before the command, or after it. The caller holds
 // `source_lock`.
 @(private)
-plain_replayed :: proc(ctx: ^Ctx, caret, anchor: int) {
+plain_replayed :: proc(ctx: ^Ctx, caret, anchor: int, upstream: bool) {
 	if caret < 0 || ctx.plain_caret < 0 {
 		return
 	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	plain_select(ctx, anchor >= 0 ? anchor : caret, caret)
+	plain_select(ctx, anchor >= 0 ? anchor : caret, caret, upstream)
 }
 
 // The caret and the selection of the page go to the source with the
@@ -358,7 +382,11 @@ plain_replayed :: proc(ctx: ^Ctx, caret, anchor: int) {
 @(private)
 plain_take_caret :: proc(ctx: ^Ctx) {
 	caret, anchor := ctx.caret, ctx.caret
-	if from, to, selected := selection_offsets(ctx); selected {
+	if ctx.caret >= 0 && ctx.selection.active && ctx.selection.all {
+		// Select All is all of the source, also what the page does not
+		// show (front matter, the marks at its ends).
+		anchor, caret = document.bom_size(ctx.doc.source), len(ctx.doc.source)
+	} else if from, to, selected := selection_offsets(ctx); selected {
 		anchor = caret == from ? to : from
 	}
 	ctx.plain_caret, ctx.plain_anchor = caret, anchor

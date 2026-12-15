@@ -1770,7 +1770,7 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 	// caret now: the caret stays as the change left it.
 	caret := back ? group.caret_before : group.caret_after
 	if ctx.plain_on {
-		plain_replayed(ctx, caret, back ? group.anchor_before : -1)
+		plain_replayed(ctx, caret, back ? group.anchor_before : -1, back ? group.upstream_before : group.upstream_after)
 		return
 	}
 	if caret < 0 || ctx.caret < 0 || ctx.doc.count == 0 {
