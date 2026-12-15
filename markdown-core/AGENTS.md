@@ -161,6 +161,34 @@ These came from the maintainer. Do not undo one without asking.
   in the count for "shaped" beside the list of kept lines: a line that
   was let go still had the bit, and showed as an empty row when the
   view came back (found by the review before the pull request).
+- **The caret of the source is a field of its own, and the page has
+  none while the source shows** (2026-12-15, `plain_edit.odin`).
+  `ctx.plain_caret` and `ctx.plain_anchor` are offsets of the source,
+  as `ctx.caret` is, and `ctx.caret` is -1 while the source shows: each
+  call that is of the page (a format command, a table command, the
+  marks at the caret) finds no caret and does nothing, with no test of
+  the mode in it. The switch moves the caret and the selection from one
+  to the other. An edit of the source goes through `change_source_held`
+  into the same history as an edit of the page, so Undo after a switch
+  takes back the edits of the two views in their order. The geometry
+  (the row of a caret, the offset at a point, the quads of a selection)
+  is in the package (`source/caret.odin`); the steps by a character and
+  by a word are the ones of `document`, so the two views agree on what
+  a word is.
+- **A change of the text reads only its lines again in the source
+  view** (2026-12-15, `source.edit`). The starts of the lines after the
+  change move by the bytes that came, the lines of the change get their
+  starts and their counts of rows again, and with all of them in the
+  kept range they get their shaped text at once: a key shapes one line.
+  The sums of the groups are counted again from the group of the change
+  only when the count of lines is another one. A change of more than 64
+  lines, or one that is partly out of the kept range, lets the kept
+  lines go, and the frame shapes what it shows. Left as it is, because
+  it is as much work as the move of the line starts that each key has:
+  the recount of the sums after a new line (one read for each line
+  after it). Not done: a line far from the view that the caret is in is
+  shaped for each question about it (three to five times for one key
+  there), where one spare shaped line would do.
 - **Edit Mode shows what the Edit Mode of the web view shows**
   (2026-11-25): the text as a reader sees it, with the Markdown marks
   only where the caret is, and the source of the document as a view of
@@ -2321,20 +2349,28 @@ Design, before the features that need it:
   of pull requests, each with its benchmark, and the page path must
   measure the same as `main` after each one). Done: the display and the
   switch (`mdcore_set_source_mode`), behind the launch argument
-  `-MarkdownPreview.nativeSourceView YES` (`NativeRendererView.hasSourceView`),
-  because the source has no caret yet. Next, in this order:
-  (2) the caret, the selection, typed text, the input method, the delete
-  keys, cut, copy, paste, and Undo, all through `change_source`; with it
-  a change of the text that makes only the changed lines again
-  (`plain_changed` makes all lines again now: 2 to 4 ms for 10 MB, too
-  much for a key), and the launch argument goes;
+  `-MarkdownPreview.nativeSourceView YES` (`NativeRendererView.hasSourceView`);
+  and the caret, the selection (keys, a drag, a double and a triple
+  click), typed text, the input method, the delete keys, cut, copy,
+  paste, and Undo, with a change of the text that reads only its lines
+  again (Decisions, "A change of the text reads only its lines again").
+  The launch argument stays until the source has its format commands
+  and Find: without them the bar shows buttons that are off, and a
+  search finds nothing. Until step 4, Return puts in a line break and
+  Tab a tab character, with no rule of a list, and Shift-Tab does
+  nothing. Next, in this order:
   (3) colors, for each parsed block by itself (the Markdown grammar of
   `extensions/syntax`, the grammar of the language of a fence, YAML for
   front matter), kept by block so a key colors one block;
   (4) the rules of the editor (Return goes on with a list, Tab, a fence
   and brackets that close), the format commands and the bar (the
   commands of `document/format.odin` take addresses of blocks now),
-  pictures that are pasted;
+  pictures that are pasted; with it one procedure that gives the caret
+  and the other end of the selection of the view that shows, for
+  `command` and `edit_away`, which read `ctx.caret` now (a command of
+  the page that ran while the source shows would record no caret for
+  Undo), and the host's `canExec`, which says "no format command in the
+  source" by itself, goes;
   (5) Find in the source, lines of a list or a quote that go on under
   their text, the direction of the text of a line, the band of the line
   of the caret, Writing Tools.
@@ -5169,6 +5205,15 @@ in (Decisions, "Syntax colors"); what is open of them is above
   needs a caret, and a caret makes the page an editor (each alert
   opens). The window of an expanded table has no edits (its owner does
   not save).
+- **2026-12-15** — The source view, its second part: the caret, the
+  selection, typed text, the delete keys, copy, and Undo
+  (`src/plain_edit.odin`, `src/source/caret.odin`), and a change of the
+  text that reads only its lines again (`src/source/edit.odin`).
+  Decisions, "The caret of the source is a field of its own" and "A
+  change of the text reads only its lines again". `select_to` has a
+  form for a caller that holds the lock of the state (`select_held`),
+  and the rule for an offset through an edit is one procedure
+  (`offset_through`).
 - **2026-12-15** — The source view, its first part: the Markdown source
   as plain text in the native view (`src/source`, `src/plain.odin`,
   `mdcore_set_source_mode`), with the numbers of the lines, lines that

@@ -42,8 +42,9 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		// The place of the reader in the page stays (`Ctx.place`), and
 		// follows the changes of the text: the view of the source starts
 		// from it (`plain_begin`).
-		// No caret and no selection of the page: they are places in the
-		// texts of blocks.
+		// The caret and the selection go to the source, as offsets of
+		// it; the ones of the page are places in the texts of blocks.
+		plain_take_caret(ctx)
 		ctx.caret = -1
 		ctx.selection = {}
 		ctx.select_from = nil
@@ -78,6 +79,19 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		if ctx.width > 0 {
 			page_begin(ctx, ctx.height)
 		}
+		// The caret and the selection come back to the page, at the
+		// places that the page has for their offsets.
+		caret, anchor := ctx.plain_caret, ctx.plain_anchor
+		ctx.plain_caret, ctx.plain_unit = -1, nil
+		if caret >= 0 && ctx.doc.count > 0 && anchor != caret {
+			select_held(ctx, anchor, caret)
+		} else if caret >= 0 && ctx.doc.count > 0 {
+			ctx.caret = clamp(caret, 0, len(ctx.doc.source))
+			caret_changed(ctx)
+			reveal_update(ctx)
+		} else if caret >= 0 {
+			ctx.caret = ctx.doc.hidden
+		}
 	}
 	layout_changed(ctx)
 }
@@ -96,6 +110,7 @@ plain_begin :: proc(ctx: ^Ctx) {
 		zoom   = ctx.style.zoom > 0 ? f32(ctx.style.zoom) : 1,
 		text   = ctx.style.text,
 		number = number,
+		selection = ctx.style.selection,
 	}
 	source.begin(&ctx.plain, ctx.doc.source, style, ctx.layout_width, plain_past_end(ctx))
 	ctx.plain_valid = true
@@ -153,8 +168,7 @@ plain_resize :: proc(ctx: ^Ctx, page_width, height: f32) {
 // host scrolled since the place was taken.
 @(private)
 plain_take_place :: proc(ctx: ^Ctx) {
-	at := transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
-	ctx.plain_place = source.take_place(&ctx.plain, at)
+	ctx.plain_place = source.take_place(&ctx.plain, plain_top(ctx))
 }
 
 // The place of the reader at the height it had, in the view of the
@@ -172,19 +186,23 @@ plain_restore_place :: proc(ctx: ^Ctx) {
 // before, and moves with the text that it is in.
 @(private)
 plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
+	if ctx.plain_caret >= 0 {
+		ctx.plain_caret = offset_through(ctx.plain_caret, edit.start, edit.end, bytes)
+		ctx.plain_anchor = offset_through(ctx.plain_anchor, edit.start, edit.end, bytes)
+	}
+	ctx.plain_unit = nil
 	if !ctx.plain_valid {
 		return
 	}
 	if place, known := &ctx.plain_place.?; known {
-		switch {
-		case place.offset >= edit.end:
-			place.offset += bytes
-		case place.offset > edit.start:
+		if place.offset > edit.start && place.offset < edit.end {
 			// In the text that went: the start of what took its place.
 			place.offset, place.below = edit.start, 0
+		} else {
+			place.offset = offset_through(place.offset, edit.start, edit.end, bytes)
 		}
 	}
-	source.set_text(&ctx.plain, ctx.doc.source)
+	source.edit(&ctx.plain, ctx.doc.source, edit.start, edit.end, edit.end - edit.start + bytes)
 	plain_restore_place(ctx)
 	layout_changed(ctx)
 }

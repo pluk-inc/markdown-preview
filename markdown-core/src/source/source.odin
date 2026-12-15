@@ -22,6 +22,7 @@ Style :: struct {
 	zoom:   f32, // of the page: the rooms below are this much larger
 	text:   base.Color,
 	number: base.Color,
+	selection: base.Color, // behind selected text
 }
 
 // The sizes of the view, in points of a page with no zoom: they are the
@@ -76,6 +77,7 @@ View :: struct {
 	number_font: base.Font, // of the numbers of the lines
 	row:         f32, // the height of a row
 	to_baseline: f32, // from the top of a row to the line that its text stands on
+	bar:         f32, // the height of the bar of a caret: of the text, not of the row
 	cell:        f32, // the width of a character of the font
 	number_cell: f32, // the width of a digit of a number
 	digits:      [10]u16, // the glyphs of the digits
@@ -116,6 +118,7 @@ begin :: proc(v: ^View, source: []u8, style: Style, width, past_end: f32) {
 	// The text stands in the middle of the height of its row.
 	ascent, descent, _ := text.font_metrics(v.font)
 	v.to_baseline = (v.row - (ascent + descent)) / 2 + ascent
+	v.bar = min(ascent + descent, v.row)
 	v.cell = max(text.text_width("0", v.font), 1)
 	v.number_cell = text.text_width("0", v.number_font)
 	for &glyph, digit in v.digits {
@@ -130,21 +133,34 @@ set_text :: proc(v: ^View, source: []u8) {
 	v.text = source
 	clear(&v.starts)
 	append(&v.starts, 0)
-	for at := 0; at < len(source); {
-		found := bytes.index_byte(source[at:], '\n')
+	line_starts(source, 0, len(source), &v.starts)
+	v.text_x = text_start(v)
+	guess_rows(v)
+}
+
+// The starts of the lines that start in a range of the text: each one
+// after a line break in it.
+@(private)
+line_starts :: proc(source: []u8, from, to: int, out: ^[dynamic]u32) {
+	for at := from; at < to; {
+		found := bytes.index_byte(source[at:to], '\n')
 		if found < 0 {
 			break
 		}
 		at += found + 1
-		append(&v.starts, u32(at))
+		append(out, u32(at))
 	}
-	// The room of the numbers is of the count of the lines.
+}
+
+// Where the text of a line starts: after the room of the numbers, which
+// is of the count of the lines.
+@(private)
+text_start :: proc(v: ^View) -> f32 {
 	digits := DIGITS_LEAST
 	for n := len(v.starts); n >= 1000; n /= 10 {
 		digits += 1
 	}
-	v.text_x = (NUMBER_LEFT + NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom + f32(digits) * v.number_cell
-	guess_rows(v)
+	return (NUMBER_LEFT + NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom + f32(digits) * v.number_cell
 }
 
 // Another width or another room below the end, with the same text.
@@ -171,12 +187,19 @@ guess_rows :: proc(v: ^View) {
 	in_row := max(int(v.room / v.cell), 1)
 	v.total = 0
 	for i in 0 ..< count {
-		start, end := line_range(v, i)
-		rows := u32(max((end - start + in_row - 1) / in_row, 1))
+		rows := guess(v, i, in_row)
 		v.rows[i] = rows
 		v.groups[i / GROUP] += rows
 		v.total += int(rows)
 	}
+}
+
+// The count of rows that the length of a line says, with `in_row`
+// characters in a row.
+@(private)
+guess :: proc(v: ^View, line, in_row: int) -> u32 {
+	start, end := line_range(v, line)
+	return u32(max((end - start + in_row - 1) / in_row, 1))
 }
 
 line_count :: proc(v: ^View) -> int {
@@ -305,23 +328,12 @@ restore_place :: proc(v: ^View, place: Place) {
 	start, _ := line_range(v, line)
 	below := place.below
 	if byte := place.offset - start; byte > 0 {
-		rows: []text.Line
-		shaped: Kept
-		if kept := kept_of(v, line); kept != nil {
-			rows = kept.rows
-		} else {
-			shaped = shape_rows(v, line)
-			rows = shaped.rows
+		rows, own := rows_of(v, line)
+		defer rows_end(own)
+		if own.para != nil {
 			set_rows(v, line, len(rows))
 		}
-		for row, index in rows {
-			if row.start <= byte {
-				below = place.below + f64(index) * f64(v.row)
-			}
-		}
-		if shaped.para != nil {
-			kept_destroy(shaped)
-		}
+		below += f64(row_with(rows, byte, false)) * f64(v.row)
 	}
 	// Not below the end of its line, which can have fewer rows now.
 	below = min(below, f64(int(v.rows[line])) * f64(v.row))
