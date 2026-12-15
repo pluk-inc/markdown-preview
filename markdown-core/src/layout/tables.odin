@@ -259,7 +259,10 @@ kept_rows :: proc(l: ^Layout, index, slot: int, b: ^document.Block, width: f32, 
 	k.state = .Wanted
 	k.part, k.slot, k.columns, k.width = index, slot, columns, width
 	head, tail := change.rows_head, change.rows_tail
-	if !before || head + tail > min(change.rows_was, rows) || len(k.cells) != change.rows_was * columns {
+	// The first row is the header, which has another look: with it
+	// changed, a row of the body can be the header now, or the header a
+	// row of the body, and its number is of the other look.
+	if !before || head < 1 || head + tail > min(change.rows_was, rows) || len(k.cells) != change.rows_was * columns {
 		return
 	}
 	first, end, was_end := head * columns, (rows - tail) * columns, (change.rows_was - tail) * columns
@@ -281,10 +284,9 @@ kept_rows :: proc(l: ^Layout, index, slot: int, b: ^document.Block, width: f32, 
 		copy(k.cells[end:][:rest], k.cells[was_end:][:rest])
 		resize(&k.cells, rows * columns)
 	}
-	looks_head, body := table_looks(l, b, width)
+	_, body := table_looks(l, b, width)
 	for &cell, at in b.cells[first:end] {
-		// The first row is the header, which has another look.
-		value, ok := cell_kept(l, b, &cell, first + at < columns ? looks_head : body)
+		value, ok := cell_kept(l, b, &cell, body)
 		if !ok {
 			return
 		}
@@ -586,7 +588,19 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 	}
 	// A widest cell of a column is shaped after the cells before it.
 	// Not one that was shaped for the kept widths: its width is there.
-	was_checked := kept == nil ? nil : slice.clone(l.kept.checked[:], context.temp_allocator)
+	// By column, so a cell is looked for among the cells of its column:
+	// a table can have thousands of columns.
+	was_checked: [][TABLE_CHECKED]Shaped_Cell
+	if kept != nil {
+		was_checked = make([][TABLE_CHECKED]Shaped_Cell, columns, context.temp_allocator)
+		filled := make([]u8, columns, context.temp_allocator)
+		for was in l.kept.checked {
+			if c := int(was.cell) % columns; filled[c] < TABLE_CHECKED {
+				was_checked[c][filled[c]] = {was.cell + 1, was.width, nil}
+				filled[c] += 1
+			}
+		}
+	}
 	if wanted {
 		clear(&l.kept.checked)
 	}
@@ -600,8 +614,9 @@ table_widths :: proc(l: ^Layout, part: int, b: ^document.Block, width: f32, shap
 			look := checked.cell < columns ? head : body
 			natural: f32
 			in_order, known := true, false
-			for was in was_checked {
-				if int(was.cell) == checked.cell {
+			// The number of a cell is kept there one higher: zero is none.
+			for was in (kept == nil ? nil : was_checked[col][:]) {
+				if int(was.cell) == checked.cell + 1 {
 					natural, known = was.width, true
 					if shaped != nil {
 						in_order = shaped_add(shaped, checked.cell, natural, nil)

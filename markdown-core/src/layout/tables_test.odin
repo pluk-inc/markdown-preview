@@ -1272,6 +1272,34 @@ test_edits_that_follow_each_other_in_a_table_keep_the_widths_of_its_cells :: pro
 	}
 }
 
+// The header goes, and the first row of the body is the header: its
+// cells have the look of a header (a heavier font, so a wider text), and
+// not the kept widths that they had as cells of the body.
+@(test)
+test_a_row_of_the_body_that_becomes_the_header_has_no_kept_width :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| z | b | c |\n|---|---|---|\n| WWWWWWWWWWWWWWWW | x | y |\n")
+	for row in 0 ..< 120 {
+		fmt.sbprintf(&rows, "| r%d | x | y |\n", row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	// An edit in the body: the widths of the cells are kept.
+	first, _ := strings.replace(string(f.doc.source), "| r50 |", "| r50x |", 1)
+	apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, first)))
+	delete(first)
+	testing.expect_value(t, f.page.kept.state, Kept_State.Ready)
+	now, _ := strings.replace(string(f.doc.source), "| z | b | c |\n|---|---|---|\n| WWWWWWWWWWWWWWWW | x | y |\n", "| WWWWWWWWWWWWWWWW | x | y |\n|---|---|---|\n", 1)
+	defer delete(now)
+	apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+	expect_ok(t, &f.page)
+	all_of(&f.page)
+	expect_fresh(t, &f.page, now, 900, "a row of the body as the header")
+}
+
 // An edit in a row of a table that keeps the widths of its columns lays
 // out the rows of the edit only: the other rows keep their records, also
 // the shaped text of the ones that showed. A table in progress keeps the
