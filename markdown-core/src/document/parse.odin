@@ -140,6 +140,9 @@ Parser :: struct {
 	// for a parse that makes a document only.
 	places:       ^[dynamic]Place,
 	places_block: int, // the number of that block in what is parsed
+	// The marks and the lines of each block are noted, not only the
+	// ones of `places_block` (`piece_marks`). Never with `places`.
+	note_all:     bool,
 	// And where the marks of its styles are (`Pair`), with the ones that
 	// have no end yet, and the mark that the parser is at: its range,
 	// and how much of it the spans so far took.
@@ -204,7 +207,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false)
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -233,6 +236,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 		item_count   = items,
 		places       = places,
 		places_block = places_block,
+		note_all     = note_all,
 		pairs        = pairs,
 		lines        = lines,
 		images       = images,
@@ -1007,7 +1011,7 @@ mark_part :: proc(p: ^Parser, type: Md_Span) -> (start, end: int) {
 on_line_offset :: proc "c" (line, start, end: c.uint, userdata: rawptr) {
 	p := cast(^Parser)userdata
 	context = p.ctx
-	if p.lines != nil && p.doc.count == p.places_block && int(end) <= len(p.bytes) {
+	if p.lines != nil && noted(p) && int(end) <= len(p.bytes) {
 		append(p.lines, Text_Line{int(line), int(start), int(end)})
 	}
 	// The first line of the block only: each line comes before the text.
@@ -1049,7 +1053,7 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 	// a line that is only a list mark, which is being typed with the
 	// caret in it) asks for that: a list item with none has an empty
 	// range, so a move of the caret in it makes no new text.
-	if p.pairs != nil && p.doc.count == p.places_block {
+	if p.pairs != nil && noted(p) {
 		from, to := mark, block_end
 		if shown >= text && !bare_mark_line(p.bytes, line, text) {
 			from, to = block_end + 1, block_end
@@ -1122,7 +1126,7 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 	}
 	mark := skip_quote_marks(p.bytes, line, end)
 	mark_end, char, _ := list_mark_at(p.bytes, mark, end)
-	if p.pairs != nil && p.doc.count == p.places_block {
+	if p.pairs != nil && noted(p) {
 		append(p.pairs, Pair{mark, end, -1, end, false, mark, end, true, false, .None})
 	}
 	p.doc.reveal = reveal
@@ -1150,7 +1154,7 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 @(private)
 note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 	reveal, shows := p.reveal.?
-	noted := p.pairs != nil && p.doc.count == p.places_block
+	noted := p.pairs != nil && noted(p)
 	if !noted && !shows {
 		return
 	}
@@ -1297,7 +1301,7 @@ note_source_range :: proc(p: ^Parser, from, to: int) -> int {
 	for to > from && (p.bytes[to - 1] == '\n' || p.bytes[to - 1] == '\r') {
 		to -= 1
 	}
-	if p.pairs != nil && p.doc.count == p.places_block {
+	if p.pairs != nil && noted(p) {
 		// (`whole`: a selection in the source keeps it shown; its bytes
 		// are text only as the source.)
 		append(p.pairs, Pair{open = from, open_end = min(from + 1, to), close = -1, close_end = to, from = from, to = to, line = true, whole = true})
@@ -1412,7 +1416,7 @@ object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
 	p.object = 1
 	p.object_element = p.element
 	// The parser is at the "![" of the image: its text starts after it.
-	p.object_noted = p.images != nil && p.doc.count == p.places_block
+	p.object_noted = p.images != nil && noted(p)
 	if p.object_noted {
 		append(p.images, Image_Source{start = p.element[0], label_start = p.mark[1], title = attribute_text(detail.title)})
 	}
@@ -1427,6 +1431,14 @@ object_open :: proc(p: ^Parser, detail: ^Md_Img_Detail) -> bool {
 alt_begin :: proc(p: ^Parser) {
 	p.image_cur, p.cur = p.cur, &p.alt
 	p.object_block, p.places_block = p.places_block, -1
+}
+
+// True while the parser is in a block whose marks and lines are noted:
+// not in the text of an object (`alt_begin`), which is no text of a
+// block.
+@(private)
+noted :: proc(p: ^Parser) -> bool {
+	return p.note_all && p.cur != &p.alt || p.doc.count == p.places_block
 }
 
 // The text of the object, which is valid until the next text goes to
@@ -1638,7 +1650,7 @@ append_reference :: proc(p: ^Parser, detail: ^Md_Footnote_Ref_Detail) {
 	// as the marks of a style do: a reader changes its label there. Its
 	// two marks are the "[^" (or "^[") and the "]", around its label or
 	// its text, and a selection in it keeps them (`Pair.whole`).
-	if p.pairs != nil && p.doc.count == p.places_block {
+	if p.pairs != nil && noted(p) {
 		append(p.pairs, Pair{start, start + 2, end - 1, end, false, start, end, false, true, .None})
 	}
 	if reveal, shows := p.reveal.?; shows && reveal >= start && reveal <= end {

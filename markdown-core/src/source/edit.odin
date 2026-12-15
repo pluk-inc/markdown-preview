@@ -12,8 +12,10 @@ SHAPED_AT_ONCE :: 64
 // can be at another place of the memory). Only the lines of that range
 // are read again; each line after them starts that much later. The top
 // of the page stays where it is: a caller with a reader below the
-// change gives them their place again (`restore_place`).
-edit :: proc(v: ^View, source: []u8, start, end, came: int) {
+// change gives them their place again (`restore_place`). The kept lines
+// in the bytes `looks[0]` to `looks[1]` of the text of now can have
+// other looks (`restyle`).
+edit :: proc(v: ^View, source: []u8, start, end, came: int, looks := [2]int{}) {
 	first, last := line_of(v, start), line_of(v, end)
 	grown := came - (end - start)
 	v.text = source
@@ -81,6 +83,8 @@ edit :: proc(v: ^View, source: []u8, start, end, came: int) {
 	for sum in v.groups {
 		v.total += int(sum)
 	}
+	// (The lines of the change were shaped now, or are not kept.)
+	restyle(v, looks[0], looks[1], first, first + added)
 }
 
 // Makes `added` places where `gone` ones were, from `at`: the ones after

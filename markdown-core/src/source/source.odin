@@ -23,6 +23,7 @@ Style :: struct {
 	text:   base.Color,
 	number: base.Color,
 	selection: base.Color, // behind selected text
+	colors: [COLORS]base.Color, // of the looks; one with no alpha is the color of the text
 }
 
 // The sizes of the view, in points of a page with no zoom: they are the
@@ -45,9 +46,35 @@ GROUP :: 256
 // A line near the view, shaped: its paragraph and its rows.
 @(private)
 Kept :: struct {
-	para: ^text.Paragraph,
-	rows: []text.Line,
+	para:  ^text.Paragraph,
+	rows:  []text.Line,
+	spans: []Span, // the looks of its parts, in the order of the text
 }
+
+// How a part of a line looks: its font (bold, italic), a line through
+// it, and the number of its color in `Style.colors` (0: the color of
+// the text).
+Look :: distinct u8
+LOOK_BOLD :: Look(1)
+LOOK_ITALIC :: Look(2)
+LOOK_STRIKE :: Look(4)
+LOOK_COLOR :: 3 // the bits of the color start here
+COLORS :: 32
+
+look_of_color :: proc(color: int) -> Look {
+	return Look(color << LOOK_COLOR)
+}
+
+// A part of a line with a look: bytes of the line. A part in no span is
+// plain text.
+Span :: struct {
+	start, end: i32,
+	look:       Look,
+}
+
+// Gives the spans of a line (its bytes in the text are `start` to
+// `end`), in the order of the text, with no two that overlap.
+Spans_Of :: #type proc(user: rawptr, start, end: int, out: ^[dynamic]Span)
 
 View :: struct {
 	text:        []u8, // the source; the owner's
@@ -73,7 +100,13 @@ View :: struct {
 	kept:        [dynamic]Kept,
 	kept_first:  int,
 	// From the style and the width.
-	font:        base.Font, // of the text, at its size; the view's own
+	// The fonts of the text at its size, by the bits `LOOK_BOLD` and
+	// `LOOK_ITALIC` of a look (0: plain text); the view's own. Each has the width of `font` for a character.
+	fonts:       [4]base.Font,
+	// Who gives the looks of a line; nil for plain text. The owner sets
+	// them after `begin`, before a line is shaped.
+	spans_of:    Spans_Of,
+	user:        rawptr,
 	number_font: base.Font, // of the numbers of the lines
 	row:         f32, // the height of a row
 	to_baseline: f32, // from the top of a row to the line that its text stands on
@@ -100,7 +133,7 @@ destroy :: proc(v: ^View) {
 	delete(v.starts)
 	delete(v.rows)
 	delete(v.groups)
-	text.font_release(v.font)
+	fonts_release(v)
 	text.font_release(v.number_font)
 	v^ = {}
 }
@@ -108,23 +141,33 @@ destroy :: proc(v: ^View) {
 // Starts the view of a text at a width, from its top. `past_end`: how
 // much empty room the page has below the last line.
 begin :: proc(v: ^View, source: []u8, style: Style, width, past_end: f32) {
-	text.font_release(v.font)
+	fonts_release(v)
 	text.font_release(v.number_font)
-	v.font = text.font_sized(style.face, style.size)
+	for &font, look in v.fonts {
+		font = text.font_sized(style.face, style.size, italic = Look(look) & LOOK_ITALIC != 0, semibold = Look(look) & LOOK_BOLD != 0)
+	}
 	v.number_font = text.font_sized(style.face, style.size * NUMBER_SIZE)
 	v.style, v.width, v.past_end = style, width, past_end
 	v.origin = 0
 	v.row = math.round(ROW * style.size)
 	// The text stands in the middle of the height of its row.
-	ascent, descent, _ := text.font_metrics(v.font)
+	ascent, descent, _ := text.font_metrics(v.fonts[0])
 	v.to_baseline = (v.row - (ascent + descent)) / 2 + ascent
 	v.bar = min(ascent + descent, v.row)
-	v.cell = max(text.text_width("0", v.font), 1)
+	v.cell = max(text.text_width("0", v.fonts[0]), 1)
 	v.number_cell = text.text_width("0", v.number_font)
 	for &glyph, digit in v.digits {
 		glyph = text.font_glyph(v.number_font, rune('0' + digit))
 	}
 	set_text(v, source)
+}
+
+@(private)
+fonts_release :: proc(v: ^View) {
+	for &font in v.fonts {
+		text.font_release(font)
+		font = nil
+	}
 }
 
 // Takes another text, or the same text at another place of the memory.
@@ -385,14 +428,160 @@ shape :: proc(v: ^View, line: int) {
 @(private)
 shape_rows :: proc(v: ^View, line: int) -> Kept {
 	start, end := line_range(v, line)
-	para := text.paragraph_create(string(v.text[start:end]), {{start = 0, end = end - start, font = v.font}})
+	return shape_with(v, start, end, line_spans(v, start, end))
+}
+
+// The shaped text of a line with its looks, which it takes.
+@(private)
+shape_with :: proc(v: ^View, start, end: int, spans: []Span) -> Kept {
+	// The fonts of the parts: one run for all of a line with one font.
+	runs := make([dynamic]text.Run, 0, 1)
+	defer delete(runs)
+	at := 0
+	for span in spans {
+		font := v.fonts[span.look & (LOOK_BOLD | LOOK_ITALIC)]
+		if font == v.fonts[0] {
+			continue
+		}
+		if int(span.start) > at {
+			append(&runs, text.Run{start = at, end = int(span.start), font = v.fonts[0]})
+		}
+		if last := len(runs) - 1; last >= 0 && runs[last].font == font && runs[last].end == int(span.start) {
+			runs[last].end = int(span.end)
+		} else {
+			append(&runs, text.Run{start = int(span.start), end = int(span.end), font = font})
+		}
+		at = int(span.end)
+	}
+	if at < end - start || len(runs) == 0 {
+		append(&runs, text.Run{start = at, end = end - start, font = v.fonts[0]})
+	}
+	para := text.paragraph_create(string(v.text[start:end]), runs[:])
 	rows := make([dynamic]text.Line, 0, 1)
 	for at := 0; at < end - start; {
 		row := text.paragraph_next_line(para, at, v.room) or_break
 		append(&rows, row)
 		at = row.end
 	}
-	return {para, rows[:]}
+	return {para, rows[:], spans}
+}
+
+// The spans of a line from its owner, which the caller owns: in the
+// line, in the order of the text, none empty.
+@(private)
+line_spans :: proc(v: ^View, start, end: int) -> []Span {
+	if v.spans_of == nil || end <= start {
+		return nil
+	}
+	spans := make([dynamic]Span, 0, 8)
+	v.spans_of(v.user, start, end, &spans)
+	if len(spans) == 0 {
+		delete(spans)
+		return nil
+	}
+	return spans[:]
+}
+
+// The first span that ends after a byte, or the count of the spans.
+span_after :: proc(spans: []Span, index: int) -> int {
+	lo, hi := 0, len(spans)
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if int(spans[mid].end) <= index {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// The look of a byte of a line. `at` is where the reader of the spans
+// is: the glyphs of a row come in the order of the text for the most
+// part.
+@(private)
+look_at :: #force_inline proc(spans: []Span, index: int, at: ^int) -> Look {
+	if at^ >= len(spans) || int(spans[at^].start) > index {
+		// Before the span of the last glyph, or between two spans.
+		at^ = span_after(spans, index)
+	} else {
+		for at^ < len(spans) && int(spans[at^].end) <= index {
+			at^ += 1
+		}
+	}
+	if at^ < len(spans) && int(spans[at^].start) <= index {
+		return spans[at^].look
+	}
+	return 0
+}
+
+// The color of a look.
+@(private)
+look_color :: #force_inline proc(v: ^View, look: Look) -> base.Color {
+	if color := v.style.colors[look >> LOOK_COLOR]; color.a != 0 {
+		return color
+	}
+	return v.style.text
+}
+
+// Gives the kept lines in a range of the text their looks again: a
+// change of the text at one place can give other lines other looks (a
+// fence that opens). A line whose looks are the same keeps its shaped
+// text. Not the lines `skip_first` to `skip_last`, which were shaped
+// after the change.
+@(private)
+restyle :: proc(v: ^View, from, to: int, skip_first, skip_last: int) {
+	if to <= from || len(v.kept) == 0 {
+		return
+	}
+	first := max(line_of(v, clamp(from, 0, len(v.text))), v.kept_first)
+	last := min(line_of(v, clamp(to - 1, 0, len(v.text))), v.kept_first + len(v.kept) - 1)
+	for line in first ..= last {
+		if line >= skip_first && line <= skip_last {
+			continue
+		}
+		slot := &v.kept[line - v.kept_first]
+		start, end := line_range(v, line)
+		spans := line_spans(v, start, end)
+		if slice.equal(spans, slot.spans) {
+			delete(spans)
+			continue
+		}
+		if same_fonts(spans, slot.spans) {
+			// Other colors only: the glyphs and the rows are the same.
+			delete(slot.spans)
+			slot.spans = spans
+			continue
+		}
+		kept_destroy(slot^)
+		slot^ = shape_with(v, start, end, spans)
+		set_rows(v, line, len(slot.rows))
+	}
+}
+
+// True when two lists of spans give the same parts of a line the same
+// fonts. (Parts that are cut at other places are not the same here: the
+// line is then shaped again, which is right too.)
+@(private)
+same_fonts :: proc(a, b: []Span) -> bool {
+	FONT :: LOOK_BOLD | LOOK_ITALIC
+	i, j := 0, 0
+	for {
+		for i < len(a) && a[i].look & FONT == 0 {
+			i += 1
+		}
+		for j < len(b) && b[j].look & FONT == 0 {
+			j += 1
+		}
+		if i == len(a) || j == len(b) {
+			return i == len(a) && j == len(b)
+		}
+		if a[i].start != b[j].start || a[i].end != b[j].end || a[i].look & FONT != b[j].look & FONT {
+			return false
+		}
+		i += 1
+		j += 1
+	}
 }
 
 @(private)
@@ -401,6 +590,7 @@ kept_destroy :: proc(kept: Kept) {
 		text.line_destroy(row)
 	}
 	delete(kept.rows)
+	delete(kept.spans)
 	text.paragraph_destroy(kept.para)
 }
 
@@ -491,7 +681,13 @@ pixel :: proc(y: f64, scale: f32) -> f64 {
 // taken from every y. `buffer` is working memory that the caller keeps.
 display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, glyphs: ^[dynamic]base.Quad, buffer: ^text.Glyph_Buffer) {
 	scale := cache.scale
-	font := text.font_id(cache, v.font)
+	fonts: [4]u16
+	for &id, look in fonts {
+		id = text.font_id(cache, v.fonts[look])
+	}
+	// A line through text: in the middle of the small letters.
+	strike_up := v.style.size * 0.28
+	strike := max(math.round(v.style.size / 14 * scale), 1) / scale
 	number_font := text.font_id(cache, v.number_font)
 	number_right := v.text_x - (NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom
 	walk := walk_from(v, y0)
@@ -518,16 +714,46 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 			}
 			baseline = f32(pixel(row_top + f64(v.to_baseline), scale) - origin_y)
 			text.line_glyphs(row, buffer)
+			// The spans from the first one of the row on.
+			spans := kept.spans[span_after(kept.spans, row.start):]
+			span := 0
 			for run in buffer.runs {
 				// A character that the font of code has no glyph for
 				// has the font that the system put in its place.
-				fid := run.font == v.font ? font : text.font_id(cache, run.font)
+				fid: u16
+				known := false
+				for own, look in v.fonts {
+					if own == run.font {
+						fid, known = fonts[look], true
+						break
+					}
+				}
+				if !known {
+					fid = text.font_id(cache, run.font)
+				}
 				#no_bounds_check for g in run.first ..< run.end {
 					at := buffer.glyphs.at[g]
 					py := at.y == 0 ? baseline : baseline - f32(math.round(at.y * f64(scale)))
-					if quad, ok := text.glyph_quad(cache, fid, buffer.glyphs.id[g], (v.text_x + f32(at.x)) * scale, py, v.style.text); ok {
+					color := v.style.text
+					if len(spans) > 0 {
+						color = look_color(v, look_at(spans, buffer.glyphs.index[g], &span))
+					}
+					if quad, ok := text.glyph_quad(cache, fid, buffer.glyphs.id[g], (v.text_x + f32(at.x)) * scale, py, color); ok {
 						append(glyphs, quad)
 					}
+				}
+			}
+			for s in spans {
+				if int(s.start) >= row.end {
+					break
+				}
+				if s.look & LOOK_STRIKE == 0 {
+					continue
+				}
+				x0 := text.line_x_for_index(row, max(int(s.start), row.start))
+				x1 := text.line_x_for_index(row, min(int(s.end), row.end))
+				if x1 > x0 {
+					append(glyphs, rect(v.text_x + x0, x1 - x0, row_top + f64(v.to_baseline - strike_up), strike, look_color(v, s.look), scale, origin_y))
 				}
 			}
 		}

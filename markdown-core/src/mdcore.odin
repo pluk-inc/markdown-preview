@@ -290,6 +290,9 @@ Ctx :: struct {
 	plain:           source.View,
 	// The place of the reader in the source, as `place` is in the page.
 	plain_place:     Maybe(source.Place),
+	// The looks of the Markdown of the pieces of the source near the
+	// view, in the order of the source (plain_colors.odin).
+	plain_pieces:    [dynamic]Plain_Piece,
 	// The caret of the source and the other end of its selection (the
 	// same offset for nothing selected), as offsets of the source; -1
 	// for no caret (plain_edit.odin). The caret of the page (`caret`) is
@@ -848,6 +851,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
 	plain_end(ctx)
+	delete(ctx.plain_pieces)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
 	layout.code_colors_destroy(&ctx.code_colors)
@@ -1939,7 +1943,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 		ctx.selection, ctx.place = {}, {}
 	}
 	if ctx.plain_on {
-		plain_changed(ctx, edit, bytes)
+		plain_changed(ctx, edit, bytes, change)
 	}
 }
 

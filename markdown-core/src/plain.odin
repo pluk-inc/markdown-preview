@@ -111,8 +111,10 @@ plain_begin :: proc(ctx: ^Ctx) {
 		text   = ctx.style.text,
 		number = number,
 		selection = ctx.style.selection,
+		colors = plain_colors(ctx),
 	}
 	source.begin(&ctx.plain, ctx.doc.source, style, ctx.layout_width, plain_past_end(ctx))
+	ctx.plain.spans_of, ctx.plain.user = plain_spans, ctx
 	ctx.plain_valid = true
 	if ctx.place.known && ctx.doc.count > 0 {
 		// Of the line of the page, not of its block: a reader in the
@@ -134,6 +136,7 @@ plain_begin :: proc(ctx: ^Ctx) {
 @(private)
 plain_end :: proc(ctx: ^Ctx) {
 	source.destroy(&ctx.plain)
+	plain_colors_clear(ctx)
 	ctx.plain_valid = false
 	ctx.plain_place = nil
 }
@@ -185,12 +188,15 @@ plain_restore_place :: proc(ctx: ^Ctx) {
 // longer the source is: the place of the reader is in the text of
 // before, and moves with the text that it is in.
 @(private)
-plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
+plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change: document.Change) {
 	if ctx.plain_caret >= 0 {
 		ctx.plain_caret = offset_through(ctx.plain_caret, edit.start, edit.end, bytes)
 		ctx.plain_anchor = offset_through(ctx.plain_anchor, edit.start, edit.end, bytes)
 	}
 	ctx.plain_unit = nil
+	// Also with no lines yet (a view of no width): the looks that are
+	// kept are of the source of before.
+	looks := plain_colors_changed(ctx, edit, bytes, change)
 	if !ctx.plain_valid {
 		return
 	}
@@ -202,7 +208,7 @@ plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
 			place.offset = offset_through(place.offset, edit.start, edit.end, bytes)
 		}
 	}
-	source.edit(&ctx.plain, ctx.doc.source, edit.start, edit.end, edit.end - edit.start + bytes)
+	source.edit(&ctx.plain, ctx.doc.source, edit.start, edit.end, edit.end - edit.start + bytes, looks)
 	plain_restore_place(ctx)
 	layout_changed(ctx)
 }
