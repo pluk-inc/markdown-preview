@@ -976,6 +976,11 @@ final class NativeRendererView: NSView {
     /// Table, as the table is at the width of the window already.
     var expandsTables = true
 
+    /// The parts of the app around the page. Nil in a host with no menu
+    /// bar and no windows of its own (a Quick Look preview): a diagram
+    /// has no button for a window of its own there.
+    private var appParts: NativeRendererAppParts? { NSApp.delegate as? NativeRendererAppParts }
+
     /// False for a page that only shows its document (a Quick Look
     /// preview): no owner saves a change, so a task cannot be checked
     /// and a code block does not offer another language. Set before the
@@ -1939,7 +1944,7 @@ final class NativeRendererView: NSView {
         guard let target = pillTarget else { return }
         let hud = blockGlassHUD
         hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
-                       level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped,
+                       level: target.level, hasPopup: target.isDiagram && appParts != nil, wrapped: target.wrapped,
                        language: changesDocument ? target.language : nil),
                  scale: textZoom, visibleTop: topInset)
         if hud.shownBlock == nil { pillTarget = nil }
@@ -1963,7 +1968,7 @@ final class NativeRendererView: NSView {
         guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return }
         let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
         let title = sectionTitle(atTop: top)
-        (NSApp.delegate as? NativeRendererAppParts)?.presentTable(markdown: markdown, title: title, of: self)
+        appParts?.presentTable(markdown: markdown, title: title, of: self)
     }
 
     /// The title of the section that a height of the page is in: the
@@ -3170,7 +3175,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
             selected = selectedText
         }
         guard isEditable || selected != nil || tableCell != nil else { return nil }
-        let appDelegate = NSApp.delegate as? NativeRendererAppParts
+        let appDelegate = appParts
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
@@ -5456,7 +5461,7 @@ extension NativeRendererView {
         var length = 0
         guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        (NSApp.delegate as? NativeRendererAppParts)?.presentDiagram(svg: svg, title: sectionTitle(atTop: top), of: self)
+        appParts?.presentDiagram(svg: svg, title: sectionTitle(atTop: top), of: self)
     }
 }
 
