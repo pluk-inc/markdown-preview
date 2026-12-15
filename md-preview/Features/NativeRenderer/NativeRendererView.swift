@@ -1187,8 +1187,7 @@ final class NativeRendererView: NSView {
     /// The window is on screen and not covered (not a tab in the back,
     /// not minimized).
     private var windowShows: Bool {
-        // The view's own state only: in the host of a preview, a view
-        // above it can say that it is hidden while the preview shows.
+        // The host hides the page when the web page draws the preview.
         if windowIsInAnotherProcess { return window != nil && !isHidden }
         return window?.occlusionState.contains(.visible) == true
     }
