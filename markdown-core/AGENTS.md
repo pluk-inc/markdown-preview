@@ -2597,10 +2597,11 @@ The order of the next steps, from the review of the second step:
   mode) asks for `editorViewController`, which is nil in the native
   view's Edit Mode; a path that needs the text or the session asks for
   `documentEditor`.
-- A new document with no file opens in the web editor also with the
-  native renderer on: the native view comes with a document that has a
-  file. And a change of the renderer setting during Edit Mode in the
-  native view leaves Edit Mode, with the edits kept as the draft.
+- A new document with no file (File > New) opens in the native view
+  too: a window with no file is not rendered when it opens, so
+  `enterEditMode` renders its text first, and the native view is there
+  for Edit Mode. A change of the renderer setting during Edit Mode in
+  the native view leaves Edit Mode, with the edits kept as the draft.
 - Done: the keys that move the caret (`mdcore_caret_move`). A step of
   a character or a word is in the document (`document/move.odin`): a
   character is one as a reader sees it (the grapheme iterator of
