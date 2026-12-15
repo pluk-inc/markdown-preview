@@ -83,11 +83,13 @@ View :: struct {
 	room:        f32, // the width that a row of text has
 }
 
-// A place in the view: a line, and how far below its top.
+// A place in the view: a row of text, and how far below its top. The
+// row is known by its first byte in the source, so it is the same text
+// at each width, where a line has other rows.
 Place :: struct {
-	line:  int,
-	below: f64,
-	y:     f64, // the height of the page that the place was at
+	offset: int, // of the row; of its line for a line with no shaped text
+	below:  f64,
+	y:      f64, // the height of the page that the place was at
 }
 
 destroy :: proc(v: ^View) {
@@ -283,14 +285,33 @@ content_height :: proc "contextless" (v: ^View) -> f64 {
 // The place of a reader whose view shows the page from the height y down.
 take_place :: proc(v: ^View, y: f64) -> Place {
 	line, top := line_at(v, y)
-	return {line, y - top, y}
+	start, _ := line_range(v, line)
+	below := y - top
+	if kept := kept_of(v, line); kept != nil && len(kept.rows) > 0 {
+		row := clamp(int(below / f64(v.row)), 0, len(kept.rows) - 1)
+		return {start + kept.rows[row].start, below - f64(row) * f64(v.row), y}
+	}
+	return {start, below, y}
 }
 
 // Moves the top of the page so that a place is at the height it had.
+// A place in a row after the first one of its line shapes that line.
 restore_place :: proc(v: ^View, place: Place) {
-	line := clamp(place.line, 0, len(v.starts) - 1)
+	line := line_of(v, clamp(place.offset, 0, len(v.text)))
+	start, _ := line_range(v, line)
+	below := place.below
+	if byte := place.offset - start; byte > 0 {
+		if kept_of(v, line) == nil {
+			shape(v, line)
+		}
+		for row, index in kept_of(v, line).rows {
+			if row.start <= byte {
+				below = place.below + f64(index) * f64(v.row)
+			}
+		}
+	}
 	// Not below the end of its line, which can have fewer rows now.
-	below := min(place.below, f64(int(v.rows[line])) * f64(v.row))
+	below = min(below, f64(int(v.rows[line])) * f64(v.row))
 	v.origin += place.y - (line_top(v, line) + below)
 }
 

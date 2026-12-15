@@ -63,15 +63,14 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 			plain_begin(ctx)
 		}
 	} else {
-		// The text of the first line of the view goes to the top of
+		// The text of the first row of the view goes to the top of
 		// the view.
 		// A view of the source that never had a width has the place of
 		// the page still.
 		if ctx.plain_valid {
 			ctx.place = {}
 			if place, known := ctx.plain_place.?; known && ctx.doc.count > 0 && place.y > ctx.plain.origin + 0.5 {
-				start, _ := source.line_range(&ctx.plain, clamp(place.line, 0, source.line_count(&ctx.plain) - 1))
-				ctx.place = {known = true, place = {at = document.address_of(&ctx.doc, start)}, y = place.y}
+				ctx.place = {known = true, place = {at = document.address_of(&ctx.doc, clamp(place.offset, 0, len(ctx.doc.source)))}, y = place.y}
 			}
 		}
 		plain_end(ctx)
@@ -110,7 +109,7 @@ plain_begin :: proc(ctx: ^Ctx) {
 		if !mapped {
 			start = document.block_start(&ctx.doc, at.block)
 		}
-		ctx.plain_place = source.Place{line = source.line_of(&ctx.plain, start), y = ctx.place.y}
+		ctx.plain_place = source.Place{offset = start, y = ctx.place.y}
 	}
 	ctx.place = {}
 	plain_restore_place(ctx)
@@ -167,11 +166,23 @@ plain_restore_place :: proc(ctx: ^Ctx) {
 	}
 }
 
-// After a change of the source: the view has the new text.
+// After a change of the source: the view has the new text. `edit` is
+// the range of the source of before that changed, and `bytes` how much
+// longer the source is: the place of the reader is in the text of
+// before, and moves with the text that it is in.
 @(private)
-plain_changed :: proc(ctx: ^Ctx) {
+plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
 	if !ctx.plain_valid {
 		return
+	}
+	if place, known := &ctx.plain_place.?; known {
+		switch {
+		case place.offset >= edit.end:
+			place.offset += bytes
+		case place.offset > edit.start:
+			// In the text that went: the start of what took its place.
+			place.offset, place.below = edit.start, 0
+		}
 	}
 	source.set_text(&ctx.plain, ctx.doc.source)
 	plain_restore_place(ctx)
@@ -179,14 +190,23 @@ plain_changed :: proc(ctx: ^Ctx) {
 }
 
 // `mdcore_heading_top` for the view of the source: the height of the
-// line that the heading starts at.
+// line that the heading starts at. The lines of one view above it and
+// below it get their shaped text here, with the heading where it is: a
+// frame that goes there then finds no line above the heading that gets
+// more rows, which would move the heading down in the view.
 @(private)
 plain_heading_top :: proc(ctx: ^Ctx, index: int) -> (y: f64, ok: bool) {
 	if !ctx.plain_valid {
 		return
 	}
 	block := document.heading_block(&ctx.doc, index) or_return
-	return source.line_top(&ctx.plain, source.line_of(&ctx.plain, document.block_start(&ctx.doc, block))), true
+	line := source.line_of(&ctx.plain, document.block_start(&ctx.doc, block))
+	y = source.line_top(&ctx.plain, line)
+	if source.lay_out(&ctx.plain, y - f64(ctx.height), y + f64(ctx.height), y) {
+		layout_changed(ctx)
+		ctx.display_valid = false
+	}
+	return source.line_top(&ctx.plain, line), true
 }
 
 // The top and the height of the page of the source.

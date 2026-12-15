@@ -836,6 +836,9 @@ final class NativeRendererView: NSView {
                 mdcore_set_source_mode(ctx, on)
             }
             if !on { placeCaretInView() }
+            // The bar shows the style at the caret, and the source has
+            // no caret.
+            noteFormatting()
             updateCaretIndicator()
         }
     }

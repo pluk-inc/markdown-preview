@@ -158,6 +158,38 @@ test_layout_reaches_the_anchor_below_lines_that_grow :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_place_in_a_row_stays_through_a_new_width :: proc(t: ^testing.T) {
+	f: Fixture
+	long := strings.repeat("some words of a line ", 60, context.temp_allocator)
+	setup(&f, strings.repeat(strings.concatenate({long, "\n"}, context.temp_allocator), 5, context.temp_allocator), 700)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, -1e6, 1e6, 0)
+	// The fourth row of the third line, and a part of a row below its top.
+	y := line_top(v, 2) + 3 * f64(v.row) + 4
+	place := take_place(v, y)
+	start, _ := line_range(v, 2)
+	byte := kept_of(v, 2).rows[3].start
+	testing.expect_value(t, place.offset, start + byte)
+	testing.expect_value(t, place.below, 4)
+	resize(v, 350, 100)
+	restore_place(v, place)
+	// The row that has that byte now is at the height.
+	kept := kept_of(v, 2)
+	testing.expect(t, kept != nil)
+	if kept != nil {
+		at := -1
+		for row, index in kept.rows {
+			if row.start <= byte && byte < row.end {
+				at = index
+			}
+		}
+		testing.expect(t, at > 3)
+		testing.expect_value(t, line_top(v, 2) + f64(at) * f64(v.row) + 4, y)
+	}
+}
+
+@(test)
 test_place_stays_through_a_new_width :: proc(t: ^testing.T) {
 	f: Fixture
 	long := strings.repeat("some words of a line ", 30, context.temp_allocator)
@@ -167,7 +199,7 @@ test_place_stays_through_a_new_width :: proc(t: ^testing.T) {
 	lay_out(v, -1e6, 1e6, 0)
 	y := line_top(v, 30)
 	place := take_place(v, y)
-	testing.expect_value(t, place.line, 30)
+	testing.expect_value(t, line_of(v, place.offset), 30)
 	resize(v, 350, 100)
 	restore_place(v, place)
 	testing.expect_value(t, line_top(v, 30), y)

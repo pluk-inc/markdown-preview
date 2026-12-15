@@ -1894,6 +1894,8 @@ change_moved :: proc(ctx: ^Ctx, change: document.Change) {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
+	// `commit` takes the edit out of `pending`.
+	edit, bytes := pending.edit, pending.bytes
 	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
 	change_moved(ctx, change)
@@ -1910,7 +1912,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 		ctx.selection, ctx.place = {}, {}
 	}
 	if ctx.plain_on {
-		plain_changed(ctx)
+		plain_changed(ctx, edit, bytes)
 	}
 }
 
@@ -4791,8 +4793,10 @@ mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 			figures_refit(ctx, figure_view(ctx.height, inset))
 		}
 		if ctx.plain_valid {
-			// The room below the last line is of the view below the strip.
+			// The room below the last line is of the view below the
+			// strip, so the page has another height: the host reads it.
 			source.resize(&ctx.plain, ctx.layout_width, plain_past_end(ctx))
+			layout_changed(ctx)
 		}
 	}
 }
@@ -5803,8 +5807,11 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	index^, total^ = 0, 0
-	if ctx.plain_on {
-		return false // the source has no Find yet
+	// The source has no Find yet. A text of no length ends the search
+	// of the page, which else shows its matches again after the switch
+	// back.
+	if ctx.plain_on && length > 0 {
+		return false
 	}
 	asked := query[:max(int(length), 0)]
 	needle := document.find_needle(asked, context.temp_allocator)
