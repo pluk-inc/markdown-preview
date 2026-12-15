@@ -905,7 +905,6 @@ header_text_start :: proc(doc: ^Document, block, line, line_end: int) -> int {
 // with fewer cells than the table has columns), but the cell after the
 // last pipe of a line that has spaces after that pipe: the parser has no
 // cell there, and the spaces are the place of a caret in it.
-@(private)
 cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
 	b := block_at(doc, block)
 	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.edges) {
