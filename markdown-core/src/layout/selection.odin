@@ -723,7 +723,7 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 		// break more in the text.
 		height := math.round(l.m.code_size * CODE_LINE_HEIGHT)
 		bytes := b.text.bytes[:]
-		top, byte := box.top + CODE_PAD, 0
+		top, byte := box.top + code_pad(l), 0
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
@@ -836,8 +836,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		height = text_line_height(l, b)
 		if b.kind == .Code {
 			height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
-			x += CODE_PAD
-			top += CODE_PAD + height * f32(strings.count(string(src.bytes[:min(at.byte, len(src.bytes))]), "\n"))
+			pad := code_pad(l)
+			x += pad
+			top += pad + height * f32(strings.count(string(src.bytes[:min(at.byte, len(src.bytes))]), "\n"))
 		}
 		bar_top, bar_height = caret_bar(l, b, top, height)
 		return x, top, height, bar_top, bar_height, p, true

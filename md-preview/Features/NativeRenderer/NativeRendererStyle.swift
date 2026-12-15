@@ -57,6 +57,12 @@ nonisolated struct NativeRendererStyle {
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
             style.column_inset = 0
         }
+        // The zoom makes the column, its padding, and its inset larger
+        // with the text, as the page zoom of the web view does: a line
+        // keeps its words at each text size.
+        style.column_width *= zoom
+        style.page_padding *= zoom
+        style.column_inset *= zoom
         // Settings → Reading → Text alignment, as the web page gives it
         // to paragraphs, headings, and list items (`TextAlignmentSetting`).
         style.text_align = switch TextAlignmentSetting.current {

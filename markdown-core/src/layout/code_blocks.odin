@@ -65,8 +65,8 @@ code_lines_shift :: proc(lines: []Line, paras: []Para, dx: f32) {
 // the padding on its two sides, less the width of its card. 0 for a
 // wrapped one.
 @(private)
-code_most_x :: proc(box: Box, card_width: f32) -> f32 {
-	return max(0, math.ceil(box.widest + 2 * CODE_PAD - card_width))
+code_most_x :: proc(l: ^Layout, box: Box, card_width: f32) -> f32 {
+	return max(0, math.ceil(box.widest + 2 * code_pad(l) - card_width))
 }
 
 // The card of the box of a code block: the first record of the box
@@ -143,7 +143,7 @@ code_block_of :: proc(l: ^Layout, p, slot: int) -> Code_Block {
 		width = card.w,
 		height = card.h,
 		view = view,
-		most_x = code_most_x(box, card.w),
+		most_x = code_most_x(l, box, card.w),
 		fenced = b.fenced,
 		language = b.language,
 	}
@@ -296,7 +296,8 @@ code_reveal :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (moved:
 	key := Code_Key{p, l.doc.parts[p].blocks[slot].source}
 	now := box.code_x
 	room := l.m.code_size * 0.6
-	left, right := card.x + CODE_PAD + room, card.x + card.w - CODE_PAD - room
+	pad := code_pad(l) + room
+	left, right := card.x + pad, card.x + card.w - pad
 	to := now
 	switch {
 	case x < left:
@@ -382,7 +383,7 @@ code_clip :: proc(l: ^Layout, part: ^Part, slot: int, scale: f32) -> (x0, x1: f3
 	}
 	card := code_card(part, box) or_return
 	// A caret after many spaces moves a block whose text fits too.
-	if code_most_x(box, card.w) <= 0 && box.code_x == 0 {
+	if code_most_x(l, box, card.w) <= 0 && box.code_x == 0 {
 		return
 	}
 	return math.round(card.x * scale), math.round((card.x + card.w) * scale), true

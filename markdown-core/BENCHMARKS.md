@@ -4556,6 +4556,18 @@ ten launches each: no row marked; the instructions are the same
 marked. The benchmark makes no table edit, so this is the check that
 the rest is the same.
 
+## No column edge line while a table scrolls sideways (2026-12-14)
+
+The line of a column edge showed for a moment at each edge that went
+under the pointer while a wide table scrolled sideways. The host now
+shows an edge only after the page and the tables have stopped for
+0.15 s; no core change. Each move of the page or a table moves the
+date of one timer, so the cost is in the scroll, not in the launch.
+
+`app.py --renderer native --documents short,table`, Release builds of
+`main` and the change, ten launches each: no row marked; the
+instructions are the same (+0.0 %, +0.1 %), and so is memory.
+
 ## Quick Look previews with the native page (2026-12-15)
 
 With the renderer setting on native, the Quick Look extension draws a

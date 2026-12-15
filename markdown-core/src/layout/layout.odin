@@ -35,6 +35,23 @@ CODE_PAD :: 16.0
 // above and below them, as the web page has it (`.markdown-alert`).
 ALERT_PAD_X :: 16.0
 ALERT_PAD_Y :: 12.0
+
+// The padding of the card of a code block, in points: `CODE_PAD` with
+// the zoom of the page, as a web page has it.
+@(private)
+code_pad :: proc(l: ^Layout) -> f32 {
+	return math.round(CODE_PAD * zoom_of(l))
+}
+
+// The room of the card of an alert around its blocks and the space
+// below its title, in points: `ALERT_PAD_X`, `ALERT_PAD_Y`, and
+// `ALERT_TITLE_GAP` with the zoom of the page.
+@(private)
+alert_pad :: proc(l: ^Layout) -> (x, y, title_gap: f32) {
+	zoom := zoom_of(l)
+	return math.round(ALERT_PAD_X * zoom), math.round(ALERT_PAD_Y * zoom), math.round(ALERT_TITLE_GAP * zoom)
+}
+
 // The background of inline code: the same space above the tall letters
 // as below the baseline, so that the text is in its middle; the low
 // letters (to 0.2) stay in it. In parts of the size of the code font:
@@ -1546,11 +1563,11 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		// And what its pictures are higher than a line.
 		height += estimate_images(l, b, {size = size, line_height = line, limit = width})
 		if b.card {
-			height += 2 * CODE_PAD
+			height += 2 * code_pad(l)
 		}
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
-		per_line := max(width - 2 * CODE_PAD, ROOM_LEAST) / (MONO_CHAR * l.m.code_size)
+		per_line := max(width - 2 * code_pad(l), ROOM_LEAST) / (MONO_CHAR * l.m.code_size)
 		// Each line of the code, found by its line break: a new layout
 		// does this for all of the code of the document.
 		lines: f32
@@ -1563,7 +1580,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 			}
 			rest = rest[end + 1:]
 		}
-		height = lines * line + 2 * CODE_PAD
+		height = lines * line + 2 * code_pad(l)
 	case .Rule:
 		height = 1
 	case .Table:
@@ -1573,7 +1590,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
 	// The padding of the cards of the alerts that start and end at it.
-	above, below := alert_room(b, 0, shown_closes(l, block, b))
+	above, below := alert_room(l, b, 0, shown_closes(l, block, b))
 	return height + (first ? 0 : space_above(l, b, size)) + above + below
 }
 
@@ -1610,8 +1627,9 @@ nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 	for level in 0 ..< document.nest_depth(b) {
 		#partial switch level_kind(b, level, quotes) {
 		case .Alert:
-			left += ALERT_PAD_X
-			right += ALERT_PAD_X
+			pad, _, _ := alert_pad(l)
+			left += pad
+			right += pad
 			quotes += 1
 		case .Quote:
 			left += l.m.quote_indent
@@ -1695,7 +1713,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 			continue
 		}
 		records += 1
-		above, _ := alert_room(b, level, closes)
+		above, _ := alert_room(l, b, level, closes)
 		gap: f32
 		corners: bit_set[Corner;u8]
 		if level < opens {
@@ -1709,8 +1727,9 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 		}
 		if kind == .Alert {
 			append(&l.work.decor, Decor{x = x, y = top - gap, w = right - x, h = height + gap, color = l.style.code_background, radius = CODE_RADIUS, corners = corners, kind = .Card})
-			x += ALERT_PAD_X
-			right -= ALERT_PAD_X
+			pad, _, _ := alert_pad(l)
+			x += pad
+			right -= pad
 		} else {
 			append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
 			x += l.m.quote_indent
@@ -1733,20 +1752,21 @@ level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kin
 // that start at the block (`above`) and that end at it (`below`): the
 // padding of each card above its first block and below its last one.
 @(private)
-alert_room :: proc(b: ^document.Block, level, closes: int) -> (above, below: f32) {
+alert_room :: proc(l: ^Layout, b: ^document.Block, level, closes: int) -> (above, below: f32) {
 	if b.quote_depth == 0 || (b.opens == 0 && closes == 0) {
 		return
 	}
 	depth := min(document.nest_depth(b), document.NEST_MOST)
+	_, pad, _ := alert_pad(l)
 	for inner in level ..< depth {
 		if document.nest_at(b, inner) != .Alert {
 			continue
 		}
 		if inner >= document.nest_depth(b) - document.nest_opens(b) {
-			above += ALERT_PAD_Y
+			above += pad
 		}
 		if inner >= document.nest_depth(b) - closes {
-			below += ALERT_PAD_Y
+			below += pad
 		}
 	}
 	return
@@ -1761,9 +1781,9 @@ alert_room :: proc(b: ^document.Block, level, closes: int) -> (above, below: f32
 // one of the next block meet. Returns the bottom of the box.
 @(private)
 finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32, closes: int) -> f32 {
-	_, closing := alert_room(b, 0, closes)
+	_, closing := alert_room(l, b, 0, closes)
 	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
-	set_container_bottoms(l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
+	set_container_bottoms(l, l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
 	return bottom
 }
 
@@ -1771,7 +1791,7 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 // of its box: at the padding below the text for a container that ends at
 // the block, at the bottom of the box for one that goes on.
 @(private)
-set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
+set_container_bottoms :: proc(l: ^Layout, decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
 	if b.quote_depth == 0 {
 		return
 	}
@@ -1787,7 +1807,7 @@ set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, closes: int, t
 		if level >= depth {
 			break
 		}
-		_, below := alert_room(b, level, closes)
+		_, below := alert_room(l, b, level, closes)
 		d.h = (level >= depth - closes ? text_bottom + below : bottom) - d.y
 		level += 1
 		records += 1
@@ -1862,10 +1882,10 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
 			// The block right after the title of an alert is near it.
-			if above, _ := alert_room(b, 0, closes); above > 0 {
+			if above, _ := alert_room(l, b, 0, closes); above > 0 {
 				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
 			} else if after_title(l, index, slot, b) {
-				l.gap = ALERT_TITLE_GAP
+				_, _, l.gap = alert_pad(l)
 			}
 			l.y += l.gap
 			// The block has a box from here on: its estimate goes out of
@@ -1911,7 +1931,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				push_containers(l, b, l.y, 0, closes)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
-				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
+				place_marker(l, b, x, l.y + code_pad(l), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
 				_, pad_y := cell_pad(l)
@@ -1942,7 +1962,8 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
-				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, ROOM_LEAST)) + CODE_PAD
+				pad := code_pad(l)
+				l.y = place_para(l, para, x + pad, top + pad, max(width - 2 * pad, ROOM_LEAST)) + pad
 				work.decor[card].h = l.y - top
 				break
 			}
@@ -1982,9 +2003,10 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
+			pad := code_pad(l)
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), pad, pad, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
-			bottom := l.y + CODE_PAD
+			bottom := l.y + pad
 			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
 				d.h = bottom - d.y
 			}
@@ -2422,7 +2444,7 @@ code_settle :: proc(l: ^Layout, key: Code_Key, box: ^Box, wrapped: bool, width: 
 	if box.code_x == 0 {
 		return
 	}
-	x := clamp(box.code_x, 0, code_most_x(box^, width))
+	x := clamp(box.code_x, 0, code_most_x(l, box^, width))
 	if x != box.code_x {
 		code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], box.code_x - x)
 		code_view_set(l, key, {wrapped = wrapped, x = x})
