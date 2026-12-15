@@ -1187,7 +1187,9 @@ final class NativeRendererView: NSView {
     /// The window is on screen and not covered (not a tab in the back,
     /// not minimized).
     private var windowShows: Bool {
-        if windowIsInAnotherProcess { return window != nil }
+        // The view's own state only: in the host of a preview, a view
+        // above it can say that it is hidden while the preview shows.
+        if windowIsInAnotherProcess { return window != nil && !isHidden }
         return window?.occlusionState.contains(.visible) == true
     }
 
@@ -2598,6 +2600,21 @@ final class NativeRendererView: NSView {
     /// editor does; Read mode copies as the web reader does: the source
     /// lines of whole blocks, the page text inside one block. One
     /// plain-text type.
+    /// A host with no menu bar (a Quick Look preview) has no Edit menu
+    /// that gives Select All and Copy their keys: the page with the
+    /// keyboard takes them itself.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if appParts == nil, event.type == .keyDown, window?.firstResponder === self,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": selectAll(nil); return true
+            case "c": copy(nil); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     @objc func copy(_ sender: Any?) {
         finishLoading()
         guard let text = isEditable ? selectedSource : readerCopy else { return }

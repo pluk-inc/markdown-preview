@@ -687,6 +687,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     /// block changes, as the web page of a preview has no edits.
     private func showNativePreview(of text: String, at url: URL, appearanceMode: AppearanceMode) {
         loadViewIfNeeded()
+        // A page of the preview before reads the settings of the app again.
+        nativeRenderer?.applyStyle()
         let renderer = nativeRenderer ?? makeNativeRenderer()
         renderer.appearance = appearanceMode.appearance
         let folder = url.deletingLastPathComponent()

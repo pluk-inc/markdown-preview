@@ -67,7 +67,11 @@ nonisolated enum WebPictureDownload {
 
 /// What the service of the Quick Look extension does: `WebPictureDownload.load`
 /// for an `https` address. `limit` 0: all of the picture. The answer is
-/// the bytes (nil for no picture), `whole`, and `isDrawing`.
+/// the bytes (nil for no picture), `whole`, and `isDrawing`. `request`
+/// names the load for `cancel`, which stops a load that no page waits
+/// for (the reader went to the next preview).
 @objc nonisolated protocol WebPictureService {
-    func download(_ address: String, first limit: Int, reply: @escaping @Sendable (Data?, Bool, Bool) -> Void)
+    func download(_ address: String, first limit: Int, request: String,
+                  reply: @escaping @Sendable (Data?, Bool, Bool) -> Void)
+    func cancel(_ request: String)
 }

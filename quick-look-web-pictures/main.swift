@@ -12,7 +12,7 @@
 
 import Foundation
 
-final class WebPictureLoader: NSObject, NSXPCListenerDelegate, WebPictureService {
+final class WebPictureLoader: NSObject, NSXPCListenerDelegate, WebPictureService, @unchecked Sendable {
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: WebPictureService.self)
         connection.exportedObject = self
@@ -20,12 +20,25 @@ final class WebPictureLoader: NSObject, NSXPCListenerDelegate, WebPictureService
         return true
     }
 
-    func download(_ address: String, first limit: Int, reply: @escaping @Sendable (Data?, Bool, Bool) -> Void) {
+    private let lock = NSLock()
+    private var loads: [String: Task<Void, Never>] = [:]
+
+    func download(_ address: String, first limit: Int, request: String,
+                  reply: @escaping @Sendable (Data?, Bool, Bool) -> Void) {
         guard let url = SecureWebAddress.url(address) else { return reply(nil, false, false) }
-        Task {
-            let loaded = await WebPictureDownload.load(url, first: limit > 0 ? limit : nil)
-            reply(loaded?.data, loaded?.whole ?? false, loaded?.isDrawing ?? false)
+        // Made inside the lock: the load takes itself off the list only
+        // after it is on it.
+        lock.withLock {
+            loads[request] = Task {
+                let loaded = await WebPictureDownload.load(url, first: limit > 0 ? limit : nil)
+                self.lock.withLock { _ = self.loads.removeValue(forKey: request) }
+                reply(loaded?.data, loaded?.whole ?? false, loaded?.isDrawing ?? false)
+            }
         }
+    }
+
+    func cancel(_ request: String) {
+        lock.withLock { loads.removeValue(forKey: request) }?.cancel()
     }
 }
 

@@ -52,10 +52,14 @@ enum RendererSetting: String {
     static func moveToSharedSettings() {
         // The usual launch has nothing to move: one read of the key says so.
         guard UserDefaults.standard.object(forKey: defaultsKey) != nil,
-              let shared = AppearanceMode.sharedDefaults(), shared.string(forKey: defaultsKey) == nil,
+              let shared = AppearanceMode.sharedDefaults(),
               let own = Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:)),
               let chosen = own[defaultsKey] as? String else { return }
-        shared.set(chosen, forKey: defaultsKey)
+        // The old value goes also when the shared settings have a choice
+        // (another build of the app moved its own): if it stayed, it
+        // came back at the launch after the reader chose the web view,
+        // which has no stored value.
+        if shared.string(forKey: defaultsKey) == nil { shared.set(chosen, forKey: defaultsKey) }
         UserDefaults.standard.removeObject(forKey: defaultsKey)
     }
 }
