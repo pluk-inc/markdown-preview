@@ -41,14 +41,14 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	bare_quote :: proc(source: []u8, line, line_end: int) -> bool {
 		return skip_quote_marks(source, line, line_end) == line_end && !blank(source[line:line_end])
 	}
-	// The line after a fence is empty (with the marks of its quotes at
-	// most), or there is none: the fence was
+	// The line after a fence is empty (with the marks of the quotes of
+	// the fence at most), or there is none: the fence was
 	// typed in a line of its own, and the text after it is not its
 	// code. (The parser reads all of that text as code, to the end of
 	// what the fence is in.)
-	fence_alone :: proc(source: []u8, next: int) -> bool {
+	fence_alone :: proc(source: []u8, next, quotes: int) -> bool {
 		end, _ := line_at(source, next)
-		return next >= len(source) || skip_quote_marks(source, next, end) == end
+		return next >= len(source) || line_lead(source, next, end, quotes) == end
 	}
 	line := line_start(source, offset)
 	line_end, next := line_at(source, line)
@@ -75,7 +75,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 			strings.write_string(&out, nl)
 			write_code_lead(&out, doc, block)
 			caret = offset + strings.builder_len(out)
-			if !b.closed && fence_alone(source, next) {
+			if !b.closed && fence_alone(source, next, b.quote_depth) {
 				strings.write_string(&out, nl)
 				write_code_lead(&out, doc, block)
 				strings.write_bytes(&out, source[from:to])

@@ -30,8 +30,15 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		t.empty = true
 		return t, true
 	}
+	// An empty line: a command for blocks types its mark there.
+	line := document.line_start(src, t.caret)
+	line_end, _ := document.line_at(src, line)
+	blank := len(strings.trim_space(string(src[line:line_end]))) == 0
 	if doc.count == 0 {
-		t.in_empty = !selected
+		// Not in a line with text that is of no block (a definition
+		// of a link).
+		t.empty = !blank
+		t.in_empty = !selected && blank
 		return t, true
 	}
 	inside: bool
@@ -40,9 +47,7 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		// In an empty line a mark is typed; a line of no block that
 		// has text (a definition of a link) has no command.
 		t.empty = true
-		line := document.line_start(src, t.caret)
-		line_end, _ := document.line_at(src, line)
-		t.in_empty = !selected && len(strings.trim_space(string(src[line:line_end]))) == 0
+		t.in_empty = !selected && blank
 	}
 	if selected {
 		// The blocks that the selection has text of: not one that it
@@ -75,14 +80,10 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		if from < document.block_start(doc, t.block) || to > document.content_end(doc, t.block) {
 			return t, true
 		}
-		// In a table, in one cell: no line break and no bar of the
-		// cells (a bar after "\" is text of the cell).
-		if b.kind == .Table {
-			for c, i in src[from:to] {
-				if c == '\n' || c == '\r' || (c == '|' && (from + i == 0 || src[from + i - 1] != '\\')) {
-					return t, true
-				}
-			}
+		// In a table, in one cell, as the parser has the cells (a bar
+		// after "\" and one in code are text of a cell).
+		if b.kind == .Table && document.address_of(doc, from).cell != document.address_of(doc, to).cell {
+			return t, true
 		}
 	}
 	t.range = true

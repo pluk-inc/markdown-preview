@@ -57,6 +57,8 @@ test_return_in_the_source_keeps_quotes_and_indents :: proc(t: ^testing.T) {
 	expect_break(t, "- ```|", "- ```\n  |\n  ```")
 	expect_break(t, "> ```|", "> ```\n> |\n> ```")
 	expect_break(t, "> ```|\n> \n> text\n", "> ```\n> |\n> ```\n> \n> text\n")
+	// A ">" after a fence that is in no quote is code.
+	expect_break(t, "```|\n>\ncode\n", "```\n|\n>\ncode\n")
 	// A fence that is closed: the new line is under the fence too.
 	expect_break(t, "- ```|\n  code\n  ```\n", "- ```\n  |\n  code\n  ```\n")
 	// Before text that the parser reads as its code, after an empty
