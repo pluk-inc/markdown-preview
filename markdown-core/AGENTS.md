@@ -860,7 +860,13 @@ These came from the maintainer. Do not undo one without asking.
   2026-12-03). The card of a code block has no header row and the core
   draws no label: the first line of code is `CODE_PAD` (16 points)
   below the top of the card, for code in a fence and for code by its
-  indent. The host shows the language of code in a fence in the pill
+  indent. The padding of the card of a code block and of the card of
+  an alert has the zoom of the page (2026-12-14, #827: `code_pad`,
+  `alert_pad`), as the page zoom of the web view gives it. The corners
+  of the cards, tables, and pictures keep their radius at each text
+  size (2026-12-14, the maintainer's choice: not as the web view, which
+  makes them larger with its zoom). The bar of a quote keeps its width
+  too. The host shows the language of code in a fence in the pill
   of the card, before its Wrap and Copy buttons (one pill, the
   maintainer's choice of the same day over a pill of its own), by the
   name that people know ("JavaScript" for `javascript`,
