@@ -80,10 +80,14 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		if from < document.block_start(doc, t.block) || to > document.content_end(doc, t.block) {
 			return t, true
 		}
-		// In a table, in one cell, as the parser has the cells (a bar
-		// after "\" and one in code are text of a cell).
-		if b.kind == .Table && document.address_of(doc, from).cell != document.address_of(doc, to).cell {
-			return t, true
+		// In a table, in the source of one cell, as the parser has
+		// the edges of the cells (a bar after "\" and one in code are
+		// text of a cell; the line under the header is of no cell).
+		if b.kind == .Table {
+			start, end, has := document.cell_source(doc, t.block, document.address_of(doc, from).cell)
+			if !has || from < start || to > end {
+				return t, true
+			}
 		}
 	}
 	t.range = true
