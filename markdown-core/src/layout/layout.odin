@@ -802,6 +802,14 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 // The record of the font of a span (`sized_font`).
 @(private)
 span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
+	size := size
+	// Text below or above the line is as small as the number of a
+	// footnote; "<small>" is a little smaller than the text.
+	if style & {.Sub, .Super} != {} {
+		size *= NOTE_SIZE
+	} else if .Small in style {
+		size *= SMALL_SIZE
+	}
 	if .Code in style {
 		return sized_font(l, .Mono, size * 0.9)
 	}
@@ -842,6 +850,22 @@ done_color :: proc(l: ^Layout) -> base.Color {
 // not kept in the layout, so a task that is checked needs no new layout.
 NOTE_SIZE :: 0.72 // of the number of a footnote in the text, in sizes of the text
 NOTE_RAISE :: 0.36 // how far its baseline is above the one of the text, in sizes of the text
+SUB_DROP :: 0.18 // how far the baseline of text in "<sub>" is below the one of the text
+SMALL_SIZE :: 0.85 // of text in "<small>"
+
+// How far the baseline of the glyphs of a span is above the one of
+// its line, for text of a size: the number of a footnote and text in
+// "<sup>" above, text in "<sub>" below (less than 0). The layout has
+// the line of the text; the display moves the glyphs.
+span_raise :: proc(style: document.Inline_Set, size: f32) -> f32 {
+	switch {
+	case style & {.Note, .Super} != {}:
+		return NOTE_RAISE * size
+	case .Sub in style:
+		return -SUB_DROP * size
+	}
+	return 0
+}
 
 span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bool) -> base.Color {
 	// A mark of the source that shows at the caret.
@@ -1310,7 +1334,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		if span.start >= line_end {
 			break
 		}
-		if span.end <= line_start || span.style & {.Code, .Strike} == {} {
+		if span.end <= line_start || span.style & DECORATED == {} {
 			continue
 		}
 		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
@@ -1356,11 +1380,30 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			case:
 				right = gx2 - right_room + side
 			}
+			// A key of a keyboard ("<kbd>") stands on a heavier edge at
+			// its bottom: a box of the color of the edge, lower by a
+			// line, behind the box.
+			if .Key in span.style {
+				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, 4.5)
+			}
 			// The border has the color of the lines of a table.
 			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)
 		}
+		if .Highlight in span.style {
+			// Behind the glyphs, as high as the box of inline code, with
+			// no room at its sides: the text goes on beside it.
+			y, h := code_box_y(l, para, {style = {}}, baseline)
+			push_decor(l, x1, y, x2 - x1, h, highlight_color(l), 2)
+		}
+		if .Underline in span.style {
+			thickness := line_thickness(para.size)
+			color := span_color(l, para, span.style, false)
+			soft := span_color(l, para, span.style, true) != color
+			y := baseline + para.size * UNDERLINE_DROP
+			append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = thickness, color = color, above = true, soft_done = soft})
+		}
 		if .Strike in span.style {
-			thickness := max(1, math.round(para.size / 14))
+			thickness := line_thickness(para.size)
 			y := top + para.line_height / 2 + para.size * 0.08
 			// The color of the text. Where that is softer in a checked
 			// task, the display takes it from the state of the block.
@@ -1370,6 +1413,23 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		}
 	}
 }
+
+// The color behind text in "<mark>": the host's, or with none the one
+// of the web page (`mark.md-highlight`).
+@(private)
+highlight_color :: proc(l: ^Layout) -> base.Color {
+	return l.style.highlight.a > 0 ? l.style.highlight : {255, 216, 77, 140}
+}
+
+// The width of a line through or under text of a size, in whole points.
+@(private)
+line_thickness :: proc(size: f32) -> f32 {
+	return max(1, math.round(size / 14))
+}
+
+// How far the top of the line under text is below the line it stands
+// on, in sizes of the text.
+UNDERLINE_DROP :: 0.1
 
 @(private)
 marker_text :: proc(l: ^Layout, part, slot: int) -> string {

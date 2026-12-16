@@ -141,6 +141,8 @@ Style :: struct {
 	// kinds take one of these: `layout.alert_color`). Alpha 0: the core's
 	// own one.
 	alert:           [7]Color,
+	// Behind text in "<mark>". Alpha 0: the core's own one.
+	highlight:       Color,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

@@ -428,8 +428,9 @@ display_part :: proc(
 							// The color of the code is taken again, over
 							// the color of the span: no bytes have it.
 							plain, code_to = color, code_from
-							// The number of a footnote stands above the line.
-							raise = .Note in span.style ? NOTE_RAISE * para.size : 0
+							// The number of a footnote and text in "<sup>"
+							// stand above the line, text in "<sub>" below.
+							raise = span_raise(span.style, para.size)
 							// An image: its picture in the room of its
 							// character, which has no glyph to draw.
 							object = document.is_object(span^)

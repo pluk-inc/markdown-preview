@@ -346,11 +346,15 @@ Cell :: struct {
 }
 
 // True for a span with a decoration that is placed from its shaped
-// text: the background of code, a line through the text.
+// text: the background of code, a line through or under the text, a
+// color behind it.
 @(private)
 span_decorated :: proc(span: document.Span) -> bool {
-	return span.style & {.Code, .Strike} != {}
+	return span.style & DECORATED != {}
 }
+
+// The styles that `decorate_line` draws something for.
+DECORATED :: document.Inline_Set{.Code, .Strike, .Underline, .Highlight}
 
 // The record of the text of a cell, with no shaped text.
 @(private)

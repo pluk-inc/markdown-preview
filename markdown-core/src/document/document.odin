@@ -17,9 +17,20 @@ Inline :: enum u8 {
 	// A mark of the source that shows as text: the "**" of bold text
 	// that the caret is in (`Document.reveal`).
 	Mark,
+	// The styles that only raw HTML gives (`html_tag_style`): a line
+	// under the text ("<u>", "<ins>"), a color behind it ("<mark>"),
+	// small text below or above the line ("<sub>", "<sup>"), a key of
+	// a keyboard ("<kbd>": with `Code`, so it is one group as inline
+	// code is, with the look of a key), and smaller text ("<small>").
+	Underline,
+	Highlight,
+	Sub,
+	Super,
+	Key,
+	Small,
 }
 
-Inline_Set :: bit_set[Inline;u8]
+Inline_Set :: bit_set[Inline;u16]
 
 // A run of text with one style. The spans of a text are in order and cover
 // all of its bytes.

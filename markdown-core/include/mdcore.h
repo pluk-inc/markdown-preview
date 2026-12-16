@@ -97,6 +97,9 @@ typedef struct {
     // take one of these, and a quote the soft color of text. A color with
     // alpha 0 takes the core's own one (GitHub's, on a light page).
     mdcore_color alert[7];
+    // Behind text in <mark> of raw HTML; the text keeps its color. Alpha
+    // 0 takes the core's own one (the web page's yellow).
+    mdcore_color highlight;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

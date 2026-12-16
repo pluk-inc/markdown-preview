@@ -53,17 +53,24 @@ Html_Tag :: enum u8 {
 	H6,
 	I,
 	Img,
+	Ins,
+	Kbd,
+	Mark,
 	P,
 	S,
 	Samp,
 	Script,
+	Small,
 	Strike,
 	Strong,
 	Style,
+	Sub,
+	Sup,
 	Template,
 	Textarea,
 	Title,
 	Tt,
+	U,
 	Var,
 }
 
@@ -88,17 +95,24 @@ html_tag_names := [Html_Tag]string {
 	.H6       = "h6",
 	.I        = "i",
 	.Img      = "img",
+	.Ins      = "ins",
+	.Kbd      = "kbd",
+	.Mark     = "mark",
 	.P        = "p",
 	.S        = "s",
 	.Samp     = "samp",
 	.Script   = "script",
+	.Small    = "small",
 	.Strike   = "strike",
 	.Strong   = "strong",
 	.Style    = "style",
+	.Sub      = "sub",
+	.Sup      = "sup",
 	.Template = "template",
 	.Textarea = "textarea",
 	.Title    = "title",
 	.Tt       = "tt",
+	.U        = "u",
 	.Var      = "var",
 }
 
@@ -159,8 +173,8 @@ html_is_block :: proc(tag: Html_Tag) -> bool {
 	return false
 }
 
-// The style of the text in a tag that says one, as the style that the
-// marks of Markdown give it: one style, or none.
+// The styles of the text in a tag that says one: the style that the
+// marks of Markdown give it, or one that only HTML gives.
 @(rodata)
 html_tag_style := #partial [Html_Tag]Inline_Set {
 	.B      = {.Bold},
@@ -176,6 +190,13 @@ html_tag_style := #partial [Html_Tag]Inline_Set {
 	.Code   = {.Code},
 	.Samp   = {.Code},
 	.Tt     = {.Code},
+	.U      = {.Underline},
+	.Ins    = {.Underline},
+	.Mark   = {.Highlight},
+	.Sub    = {.Sub},
+	.Sup    = {.Super},
+	.Kbd    = {.Code, .Key},
+	.Small  = {.Small},
 }
 
 // The level of a heading tag, 1 to 6; 0 for each other tag.
