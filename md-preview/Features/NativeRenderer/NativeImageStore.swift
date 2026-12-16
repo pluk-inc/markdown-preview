@@ -125,6 +125,8 @@ actor NativeImageStore {
     }
 
     private var closed = false
+    /// The store's page shows another document now: it loads no picture.
+    var isClosed: Bool { closed }
 
     /// The sizes of the pictures of some addresses, given to `answer` on
     /// the main thread: the ones of files in one call, so the page gets

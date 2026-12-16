@@ -72,7 +72,13 @@ final class NativePaperSession {
     private var pages: [Page] = []
     /// The pixels of each picture, and their width: a later layout that
     /// wants no more pixels reads none.
-    private var pictures: [String: (image: CGImage, width: Int)] = [:]
+    /// They stay while the panel is open: it draws a page again for each
+    /// look at it, and `NSView.draw` cannot wait for a decode.
+    private var pictures: [String: (image: CGImage, width: Int, height: Int)] = [:]
+    /// The size of the file of each picture, as the store gave it.
+    private var natural: [String: NativeImageStore.Size] = [:]
+    /// How many pictures decode at one time.
+    private static let decodesAtOnce = 4
     /// The system's check box, drawn on paper as on screen.
     private lazy var checkBox: (button: NSButton, box: NSRect) = {
         let button = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -184,6 +190,7 @@ final class NativePaperSession {
             }
             asked.formUnion(addresses)
             answers = await Self.sizes(of: addresses, in: images)
+            for answer in answers { natural[answer.address] = answer.size }
         }
     }
 
@@ -212,24 +219,39 @@ final class NativePaperSession {
     /// size that a page has it, all at once. Before the panel shows:
     /// `NSView.draw` cannot wait.
     private func loadPictures(of pages: [Page], scale: CGFloat) async throws {
+        // The largest width and the largest height that a page has each
+        // picture at: a tag of HTML can give it another shape.
         var wanted: [String: (width: Int, height: Int)] = [:]
         for image in pages.flatMap(\.images) {
-            let pixels = (width: Int((image.rect.width * scale * Self.picturePixelsPerPoint).rounded(.up)),
-                          height: Int((image.rect.height * scale * Self.picturePixelsPerPoint).rounded(.up)))
-            if let known = wanted[image.address], known.width >= pixels.width { continue }
-            wanted[image.address] = pixels
+            let known = wanted[image.address] ?? (0, 0)
+            wanted[image.address] = (max(known.width, Int((image.rect.width * scale * Self.picturePixelsPerPoint).rounded(.up))),
+                                     max(known.height, Int((image.rect.height * scale * Self.picturePixelsPerPoint).rounded(.up))))
         }
-        let store = images
-        let missing = wanted.filter { address, size in
-            size.width > 0 && size.height > 0 && (pictures[address]?.width ?? 0) < size.width
+        var missing: [(address: String, width: Int, height: Int)] = []
+        for (address, size) in wanted {
+            // No more pixels than its file has: a drawing (no pixels of
+            // its own) has as many as are asked for.
+            var cap = 1.0
+            if let file = natural[address], file.pixelsWide > 0 {
+                cap = min(1, Double(file.pixelsWide) / Double(max(size.width, 1)))
+            }
+            let width = Int((Double(size.width) * cap).rounded(.up)), height = Int((Double(size.height) * cap).rounded(.up))
+            guard width > 0, height > 0 else { continue }
+            if let have = pictures[address], have.width >= width, have.height >= height { continue }
+            missing.append((address, width, height))
         }
         try Task.checkCancellation()
-        await withTaskGroup(of: (String, Int, NativeImageStore.Pixels?).self) { group in
-            for (address, size) in missing {
-                group.addTask { (address, size.width, await store.pixels(of: address, width: size.width, height: size.height)) }
+        let store = images
+        await withTaskGroup(of: (String, Int, Int, NativeImageStore.Pixels?).self) { group in
+            var next = missing.makeIterator()
+            func start() {
+                guard let item = next.next() else { return }
+                group.addTask { (item.address, item.width, item.height, await store.pixels(of: item.address, width: item.width, height: item.height)) }
             }
-            for await (address, width, pixels) in group {
-                if let image = pixels?.cgImage { pictures[address] = (image, width) }
+            for _ in 0..<Self.decodesAtOnce { start() }
+            for await (address, width, height, pixels) in group {
+                if let image = pixels?.cgImage { pictures[address] = (image, width, height) }
+                start()
             }
         }
     }
@@ -293,6 +315,7 @@ final class NativePaperSession {
         preparation = nil
         pages = []
         pictures = [:]
+        natural = [:]
         // After the work that uses the context has ended.
         Task.detached {
             _ = try? await work?.value

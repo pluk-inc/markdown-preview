@@ -61,6 +61,10 @@ enum NativePaperPrint {
         do {
             let info = printInfo()
             try await session.prepare(printInfo: info, pointSize: PrintSizeOptions.pointSize)
+            // The window showed another document while the pages got
+            // ready: the store of the pictures closed, and the pages lack
+            // them. That print is no longer what the reader asked for.
+            if await source.images.isClosed { return false }
             let view = NativePaperView(session: session)
             view.update()
             let operation = NSPrintOperation(view: view, printInfo: info)

@@ -50,7 +50,10 @@ nonisolated struct NativeRendererStyle {
     init(appearance: NSAppearance, zoom: CGFloat, width: Width = .column) {
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let scheme: ThemeColorScheme = isDark ? .dark : .light
-        let theme = ThemeColorsSetting.current
+        // Paper has the light colors of the app, not the theme's: a theme
+        // can have light text, and paper is white (as the web view's
+        // print stylesheet does).
+        let theme: ThemeColorsSetting = if case .paper = width { ThemeColorsSetting() } else { .current }
         let layout = ReaderLayoutSetting.current.effective
         let face = DocumentFontSetting.current
         let size = MarkdownHTML.bodyFontSize * zoom

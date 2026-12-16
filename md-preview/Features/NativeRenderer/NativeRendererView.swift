@@ -1916,7 +1916,10 @@ final class NativeRendererView: NSView {
     /// reader has it now (with the changes that are not saved), and the
     /// store of its pictures, which has the ones that the page loaded.
     func paperSource() -> (markdown: String, images: NativeImageStore) {
-        (sourceText(), imageStore)
+        // A value of front matter that the reader typed and did not end
+        // with Return is in the text that prints.
+        commitFrontValue()
+        return (sourceText(), imageStore)
     }
 
     /// All of the text of the document, as the core has it now. Never
