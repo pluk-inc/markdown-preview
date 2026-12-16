@@ -4777,3 +4777,9 @@ With no client nothing is made. A new layout with a tree (each key in
 Edit Mode after a client asked) only posts one notice in a turn of the
 run loop while VoiceOver is on; the tree is made again when the client
 asks.
+
+The links, footnote numbers, and pictures in a text (the next PR of the
+stack) are children made when a client asks, only for a block with
+items. The same tool on `long`: the tree made in 10 ms, then 4 ms; the
+children again 50 ms, then 8 ms; role, value, and frame of all 27,136
+elements (4,352 more) 1.8–2.1 s, again mostly the client's calls.

@@ -2126,6 +2126,19 @@ final class NativeRendererView: NSView {
     fileprivate func toggleFold(at point: NSPoint) {
         let slide = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard hasDocument, mdcore_fold_toggle(ctx, point.x, point.y, slide) else { return }
+        foldChanged()
+    }
+
+    /// Opens or closes an alert by its title block, for an accessibility
+    /// client: at once, so the client finds its blocks or not right
+    /// after. False for a block that is no title of an alert that folds.
+    func toggleFoldForAccessibility(_ title: Int) -> Bool {
+        guard hasDocument, mdcore_fold_toggle_block(ctx, title, false) else { return false }
+        foldChanged()
+        return true
+    }
+
+    private func foldChanged() {
         // A key scroll in progress would go on from the old page.
         endScrollAnimation()
         setNeedsDraw()
@@ -2632,27 +2645,74 @@ final class NativeRendererView: NSView {
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
-        var target = 0.0
         if note.isDefinition {
             if let back = noteReturns.removeValue(forKey: number) {
                 scroll(toY: back)
                 setNeedsDraw()
                 return
             }
-            guard mdcore_note_top(ctx, number, 1, &target) else { return }
-        } else {
-            guard mdcore_note_top(ctx, number, 0, &target) else {
-                // An inline footnote has its text only at its number: the
-                // click shows it there, with no wait.
-                noteBubbleNumber = number
-                showNoteBubble(number, at: point)
-                return
-            }
-            noteReturns[number] = scrollY
+            scroll(toNote: number, reference: true)
+        } else if scroll(toNote: number, reference: false) == nil {
+            // An inline footnote has its text only at its number: the
+            // click shows it there, with no wait.
+            noteBubbleNumber = number
+            showNoteBubble(number, at: point)
         }
+    }
+
+    /// Goes to the text of a footnote, or to its first reference, and
+    /// gives its top. Nil for an inline footnote, which has no text of its
+    /// own.
+    @discardableResult
+    private func scroll(toNote number: Int, reference: Bool) -> CGFloat? {
+        var target = 0.0
+        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return nil }
+        // From its text the reader goes back here.
+        if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.noteRoom)
+        setNeedsDraw()
+        return target
+    }
+
+    /// Waits until the core has all of a document that loads in two
+    /// steps, as a click does: an accessibility client then reads or
+    /// follows a note or a link of the whole document.
+    func finishLoadingForAccessibility() {
+        finishLoading()
+    }
+
+    /// Follows a link for an accessibility client, as a click in Read
+    /// mode does.
+    func followLinkForAccessibility(_ target: String) -> Bool {
+        guard hasDocument, let linkActivated else { return false }
+        linkActivated(target, false)
+        return true
+    }
+
+    /// Goes to the text of a footnote for an accessibility client, as a
+    /// click on its number does, and gives its top on the page.
+    func showNoteForAccessibility(_ number: Int) -> CGFloat? {
+        guard hasDocument else { return nil }
+        endScrollAnimation()
+        return scroll(toNote: number, reference: false)
+    }
+
+    /// Lays out a block and scrolls to a range of its text when it does
+    /// not show: an accessibility client goes to a link in it.
+    func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
+        guard layOutForAccessibility(block) else { return }
+        // All of its lines: a long link has more than the first guess.
+        var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
+        var count = mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count)
+        if count > rects.count {
+            rects = [mdcore_rect](repeating: mdcore_rect(), count: count)
+            count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        }
+        guard count > 0 else { return }
+        let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
+        reveal(top: top, height: bottom - top, room: Self.headingRoom)
         setNeedsDraw()
     }
 

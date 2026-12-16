@@ -63,14 +63,16 @@ app needs on top of them:
   you just read, never from an earlier one: an old number can be the window's
   close button.
 - The native renderer's page has accessibility elements for its blocks
-  (headings, paragraphs, list items, tasks, alerts, code, table rows), with
-  their frames, so you can find a block in the tree and press a task. Edit
-  Mode shows the same elements, but the page itself has no text field and
-  no caret (the field of a front matter value that is open is a real
-  one): to type in the page or to put its caret, click and scroll by
-  `x, y` from the screenshot, and pass
+  (headings, paragraphs, list items, tasks, alerts, code, table rows) and
+  for the links, footnote numbers, and pictures in a text, with their
+  frames, so you can find them in the tree and press a task, a link, or an
+  alert that folds. Edit Mode shows the same elements, but the page itself
+  has no text field and no caret (the field of a front matter value that
+  is open is a real one): to type in the page or to put its caret, click
+  and scroll by `x, y` from the screenshot, and pass
   `x, y` to `type_text` (it refuses to type with no text field in focus).
-  There are no elements for links or for the controls that show on hover.
+  Links in table cells have no elements (their text is in the row's).
+  There are no elements for the controls that show on hover.
   The driver reports these page actions as `unverifiable`, so confirm each
   one with a new screenshot.
 

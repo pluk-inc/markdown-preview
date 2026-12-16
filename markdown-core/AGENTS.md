@@ -1238,8 +1238,9 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
 - Containers come from `nest`/`depth`/`opens`: a quote is a group
   ("quote"), a list item a group in a list (an item goes into the list
   right before it when that has the same kind), an alert a group named
-  by its title (its title block has no element). A closed alert has no
-  children, as the page shows none.
+  by its title (its title block has no element). The links and images
+  of the title are the alert's first children; a closed alert has only
+  those, as the page shows no body.
 - A block is a heading (AXHeading, level as value), text that reads by
   line and word (a paragraph, the lines of code in a group named by its
   language), a table group with one text for each row (its cells joined;
@@ -1256,9 +1257,26 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   changes (a window of another width wraps the text in another way).
 - A list goes on only when the block before is in one of its items: a
   rule between two lists makes two lists, though it has no element.
-- An element stays the same object through a change that keeps its kind
-  and its source start (so the cursor of a client stays on a task that
-  was checked).
+- A text with items (`has_items`) has children, made when a client asks:
+  a link (one for its parts of other styles, named by its text, its
+  address as `URL` when it has a scheme; a press is a click in Read
+  mode), a footnote number ("Footnote 1", the note's text as help; a
+  press goes to the note), a picture (its words). A formula in a text is
+  its words in the text. A formula block is an image with the role
+  description "math", a diagram one with "diagram".
+- A press on an alert that folds opens or closes it at once
+  (`mdcore_fold_toggle_block`, the block form of the click's
+  `mdcore_fold_toggle`), and the tree is made again in the press, so the
+  client reads its new state and blocks right after.
+- Rotors: headings, links (with footnote numbers), pictures, lists. Each
+  has the elements of the tree in page order, made on the first search
+  after a change; a search goes from the place of the current item
+  (block, then byte in its text).
+- A block element stays the same object through a change that keeps its
+  kind and its source start (so the cursor of a client stays on a task
+  that was checked). The elements of links and pictures in a text are
+  made again after each change. A press of a task or an alert first
+  makes the tree again, and fails for an element that it no longer has.
 - `markdown-core/tests/axdump.swift` prints the tree of a running app
   (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
   on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.
@@ -3212,14 +3230,13 @@ The menu of the right button (2026-12-05):
 
 VoiceOver: the core describes the page, and Read mode has a tree of
 elements for its blocks (Decisions, "The page describes itself for
-accessibility"). Open: in Read mode, links and footnotes as elements of
-their own in the text, front matter, and cells of tables (rows,
-columns, headers); the view as a text area of
+accessibility"). Open: front matter (the core has no call for its keys
+and values yet), and cells of tables (rows, columns, headers); the view
+as a text area of
 the source in Edit Mode, custom actions for the controls that show on
 hover, and the same in Quick Look. Each needs a check by a person with
-VoiceOver. Not in the core yet: a call for the folds of alerts by block
-(`mdcore_fold_toggle` takes a point), and the Edit Mode calls
-(selection range, rectangles and lines of the source).
+VoiceOver. Not in the core yet: the Edit Mode calls (selection range,
+rectangles and lines of the source).
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): print and export (alerts are in). Code colors are
@@ -5303,3 +5320,6 @@ in (Decisions, "Syntax colors"); what is open of them is above
   checks, and the scroll to an element that the cursor comes to. The
   tree of `long` is made in 12 ms when a client asks (`BENCHMARKS.md`);
   with no client nothing is made.
+- **2026-12-16** — VoiceOver: links, footnote numbers, and pictures in a
+  text are elements; a press opens a link, goes to a note, or opens and
+  closes an alert; rotors of links, pictures, and lists.

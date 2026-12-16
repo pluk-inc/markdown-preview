@@ -35,7 +35,8 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     /// The element that reads each block, by its number (nil for a block
     /// with none: a rule, a block in a closed alert).
     private var byBlock: [PageElement?] = []
-    private var headings: [PageElement] = []
+    /// The elements that each rotor goes through, in the order of the page.
+    private var rotorItems: [NSAccessibilityCustomRotor.RotorType: [PageElement]] = [:]
     private var frameRevision = -1
     private var frames: [mdcore_frame] = []
     private var changePosted = false
@@ -123,7 +124,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         }
 
         byBlock = Array(repeating: nil, count: infos.count)
-        headings = []
+        rotorItems = [:]
         // The block before on the page, also one with no element (a rule).
         var last: mdcore_block_info?
         for (index, info) in infos.enumerated() {
@@ -165,6 +166,9 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     // Its own title has the words of its pictures and
                     // formulas; the kind's title is the name.
                     made.label = info.text_len > 0 ? spokenText(of: index, cell: 0).string : name(of: info)
+                    // The links of its title are its first children, also
+                    // when it is closed.
+                    made.hasItems = info.text_len > 0 && info.has_items
                     (made as? FoldElement)?.expanded = info.fold == Int32(MDCORE_FOLD_OPEN.rawValue)
                     add(made)
                 default:
@@ -181,12 +185,14 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             } else if let made = blockElement(index, info) {
                 // A task whose text is a heading or a table: its check box
                 // comes before the heading or the table.
+                // The links of the text are the heading's or the table's.
                 if Self.isTask(info), made.role != .checkBox {
-                    add(taskElement(Key(kind: .block, start: start, extra: -1), index, info))
+                    let task = taskElement(Key(kind: .block, start: start, extra: -1), index, info)
+                    task.hasItems = false
+                    add(task)
                 }
                 add(made)
                 byBlock[index] = made.role == .group && made.kids.first?.key?.kind == .lines ? made.kids[0] : made
-                if made.role == PageElement.headingRole { headings.append(made) }
             }
         }
         top = roots
@@ -203,6 +209,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             heading.level = Int(info.level)
             // Now: the rotor of headings searches the titles.
             heading.label = spokenText(of: index, cell: 0).string
+            heading.hasItems = info.has_items
             return heading
         case MDCORE_KIND_CODE.rawValue:
             // A group named by its language, with the code in it, as
@@ -212,6 +219,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             code.label = name(of: info)
             let lines = element(Key(kind: .lines, start: Int(info.source_start)), .staticText, block: index)
             lines.reads = true
+            lines.hasItems = info.has_items
             code.append(lines)
             return code
         case MDCORE_KIND_TABLE.rawValue:
@@ -227,12 +235,19 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             }
             return table
         case MDCORE_KIND_FIGURE.rawValue:
+            // Named by its language ("mermaid").
             let figure = element(key, .image, block: index)
+            figure.roleDescription = NSLocalizedString(
+                "diagram", comment: "VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading"
+            )
             figure.label = name(of: info)
             return figure
         case MDCORE_KIND_FORMULA.rawValue where !Self.isTask(info):
             // Its label is its LaTeX: the words of its text.
             let formula = element(key, .image, block: index)
+            formula.roleDescription = NSLocalizedString(
+                "math", comment: "VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading"
+            )
             formula.labelIsText = true
             return formula
         default:
@@ -241,6 +256,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             guard Self.isTask(info) else {
                 let paragraph = element(key, .staticText, block: index)
                 paragraph.reads = true
+                paragraph.hasItems = info.has_items
                 return paragraph
             }
             return taskElement(key, index, info)
@@ -252,6 +268,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         let task = element(key, .checkBox, block: index, as: TaskElement.self)
         task.checked = info.marker == Int32(MDCORE_MARKER_TASK_DONE.rawValue)
         task.labelIsText = true
+        task.hasItems = info.has_items
         (task as? TaskElement)?.line = Int(info.line)
         return task
     }
@@ -291,15 +308,76 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         var swaps: [(from: Int, to: Int, words: String)] = []
         for item in items where item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue) || item.kind == Int32(MDCORE_INLINE_FORMULA.rawValue) {
             let image = item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue)
-            var words = image ? utf8String(item.label, item.label_len) : utf8String(item.target, item.target_len)
-            // An image with no alternative text: the name of its file.
-            if words.isEmpty, image {
-                let address = utf8String(item.target, item.target_len) as NSString
-                words = (address.lastPathComponent as NSString).deletingPathExtension
-            }
-            swaps.append((item.from, item.to, words))
+            swaps.append((item.from, item.to, image ? imageWords(item) : utf8String(item.target, item.target_len)))
         }
         return SpokenText(bytes: bytes, swaps: swaps.sorted { $0.from < $1.from })
+    }
+
+    /// The words of an image: its alternative text, or the name of its
+    /// file for one with none.
+    private func imageWords(_ item: mdcore_inline) -> String {
+        let alt = utf8String(item.label, item.label_len)
+        guard alt.isEmpty else { return alt }
+        let address = utf8String(item.target, item.target_len) as NSString
+        return (address.lastPathComponent as NSString).deletingPathExtension
+    }
+
+    /// The links, references to footnotes, and images in the text of an
+    /// element, in their order: its children.
+    fileprivate func inlineElements(of block: Int) -> [PageElement] {
+        let items = coreArray(mdcore_inline(), count: 16) { mdcore_block_inlines(ctx, block, 0, $0, $1) }
+        var made: [InlineElement] = []
+        // The links by their number: the core gives one item for each
+        // part of a link with another style.
+        var links: [Int: LinkElement] = [:]
+        for item in items {
+            switch UInt32(item.kind) {
+            case MDCORE_INLINE_LINK.rawValue:
+                if let link = links[item.number] {
+                    link.to = item.to
+                    continue
+                }
+                let link = LinkElement()
+                link.reset(tree: self, role: .link, block: block)
+                link.target = utf8String(item.target, item.target_len)
+                links[item.number] = link
+                made.append(link)
+            case MDCORE_INLINE_NOTE.rawValue:
+                let note = LinkElement()
+                note.reset(tree: self, role: .link, block: block)
+                note.note = item.number
+                note.label = String(
+                    format: NSLocalizedString("Footnote %d", comment: "Footnote accessibility label"), item.number
+                )
+                made.append(note)
+            case MDCORE_INLINE_IMAGE.rawValue:
+                let image = InlineElement()
+                image.reset(tree: self, role: .image, block: block)
+                image.label = imageWords(item)
+                made.append(image)
+            default:
+                // A formula is its words in the text.
+                continue
+            }
+            made[made.count - 1].from = item.from
+            made[made.count - 1].to = item.to
+        }
+        for element in made { element.madeAt = documentRevision }
+        return made
+    }
+
+    /// The document is the one of a revision: an element of a link from
+    /// before a change has another place and number now.
+    fileprivate func isCurrent(_ revision: Int) -> Bool {
+        update()
+        return revision == documentRevision
+    }
+
+    /// The text of a footnote, for the help of a reference to it.
+    fileprivate func noteText(_ number: Int) -> String? {
+        var length = 0
+        let text = utf8String(mdcore_note_text(ctx, number, &length), length)
+        return text.isEmpty ? nil : text
     }
 
     // MARK: Places
@@ -329,6 +407,14 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     fileprivate func screenRect(_ rect: NSRect) -> NSRect {
         guard let window = page.window else { return .zero }
         return window.convertToScreen(page.convert(rect, to: nil))
+    }
+
+    /// The frame on the screen of a range of the text of a block: nil for
+    /// a block with no layout.
+    fileprivate func screenFrame(of block: Int, from: Int, to: Int) -> NSRect? {
+        let rects = pageRects(of: block, from: from, to: to)
+        guard let first = rects.first else { return nil }
+        return screenRect(rects.dropFirst().reduce(first) { $0.union($1) })
     }
 
     /// A point of the screen on the page.
@@ -361,6 +447,16 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         update()
         guard let inPage = pagePoint(fromScreen: point), let place = place(at: inPage),
               byBlock.indices.contains(place.block), let element = byBlock[place.block] else { return nil }
+        // A link or an image in the text, by its rectangles: the place
+        // is the caret nearest to the point, also below a line. A note
+        // first, as a click finds it: the link around a note has its
+        // rectangle too.
+        if element.hasItems {
+            let hit = element.inlineKids.compactMap { $0 as? InlineElement }.filter { kid in
+                pageRects(of: kid.block, from: kid.from, to: kid.to).contains { $0.contains(inPage) }
+            }
+            if let inline = hit.first(where: { ($0 as? LinkElement)?.note ?? 0 > 0 }) ?? hit.first { return inline }
+        }
         // A table: the row of the cell.
         guard element.key?.kind == .block, element.kids.first?.row != nil else { return element }
         let row = place.cell / max(element.kids[0].columns, 1)
@@ -369,30 +465,78 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     // MARK: Rotors
 
-    lazy var rotors: [NSAccessibilityCustomRotor] = [
-        NSAccessibilityCustomRotor(rotorType: .heading, itemSearchDelegate: self),
-    ]
+    lazy var rotors: [NSAccessibilityCustomRotor] = [.heading, .link, .image, .list].map {
+        NSAccessibilityCustomRotor(rotorType: $0, itemSearchDelegate: self)
+    }
+
+    /// The elements of a rotor, in the order of the page; links and
+    /// images in the text come after the element of their text.
+    private func items(of type: NSAccessibilityCustomRotor.RotorType) -> [PageElement] {
+        if let items = rotorItems[type] { return items }
+        var found: [PageElement] = []
+        func walk(_ elements: [PageElement]) {
+            for element in elements {
+                switch type {
+                case .heading where element.role == PageElement.headingRole,
+                     .list where element.role == .list,
+                     .image where element.role == .image:
+                    found.append(element)
+                default:
+                    break
+                }
+                if element.hasItems, type == .link || type == .image {
+                    found += element.inlineKids.filter { $0.role == (type == .link ? .link : .image) }
+                }
+                walk(element.kids)
+            }
+        }
+        walk(top)
+        rotorItems[type] = found
+        return found
+    }
 
     func rotor(
         _ rotor: NSAccessibilityCustomRotor, resultFor search: NSAccessibilityCustomRotor.SearchParameters
     ) -> NSAccessibilityCustomRotor.ItemResult? {
         update()
         let filter = search.filterString.trimmingCharacters(in: .whitespaces)
-        let candidates = filter.isEmpty ? headings : headings.filter {
-            ($0.label ?? "").localizedCaseInsensitiveContains(filter)
+        let items = items(of: rotor.type)
+        let candidates = filter.isEmpty ? items : items.filter {
+            ($0.accessibilityLabel() ?? "").localizedCaseInsensitiveContains(filter)
         }
-        let current = (search.currentItem?.targetElement as? PageElement)?.block
+        let item = search.currentItem?.targetElement as? PageElement
+        // An item of the rotor by its index: two lists can start at the
+        // same place (a list in the first line of an item).
+        if let item, let index = candidates.firstIndex(where: { $0 === item }) {
+            let next = search.searchDirection == .previous ? index - 1 : index + 1
+            guard candidates.indices.contains(next) else { return nil }
+            return result(for: candidates[next])
+        }
+        let current = item?.position
         let found: PageElement?
         switch (search.searchDirection, current) {
-        case (.previous, let block?): found = candidates.last { $0.block < block }
+        case (.previous, let at?): found = candidates.last { $0.position < at }
         case (.previous, nil): found = candidates.last
-        case (_, let block?): found = candidates.first { $0.block > block }
+        case (_, let at?): found = candidates.first { $0.position > at }
         case (_, nil): found = candidates.first
         }
-        guard let found else { return nil }
-        let result = NSAccessibilityCustomRotor.ItemResult(targetElement: found)
-        result.customLabel = found.label
+        return found.map(result(for:))
+    }
+
+    private func result(for element: PageElement) -> NSAccessibilityCustomRotor.ItemResult {
+        let result = NSAccessibilityCustomRotor.ItemResult(targetElement: element)
+        result.customLabel = element.accessibilityLabel()
         return result
+    }
+
+    /// The element of the block at a height of the page.
+    fileprivate func element(atPageY y: CGFloat) -> PageElement? {
+        update()
+        for (block, element) in byBlock.enumerated() where element != nil {
+            let frame = pageFrame(of: block)
+            if frame.minY <= y, y < frame.maxY { return element }
+        }
+        return nil
     }
 
     // MARK: Buffers of the core
@@ -529,6 +673,9 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     /// The starts of its lines, and the revision of the layout that broke
     /// them.
     private var lineStarts: (starts: [Int], revision: Int)?
+    private var inlines: [PageElement]?
+    /// Its text has links, images, formulas, or notes.
+    fileprivate var hasItems = false
 
     required override init() { super.init() }
 
@@ -554,7 +701,25 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         reads = false
         spoken = nil
         lineStarts = nil
+        inlines = nil
+        hasItems = false
     }
+
+    /// The links and images in its text, made when a client asks.
+    fileprivate var inlineKids: [PageElement] {
+        // Of the text now: a change elsewhere can give it other links.
+        guard refreshed() else { return [] }
+        if let inlines { return inlines }
+        guard hasItems else { return [] }
+        let block = block
+        let made = withTree([PageElement]()) { $0.inlineElements(of: block) }
+        for kid in made { kid.parentElement = self }
+        inlines = made
+        return made
+    }
+
+    /// Its place in the order of the page, for the rotors.
+    fileprivate var position: Position { Position(block: block, byte: -1) }
 
     fileprivate func append(_ child: PageElement) {
         child.parentElement = self
@@ -562,9 +727,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     }
 
     /// AppKit asks an element all of its questions on the main thread,
-    /// where the tree is.
-    /// An element that the tree has no more (the document changed) says
-    /// nothing, and its block number is not used.
+    /// where the tree is. An element that the tree has no more (the
+    /// document changed) says nothing, and its block number is not used.
     fileprivate func withTree<T: Sendable>(_ fallback: T, _ body: @MainActor (PageAccessibility) -> T) -> T {
         guard let tree, !retired else { return fallback }
         return MainActor.assumeIsolated { body(tree) }
@@ -579,7 +743,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         return !retired
     }
 
-    private var text: SpokenText {
+    fileprivate var text: SpokenText {
         guard refreshed() else { return SpokenText(bytes: [], swaps: []) }
         if let spoken { return spoken }
         let block = block
@@ -597,7 +761,9 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     }
     override func accessibilityLabel() -> String? { labelIsText ? text.string : label }
     override func accessibilityParent() -> Any? { parentElement ?? withTree(nil) { $0.page } }
-    override func accessibilityChildren() -> [Any]? { kids }
+    /// The links and images of its own text (an alert's title), then
+    /// the elements in it.
+    override func accessibilityChildren() -> [Any]? { inlineKids + kids }
 
     override func accessibilityValue() -> Any? {
         if role == PageElement.headingRole { return NSNumber(value: level) }
@@ -680,12 +846,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         let from = text.byte(ofUnit: range.location)
         // An empty range is a caret: one place, also in an image's words.
         let to = range.length == 0 ? from : text.byte(ofUnit: range.location + range.length, end: true)
-        let frame = withTree(NSRect.null) { tree in
-            let rects = tree.pageRects(of: block, from: from, to: to)
-            guard let first = rects.first else { return NSRect.null }
-            return tree.screenRect(rects.dropFirst().reduce(first) { $0.union($1) })
-        }
-        return frame.isNull ? accessibilityFrame() : frame
+        return withTree(nil) { $0.screenFrame(of: block, from: from, to: to) } ?? accessibilityFrame()
     }
 
     override func accessibilityRange(for point: NSPoint) -> NSRange {
@@ -767,4 +928,132 @@ nonisolated final class FoldElement: PageElement, @unchecked Sendable {
     fileprivate var expanded = false
 
     override func isAccessibilityExpanded() -> Bool { expanded }
+
+    // Opens or closes it, as a click on its title does. Its block is the
+    // title block.
+    override func accessibilityPerformPress() -> Bool {
+        // The tree of the document now: an alert that a client kept from
+        // before an edit is in it no more, and the block of one that is
+        // comes from the document now.
+        guard refreshed() else { return false }
+        let block = block
+        // The tree is made again now: this element gets its state from
+        // the core, and the alert's blocks are there or not.
+        return withTree(false) { tree in
+            guard tree.view.toggleFoldForAccessibility(block) else { return false }
+            tree.update()
+            return true
+        }
+    }
+}
+
+/// Where an element is on the page: its first block, and for a link or an
+/// image in a text, its first byte there.
+nonisolated struct Position: Comparable {
+    var block: Int
+    var byte: Int
+
+    static func < (a: Position, b: Position) -> Bool { (a.block, a.byte) < (b.block, b.byte) }
+}
+
+/// An image in a text, and the base of a link.
+nonisolated class InlineElement: PageElement, @unchecked Sendable {
+    /// Its bytes of the text of its block.
+    fileprivate var from = 0
+    fileprivate var to = 0
+    /// The document revision it was made from: its bytes and its note
+    /// number are of that document.
+    fileprivate var madeAt = -1
+
+    /// Its document is the one now; an old element does nothing.
+    fileprivate var isCurrent: Bool {
+        let made = madeAt
+        return withTree(false) { $0.isCurrent(made) }
+    }
+
+    /// `isCurrent` for an action that uses its number or its bytes: all
+    /// of a document that loads in two steps is there first, as for a
+    /// click, so no load changes them between the check and the action.
+    fileprivate var isCurrentAndLoaded: Bool {
+        let made = madeAt
+        return withTree(false) { tree in
+            tree.view.finishLoadingForAccessibility()
+            return tree.isCurrent(made)
+        }
+    }
+
+    override fileprivate var position: Position { Position(block: block, byte: from) }
+
+    // A link is named by its text.
+    override func accessibilityLabel() -> String? {
+        if let label { return label }
+        guard let parent = parentElement else { return nil }
+        // Of the text of a heading or a task too, which is no text that
+        // reads.
+        let text = parent.text
+        let (first, end) = (text.unit(ofByte: from), min(text.unit(ofByte: to), text.length))
+        label = (text.string as NSString).substring(with: NSRange(location: first, length: max(end - first, 0)))
+        return label
+    }
+
+    override func accessibilityChildren() -> [Any]? { [] }
+
+    // Its own text, which can be lower than the window in a long block.
+    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
+        guard isCurrentAndLoaded else { return }
+        let (block, from, to) = (block, from, to)
+        withTree(()) { $0.view.showRangeForAccessibility(block, cell: 0, from: from, to: to) }
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        guard isCurrent else { return .zero }
+        let (block, from, to) = (block, from, to)
+        return withTree(nil) { $0.screenFrame(of: block, from: from, to: to) } ?? parentElement?.accessibilityFrame() ?? .zero
+    }
+
+    override func accessibilityNumberOfCharacters() -> Int { 0 }
+}
+
+/// A link, or a reference to a footnote: a press follows it, as a click
+/// does in Read mode.
+nonisolated final class LinkElement: InlineElement, @unchecked Sendable {
+    /// Its target as the document has it.
+    fileprivate var target = ""
+    /// A reference to a footnote: the number of the note; 0 for a link.
+    fileprivate var note = 0
+
+    override func accessibilityURL() -> URL? {
+        guard note == 0, let url = URL(string: target), url.scheme != nil else { return nil }
+        return url
+    }
+
+    // The text of the note, which a reader who sees the page reads in
+    // its bubble.
+    override func accessibilityHelp() -> String? {
+        let note = note
+        return note == 0 || !isCurrentAndLoaded ? nil : withTree(nil) { $0.noteText(note) }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isCurrentAndLoaded else { return false }
+        let (target, note) = (target, note)
+        return withTree(false) { tree in
+            guard note > 0 else { return tree.view.followLinkForAccessibility(target) }
+            guard let top = tree.view.showNoteForAccessibility(note) else {
+                // An inline note has no text of its own to go to: the
+                // client says its text, as a click shows it.
+                guard let text = tree.noteText(note) else { return false }
+                NSAccessibility.post(element: tree.page, notification: .announcementRequested, userInfo: [
+                    .announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+                return true
+            }
+            // The client's cursor goes to the note, as the page did.
+            if let found = tree.element(atPageY: top + 1) {
+                NSAccessibility.post(element: tree.page, notification: .layoutChanged, userInfo: [.uiElements: [found]])
+            }
+            return true
+        }
+    }
 }
