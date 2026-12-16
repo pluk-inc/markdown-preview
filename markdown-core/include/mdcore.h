@@ -1418,6 +1418,8 @@ typedef struct {
     long item;      // the list item that the block stands directly in, a number from 1 that the
                     // blocks of one item share; 0 for none. Only for one revision: an edit can
                     // give the item another number
+    long line;      // MDCORE_MARKER_TASK_OPEN and _DONE: the source line of its "[ ]", from 1, as
+                    // mdcore_set_task_checked takes it
     // The containers that the block is in, from the outer one in: 2 bits
     // for each (1 quote, 2 list item, 3 alert), the outer one in the lowest
     // two; `depth` of them (up to 32 in `nest`). `opens`: how many of them,
@@ -1427,8 +1429,11 @@ typedef struct {
     long columns, rows; // a table, with its header row
     long source_start, source_end; // the range of the source that the block has
     long text_len;      // bytes of its text (mdcore_block_text with cell 0); 0 for a table
-    long language_len;  // a code block or a figure: its language, cut at 64 bytes
-    char language[64];
+    // The name that the page shows for the block: the language of a code
+    // block or a figure; the title of an alert (its own, or the type of
+    // its tag, "Note"). Cut at 64 bytes, at a whole character.
+    long name_len;
+    char name[64];
 } mdcore_block_info;
 
 // The blocks from `first` on, at most `capacity` of them, in their order.

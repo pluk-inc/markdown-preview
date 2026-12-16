@@ -4751,3 +4751,29 @@ sitting, the instructions of each other case are within ±0.4 % of
 counts move from run to run: Select All (-10 %, 0.055 M) and the copy of
 all of the text of `long` (+93 % ±25 %). The total of each run is
 marked (+2.2 % to +4.0 %): it has the new case in it.
+
+## VoiceOver's tree of the page in Read mode (2026-12-16)
+
+The elements that the app makes from the calls above
+(`PageAccessibility.swift`), measured from a client that reads them
+through `AXUIElement` (a test program in the scratchpad, as
+`markdown-core/tests/axdump.swift` reads them), the Debug app with
+`long` (1.1 MB, 15,360 blocks), three runs:
+
+| Step | Time |
+| --- | --- |
+| First children of the page: the tree made (11,136 top elements) | 12 ms, then 3 ms (no change, no new tree) |
+| The children again | 54 ms, then 7–8 ms |
+| Role, value, and frame of all 22,784 elements | 1.46–1.55 s |
+
+The last row is mostly the client's calls between processes: a sample
+of the app in that time shows it waiting. A first form copied the list
+of top elements for each item to find its list (14.7 s for the tree),
+then made a string key for each element and read all frames again for
+each element when the core wrote fewer than asked (21 ms, and 4.7 s for
+the walk).
+
+With no client nothing is made. A new layout with a tree (each key in
+Edit Mode after a client asked) only posts one notice in a turn of the
+run loop while VoiceOver is on; the tree is made again when the client
+asks.

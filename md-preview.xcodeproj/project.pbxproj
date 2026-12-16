@@ -130,6 +130,7 @@
 				Features/NativeRenderer/NativeRendererView.swift,
 				Features/NativeRenderer/NativeSVGDrawing.swift,
 				Features/NativeRenderer/NativeSVGMasks.swift,
+				Features/NativeRenderer/PageAccessibility.swift,
 				Features/NativeRenderer/StagedOpen.swift,
 				Features/NativeRenderer/TableHandles.swift,
 				Features/Editor/CodeLanguageCatalog.swift,

@@ -90,3 +90,15 @@ test_each_reference_to_a_note_is_an_item :: proc(t: ^testing.T) {
 	testing.expect_value(t, items[1].kind, Inline_Kind.Note)
 	testing.expect_value(t, items[0].to, items[1].from)
 }
+
+// An alert with no title of its own has the title that the page shows:
+// its type with a capital first letter.
+@(test)
+test_an_alert_with_no_title_is_named_by_its_type :: proc(t: ^testing.T) {
+	doc := parse("> [!faq]\n> Body.\n\n> [!NOTE] Own title\n> Body.\n")
+	defer destroy(&doc)
+	title := alert_title(&doc, 0)
+	testing.expect_value(t, title, "Faq")
+	testing.expect_value(t, len(block_at(&doc, 0).text.bytes), 0)
+	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Own title")
+}

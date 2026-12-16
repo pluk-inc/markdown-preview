@@ -588,3 +588,5 @@
 "Choose an image to show in place of this one." = "選擇要用來取代目前圖片的圖片。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "選擇此 Markdown 檔案所在的資料夾，以儲存圖片。";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "引言";

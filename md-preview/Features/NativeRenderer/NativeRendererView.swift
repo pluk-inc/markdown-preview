@@ -35,7 +35,7 @@ import QuickLookUI
 
 final class NativeRendererView: NSView {
     /// The core's renderer. Read in `deinit`, which is why it is unsafe.
-    nonisolated(unsafe) private var ctx: UnsafeMutableRawPointer?
+    nonisolated(unsafe) private(set) var ctx: UnsafeMutableRawPointer?
     private var hasDocument = false
     private let scrollView = NSScrollView()
     private let page = PageArea()
@@ -459,6 +459,8 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
+        // A client of accessibility that asked hears of a new document.
+        accessibility?.noteChanges()
     }
 
     /// The zoom of the document: the text size is the body size times this.
@@ -1295,7 +1297,7 @@ final class NativeRendererView: NSView {
         for task in tasks {
             let button = taskCheckBoxes[task.line] ?? spareTaskCheckBoxes.popLast() ?? {
                 let button = TaskCheckBox(checkboxWithTitle: "", target: self, action: #selector(taskCheckBoxClicked))
-                button.isEnabled = isEditable || taskCheckboxToggled != nil
+                button.isEnabled = tasksChange
                 button.setFrameSize(shape.size)
                 page.addSubview(button)
                 return button
@@ -1338,10 +1340,25 @@ final class NativeRendererView: NSView {
     @objc private func taskCheckBoxClicked(_ sender: NSButton) {
         // What the reader clicked, before the wait: the end of a load
         // gives each box the state of the document again.
-        let line = sender.tag
-        let checked = sender.state == .on
+        setTask(line: sender.tag, checked: sender.state == .on)
+    }
+
+    /// A task's check box can change the document: not in a preview that
+    /// only shows it (Quick Look).
+    var tasksChange: Bool { isEditable || taskCheckboxToggled != nil }
+
+    /// Checks or opens the task whose "[ ]" is on a source line (a click
+    /// on its box, an accessibility client). False when it did not change.
+    @discardableResult
+    func setTask(line: Int, checked: Bool) -> Bool {
+        guard tasksChange else { return false }
         finishLoading()
-        sender.state = checked ? .on : .off
+        // Each box shows the state of the document after this, also the
+        // one that was clicked when the change did not happen.
+        defer {
+            taskBoxRange = nil
+            updateTaskCheckBoxes()
+        }
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
         // the view shows gets the same change, so `open` knows the
@@ -1350,16 +1367,57 @@ final class NativeRendererView: NSView {
         if isEditable {
             // In Edit mode the core has the text: the mark changes
             // there, and the owner saves it with the other edits.
-            if mdcore_set_task_checked(ctx, line, checked) { didEdit() }
-            return
+            guard mdcore_set_task_checked(ctx, line, checked) else { return false }
+            didEdit()
+            return true
         }
+        var changed = false
         if let shown = shownMarkdown,
-           let changed = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
+           let text = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
            mdcore_set_task_checked(ctx, line, checked) {
-            shownMarkdown = changed
+            shownMarkdown = text
+            changed = true
             setNeedsDraw()
         }
         taskCheckboxToggled?(line, checked)
+        return changed
+    }
+
+    // MARK: Accessibility
+
+    /// The elements that an accessibility client reads on the page, made
+    /// when one first asks (`PageArea`).
+    private var accessibility: PageAccessibility?
+
+    fileprivate var pageAccessibility: PageAccessibility {
+        if let accessibility { return accessibility }
+        let made = PageAccessibility(view: self, page: page)
+        accessibility = made
+        return made
+    }
+
+    /// Lays out the part of the page that has a block and scrolls to the
+    /// block when it does not show: an accessibility client goes to it.
+    func showBlockForAccessibility(_ block: Int) {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        var frame = mdcore_frame()
+        guard mdcore_block_frame(ctx, block, -1, &frame) else { return }
+        reveal(top: frame.y, height: frame.height, room: Self.headingRoom)
+        setNeedsDraw()
+    }
+
+    /// Scrolls to a place of the page (a top and a height) when it does not
+    /// show all of it, or its top for one higher than the view, with
+    /// `room` above it.
+    private func reveal(top: CGFloat, height: CGFloat, room: CGFloat) {
+        // A scroll that runs would take the place out of the view.
+        endScrollAnimation()
+        let shown = visiblePageRange
+        if top < shown.lowerBound || top + min(height, shown.upperBound - shown.lowerBound) > shown.upperBound {
+            scroll(toY: top - topInset - room)
+        }
     }
 
     /// Shows a document. `keepsScroll` is for the same document again (the
@@ -2684,12 +2742,7 @@ final class NativeRendererView: NSView {
         // The page can have another height with that part laid out.
         updatePageArea()
         if placed {
-            // A scroll that runs would take the match out of the view.
-            endScrollAnimation()
-            let shown = visiblePageRange
-            if top < shown.lowerBound || top + height > shown.upperBound {
-                scroll(toY: top - topInset - visibleHeight / 3)
-            }
+            reveal(top: top, height: height, room: visibleHeight / 3)
         }
         // The frames of the bounce come from the render loop.
         setNeedsDraw()
@@ -2957,6 +3010,29 @@ private final class PageArea: NSView {
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
+
+    // An accessibility client reads the page as a document of elements
+    // (`PageAccessibility`); its own views (the check boxes of tasks, the
+    // scroll views of code) are not in it, as their blocks say what they
+    // do. The button of the front matter panel is, and the field of a
+    // value that the reader changes in it.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRoleDescription() -> String? {
+        NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    override func accessibilityChildren() -> [Any]? {
+        guard let owner else { return [] }
+        let front: [NSView] = [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
+        return front + owner.pageAccessibility.children
+    }
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        owner?.pageAccessibility.rotors ?? []
+    }
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let found = MainActor.assumeIsolated { owner?.pageAccessibility.element(atScreen: point) }
+        return found ?? self
+    }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
     /// The pointer is on no footnote of the page now, and on no diagram,

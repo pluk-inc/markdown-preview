@@ -1378,7 +1378,7 @@ marker_text :: proc(l: ^Layout, part, slot: int) -> string {
 	case .Alert:
 		// The title of an alert with no title of its own.
 		if len(b.text.bytes) == 0 {
-			return alert_default_title(l, part, slot)
+			return document.alert_title(l.doc, l.doc.starts[part] + slot)
 		}
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
