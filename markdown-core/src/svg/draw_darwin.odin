@@ -6,6 +6,7 @@ package svg
 import "core:c"
 import "core:encoding/xml"
 import "core:math"
+import "core:mem/virtual"
 import "core:strings"
 import CF "core:sys/darwin/CoreFoundation"
 import CG "core:sys/darwin/CoreGraphics"
@@ -578,6 +579,7 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 	if s == nil || width <= 0 || height <= 0 || pixels == nil || row < width * 4 {
 		return false
 	}
+	context.temp_allocator = virtual.arena_allocator(&s.scratch)
 	for y in 0 ..< height {
 		for &b in pixels[y * row:y * row + width * 4] {
 			b = 0
@@ -615,13 +617,12 @@ draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
 	if s == nil || w <= 0 || h <= 0 || s.box[2] <= 0 || s.box[3] <= 0 {
 		return false
 	}
-	for element in s.doc.elements {
-		for a in element.attribs {
-			if a.key == "mask" {
-				return false
-			}
+	for _, id in s.doc.elements[:s.doc.element_count] {
+		if _, has := attr(s, xml.Element_ID(id), "mask"); has {
+			return false
 		}
 	}
+	context.temp_allocator = virtual.arena_allocator(&s.scratch)
 	cg := Ref(ctx)
 	CGContextSaveGState(cg)
 	defer CGContextRestoreGState(cg)

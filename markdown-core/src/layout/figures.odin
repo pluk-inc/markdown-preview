@@ -538,7 +538,7 @@ shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
 	figure, _ := block_figure(l, &l.doc.parts[part].blocks[para.block])
 	label := figure_message(l, figure.failure)
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:], on_paper(l))
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // True for the box of a figure: its first decoration is the drawing.

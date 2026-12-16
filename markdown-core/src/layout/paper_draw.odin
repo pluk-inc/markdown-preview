@@ -151,29 +151,34 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 	// A piece that is drawn after the text of the box above covers that
 	// text where it is lower than its line, and two pieces of a color
 	// with alpha show the line where they meet.
-	card: Maybe(Decor)
+	// The cards of alerts in alerts are open at the same time: a piece
+	// joins the card above it of its own place and color, and the cards
+	// are drawn in the order they start (an alert before the ones in it).
+	cards := make([dynamic]Decor, 0, 8, context.temp_allocator)
 	for s in shown {
 		part := &l.parts[s.part]
 		box := part.boxes[s.slot]
-		for d in part.decor[box.decor_first:box.decor_end] {
+		next: for d in part.decor[box.decor_first:box.decor_end] {
 			if d.kind != .Card {
 				continue
 			}
 			d := d
 			d.y += f32(part.top - top)
-			if last, ok := &card.?; ok && last.x == d.x && last.w == d.w && last.color == d.color && abs(last.y + last.h - d.y) < 0.01 {
-				last.h = d.y + d.h - last.y
-				last.corners += d.corners
+			if !overlaps(d.y, d.h, 0, f32(bottom - top)) {
 				continue
 			}
-			if last, ok := card.?; ok {
-				paper_card(l, last, 0, zoom, out)
+			#reverse for &card in cards {
+				if card.x == d.x && card.w == d.w && card.color == d.color && abs(card.y + card.h - d.y) < 0.01 {
+					card.h = d.y + d.h - card.y
+					card.corners += d.corners
+					continue next
+				}
 			}
-			card = d
+			append(&cards, d)
 		}
 	}
-	if last, ok := card.?; ok {
-		paper_card(l, last, 0, zoom, out)
+	for card in cards {
+		paper_card(l, card, zoom, out)
 	}
 	for s in shown {
 		p, slot := s.part, s.slot
@@ -186,6 +191,11 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 		number := l.doc.starts[p] + slot
 		done := block.done
 		for d in part.decor[box.decor_first:box.decor_end] {
+			// A record that only its edge puts on the page (a box that
+			// starts at the cut) is of the next page.
+			if d.kind != .Mark && !overlaps(d.y, d.h, from, to) {
+				continue
+			}
 			color := d.soft_done && done ? done_color(l) : d.color
 			switch d.kind {
 			case .Card:
@@ -196,9 +206,11 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 					append(out, Paper_Figure{record.svg, d.x, d.y + dy, d.w, d.h})
 				}
 			case .Mark:
-				baseline := mark_baseline(l, p, box, d)
-				radius := d.radius * 2 >= min(d.w, d.h) ? min(d.w, d.h) / 2 : d.radius
-				append(out, Paper_Fill{x = d.x, y = baseline - d.to_baseline + dy, w = d.w, h = d.h, radius = radius, color = color})
+				y := mark_baseline(l, p, box, d) - d.to_baseline
+				if overlaps(y, d.h, from, to) {
+					// The drawer makes a radius of half the side a circle.
+					append(out, Paper_Fill{x = d.x, y = y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
+				}
 			case .Grid:
 				// With a radius, the frame of the table: a line of one
 				// point.
@@ -210,32 +222,32 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 			case .Icon:
 				append(out, Paper_Shape{d.x, d.y + dy, d.w, alert_icon(l, d.icon), true, color})
 			case .Fill:
-				if has_edge(d) {
-					// The line out of the box, then the fill over it.
-					line := EDGE * zoom
-					edge := Paper_Fill{x = d.x - line, y = d.y + dy - line, w = d.w + 2 * line, h = d.h + 2 * line, radius = d.radius + line, color = d.edge}
-					if color.a != 255 {
-						edge.ring = line
-					}
-					append(out, edge)
-					if color.a != 0 {
-						append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
-					}
-				} else {
-					append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
-				}
+				paper_edged(d, color, dy, zoom, out)
 			}
 		}
 		paper_lines(l, p, box, block, number, done, dy, from, to, out)
 	}
 }
 
-// The slice of the card of an alert (`append_card`): its line, at the two
+// A fill (`edged_quads`): with an edge, the line out of the box first
+// (a whole rectangle under a fill that is all color, only the ring under
+// one that is not), then the fill over it. The drawer leaves out a fill
+// with no alpha.
+@(private = "file")
+paper_edged :: proc(d: Decor, color: base.Color, dy, zoom: f32, out: ^[dynamic]Paper_Op) {
+	if has_edge(d) {
+		line := EDGE * zoom
+		append(out, Paper_Fill{x = d.x - line, y = d.y + dy - line, w = d.w + 2 * line, h = d.h + 2 * line, radius = d.radius + line, ring = color.a == 255 ? 0 : line, color = d.edge})
+	}
+	append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
+}
+
+// The card of an alert (`append_card`): its line, at the two
 // sides and at the ends where the alert starts and ends, then its fill.
 @(private = "file")
-paper_card :: proc(l: ^Layout, d: Decor, dy, zoom: f32, out: ^[dynamic]Paper_Op) {
+paper_card :: proc(l: ^Layout, d: Decor, zoom: f32, out: ^[dynamic]Paper_Op) {
 	line := EDGE * zoom
-	fill := Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, corners = d.corners, color = d.color}
+	fill := Paper_Fill{x = d.x, y = d.y, w = d.w, h = d.h, radius = d.radius, corners = d.corners, color = d.color}
 	if fill.corners == {} {
 		fill.radius = 0
 	}
@@ -257,7 +269,7 @@ paper_card :: proc(l: ^Layout, d: Decor, dy, zoom: f32, out: ^[dynamic]Paper_Op)
 		append(out, edge, fill)
 		return
 	}
-	side := Paper_Fill{x = d.x - line, y = d.y + dy, w = line, h = d.h, color = l.style.code_border}
+	side := Paper_Fill{x = d.x - line, y = d.y, w = line, h = d.h, color = l.style.code_border}
 	append(out, side)
 	side.x = d.x + d.w
 	append(out, side, fill)
@@ -282,11 +294,7 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		line := shaped_line(l, p, i)^
 		para := &part.paras[line.para]
 		baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
-		// The color of a text of no source, as the display gives it.
-		color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-		if para.tint > 0 {
-			color = alert_color(l, document.Alert_Kind(para.tint - 1))
-		}
+		color := plain_line_color(l, para)
 		pieces := make([dynamic]text.Color_Piece, 0, 4, context.temp_allocator)
 		// The text of the line comes before the steps of its objects: a
 		// PDF has its text in the order of the steps, and the text of a
@@ -337,6 +345,13 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 	}
 }
 
+// A rectangle from `top` and `height` high has a part on the page from
+// `from` to `to`, more than the error of the sums of its edges.
+@(private = "file")
+overlaps :: proc(top, height, from, to: f32) -> bool {
+	return top < to - 0.01 && top + height > from + 0.01
+}
+
 // A line from `top` and `height` high is on the page from `from` to `to`,
 // in the same space. The edges of records are sums of 32-bit numbers: a
 // line can end a little after the next one starts.
@@ -353,10 +368,7 @@ paper_object :: proc(l: ^Layout, para: ^Para, line: Line, span: document.Span, b
 		paper_formula(l, para.look, target, x, baseline, color, out)
 		return
 	}
-	record := image_picture(l, span)
-	room, known := image_room(l, para.look, record, image_asked(l, span))
-	high := room.ascent + room.descent
-	radius := min(IMAGE_RADIUS, room.width / 2, high / 2)
+	_, room, high, radius, known := image_box(l, para.look, span)
 	if !known {
 		append(out, Paper_Fill{x = x, y = baseline - room.ascent, w = room.width, h = high, radius = radius, color = l.style.code_background})
 		return
@@ -382,11 +394,8 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 	}
 	em := formula_em(l, look, record)
 	box := baseline - record.height * em
-	tint :: proc(c, text: base.Color) -> base.Color {
-		return formula.themed(c) ? text : c
-	}
 	for r in record.rects {
-		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = tint(r.color, color)})
+		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = formula_tint(r.color, color)})
 	}
 	last, last_size, face := formula.Font.Other, f32(-1), base.Font(nil)
 	for g, i in record.glyphs {
@@ -401,10 +410,10 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 		if id == 0 {
 			continue
 		}
-		append(out, Paper_Glyph{face, id, x + g.x * em, box + g.y * em, tint(g.color, color)})
+		append(out, Paper_Glyph{face, id, x + g.x * em, box + g.y * em, formula_tint(g.color, color)})
 	}
 	for path in record.paths {
-		append(out, Paper_Shape{x + path.x * em, box + path.y * em, em, path.commands, path.fill, tint(path.color, color)})
+		append(out, Paper_Shape{x + path.x * em, box + path.y * em, em, path.commands, path.fill, formula_tint(path.color, color)})
 	}
 }
 
@@ -416,17 +425,13 @@ paper_panel_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 		return
 	}
 	dy := f32(l.origin - top)
-	zoom := zoom_of(l)
+	from, to := f32(top - l.origin), f32(bottom - l.origin)
 	for d in panel.decor {
-		if has_edge(d) {
-			line := EDGE * zoom
-			append(out, Paper_Fill{x = d.x - line, y = d.y + dy - line, w = d.w + 2 * line, h = d.h + 2 * line, radius = d.radius + line, ring = d.color.a == 255 ? 0 : line, color = d.edge})
-		}
-		if d.color.a != 0 {
-			append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, color = d.color})
+		// At no zoom, as the display has the panel (`panel_display`).
+		if overlaps(d.y, d.h, from, to) {
+			paper_edged(d, d.color, dy, 1, out)
 		}
 	}
-	from, to := f32(top - l.origin), f32(bottom - l.origin)
 	for placed in panel.lines {
 		shown := &panel.texts[placed.of]
 		if shown.hidden || !on_page(placed.top, shown.line_height, from, to) {

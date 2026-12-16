@@ -378,9 +378,6 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 	em := formula_em(l, look, record)
 	// The top of the box of the formula: the y of its items is from it.
 	box := baseline - record.height * em
-	tint :: proc(c, text: base.Color) -> base.Color {
-		return formula.themed(c) ? text : c
-	}
 	for r in record.rects {
 		y, h := r.y * em, r.h * em
 		if r.rule {
@@ -388,7 +385,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 			thick := max(h, 1 / scale)
 			y, h = y + h - thick, thick
 		}
-		append(rects, rect_quad(x + r.x * em, box + y, r.w * em, h, tint(r.color, color), 0, scale, top, origin_y))
+		append(rects, rect_quad(x + r.x * em, box + y, r.w * em, h, formula_tint(r.color, color), 0, scale, top, origin_y))
 	}
 	fid, last, last_size := u16(0), formula.Font.Other, f32(-1)
 	for g, i in record.glyphs {
@@ -408,7 +405,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 			fid, last, last_size = text.font_id(cache, formula_font(l, g.font, size)), g.font, size
 		}
 		py := f32(page_pixel(top, box + g.y * em, scale) - origin_y)
-		if quad, ok := glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, tint(g.color, color)); ok {
+		if quad, ok := glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, formula_tint(g.color, color)); ok {
 			append(quads, quad)
 		}
 	}
@@ -426,11 +423,18 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 				break
 			}
 			if e.w > 0 {
-				append(quads, entry_quad(e, px, py, tint(path.color, color)))
+				append(quads, entry_quad(e, px, py, formula_tint(path.color, color)))
 			}
 			if state == .Last {
 				break
 			}
 		}
 	}
+}
+
+// The color of an item of a formula: one of the theme takes the color of
+// the text around it.
+@(private)
+formula_tint :: proc(c, text: base.Color) -> base.Color {
+	return formula.themed(c) ? text : c
 }

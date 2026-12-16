@@ -8,10 +8,8 @@ import "../base"
 import "../layout"
 import "../svg"
 import "../text"
-import "base:runtime"
 import "core:math"
 import CG "core:sys/darwin/CoreGraphics"
-import CT "core:sys/darwin/CoreText"
 
 // Draws the steps into `ctx`, a context of CoreGraphics whose user space
 // is the page of paper: points, x from the left of the layout, y down
@@ -33,14 +31,6 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 	CG.ContextAddLineToPoint(cg, -1e6, f64(height))
 	CG.ContextClosePath(cg)
 	CG.ContextClip(cg)
-	// The SVG package frees the working memory of the call at each
-	// drawing (`svg.open`, `svg.draw`): a memory of its own, not the one
-	// that has the steps.
-	figure_scratch: runtime.Default_Temp_Allocator
-	figure_scratch_made := false
-	defer if figure_scratch_made {
-		runtime.default_temp_allocator_destroy(&figure_scratch)
-	}
 	for op in ops {
 		switch o in op {
 		case layout.Paper_Fill:
@@ -48,40 +38,14 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 		case layout.Paper_Shape:
 			paper_shape(cg, o)
 		case layout.Paper_Glyph:
-			// The glyph stands up by a flip of the CTM at its place. Not by
-			// the text matrix: PDFKit finds no text in a glyph drawn so.
-			// The text matrix and the text position are no part of the
-			// state that is saved: the ones of a line before flip the
-			// glyph, and move its text in the PDF.
-			set_fill(cg, o.color)
-			CG.ContextSaveGState(cg)
-			CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, 1, 0, 0})
-			CG.ContextSetTextPosition(cg, 0, 0)
-			CG.ContextScaleCTM(cg, 1, -1)
-			id := CG.Glyph(o.id)
-			at := CG.Point{f64(o.x), -f64(o.y)}
-			CT.FontDrawGlyphs(CT.FontRef(rawptr(o.font)), &id, &at, 1, cg)
-			CG.ContextRestoreGState(cg)
+			text.paper_draw_glyph(o.font, o.id, ctx, o.x, o.y, o.color)
 		case layout.Paper_Text:
 			text.paper_draw_line(o.line, ctx, o.x, o.baseline, o.pieces)
 		case layout.Paper_Figure:
-			if !figure_scratch_made {
-				runtime.default_temp_allocator_init(&figure_scratch, 64 * 1024, context.allocator)
-				figure_scratch_made = true
-			}
-			context.temp_allocator = runtime.default_temp_allocator(&figure_scratch)
 			paper_figure(cg, o)
 		case layout.Paper_Image:
 		}
 	}
-}
-
-@(private = "file")
-set_fill :: proc(cg: CG.ContextRef, c: base.Color) {
-	color := CG.ColorCreateSRGB(f64(c.r) / 255, f64(c.g) / 255, f64(c.b) / 255, f64(c.a) / 255)
-	CG.ContextSetFillColorWithColor(cg, color)
-	CG.ContextSetStrokeColorWithColor(cg, color)
-	CG.ColorRelease(color)
 }
 
 // A rectangle with its round corners, as a path of the context.
@@ -106,7 +70,7 @@ paper_fill :: proc(cg: CG.ContextRef, f: layout.Paper_Fill) {
 	if f.color.a == 0 || f.w <= 0 || f.h <= 0 {
 		return
 	}
-	set_fill(cg, f.color)
+	text.paper_set_color(cg, f.color)
 	x, y, w, h := f64(f.x), f64(f.y), f64(f.w), f64(f.h)
 	CG.ContextBeginPath(cg)
 	if f.ring > 0 {
@@ -129,26 +93,12 @@ paper_shape :: proc(cg: CG.ContextRef, s: layout.Paper_Shape) {
 	if len(s.steps) == 0 || s.size <= 0 {
 		return
 	}
-	set_fill(cg, s.color)
+	text.paper_set_color(cg, s.color)
 	CG.ContextSaveGState(cg)
 	defer CG.ContextRestoreGState(cg)
 	CG.ContextTranslateCTM(cg, f64(s.x), f64(s.y))
 	CG.ContextScaleCTM(cg, f64(s.size), f64(s.size))
-	CG.ContextBeginPath(cg)
-	for step in s.steps {
-		switch step.op {
-		case .Move:
-			CG.ContextMoveToPoint(cg, f64(step.x), f64(step.y))
-		case .Line:
-			CG.ContextAddLineToPoint(cg, f64(step.x), f64(step.y))
-		case .Cubic:
-			CG.ContextAddCurveToPoint(cg, f64(step.x1), f64(step.y1), f64(step.x2), f64(step.y2), f64(step.x), f64(step.y))
-		case .Quad:
-			CG.ContextAddQuadCurveToPoint(cg, f64(step.x1), f64(step.y1), f64(step.x), f64(step.y))
-		case .Close:
-			CG.ContextClosePath(cg)
-		}
-	}
+	text.steps_path(cg, s.steps)
 	if s.fill {
 		CG.ContextFillPath(cg)
 	} else {

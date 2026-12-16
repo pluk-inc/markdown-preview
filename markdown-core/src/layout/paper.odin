@@ -15,12 +15,21 @@
 // final heights. A host does it off the main thread.
 package layout
 
+import "../text"
 import "core:math"
 import "core:slice"
 
 // The layout is of paper.
 on_paper :: proc(l: ^Layout) -> bool {
 	return l.style.paper > 0
+}
+
+// A paragraph that the layout draws: each one is made here, so that on
+// paper each takes the fill color of the context (`text.paragraph_create`,
+// `text.paper_draw_line`). `pieces`: where its color changes on paper.
+// A paragraph that is only measured needs no call of this.
+shape_text :: proc(l: ^Layout, s: string, runs: []text.Run, pieces: []int = nil) -> ^text.Paragraph {
+	return text.paragraph_create(s, runs, on_paper(l), pieces)
 }
 
 // The height that an item which cannot be cut (a picture, a figure) has

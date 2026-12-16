@@ -382,11 +382,7 @@ image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked =
 // file has; for each other one, a box in `rects`.
 @(private)
 image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
-	record := image_picture(l, span)
-	room, known := image_room(l, look, record, image_asked(l, span))
-	// The corners of a small picture are no rounder than a half circle.
-	high := room.ascent + room.descent
-	radius := min(IMAGE_RADIUS, room.width / 2, high / 2)
+	record, room, high, radius, known := image_box(l, look, span)
 	quad := rect_quad(x, baseline - room.ascent, room.width, high, l.style.code_background, radius, scale, top, origin_y)
 	if !known {
 		append(rects, quad)
@@ -529,3 +525,14 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 	return
 }
 
+// The picture of an image of a line, its room, its height, the radius of
+// its corners (a small picture's are no rounder than a half circle), and
+// if its size is known.
+@(private)
+image_box :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> (record: ^Picture, room: text.Object, high, radius: f32, known: bool) {
+	record = image_picture(l, span)
+	room, known = image_room(l, look, record, image_asked(l, span))
+	high = room.ascent + room.descent
+	radius = min(IMAGE_RADIUS, room.width / 2, high / 2)
+	return
+}

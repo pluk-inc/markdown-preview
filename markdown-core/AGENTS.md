@@ -1236,10 +1236,14 @@ steps is the stack that starts with `feature/native-print-surface`.
   of the saved state; the run of an object (a formula, a picture) is not
   drawn, or a PDF has U+FFFC in its text; the text of a line comes
   before the steps of its objects, or PDFKit puts a formula's glyphs at
-  the start of the line; the SVG package frees the working memory at
-  each drawing (`free_all`), so a figure gets a memory of its own; an
-  alert is one fill on paper (its pieces in each box are joined), drawn
-  before all text.
+  the start of the line; a drawing of the SVG package has working memory
+  of its own (`Svg.scratch`), because each call frees its working memory
+  at its end and once freed the rest of the page; an alert is one fill
+  on paper (its pieces in each box are joined, an alert in an alert is a
+  card of its own), drawn before all text; a record is drawn on a page
+  only when its own rectangle is on it, or the edge of a box that starts
+  at the cut, and the text of a figure under the clip, are on the page
+  above too.
 
 ## Rules for the code
 

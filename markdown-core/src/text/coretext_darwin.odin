@@ -528,7 +528,7 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 // A paragraph of paper (`paragraph_create`): its text takes the fill
 // color of the context when it is drawn (a run with no color of its own
 // is drawn black), and its pieces have an attribute that is 0 and 1 by
-// turns, so two pieces next to each other differ.
+// turns (false and true), so two pieces next to each other differ.
 @(private = "file")
 set_paper :: proc(p: ^Paragraph, pieces: []int) {
 	CF.AttributedStringSetAttribute(p.astr, CF.Range{0, CF.Index(p.len16)}, CT.kForegroundColorFromContextAttributeName, CF.TypeRef(CF.kBooleanTrue))
@@ -538,14 +538,7 @@ set_paper :: proc(p: ^Paragraph, pieces: []int) {
 	key := PIECE_KEY
 	name := CF.StringCreateWithBytes(nil, raw_data(key), CF.Index(len(key)), UTF8, false)
 	defer CF.Release(CF.TypeRef(name))
-	values: [2]CF.NumberRef
-	for &value, i in values {
-		n := i32(i)
-		value = CF.NumberCreate(nil, .SInt32Type, &n)
-	}
-	defer for value in values {
-		CF.Release(CF.TypeRef(value))
-	}
+	values := [2]CF.BooleanRef{CF.kBooleanFalse, CF.kBooleanTrue}
 	start: CF.Index
 	turn := 0
 	for at in pieces {
@@ -1666,6 +1659,7 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 	CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, -1, 0, 0})
 	runs := CT.LineGetGlyphRuns(line.handle)
 	piece := 0
+	last: base.Color
 	for r in 0 ..< CF.ArrayGetCount(runs) {
 		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
 		// An object (a formula, a picture) has no glyph of its own: its
@@ -1684,10 +1678,40 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 			piece += 1
 		}
 		p := pieces[piece]
-		color := CG.ColorCreateSRGB(f64(p.color.r) / 255, f64(p.color.g) / 255, f64(p.color.b) / 255, f64(p.color.a) / 255)
-		CG.ContextSetFillColorWithColor(cg, color)
-		CG.ColorRelease(color)
+		if r == 0 || p.color != last {
+			paper_set_color(cg, p.color)
+			last = p.color
+		}
 		CG.ContextSetTextPosition(cg, f64(x), f64(baseline - p.raise))
 		CT.RunDraw(run, cg, CF.Range{0, 0})
 	}
+}
+
+// Draws one glyph of `font` into a context of CoreGraphics whose y goes
+// down, on the line at (`x`, `baseline`): the glyphs of a formula. It
+// stands up by a flip of the CTM, not by the text matrix: PDFKit finds
+// no text in a glyph drawn so. The text matrix and the text position are
+// no part of the state that is saved: the ones of a line before
+// (`paper_draw_line`) would flip the glyph and move its text in a PDF.
+paper_draw_glyph :: proc(font: base.Font, glyph: u16, ctx: rawptr, x, baseline: f32, color: base.Color) {
+	cg := CG.ContextRef(ctx)
+	paper_set_color(cg, color)
+	CG.ContextSaveGState(cg)
+	defer CG.ContextRestoreGState(cg)
+	CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, 1, 0, 0})
+	CG.ContextSetTextPosition(cg, 0, 0)
+	CG.ContextTranslateCTM(cg, f64(x), f64(baseline))
+	CG.ContextScaleCTM(cg, 1, -1)
+	id := CG.Glyph(glyph)
+	at := CG.Point{}
+	CT.FontDrawGlyphs(CT.FontRef(rawptr(font)), &id, &at, 1, cg)
+}
+
+// The fill and the line color of a context of paper (sRGB, as the colors
+// of the style).
+paper_set_color :: proc(cg: CG.ContextRef, c: base.Color) {
+	color := CG.ColorCreateSRGB(f64(c.r) / 255, f64(c.g) / 255, f64(c.b) / 255, f64(c.a) / 255)
+	CG.ContextSetFillColorWithColor(cg, color)
+	CG.ContextSetStrokeColorWithColor(cg, color)
+	CG.ColorRelease(color)
 }

@@ -495,3 +495,54 @@ test_alert_is_one_card_on_paper :: proc(t: ^testing.T) {
 	testing.expect_value(t, cards, 1)
 	testing.expect(t, text_seen)
 }
+
+// An alert in an alert: each is one card, the outer one first.
+@(test)
+test_nested_alerts_are_two_cards_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "> [!NOTE]\n> Outer text.\n>\n> > [!WARNING]\n> > Inner text.\n>\n> More outer text.\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	ALL :: bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right}
+	widths := make([dynamic]f32, context.temp_allocator)
+	for op in ops {
+		if fill, ok := op.(Paper_Fill); ok && fill.corners == ALL {
+			append(&widths, fill.w)
+		}
+	}
+	testing.expect_value(t, len(widths), 2)
+	if len(widths) == 2 {
+		testing.expect(t, widths[0] > widths[1], "the outer card is not first")
+	}
+}
+
+// A page draws no record of the next page: the records of each page are
+// inside it, but for the line out of their edge, and no record is drawn on
+// two pages unless the cut goes through it.
+@(test)
+test_a_page_draws_only_its_own_records :: proc(t: ^testing.T) {
+	source := full_sample(t)
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 500)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	for page in pages {
+		ops := make([dynamic]Paper_Op, context.temp_allocator)
+		paper_page_ops(&f.page, page.top, page.bottom, &ops)
+		height := f32(page.bottom - page.top)
+		for op in ops {
+			#partial switch o in op {
+			case Paper_Fill:
+				testing.expectf(t, o.y < height && o.y + o.h > 0, "a fill of another page: %v on a page of %v", o, height)
+			case Paper_Text:
+				testing.expectf(t, o.baseline > 0 && o.baseline < height + 1, "a line of another page at %v on a page of %v", o.baseline, height)
+			}
+		}
+	}
+}
