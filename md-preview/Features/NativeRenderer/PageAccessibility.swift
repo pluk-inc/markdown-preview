@@ -185,8 +185,11 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             } else if let made = blockElement(index, info) {
                 // A task whose text is a heading or a table: its check box
                 // comes before the heading or the table.
+                // The links of the text are the heading's or the table's.
                 if Self.isTask(info), made.role != .checkBox {
-                    add(taskElement(Key(kind: .block, start: start, extra: -1), index, info))
+                    let task = taskElement(Key(kind: .block, start: start, extra: -1), index, info)
+                    task.hasItems = false
+                    add(task)
                 }
                 add(made)
                 byBlock[index] = made.role == .group && made.kids.first?.key?.kind == .lines ? made.kids[0] : made
@@ -720,9 +723,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     }
 
     /// AppKit asks an element all of its questions on the main thread,
-    /// where the tree is.
-    /// An element that the tree has no more (the document changed) says
-    /// nothing, and its block number is not used.
+    /// where the tree is. An element that the tree has no more (the
+    /// document changed) says nothing, and its block number is not used.
     fileprivate func withTree<T: Sendable>(_ fallback: T, _ body: @MainActor (PageAccessibility) -> T) -> T {
         guard let tree, !retired else { return fallback }
         return MainActor.assumeIsolated { body(tree) }
@@ -929,8 +931,7 @@ nonisolated final class FoldElement: PageElement, @unchecked Sendable {
         // The tree of the document now: an alert that a client kept from
         // before an edit is in it no more, and the block of one that is
         // comes from the document now.
-        withTree(()) { $0.update() }
-        guard !retired else { return false }
+        guard refreshed() else { return false }
         let block = block
         // The tree is made again now: this element gets its state from
         // the core, and the alert's blocks are there or not.
@@ -991,6 +992,7 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
     }
 
     override func accessibilityFrame() -> NSRect {
+        guard isCurrent else { return .zero }
         let (block, from, to) = (block, from, to)
         return withTree(nil) { $0.screenFrame(of: block, from: from, to: to) } ?? parentElement?.accessibilityFrame() ?? .zero
     }
