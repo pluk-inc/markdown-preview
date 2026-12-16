@@ -141,6 +141,9 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         return true
     }
 
+    func windowDidEnterFullScreen(_ notification: Notification) { frameView?.isFullScreen = true }
+    func windowDidExitFullScreen(_ notification: Notification) { frameView?.isFullScreen = false }
+
     func windowWillClose(_ notification: Notification) {
         escapeMonitor.stop()
         tableWindow = nil
@@ -180,7 +183,13 @@ private final class TableWindowFrame: NSView {
         set { titleField.stringValue = newValue }
     }
 
+    /// The Full Screen button says what a press on it does now.
+    var isFullScreen = false {
+        didSet { fullScreenButton?.setAccessibilityLabel(Self.fullScreenLabel(isFullScreen)) }
+    }
+
     private let titleField = PassThroughLabel(labelWithString: "")
+    private weak var fullScreenButton: NSButton?
     private let card = NSView()
     private var circleButtons: [NSButton] = []
 
@@ -219,8 +228,9 @@ private final class TableWindowFrame: NSView {
         let close = circleButton("close", symbol: "xmark.circle.fill", label: NSLocalizedString("Close", comment: "Expanded table window: Close button"),
                                  action: #selector(NSWindow.performClose(_:)))
         let fullScreen = circleButton("fullscreen", symbol: "arrow.up.left.and.arrow.down.right.circle.fill",
-                                      label: NSLocalizedString("Enter Full Screen", comment: "Expanded table window: Full Screen button"),
+                                      label: Self.fullScreenLabel(false),
                                       action: #selector(NSWindow.toggleFullScreen(_:)))
+        fullScreenButton = fullScreen
         titleField.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         titleField.textColor = .labelColor
         titleField.lineBreakMode = .byTruncatingTail
@@ -323,6 +333,12 @@ private final class TableWindowFrame: NSView {
         ])
         circleButtons.append(button)
         return button
+    }
+
+    private static func fullScreenLabel(_ isFullScreen: Bool) -> String {
+        isFullScreen
+            ? NSLocalizedString("Exit Full Screen", comment: "Expanded table window: Full Screen button in full screen")
+            : NSLocalizedString("Enter Full Screen", comment: "Expanded table window: Full Screen button")
     }
 
     override func viewDidChangeEffectiveAppearance() {
