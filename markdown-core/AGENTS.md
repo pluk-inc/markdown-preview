@@ -2071,9 +2071,32 @@ numbers are of an M3 Pro):
   of the table (`reveal_block`); the layout keeps the other rows since
   2026-12-06.
 - Left by the edit of rows of a table (2026-12-06, `remake_rows`):
-  - Each key measures each cell for the widths of the columns
-    (`table_widths`): a cache of the widths of the columns, with the
-    widest cells of each, would measure only the changed cells.
+  - Done 2026-12-15: each key measured each cell for the widths of the
+    columns (`table_widths`). The layout now keeps the width of each
+    cell of the table that the reader types in (`Kept_Cells`), and a
+    key measures the cells of its rows.
+  - Done 2026-12-15: a key that makes a column wider or narrower laid
+    out all of the table again (792 M instructions for a key at the
+    top of a table of 20,000 rows, against 46 M for a key that leaves
+    the widths). The rows that stay now move sideways to the new
+    widths (`columns_move`): 51 M. The move needs each cell to keep
+    its lines, so these keys still lay out all of the table
+    (`columns_can_move`): a column that is narrower than its widest
+    cell and gets another width (a column over `TABLE_COLUMN_MOST` in
+    a table wider than its room, each column of a too-wide table in a
+    quote or a list; also the one key that takes a column over that
+    limit), a narrow column with a word wider than it, the first key
+    in a table, a key in the header row, and a table with pictures.
+  - A record of a cell that a move takes with its column (the box of
+    inline code, a line through text) is one step of an f32 from its
+    place in a new layout: a new layout takes it from the shaped text
+    at the new place. The tests allow that step (`expect_same`).
+  - With the widths kept, what a key in a table of 20,000 rows costs
+    is the copies of the records (next item) and `close_part`: about
+    45 % of it.
+  - A key reads all the kept numbers for the widest cells of each
+    column (0.1 to 0.25 ms for 120,000 cells). The widest cells of
+    each column, kept too, would make that a read of the changed cells.
   - Each key copies the records of the part two times
     (`open_for_work`, `end_work`), and the records below the changed
     rows go to `below` and back, also when the rows kept their
@@ -2082,8 +2105,9 @@ numbers are of an M3 Pro):
   - `frame_has_widths` reads the widths of the columns back from the
     frame of the table. Where each row starts is a record of the
     layout since 2026-12-12 (`Row`, below).
-  - A change of the header row, or of the widths of the columns, lays
-    out all of the table, as before.
+  - A change of the header row lays out all of the table, as before;
+    so does a change of the widths of the columns where a cell can
+    get other lines (the item above with `columns_move`).
   - An edit of the header, of a row with a bracket or a "<", or in a
     document with footnotes parses the table as a piece, all of it
     (`prepare_rows`).
@@ -2105,8 +2129,9 @@ numbers are of an M3 Pro):
     field of "what is the same in the one changed block" with a unit
     would be one concept.
 - The widths of the columns are made from each cell of the table in
-  its first step, at each new width, and at each typed character in
-  the table: 0.03 microseconds for a cell of plain text (13 to 17 ms
+  its first step, at each new width, and at the first typed character
+  in the table (each later one reads the kept widths of the cells,
+  `Kept_Cells`, 2026-12-15): 0.03 microseconds for a cell of plain text (13 to 17 ms
   for the first view of a table of 100,000 rows of 6 cells). The
   natural widths of the columns (before the table is made narrower)
   do not depend on the width of the page, but for a picture: a new
@@ -5180,3 +5205,29 @@ in (Decisions, "Syntax colors"); what is open of them is above
   procedure of its own now (`page_frame`), and `show`, `scroll_to`, and
   `keep_window` work for the two views. The page path measures the
   same as `main` (`BENCHMARKS.md`).
+- **2026-12-15** — Typing in a large table. A profile of the app, not
+  of the core alone, gave the order of the work: a key costs 5 to 14 ms
+  of CPU in the app for a document with no large table and 43 to 70 ms
+  in a table of 20,000 rows, and there over 90 % was the measure of
+  each cell for the widths of the columns. The layout keeps the widths
+  of the cells of the table of the last change of rows (`Kept_Cells`,
+  four bytes for a cell), and the widths of the shaped text of the
+  widest cells: 13.4 to 3.8 ms in the core, 43 to 6.5 ms in the app.
+  A key that changes the width of a column laid out all of the table
+  again; the rows now move sideways when each cell keeps its lines
+  (`columns_move`, with the columns of the table kept beside the
+  widths of its cells, `Kept_Cells.made`): 792 M to 51 M instructions
+  for such a key in the app.
+  Open after it, from the same profile: the scroll views of code blocks and wide tables
+  that the host sets again after each key (their scrollers flash,
+  about 1.7 ms), and the outline of all of the document after keys
+  (3 ms at 10 MB).
+- **2026-12-15** — The caret left its column in a table. A point in a
+  table found the line that was nearest in height (`hit_test`), so a
+  point below the one line of a cell, beside a cell of two lines, found
+  the second line of that other cell: the Down key went to another
+  column, and a click below the text of a cell put the caret in the
+  cell beside it. A point at the height of a row now finds the nearest
+  line of the cell of its column first (the first or the last column
+  for a point left or right of the table); a cell with no line keeps
+  the search by height.
