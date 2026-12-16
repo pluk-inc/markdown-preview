@@ -4737,3 +4737,16 @@ each piece of text (a loop over the styles in `current_style`): that
 was +1.4 % of the instructions of the parse of `long` and `real`, which
 have no such tags. The parser keeps the set beside the counts, so a
 piece of text adds one set, as before.
+
+## Raw HTML, keys, underline, highlight, sub- and superscript (2026-12-16)
+
+`<kbd>`, `<u>`, `<ins>`, `<mark>`, `<sub>`, `<sup>`, and `<small>` give
+styles of their own; `Inline_Set` is 16 bits.
+
+`core.py --base origin/feature/native-html-styles --documents
+short,long,real` (four runs, a busy Mac): no difference that counts in
+the instructions of a case. Parse: `short` -0.4 %, `long` -0.1 %,
+`real` -0.1 % of instructions. The one marked row is the heap of
+`real` with all of it laid out, 10.4 to 9.97 MB: nothing in the change
+is a reason for less memory in a document with none of these tags, so
+read it as "no more memory", not as a gain.
