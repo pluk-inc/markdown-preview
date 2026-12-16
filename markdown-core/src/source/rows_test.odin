@@ -218,3 +218,21 @@ test_a_match_in_a_line_from_right_to_left_has_its_width :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(quads), 1)
 	testing.expect(t, abs(quads[0].size.x - 5 * v.cell) <= 1)
 }
+
+// The row at a height is known also for a line that the view does not
+// keep: a search starts at the row at the top of the view.
+@(test)
+test_the_row_at_a_height_of_a_line_that_is_not_kept :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, strings.repeat("word ", 400, context.temp_allocator), 400)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, 0, 20000, 0)
+	want := kept_of(v, 0).rows[10].start
+	y := line_top(v, 0) + 10 * f64(v.row) + 1
+	testing.expect_value(t, row_start_at(v, y), want)
+	forget(v, 0, len(v.kept))
+	testing.expect(t, kept_of(v, 0) == nil)
+	testing.expect_value(t, take_place(v, y).offset, 0)
+	testing.expect_value(t, row_start_at(v, y), want)
+}
