@@ -190,18 +190,19 @@ static void test_full_sample_pdf(NSString *samples) {
     long length;
     const char *bytes = mdcore_selection_text(ctx, &length);
     NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
-    NSCharacterSet *notLetters = NSCharacterSet.letterCharacterSet.invertedSet;
+    // Words and numbers: a row of a table can have only numbers.
+    NSCharacterSet *notWordCharacters = NSCharacterSet.alphanumericCharacterSet.invertedSet;
     // Not the words of formulas (their LaTeX) and of the alternative text
     // of images: the page shows a formula and a picture. Counted: the
     // same word in the text around them is still on the page.
     NSCountedSet *hidden = [NSCountedSet set];
     NSRegularExpression *shown = [NSRegularExpression regularExpressionWithPattern:@"\\$\\$[\\s\\S]*?\\$\\$|\\$[^$\\n]+\\$|```math[\\s\\S]*?```|!\\[[^\\]]*\\]" options:0 error:nil];
     for (NSTextCheckingResult *match in [shown matchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)]) {
-        [hidden addObjectsFromArray:[[markdown substringWithRange:match.range] componentsSeparatedByCharactersInSet:notLetters]];
+        [hidden addObjectsFromArray:[[markdown substringWithRange:match.range] componentsSeparatedByCharactersInSet:notWordCharacters]];
     }
     // Whole words: "image" is not found in "images".
-    NSSet *printed = [NSSet setWithArray:[all componentsSeparatedByCharactersInSet:notLetters]];
-    NSCountedSet *words = [[NSCountedSet alloc] initWithArray:[text componentsSeparatedByCharactersInSet:notLetters]];
+    NSSet *printed = [NSSet setWithArray:[all componentsSeparatedByCharactersInSet:notWordCharacters]];
+    NSCountedSet *words = [[NSCountedSet alloc] initWithArray:[text componentsSeparatedByCharactersInSet:notWordCharacters]];
     int missing = 0;
     for (NSString *word in words) {
         if (word.length >= 3 && [words countForObject:word] > [hidden countForObject:word] && ![printed containsObject:word]) {
@@ -213,7 +214,9 @@ static void test_full_sample_pdf(NSString *samples) {
     }
     EXPECT(missing == 0, "%d words of the document are not in the PDF", missing);
     if (getenv("MDCORE_PAPER_PDF")) {
-        [data writeToFile:@(getenv("MDCORE_PAPER_PDF")) atomically:YES];
+        NSError *error;
+        BOOL written = [data writeToFile:@(getenv("MDCORE_PAPER_PDF")) options:NSDataWritingAtomic error:&error];
+        EXPECT(written, "the PDF is not at %s: %s", getenv("MDCORE_PAPER_PDF"), error.localizedDescription.UTF8String);
     }
     mdcore_destroy(ctx);
 }
