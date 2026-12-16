@@ -5369,7 +5369,7 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 @(private)
 folds_update :: proc(ctx: ^Ctx) {
 	// Paper shows each alert open too (layout/paper.odin).
-	all := ctx.caret >= 0 || ctx.style.paper > 0
+	all := ctx.caret >= 0 || layout.on_paper(&ctx.page)
 	if !ctx.layout_valid {
 		ctx.page.unfolded = all
 		return

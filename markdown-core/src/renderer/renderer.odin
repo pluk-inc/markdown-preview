@@ -5,8 +5,11 @@
 //
 //   init(r, surface)          surface: what the host gives to draw into
 //                             (a CAMetalLayer for Metal); nil for none
-//                             (paper): then each call below does nothing,
-//                             makes no GPU object, and has no size
+//                             (paper): then it makes no GPU object and
+//                             has no size, `resize` and `set_selection`
+//                             do nothing, and the caller makes no frame
+//                             (no `set_display`, `set_overlay`, or
+//                             `sync_atlases`)
 //   has_surface(r) -> bool    it has one
 //   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale

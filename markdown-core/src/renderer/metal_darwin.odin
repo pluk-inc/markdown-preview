@@ -196,7 +196,7 @@ destroy :: proc(r: ^Renderer) {
 resize :: proc(r: ^Renderer, width, height, scale, page_width: f32) {
 	r.width, r.height, r.scale = width, height, scale
 	r.page_width = page_width
-	if r.layer == nil {
+	if !has_surface(r) {
 		return
 	}
 	r.layer->setContentsScale(f64(scale))
@@ -221,9 +221,6 @@ replace_quads :: proc(q: ^Quad_Buffer, quads: []base.Quad) {
 }
 
 set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.Shown_Picture) {
-	if r.layer == nil {
-		return
-	}
 	replace_quads(&r.rects, rects)
 	replace_quads(&r.glyphs, glyphs)
 	r.shown += 1
@@ -359,16 +356,13 @@ pictures_clear :: proc(r: ^Renderer) {
 }
 
 set_selection :: proc(r: ^Renderer, quads: []base.Quad) {
-	if r.layer == nil {
+	if !has_surface(r) {
 		return
 	}
 	replace_quads(&r.selection, quads)
 }
 
 set_overlay :: proc(r: ^Renderer, quads: []base.Quad) {
-	if r.layer == nil {
-		return
-	}
 	replace_quads(&r.overlay, quads)
 }
 
@@ -405,7 +399,7 @@ sync_atlas :: proc(atlas: ^text.Atlas, t: ^Atlas_Texture, format: MTL.PixelForma
 }
 
 sync_atlases :: proc(r: ^Renderer, cache: ^text.Glyph_Cache) {
-	if r.layer == nil || cache.gray.w == 0 {
+	if cache.gray.w == 0 {
 		return // no scale yet
 	}
 	// The gray texture always exists, so a page with no text (a rule, only
@@ -489,7 +483,7 @@ Drawable :: ^CA.MetalDrawable
 
 // The layer has a size, and a frame of it draws into a drawable.
 has_size :: proc(r: ^Renderer) -> bool {
-	return r.layer != nil && r.width > 0 && r.height > 0
+	return has_surface(r) && r.width > 0 && r.height > 0
 }
 
 // Waits for a free drawable of the layer and keeps it for a frame (a

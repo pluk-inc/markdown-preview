@@ -33,10 +33,15 @@ paper_height :: proc(l: ^Layout) -> f32 {
 // The top of the page stays where it is (the first part is the anchor).
 // True when it made records.
 lay_out_all :: proc(l: ^Layout) -> (changed: bool) {
+	// Each part from its own top (`advance`, as `lay_out_part` does with
+	// no anchor), and the tops of all of the parts one time at the end.
 	for p in 0 ..< len(l.parts) {
 		if !l.parts[p].complete {
-			changed |= lay_out_part(l, p, 0)
+			changed |= advance(l, p, 0, max(int))
 		}
+	}
+	if changed {
+		sum_tops(l)
 	}
 	when ODIN_DEBUG {
 		problem := check(l)
