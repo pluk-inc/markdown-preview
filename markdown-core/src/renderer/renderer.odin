@@ -4,7 +4,10 @@
 // A backend defines the type `Renderer` and these procedures:
 //
 //   init(r, surface)          surface: what the host gives to draw into
-//                             (a CAMetalLayer for Metal)
+//                             (a CAMetalLayer for Metal); nil for none
+//                             (paper): then each call below does nothing,
+//                             makes no GPU object, and has no size
+//   has_surface(r) -> bool    it has one
 //   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale
 //   set_display(r, rects, glyphs, pictures)  replaces the display list

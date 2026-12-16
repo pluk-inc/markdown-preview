@@ -448,6 +448,10 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.column_x += inset
 	l.column -= 2 * inset
 	l.keep_y0, l.keep_y1 = 0, 1e30
+	// Paper shows each alert open: it has no way to open one.
+	if on_paper(l) {
+		l.unfolded = true
+	}
 	fold_memo_clear(l)
 	panel_begin(l, true)
 	if doc != nil {
@@ -2392,8 +2396,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
 	if l.next == 0 {
-		// A new block: the state that the reader gave it.
-		view = card ? l.code_views[key] : {wrapped = true}
+		// A new block: the state that the reader gave it. Paper cannot
+		// scroll, so its code wraps.
+		view = card && !on_paper(l) ? l.code_views[key] : {wrapped = true}
 		if view.table {
 			// Of a table that was here before this block.
 			view = {}

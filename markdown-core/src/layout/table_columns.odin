@@ -140,9 +140,13 @@ table_room :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // would take the bars and the mark with it, and show over its card.
 // Not a table with a picture: a picture is as wide as its cell, and has
 // no width that its column must have, so such a table is as wide as its
-// room, also with widths of the reader.
+// room, also with widths of the reader. Not on paper, which cannot
+// scroll.
 @(private)
 table_scrolls :: proc(l: ^Layout, b: ^document.Block) -> bool {
+	if on_paper(l) {
+		return false
+	}
 	left, right := nest_x(l, b)
 	return left == 0 && right == 0 && b.quote_depth == 0 && !b.pictured
 }

@@ -3694,6 +3694,22 @@ mdcore_layout_end :: proc "c" (handle: rawptr) {
 
 // See the header.
 @(export)
+mdcore_paper_lay_out :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	if layout.lay_out_all(&ctx.page) {
+		layout_changed(ctx)
+	}
+	return !layout.pictures_waiting(&ctx.pictures)
+}
+
+// See the header.
+@(export)
 mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
@@ -3812,6 +3828,10 @@ mdcore_note_scroll :: proc "c" (handle: rawptr, scroll_y: f64) {
 @(private)
 draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	ctx := cast(^Ctx)handle
+	// Paper has no frames (mdcore_paper_lay_out).
+	if !renderer.has_surface(&ctx.gpu) {
+		return
+	}
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
@@ -3978,6 +3998,9 @@ mdcore_wants_figures :: proc "c" (handle: rawptr) -> bool {
 mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
+	if !renderer.has_surface(&ctx.gpu) {
+		return false
+	}
 	sync.lock(&ctx.figure_lock)
 	defer sync.unlock(&ctx.figure_lock)
 	// Made at the first draw: a document with no figure has none.
@@ -4240,6 +4263,10 @@ mdcore_set_image_frame :: proc "c" (handle: rawptr, address: [^]u8, length: c.lo
 @(private)
 set_image_pixels :: proc(ctx: ^Ctx, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long, sharper_stays: bool) {
 	context.temp_allocator = ctx.temp
+	// Paper has no GPU: its host draws the pictures itself.
+	if !renderer.has_surface(&ctx.gpu) {
+		return
+	}
 	// The copy of the pixels to the GPU, before the view's state is
 	// taken: a frame does not wait for it.
 	picture := renderer.picture_make(pixels, int(width), int(height), int(bytes_per_row))
@@ -5341,7 +5368,8 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 // The text that the reader is at stays where it is.
 @(private)
 folds_update :: proc(ctx: ^Ctx) {
-	all := ctx.caret >= 0
+	// Paper shows each alert open too (layout/paper.odin).
+	all := ctx.caret >= 0 || ctx.style.paper > 0
 	if !ctx.layout_valid {
 		ctx.page.unfolded = all
 		return

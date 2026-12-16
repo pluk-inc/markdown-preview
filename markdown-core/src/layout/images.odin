@@ -333,6 +333,12 @@ image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked =
 		height *= limit / width
 		width = limit
 	}
+	// Paper: no higher than a page, which a picture cannot go past
+	// (`paper_height`).
+	if page := paper_height(l); page > 0 && height > page {
+		width *= page / height
+		height = page
+	}
 	return width, max(height, 1), true
 }
 

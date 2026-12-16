@@ -20,7 +20,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Creates a renderer that draws into the given CAMetalLayer.
+// Creates a renderer that draws into the given CAMetalLayer. With NULL, a
+// renderer with no surface (for paper): it parses and lays out, and makes
+// no GPU object. mdcore_draw and the calls that give pixels to it
+// (mdcore_set_image_pixels, mdcore_set_image_frame, mdcore_draw_figures)
+// do nothing: paper is laid out with mdcore_paper_lay_out.
 void *mdcore_create(void *metal_layer);
 
 // Frees the renderer. The layer stays with the host.
@@ -97,6 +101,12 @@ typedef struct {
     // take one of these, and a quote the soft color of text. A color with
     // alpha 0 takes the core's own one (GitHub's, on a light page).
     mdcore_color alert[7];
+    // Paper, for print and export: the height of the printable area of a
+    // page, in points; 0 for a view. On paper a table never scrolls
+    // sideways (it fits its columns into the column of text), code wraps,
+    // each alert shows open, and no picture or figure is higher than a
+    // page. See mdcore_paper_lay_out.
+    double paper;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
@@ -596,6 +606,15 @@ long mdcore_glyph_cache_empties(void *ctx);
 // they are of (mdcore_layout_revision), from one look: a frame on another
 // thread can change each between two calls.
 long mdcore_page_area(void *ctx, double *top, double *height);
+
+// Paper (mdcore_style.paper): lays out all of the document, from the top
+// to the end, with its final heights. False while a picture waits for its
+// size: the host answers mdcore_image_wanted with mdcore_set_image_sizes
+// and calls this again, until it says true (a picture with no answer can
+// be given a failed size). Then mdcore_page_area has the full page. Call
+// it after mdcore_resize, as a draw comes after it. It can take seconds
+// for a large document: call it off the main thread.
+bool mdcore_paper_lay_out(void *ctx);
 
 // Lays out the last view heights of the document, so its end is at its
 // real height: for a scroll to the end. The text that the view shows now
