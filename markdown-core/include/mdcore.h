@@ -619,8 +619,10 @@ bool mdcore_paper_lay_out(void *ctx);
 // Paper: cuts the page into pages of paper, each at most mdcore_style.paper
 // high, after a true mdcore_paper_lay_out, and returns how many (1 for an
 // empty document). A cut goes only between lines, rows of a table, and
-// the drawings of figures; a heading or a rule is never the last block of
-// a page, and a block shorter than a third of a page is not cut. A record
+// the drawings of figures (a row higher than a page: between its lines).
+// When the page above keeps something, a heading or a rule is not the
+// last block of a page, and a block shorter than a third of a page is not
+// cut; one that starts at the top of a page is cut as needed. A record
 // that crosses a cut (the card of a code block, the bar of a quote, the
 // frame of a table) is drawn on both pages, each with its part.
 long mdcore_paper_pages(void *ctx);
