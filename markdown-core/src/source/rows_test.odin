@@ -236,3 +236,25 @@ test_the_row_at_a_height_of_a_line_that_is_not_kept :: proc(t: ^testing.T) {
 	testing.expect_value(t, take_place(v, y).offset, 0)
 	testing.expect_value(t, row_start_at(v, y), want)
 }
+
+// A match of a line break alone has a highlight: at the end of the row
+// of its line, and at the start of an empty line.
+@(test)
+test_matches_of_line_breaks_have_quads :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a\n\nb", 600)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, 0, 2000, 0)
+	quads := make([dynamic]base.Quad)
+	defer delete(quads)
+	find_quads(v, [][2]i32{{1, 2}, {2, 3}}, 0, 0, 2000, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 2)
+	if len(quads) == 2 {
+		testing.expect(t, quads[1].pos.y > quads[0].pos.y)
+	}
+	// Not for the end of the last line, which has no line break.
+	clear(&quads)
+	find_quads(v, [][2]i32{{5, 5}}, 0, 0, 2000, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 0)
+}
