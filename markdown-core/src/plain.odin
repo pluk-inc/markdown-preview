@@ -209,6 +209,8 @@ plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
 			for offset^ > 0 && offset^ < len(src) && src[offset^] & 0xc0 == 0x80 {
 				offset^ -= 1
 			}
+			// Nor before a byte order mark (a reload can bring one).
+			offset^ = max(offset^, document.bom_size(src))
 		}
 	}
 	ctx.plain_unit = nil
