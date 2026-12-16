@@ -5186,6 +5186,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   high as the box of inline code, from `mdcore_style.highlight` (the
   web page's yellow; weaker on a dark page). `<sub>` and `<sup>` have
   the size of the number of a footnote; `span_raise` gives the
-  display their place, as it did for that number only. Open: the
-  caret and the selection stand at the line of the text, not at the
-  raised or lowered glyphs (as for the number of a footnote).
+  display their place, as it did for that number only, and the boxes
+  and lines that `decorate_line` draws for them (and the caret in
+  code) move with them. Touching highlighted spans have one box, so a
+  change of style in a `<mark>` makes no notch. Open: the selection
+  stands at the line of the text, not at the raised or lowered glyphs
+  (as for the number of a footnote).

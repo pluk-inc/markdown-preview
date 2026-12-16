@@ -162,10 +162,13 @@ nonisolated struct NativeRendererStyle {
                     blue: CGFloat(hex & 0xff) / 255, alpha: 1)
         }
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
-        // Text in <mark>: the web page's `mark.md-highlight` on a light
-        // page, a weaker tint of it behind the light text of a dark one.
-        style.highlight = mdcore_color(r: 0xff, g: 0xd8, b: 0x4d, a: isDark ? 77 : 140)
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
+        // Text in <mark>: the web page's `mark.md-highlight` (an alpha,
+        // which `rgb` does not give) on a light page, a weaker tint of it
+        // behind the light text of a dark one.
+        var mark = Self.color(hex: 0xffd84d)
+        mark.a = isDark ? 77 : 140
+        style.highlight = mark
     }
 
     /// An opaque color of the core from its sRGB hex number (0xRRGGBB).

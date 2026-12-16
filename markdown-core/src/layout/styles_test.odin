@@ -91,7 +91,7 @@ test_a_color_behind_text :: proc(t: ^testing.T) {
 	// host gives no color.
 	testing.expect(t, !decor[0].above)
 	testing.expect_value(t, decor[0].kind, Decor_Kind.Fill)
-	testing.expect_value(t, decor[0].color, base.Color{255, 216, 77, 140})
+	testing.expect_value(t, decor[0].color, HIGHLIGHT_COLOR)
 	testing.expect_value(t, decor[0].edge, base.Color{})
 }
 
@@ -167,4 +167,32 @@ test_small_raised_and_lowered_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, span_raise({.Note}, 15), NOTE_RAISE * 15)
 	testing.expect_value(t, span_raise({.Sub}, 15), -SUB_DROP * 15)
 	testing.expect_value(t, span_raise({.Small}, 15), 0)
+}
+
+// One box behind the highlighted spans that touch, also over a change
+// of style in the "<mark>".
+@(test)
+test_one_color_behind_a_mark_with_styles :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a <mark>one <b>two</b> <i>three</i></mark> b\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	testing.expect_value(t, len(decor), 1)
+}
+
+// The box of code in "<sup>" stands with its raised glyphs, not on the
+// line of the text.
+@(test)
+test_a_raised_code_box :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "x<code>c</code>\n\nx<sup><code>c</code></sup>\n", 600)
+	defer teardown(&f)
+	part := &f.page.parts[0]
+	plain := part.decor[part.boxes[0].decor_first]
+	raised := part.decor[part.boxes[1].decor_first]
+	plain_line := part.lines[part.boxes[0].line_first]
+	raised_line := part.lines[part.boxes[1].line_first]
+	plain_bottom := plain.y + plain.h - line_baseline(plain_line.top, plain_line.height, plain_line.line.ascent, plain_line.line.descent)
+	raised_bottom := raised.y + raised.h - line_baseline(raised_line.top, raised_line.height, raised_line.line.ascent, raised_line.line.descent)
+	testing.expect(t, raised_bottom < plain_bottom - 15 * NOTE_RAISE * 0.9, "above the line of the text")
 }

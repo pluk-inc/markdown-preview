@@ -59,6 +59,8 @@ alert_pad :: proc(l: ^Layout) -> (x, y, title_gap: f32) {
 CODE_SPAN_PAD :: 0.24
 CODE_SPAN_ABOVE :: 0.74 + CODE_SPAN_PAD
 CODE_SPAN_BELOW :: CODE_SPAN_PAD
+// The radius of the corners of that background, in points.
+CODE_SPAN_RADIUS :: 4.5
 // The room at each side of the text of inline code, in body sizes.
 CODE_SPAN_SIDE :: 0.2
 // The gap between that background and the text beside it, in body sizes.
@@ -803,9 +805,10 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 @(private)
 span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
 	size := size
-	// Text below or above the line is as small as the number of a
-	// footnote; "<small>" is a little smaller than the text.
-	if style & {.Sub, .Super} != {} {
+	// The number of a footnote and text below or above the line are
+	// small (`span_raise` puts them there); "<small>" is a little
+	// smaller than the text.
+	if style & {.Note, .Sub, .Super} != {} {
 		size *= NOTE_SIZE
 	} else if .Small in style {
 		size *= SMALL_SIZE
@@ -813,9 +816,8 @@ span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, headi
 	if .Code in style {
 		return sized_font(l, .Mono, size * 0.9)
 	}
-	// The number of a footnote: small, and raised (`NOTE_RAISE`).
 	if .Note in style {
-		return sized_font(l, .Regular, size * NOTE_SIZE)
+		return sized_font(l, .Regular, size)
 	}
 	bold := .Bold in style
 	italic := .Italic in style
@@ -852,6 +854,8 @@ NOTE_SIZE :: 0.72 // of the number of a footnote in the text, in sizes of the te
 NOTE_RAISE :: 0.36 // how far its baseline is above the one of the text, in sizes of the text
 SUB_DROP :: 0.18 // how far the baseline of text in "<sub>" is below the one of the text
 SMALL_SIZE :: 0.85 // of text in "<small>"
+UNDERLINE_DROP :: 0.1 // how far the top of the line under text is below its baseline, in sizes of the text
+STRIKE_RISE :: 0.08 // how far the line through text is below the middle of its line, in sizes of the text
 
 // How far the baseline of the glyphs of a span is above the one of
 // its line, for text of a size: the number of a footnote and text in
@@ -1173,11 +1177,18 @@ code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Te
 }
 
 // The top and the height of the background of inline code span `span`
-// of a paragraph, from the line its text stands on.
+// of a paragraph, from the line its text stands on: raised or lowered
+// with its glyphs (`span_raise`).
 @(private)
 code_box_y :: proc(l: ^Layout, para: ^Para, span: document.Span, baseline: f32) -> (top, height: f32) {
-	code_size := span_sized_font(l, span.style, para.size, false).size
-	return baseline - code_size * CODE_SPAN_ABOVE, code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
+	return text_box_y(span_sized_font(l, span.style, para.size, false).size, baseline - span_raise(span.style, para.size))
+}
+
+// The top and the height of a box round text of a size on a line: the
+// space above its tall letters as below its baseline.
+@(private)
+text_box_y :: proc(size, baseline: f32) -> (top, height: f32) {
+	return baseline - size * CODE_SPAN_ABOVE, size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
 }
 
 // The background of the inline code that a caret at byte `at` of a
@@ -1319,8 +1330,20 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 	}
 }
 
-// The backgrounds of inline code and the lines through struck text.
-// `baseline`: the one the text of the line is drawn on.
+// The styles that `decorate_line` draws something for.
+DECORATED :: document.Inline_Set{.Code, .Strike, .Underline, .Highlight}
+
+// True for a span with a decoration that is placed from its shaped
+// text: the background of code, a line through or under the text, a
+// color behind it.
+@(private)
+span_decorated :: proc(span: document.Span) -> bool {
+	return span.style & DECORATED != {}
+}
+
+// The backgrounds of inline code and of highlighted text, and the
+// lines through and under text. `baseline`: the one the text of the
+// line is drawn on.
 @(private)
 decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline: f32) {
 	src := para.src
@@ -1334,9 +1357,10 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		if span.start >= line_end {
 			break
 		}
-		if span.end <= line_start || span.style & DECORATED == {} {
+		if span.end <= line_start || !span_decorated(span) {
 			continue
 		}
+		raise := span_raise(span.style, para.size)
 		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
 		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
 		if .Code in span.style {
@@ -1384,41 +1408,55 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			// its bottom: a box of the color of the edge, lower by a
 			// line, behind the box.
 			if .Key in span.style {
-				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, 4.5)
+				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, CODE_SPAN_RADIUS)
 			}
 			// The border has the color of the lines of a table.
-			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)
+			push_decor(l, left, y, right - left, h, l.style.code_background, CODE_SPAN_RADIUS, l.style.rule)
 		}
 		if .Highlight in span.style {
-			// Behind the glyphs, as high as the box of inline code, with
-			// no room at its sides: the text goes on beside it.
-			y, h := code_box_y(l, para, {style = {}}, baseline)
-			push_decor(l, x1, y, x2 - x1, h, highlight_color(l), 2)
+			// One box for the highlighted spans that touch ("<mark>a
+			// <b>b</b></mark>"), from the first of them: behind the
+			// glyphs, as high as a box round the text, with no room at
+			// its sides (the text goes on beside it).
+			i := first_span + k
+			if i == 0 || .Highlight not_in src.spans[i - 1].style || src.spans[i - 1].end <= line_start {
+				end := span.end
+				for i + 1 < len(src.spans) && src.spans[i + 1].start < line_end && (.Highlight in src.spans[i + 1].style) {
+					i += 1
+					end = src.spans[i].end
+				}
+				x2 := x + text.line_x_for_index(line, min(end, line_end) - para.base)
+				y, h := text_box_y(para.size, baseline)
+				push_decor(l, x1, y, x2 - x1, h, highlight_color(l), 2)
+			}
 		}
 		if .Underline in span.style {
-			thickness := line_thickness(para.size)
-			color := span_color(l, para, span.style, false)
-			soft := span_color(l, para, span.style, true) != color
-			y := baseline + para.size * UNDERLINE_DROP
-			append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = thickness, color = color, above = true, soft_done = soft})
+			push_text_line(l, para, span.style, x1, x2, baseline - raise + para.size * UNDERLINE_DROP)
 		}
 		if .Strike in span.style {
-			thickness := line_thickness(para.size)
-			y := top + para.line_height / 2 + para.size * 0.08
-			// The color of the text. Where that is softer in a checked
-			// task, the display takes it from the state of the block.
-			color := span_color(l, para, span.style, false)
-			soft := span_color(l, para, span.style, true) != color
-			append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = thickness, color = color, above = true, soft_done = soft})
+			push_text_line(l, para, span.style, x1, x2, top + para.line_height / 2 + para.size * STRIKE_RISE - raise)
 		}
 	}
 }
 
-// The color behind text in "<mark>": the host's, or with none the one
-// of the web page (`mark.md-highlight`).
+// A line through or under the text of a span, from x1 to x2, with its
+// top at y: over the selection, as the text is, in the color of the
+// text. Where that is softer in a checked task, the display takes it
+// from the state of the block.
+@(private)
+push_text_line :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, x1, x2, y: f32) {
+	color := span_color(l, para, style, false)
+	soft := span_color(l, para, style, true) != color
+	append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = line_thickness(para.size), color = color, above = true, soft_done = soft})
+}
+
+// The color behind text in "<mark>" with no color from the host: the
+// one of the web page (`mark.md-highlight`).
+HIGHLIGHT_COLOR :: base.Color{0xff, 0xd8, 0x4d, 140}
+
 @(private)
 highlight_color :: proc(l: ^Layout) -> base.Color {
-	return l.style.highlight.a > 0 ? l.style.highlight : {255, 216, 77, 140}
+	return l.style.highlight.a != 0 ? l.style.highlight : HIGHLIGHT_COLOR
 }
 
 // The width of a line through or under text of a size, in whole points.
@@ -1426,10 +1464,6 @@ highlight_color :: proc(l: ^Layout) -> base.Color {
 line_thickness :: proc(size: f32) -> f32 {
 	return max(1, math.round(size / 14))
 }
-
-// How far the top of the line under text is below the line it stands
-// on, in sizes of the text.
-UNDERLINE_DROP :: 0.1
 
 @(private)
 marker_text :: proc(l: ^Layout, part, slot: int) -> string {
