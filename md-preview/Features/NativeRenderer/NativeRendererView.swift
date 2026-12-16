@@ -1129,9 +1129,10 @@ final class NativeRendererView: NSView {
     /// drag moves the page's coordinates, not the pointer.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
     /// The column of a table whose edge a drag moves
-    /// (`mdcore_table_set_column`): the edge as it was at the press, and
-    /// the x of the press in the window.
-    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat)?
+    /// (`mdcore_table_set_column`): the edge as it was at the press, the
+    /// x of the press in the window, and whether the column has the width
+    /// of the press (`dragColumn(to:)`).
+    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat, atStart: Bool)?
     /// The edge of a column that the core shows as a line
     /// (`mdcore_table_edge_show`).
     private struct ColumnEdge: Equatable { let id, column: Int }
@@ -2083,6 +2084,29 @@ final class NativeRendererView: NSView {
         if mdcore_table_edge_show(ctx, shown?.id ?? 0, shown?.column ?? -1) { setNeedsDraw() }
     }
 
+    /// How near, in points, a drag of a column edge must come to the width
+    /// that the column had at the press to stop at that width.
+    private static let columnStartSnap: CGFloat = 4
+
+    /// Moves the edge of the column of `columnDrag` to the pointer at `x`
+    /// in the window. Near the width of the press the edge stops at that
+    /// width, and when the drag comes back to it, the trackpad taps once,
+    /// as a guide of the system does: the reader can find the old width
+    /// again without seeing it. A column that the room of its table
+    /// squeezed below the least width does not get its width again, so
+    /// it has no stop and no tap.
+    fileprivate func dragColumn(to x: CGFloat) {
+        guard let drag = columnDrag else { return }
+        let offset = x - drag.downX
+        let canReturn = drag.edge.width >= drag.edge.least - 0.01 && drag.edge.width <= drag.edge.most + 0.01
+        let atStart = canReturn && abs(offset) <= Self.columnStartSnap
+        columnDrag?.atStart = atStart
+        if atStart, !drag.atStart {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        setColumn(drag.edge, width: drag.edge.width + (atStart ? 0 : offset))
+    }
+
     /// Gives the column of an edge another width, or with no width the
     /// width of its name. The table gets another height.
     fileprivate func setColumn(_ edge: mdcore_table_edge, width: CGFloat?) {
@@ -2974,7 +2998,7 @@ private final class PageArea: NSView {
             if event.clickCount == 2 {
                 owner.setColumn(edge, width: nil)
             } else {
-                owner.columnDrag = (edge, event.locationInWindow.x)
+                owner.columnDrag = (edge, event.locationInWindow.x, true)
                 owner.showColumnEdge(edge)
             }
             owner.updatePointerShape()
@@ -3041,8 +3065,8 @@ private final class PageArea: NSView {
             owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
             return
         }
-        if let owner, let drag = owner.columnDrag {
-            owner.setColumn(drag.edge, width: drag.edge.width + event.locationInWindow.x - drag.downX)
+        if let owner, owner.columnDrag != nil {
+            owner.dragColumn(to: event.locationInWindow.x)
             return
         }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
