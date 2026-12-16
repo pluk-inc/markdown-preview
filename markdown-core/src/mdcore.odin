@@ -3781,7 +3781,10 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	// Not for a caret in an empty paragraph of the page (also one after
 	// a code block, whose offset is the block's): a tab there would
 	// make the text typed after it code.
-	if ctx.doc.count > 0 && !(t.from == t.to && t.empty && !outdent) {
+	// Nor for a selection of the source in a code block: lines of code
+	// that look like items of a list are code.
+	in_code := ctx.plain_on && t.from != t.to && ctx.doc.count > 0 && document.block_at(&ctx.doc, document.block_at_offset(&ctx.doc, t.from)).kind == .Code
+	if ctx.doc.count > 0 && !(t.from == t.to && t.empty && !outdent) && !in_code {
 		edit, from_after, to_after, character, has_edit = document.tab_edit(&ctx.doc, t.from, t.to, outdent, context.temp_allocator)
 	}
 	if ctx.plain_on && (!has_edit || character) {

@@ -38,6 +38,11 @@ test_return_in_the_source_goes_on_with_a_list :: proc(t: ^testing.T) {
 	expect_break(t, "- > one|\n", "- > one\n- > |\n")
 	// (The mark of the item with more than one space after it.)
 	expect_break(t, "-  > one|\n", "-  > one\n- > |\n")
+	// In the marks after the mark of the item: a line break.
+	expect_break(t, "- |> one\n", "- \n|> one\n")
+	expect_break(t, "- |[x] done\n", "- \n|[x] done\n")
+	// Before the marks of an empty line of a quote: a line break.
+	expect_break(t, "> text\n|> \n", "> text\n\n|> \n")
 	// Before the mark, and in text that is no item: a line break.
 	expect_break(t, "|- one\n", "\n|- one\n")
 	expect_break(t, "a par|agraph\n", "a par\n|agraph\n")
