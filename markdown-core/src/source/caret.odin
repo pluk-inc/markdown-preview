@@ -67,6 +67,21 @@ measure :: proc(v: ^View, offset: int, anchor: f64) -> bool {
 	return v.rows[line] != before
 }
 
+// The offset of the first byte of the row at a height of the page. A
+// line that the view does not keep is shaped for it (`take_place` gives
+// the start of such a line: a scroll does not shape), and the kept
+// lines stay as they are.
+row_start_at :: proc(v: ^View, y: f64) -> int {
+	line, top := line_at(v, y)
+	start, _ := line_range(v, line)
+	kept, own := rows_of(v, line)
+	defer rows_end(kept, own)
+	if len(kept.rows) == 0 {
+		return start
+	}
+	return start + kept.rows[clamp(int((y - top) / f64(v.row)), 0, len(kept.rows) - 1)].start
+}
+
 // Where the caret at an offset shows: its x in the view, and the top of
 // its row on the page.
 caret_spot :: proc(v: ^View, offset: int, upstream: bool) -> (x: f32, top: f64) {

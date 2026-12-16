@@ -94,7 +94,21 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		// places that the page has for their offsets.
 		caret, anchor := ctx.plain_caret, ctx.plain_anchor
 		ctx.plain_caret, ctx.plain_unit = -1, nil
-		if caret >= 0 && ctx.doc.count > 0 && anchor != caret {
+		// An offset in text that the page does not show (front matter)
+		// is the first one of the page: a key there would change text
+		// that is not at the caret.
+		all := caret >= 0 && min(caret, anchor) <= document.bom_size(ctx.doc.source) && max(caret, anchor) == len(ctx.doc.source) && anchor != caret
+		if first := ctx.doc.count > 0 ? document.block_start(&ctx.doc, 0) : ctx.doc.hidden; caret >= 0 {
+			caret = caret < ctx.doc.hidden ? first : caret
+			anchor = anchor < ctx.doc.hidden ? first : anchor
+		}
+		if all && ctx.doc.count > 0 {
+			// All of the source is Select All of the page, which has
+			// the panel of front matter too.
+			ctx.caret = ctx.doc.hidden
+			caret_changed(ctx)
+			select_all_held(ctx)
+		} else if caret >= 0 && ctx.doc.count > 0 && anchor != caret {
 			select_held(ctx, anchor, caret)
 		} else if caret >= 0 && ctx.doc.count > 0 {
 			ctx.caret = clamp(caret, 0, len(ctx.doc.source))

@@ -43,7 +43,7 @@ plain_find_top :: proc(ctx: ^Ctx) -> int {
 	if !ctx.plain_valid {
 		return 0
 	}
-	return source.take_place(&ctx.plain, plain_top(ctx)).offset
+	return source.row_start_at(&ctx.plain, plain_top(ctx))
 }
 
 // The match that a search starts at: the first one at or after the first

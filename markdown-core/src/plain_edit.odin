@@ -38,7 +38,9 @@ plain_top :: proc(ctx: ^Ctx) -> f64 {
 // The caller holds the two locks.
 @(private)
 plain_set_caret :: proc(ctx: ^Ctx, caret: int, extend: bool, upstream := false) {
-	ctx.plain_caret = clamp(caret, 0, len(ctx.doc.source))
+	// Not before a byte order mark: text that is typed there would be
+	// before the mark, which is then no mark of the file any more.
+	ctx.plain_caret = clamp(caret, document.bom_size(ctx.doc.source), len(ctx.doc.source))
 	if !extend {
 		ctx.plain_anchor = ctx.plain_caret
 	}
@@ -63,7 +65,7 @@ plain_set_caret :: proc(ctx: ^Ctx, caret: int, extend: bool, upstream := false) 
 // the second one. The caller holds the two locks.
 @(private)
 plain_select :: proc(ctx: ^Ctx, anchor, caret: int, upstream := false) {
-	ctx.plain_anchor = clamp(anchor, 0, len(ctx.doc.source))
+	ctx.plain_anchor = clamp(anchor, document.bom_size(ctx.doc.source), len(ctx.doc.source))
 	plain_set_caret(ctx, caret, true, upstream)
 }
 
