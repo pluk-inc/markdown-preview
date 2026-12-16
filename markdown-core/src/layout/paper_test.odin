@@ -307,14 +307,16 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 		}
 		for box, slot in part.boxes {
 			for row in box.row_first ..< box.row_end {
+				// A row higher than a page is cut between its lines.
 				top, bottom := part.rows[row].top, row_edge(part.rows, part.decor, box, int(row) + 1).top
-				testing.expectf(t, on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
+				testing.expectf(t, f64(bottom - top) > page || on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
 			}
-			if box.line_end > box.line_first {
-				first := part.lines[box.line_first]
-				if at := on_page(pages, part.top + f64(first.top), part.top + f64(first.top + first.height)); at >= 0 {
-					heading := l.doc.parts[p].blocks[slot].kind == .Heading
-					last_heading[at] = heading
+			heading := l.doc.parts[p].blocks[slot].kind == .Heading
+			for line, i in part.lines[box.line_first:box.line_end] {
+				if at := on_page(pages, part.top + f64(line.top), part.top + f64(line.top + line.height)); at >= 0 {
+					if i == 0 {
+						last_heading[at] = heading
+					}
 					has_text[at] |= !heading
 				}
 			}
@@ -335,6 +337,26 @@ test_the_full_sample_breaks_into_pages :: proc(t: ^testing.T) {
 	lay_out_all(&f.page)
 	pages := paper_pages(&f.page, context.temp_allocator)
 	testing.expect(t, len(pages) > 3)
+	expect_pages(t, &f.page, pages)
+}
+
+// A cell higher than a page: its row goes on over pages, cut between
+// its lines.
+@(test)
+test_a_row_higher_than_a_page_is_cut_between_lines :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Before\n\n| a | b |\n|---|---|\n| x | ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " |\n\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 2)
 	expect_pages(t, &f.page, pages)
 }
 
