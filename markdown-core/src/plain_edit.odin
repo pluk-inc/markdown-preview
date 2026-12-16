@@ -266,7 +266,11 @@ plain_select_word :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 // the state.
 @(private)
 plain_apply :: proc(ctx: ^Ctx, edit: document.Edit, anchor, anchor_after, caret_after: int, kind := history.Kind.Other) {
-	history.begin(&ctx.history, kind, ctx.plain_caret, anchor, ctx.caret_upstream)
+	// A selection of all of the source is Select All for the page, as
+	// Undo gives it back there.
+	src := ctx.doc.source
+	all := anchor >= 0 && min(anchor, ctx.plain_caret) <= document.bom_size(src) && max(anchor, ctx.plain_caret) == len(src)
+	history.begin(&ctx.history, kind, ctx.plain_caret, anchor, ctx.caret_upstream, all)
 	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end})
 	history.end(&ctx.history, caret_after)
 	context.temp_allocator = ctx.temp
@@ -394,7 +398,8 @@ plain_delete_lines :: proc(ctx: ^Ctx) -> bool {
 			}
 		}
 	}
-	return plain_replace(ctx, first, last, "", .Other)
+	// The byte order mark stays: it is no text of the first line.
+	return plain_replace(ctx, max(first, document.bom_size(ctx.doc.source)), last, "", .Other)
 }
 
 // The caret and the selection of the source after a step of Undo or
