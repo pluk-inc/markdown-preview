@@ -310,7 +310,9 @@ Block :: struct {
 	// heading are lines of the block, the empty lines after it are not).
 	lines:       u32,
 	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
-	ordered:     bool, // that item is in a numbered list, also when it is a task
+	// For each level of `nest` (a bit from the outer one): an item of a
+	// numbered list, also when it is a task.
+	ordered:     u32,
 	// The block has another shape with the caret in it in Edit Mode, so
 	// the blocks are parsed again for a caret that comes to it or goes
 	// (`reveal_block` of the core). It is text of a block of raw HTML

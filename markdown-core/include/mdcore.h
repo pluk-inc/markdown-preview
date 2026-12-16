@@ -1412,9 +1412,10 @@ typedef struct {
     // shows it, also after the reader opened or closed it.
     int alert_kind;
     int fold;
+    unsigned int ordered; // a bit for each level of nest, from the outer one: an item of a numbered
+                          // list there (also a task)
     bool hidden;    // in the body of a closed alert: the page does not show it
     bool has_items; // its text or a cell has a link, an image, a formula, or a note (mdcore_block_inlines)
-    bool ordered;   // the list item that it stands directly in is in a numbered list (also a task)
     long number;    // MDCORE_MARKER_NUMBER: the number of the item; MDCORE_MARKER_NOTE: of the footnote
     long item;      // the list item that the block stands directly in, a number from 1 that the
                     // blocks of one item share; 0 for none. Only for one revision: an edit can

@@ -42,8 +42,9 @@ Alert_Open :: struct {
 // (`add_block`).
 @(private)
 Nest_Open :: struct {
-	kind:  Nest_Kind,
-	start: int,
+	kind:    Nest_Kind,
+	start:   int,
+	ordered: bool, // an item of a numbered list
 }
 
 @(private)
@@ -402,16 +403,17 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 // The kinds of the containers that are open, for a block that starts in
 // them (`Shape.nest`).
 @(private)
-nest_bits :: proc(p: ^Parser) -> (nest: u64) {
+nest_bits :: proc(p: ^Parser) -> (nest: u64, ordered: u32) {
 	for open, level in p.nest[:min(len(p.nest), NEST_MOST)] {
 		nest |= u64(open.kind) << uint(2 * level)
+		ordered |= u32(open.ordered) << uint(level)
 	}
 	return
 }
 
 @(private)
-nest_push :: proc(p: ^Parser, kind: Nest_Kind) {
-	append(&p.nest, Nest_Open{kind, p.doc.count})
+nest_push :: proc(p: ^Parser, kind: Nest_Kind, ordered := false) {
+	append(&p.nest, Nest_Open{kind, p.doc.count, ordered})
 }
 
 // The inner container ends (an item of a list ends, and its level stays
@@ -435,7 +437,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
 	}
-	b.nest = nest_bits(p)
+	b.nest, b.ordered = nest_bits(p)
 	end := p.at_end
 	if !p.at_end_known {
 		_, end = line_at(p.bytes, p.at)
@@ -500,7 +502,6 @@ take_item_position :: proc(p: ^Parser, b: ^Block) {
 	if p.item_blocks == 0 {
 		b.marker = p.item_marker
 		b.number = p.item_number
-		b.ordered = p.lists[len(p.lists) - 1].ordered
 		// The first block of the definition of a footnote: the
 		// definition knows it, for its number.
 		if b.marker == .Note && len(p.found.definitions) > 0 {
@@ -629,7 +630,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Ol:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{ordered = true, next = int((cast(^Md_Ol_Detail)detail).start)})
-		nest_push(p, .Item)
+		nest_push(p, .Item, ordered = true)
 	case .Li:
 		// Each item is a container of its own at the level of its list.
 		p.nest[len(p.nest) - 1].start = p.doc.count

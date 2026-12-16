@@ -131,7 +131,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     // level, when one of the same kind is there and the
                     // block before is in an item at this level (no rule
                     // between them).
-                    let ordered = info.ordered
+                    let ordered = level < 32 && (info.ordered >> UInt32(level)) & 1 == 1
                     let before = open.isEmpty ? roots.last : open.last?.kids.last
                     let inItem = last.map { Int($0.depth) > level && ($0.nest >> UInt64(2 * level)) & 3 == 2 } ?? false
                     let list: PageElement

@@ -103,12 +103,14 @@ test_an_alert_with_no_title_is_named_by_its_type :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Own title")
 }
 
-// A task in a numbered list is in that list: a reader hears one list.
+// A task in a numbered list is in that list, and so is a paragraph after
+// the first in an item: a reader hears one list. Each level has its own
+// kind.
 @(test)
-test_a_task_knows_its_list_is_numbered :: proc(t: ^testing.T) {
-	doc := parse("1. First\n2. [ ] Second\n3. Third\n\n- [x] Bullet task\n")
+test_a_block_knows_which_of_its_lists_are_numbered :: proc(t: ^testing.T) {
+	doc := parse("1. First\n2. [ ] Second\n\n   More\n3. Third\n\n- [x] Bullet task\n\n1. - nested\n")
 	defer destroy(&doc)
-	want := [?]bool{true, true, true, false}
+	want := [?]u32{1, 1, 1, 1, 0, 1}
 	testing.expect_value(t, doc.count, len(want))
 	for ordered, block in want {
 		testing.expect_value(t, block_at(&doc, block).ordered, ordered)

@@ -18,9 +18,9 @@ Host_Block :: struct {
 	level:                c.int,
 	alert_kind:           c.int,
 	fold:                 c.int,
+	ordered:              u32,
 	hidden:               bool,
 	has_items:            bool,
-	ordered:              bool,
 	number:               c.long,
 	item:                 c.long,
 	line:                 c.long,
@@ -34,7 +34,7 @@ Host_Block :: struct {
 	name:                 [HOST_NAME_MOST]u8,
 }
 
-#assert(size_of(Host_Block) == 192)
+#assert(size_of(Host_Block) == 200)
 
 // See the header: `mdcore_inline`.
 Host_Inline :: struct {
