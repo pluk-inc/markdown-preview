@@ -2695,9 +2695,7 @@ final class NativeRendererView: NSView {
     /// Lays out a block and scrolls to a range of its text when it does
     /// not show: an accessibility client goes to a link in it.
     func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
-        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
-        // The page can have another height with that part laid out.
-        updatePageArea()
+        guard layOutForAccessibility(block) else { return }
         var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
         let count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
         guard count > 0 else { return }
