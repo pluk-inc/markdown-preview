@@ -16,11 +16,14 @@ Piece_Marks :: struct {
 	// list item).
 	lines:       [dynamic]Text_Line,
 	images:      [dynamic]Image_Source,
+	// The ranges of raw HTML (`Parser.html_ranges`), in their order.
+	html:        [dynamic][2]int,
 }
 
 piece_marks_destroy :: proc(marks: ^Piece_Marks) {
 	delete(marks.pairs)
 	delete(marks.lines)
+	delete(marks.html)
 	image_sources_delete(&marks.images)
 	marks^ = {}
 }
@@ -37,7 +40,7 @@ piece_marks :: proc(doc: ^Document, block: int) -> (marks: Piece_Marks) {
 	text, _, _, _, _, lead := piece_text(doc, doc.source[start:end], start, end)
 	base := start - lead
 	had := piece_notes(doc, start, end)
-	fresh := parse_piece(text[:], 0, len(doc.source), doc.line_breaks, pairs = &marks.pairs, at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = &marks.images, lines = &marks.lines, note_all = true)
+	fresh := parse_piece(text[:], 0, len(doc.source), doc.line_breaks, pairs = &marks.pairs, at_start = base == 0, piece = &had, after_note = after_note(block_at(doc, first)), images = &marks.images, lines = &marks.lines, note_all = true, html_ranges = &marks.html)
 	defer destroy(&fresh)
 	// (A parse that the limit cut only for some uses of definitions,
 	// `defs_cut`, is kept: its other marks are right, and a piece with
@@ -45,6 +48,7 @@ piece_marks :: proc(doc: ^Document, block: int) -> (marks: Piece_Marks) {
 	if fresh.count < last - first {
 		clear(&marks.pairs)
 		clear(&marks.lines)
+		clear(&marks.html)
 		image_sources_delete(&marks.images)
 		return
 	}
@@ -56,6 +60,9 @@ piece_marks :: proc(doc: ^Document, block: int) -> (marks: Piece_Marks) {
 	}
 	for &line in marks.lines {
 		move_line(&line, base)
+	}
+	for &range in marks.html {
+		range += base
 	}
 	return
 }

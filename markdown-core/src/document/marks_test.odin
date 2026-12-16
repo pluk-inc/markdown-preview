@@ -66,3 +66,27 @@ test_piece_marks_are_of_all_blocks_of_the_piece :: proc(t: ^testing.T) {
 	}
 	piece_marks_destroy(&marks)
 }
+
+// The ranges of raw HTML of a piece: the lines of a block of it (which go
+// with the block before them), and each tag in a text.
+@(test)
+test_piece_marks_have_the_ranges_of_raw_html :: proc(t: ^testing.T) {
+	source := "text\n\n<p align=\"center\">\n  <img src=\"a.png\">\n</p>\n\nmore <kbd>K</kbd> end\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	texts := make([dynamic]string)
+	defer delete(texts)
+	for block in 0 ..< doc.count {
+		marks := piece_marks(&doc, block)
+		for range in marks.html {
+			append(&texts, source[range[0]:range[1]])
+		}
+		piece_marks_destroy(&marks)
+	}
+	testing.expect_value(t, len(texts), 3)
+	if len(texts) == 3 {
+		testing.expect_value(t, texts[0], "<p align=\"center\">\n  <img src=\"a.png\">\n</p>\n")
+		testing.expect_value(t, texts[1], "<kbd>")
+		testing.expect_value(t, texts[2], "</kbd>")
+	}
+}
