@@ -627,6 +627,31 @@ test_a_formula_error_at_two_sizes_keeps_its_fonts_on_paper :: proc(t: ^testing.T
 	testing.expect(t, sizes >= 2, "the two errors have one font")
 }
 
+// The bar of a fraction and the sign of a root belong to their line: they
+// are drawn with its text, not cut at the cut of the page.
+@(test)
+test_the_shapes_of_a_formula_go_with_its_line :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text $\\frac{1}{2} + \\sqrt{3}$ text\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	parts := 0
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Fill:
+			testing.expect(t, o.in_line, "a fill of the paragraph is not of its line")
+			parts += 1
+		case Paper_Shape:
+			testing.expect(t, o.in_line, "a shape of the paragraph is not of its line")
+			parts += 1
+		}
+	}
+	testing.expect(t, parts > 0, "the formula has no bar and no sign")
+}
+
 // An alert in an alert: each is one card, the outer one first.
 @(test)
 test_nested_alerts_are_two_cards_on_paper :: proc(t: ^testing.T) {
