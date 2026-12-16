@@ -180,6 +180,9 @@ test_the_tags_of_a_style :: proc(t: ^testing.T) {
 test_a_tag_of_a_style_with_no_end :: proc(t: ^testing.T) {
 	expect_styled(t, "a <b>b\n\nc\n", "a b{Bold}|c|")
 	expect_styled(t, "a </b>b <b>c</b></b> d\n", "a b c{Bold} d|")
+	// An end tag ends its own tag, not another one of the same style.
+	expect_styled(t, "a <b>one</strong> two</b> three\n", "a one two{Bold} three|")
+	expect_styled(t, "<b><strong>a</strong>b</b>c\n", "ab{Bold}c|")
 	expect_styled(t, "<p><b>a</p>\n\nb\n", "a{Bold}|b|")
 	expect_styled(t, "<div>\n\n<b>a\n\nb\n\n</div>\n", "a{Bold}|b|")
 	// In a list item and in a quote.

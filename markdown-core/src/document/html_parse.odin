@@ -45,13 +45,14 @@ Html_State :: struct {
 	broke:  bool,
 	// The link of an "<a href>" is open (`Parser.link`).
 	linked: bool,
-	// How many tags of each style are open ("<b>", "<em>", "<code>"),
-	// and the styles with one or more, which `current_style` adds for
-	// each piece of text (a set, not a look at each count: that is a
-	// cost of each piece of each document). They end with the block
-	// that they are in: a tag with no end tag does not style the rest
-	// of the document.
-	styles: [Inline]u16,
+	// How many of each tag of a style are open ("<b>", "<em>",
+	// "<code>"), and the styles of the ones that are, which
+	// `current_style` adds for each piece of text (a set, not a look at
+	// each count: that is a cost of each piece of each document). An end
+	// tag ends its own tag only: "</strong>" is no end of a "<b>". They
+	// end with the block that they are in: a tag with no end tag does
+	// not style the rest of the document.
+	styles: [Html_Tag]u16,
 	style:  Inline_Set,
 	// The tag whose text does not show (`html_text_is_hidden`), to its
 	// end tag: also in a later block of HTML, with the Markdown blocks
@@ -266,20 +267,26 @@ html_link_open :: proc(p: ^Parser, token: Html_Token) {
 // An end tag with no start does nothing.
 @(private)
 html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
-	for style in html_tag_style[tag] {
-		count := &h.styles[style]
-		if open {
-			count^ += 1
-		} else if count^ > 0 {
-			count^ -= 1
-		}
-		if count^ > 0 {
-			h.style += {style}
-		} else {
-			h.style -= {style}
+	if html_tag_style[tag] == {} {
+		return false
+	}
+	count := &h.styles[tag]
+	if open {
+		count^ += 1
+	} else if count^ > 0 {
+		count^ -= 1
+	} else {
+		return true
+	}
+	// Two tags can give one style ("<b><strong>"): the set is of all
+	// the tags that are open.
+	h.style = {}
+	for n, open_tag in h.styles {
+		if n > 0 {
+			h.style += html_tag_style[open_tag]
 		}
 	}
-	return html_tag_style[tag] != {}
+	return true
 }
 
 // The styles of the tags end where a text ends (`push_block`), at the
