@@ -310,8 +310,9 @@ character. The tags of a style give their text the style that the
 marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
 `<cite>`, `<var>`, and `<dfn>` italic; `<s>`, `<del>`, and `<strike>`
 struck through; `<code>`, `<samp>`, and `<tt>` code. Such a tag with no
-end tag styles the rest of its paragraph or cell, and no block after
-it. These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+end tag styles the rest of its paragraph of Markdown, its cell, or its
+block of HTML (where a browser opens it again in the next paragraph),
+and no block after it. These tags, `<img>`, `<a href>`, and `<br>` also work in the text
 of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag

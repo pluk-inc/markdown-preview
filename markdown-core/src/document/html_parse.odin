@@ -272,7 +272,9 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 	}
 	count := &h.styles[tag]
 	if open {
-		count^ += 1
+		// (A count stays at its most: a source of more than 65535 such
+		// tags does not end the style.)
+		count^ = min(count^ + 1, max(u16))
 	} else if count^ > 0 {
 		count^ -= 1
 	} else {

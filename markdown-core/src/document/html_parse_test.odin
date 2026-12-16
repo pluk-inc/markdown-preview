@@ -187,6 +187,11 @@ test_a_tag_of_a_style_with_no_end :: proc(t: ^testing.T) {
 	expect_styled(t, "<div>\n\n<b>a\n\nb\n\n</div>\n", "a{Bold}|b|")
 	// In a list item and in a quote.
 	expect_styled(t, "- <b>a\n- b\n\n> <i>c\n>\n> d\n", "a{Bold}|b|c{Italic}|d|")
+	// Tags with no text in an item, before a list in it.
+	expect_styled(t, "- <b><i>\n  - child\n- plain\n", "child|plain|")
+	// In a block of HTML a style goes on in the next paragraph of that
+	// block, as in a browser, and not after the block.
+	expect_styled(t, "<p><b>a</p>\n<p>b</p>\n\nc\n", "a{Bold}|b{Bold}|c|")
 }
 
 @(test)
