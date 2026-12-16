@@ -252,10 +252,11 @@ table_reveal_span :: proc(l: ^Layout, p, slot: int, b: ^document.Block, now, mos
 }
 
 // Moves the table of a cell sideways, as little as it takes for the cell
-// to show: for a reader who goes to the cell with no caret (an
-// accessibility client). Its row must be laid out. Returns how far the
-// table moved.
-cell_reveal :: proc(l: ^Layout, block, cell: int) -> (moved: f32) {
+// to show, or a range of its text (bytes `from` to `to`) when `from` is 0
+// or more: for a reader who goes to the cell or to a link in it with no
+// caret (an accessibility client). Its row must be laid out. Returns how
+// far the table moved.
+cell_reveal :: proc(l: ^Layout, block, cell: int, from := -1, to := -1) -> (moved: f32) {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return
 	}
@@ -267,6 +268,19 @@ cell_reveal :: proc(l: ^Layout, block, cell: int) -> (moved: f32) {
 	now := l.parts[p].boxes[slot].code_x
 	if !framed || (most <= 0 && now == 0) {
 		return
+	}
+	if from >= 0 {
+		// A range on more than one line shows from its left edge.
+		rects := make([dynamic]Page_Rect, context.temp_allocator)
+		range_rects(l, block, cell, from, to, &rects)
+		if len(rects) == 0 {
+			return
+		}
+		left, right := rects[0].x, rects[0].x + rects[0].width
+		for r in rects[1:] {
+			left, right = min(left, r.x), max(right, r.x + r.width)
+		}
+		return table_reveal_span(l, p, slot, b, now, most, f32(left), f32(right))
 	}
 	frame, laid := block_frame(l, block, cell)
 	if !laid {

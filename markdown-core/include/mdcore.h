@@ -1115,10 +1115,12 @@ bool mdcore_code_scroll_to(void *ctx, long id, double to);
 // Moves a table that is wider than the text sideways, as little as it
 // takes for a cell (mdcore_block_text's number) to show in the width of
 // the text, as a caret in it does: for a reader with no caret there (an
-// accessibility client). The row of the cell must be laid out
-// (mdcore_block_lay_out). True when the table moved; the host shows its
-// new `scroll_x` (mdcore_scrolling_codes).
-bool mdcore_block_reveal_cell(void *ctx, long block, long cell);
+// accessibility client). With `from` 0 or more, it shows the bytes `from`
+// to `to` of the cell's text in place of the whole cell (a link in a
+// cell wider than the text); -1 for the cell. The row of the cell must
+// be laid out (mdcore_block_lay_out). True when the table moved; the
+// host shows its new `scroll_x` (mdcore_scrolling_codes).
+bool mdcore_block_reveal_cell(void *ctx, long block, long cell, long from, long to);
 // The edge of a column of a table at a point of the view: in a row of
 // the table, at most 5 points from the right edge of one of its
 // columns. The reader gives the column another width with a drag of it.

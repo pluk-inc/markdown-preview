@@ -1274,7 +1274,9 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   follows the table that scrolls sideways (its decor has the scroll),
   and a client that goes to a cell out of the width of the text moves
   the table as a caret does (`mdcore_block_reveal_cell`, the same rule
-  as `table_reveal`: `table_reveal_span`).
+  as `table_reveal`: `table_reveal_span`). A link in a cell moves the
+  table to the link, not to its cell: a cell wider than the text shows
+  from its left edge.
 - Rotors: headings, links (with footnote numbers), pictures, lists,
   tables. Each
   has the elements of the tree in page order, made on the first search

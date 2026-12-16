@@ -5113,12 +5113,12 @@ mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool 
 
 // See the header.
 @(export)
-mdcore_block_reveal_cell :: proc "c" (handle: rawptr, block, cell: c.long) -> bool {
+mdcore_block_reveal_cell :: proc "c" (handle: rawptr, block, cell, from, to: c.long) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	if !ctx.layout_valid || layout.cell_reveal(&ctx.page, int(block), int(cell)) == 0 {
+	if !ctx.layout_valid || layout.cell_reveal(&ctx.page, int(block), int(cell), int(from), int(to)) == 0 {
 		return false
 	}
 	// As a scroll of the table (`mdcore_code_scroll_to`): no new layout.
