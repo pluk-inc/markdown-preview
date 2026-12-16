@@ -104,7 +104,9 @@ Band :: Paper_Page
 //
 // One of these that starts at the top of the page is cut as the records
 // let it. A row of a table or of the panel higher than a page is cut
-// between its lines;
+// between its lines, or, when the lines of its cells overlap all down
+// the row, above each line that crosses the end of the page: a line that
+// crosses that cut is drawn whole on the page where it starts;
 // a line or a picture higher than a page (none of a paper layout's is:
 // `paper_height`) at the bottom of the page. A record that crosses a cut
 // (the card of a code block, the bar of a quote, the frame of a table)
@@ -221,9 +223,18 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 			cut = inside.top
 		} else if inside, has := band_at(blocked, cut); has && inside.top > top {
 			cut = inside.top
-		} else if inside, has := band_at(lines, cut); has && inside.top > top {
-			// A row higher than a page: between its lines.
-			cut = inside.top
+		} else if inside, has := band_at(lines, cut); has {
+			if inside.top > top {
+				// A row higher than a page: between its lines.
+				cut = inside.top
+			} else {
+				// Cells side by side whose lines overlap all down the
+				// row: no place between lines. The cut goes above each
+				// line that crosses the end of the page, so a line that
+				// crosses the cut ends above that end, and its page draws
+				// it whole (`paper_draw`).
+				cut = crossing_top(least[:], top, limit)
+			}
 		}
 		append(&pages, Paper_Page{top, cut})
 		// The next page starts at what is drawn first after the cut: the
@@ -246,6 +257,23 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 // `paper_panel_ops`): its line box, or its glyphs if they are higher.
 panel_line_height :: proc(l: ^Layout, line: Panel_Line) -> f32 {
 	return max(l.panel.texts[line.of].line_height, line.line.ascent + line.line.descent)
+}
+
+// The highest top of the bands that start below `top` and cross `limit`,
+// or `limit` when there is none. `bands` are in their order down the
+// page.
+@(private = "file")
+crossing_top :: proc(bands: []Band, top, limit: f64) -> f64 {
+	cut := limit
+	for band in bands {
+		if band.top >= limit {
+			break
+		}
+		if band.top > top && band.bottom > limit {
+			cut = min(cut, band.top)
+		}
+	}
+	return cut
 }
 
 // The bands in their order down the page, with the ones that overlap as

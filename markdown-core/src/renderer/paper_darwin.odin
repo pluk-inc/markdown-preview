@@ -14,24 +14,35 @@ import CG "core:sys/darwin/CoreGraphics"
 // Draws the steps into `ctx`, a context of CoreGraphics whose user space
 // is the page of paper: points, x from the left of the layout, y down
 // from the top of the page. The pictures of images are not drawn: the
-// host has their pixels and draws them after (`Paper_Image`). Nothing is
-// drawn above the page or below `height`: a record that crosses a cut is
-// cut there.
+// host has their pixels and draws them after (`Paper_Image`). Nothing but
+// the text of the page's lines is drawn above the page or below `height`:
+// a record that crosses a cut is cut there.
 paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 	cg := CG.ContextRef(ctx)
 	CG.ContextSaveGState(cg)
 	defer CG.ContextRestoreGState(cg)
-	// A path, not CGContextClipToRect: the SVG package declares that
-	// function with a rectangle type of its own, and two declarations of
-	// one function with two types break the build.
-	CG.ContextBeginPath(cg)
-	CG.ContextMoveToPoint(cg, -1e6, 0)
-	CG.ContextAddLineToPoint(cg, 1e6, 0)
-	CG.ContextAddLineToPoint(cg, 1e6, f64(height))
-	CG.ContextAddLineToPoint(cg, -1e6, f64(height))
-	CG.ContextClosePath(cg)
-	CG.ContextClip(cg)
+	// The text and the glyphs of the lines of the page are not clipped: a
+	// line that crosses the cut of a row whose cells' lines overlap ends
+	// inside the paper of the page (`layout.paper_pages`), and is drawn
+	// whole. The rest is cut at the cut.
+	clipped := false
+	defer if clipped {
+		CG.ContextRestoreGState(cg)
+	}
 	for op in ops {
+		#partial switch _ in op {
+		case layout.Paper_Text, layout.Paper_Glyph:
+			if clipped {
+				CG.ContextRestoreGState(cg)
+				clipped = false
+			}
+		case:
+			if !clipped {
+				CG.ContextSaveGState(cg)
+				clip_to_page(cg, height)
+				clipped = true
+			}
+		}
 		switch o in op {
 		case layout.Paper_Fill:
 			paper_fill(cg, o)
@@ -46,6 +57,21 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 		case layout.Paper_Image:
 		}
 	}
+}
+
+// Clips to the page from its top to `height`. A path, not
+// CGContextClipToRect: the SVG package declares that function with a
+// rectangle type of its own, and two declarations of one function with
+// two types break the build.
+@(private = "file")
+clip_to_page :: proc(cg: CG.ContextRef, height: f32) {
+	CG.ContextBeginPath(cg)
+	CG.ContextMoveToPoint(cg, -1e6, 0)
+	CG.ContextAddLineToPoint(cg, 1e6, 0)
+	CG.ContextAddLineToPoint(cg, 1e6, f64(height))
+	CG.ContextAddLineToPoint(cg, -1e6, f64(height))
+	CG.ContextClosePath(cg)
+	CG.ContextClip(cg)
 }
 
 // A rectangle with its round corners, as a path of the context.
