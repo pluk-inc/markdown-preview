@@ -315,7 +315,10 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 		if from, to, selected = plain_selected(ctx); !selected {
 			caret, upstream := ctx.plain_caret, ctx.caret_upstream
 			goal := move == .Up || move == .Down ? plain_goal(ctx, caret, upstream) : 0
+			// (Not into a byte order mark: the caret stops after it.)
+			first := document.bom_size(ctx.doc.source)
 			target, _, _ := plain_target(ctx, move, caret, upstream, goal)
+			target = max(target, first)
 			move := move
 			// At the end of a line, to the end of the line takes the
 			// line break, and at its start, to the start takes the one
@@ -323,6 +326,7 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 			if target == caret && (move == .Paragraph_End || move == .Paragraph_Start) {
 				move = move == .Paragraph_End ? .Right : .Left
 				target, _, _ = plain_target(ctx, move, caret, upstream, 0)
+				target = max(target, first)
 			}
 			#partial switch move {
 			case .Left:
