@@ -224,6 +224,21 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			paint_style(&paint, start, end, source.LOOK_BOLD)
 		case .Rule:
 			paint_mark(&paint, start, end)
+		case .Paragraph:
+			// A formula in a fence ("```math") is a paragraph of the
+			// document: its two fence lines are marks, as the ones of
+			// code are. (A line of three "`" or "~" always opens a
+			// fence, so a paragraph that starts with one is this.)
+			if b.list_depth > 0 || b.quote_depth > 0 || !fence_line(src, start) {
+				break
+			}
+			first_end, _ := document.line_at(src, start)
+			paint_mark(&paint, start, first_end)
+			last := document.line_start(src, document.break_before(src, end))
+			if last > start && fence_line(src, last) {
+				last_end, _ := document.line_at(src, last)
+				paint_mark(&paint, last, last_end)
+			}
 		case .Table:
 			// The line under the names of the columns. (In a list or
 			// a quote the block can start a line before its text.)
@@ -255,7 +270,6 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			if b.list_depth == 0 && b.quote_depth == 0 {
 				paint_code(&paint, src, code, code_end, b.language)
 			}
-		case .Paragraph:
 		}
 	}
 	// The styles of the texts: an outer one before the ones in it.
@@ -307,6 +321,15 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 	return piece, true
 }
 
+// A line that starts with three "`" or three "~".
+@(private)
+fence_line :: proc(src: []u8, line: int) -> bool {
+	if line + 3 > len(src) || (src[line] != '`' && src[line] != '~') {
+		return false
+	}
+	return src[line + 1] == src[line] && src[line + 2] == src[line]
+}
+
 // The second mark of a link or an image, `from` to `to`, has its target
 // in it: "](address "title")", or "][name]". The address has the color
 // of links, the title the color of a string, the name the color of a
@@ -319,6 +342,10 @@ paint_target :: proc(p: ^Paint, src: []u8, from, to: int) {
 	inner, inner_end := from + 2, to - 1
 	switch src[from + 1] {
 	case '(':
+		// (The address can have spaces before it.)
+		for inner < inner_end && (src[inner] == ' ' || src[inner] == '\t' || src[inner] == '\n') {
+			inner += 1
+		}
 		title := inner
 		for title < inner_end && src[title] != ' ' && src[title] != '\t' && src[title] != '\n' {
 			title += 1
@@ -345,7 +372,12 @@ plain_front_make :: proc(src: []u8, hidden: int) -> Plain_Piece {
 	// The last line: the second line of dashes.
 	last_end := document.break_before(src, hidden)
 	last := max(document.line_start(src, last_end), inner)
-	paint_code(&paint, src, inner, last, start < hidden && src[start] == '+' ? "toml" : "yaml")
+	// The parser takes spaces before the first line of dashes.
+	mark := start
+	for mark < first_end && (src[mark] == ' ' || src[mark] == '\t') {
+		mark += 1
+	}
+	paint_code(&paint, src, inner, last, mark < first_end && src[mark] == '+' ? "toml" : "yaml")
 	paint_mark(&paint, last, last_end)
 	return {0, hidden, paint_spans(&paint)}
 }
