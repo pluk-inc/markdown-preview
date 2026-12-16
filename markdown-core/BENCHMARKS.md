@@ -4910,3 +4910,22 @@ when it has a caret, and a click in the background does not give it
 one. Its memory for the same step, for the direction only: 255 MB in six
 processes for `real` in Edit Mode, and 1.7 GB for `prose10`, which was
 still at work 45 s after the switch to Edit Mode.
+
+**The launch of the app.** `app.py base.app change.app --renderer
+native --documents short,long`, Release builds of `6d9d8720` and of the
+stack with its review fixes, ten launches each in turns: no row is
+marked. This is the record of `app.py` for the six parts together; the
+parts did not have one each.
+
+| | short | long |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 690 ±15%, 668 ±16% | 768 ±14%, 773 ±11% |
+| The start of the process to the drawn frame (ms) | 549 ±17%, 521 ±18% | 582 ±16%, 570 ±15% |
+| Instructions of the app process 6 s after the frame (millions) | 3419, 3413 (−0.2 %) | 4521, 4515 (−0.1 %) |
+| Memory of the app process then (MB) | 87.2 ±54%, 139 ±34% | 83.0 ±6%, 83.1 ±1% |
+| Highest memory until then (MB) | 158, 158 | 177, 177 |
+
+The memory of `short` 6 s after the frame is one of two values in each
+build (the runs are ±54 % and ±34 % around their medians, and the
+highest memory is the same 158 MB): the medians fell on the two sides,
+and the row is not marked.
