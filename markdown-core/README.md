@@ -230,7 +230,9 @@ finds the row only near the left edge of the table: the row of a table
 of many rows is a walk of its rows, which is not for each move of the
 pointer. In Read mode the press selects the cells too, and no caret
 comes with the selection. Not yet: the control of a row of a table
-whose left edge is scrolled out of the view.
+whose left edge is scrolled out of the view, and a box around a row or
+a column of one cell (a table of one column, or of the header alone):
+its text is selected, as after a drag in that cell, in the two modes.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
