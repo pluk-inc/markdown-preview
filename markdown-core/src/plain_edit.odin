@@ -359,6 +359,11 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 	plain_replace(ctx, from, to, "", kind) or_return
 	if pair {
 		ctx.plain_closers = closers - 1
+	} else if kind == .Back {
+		// Backspace of a character before the caret: the brackets
+		// after the caret are as they were, and stay known (the next
+		// Backspace takes "(" with its ")").
+		ctx.plain_closers = closers
 	}
 	return true
 }
