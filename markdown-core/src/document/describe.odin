@@ -75,16 +75,19 @@ Inline_Item :: struct {
 
 // Appends the items of a text, in their order.
 inline_items :: proc(doc: ^Document, t: ^Text, out: ^[dynamic]Inline_Item) {
-	// The item of each kind that the next span can go on: a link over
-	// spans of other styles, the spans of the number of a note.
-	open := [Inline_Kind]int{.Link ..= .Note = -1}
+	// The link that the next span can go on: a link over spans of other
+	// styles is one item. Each reference to a note is one of its own, also
+	// right after another of the same note.
+	link := -1
 	for span in t.spans {
 		if span.link > 0 {
 			kind: Inline_Kind = .Note in span.style ? .Note : .Link
-			if at := open[kind]; at >= 0 && out[at].number == span.link && out[at].to == span.start {
-				out[at].to = span.end
+			if kind == .Link && link >= 0 && out[link].number == span.link && out[link].to == span.start {
+				out[link].to = span.end
 			} else {
-				open[kind] = len(out)
+				if kind == .Link {
+					link = len(out)
+				}
 				address := kind == .Link && span.link <= len(doc.links) ? doc.links[span.link - 1].address : ""
 				append(out, Inline_Item{kind = kind, from = span.start, to = span.end, number = span.link, target = address})
 			}

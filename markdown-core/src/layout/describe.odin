@@ -22,12 +22,20 @@ Block_Frame :: struct {
 // The frames of the blocks of part `p` from slot `first` to `end`. A
 // block with no records is below the last box of its part, after the
 // estimated heights of the blocks between: one walk gives all of them.
+// A block that is laid out only to a line or a row has at least its
+// estimated height, and the blocks below it start after that.
 @(private = "file")
 part_frames :: proc(l: ^Layout, p, first, end: int, out: []Block_Frame) {
 	part := &l.parts[p]
 	blocks := document.part_blocks(l.doc.parts[p])
 	block := l.doc.starts[p]
 	y := part.top + f64(part.y)
+	unfinished := -1
+	if part.in_block && len(part.boxes) > 0 {
+		unfinished = len(part.boxes) - 1
+		box := part.boxes[unfinished]
+		y = max(y, part.top + f64(box.top) + f64(estimate_block(l, block + unfinished, &blocks[unfinished])))
+	}
 	for s in len(part.boxes) ..< first {
 		y += f64(estimate_block(l, block + s, &blocks[s]))
 	}
@@ -38,10 +46,10 @@ part_frames :: proc(l: ^Layout, p, first, end: int, out: []Block_Frame) {
 		f.x, f.width = f64(l.column_x + left), f64(max(l.column - left - right, 0))
 		if s < len(part.boxes) {
 			box := part.boxes[s]
-			f.y, f.height = part.top + f64(box.top), f64(box.bottom - box.top)
-			// The last box of a part in progress can be of a block that
-			// is laid out only to a line or a row.
-			f.exact = s < len(part.boxes) - 1 || !part.in_block
+			f.y, f.height, f.exact = part.top + f64(box.top), f64(box.bottom - box.top), s != unfinished
+			if s == unfinished {
+				f.height = max(f.height, y - f.y)
+			}
 		} else {
 			f.y, f.height, f.exact = y, f64(estimate_block(l, block + s, b)), false
 			y += f.height
@@ -82,7 +90,7 @@ block_frame :: proc(l: ^Layout, block, cell: int) -> (frame: Block_Frame, ok: bo
 	b := &l.doc.parts[p].blocks[slot]
 	if cell >= 0 && b.kind == .Table && slot < len(part.boxes) {
 		if rect, laid := cell_frame(part, part.boxes[slot], b, cell); laid {
-			frame.rect = rect
+			frame.rect, frame.exact = rect, true
 		} else {
 			frame.exact = false
 		}
@@ -161,12 +169,13 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 }
 
 // False for a figure whose drawing the layout made and that failed: the
-// page shows its code (with a message), not a drawing. A figure that was
-// not made yet counts as one that shows; this makes none.
+// page shows its code (with a message for an error in its text), not a
+// drawing. A figure that was not made yet counts as one that shows; this
+// makes none.
 figure_shows :: proc(l: ^Layout, b: ^document.Block) -> bool {
 	if l.pictures == nil || b.figure == 0 || b.as_code {
 		return false
 	}
 	record, made := l.pictures.by_address[figure_key(b)]
-	return !made || !record.figure || record.state != .Message
+	return !made || !record.figure || (record.state != .Message && record.state != .Failed)
 }

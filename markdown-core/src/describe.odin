@@ -84,15 +84,29 @@ mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, ca
 		return 0
 	}
 	end := min(doc.count, int(first) + max(int(capacity), 0))
-	for block in int(first) ..< end {
-		out[block - int(first)] = host_block(ctx, block, document.block_at(doc, block))
+	// Through the parts: the source of each block ends where the next
+	// one starts.
+	p, slot := document.locate(doc, int(first))
+	for block := int(first); block < end; p, slot = p + 1, 0 {
+		part := doc.parts[p]
+		blocks := document.part_blocks(part)
+		for ; slot < len(blocks) && block < end; slot += 1 {
+			start := block == 0 ? 0 : part.source + blocks[slot].source
+			next := len(doc.source)
+			if slot + 1 < len(blocks) {
+				next = part.source + blocks[slot + 1].source
+			} else if p + 1 < len(doc.parts) && doc.parts[p + 1].count > 0 {
+				next = doc.parts[p + 1].source + doc.parts[p + 1].blocks[0].source
+			}
+			out[block - int(first)] = host_block(ctx, block, &blocks[slot], start, next)
+			block += 1
+		}
 	}
 	return c.long(end - int(first))
 }
 
 @(private = "file")
-host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block) -> (h: Host_Block) {
-	start, end := document.block_source(&ctx.doc, block)
+host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -> (h: Host_Block) {
 	kind := document.described_kind(&ctx.doc, b)
 	h = {
 		marker       = c.int(b.marker),

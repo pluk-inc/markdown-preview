@@ -70,3 +70,23 @@ test_a_text_of_plain_words_has_no_items :: proc(t: ^testing.T) {
 	testing.expect(t, has_items(&table.cells[1]))
 	testing.expect(t, !has_items(&table.cells[3]))
 }
+
+// Two references to one note side by side are two items: a link of
+// spans of other styles is one.
+@(test)
+test_each_reference_to_a_note_is_an_item :: proc(t: ^testing.T) {
+	source := "Twice[^n][^n].\n\n[^n]: The note.\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	items: [dynamic]Inline_Item
+	defer delete(items)
+	inline_items(&doc, &b.text, &items)
+	testing.expect_value(t, len(items), 2)
+	if len(items) < 2 {
+		return
+	}
+	testing.expect_value(t, items[0].kind, Inline_Kind.Note)
+	testing.expect_value(t, items[1].kind, Inline_Kind.Note)
+	testing.expect_value(t, items[0].to, items[1].from)
+}

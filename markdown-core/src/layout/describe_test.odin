@@ -74,6 +74,7 @@ test_a_frame_is_exact_after_its_layout_and_in_its_part_before :: proc(t: ^testin
 	testing.expect(t, before.height > 0)
 	// After a layout of all of it: the box of the block.
 	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
 	after, _ := block_frame(&f.page, block, -1)
 	testing.expect(t, after.exact)
 	p, slot := document.locate(&f.doc, block)
@@ -93,6 +94,7 @@ test_a_cell_frame_is_in_its_table :: proc(t: ^testing.T) {
 	setup(&f, "| left | right |\n| - | - |\n| one | two |\n", 500)
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
 	table, _ := block_frame(&f.page, 0, -1)
 	head, ok := block_frame(&f.page, 0, 1)
 	testing.expect(t, ok && head.exact)
@@ -116,6 +118,7 @@ test_a_layout_for_a_block_above_the_view_keeps_the_view :: proc(t: ^testing.T) {
 	// The reader is in the last part, and nothing above it is laid out.
 	view := f.page.parts[len(f.page.parts) - 1].top + 20
 	lay_out(&f.page, view, view + 400, view)
+	testing.expect_value(t, check(&f.page), "")
 	kept := take_place(&f.page, view)
 	testing.expect(t, kept.known)
 	before, _ := place_y(&f.page, kept.place)
@@ -144,6 +147,7 @@ test_a_layout_for_a_block_opens_no_closed_alert :: proc(t: ^testing.T) {
 	body := 2
 	testing.expect(t, alert_closed(&f.page, title, document.block_at(&f.doc, title)))
 	lay_out_block(&f.page, body, 0)
+	testing.expect_value(t, check(&f.page), "")
 	testing.expect(t, alert_closed(&f.page, title, document.block_at(&f.doc, title)))
 	testing.expect(t, block_hidden(&f.page, body, document.block_at(&f.doc, body)))
 }
@@ -154,6 +158,7 @@ test_range_rects_are_the_lines_of_the_selection :: proc(t: ^testing.T) {
 	setup(&f, "# Title\n\nA paragraph with enough words in it to go over the end of a line in a narrow page, three times or more if the page is narrow.\n", 260)
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
 	from, to := 10, 90
 	rects: [dynamic]Page_Rect
 	defer delete(rects)
@@ -192,6 +197,7 @@ test_a_cell_range_is_on_the_line_of_its_cell :: proc(t: ^testing.T) {
 	setup(&f, "| left | right |\n| - | - |\n| one | two |\n", 500)
 	defer teardown(&f)
 	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
 	rects: [dynamic]Page_Rect
 	defer delete(rects)
 	range_rects(&f.page, 0, 3, 0, 3, &rects)
@@ -210,6 +216,7 @@ test_the_frames_of_all_blocks_are_the_frame_of_each :: proc(t: ^testing.T) {
 	defer teardown(&f)
 	// Some parts laid out, some to the middle, some not at all.
 	lay_out(&f.page, -1e30, f.page.parts[1].top + 200, 0)
+	testing.expect_value(t, check(&f.page), "")
 	frames := make([]Block_Frame, f.doc.count + 5)
 	defer delete(frames)
 	testing.expect_value(t, block_frames(&f.page, 0, frames), f.doc.count)
@@ -229,4 +236,36 @@ test_the_frames_of_all_blocks_are_the_frame_of_each :: proc(t: ^testing.T) {
 	one, _ := block_frame(&f.page, 71, -1)
 	testing.expect_value(t, frames[1], one)
 	testing.expect_value(t, block_frames(&f.page, f.doc.count, frames), 0)
+}
+
+// A table laid out only to some rows: the blocks below it are below its
+// estimated height, not inside it; a cell of a row that is laid out has
+// an exact frame, one of a row that is not has the table's.
+@(test)
+test_the_frames_below_a_table_in_progress_are_below_it :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| Name | Word |\n|---|---|\n")
+	for row in 0 ..< 700 {
+		fmt.sbprintf(&b, "| row %d | word %d |\n", row, row)
+	}
+	strings.write_string(&b, "\nAfter the table.\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 600, 0)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block)
+	table, _ := block_frame(&f.page, 0, -1)
+	after, _ := block_frame(&f.page, 1, -1)
+	testing.expect(t, !table.exact && !after.exact)
+	// The rows that are not laid out yet are in its height.
+	testing.expect(t, table.height > f64(part.boxes[0].bottom - part.boxes[0].top) + 1000)
+	testing.expect(t, after.y >= table.y + table.height - 0.01)
+	head, _ := block_frame(&f.page, 0, 1)
+	testing.expect(t, head.exact)
+	last, _ := block_frame(&f.page, 0, 2 * 700 + 1)
+	testing.expect(t, !last.exact)
+	testing.expect_value(t, last.rect, table.rect)
 }
