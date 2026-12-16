@@ -115,6 +115,9 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 	if page <= 0 || end <= top {
 		return make([]Paper_Page, 1, allocator)
 	}
+	// A point at least: on a page of almost no height, `top + page` is
+	// `top`, and the cut never goes down.
+	page = max(page, 1)
 	// What cannot be cut: a line, a picture, a check box of a task
 	// (`least`), a row of a table or of the panel too (`atoms`); what is
 	// better not cut; what is drawn.
@@ -130,7 +133,7 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 	}
 	for line in l.panel.lines {
 		y := l.origin + f64(line.top)
-		band := Band{y, y + f64(line.line.ascent + line.line.descent)}
+		band := Band{y, y + f64(panel_line_height(l, line))}
 		append(&least, band)
 		append(&drawn, band)
 	}
@@ -237,6 +240,12 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 		}
 	}
 	return pages[:]
+}
+
+// The height of a line of the panel, as paper draws it (`on_page` of
+// `paper_panel_ops`): its line box, or its glyphs if they are higher.
+panel_line_height :: proc(l: ^Layout, line: Panel_Line) -> f32 {
+	return max(l.panel.texts[line.of].line_height, line.line.ascent + line.line.descent)
 }
 
 // The bands in their order down the page, with the ones that overlap as

@@ -322,7 +322,7 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 	// cannot go above them).
 	for line in l.panel.lines {
 		top := l.origin + f64(line.top)
-		testing.expectf(t, on_page(pages, top, top + f64(line.line.ascent + line.line.descent)) >= 0, "a line of the panel at %v is cut", top, loc = loc)
+		testing.expectf(t, on_page(pages, top, top + f64(panel_line_height(l, line))) >= 0, "a line of the panel at %v is cut", top, loc = loc)
 	}
 	task := f64(task_box_size(l.m))
 	for &part in l.parts {
@@ -424,6 +424,19 @@ test_a_panel_row_and_empty_tasks_break_into_pages :: proc(t: ^testing.T) {
 	testing.expect(t, len(f.page.parts[0].tasks) > 0, "the tasks have boxes")
 	testing.expect(t, len(pages) > 3)
 	expect_pages(t, &f.page, pages)
+}
+
+// A page of almost no height: the cut still goes down the document.
+@(test)
+test_a_tiny_page_ends :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "One\n\nTwo\n", 500)
+	defer teardown(&f)
+	f.page.style.paper = 1e-20
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 1)
+	testing.expect(t, len(pages) <= int(f.page.content_height) + 1)
 }
 
 // A table of 70 rows goes on over pages, and each row is whole.
