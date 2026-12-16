@@ -197,6 +197,10 @@ Ctx :: struct {
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
+	// What the calls that describe the page gave last (describe.odin):
+	// each has its own, so one does not end what another gave.
+	describe_text:   [dynamic]u8,
+	describe_items:  [dynamic]u8,
 	// Held for all of a change of the source of the document, before
 	// `lock`. A frame does not take it.
 	source_lock:     sync.Mutex,
@@ -820,6 +824,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.source_out)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
+	delete(ctx.describe_text)
+	delete(ctx.describe_items)
 	delete(ctx.caret_places)
 	delete(ctx.caret_pairs)
 	delete(ctx.gone)
@@ -3783,7 +3789,7 @@ take_place :: proc(ctx: ^Ctx) {
 	// text at or below the height. That can be some way down (below a
 	// rule, below blank lines of a code block), so the range grows until
 	// it has one, or until the end of the page.
-	at := transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
+	at := view_y(ctx)
 	for reach := f64(1);; reach *= 8 {
 		if layout.lay_out(&ctx.page, at, at + reach, at) {
 			layout_changed(ctx)
@@ -3794,6 +3800,14 @@ take_place :: proc(ctx: ^Ctx) {
 			break
 		}
 	}
+}
+
+// The height of the page that the reader's view shows first, below the
+// strip that the host covers, from the scroll position that the host
+// said last.
+@(private)
+view_y :: proc(ctx: ^Ctx) -> f64 {
+	return transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
 }
 
 // See the header. No wait for the state of the view: the host calls this
@@ -6341,15 +6355,15 @@ host_figure :: proc(ctx: ^Ctx, block: int, lay: bool, out: ^Host_Figure) -> bool
 	return true
 }
 
-// The records of the block of a figure, with the reader's place kept
-// when its part gets its real height.
+// The records of the block of a figure, with the text at the reader's
+// view kept where it is when its part gets its real height.
 @(private)
 figure_lay_out :: proc(ctx: ^Ctx, block: int) {
 	if block < 0 || block >= ctx.doc.count {
 		return
 	}
 	take_place(ctx)
-	if layout.lay_out_block(&ctx.page, block) {
+	if layout.lay_out_block(&ctx.page, block, view_y(ctx)) {
 		layout_changed(ctx)
 	}
 }

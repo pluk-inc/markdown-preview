@@ -1594,7 +1594,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		height = 1
 	case .Table:
 		_, pad_y := cell_pad(l)
-		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
+		height = f32(document.table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -2086,7 +2086,7 @@ end_work :: proc(l: ^Layout) {
 				// is as high as the rows above it are, which is its real
 				// height in a table with no cell of two lines. And its
 				// empty paragraphs, which come at its end.
-				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
+				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(document.table_rows(b) - l.next, 0))
 				part.height += f32(b.empties) * empty_height(l)
 			} else {
 				// What is left of a code block: of its first estimate,
@@ -2362,14 +2362,21 @@ lay_out_end :: proc(l: ^Layout, height, anchor_y: f64) -> (changed: bool) {
 }
 
 // Lays out a part down to one block, which a place is in
-// (`restore_place`).
-// That part is the anchor: it is where the view goes.
-lay_out_block :: proc(l: ^Layout, block: int) -> bool {
+// (`restore_place`). That part is the anchor: it is where the view goes.
+// With `view`, the height that the reader's view is at, the text there
+// stays where it is instead: a part above it that gets its real height
+// moves the top of the page and not that text (for a block that the
+// view does not go to). Returns true when it made records.
+lay_out_block :: proc(l: ^Layout, block: int, view: Maybe(f64) = nil) -> bool {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return false
 	}
 	p, slot := document.locate(l.doc, block)
-	return lay_out_part(l, p, p, slot)
+	anchor := p
+	if y, kept := view.?; kept {
+		anchor = part_at(l, y)
+	}
+	return lay_out_part(l, p, anchor, slot)
 }
 
 // Lays out lines of a code block down to `until`, each as its own
