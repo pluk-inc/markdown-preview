@@ -308,6 +308,15 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 		}
 		return -1
 	}
+	// Starts on a page, and ends inside its paper.
+	on_sheet :: proc(pages: []Paper_Page, top, bottom, page: f64) -> bool {
+		for p in pages {
+			if top >= p.top - 0.01 && top < p.bottom && bottom <= p.top + page + 0.01 {
+				return true
+			}
+		}
+		return false
+	}
 	// In the room between two pages.
 	between :: proc(pages: []Paper_Page, top, bottom: f64) -> bool {
 		for i in 1 ..< len(pages) {
@@ -334,10 +343,6 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 	last_heading := make([]bool, len(pages), context.temp_allocator)
 	has_text := make([]bool, len(pages), context.temp_allocator)
 	for &part, p in l.parts {
-		for line in part.lines {
-			top := part.top + f64(line.top)
-			testing.expectf(t, on_page(pages, top, top + f64(line.height)) >= 0, "a line at %v is cut", top, loc = loc)
-		}
 		for d in part.decor {
 			top := part.top + f64(d.y)
 			if d.kind == .Picture {
@@ -346,10 +351,21 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 			testing.expectf(t, d.h <= 0 || !between(pages, top, top + f64(d.h)), "a record at %v is on no page", top, loc = loc)
 		}
 		for box, slot in part.boxes {
+			tall := false
 			for row in box.row_first ..< box.row_end {
 				// A row higher than a page is cut between its lines.
 				top, bottom := part.rows[row].top, row_edge(part.rows, part.decor, box, int(row) + 1).top
+				tall ||= f64(bottom - top) > page
 				testing.expectf(t, f64(bottom - top) > page || on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
+			}
+			for line in part.lines[box.line_first:box.line_end] {
+				// In a row higher than a page whose cells' lines overlap,
+				// a line can cross a cut: it ends inside the paper of the
+				// page where it starts.
+				top := part.top + f64(line.top)
+				bottom := top + f64(line.height)
+				whole := on_page(pages, top, bottom) >= 0 || (tall && on_sheet(pages, top, bottom, page))
+				testing.expectf(t, whole, "a line at %v is cut", top, loc = loc)
 			}
 			heading := l.doc.parts[p].blocks[slot].kind == .Heading
 			for line, i in part.lines[box.line_first:box.line_end] {
@@ -397,6 +413,48 @@ test_a_row_higher_than_a_page_is_cut_between_lines :: proc(t: ^testing.T) {
 	lay_out_all(&f.page)
 	pages := paper_pages(&f.page, context.temp_allocator)
 	testing.expect(t, len(pages) > 2)
+	expect_pages(t, &f.page, pages)
+}
+
+// A row higher than a page whose cells have their lines at other heights
+// (a formula makes the first line of one cell higher): the lines of the
+// two cells overlap all down the row, and there is no place between
+// lines for a cut. Each line is still drawn, on one page.
+@(test)
+test_a_row_of_offset_lines_draws_each_line :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| a | b |\n|---|---|\n| $\\dfrac{\\dfrac{1}{2}}{3}$ ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " | ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " |\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 2)
+	lines := 0
+	for &part in f.page.parts {
+		lines += len(part.lines)
+	}
+	drawn := 0
+	for page in pages {
+		ops := make([dynamic]Paper_Op, context.temp_allocator)
+		paper_page_ops(&f.page, page.top, page.bottom, &ops)
+		for op in ops {
+			if _, is_text := op.(Paper_Text); is_text {
+				drawn += 1
+			}
+		}
+	}
+	testing.expect_value(t, drawn, lines)
 	expect_pages(t, &f.page, pages)
 }
 
