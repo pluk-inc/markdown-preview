@@ -1238,8 +1238,9 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
 - Containers come from `nest`/`depth`/`opens`: a quote is a group
   ("quote"), a list item a group in a list (an item goes into the list
   right before it when that has the same kind), an alert a group named
-  by its title (its title block has no element). A closed alert has no
-  children, as the page shows none.
+  by its title (its title block has no element). The links and images
+  of the title are the alert's first children; a closed alert has only
+  those, as the page shows no body.
 - A block is a heading (AXHeading, level as value), text that reads by
   line and word (a paragraph, the lines of code in a group named by its
   language), a table group with one text for each row (its cells joined;

@@ -166,6 +166,9 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     // Its own title has the words of its pictures and
                     // formulas; the kind's title is the name.
                     made.label = info.text_len > 0 ? spokenText(of: index, cell: 0).string : name(of: info)
+                    // The links of its title are its first children, also
+                    // when it is closed.
+                    made.hasItems = info.text_len > 0 && info.has_items
                     (made as? FoldElement)?.expanded = info.fold == Int32(MDCORE_FOLD_OPEN.rawValue)
                     add(made)
                 default:
@@ -752,7 +755,9 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     }
     override func accessibilityLabel() -> String? { labelIsText ? text.string : label }
     override func accessibilityParent() -> Any? { parentElement ?? withTree(nil) { $0.page } }
-    override func accessibilityChildren() -> [Any]? { kids.isEmpty ? inlineKids : kids }
+    /// The links and images of its own text (an alert's title), then
+    /// the elements in it.
+    override func accessibilityChildren() -> [Any]? { inlineKids + kids }
 
     override func accessibilityValue() -> Any? {
         if role == PageElement.headingRole { return NSNumber(value: level) }
