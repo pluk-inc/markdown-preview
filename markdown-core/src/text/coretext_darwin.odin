@@ -424,6 +424,19 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 			i += width
 		}
 		p.byte_to_16[len(s)] = units
+		// CoreFoundation takes a byte order mark at the start of the
+		// bytes away, and the string is then one unit shorter than the
+		// map above says (a range of a run is then out of the string).
+		// A word joiner in its place has the same bytes and units, and
+		// no width.
+		if strings.has_prefix(s, "\xef\xbb\xbf") {
+			if cleaned == nil {
+				cleaned = make([]u8, len(s))
+				copy(cleaned, s)
+				bytes = cleaned
+			}
+			copy(cleaned, "\xe2\x81\xa0")
+		}
 	}
 	str := CF.StringCreateWithBytes(nil, raw_data(bytes), CF.Index(len(bytes)), UTF8, false)
 	if str == nil {

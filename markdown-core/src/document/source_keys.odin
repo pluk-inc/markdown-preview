@@ -112,7 +112,12 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 			return carry(&out, nl, nil, offset)
 		}
 		// A quote that starts in the item goes on in the new one.
-		if after := min(mark_end + 1, line_end); b.quote_depth > 0 && after < line_end && source[after] == '>' {
+		// (After the spaces of the mark, which can be more than one.)
+		after := mark_end
+		for after < line_end && (source[after] == ' ' || source[after] == '\t') {
+			after += 1
+		}
+		if b.quote_depth > 0 && after < line_end && source[after] == '>' {
 			strings.write_bytes(&out, source[after:line_lead(source, after, line_end, b.quote_depth)])
 		}
 		return offset, offset, strings.to_string(out), offset + strings.builder_len(out)

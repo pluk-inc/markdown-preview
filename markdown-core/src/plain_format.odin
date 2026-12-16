@@ -80,14 +80,16 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		if from < document.block_start(doc, t.block) || to > document.content_end(doc, t.block) {
 			return t, true
 		}
-		// In a table, in the source of one cell, as the parser has
-		// the edges of the cells (a bar after "\" and one in code are
-		// text of a cell; the line under the header is of no cell).
-		if b.kind == .Table {
-			start, end, has := document.cell_source(doc, t.block, document.address_of(doc, from).cell)
-			if !has || from < start || to > end {
-				return t, true
-			}
+	}
+	// In a table, in the source of one cell, as the parser has the
+	// edges of the cells (a bar after "\" and one in code are text of a
+	// cell; the line under the header is of no cell). Also for a caret:
+	// a link that a command puts in the line under the header would end
+	// the table.
+	if b.kind == .Table {
+		start, end, has := document.cell_source(doc, t.block, document.address_of(doc, from).cell)
+		if !has || from < start || to > end {
+			return t, true
 		}
 	}
 	t.range = true
@@ -156,14 +158,14 @@ plain_break :: proc(ctx: ^Ctx) {
 // selection, or goes in at the caret. One character that is a bracket
 // or a quote mark has the rules of `document.pair_typed`.
 @(private)
-plain_typed :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
+plain_typed :: proc(ctx: ^Ctx, text: string, kind: history.Kind, pairs := true) -> bool {
 	if ctx.plain_caret < 0 {
 		return false
 	}
 	from, to, _ := plain_selected(ctx)
 	closers := ctx.plain_closers
 	key, close := document.Pair_Key.None, u8(0)
-	if kind == .Typing && len(text) == 1 {
+	if pairs && kind == .Typing && len(text) == 1 {
 		key, close = document.pair_typed(ctx.doc.source, from, to, text[0], closers)
 	}
 	clear(&ctx.gone)
@@ -180,7 +182,8 @@ plain_typed :: proc(ctx: ^Ctx, text: string, kind: history.Kind) -> bool {
 		closers += 1
 	case .Wrap:
 		inner := string(ctx.doc.source[from:to])
-		wrapped := strings.concatenate({text, inner, string([]u8{close})}, context.temp_allocator)
+		wrapped := strings.concatenate({text, inner, string([]u8{close})})
+		defer delete(wrapped)
 		backward := ctx.plain_caret == from
 		plain_apply(ctx, {from, to, wrapped}, ctx.plain_anchor, backward ? to + 1 : from + 1, backward ? from + 1 : to + 1)
 		closers = 0

@@ -1702,6 +1702,10 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 			}
 			block = t.last
 			at = document.content_end(&ctx.doc, block)
+		} else if ctx.plain_on {
+			// An empty line of the source can have spaces: the table
+			// goes after them.
+			at, _ = document.line_at(ctx.doc.source, at)
 		}
 		edit, from_after, to_after := document.table_edit(&ctx.doc, block, at) or_return
 		defer delete(edit.text)
@@ -3149,6 +3153,14 @@ mdcore_insert :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool 
 	return insert(cast(^Ctx)handle, utf8, length, .Typing)
 }
 
+// `mdcore_insert` for the text of an input method while the reader makes
+// it. See the header.
+@(export)
+mdcore_insert_marked :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	return insert(cast(^Ctx)handle, utf8, length, .Typing, false)
+}
+
 // `mdcore_insert` for text that the reader did not type: a group of its
 // own for Undo. See the header.
 @(export)
@@ -3158,13 +3170,13 @@ mdcore_paste :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
 }
 
 @(private)
-insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bool {
+insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind, pairs := true) -> bool {
 	// From the look at the caret to the end of the change: no other
 	// change of the source comes between.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	if ctx.plain_on {
-		return length > 0 && plain_typed(ctx, string(utf8[:length]), kind)
+		return length > 0 && plain_typed(ctx, string(utf8[:length]), kind, pairs)
 	}
 	if ctx.caret < 0 || length <= 0 {
 		return false
@@ -3775,7 +3787,8 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	if ctx.plain_on && (!has_edit || character) {
 		// The source is the text as it is: Tab at a caret with no
 		// level of a list to make is a tab.
-		return !outdent && t.from == t.to && plain_insert(ctx, "\t", .Other)
+		// With a selection that is of no list, in its place.
+		return !outdent && plain_insert(ctx, "\t", .Other)
 	}
 	if !has_edit {
 		return false
@@ -6521,6 +6534,12 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 		}
 		return
 	}
+	select_all_held(ctx)
+}
+
+// Select All of the page. The caller holds the two locks.
+@(private)
+select_all_held :: proc(ctx: ^Ctx) {
 	ctx.selection = document.select_all(&ctx.doc)
 	// Its highlight is made with the next frame (`select_between` makes
 	// it now: for all of a long document that is 0.7 ms more).
