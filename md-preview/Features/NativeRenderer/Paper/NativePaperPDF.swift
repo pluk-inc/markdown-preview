@@ -142,6 +142,10 @@ enum NativePaperPDF {
                                             placed: Set<Int>, hasTop: Bool, assetBase: URL?) {
         switch MarkdownLinkTarget.resolve(href: target, assetBase: assetBase) {
         case .external(let address):
+            // Only an address that the app opens with no question (the
+            // web, mail): a PDF cannot ask, and it must not carry a
+            // `file:` or `javascript:` link that the app blocks.
+            guard ExternalLinkPolicy.decision(for: address, defaults: nil) == .open else { return }
             pdf.setURL(address as CFURL, for: rect)
         case .fragment(let fragment):
             switch MarkdownLinkTarget.place(forFragment: fragment, titles: titles) {

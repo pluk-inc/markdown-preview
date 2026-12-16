@@ -219,6 +219,28 @@ heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool)
 	return
 }
 
+// The tops of all of the headings, in the order of `heading_top`, in one
+// walk: up to `len(out)` of them. Returns how many headings there are.
+heading_tops :: proc(l: ^Layout, out: []f64) -> (count: int, changed: bool) {
+	if l.doc == nil {
+		return
+	}
+	for part, p in l.doc.parts {
+		for &b, slot in document.part_blocks(part) {
+			if b.kind != .Heading {
+				continue
+			}
+			if count < len(out) {
+				top, moved, _ := block_top(l, l.doc.starts[p] + slot)
+				out[count] = top
+				changed ||= moved
+			}
+			count += 1
+		}
+	}
+	return
+}
+
 // The last heading that starts at a height of the page or above it, with
 // the number that `heading_top` has for it; -1 for none. It reads the
 // records that are there and lays out nothing: a heading in a part with

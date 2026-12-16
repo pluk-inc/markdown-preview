@@ -9,6 +9,7 @@ import "core:math/rand"
 import "core:os"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 // The height of the printable area of a page of the tests: a Letter page
 // with the margins of the app's print style.
@@ -657,6 +658,71 @@ test_a_link_on_paper_has_the_rectangle_of_its_text :: proc(t: ^testing.T) {
 		_, after := link_at(&f.page, link.x + link.w + 6, f64(link.y + link.h / 2))
 		testing.expect(t, !before && !after, "the rectangle is not as wide as the text of its link")
 	}
+}
+
+// A link with text of the other direction in it has all of its text in
+// its rectangles: the edges of the ends of a range leave out the part of
+// the other direction.
+@(test)
+test_a_link_of_two_directions_has_all_of_its_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Start [abc \u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd](https://example.com) end\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	for op in ops {
+		if link, ok := op.(Paper_Link); ok {
+			append(&links, link)
+		}
+	}
+	b := document.block_at(&f.doc, 0)
+	p, slot := document.locate(&f.doc, 0)
+	part := &f.page.parts[p]
+	line := shaped_line(&f.page, p, part.boxes[slot].line_first)^
+	bytes := b.text.bytes[:]
+	checked := 0
+	for at := line.line.start; at < line.line.end; {
+		_, size := utf8.decode_rune(bytes[at:])
+		lo, hi := text.line_char_edges(line.line, at, at + size)
+		middle := line.x + (lo + hi) / 2
+		if .Link in document.span_at(&b.text, at).style && bytes[at] != ' ' {
+			inside := false
+			for link in links {
+				inside ||= middle >= link.x && middle <= link.x + link.w
+			}
+			testing.expectf(t, inside, "the character at byte %d is in no rectangle of the link", at)
+			checked += 1
+		}
+		at += size
+	}
+	testing.expect(t, checked == 11, "the link does not have its 11 letters")
+}
+
+// The tops of all of the headings in one walk are the tops that each
+// heading has on its own.
+@(test)
+test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# One\n\nText.\n\n## Two\n\n- list\n\n### Three\n\nMore text.\n\n## Four\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	tops: [8]f64
+	count, _ := heading_tops(&f.page, tops[:])
+	if !testing.expect_value(t, count, 4) {
+		return
+	}
+	for n in 0 ..< count {
+		top, _, ok := heading_top(&f.page, n)
+		testing.expect(t, ok && top == tops[n], "a heading has another top in the walk of all of them")
+	}
+	short: [2]f64
+	all, _ := heading_tops(&f.page, short[:])
+	testing.expect_value(t, all, 4)
+	testing.expect_value(t, short[1], tops[1])
 }
 
 // The bar of a fraction and the sign of a root belong to their line: they

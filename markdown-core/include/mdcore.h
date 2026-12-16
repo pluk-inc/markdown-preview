@@ -1286,6 +1286,11 @@ void mdcore_forget_code_views(void *ctx);
 // lays that part of the page out, so the page can be another height after
 // this (mdcore_page_area). False for no such heading.
 bool mdcore_heading_top(void *ctx, long index, double *y);
+// The heights where all of the headings start, in the same order, in one
+// walk of the document (mdcore_heading_top walks to its heading each
+// time): up to `capacity` of them in `out`. It lays out what is not laid
+// out, as mdcore_heading_top does. Returns the number of headings.
+long mdcore_heading_tops(void *ctx, double *out, long capacity);
 // The last heading that starts at a height of the page or above it, with
 // the same count: for a host that shows in an outline where the reader
 // is. -1 for no heading there. The host asks at each step of a scroll, so

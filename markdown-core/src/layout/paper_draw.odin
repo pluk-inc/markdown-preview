@@ -10,6 +10,7 @@
 // x of the layout. Nothing is put on a whole pixel: paper has none.
 package layout
 
+import "core:unicode/utf8"
 import "../base"
 import "../document"
 import "../extension"
@@ -343,14 +344,26 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 				at := max(span.start, from_byte)
 				end := min(span.end, to_byte)
 				if link, linked := span_link(l, span); linked && at < end {
-					left, right := text.line_char_edges(line.line, at - para.base, end - para.base)
-					rect := Paper_Link{line.x + left, line.top + dy, right - left, line.height, link}
-					before := last_link >= 0 ? &out[last_link].(Paper_Link) : nil
-					if before != nil && before.link == link && abs(before.x + before.w - rect.x) < 0.5 {
-						before.w = rect.x + rect.w - before.x
-					} else if rect.w > 0 {
-						last_link = len(out)
-						append(out, rect)
+					// Each character, as `link_at` finds them: the edges of
+					// a range are of its two ends, and text of the other
+					// direction can be between them. A character next to
+					// the last rectangle of the link makes it wider.
+					bytes := para.src.bytes[:]
+					for char := at; char < end; {
+						_, size := utf8.decode_rune(bytes[char:end])
+						left, right := text.line_char_edges(line.line, char - para.base, char + size - para.base)
+						char += size
+						rect := Paper_Link{line.x + left, line.top + dy, right - left, line.height, link}
+						before := last_link >= 0 ? &out[last_link].(Paper_Link) : nil
+						if before != nil && before.link == link && before.y == rect.y &&
+						   rect.x <= before.x + before.w + 0.5 && rect.x + rect.w >= before.x - 0.5 {
+							right := max(before.x + before.w, rect.x + rect.w)
+							before.x = min(before.x, rect.x)
+							before.w = right - before.x
+						} else if rect.w > 0 {
+							last_link = len(out)
+							append(out, rect)
+						}
 					}
 				}
 				for at < end {

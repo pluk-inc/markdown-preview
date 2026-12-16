@@ -5770,6 +5770,25 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 
 // See the header.
 @(export)
+mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	take_place(ctx)
+	fold_slide_end(ctx)
+	count, changed := layout.heading_tops(&ctx.page, out[:max(int(capacity), 0)])
+	if changed {
+		layout_changed(ctx)
+	}
+	return c.long(count)
+}
+
+// See the header.
+@(export)
 mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definition: ^bool) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle

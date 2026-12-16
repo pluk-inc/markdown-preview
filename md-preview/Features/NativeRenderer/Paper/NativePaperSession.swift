@@ -221,12 +221,16 @@ final class NativePaperSession {
     /// of a PDF.
     func headings() -> [Heading] {
         guard !isClosed, !pages.isEmpty else { return [] }
-        return NativeRendererView.outlineHeadings(of: ctx).enumerated().compactMap { index, heading in
-            var y = 0.0
-            guard mdcore_heading_top(ctx, index, &y) else { return nil }
-            // The page where it starts; the space at a cut is of none, and
-            // a heading there starts the next page.
-            let page = pages.firstIndex { $0.top + $0.height > y } ?? pages.count - 1
+        let outline = NativeRendererView.outlineHeadings(of: ctx)
+        var tops = [Double](repeating: 0, count: outline.count)
+        let count = tops.withUnsafeMutableBufferPointer { mdcore_heading_tops(ctx, $0.baseAddress, $0.count) }
+        guard count == outline.count else { return [] }
+        // The page where each starts, from the last one's: the headings
+        // are in order. The space at a cut is of no page, and a heading
+        // there starts the next page.
+        var page = 0
+        return zip(outline, tops).map { heading, y in
+            while page < pages.count - 1, pages[page].top + pages[page].height <= y { page += 1 }
             return Heading(level: heading.level, title: heading.title, page: page, y: max(0, y - pages[page].top))
         }
     }
