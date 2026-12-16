@@ -963,13 +963,14 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
-	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
+	paper := on_paper(l)
+	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:], paper, paper ? paper_pieces(l, part, para) : nil)
 }
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = text.paragraph_create(label, runs[:], on_paper(l))
 }
 
 // Breaks a paragraph of the open part into lines of `width` at (x, y).

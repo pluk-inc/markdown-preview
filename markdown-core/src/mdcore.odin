@@ -3741,6 +3741,61 @@ mdcore_paper_page :: proc "c" (handle: rawptr, page: c.long, top, height: ^f64) 
 	return true
 }
 
+// The steps that draw a page of paper (`layout.paper_page_ops`), and its
+// height. Under `hold`: memory of the call.
+@(private)
+paper_ops :: proc(ctx: ^Ctx, page: c.long) -> (ops: []layout.Paper_Op, height: f32, ok: bool) {
+	if !ctx.layout_valid || page < 0 || int(page) >= len(ctx.paper_pages) {
+		return
+	}
+	p := ctx.paper_pages[page]
+	list := make([dynamic]layout.Paper_Op, context.temp_allocator)
+	layout.paper_page_ops(&ctx.page, p.top, p.bottom, &list)
+	return list[:], f32(p.bottom - p.top), true
+}
+
+// See the header.
+@(export)
+mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if ops, height, ok := paper_ops(ctx, page); ok && cg_context != nil {
+		renderer.paper_draw(ops, cg_context, height)
+	}
+}
+
+// A picture of a page of paper for the host (`mdcore_paper_image`).
+Host_Paper_Image :: struct {
+	address:          [^]u8,
+	length:           c.long,
+	x, y, w, h, radius: f64,
+}
+
+// See the header.
+@(export)
+mdcore_paper_images :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Image, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	ops, _, ok := paper_ops(ctx, page)
+	if !ok {
+		return 0
+	}
+	count := 0
+	for op in ops {
+		if image, is_image := op.(layout.Paper_Image); is_image {
+			if count < int(capacity) {
+				out[count] = {raw_data(image.address), c.long(len(image.address)), f64(image.x), f64(image.y), f64(image.w), f64(image.h), f64(image.radius)}
+			}
+			count += 1
+		}
+	}
+	return c.long(count)
+}
+
 // See the header.
 @(export)
 mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {

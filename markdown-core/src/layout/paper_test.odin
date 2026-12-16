@@ -466,3 +466,32 @@ test_random_documents_break_into_pages :: proc(t: ^testing.T) {
 		free_all(context.temp_allocator)
 	}
 }
+
+// An alert is one card on paper: the pieces of its title and of its
+// body are one fill, with its four round corners, and it comes before the
+// text that is on it.
+@(test)
+test_alert_is_one_card_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "> [!WARNING]\n> An alert with a title and a body.\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	cards, text_seen := 0, false
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Text:
+			text_seen = true
+		case Paper_Fill:
+			if o.w == 504 {
+				cards += 1
+				testing.expect(t, !text_seen, "a card after the text")
+				testing.expect_value(t, o.corners, bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right})
+			}
+		}
+	}
+	testing.expect_value(t, cards, 1)
+	testing.expect(t, text_seen)
+}

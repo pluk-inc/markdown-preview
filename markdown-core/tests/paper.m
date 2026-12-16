@@ -8,6 +8,7 @@
 // exits with 1 when one failed.
 #import <Foundation/Foundation.h>
 #import <CoreText/CoreText.h>
+#import <PDFKit/PDFKit.h>
 #include "mdcore.h"
 
 static int failures = 0;
@@ -126,6 +127,106 @@ static void test_pictures_settle(void) {
     mdcore_destroy(ctx);
 }
 
+// The pages of a renderer as a PDF in memory, a page of US Letter for
+// each page of the core, with the margins of the print style.
+static PDFDocument *paper_pdf(void *ctx, NSData **bytes) {
+    long count = mdcore_paper_pages(ctx);
+    NSMutableData *data = [NSMutableData data];
+    CGDataConsumerRef consumer = CGDataConsumerCreateWithCFData((__bridge CFMutableDataRef)data);
+    CGRect paper = CGRectMake(0, 0, 612, 792);
+    CGContextRef pdf = CGPDFContextCreate(consumer, &paper, NULL);
+    for (long page = 0; page < count; page++) {
+        CGPDFContextBeginPage(pdf, NULL);
+        CGContextSaveGState(pdf);
+        // The top left of the printable area, with y down.
+        CGContextTranslateCTM(pdf, 54, 792 - 36);
+        CGContextScaleCTM(pdf, 1, -1);
+        mdcore_paper_draw(ctx, page, pdf);
+        CGContextRestoreGState(pdf);
+        CGPDFContextEndPage(pdf);
+    }
+    CGPDFContextClose(pdf);
+    CGContextRelease(pdf);
+    CGDataConsumerRelease(consumer);
+    PDFDocument *doc = [[PDFDocument alloc] initWithData:data];
+    EXPECT(doc.pageCount == (NSUInteger)count, "%ld pages in the PDF, %ld in the core", (long)doc.pageCount, count);
+    if (bytes) {
+        *bytes = data;
+    }
+    return doc;
+}
+
+// The full sample as a PDF: the pages have the size of the paper, and
+// PDFKit finds the text of the document in them, inside the margins.
+static void test_full_sample_pdf(NSString *samples) {
+    NSString *path = [samples stringByAppendingPathComponent:@"full.md"];
+    NSString *markdown = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    void *ctx = paper_renderer(markdown.UTF8String, 12);
+    lay_out(ctx, 0, 0);
+    NSData *data;
+    PDFDocument *doc = paper_pdf(ctx, &data);
+    NSMutableString *all = [NSMutableString string];
+    for (NSUInteger i = 0; i < doc.pageCount; i++) {
+        PDFPage *page = [doc pageAtIndex:i];
+        NSRect box = [page boundsForBox:kPDFDisplayBoxMediaBox];
+        EXPECT(box.size.width == 612 && box.size.height == 792, "page %lu is %s", (unsigned long)i, NSStringFromRect(box).UTF8String);
+        NSString *string = page.string ?: @"";
+        [all appendString:string];
+        [all appendString:@" "];
+        // The text is inside the margins.
+        if (string.length > 0) {
+            NSRect used = [[page selectionForRange:NSMakeRange(0, string.length)] boundsForPage:page];
+            EXPECT(NSMinX(used) >= 54 - 1 && NSMaxX(used) <= 612 - 54 + 1, "page %lu: text from x %f to %f", (unsigned long)i, NSMinX(used), NSMaxX(used));
+            EXPECT(NSMinY(used) >= 43.2 - 1 && NSMaxY(used) <= 792 - 36 + 1, "page %lu: text from y %f to %f", (unsigned long)i, NSMinY(used), NSMaxY(used));
+        }
+    }
+    // Each word of the text of the document is in the PDF. PDFKit gives
+    // a ligature as one character.
+    NSDictionary *ligatures = @{@"ﬀ": @"ff", @"ﬁ": @"fi", @"ﬂ": @"fl", @"ﬃ": @"ffi", @"ﬄ": @"ffl"};
+    for (NSString *ligature in ligatures) {
+        [all replaceOccurrencesOfString:ligature withString:ligatures[ligature] options:0 range:NSMakeRange(0, all.length)];
+    }
+    mdcore_select_all(ctx);
+    long length;
+    const char *bytes = mdcore_selection_text(ctx, &length);
+    NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+    NSCharacterSet *notLetters = NSCharacterSet.letterCharacterSet.invertedSet;
+    // Not the words of formulas (their LaTeX) and of the alternative text
+    // of images: the page shows a formula and a picture.
+    NSMutableSet *hidden = [NSMutableSet set];
+    NSRegularExpression *shown = [NSRegularExpression regularExpressionWithPattern:@"\\$\\$[\\s\\S]*?\\$\\$|\\$[^$\\n]+\\$|```math[\\s\\S]*?```|!\\[[^\\]]*\\]" options:0 error:nil];
+    for (NSTextCheckingResult *match in [shown matchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)]) {
+        [hidden addObjectsFromArray:[[markdown substringWithRange:match.range] componentsSeparatedByCharactersInSet:notLetters]];
+    }
+    int missing = 0;
+    for (NSString *word in [text componentsSeparatedByCharactersInSet:notLetters]) {
+        if (word.length >= 3 && ![hidden containsObject:word] && ![all containsString:word]) {
+            missing += 1;
+            if (missing <= 20) {
+                fprintf(stderr, "  not in the PDF: %s\n", word.UTF8String);
+            }
+        }
+    }
+    EXPECT(missing == 0, "%d words of the document are not in the PDF", missing);
+    if (getenv("MDCORE_PAPER_PDF")) {
+        [data writeToFile:@(getenv("MDCORE_PAPER_PDF")) atomically:YES];
+    }
+    mdcore_destroy(ctx);
+}
+
+// A diagram is drawn as lines and text, and the text after it is drawn
+// too: the drawing of a figure once freed the steps of the rest of the
+// page.
+static void test_text_after_diagram(void) {
+    void *ctx = paper_renderer("```mermaid\ngraph LR\n    A[Start] --> B[Done]\n```\n\nThe text after the diagram.\n", 12);
+    lay_out(ctx, 0, 0);
+    PDFDocument *doc = paper_pdf(ctx, NULL);
+    NSString *string = [doc pageAtIndex:0].string ?: @"";
+    EXPECT([string containsString:@"Start"] && [string containsString:@"Done"], "the diagram's text is not in the PDF: %s", string.UTF8String);
+    EXPECT([string containsString:@"The text after the diagram."], "the text after the diagram is not in the PDF: %s", string.UTF8String);
+    mdcore_destroy(ctx);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -135,6 +236,8 @@ int main(int argc, char **argv) {
         NSString *samples = @(argv[1]);
         test_full_sample(samples);
         test_pictures_settle();
+        test_full_sample_pdf(samples);
+        test_text_after_diagram();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

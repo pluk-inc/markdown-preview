@@ -606,6 +606,36 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 	return true
 }
 
+// Draws the view box into the rectangle (x, y, w, h) of a context of
+// the caller whose y goes down (a page of paper), as lines, shapes, and
+// text, not pixels. False, with nothing drawn, for a drawing with a mask:
+// a mask is a picture of pixels of the size of the drawing
+// (`alpha_context`), so the caller draws that one as pixels (`draw`).
+draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
+	if s == nil || w <= 0 || h <= 0 || s.box[2] <= 0 || s.box[3] <= 0 {
+		return false
+	}
+	for element in s.doc.elements {
+		for a in element.attribs {
+			if a.key == "mask" {
+				return false
+			}
+		}
+	}
+	cg := Ref(ctx)
+	CGContextSaveGState(cg)
+	defer CGContextRestoreGState(cg)
+	set_time(s, 0)
+	// The size of the drawing for what is made of pixels in it (a
+	// filter): its points.
+	s.width, s.height = int(math.ceil(w)), int(math.ceil(h))
+	sx, sy := w / s.box[2], h / s.box[3]
+	CGContextConcatCTM(cg, {sx, 0, 0, sy, x - s.box[0] * sx, y - s.box[1] * sy})
+	draw_element(s, cg, 0)
+	free_all(context.temp_allocator)
+	return true
+}
+
 // The colors of a drawing are of one color space, made one time: sRGB,
 // the space of the colors of SVG and of the layer of the renderer that
 // shows the pixels. (Measured on macOS 27: the pixels of fills, of a fill

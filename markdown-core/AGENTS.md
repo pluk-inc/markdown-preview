@@ -1223,6 +1223,23 @@ steps is the stack that starts with `feature/native-print-surface`.
   runs, and its paragraphs split the runs where the color changes (an
   attribute with the number of the color: the shapes stay the same but
   for a ligature across the change, 0.04 pt in a line of 419 pt).
+- The core draws a page (`layout.paper_page_ops`, then
+  `renderer.paper_draw`, `mdcore_paper_draw`) into the context that the
+  host gives: fills, the shapes of icons and formulas, glyphs, lines of
+  text, and figures as vector paths (`svg.draw_into`; one with a mask as
+  pixels at three times its size, because a mask of the SVG drawer is a
+  bitmap). The host draws the pictures of images (`mdcore_paper_images`)
+  and the boxes of tasks (`mdcore_tasks`), as on screen, and the
+  background. Traps that the PDF tests found: the text of paper takes
+  the fill color of the context (`kCTForegroundColorFromContext`), or
+  each run is black; the text matrix and the text position are no part
+  of the saved state; the run of an object (a formula, a picture) is not
+  drawn, or a PDF has U+FFFC in its text; the text of a line comes
+  before the steps of its objects, or PDFKit puts a formula's glyphs at
+  the start of the line; the SVG package frees the working memory at
+  each drawing (`free_all`), so a figure gets a memory of its own; an
+  alert is one fill on paper (its pieces in each box are joined), drawn
+  before all text.
 
 ## Rules for the code
 
@@ -1772,6 +1789,9 @@ document) are glyphs drawn for the first time and the first growth of the
 glyph atlas. Later passes over the same text have none.
 
 ## Open work
+
+- Paper does not draw the tints of the lines of a diff in code blocks
+  yet (`paper_page_ops`).
 
 For a large document (5 to 10 MB), from the profile of 2026-11-29, in
 the order of what it costs (`BENCHMARKS.md`, "A large document"):
@@ -5216,3 +5236,8 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `mdcore_paper_page`). The tests cut 2,400 generated documents at
   random page heights (60 seeds): no line or row on two pages, nothing
   drawn between pages, no page that ends with a heading after text.
+- **2026-12-16** — Paper draws (`mdcore_paper_draw`,
+  `mdcore_paper_images`): `tests/paper.m` writes the full sample as a
+  PDF and checks it with PDFKit (the size of each page, text inside the
+  margins, each word of the document in the PDF), and a diagram before
+  text.
