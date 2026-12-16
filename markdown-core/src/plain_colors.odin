@@ -363,6 +363,12 @@ plain_colors_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change:
 		_, last := document.block_source(&ctx.doc, min(change.first + change.added, ctx.doc.count) - 1)
 		looks = {min(looks[0], first), max(looks[1], last)}
 	}
+	// An edit in front matter (also one that makes it longer: a closing
+	// line that goes takes the blocks up to the next line of dashes, and
+	// the document gives no blocks for them): all of it has new looks.
+	if hidden := ctx.doc.hidden; hidden > document.bom_size(ctx.doc.source) && edit.start < hidden {
+		looks = {0, max(looks[1], hidden)}
+	}
 	kept := 0
 	for piece in ctx.plain_pieces {
 		piece := piece
