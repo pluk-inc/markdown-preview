@@ -255,6 +255,11 @@ bool mdcore_paragraph_below(void *ctx);
 // what goes). Does nothing with no caret. False when nothing changed: no
 // caret, no text, or a selection that has no edit.
 bool mdcore_insert(void *ctx, const char *utf8, long length);
+// mdcore_insert for the text of an input method while the reader makes
+// it (marked text): it goes in as it is, with no rule for a bracket or a
+// quote mark, because the next form of the text takes the place of
+// exactly these bytes.
+bool mdcore_insert_marked(void *ctx, const char *utf8, long length);
 // mdcore_insert for text that the reader did not type (a paste, Control-Y):
 // it is one step of Undo of its own, and typed text after it is another.
 bool mdcore_paste(void *ctx, const char *utf8, long length);
