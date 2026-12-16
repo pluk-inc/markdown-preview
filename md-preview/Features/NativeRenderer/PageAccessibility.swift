@@ -1056,14 +1056,15 @@ nonisolated final class ColumnElement: NSAccessibilityElement, @unchecked Sendab
     override func accessibilityParent() -> Any? { table }
     override func accessibilityIndex() -> Int { column }
     override func accessibilityChildren() -> [Any]? {
-        guard let table, table.refreshed() else { return [] }
+        guard let table, table.refreshed(), column < table.columns else { return [] }
         let index = column
         return table.kids.compactMap { ($0 as? RowElement)?.cells[safe: index] }
     }
 
     // Its first and its last cell, with no cell made.
     override func accessibilityFrame() -> NSRect {
-        guard let table, table.refreshed() else { return .zero }
+        // A column that the table has no more (a column was removed).
+        guard let table, table.refreshed(), column < table.columns else { return .zero }
         let (block, first, last) = (table.block, column, (table.kids.count - 1) * table.columns + column)
         return table.withTree(.zero) { tree in
             tree.screenRect(tree.pageFrame(of: block, cell: first).union(tree.pageFrame(of: block, cell: last)))
