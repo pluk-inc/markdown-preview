@@ -537,6 +537,38 @@ test_alert_is_one_card_on_paper :: proc(t: ^testing.T) {
 	testing.expect(t, text_seen)
 }
 
+// The same formula with an error in a heading and in the text: two sizes
+// of its error line, and the first one's fonts are still there when the
+// page is drawn.
+@(test)
+test_a_formula_error_at_two_sizes_keeps_its_fonts_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# Head $\\nothing$\n\nText $\\nothing$\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	sizes := 0
+	last: base.Font
+	for op in ops {
+		glyph, is_glyph := op.(Paper_Glyph)
+		if !is_glyph || glyph.color != FORMULA_ERROR {
+			continue
+		}
+		if glyph.font != last {
+			sizes += 1
+			last = glyph.font
+		}
+		kept := false
+		for run in f.page.formulas.paper {
+			kept ||= run.font == glyph.font
+		}
+		testing.expect(t, kept, "a font of an error is not kept for the page")
+	}
+	testing.expect(t, sizes >= 2, "the two errors have one font")
+}
+
 // An alert in an alert: each is one card, the outer one first.
 @(test)
 test_nested_alerts_are_two_cards_on_paper :: proc(t: ^testing.T) {

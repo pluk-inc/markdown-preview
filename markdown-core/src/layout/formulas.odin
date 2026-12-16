@@ -109,6 +109,10 @@ Formulas :: struct {
 	// Working memory of `formula_show`, and of the line of an error.
 	quads:   [dynamic]base.Quad,
 	buffer:  text.Glyph_Buffer,
+	// The fonts of the errors on the last page of paper: its steps draw
+	// them after the error of the same formula at another size dropped
+	// the record's (`paper_formula`).
+	paper:   [dynamic]Formula_Run,
 }
 
 @(private)
@@ -168,6 +172,8 @@ formulas_destroy :: proc(f: ^Formulas) {
 	delete(f.fonts)
 	delete(f.others)
 	delete(f.quads)
+	formula_runs_drop(&f.paper)
+	delete(f.paper)
 	text.glyph_buffer_destroy(&f.buffer)
 	f^ = {}
 }
