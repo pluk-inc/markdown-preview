@@ -1,6 +1,7 @@
 package layout
 
 import "../document"
+import "core:slice"
 import "../text"
 import "core:bytes"
 import "core:slice"
@@ -204,6 +205,42 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		}
 	}
 	slice.sort_by(out[start_count:], proc(a, b: Page_Rect) -> bool { return a.y < b.y })
+}
+
+// The first byte of each line that the layout breaks the text of a block
+// or a cell into, in their order. None for a block with no layout.
+line_starts :: proc(l: ^Layout, block, cell: int, out: ^[dynamic]int) {
+	at := document.Address{block = block, cell = cell}
+	src := l.doc == nil ? nil : document.text_at(l.doc, at)
+	if src == nil {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	part := &l.parts[p]
+	if slot >= len(part.boxes) {
+		return
+	}
+	first := len(out)
+	// The lines of a table are of all of its cells, row by row.
+	for line in part.lines[part.boxes[slot].line_first:part.boxes[slot].line_end] {
+		para := &part.paras[line.para]
+		if para.src == src {
+			append(out, para.base + line.line.start)
+		}
+	}
+	if len(out) == first {
+		return
+	}
+	// An empty line of code has no line of the layout: it starts after
+	// its line break.
+	for c, i in src.bytes {
+		if c == '\n' && i + 1 < len(src.bytes) {
+			append(out, i + 1)
+		}
+	}
+	slice.sort(out[first:])
+	unique := slice.unique(out[first:])
+	resize(out, first + len(unique))
 }
 
 // False for a figure whose drawing the layout made and that failed: the

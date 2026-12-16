@@ -1366,11 +1366,11 @@ const char *mdcore_selection_reader_copy(void *ctx, long *length);
 // built with a core from before them (bench/bench.m).
 #define MDCORE_DESCRIBES 1
 
-// Goes up with each change of the blocks of the document or of their
-// texts: an edit, a parse, a task that is checked, the marks that show at
-// a caret, another setting of line breaks. With mdcore_layout_revision
-// (which goes up when a block gets another place, and when an alert opens
-// or closes) it says when a host makes its tree again. Never waits.
+// Goes up with each change of what mdcore_blocks says: an edit, a parse,
+// a task that is checked, the marks that show at a caret, another setting
+// of line breaks, an alert that opens or closes (its blocks are hidden or
+// not). It says when a host makes its tree again; mdcore_layout_revision
+// says when its frames change. Never waits.
 long mdcore_document_revision(void *ctx);
 
 // How many blocks the document has.
@@ -1510,6 +1510,11 @@ bool mdcore_block_lay_out(void *ctx, long block);
 // layout has them (mdcore_block_lay_out). Writes at most `capacity` and
 // returns how many there are.
 long mdcore_block_range_rects(void *ctx, long block, long cell, long from, long to, mdcore_rect *out, long capacity);
+// The first byte of each line of the text of a block or a cell, as the
+// page breaks it (after a line break of the text, and where it wraps),
+// in their order. None for a block with no layout. Writes at most
+// `capacity` and returns how many there are.
+long mdcore_block_line_starts(void *ctx, long block, long cell, long *out, long capacity);
 
 // The text nearest to a point of the page (x in the view, y in document
 // space) in what is laid out: its block, its cell, and its byte. No caret

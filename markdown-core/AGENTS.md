@@ -1217,6 +1217,14 @@ knows no platform. The app's native page uses them in Read mode
   `document.alert_title`, which the layout's marker uses too), and
   `line` is the source line of a task's "[ ]", which
   `mdcore_set_task_checked` takes.
+- `mdcore_document_revision` counts an alert that opens or closes too
+  (`Layout.fold_changes`): which blocks are `hidden` is part of what
+  `mdcore_blocks` says, and a host makes its tree again for it.
+- `mdcore_block_line_starts` gives the lines of a text from the layout's
+  line records, and the start after each line break (an empty line of
+  code has no record). A host that guesses them from
+  `mdcore_block_range_rects` and `mdcore_place_at` gets a text from right
+  to left wrong: the left edge of its line is not its start.
 
 The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
 2026-12-16):
@@ -1242,8 +1250,12 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
 - The text that a client reads puts the words of an image (its
   alternative text, else its file name) and of a formula (its LaTeX)
   where the core has U+FFFC, and maps the client's UTF-16 offsets to the
-  core's bytes (`SpokenText`). The lines come from the rectangles of the
-  text and the place at the left of each.
+  core's bytes (`SpokenText`), for headings and cells too. A range of a
+  client that ends in the words of an item has all of the item. The lines
+  come from `mdcore_block_line_starts`, kept until the layout revision
+  changes (a window of another width wraps the text in another way).
+- A list goes on only when the block before is in one of its items: a
+  rule between two lists makes two lists, though it has no element.
 - An element stays the same object through a change that keeps its kind
   and its source start (so the cursor of a client stays on a task that
   was checked).

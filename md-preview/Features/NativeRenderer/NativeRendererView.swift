@@ -1397,13 +1397,14 @@ final class NativeRendererView: NSView {
     }
 
     /// Lays out the part of the page that has a block and scrolls to the
-    /// block when it does not show: an accessibility client goes to it.
-    func showBlockForAccessibility(_ block: Int) {
+    /// block, or a cell of it (-1 for all of it), when it does not show:
+    /// an accessibility client goes to it.
+    func showBlockForAccessibility(_ block: Int, cell: Int) {
         guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
         // The page can have another height with that part laid out.
         updatePageArea()
         var frame = mdcore_frame()
-        guard mdcore_block_frame(ctx, block, -1, &frame) else { return }
+        guard mdcore_block_frame(ctx, block, cell, &frame) else { return }
         reveal(top: frame.y, height: frame.height, room: Self.headingRoom)
         setNeedsDraw()
     }

@@ -61,7 +61,8 @@ Host_Rect :: struct {
 @(export)
 mdcore_document_revision :: proc "c" (handle: rawptr) -> c.long {
 	ctx := cast(^Ctx)handle
-	return c.long(sync.atomic_load(&ctx.doc.revision))
+	// Two counts that only go up: their sum goes up with each one.
+	return c.long(sync.atomic_load(&ctx.doc.revision) + sync.atomic_load(&ctx.page.fold_changes))
 }
 
 // See the header.
@@ -285,6 +286,24 @@ mdcore_block_range_rects :: proc "c" (handle: rawptr, block, cell, from, to: c.l
 		out[i] = {r.x, r.y, r.width, r.height}
 	}
 	return c.long(len(rects))
+}
+
+// See the header.
+@(export)
+mdcore_block_line_starts :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]c.long, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || block < 0 || int(block) >= ctx.doc.count {
+		return 0
+	}
+	starts := make([dynamic]int, context.temp_allocator)
+	layout.line_starts(&ctx.page, int(block), int(cell), &starts)
+	for start, i in starts[:min(len(starts), max(int(capacity), 0))] {
+		out[i] = c.long(start)
+	}
+	return c.long(len(starts))
 }
 
 // See the header.

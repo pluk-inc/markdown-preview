@@ -187,7 +187,11 @@ test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
 		testing.expect(t, on && title == 0)
 		_, on = fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[1].top) + 2)
 		testing.expect(t, !on)
+		// Each change of a fold is counted: an accessibility client then
+		// makes its tree again, with other blocks hidden.
+		changes := l.fold_changes
 		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, l.fold_changes, changes + 1)
 		testing.expect_value(t, check(l), "")
 		closed = heights(l)
 		testing.expect(t, closed[1] == 0 && closed[2] == 0 && closed[3] < open[3])
@@ -199,7 +203,9 @@ test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
 	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
 		testing.expect_value(t, heights(l), closed)
 		// An editor shows it open, and a reader as it was.
+		changes := l.fold_changes
 		testing.expect(t, folds_show_all(l, true))
+		testing.expect(t, l.fold_changes > changes)
 		testing.expect_value(t, check(l), "")
 		testing.expect_value(t, heights(l), open)
 		_, on := fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[0].top) + 2)

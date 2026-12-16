@@ -109,10 +109,13 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
         byBlock = Array(repeating: nil, count: infos.count)
         headings = []
+        // The block before on the page, also one with no element (a rule).
+        var last: mdcore_block_info?
         for (index, info) in infos.enumerated() {
             // A block in a closed alert is not on the page, and has no
             // element, as for a reader who sees it.
             if info.hidden { continue }
+            defer { last = info }
             let depth = Int(info.depth), keeps = max(depth - Int(info.opens), 0)
             if open.count > keeps { open.removeLast(open.count - keeps) }
             let start = Int(info.source_start)
@@ -121,11 +124,14 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                 switch level < 32 ? (info.nest >> UInt64(2 * level)) & 3 : 1 {
                 case 2:
                     // An item goes into the list right before it at its
-                    // level, when one of the same kind is there.
+                    // level, when one of the same kind is there and the
+                    // block before is in an item at this level (no rule
+                    // between them).
                     let ordered = info.marker == Int32(MDCORE_MARKER_NUMBER.rawValue)
                     let before = open.isEmpty ? roots.last : open.last?.kids.last
+                    let inItem = last.map { Int($0.depth) > level && ($0.nest >> UInt64(2 * level)) & 3 == 2 } ?? false
                     let list: PageElement
-                    if let before, before.role == .list, before.ordered == ordered {
+                    if inItem, let before, before.role == .list, before.ordered == ordered {
                         list = before
                     } else {
                         list = element(Key(kind: .list, start: start, extra: level), .list, block: index)
@@ -173,7 +179,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             let heading = element(key, PageElement.headingRole, block: index)
             heading.level = Int(info.level)
             // Now: the rotor of headings searches the titles.
-            heading.label = text(of: index, cell: 0)
+            heading.label = spokenText(of: index, cell: 0).string
             return heading
         case MDCORE_KIND_CODE.rawValue:
             // A group named by its language, with the code in it, as
@@ -228,23 +234,18 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         }
     }
 
-    /// The text of a block or a cell as the core has it.
-    fileprivate func text(of block: Int, cell: Int) -> String {
-        var length = 0
-        return utf8String(mdcore_block_text(ctx, block, cell, &length), length)
-    }
-
     /// The text of a row of a table, its cells in their order.
     fileprivate func rowText(of block: Int, row: Int, columns: Int) -> String {
-        (0..<columns).map { text(of: block, cell: row * columns + $0) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        (0..<columns).map { spokenText(of: block, cell: row * columns + $0).string }
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// The text of a block as a client hears it.
-    fileprivate func spokenText(of block: Int) -> SpokenText {
+    /// The text of a block or of a cell as a client hears it.
+    fileprivate func spokenText(of block: Int, cell: Int) -> SpokenText {
         var length = 0
-        guard let pointer = mdcore_block_text(ctx, block, 0, &length) else { return SpokenText(bytes: [], swaps: []) }
+        guard let pointer = mdcore_block_text(ctx, block, cell, &length) else { return SpokenText(bytes: [], swaps: []) }
         let bytes = Array(UnsafeRawBufferPointer(start: pointer, count: length))
-        let items = coreArray(mdcore_inline(), count: 16) { mdcore_block_inlines(ctx, block, 0, $0, $1) }
+        let items = coreArray(mdcore_inline(), count: 16) { mdcore_block_inlines(ctx, block, cell, $0, $1) }
         var swaps: [(from: Int, to: Int, words: String)] = []
         for item in items where item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue) || item.kind == Int32(MDCORE_INLINE_FORMULA.rawValue) {
             let image = item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue)
@@ -261,9 +262,11 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     // MARK: Places
 
+    fileprivate var layoutRevision: Int { mdcore_layout_revision(ctx) }
+
     /// The frame of a block in the space of the page.
     fileprivate func pageFrame(of block: Int) -> NSRect {
-        let revision = mdcore_layout_revision(ctx)
+        let revision = layoutRevision
         if revision != frameRevision || frames.count != byBlock.count {
             frameRevision = revision
             frames = [mdcore_frame](repeating: mdcore_frame(), count: byBlock.count)
@@ -296,6 +299,12 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     /// the space of the page: none for a block with no layout.
     fileprivate func pageRects(of block: Int, from: Int, to: Int) -> [NSRect] {
         coreArray(mdcore_rect(), count: 16) { mdcore_block_range_rects(ctx, block, 0, from, to, $0, $1) }.map(\.rect)
+    }
+
+    /// The first byte of each line of the text of a block: none with no
+    /// layout.
+    fileprivate func lineStarts(of block: Int) -> [Int] {
+        coreArray(0, count: 16) { mdcore_block_line_starts(ctx, block, 0, $0, $1) }
     }
 
     /// The block, cell, and byte of the text at a point of the page.
@@ -423,12 +432,13 @@ nonisolated struct SpokenText {
         self.pieces = pieces
     }
 
-    /// The core's byte of a UTF-16 offset of the string: an offset in
-    /// the words of an item is the item's first byte.
-    func byte(ofUnit unit: Int) -> Int {
+    /// The core's byte of a UTF-16 offset of the string. An offset in the
+    /// words of an item is the item's first byte, or its end for the end
+    /// of a range (`end`), so a range in the words has all of the item.
+    func byte(ofUnit unit: Int, end: Bool = false) -> Int {
         guard let piece = pieces.last(where: { $0.unit <= unit }) else { return 0 }
         let into = min(unit - piece.unit, piece.units)
-        if piece.swapped { return into == 0 ? piece.byte : piece.byte + piece.bytes }
+        if piece.swapped { return into == 0 || !end ? piece.byte : piece.byte + piece.bytes }
         let index = String.Index(utf16Offset: into, in: piece.text)
         return piece.byte + piece.text[..<index].utf8.count
     }
@@ -470,7 +480,9 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     /// Its value is the text of its block, read by word and by line.
     fileprivate var reads = false
     private var spoken: SpokenText?
-    private var lineStarts: [Int]?
+    /// The starts of its lines, and the revision of the layout that broke
+    /// them.
+    private var lineStarts: (starts: [Int], revision: Int)?
 
     required override init() { super.init() }
 
@@ -512,7 +524,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     private var text: SpokenText {
         if let spoken { return spoken }
         let block = block
-        let made = withTree(SpokenText(bytes: [], swaps: [])) { $0.spokenText(of: block) }
+        let made = withTree(SpokenText(bytes: [], swaps: [])) { $0.spokenText(of: block, cell: 0) }
         spoken = made
         return made
     }
@@ -567,8 +579,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     // name of this action is in AppKit from macOS 26 on only).
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         if action.rawValue == "AXScrollToVisible" {
-            let block = block
-            withTree(()) { $0.view.showBlockForAccessibility(block) }
+            let (block, cell) = (block, row.map { $0 * columns } ?? -1)
+            withTree(()) { $0.view.showBlockForAccessibility(block, cell: cell) }
             return
         }
         super.accessibilityPerformAction(action)
@@ -604,7 +616,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         guard reads else { return accessibilityFrame() }
         let block = block
         let from = text.byte(ofUnit: range.location)
-        let to = text.byte(ofUnit: range.location + range.length)
+        let to = text.byte(ofUnit: range.location + range.length, end: true)
         let frame = withTree(NSRect.null) { tree in
             let rects = tree.pageRects(of: block, from: from, to: to)
             guard let first = rects.first else { return NSRect.null }
@@ -627,25 +639,22 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     /// The UTF-16 offset of the start of each line of the text, as the
     /// page breaks it; one line for a block with no layout.
     private var lines: [Int] {
-        if let lineStarts { return lineStarts }
         guard reads else { return [0] }
-        let (block, end) = (block, text.bytes)
-        // The first byte of each line: the text at the left of its
-        // rectangle.
-        let bytes = withTree([Int]?.none) { tree -> [Int]? in
-            let rects = tree.pageRects(of: block, from: 0, to: end)
-            guard !rects.isEmpty else { return nil }
-            return rects.dropFirst().compactMap { rect in
-                tree.place(at: NSPoint(x: rect.minX + 0.5, y: rect.midY)).flatMap { $0.block == block ? $0.byte : nil }
-            }
+        let (block, keptRevision) = (block, lineStarts?.revision)
+        let (bytes, revision) = withTree(([Int]?.none, -1)) { tree -> ([Int]?, Int) in
+            let revision = tree.layoutRevision
+            if keptRevision == revision { return (nil, revision) }
+            let starts = tree.lineStarts(of: block)
+            return starts.isEmpty ? (nil, -1) : (starts, revision)
         }
-        var starts = [0]
-        for byte in bytes ?? [] {
+        if let kept = lineStarts, kept.revision == revision { return kept.starts }
+        guard let bytes else { return [0] }
+        var starts: [Int] = []
+        for byte in bytes {
             let unit = text.unit(ofByte: byte)
-            if unit > starts.last! { starts.append(unit) }
+            if unit > starts.last ?? -1 { starts.append(unit) }
         }
-        // Only from a layout: one without it can have other lines.
-        if bytes != nil { lineStarts = starts }
+        lineStarts = (starts, revision)
         return starts
     }
 

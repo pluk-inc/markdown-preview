@@ -227,6 +227,44 @@ test_a_range_over_an_empty_code_line_has_its_rectangle :: proc(t: ^testing.T) {
 	}
 }
 
+// The lines of a text start where the page breaks it: each one where
+// the rectangles of the text have a line, also for text from right to
+// left and an empty line of code; a cell has its own lines.
+@(test)
+test_the_line_starts_are_the_lines_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "A paragraph with enough words in it to go over the end of a line in a narrow page, three times or more if the page is narrow.\n\nنص عربي طويل بما يكفي ليلتف على أكثر من سطر واحد في الصفحة عندما تكون ضيقة.\n\n```\na\n\nb\n```\n\n| left | right |\n| - | - |\n| one | two |\n", 260)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	starts: [dynamic]int
+	defer delete(starts)
+	rects: [dynamic]Page_Rect
+	defer delete(rects)
+	for block in 0 ..< 2 {
+		clear(&starts)
+		clear(&rects)
+		line_starts(&f.page, block, 0, &starts)
+		src := document.text_at(&f.doc, {block = block})
+		range_rects(&f.page, block, 0, 0, len(src.bytes), &rects)
+		testing.expect(t, len(starts) >= 2)
+		testing.expect_value(t, len(starts), len(rects))
+		testing.expect_value(t, starts[0], 0)
+	}
+	// The code: "a", the empty line, "b".
+	clear(&starts)
+	line_starts(&f.page, 2, 0, &starts)
+	testing.expect_value(t, len(starts), 3)
+	if len(starts) == 3 {
+		testing.expect_value(t, starts[1], 2)
+		testing.expect_value(t, starts[2], 3)
+	}
+	// A cell: its one line.
+	clear(&starts)
+	line_starts(&f.page, 3, 3, &starts)
+	testing.expect_value(t, len(starts), 1)
+}
+
 @(test)
 test_a_cell_range_is_on_the_line_of_its_cell :: proc(t: ^testing.T) {
 	f: Fixture

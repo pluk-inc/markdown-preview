@@ -351,6 +351,10 @@ Layout :: struct {
 	// title block: open or not (folds.odin). A new layout of the same
 	// document keeps it.
 	folds:          map[int]bool,
+	// Goes up when an alert opens or closes, or all show open: the blocks
+	// that a closed alert hides are others then (`block_hidden`). Read
+	// with no lock (`mdcore_document_revision`).
+	fold_changes:   int,
 	// Each alert shows open: the view is an editor.
 	unfolded:       bool,
 	// The chevron of one title block shows at a step of its turn

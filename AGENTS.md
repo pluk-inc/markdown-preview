@@ -62,14 +62,15 @@ app needs on top of them:
 - Element numbers change between snapshots. Take the token from the snapshot
   you just read, never from an earlier one: an old number can be the window's
   close button.
-- In Read mode, the native renderer's page has accessibility elements for
-  its blocks (headings, paragraphs, list items, tasks, alerts, code, table
-  rows), with their frames, so you can find a block in the tree and press a
-  task. There are no elements for links or the controls that show on hover,
-  and none in Edit Mode: there, click and scroll by `x, y` from the
-  screenshot, and pass `x, y` to `type_text` (it refuses to type with no text
-  field in focus). The driver reports these page actions as `unverifiable`,
-  so confirm each one with a new screenshot.
+- The native renderer's page has accessibility elements for its blocks
+  (headings, paragraphs, list items, tasks, alerts, code, table rows), with
+  their frames, so you can find a block in the tree and press a task. Edit
+  Mode shows the same elements, but no text field and no caret: to type or
+  to put the caret, click and scroll by `x, y` from the screenshot, and pass
+  `x, y` to `type_text` (it refuses to type with no text field in focus).
+  There are no elements for links or for the controls that show on hover.
+  The driver reports these page actions as `unverifiable`, so confirm each
+  one with a new screenshot.
 
 ## Pull requests
 
