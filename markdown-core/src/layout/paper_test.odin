@@ -306,10 +306,9 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 			testing.expectf(t, d.h <= 0 || !between(pages, top, top + f64(d.h)), "a record at %v is on no page", top, loc = loc)
 		}
 		for box, slot in part.boxes {
-			rows := part.rows[box.row_first:box.row_end]
-			for row, i in rows {
-				bottom := i + 1 < len(rows) ? rows[i + 1].top : box.bottom
-				testing.expectf(t, on_page(pages, part.top + f64(row.top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(row.top), loc = loc)
+			for row in box.row_first ..< box.row_end {
+				top, bottom := part.rows[row].top, row_edge(part.rows, part.decor, box, int(row) + 1).top
+				testing.expectf(t, on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
 			}
 			if box.line_end > box.line_first {
 				first := part.lines[box.line_first]
@@ -392,7 +391,7 @@ test_random_documents_break_into_pages :: proc(t: ^testing.T) {
 		"| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n\n",
 		"---\n\n",
 	}
-	for round in 0 ..< 40 {
+	for _ in 0 ..< 40 {
 		b := strings.builder_make()
 		for _ in 0 ..< 10 + rand.int_max(60) {
 			strings.write_string(&b, pieces[rand.int_max(len(pieces))])
@@ -405,6 +404,5 @@ test_random_documents_break_into_pages :: proc(t: ^testing.T) {
 		teardown(&f)
 		strings.builder_destroy(&b)
 		free_all(context.temp_allocator)
-		_ = round
 	}
 }

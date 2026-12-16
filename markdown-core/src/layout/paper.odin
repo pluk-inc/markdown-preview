@@ -76,47 +76,38 @@ Paper_Page :: struct {
 	top, bottom: f64,
 }
 
-// A range of the page: of a record that a cut cannot go through, or of
-// what is drawn.
+// A range of the page: of what a cut cannot go through, or of what is
+// drawn.
 @(private = "file")
-Band :: struct {
-	top, bottom: f64,
-}
-
-// A block on the page, for the rules that move a cut to its top.
-@(private = "file")
-Paper_Block :: struct {
-	top, bottom: f64,
-	text:        f64, // the top of its first line, or its bottom with none
-	// A heading, or a block with no text (a rule): it goes with what
-	// follows it.
-	leads:       bool,
-}
+Band :: Paper_Page
 
 // The pages of a paper layout (`lay_out_all` first), each at most a page
-// high (`Style.paper`). A cut goes only between the records that cannot
-// be cut: a line, a row of a table, the drawing of a figure, a row of the
-// panel of front matter. And:
+// high (`Style.paper`). A cut goes through no record that cannot be cut:
+// a line, a row of a table, the drawing of a figure, a row of the panel
+// of front matter. And where it can, it goes through none of these
+// either:
 //
-// - A heading is not the last block of a page: the cut goes above it. Nor
-//   is a rule, which is no end of a page either.
-// - A block that is shorter than a third of a page goes to the next page
-//   whole, and is not cut; so does one whose first line would be on the
-//   next page.
-// - Something that cannot be cut and is higher than a page (no paper
-//   layout has one: `paper_height`) is cut at the bottom of the page.
+// - a block shorter than a third of a page, all of it, and the first line
+//   of each other block from the top of the block (the top of a card
+//   goes with its first line);
+// - a heading or a rule down to the end of the first of these of the
+//   block after it: neither is the last block of a page.
 //
-// A record that crosses a cut (the card of a code block, the bar of a
-// quote, the frame of a table) is on both pages, each with its part.
+// One of these that starts at the top of the page is cut as the records
+// let it. A record higher than a page (none of a paper layout's is:
+// `paper_height`) is cut at the bottom of the page. A record that crosses a cut (the card of a code
+// block, the bar of a quote, the frame of a table) is on both pages,
+// each with its part.
 paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page {
 	page := l.style.paper
 	top, end := l.origin, l.origin + l.content_height
 	if page <= 0 || end <= top {
 		return make([]Paper_Page, 1, allocator)
 	}
+	// What cannot be cut; what is better not cut; what is drawn.
 	atoms := make([dynamic]Band, context.temp_allocator)
+	keep := make([dynamic]Band, context.temp_allocator)
 	drawn := make([dynamic]Band, context.temp_allocator)
-	blocks := make([dynamic]Paper_Block, context.temp_allocator)
 	for row in l.panel.rows {
 		append(&atoms, Band{l.origin + f64(row.y), l.origin + f64(row.y + row.h)})
 	}
@@ -127,43 +118,65 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 		y := l.origin + f64(line.top)
 		append(&drawn, Band{y, y + f64(line.line.ascent + line.line.descent)})
 	}
+	// The heading or the rule before the block that comes, which waits
+	// for the end of that block's first band.
+	leading: Maybe(f64)
 	for &part, p in l.parts {
 		for box, slot in part.boxes {
-			b := &l.doc.parts[p].blocks[slot]
 			// From its first record to its last: the box has the space
 			// above the block too.
 			first, last := f32(max(f32)), f32(min(f32))
-			text := first
+			first_line := first
 			for line in part.lines[box.line_first:box.line_end] {
 				first, last = min(first, line.top), max(last, line.top + line.height)
-				text = min(text, line.top)
+				if line.top < first_line {
+					first_line = line.top
+				}
+				band := Band{part.top + f64(line.top), part.top + f64(line.top + line.height)}
+				append(&atoms, band)
+				append(&drawn, band)
 			}
 			for d in part.decor[box.decor_first:box.decor_end] {
 				first, last = min(first, d.y), max(last, d.y + d.h)
+				band := Band{part.top + f64(d.y), part.top + f64(d.y + d.h)}
+				if d.kind == .Picture {
+					append(&atoms, band)
+				}
+				append(&drawn, band)
 			}
-			if last > first {
-				append(&blocks, Paper_Block{part.top + f64(first), part.top + f64(last), part.top + f64(min(text, last)), b.kind == .Heading || box.line_end == box.line_first})
+			for row in box.row_first ..< box.row_end {
+				bottom := row_edge(part.rows, part.decor, box, int(row) + 1).top
+				append(&atoms, Band{part.top + f64(part.rows[row].top), part.top + f64(bottom)})
 			}
-			rows := part.rows[box.row_first:box.row_end]
-			for row, i in rows {
-				bottom := i + 1 < len(rows) ? rows[i + 1].top : box.bottom
-				append(&atoms, Band{part.top + f64(row.top), part.top + f64(bottom)})
+			if last <= first {
+				continue
 			}
-		}
-		for line in part.lines {
-			band := Band{part.top + f64(line.top), part.top + f64(line.top + line.height)}
-			append(&atoms, band)
-			append(&drawn, band)
-		}
-		for d in part.decor {
-			band := Band{part.top + f64(d.y), part.top + f64(d.y + d.h)}
-			if d.kind == .Picture {
-				append(&atoms, band)
+			block := Band{part.top + f64(first), part.top + f64(last)}
+			// Its first band: all of a short block, else down to the end
+			// of its first line.
+			head := block
+			if block.bottom - block.top >= page / 3 && first_line < last {
+				for line in part.lines[box.line_first:box.line_end] {
+					if line.top == first_line {
+						head.bottom = part.top + f64(line.top + line.height)
+						break
+					}
+				}
 			}
-			append(&drawn, band)
+			append(&keep, head)
+			if from, ok := leading.?; ok {
+				append(&keep, Band{from, head.bottom})
+				leading = nil
+			}
+			b := &l.doc.parts[p].blocks[slot]
+			if b.kind == .Heading || box.line_end == box.line_first {
+				leading = block.top
+			}
 		}
 	}
+	append(&keep, ..atoms[:])
 	blocked := merge_bands(atoms[:], false)
+	kept := merge_bands(keep[:], false)
 	covered := merge_bands(drawn[:], true)
 	pages := make([dynamic]Paper_Page, allocator)
 	for top < end {
@@ -173,30 +186,10 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 			break
 		}
 		cut := limit
-		// Not through a record that cannot be cut, unless it is higher
-		// than the page.
-		if inside, has := band_at(blocked, cut); has && inside.top > top {
+		if inside, has := band_at(kept, cut); has && inside.top > top {
 			cut = inside.top
-		}
-		// A block goes to the next page whole when it is short, or when
-		// none of its lines would be on this page (only the top of its
-		// card).
-		if b, has := block_before(blocks[:], cut); has && b.bottom > cut && (b.bottom - b.top < page / 3 || cut <= b.text) && b.top > top {
-			if _, through := band_at(blocked, b.top); !through {
-				cut = b.top
-			}
-		}
-		// A heading goes with what follows it: also a heading after a
-		// heading, and one with a rule after it.
-		for {
-			b, has := block_before(blocks[:], cut)
-			if !has || !b.leads || b.bottom > cut || b.top <= top {
-				break
-			}
-			if _, through := band_at(blocked, b.top); through {
-				break
-			}
-			cut = b.top
+		} else if inside, has := band_at(blocked, cut); has && inside.top > top {
+			cut = inside.top
 		}
 		append(&pages, Paper_Page{top, cut})
 		// The next page starts at what is drawn first after the cut: the
@@ -251,16 +244,4 @@ band_at :: proc(bands: []Band, y: f64) -> (band: Band, ok: bool) {
 		return bands[i], true
 	}
 	return
-}
-
-// The last block that starts above a height.
-@(private = "file")
-block_before :: proc(blocks: []Paper_Block, y: f64) -> (block: Paper_Block, ok: bool) {
-	index, _ := slice.binary_search_by(blocks, y, proc(b: Paper_Block, y: f64) -> slice.Ordering {
-		return b.top < y ? .Less : .Greater
-	})
-	if index == 0 {
-		return
-	}
-	return blocks[index - 1], true
 }
