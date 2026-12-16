@@ -25,6 +25,9 @@ Paper_Fill :: struct {
 	corners:    bit_set[Corner;u8],
 	ring:       f32,
 	color:      base.Color,
+	// Of a formula in a line: drawn with the line's text, not cut at the
+	// cut of the page (`paper_draw`).
+	in_line:    bool,
 }
 
 // A path of steps (an icon, a shape of a formula) in a box of `size`
@@ -34,6 +37,8 @@ Paper_Shape :: struct {
 	steps:      []base.Step,
 	fill:       bool,
 	color:      base.Color,
+	// As `Paper_Fill.in_line`.
+	in_line:    bool,
 }
 
 // One glyph of a font, with its pen at (x, y), y the line it stands on:
@@ -222,7 +227,7 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 				// no radius at all.
 				append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.corners == {} ? 0 : d.radius, corners = d.corners, color = color})
 			case .Icon:
-				append(out, Paper_Shape{d.x, d.y + dy, d.w, alert_icon(l, d.icon), true, color})
+				append(out, Paper_Shape{d.x, d.y + dy, d.w, alert_icon(l, d.icon), true, color, false})
 			case .Fill:
 				paper_edged(d, color, dy, zoom, out)
 			}
@@ -377,7 +382,7 @@ paper_object :: proc(l: ^Layout, para: ^Para, line: Line, span: document.Span, b
 	}
 	_, room, high, radius, known := image_box(l, para.look, span)
 	if !known {
-		append(out, Paper_Fill{x = x, y = baseline - room.ascent, w = room.width, h = high, radius = radius, color = l.style.code_background})
+		append(out, Paper_Fill{x = x, y = baseline - room.ascent, w = room.width, h = high, radius = radius, color = l.style.code_background, in_line = true})
 		return
 	}
 	target, _ := document.image_target(l.doc, span)
@@ -405,7 +410,7 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 	em := formula_em(l, look, record)
 	box := baseline - record.height * em
 	for r in record.rects {
-		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = formula_tint(r.color, color)})
+		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = formula_tint(r.color, color), in_line = true})
 	}
 	last, last_size, face := formula.Font.Other, f32(-1), base.Font(nil)
 	for g, i in record.glyphs {
@@ -423,7 +428,7 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 		append(out, Paper_Glyph{face, id, x + g.x * em, box + g.y * em, formula_tint(g.color, color)})
 	}
 	for path in record.paths {
-		append(out, Paper_Shape{x + path.x * em, box + path.y * em, em, path.commands, path.fill, formula_tint(path.color, color)})
+		append(out, Paper_Shape{x + path.x * em, box + path.y * em, em, path.commands, path.fill, formula_tint(path.color, color), true})
 	}
 }
 

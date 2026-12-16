@@ -15,33 +15,38 @@ import CG "core:sys/darwin/CoreGraphics"
 // is the page of paper: points, x from the left of the layout, y down
 // from the top of the page. The pictures of images are not drawn: the
 // host has their pixels and draws them after (`Paper_Image`). Nothing but
-// the text of the page's lines is drawn above the page or below `height`:
+// the lines of the page (their text and formulas) is drawn above the page
+// or below `height`:
 // a record that crosses a cut is cut there.
 paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 	cg := CG.ContextRef(ctx)
 	CG.ContextSaveGState(cg)
 	defer CG.ContextRestoreGState(cg)
-	// The text and the glyphs of the lines of the page are not clipped: a
-	// line that crosses the cut of a row whose cells' lines overlap ends
-	// inside the paper of the page (`layout.paper_pages`), and is drawn
-	// whole. The rest is cut at the cut.
+	// The lines of the page are not clipped, with their formulas: a line
+	// that crosses the cut of a row whose cells' lines overlap ends inside
+	// the paper of the page (`layout.paper_pages`), and is drawn whole.
+	// The rest is cut at the cut.
 	clipped := false
 	defer if clipped {
 		CG.ContextRestoreGState(cg)
 	}
 	for op in ops {
-		#partial switch _ in op {
+		in_line := false
+		#partial switch o in op {
 		case layout.Paper_Text, layout.Paper_Glyph:
-			if clipped {
-				CG.ContextRestoreGState(cg)
-				clipped = false
-			}
-		case:
-			if !clipped {
-				CG.ContextSaveGState(cg)
-				clip_to_page(cg, height)
-				clipped = true
-			}
+			in_line = true
+		case layout.Paper_Fill:
+			in_line = o.in_line
+		case layout.Paper_Shape:
+			in_line = o.in_line
+		}
+		if in_line && clipped {
+			CG.ContextRestoreGState(cg)
+			clipped = false
+		} else if !in_line && !clipped {
+			CG.ContextSaveGState(cg)
+			clip_to_page(cg, height)
+			clipped = true
 		}
 		switch o in op {
 		case layout.Paper_Fill:
