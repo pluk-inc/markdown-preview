@@ -116,6 +116,8 @@ Ctx :: struct {
 	figures_stop:    bool,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
+	// The pages of paper of the last `mdcore_paper_pages`.
+	paper_pages:     []layout.Paper_Page,
 	selection:       document.Selection,
 	// The code that the caret was in when the command of the reader in
 	// progress started (`command`), for the rules at its end.
@@ -818,6 +820,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
 	delete(ctx.caret_places)
@@ -3706,6 +3709,36 @@ mdcore_paper_lay_out :: proc "c" (handle: rawptr) -> bool {
 		layout_changed(ctx)
 	}
 	return !layout.pictures_waiting(&ctx.pictures)
+}
+
+// See the header.
+@(export)
+mdcore_paper_pages :: proc "c" (handle: rawptr) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	delete(ctx.paper_pages)
+	ctx.paper_pages = nil
+	if !ctx.layout_valid {
+		return 0
+	}
+	ctx.paper_pages = layout.paper_pages(&ctx.page)
+	return c.long(len(ctx.paper_pages))
+}
+
+// See the header.
+@(export)
+mdcore_paper_page :: proc "c" (handle: rawptr, page: c.long, top, height: ^f64) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	if page < 0 || int(page) >= len(ctx.paper_pages) {
+		return false
+	}
+	p := ctx.paper_pages[page]
+	top^, height^ = p.top, p.bottom - p.top
+	return true
 }
 
 // See the header.

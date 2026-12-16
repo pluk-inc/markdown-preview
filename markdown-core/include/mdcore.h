@@ -616,6 +616,22 @@ long mdcore_page_area(void *ctx, double *top, double *height);
 // for a large document: call it off the main thread.
 bool mdcore_paper_lay_out(void *ctx);
 
+// Paper: cuts the page into pages of paper, each at most mdcore_style.paper
+// high, after a true mdcore_paper_lay_out, and returns how many (1 for an
+// empty document). A cut goes only between lines, rows of a table, and
+// the drawings of figures; a heading or a rule is never the last block of
+// a page, and a block shorter than a third of a page is not cut. A record
+// that crosses a cut (the card of a code block, the bar of a quote, the
+// frame of a table) is drawn on both pages, each with its part.
+long mdcore_paper_pages(void *ctx);
+
+// The range of the page (as mdcore_page_area counts it) that a page of
+// paper shows, from the last mdcore_paper_pages: its top, and its height.
+// Pages do not overlap. The space between one page and the next has
+// nothing drawn (the empty space at a cut is on no page). False for a
+// number of no page.
+bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
+
 // Lays out the last view heights of the document, so its end is at its
 // real height: for a scroll to the end. The text that the view shows now
 // stays where it is.
