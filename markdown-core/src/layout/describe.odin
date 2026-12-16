@@ -206,6 +206,46 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 	slice.sort_by(out[start_count:], proc(a, b: Page_Rect) -> bool { return a.y < b.y })
 }
 
+// The first byte of each line that the layout breaks the text of a block
+// or a cell into, in their order. None for a block with no layout.
+line_starts :: proc(l: ^Layout, block, cell: int, out: ^[dynamic]int) {
+	at := document.Address{block = block, cell = cell}
+	src := l.doc == nil ? nil : document.text_at(l.doc, at)
+	if src == nil {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	part := &l.parts[p]
+	if slot >= len(part.boxes) {
+		return
+	}
+	first := len(out)
+	// The lines of a table are of all of its cells, row by row.
+	for line in part.lines[part.boxes[slot].line_first:part.boxes[slot].line_end] {
+		para := &part.paras[line.para]
+		if para.src == src {
+			append(out, para.base + line.line.start)
+		}
+	}
+	// An empty line of code has no line of the layout: it starts after
+	// its line break (16 bytes in a step, `bytes.index_byte`), or at the
+	// start of the text. A break at the end of the text starts an empty
+	// last line (code that ends with an empty line).
+	append(out, 0)
+	next := 0
+	for {
+		found := bytes.index_byte(src.bytes[next:], '\n')
+		if found < 0 {
+			break
+		}
+		next += found + 1
+		append(out, next)
+	}
+	slice.sort(out[first:])
+	unique := slice.unique(out[first:])
+	resize(out, first + len(unique))
+}
+
 // False for a figure whose drawing the layout made and that failed: the
 // page shows its code (with a message for an error in its text), not a
 // drawing. A figure that was not made yet counts as one that shows; this

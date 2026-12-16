@@ -588,3 +588,5 @@
 "Choose an image to show in place of this one." = "تصویری را برای نمایش به‌جای این تصویر انتخاب کنید.";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "پوشهٔ حاوی این فایل Markdown را برای ذخیرهٔ تصویر انتخاب کنید.";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "نقل‌قول";

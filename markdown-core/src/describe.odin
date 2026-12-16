@@ -18,21 +18,24 @@ Host_Block :: struct {
 	level:                c.int,
 	alert_kind:           c.int,
 	fold:                 c.int,
+	ordered:              u32,
+	lists:                u32,
 	hidden:               bool,
 	has_items:            bool,
 	number:               c.long,
 	item:                 c.long,
+	line:                 c.long,
 	nest:                 u64,
 	depth, opens, closes: c.long,
 	columns, rows:        c.long,
 	source_start:         c.long,
 	source_end:           c.long,
 	text_len:             c.long,
-	language_len:         c.long,
-	language:             [HOST_LANGUAGE_MOST]u8,
+	name_len:             c.long,
+	name:                 [HOST_NAME_MOST]u8,
 }
 
-#assert(size_of(Host_Block) == 184)
+#assert(size_of(Host_Block) == 200)
 
 // See the header: `mdcore_inline`.
 Host_Inline :: struct {
@@ -60,7 +63,8 @@ Host_Rect :: struct {
 @(export)
 mdcore_document_revision :: proc "c" (handle: rawptr) -> c.long {
 	ctx := cast(^Ctx)handle
-	return c.long(sync.atomic_load(&ctx.doc.revision))
+	// Two counts that only go up: their sum goes up with each one.
+	return c.long(sync.atomic_load(&ctx.doc.revision) + sync.atomic_load(&ctx.page.shape_changes))
 }
 
 // See the header.
@@ -98,7 +102,7 @@ mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, ca
 			} else if p + 1 < len(doc.parts) && doc.parts[p + 1].count > 0 {
 				next = doc.parts[p + 1].source + doc.parts[p + 1].blocks[0].source
 			}
-			out[block - int(first)] = host_block(ctx, block, &blocks[slot], start, next)
+			out[block - int(first)] = host_block(ctx, block, part, &blocks[slot], start, next)
 			block += 1
 		}
 	}
@@ -106,7 +110,7 @@ mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, ca
 }
 
 @(private = "file")
-host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -> (h: Host_Block) {
+host_block :: proc(ctx: ^Ctx, block: int, part: ^document.Part, b: ^document.Block, start, end: int) -> (h: Host_Block) {
 	kind := document.described_kind(&ctx.doc, b)
 	h = {
 		marker       = c.int(b.marker),
@@ -122,11 +126,15 @@ host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -
 		source_start = c.long(start),
 		source_end   = c.long(end),
 	}
+	h.ordered, h.lists = b.ordered, b.lists
 	if b.kind != .Table {
 		h.text_len = c.long(len(b.text.bytes))
 	}
 	for &t in document.block_texts(b) {
 		h.has_items ||= document.has_items(&t)
+	}
+	if b.marker == .Task_Open || b.marker == .Task_Done {
+		h.line = c.long(document.task_line(&ctx.doc, part, b))
 	}
 	if b.marker == .Alert {
 		alert, fold := document.alert_of(b)
@@ -135,6 +143,9 @@ host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -
 			fold = layout.alert_closed(&ctx.page, block, b) ? .Closed : .Open
 		}
 		h.alert_kind, h.fold = c.int(alert), c.int(fold)
+		// The title that the page shows: its own, or its type.
+		title := len(b.text.bytes) > 0 ? string(b.text.bytes) : document.alert_title(&ctx.doc, block)
+		h.name_len = c.long(copy_name(h.name[:], title))
 	}
 	if ctx.layout_valid {
 		h.hidden = layout.block_hidden(&ctx.page, block, b)
@@ -145,20 +156,20 @@ host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -
 	}
 	h.kind = c.int(kind)
 	if b.kind == .Code {
-		h.language_len = c.long(copy_language(h.language[:], b.language))
+		h.name_len = c.long(copy_name(h.name[:], b.language))
 	}
 	return
 }
 
-// Copies the name of a language into the room of a host. A word that is
-// cut ends with a whole character. Returns its bytes.
+// Copies a name (of a language, of an alert) into the room of a host. A
+// name that is cut ends with a whole character. Returns its bytes.
 @(private)
-copy_language :: proc(out: []u8, language: string) -> int {
-	size := min(len(language), len(out))
-	for size > 0 && size < len(language) && language[size] & 0xc0 == 0x80 {
+copy_name :: proc(out: []u8, name: string) -> int {
+	size := min(len(name), len(out))
+	for size > 0 && size < len(name) && name[size] & 0xc0 == 0x80 {
 		size -= 1
 	}
-	return copy(out, language[:size])
+	return copy(out, name[:size])
 }
 
 // See the header.
@@ -278,6 +289,24 @@ mdcore_block_range_rects :: proc "c" (handle: rawptr, block, cell, from, to: c.l
 		out[i] = {r.x, r.y, r.width, r.height}
 	}
 	return c.long(len(rects))
+}
+
+// See the header.
+@(export)
+mdcore_block_line_starts :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]c.long, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || block < 0 || int(block) >= ctx.doc.count {
+		return 0
+	}
+	starts := make([dynamic]int, context.temp_allocator)
+	layout.line_starts(&ctx.page, int(block), int(cell), &starts)
+	for start, i in starts[:min(len(starts), max(int(capacity), 0))] {
+		out[i] = c.long(start)
+	}
+	return c.long(len(starts))
 }
 
 // See the header.

@@ -588,3 +588,5 @@
 "Choose an image to show in place of this one." = "この画像の代わりに表示する画像を選択してください。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "この画像を保存するため、この Markdown ファイルを含むフォルダを選択してください。";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "引用";

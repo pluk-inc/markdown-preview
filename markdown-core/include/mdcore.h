@@ -1366,11 +1366,11 @@ const char *mdcore_selection_reader_copy(void *ctx, long *length);
 // built with a core from before them (bench/bench.m).
 #define MDCORE_DESCRIBES 1
 
-// Goes up with each change of the blocks of the document or of their
-// texts: an edit, a parse, a task that is checked, the marks that show at
-// a caret, another setting of line breaks. With mdcore_layout_revision
-// (which goes up when a block gets another place, and when an alert opens
-// or closes) it says when a host makes its tree again. Never waits.
+// Goes up with each change of what mdcore_blocks says: an edit, a parse,
+// a task that is checked, the marks that show at a caret, another setting
+// of line breaks, an alert that opens or closes (its blocks are hidden or
+// not), a figure whose drawing fails (it is code then). It says when a host makes its tree again; mdcore_layout_revision
+// says when its frames change. Never waits.
 long mdcore_document_revision(void *ctx);
 
 // How many blocks the document has.
@@ -1412,12 +1412,17 @@ typedef struct {
     // shows it, also after the reader opened or closed it.
     int alert_kind;
     int fold;
+    unsigned int ordered; // a bit for each level of nest, from the outer one: an item of a numbered
+                          // list there (also a task)
+    unsigned int lists;   // a bit for each level of nest: the block is the first one of a list there
     bool hidden;    // in the body of a closed alert: the page does not show it
     bool has_items; // its text or a cell has a link, an image, a formula, or a note (mdcore_block_inlines)
     long number;    // MDCORE_MARKER_NUMBER: the number of the item; MDCORE_MARKER_NOTE: of the footnote
     long item;      // the list item that the block stands directly in, a number from 1 that the
                     // blocks of one item share; 0 for none. Only for one revision: an edit can
                     // give the item another number
+    long line;      // MDCORE_MARKER_TASK_OPEN and _DONE: the source line of its "[ ]", from 1, as
+                    // mdcore_set_task_checked takes it
     // The containers that the block is in, from the outer one in: 2 bits
     // for each (1 quote, 2 list item, 3 alert), the outer one in the lowest
     // two; `depth` of them (up to 32 in `nest`). `opens`: how many of them,
@@ -1427,8 +1432,11 @@ typedef struct {
     long columns, rows; // a table, with its header row
     long source_start, source_end; // the range of the source that the block has
     long text_len;      // bytes of its text (mdcore_block_text with cell 0); 0 for a table
-    long language_len;  // a code block or a figure: its language, cut at 64 bytes
-    char language[64];
+    // The name that the page shows for the block: the language of a code
+    // block or a figure; the title of an alert (its own, or the type of
+    // its tag, "Note"). Cut at 64 bytes, at a whole character.
+    long name_len;
+    char name[64];
 } mdcore_block_info;
 
 // The blocks from `first` on, at most `capacity` of them, in their order.
@@ -1505,6 +1513,11 @@ bool mdcore_block_lay_out(void *ctx, long block);
 // layout has them (mdcore_block_lay_out). Writes at most `capacity` and
 // returns how many there are.
 long mdcore_block_range_rects(void *ctx, long block, long cell, long from, long to, mdcore_rect *out, long capacity);
+// The first byte of each line of the text of a block or a cell, as the
+// page breaks it (after a line break of the text, and where it wraps),
+// in their order. None for a block with no layout. Writes at most
+// `capacity` and returns how many there are.
+long mdcore_block_line_starts(void *ctx, long block, long cell, long *out, long capacity);
 
 // The text nearest to a point of the page (x in the view, y in document
 // space) in what is laid out: its block, its cell, and its byte. No caret

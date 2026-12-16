@@ -1158,7 +1158,8 @@ The first step for VoiceOver with the native renderer: calls of the core
 that describe the page (`src/describe.odin`, `document/describe.odin`,
 `layout/describe.odin`, the header's "The page for a reader who does not
 see it"). The host makes its accessibility tree from them; the core
-knows no platform. No host uses them yet.
+knows no platform. The app's native page uses them in Read mode
+(`PageAccessibility.swift`, below).
 
 - The text of a block for these calls is the text that the layout has,
   with U+FFFC for an image and a formula, and the items of
@@ -1210,6 +1211,57 @@ knows no platform. No host uses them yet.
   gives `accessibilityIdentifier`. What VoiceOver says, and if it sends
   the scroll when its cursor comes to an element, needs a person with
   VoiceOver: not checked.
+- `mdcore_block_info` has what the host would otherwise guess: `name`
+  is the name that the page shows for a block (the language of code, the
+  title of an alert, its own or the type of its tag:
+  `document.alert_title`, which the layout's marker uses too), and
+  `line` is the source line of a task's "[ ]", which
+  `mdcore_set_task_checked` takes.
+- `mdcore_document_revision` counts an alert that opens or closes too
+  (`Layout.fold_changes`): which blocks are `hidden` is part of what
+  `mdcore_blocks` says, and a host makes its tree again for it.
+- `mdcore_block_line_starts` gives the lines of a text from the layout's
+  line records, and the start after each line break (an empty line of
+  code has no record). A host that guesses them from
+  `mdcore_block_range_rects` and `mdcore_place_at` gets a text from right
+  to left wrong: the left edge of its line is not its start.
+
+The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
+2026-12-16):
+
+- The page view is the one element that AppKit knows (role group,
+  "Document", with the heading rotor). Its children are made when a
+  client first asks, and made again when a client asks after the
+  document revision changed. A new layout only posts
+  `layoutChanged`, once a run-loop turn and only while VoiceOver is
+  on: a key in Edit Mode makes no tree.
+- Containers come from `nest`/`depth`/`opens`: a quote is a group
+  ("quote"), a list item a group in a list (an item goes into the list
+  right before it when that has the same kind), an alert a group named
+  by its title (its title block has no element). A closed alert has no
+  children, as the page shows none.
+- A block is a heading (AXHeading, level as value), text that reads by
+  line and word (a paragraph, the lines of code in a group named by its
+  language), a table group with one text for each row (its cells joined;
+  cells of their own are open work), an image (a figure by its
+  language, a formula by its LaTeX), or a check box (a task, which a
+  press checks through the same path as a click on its box). A rule has
+  none.
+- The text that a client reads puts the words of an image (its
+  alternative text, else its file name) and of a formula (its LaTeX)
+  where the core has U+FFFC, and maps the client's UTF-16 offsets to the
+  core's bytes (`SpokenText`), for headings and cells too. A range of a
+  client that ends in the words of an item has all of the item. The lines
+  come from `mdcore_block_line_starts`, kept until the layout revision
+  changes (a window of another width wraps the text in another way).
+- A list goes on only when the block before is in one of its items: a
+  rule between two lists makes two lists, though it has no element.
+- An element stays the same object through a change that keeps its kind
+  and its source start (so the cursor of a client stays on a task that
+  was checked).
+- `markdown-core/tests/axdump.swift` prints the tree of a running app
+  (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
+  on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.
 
 ### Quick Look previews use the native page (2026-12-15)
 
@@ -3158,10 +3210,11 @@ The menu of the right button (2026-12-05):
 - Look Up draws its highlight in a system font of the height of the
   line, not in the page's font.
 
-VoiceOver: the core describes the page (Decisions, "The page describes
-itself for accessibility"). Open: the tree of elements in the host for
-Read mode (text, then links, images, tasks, footnotes, formulas,
-figures, alerts, front matter, then tables), the view as a text area of
+VoiceOver: the core describes the page, and Read mode has a tree of
+elements for its blocks (Decisions, "The page describes itself for
+accessibility"). Open: in Read mode, links and footnotes as elements of
+their own in the text, front matter, and cells of tables (rows,
+columns, headers); the view as a text area of
 the source in Edit Mode, custom actions for the controls that show on
 hover, and the same in Quick Look. Each needs a check by a person with
 VoiceOver. Not in the core yet: a call for the folds of alerts by block
@@ -5245,3 +5298,8 @@ in (Decisions, "Syntax colors"); what is open of them is above
   on a task, and the language of a code block, with the alert of a
   document that cannot save. Do not bring the edits of a table back to
   Read mode without the maintainer's word.
+- **2026-12-16** — VoiceOver reads the native page in Read mode: a tree
+  of elements for its blocks, a rotor of headings, tasks that a press
+  checks, and the scroll to an element that the cursor comes to. The
+  tree of `long` is made in 12 ms when a client asks (`BENCHMARKS.md`);
+  with no client nothing is made.
