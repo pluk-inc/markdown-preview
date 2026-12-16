@@ -170,7 +170,8 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		}
 		append(out, Page_Rect{f64(shaped.x + x1), part.top + f64(shaped.top), f64(x2 - x1), f64(shaped.height)})
 	}
-	if b.kind != .Code {
+	// A figure that shows as a drawing has no lines of code.
+	if b.kind != .Code || is_figure(part, box) {
 		return
 	}
 	// An empty line of code has no line record, only its height: the
@@ -196,9 +197,10 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		if !ok {
 			break
 		}
-		for ; k < limit && code[k] == '\n'; k += 1 {
-			append(out, Page_Rect{f64(x), l.parts[cp].top + f64(top), 0, f64(height)})
-			top += height
+		// Each from the first, as the caret counts them: no sum that
+		// rounds a little more on each line.
+		for n := 0; k < limit && code[k] == '\n'; n, k = n + 1, k + 1 {
+			append(out, Page_Rect{f64(x), l.parts[cp].top + f64(top) + f64(n) * f64(height), 0, f64(height)})
 		}
 	}
 	slice.sort_by(out[start_count:], proc(a, b: Page_Rect) -> bool { return a.y < b.y })
