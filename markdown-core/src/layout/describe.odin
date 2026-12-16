@@ -2,6 +2,7 @@ package layout
 
 import "../document"
 import "../text"
+import "core:slice"
 
 // Where the blocks of the page are, for a reader who does not see it (an
 // accessibility client of a host). Nothing here lays out.
@@ -112,8 +113,9 @@ cell_frame :: proc(part: ^Part, box: Box, b: ^document.Block, cell: int) -> (rec
 
 // Appends the rectangles of a range of the text of a block or of a cell
 // (bytes of `Text.bytes`, `from` before `to`; `cell` as in an address),
-// one for each line that it is on. Only lines that are laid out: none
-// for a block with no records. An empty range gives the place of a caret
+// one for each line that it is on, in their order (an empty line of code
+// with no width). Only lines that are laid out: none for a block with no
+// records. An empty range gives the place of a caret
 // there, as wide as nothing.
 range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_Rect) {
 	at := document.Address{block = block, cell = cell, byte = from}
@@ -148,6 +150,7 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		first = box.line_first
 	}
 	until := document.Address{block = block, cell = cell, byte = to}
+	start_count := len(out)
 	for i in first ..< end {
 		line := part.lines[i]
 		para := &part.paras[line.para]
@@ -166,6 +169,21 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		}
 		append(out, Page_Rect{f64(shaped.x + x1), part.top + f64(shaped.top), f64(x2 - x1), f64(shaped.height)})
 	}
+	if b.kind != .Code {
+		return
+	}
+	// An empty line of code has no line record, only its height: the
+	// place of a caret on it, as wide as nothing, among the others.
+	bytes := src.bytes
+	for k in from ..< min(to, len(bytes)) {
+		if bytes[k] != '\n' || (k > 0 && bytes[k - 1] != '\n') {
+			continue
+		}
+		if x, top, height, cp, ok := caret_place(l, {block = block, cell = cell, byte = k}); ok {
+			append(out, Page_Rect{f64(x), l.parts[cp].top + f64(top), 0, f64(height)})
+		}
+	}
+	slice.sort_by(out[start_count:], proc(a, b: Page_Rect) -> bool { return a.y < b.y })
 }
 
 // False for a figure whose drawing the layout made and that failed: the

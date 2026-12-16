@@ -191,6 +191,28 @@ test_range_rects_are_the_lines_of_the_selection :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(rects), 0)
 }
 
+// A range over an empty line of code has a rectangle on that line too,
+// between the lines around it.
+@(test)
+test_a_range_over_an_empty_code_line_has_its_rectangle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```\na\n\nb\n```\n", 500)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, check(&f.page), "")
+	rects: [dynamic]Page_Rect
+	defer delete(rects)
+	range_rects(&f.page, 0, 0, 2, 3, &rects)
+	testing.expect_value(t, len(rects), 1)
+	clear(&rects)
+	range_rects(&f.page, 0, 0, 0, 4, &rects)
+	if !testing.expect_value(t, len(rects), 3) {
+		return
+	}
+	testing.expect(t, rects[0].y < rects[1].y && rects[1].y < rects[2].y)
+	testing.expect_value(t, rects[1].width, 0)
+}
+
 @(test)
 test_a_cell_range_is_on_the_line_of_its_cell :: proc(t: ^testing.T) {
 	f: Fixture
