@@ -185,6 +185,26 @@ test_a_picture_is_no_higher_than_a_page :: proc(t: ^testing.T) {
 	}
 }
 
+// A picture that failed, with a size from its tag that is higher than a
+// page, is no higher than a page either.
+@(test)
+test_a_failed_picture_is_no_higher_than_a_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<img src=\"missing.png\" width=\"100\" height=\"3000\">\n\nAfter\n", 500, PAGE)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	picture_set(&f.pictures, "missing.png", .Failed, 0, 0, 0)
+	pictures_apply(&f.page)
+	lay_out_all(&f.page)
+	testing.expect(t, !pictures_waiting(&f.pictures))
+	tallest: f32
+	for line in f.page.parts[0].lines {
+		tallest = max(tallest, line.height)
+	}
+	testing.expectf(t, tallest <= f32(PAGE) + 0.01, "no higher than a page: %v", tallest)
+	testing.expect(t, tallest > f32(PAGE) - 30, "about a page high")
+}
+
 // A figure is no higher than a page on paper.
 @(test)
 test_a_figure_is_no_higher_than_a_page :: proc(t: ^testing.T) {
@@ -209,4 +229,15 @@ test_a_closed_alert_shows_open_on_paper :: proc(t: ^testing.T) {
 		testing.expect_value(t, body.bottom > body.top, paper > 0)
 		teardown(&f)
 	}
+	// The same layout back on a view: closed again.
+	f: Fixture
+	setup(&f, source, 500, PAGE)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	view := f.page.style
+	view.paper = 0
+	begin(&f.page, &f.doc, view, 500)
+	lay_out_all(&f.page)
+	body := f.page.parts[0].boxes[1]
+	testing.expect(t, body.bottom <= body.top, "closed on the view")
 }

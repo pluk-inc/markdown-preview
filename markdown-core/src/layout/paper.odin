@@ -51,13 +51,15 @@ lay_out_all :: proc(l: ^Layout) -> (changed: bool) {
 }
 
 // True while a picture of the page waits for its size from the host: its
-// place has the size of no picture until then.
+// place has the size of no picture until then. Not a figure: a layout
+// makes one when it meets it, and a record of a figure that is no longer
+// in the document is never made again.
 pictures_waiting :: proc(p: ^Pictures) -> bool {
 	if p == nil {
 		return false
 	}
 	for _, record in p.by_address {
-		if record.state == .Unknown {
+		if !record.figure && record.state == .Unknown {
 			return true
 		}
 	}

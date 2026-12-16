@@ -5368,8 +5368,7 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 // The text that the reader is at stays where it is.
 @(private)
 folds_update :: proc(ctx: ^Ctx) {
-	// Paper shows each alert open too (layout/paper.odin).
-	all := ctx.caret >= 0 || layout.on_paper(&ctx.page)
+	all := ctx.caret >= 0
 	if !ctx.layout_valid {
 		ctx.page.unfolded = all
 		return

@@ -448,10 +448,6 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.column_x += inset
 	l.column -= 2 * inset
 	l.keep_y0, l.keep_y1 = 0, 1e30
-	// Paper shows each alert open: it has no way to open one.
-	if on_paper(l) {
-		l.unfolded = true
-	}
 	fold_memo_clear(l)
 	panel_begin(l, true)
 	if doc != nil {
