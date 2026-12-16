@@ -98,10 +98,18 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     private func rebuild() {
         let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
+        // The cells of a row are made again when a client asks: the old
+        // ones are in the tree no more.
+        func retire(_ elements: [PageElement]) {
+            for element in elements {
+                element.retired = true
+                retire(element.kids)
+            }
+        }
         func collect(_ elements: [PageElement]) {
             for element in elements {
                 if let key = element.key { reusable[key] = element }
-                collect(element.kids)
+                if element is RowElement { retire(element.kids) } else { collect(element.kids) }
             }
         }
         collect(top)
@@ -223,14 +231,14 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             code.append(lines)
             return code
         case MDCORE_KIND_TABLE.rawValue:
-            // Each row as one text, its cells in their order, until the
-            // table has elements of its own (rows, columns, cells).
-            let table = element(key, .group, block: index)
-            table.label = NSLocalizedString("Table", comment: "Table context menu submenu")
+            // Its rows; their cells are made when a client asks.
+            let table = element(key, .table, block: index, as: TableElement.self)
+            table.columns = Int(info.columns)
             for row in 0..<Int(info.rows) {
-                let line = element(Key(kind: .row, start: Int(info.source_start), extra: row), .staticText, block: index)
+                let line = element(Key(kind: .row, start: Int(info.source_start), extra: row), .row, block: index, as: RowElement.self)
                 line.row = row
-                line.columns = Int(info.columns)
+                line.columns = table.columns
+                (line as? RowElement)?.cellsHaveItems = info.has_items
                 table.append(line)
             }
             return table
@@ -284,12 +292,6 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         }
     }
 
-    /// The text of a row of a table, its cells in their order.
-    fileprivate func rowText(of block: Int, row: Int, columns: Int) -> String {
-        (0..<columns).map { spokenText(of: block, cell: row * columns + $0).string }
-            .filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
     /// The text of a block or of a cell as a client hears it.
     fileprivate func spokenText(of block: Int, cell: Int) -> SpokenText {
         // The rest of a large document can come in on another thread
@@ -324,8 +326,8 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     /// The links, references to footnotes, and images in the text of an
     /// element, in their order: its children.
-    fileprivate func inlineElements(of block: Int) -> [PageElement] {
-        let items = coreArray(mdcore_inline(), count: 16) { mdcore_block_inlines(ctx, block, 0, $0, $1) }
+    fileprivate func inlineElements(of block: Int, cell: Int) -> [PageElement] {
+        let items = coreArray(mdcore_inline(), count: 16) { mdcore_block_inlines(ctx, block, cell, $0, $1) }
         var made: [InlineElement] = []
         // The links by their number: the core gives one item for each
         // part of a link with another style.
@@ -359,6 +361,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                 // A formula is its words in the text.
                 continue
             }
+            made[made.count - 1].cell = cell
             made[made.count - 1].from = item.from
             made[made.count - 1].to = item.to
         }
@@ -371,6 +374,23 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     fileprivate func isCurrent(_ revision: Int) -> Bool {
         update()
         return revision == documentRevision
+    }
+
+    /// The cells of a row of a table, each with its text.
+    fileprivate func cells(block: Int, start: Int, row index: Int, columns: Int, hasItems: Bool) -> [PageElement] {
+        (0..<columns).map { column in
+            let number = index * columns + column
+            let cell = element(Key(kind: .cell, start: start, extra: number), .cell, block: block, as: CellElement.self)
+            cell.row = index
+            (cell as? CellElement)?.column = column
+            cell.cell = number
+            let text = element(Key(kind: .cellText, start: start, extra: number), .staticText, block: block)
+            text.cell = number
+            text.reads = true
+            text.hasItems = hasItems
+            cell.append(text)
+            return cell
+        }
     }
 
     /// The text of a footnote, for the help of a reference to it.
@@ -411,8 +431,8 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     /// The frame on the screen of a range of the text of a block: nil for
     /// a block with no layout.
-    fileprivate func screenFrame(of block: Int, from: Int, to: Int) -> NSRect? {
-        let rects = pageRects(of: block, from: from, to: to)
+    fileprivate func screenFrame(of block: Int, cell: Int, from: Int, to: Int) -> NSRect? {
+        let rects = pageRects(of: block, cell: cell, from: from, to: to)
         guard let first = rects.first else { return nil }
         return screenRect(rects.dropFirst().reduce(first) { $0.union($1) })
     }
@@ -423,16 +443,27 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         return page.convert(window.convertPoint(fromScreen: point), from: nil)
     }
 
+    /// The link or the image in the text of an element at a point of the
+    /// page, by its rectangles: the core's place is the caret nearest to
+    /// the point, also below a line. A note first, as a click finds it:
+    /// the link around a note has its rectangle too.
+    private func inline(of element: PageElement, at point: NSPoint) -> PageElement? {
+        let hit = element.inlineKids.compactMap { $0 as? InlineElement }.filter { kid in
+            pageRects(of: kid.block, cell: kid.coreCell, from: kid.from, to: kid.to).contains { $0.contains(point) }
+        }
+        return hit.first { ($0 as? LinkElement)?.note ?? 0 > 0 } ?? hit.first
+    }
+
     /// The rectangles of the lines of a range of the text of a block, in
     /// the space of the page: none for a block with no layout.
-    fileprivate func pageRects(of block: Int, from: Int, to: Int) -> [NSRect] {
-        coreArray(mdcore_rect(), count: 16) { mdcore_block_range_rects(ctx, block, 0, from, to, $0, $1) }.map(\.rect)
+    fileprivate func pageRects(of block: Int, cell: Int, from: Int, to: Int) -> [NSRect] {
+        coreArray(mdcore_rect(), count: 16) { mdcore_block_range_rects(ctx, block, cell, from, to, $0, $1) }.map(\.rect)
     }
 
     /// The first byte of each line of the text of a block: none with no
     /// layout.
-    fileprivate func lineStarts(of block: Int) -> [Int] {
-        coreArray(0, count: 16) { mdcore_block_line_starts(ctx, block, 0, $0, $1) }
+    fileprivate func lineStarts(of block: Int, cell: Int) -> [Int] {
+        coreArray(0, count: 16) { mdcore_block_line_starts(ctx, block, cell, $0, $1) }
     }
 
     /// The block, cell, and byte of the text at a point of the page.
@@ -447,25 +478,18 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         update()
         guard let inPage = pagePoint(fromScreen: point), let place = place(at: inPage),
               byBlock.indices.contains(place.block), let element = byBlock[place.block] else { return nil }
-        // A link or an image in the text, by its rectangles: the place
-        // is the caret nearest to the point, also below a line. A note
-        // first, as a click finds it: the link around a note has its
-        // rectangle too.
-        if element.hasItems {
-            let hit = element.inlineKids.compactMap { $0 as? InlineElement }.filter { kid in
-                pageRects(of: kid.block, from: kid.from, to: kid.to).contains { $0.contains(inPage) }
-            }
-            if let inline = hit.first(where: { ($0 as? LinkElement)?.note ?? 0 > 0 }) ?? hit.first { return inline }
-        }
-        // A table: the row of the cell.
-        guard element.key?.kind == .block, element.kids.first?.row != nil else { return element }
-        let row = place.cell / max(element.kids[0].columns, 1)
-        return element.kids.indices.contains(row) ? element.kids[row] : element
+        // A link or an image in the text.
+        if element.hasItems, let inline = inline(of: element, at: inPage) { return inline }
+        // A table: the text of the cell, or a link in it.
+        guard let table = element as? TableElement, table.columns > 0,
+              let row = table.kids[safe: place.cell / table.columns] as? RowElement,
+              let text = row.cells[safe: place.cell % table.columns]?.kids.first else { return element }
+        return inline(of: text, at: inPage) ?? text
     }
 
     // MARK: Rotors
 
-    lazy var rotors: [NSAccessibilityCustomRotor] = [.heading, .link, .image, .list].map {
+    lazy var rotors: [NSAccessibilityCustomRotor] = [.heading, .link, .image, .list, .table].map {
         NSAccessibilityCustomRotor(rotorType: $0, itemSearchDelegate: self)
     }
 
@@ -479,6 +503,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                 switch type {
                 case .heading where element.role == PageElement.headingRole,
                      .list where element.role == .list,
+                     .table where element.role == .table,
                      .image where element.role == .image:
                     found.append(element)
                 default:
@@ -487,7 +512,13 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                 if element.hasItems, type == .link || type == .image {
                     found += element.inlineKids.filter { $0.role == (type == .link ? .link : .image) }
                 }
-                walk(element.kids)
+                // The cells of a row are made for the rotors of items in
+                // a text when they have some.
+                if let row = element as? RowElement, row.cellsHaveItems, type == .link || type == .image {
+                    walk(row.cells)
+                } else {
+                    walk(element.kids)
+                }
             }
         }
         walk(top)
@@ -557,7 +588,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 /// What an element reads, which stays through an edit elsewhere: its
 /// kind, the start of its block in the source, and its level or row.
 private nonisolated struct ElementKey: Hashable {
-    enum Kind: UInt8 { case block, lines, row, list, item, quote, alert }
+    enum Kind: UInt8 { case block, lines, row, cell, cellText, list, item, quote, alert }
     var kind: Kind
     var start: Int
     var extra = 0
@@ -663,10 +694,14 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     /// The tree has it no more: the document changed.
     fileprivate var retired = false
     fileprivate var checked = false
-    /// A row of a table: its number, the table's columns, and its text.
+    /// A row of a table: its number. A table and a row: its columns.
     fileprivate var row: Int?
     fileprivate var columns = 0
-    private var rowText: String?
+    /// A cell of a table and its text: the number of the cell (`row *
+    /// columns + column`), which addresses its text in the core.
+    fileprivate var cell: Int?
+    /// The cell that addresses its text: 0 for a block with one text.
+    fileprivate var coreCell: Int { cell ?? 0 }
     /// Its value is the text of its block, read by word and by line.
     fileprivate var reads = false
     private var spoken: SpokenText?
@@ -697,7 +732,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         checked = false
         row = nil
         columns = 0
-        rowText = nil
+        cell = nil
         reads = false
         spoken = nil
         lineStarts = nil
@@ -711,15 +746,15 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         guard refreshed() else { return [] }
         if let inlines { return inlines }
         guard hasItems else { return [] }
-        let block = block
-        let made = withTree([PageElement]()) { $0.inlineElements(of: block) }
+        let (block, cell) = (block, coreCell)
+        let made = withTree([PageElement]()) { $0.inlineElements(of: block, cell: cell) }
         for kid in made { kid.parentElement = self }
         inlines = made
         return made
     }
 
     /// Its place in the order of the page, for the rotors.
-    fileprivate var position: Position { Position(block: block, byte: -1) }
+    fileprivate var position: Position { Position(block: block, cell: cell ?? -1) }
 
     fileprivate func append(_ child: PageElement) {
         child.parentElement = self
@@ -746,8 +781,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     fileprivate var text: SpokenText {
         guard refreshed() else { return SpokenText(bytes: [], swaps: []) }
         if let spoken { return spoken }
-        let block = block
-        let made = withTree(SpokenText(bytes: [], swaps: [])) { $0.spokenText(of: block, cell: 0) }
+        let (block, cell) = (block, coreCell)
+        let made = withTree(SpokenText(bytes: [], swaps: [])) { $0.spokenText(of: block, cell: cell) }
         spoken = made
         return made
     }
@@ -768,22 +803,17 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     override func accessibilityValue() -> Any? {
         if role == PageElement.headingRole { return NSNumber(value: level) }
         if role == .checkBox { return NSNumber(value: checked ? 1 : 0) }
-        if reads { return text.string }
-        guard let row else { return nil }
-        guard refreshed() else { return nil }
-        if let rowText { return rowText }
-        let (block, columns) = (block, columns)
-        let made = withTree("") { $0.rowText(of: block, row: row, columns: columns) }
-        rowText = made
-        return made
+        return reads ? text.string : nil
     }
 
     override func accessibilityFrame() -> NSRect {
         guard refreshed() else { return .zero }
-        let (block, row, columns, last) = (block, row, columns, lastBlock)
+        let (block, cell, row, columns, last) = (block, cell, row, columns, lastBlock)
         return withTree(.zero) { tree in
             let frame: NSRect
-            if let row {
+            if let cell {
+                frame = tree.pageFrame(of: block, cell: cell)
+            } else if let row {
                 let first = tree.pageFrame(of: block, cell: row * columns)
                 frame = first.union(tree.pageFrame(of: block, cell: row * columns + max(columns - 1, 0)))
             } else if let last, last != block {
@@ -807,7 +837,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         if action.rawValue == "AXScrollToVisible" {
             guard refreshed() else { return }
-            let (block, cell) = (block, row.map { $0 * columns } ?? -1)
+            let (block, cell) = (block, cell ?? row.map { $0 * columns } ?? -1)
             withTree(()) { $0.view.showBlockForAccessibility(block, cell: cell) }
             return
         }
@@ -846,15 +876,16 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         let from = text.byte(ofUnit: range.location)
         // An empty range is a caret: one place, also in an image's words.
         let to = range.length == 0 ? from : text.byte(ofUnit: range.location + range.length, end: true)
-        return withTree(nil) { $0.screenFrame(of: block, from: from, to: to) } ?? accessibilityFrame()
+        let cell = coreCell
+        return withTree(nil) { $0.screenFrame(of: block, cell: cell, from: from, to: to) } ?? accessibilityFrame()
     }
 
     override func accessibilityRange(for point: NSPoint) -> NSRange {
         guard reads, refreshed() else { return NSRange(location: 0, length: 0) }
-        let block = block
+        let (block, cell) = (block, coreCell)
         let byte = withTree(-1) { tree -> Int in
             guard let inPage = tree.pagePoint(fromScreen: point), let place = tree.place(at: inPage),
-                  place.block == block else { return -1 }
+                  place.block == block, place.cell == cell else { return -1 }
             return place.byte
         }
         return byte < 0 ? NSRange(location: 0, length: 0) : accessibilityRange(for: text.unit(ofByte: byte))
@@ -864,13 +895,13 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     /// page breaks it; one line for a block with no layout.
     private var lines: [Int] {
         guard reads, refreshed() else { return [0] }
-        let (block, keptRevision) = (block, lineStarts?.revision)
+        let (block, cell, keptRevision) = (block, coreCell, lineStarts?.revision)
         let (bytes, revision) = withTree(([Int]?.none, -1)) { tree -> ([Int]?, Int) in
             // All of its lines are laid out, not only the part in view.
             tree.view.layOutForAccessibility(block)
             let revision = tree.layoutRevision
             if keptRevision == revision { return (nil, revision) }
-            let starts = tree.lineStarts(of: block)
+            let starts = tree.lineStarts(of: block, cell: cell)
             return starts.isEmpty ? (nil, -1) : (starts, revision)
         }
         if let kept = lineStarts, kept.revision == revision { return kept.starts }
@@ -947,13 +978,113 @@ nonisolated final class FoldElement: PageElement, @unchecked Sendable {
     }
 }
 
+/// A table: its rows are its children, and its columns are made when a
+/// client asks. The first row is its header.
+nonisolated final class TableElement: PageElement, @unchecked Sendable {
+    private var columnElements: [ColumnElement]?
+
+    override func accessibilityLabel() -> String? {
+        NSLocalizedString("Table", comment: "Table context menu submenu")
+    }
+
+    override func accessibilityRows() -> [Any]? { refreshed() ? kids : [] }
+    override func accessibilityRowCount() -> Int { refreshed() ? kids.count : 0 }
+    override func accessibilityColumnCount() -> Int { refreshed() ? columns : 0 }
+
+    override func accessibilityColumns() -> [Any]? {
+        guard refreshed() else { return [] }
+        // The same table with columns more or less after an edit.
+        if let columnElements, columnElements.count == columns { return columnElements }
+        let made: [ColumnElement] = (0..<columns).map { index in
+            let column = ColumnElement()
+            column.table = self
+            column.column = index
+            return column
+        }
+        columnElements = made
+        return made
+    }
+
+    override func accessibilityColumnHeaderUIElements() -> [Any]? {
+        refreshed() ? (kids.first as? RowElement)?.cells : nil
+    }
+
+    override func accessibilityCell(forColumn column: Int, row: Int) -> Any? {
+        refreshed() ? (kids[safe: row] as? RowElement)?.cells[safe: column] : nil
+    }
+}
+
+/// A row of a table. Its cells are made when a client asks.
+nonisolated final class RowElement: PageElement, @unchecked Sendable {
+    /// The texts of its cells have links, images, formulas, or notes.
+    fileprivate var cellsHaveItems = false
+
+    fileprivate var cells: [PageElement] {
+        guard refreshed() else { return [] }
+        if kids.isEmpty, columns > 0, let row {
+            let (block, start, columns, hasItems) = (block, key?.start ?? 0, columns, cellsHaveItems)
+            let made = withTree([PageElement]()) {
+                $0.cells(block: block, start: start, row: row, columns: columns, hasItems: hasItems)
+            }
+            for cell in made { append(cell) }
+        }
+        return kids
+    }
+
+    override func accessibilityChildren() -> [Any]? { cells }
+    override func accessibilityIndex() -> Int { refreshed() ? row ?? 0 : 0 }
+}
+
+/// A cell of a table.
+nonisolated final class CellElement: PageElement, @unchecked Sendable {
+    fileprivate var column = 0
+
+    override func accessibilityRowIndexRange() -> NSRange {
+        NSRange(location: refreshed() ? row ?? 0 : 0, length: 1)
+    }
+    override func accessibilityColumnIndexRange() -> NSRange {
+        NSRange(location: refreshed() ? column : 0, length: 1)
+    }
+}
+
+/// A column of a table, which has the cells of each row.
+nonisolated final class ColumnElement: NSAccessibilityElement, @unchecked Sendable {
+    fileprivate weak var table: TableElement?
+    fileprivate var column = 0
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .column }
+    override func accessibilityParent() -> Any? { table }
+    override func accessibilityIndex() -> Int { column }
+    override func accessibilityChildren() -> [Any]? {
+        guard let table, table.refreshed(), column < table.columns else { return [] }
+        let index = column
+        return table.kids.compactMap { ($0 as? RowElement)?.cells[safe: index] }
+    }
+
+    // Its first and its last cell, with no cell made.
+    override func accessibilityFrame() -> NSRect {
+        // A column that the table has no more (a column was removed).
+        guard let table, table.refreshed(), column < table.columns else { return .zero }
+        let (block, first, last) = (table.block, column, (table.kids.count - 1) * table.columns + column)
+        return table.withTree(.zero) { tree in
+            tree.screenRect(tree.pageFrame(of: block, cell: first).union(tree.pageFrame(of: block, cell: last)))
+        }
+    }
+}
+
+private nonisolated extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
 /// Where an element is on the page: its first block, and for a link or an
 /// image in a text, its first byte there.
 nonisolated struct Position: Comparable {
     var block: Int
-    var byte: Int
+    /// The cell of a table, -1 for a block or a table.
+    var cell = -1
+    var byte = -1
 
-    static func < (a: Position, b: Position) -> Bool { (a.block, a.byte) < (b.block, b.byte) }
+    static func < (a: Position, b: Position) -> Bool { (a.block, a.cell, a.byte) < (b.block, b.cell, b.byte) }
 }
 
 /// An image in a text, and the base of a link.
@@ -982,7 +1113,7 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
         }
     }
 
-    override fileprivate var position: Position { Position(block: block, byte: from) }
+    override fileprivate var position: Position { Position(block: block, cell: coreCell, byte: from) }
 
     // A link is named by its text.
     override func accessibilityLabel() -> String? {
@@ -1002,14 +1133,15 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
         guard isCurrentAndLoaded else { return }
-        let (block, from, to) = (block, from, to)
-        withTree(()) { $0.view.showRangeForAccessibility(block, cell: 0, from: from, to: to) }
+        let (block, cell, from, to) = (block, coreCell, from, to)
+        withTree(()) { $0.view.showRangeForAccessibility(block, cell: cell, from: from, to: to) }
     }
 
     override func accessibilityFrame() -> NSRect {
         guard isCurrent else { return .zero }
-        let (block, from, to) = (block, from, to)
-        return withTree(nil) { $0.screenFrame(of: block, from: from, to: to) } ?? parentElement?.accessibilityFrame() ?? .zero
+        let (block, cell, from, to) = (block, coreCell, from, to)
+        return withTree(nil) { $0.screenFrame(of: block, cell: cell, from: from, to: to) }
+            ?? parentElement?.accessibilityFrame() ?? .zero
     }
 
     override func accessibilityNumberOfCharacters() -> Int { 0 }

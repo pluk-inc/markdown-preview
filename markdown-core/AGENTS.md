@@ -1243,8 +1243,7 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   those, as the page shows no body.
 - A block is a heading (AXHeading, level as value), text that reads by
   line and word (a paragraph, the lines of code in a group named by its
-  language), a table group with one text for each row (its cells joined;
-  cells of their own are open work), an image (a figure by its
+  language), a table (below), an image (a figure by its
   language, a formula by its LaTeX), or a check box (a task, which a
   press checks through the same path as a click on its box). A rule has
   none.
@@ -1268,7 +1267,18 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   (`mdcore_fold_toggle_block`, the block form of the click's
   `mdcore_fold_toggle`), and the tree is made again in the press, so the
   client reads its new state and blocks right after.
-- Rotors: headings, links (with footnote numbers), pictures, lists. Each
+- A table is an `AXTable`: its rows are its children, its columns are
+  made when a client asks, its first row is the header, and a row makes
+  its cells (each with a text that reads) when a client asks for them,
+  so a long table costs one element a row until then. A cell's frame
+  follows the table that scrolls sideways (its decor has the scroll),
+  and a client that goes to a cell out of the width of the text moves
+  the table as a caret does (`mdcore_block_reveal_cell`, the same rule
+  as `table_reveal`: `table_reveal_span`). A link in a cell moves the
+  table to the link, not to its cell: a cell wider than the text shows
+  from its left edge.
+- Rotors: headings, links (with footnote numbers), pictures, lists,
+  tables. Each
   has the elements of the tree in page order, made on the first search
   after a change; a search goes from the place of the current item
   (block, then byte in its text).
@@ -3231,8 +3241,7 @@ The menu of the right button (2026-12-05):
 VoiceOver: the core describes the page, and Read mode has a tree of
 elements for its blocks (Decisions, "The page describes itself for
 accessibility"). Open: front matter (the core has no call for its keys
-and values yet), and cells of tables (rows, columns, headers); the view
-as a text area of
+and values yet); the view as a text area of
 the source in Edit Mode, custom actions for the controls that show on
 hover, and the same in Quick Look. Each needs a check by a person with
 VoiceOver. Not in the core yet: the Edit Mode calls (selection range,
@@ -5323,3 +5332,5 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — VoiceOver: links, footnote numbers, and pictures in a
   text are elements; a press opens a link, goes to a note, or opens and
   closes an alert; rotors of links, pictures, and lists.
+- **2026-12-16** — VoiceOver: tables with rows, columns, a header row,
+  and cells; a cell of a wide table moves the table into view.

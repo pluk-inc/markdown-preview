@@ -436,3 +436,67 @@ test_the_empty_last_lines_of_code_have_starts :: proc(t: ^testing.T) {
 		teardown(&f)
 	}
 }
+
+// A link at the end of a cell wider than the text comes into the width
+// of the text: the whole cell shows from its left edge, which leaves the
+// link out.
+@(test)
+test_a_link_in_a_wide_cell_moves_into_view :: proc(t: ^testing.T) {
+	words := strings.repeat("word ", 80, context.temp_allocator)
+	src := fmt.tprintf("| A | B |\n|---|---|\n| %s[end](https://example.org) | b |\n", words)
+	f: Fixture
+	setup(&f, src, 500)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	// The reader makes the first column far wider than the text.
+	key := Code_Key{0, f.doc.parts[0].blocks[0].source}
+	testing.expect(t, table_set_column(&f.page, key, 0, 4000))
+	lay_out(&f.page, -1e30, 1e30, 0)
+	cell := 2
+	bytes := document.text_at(&f.doc, {block = 0, cell = cell}).bytes
+	from := strings.index(string(bytes), "end")
+	testing.expect(t, from > 0)
+	// The whole cell is too wide: it stays at its left edge.
+	testing.expect_value(t, cell_reveal(&f.page, 0, cell), 0)
+	testing.expect(t, cell_reveal(&f.page, 0, cell, from, from + 3) > 0)
+	testing.expect_value(t, check(&f.page), "")
+	rects := make([dynamic]Page_Rect, context.temp_allocator)
+	range_rects(&f.page, 0, cell, from, from + 3, &rects)
+	testing.expect_value(t, len(rects), 1)
+	if len(rects) == 1 {
+		r := rects[0]
+		testing.expectf(t, r.x >= f64(f.page.column_x) - 0.01 && r.x + r.width <= f64(f.page.column_x + f.page.column) + 0.01,
+			"%v is out of the text %v..%v", r, f.page.column_x, f.page.column_x + f.page.column)
+	}
+}
+
+// A cell of a table wider than the text comes into the width of the
+// text, as a caret in it does: the last cell moves the table left, and
+// the first one moves it back.
+@(test)
+test_a_cell_of_a_wide_table_moves_into_view :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	for row in 0 ..< 3 {
+		for column in 0 ..< 12 {
+			strings.write_string(&b, row == 1 ? "| - " : "| a long cell text ")
+		}
+		strings.write_string(&b, "|\n")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	last := 11
+	before, _ := block_frame(&f.page, 0, last)
+	testing.expect(t, before.x + before.width > f64(f.page.column_x + f.page.column))
+	testing.expect(t, cell_reveal(&f.page, 0, last) > 0)
+	testing.expect_value(t, check(&f.page), "")
+	after, _ := block_frame(&f.page, 0, last)
+	testing.expect(t, after.x + after.width <= f64(f.page.column_x + f.page.column) + 0.01)
+	// Shown already: no move.
+	testing.expect_value(t, cell_reveal(&f.page, 0, last), 0)
+	testing.expect(t, cell_reveal(&f.page, 0, 0) < 0)
+	first, _ := block_frame(&f.page, 0, 0)
+	testing.expect(t, first.x >= f64(f.page.column_x) - 0.01)
+}
