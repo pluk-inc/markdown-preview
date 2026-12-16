@@ -2652,7 +2652,7 @@ final class NativeRendererView: NSView {
                 return
             }
             scroll(toNote: number, reference: true)
-        } else if !scroll(toNote: number, reference: false) {
+        } else if scroll(toNote: number, reference: false) == nil {
             // An inline footnote has its text only at its number: the
             // click shows it there, with no wait.
             noteBubbleNumber = number
@@ -2660,19 +2660,20 @@ final class NativeRendererView: NSView {
         }
     }
 
-    /// Goes to the text of a footnote, or to its first reference. False
-    /// for an inline footnote, which has no text of its own.
+    /// Goes to the text of a footnote, or to its first reference, and
+    /// gives its top. Nil for an inline footnote, which has no text of its
+    /// own.
     @discardableResult
-    private func scroll(toNote number: Int, reference: Bool) -> Bool {
+    private func scroll(toNote number: Int, reference: Bool) -> CGFloat? {
         var target = 0.0
-        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return false }
+        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return nil }
         // From its text the reader goes back here.
         if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.noteRoom)
         setNeedsDraw()
-        return true
+        return target
     }
 
     /// Follows a link for an accessibility client, as a click in Read
@@ -2684,11 +2685,25 @@ final class NativeRendererView: NSView {
     }
 
     /// Goes to the text of a footnote for an accessibility client, as a
-    /// click on its number does.
-    func showNoteForAccessibility(_ number: Int) -> Bool {
-        guard hasDocument else { return false }
+    /// click on its number does, and gives its top on the page.
+    func showNoteForAccessibility(_ number: Int) -> CGFloat? {
+        guard hasDocument else { return nil }
         endScrollAnimation()
         return scroll(toNote: number, reference: false)
+    }
+
+    /// Lays out a block and scrolls to a range of its text when it does
+    /// not show: an accessibility client goes to a link in it.
+    func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
+        let count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        guard count > 0 else { return }
+        let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
+        reveal(top: top, height: bottom - top, room: Self.headingRoom)
+        setNeedsDraw()
     }
 
     /// Room above the block that a click on a footnote goes to.

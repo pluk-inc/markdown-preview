@@ -3232,9 +3232,8 @@ and values yet), and cells of tables (rows, columns, headers); the view
 as a text area of
 the source in Edit Mode, custom actions for the controls that show on
 hover, and the same in Quick Look. Each needs a check by a person with
-VoiceOver. Not in the core yet: a call for the folds of alerts by block
-(`mdcore_fold_toggle` takes a point), and the Edit Mode calls
-(selection range, rectangles and lines of the source).
+VoiceOver. Not in the core yet: the Edit Mode calls (selection range,
+rectangles and lines of the source).
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): print and export (alerts are in). Code colors are
