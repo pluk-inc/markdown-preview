@@ -6468,6 +6468,12 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 		}
 		return
 	}
+	select_all_held(ctx)
+}
+
+// Select All of the page. The caller holds the two locks.
+@(private)
+select_all_held :: proc(ctx: ^Ctx) {
 	ctx.selection = document.select_all(&ctx.doc)
 	// Its highlight is made with the next frame (`select_between` makes
 	// it now: for all of a long document that is 0.7 ms more).
