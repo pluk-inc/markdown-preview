@@ -30,13 +30,15 @@ TABLE_COLUMN_LEAST :: 24
 TABLE_EDGE_REACH :: 5
 
 // The right edge of a column of a table for the host: the table, the
-// column, where the edge is in the view, and the width of the column
-// with its padding.
+// column, where the edge is in the view, the width of the column with
+// its padding, and the least and the most width that
+// `table_set_column` gives it (`column_width_range`).
 Table_Edge :: struct {
-	key:    Code_Key,
-	column: int,
-	x:      f32,
-	width:  f32,
+	key:        Code_Key,
+	column:     int,
+	x:          f32,
+	width:      f32,
+	least, most: f32,
 }
 
 // The table that a height of the page is in, between the top and the
@@ -71,7 +73,8 @@ table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool
 	for column in 0 ..< b.columns {
 		right := column_right(frame, b, column)
 		if abs(x - right) <= TABLE_EDGE_REACH {
-			return {{p, b.source}, column, right, right - left}, true
+			least, most := column_width_range(l, b, frame, right - left)
+			return {{p, b.source}, column, right, right - left, least, most}, true
 		}
 		left = right
 	}
@@ -313,13 +316,24 @@ table_of :: proc(l: ^Layout, key: Code_Key, column: int) -> (slot: int, b: ^docu
 // they have. The table gets another height: the caller puts
 // the reader's place back, as after a change of the document. True when
 // the table changed.
+// The least and the most width, with its padding, that
+// `table_set_column` gives a column of a table that is `now` wide. A
+// column that the room of its table squeezed can be narrower than the
+// least: a drag of it does not get that width again.
+@(private)
+column_width_range :: proc(l: ^Layout, b: ^document.Block, frame: []Decor, now: f32) -> (least, most: f32) {
+	pad_x, _ := cell_pad(l)
+	least = TABLE_COLUMN_LEAST + 2 * pad_x
+	// A table that scrolls sideways has no widest.
+	most = table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
+	return
+}
+
 table_set_column :: proc(l: ^Layout, key: Code_Key, column: int, width: f32) -> bool {
 	slot, b, frame := table_of(l, key, column) or_return
 	pad_x, _ := cell_pad(l)
 	now := column_right(frame, b, column) - column_left(frame, b, column)
-	least := TABLE_COLUMN_LEAST + 2 * pad_x
-	// A table that scrolls sideways has no widest.
-	most := table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
+	least, most := column_width_range(l, b, frame, now)
 	to := clamp(width, least, most)
 	// No change of the width is no widths of the reader: a press on an
 	// edge with no move leaves the table with the widths of its cells.

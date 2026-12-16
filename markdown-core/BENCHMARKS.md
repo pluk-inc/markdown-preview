@@ -4595,18 +4595,133 @@ document with web pictures the service that loads them (about 17 MB).
 | README, 7 web pictures | 29 + 66 MB | 140 MB + service |
 | 2 web pictures | not measured | 43 MB + service |
 
-The README is not smaller in memory with the native page. The cause
-is its logo, an animated SVG drawing (359 animation elements, 11
-filters): a document with only that logo has 146 MB in the preview.
-The app has the same cost for it (178 MB against 75 MB for the short
-document), so it is not from the preview or the service. It is open
-work in the animated drawings of the native page.
+The README is not smaller in memory with the native page, and the
+cause is not in the page. Its logo is an animated SVG drawing, so the
+page draws frames all the time, and a process that draws Metal frames
+has about 90 MB more of the system's graphics memory for as long as it
+draws (`footprint`: "Owned physical footprint (unmapped) (graphics)",
+33 blocks). Measured on 2026-12-15, macOS 27.2, Apple Silicon:
+
+| Case | Still | While it draws frames |
+| --- | --- | --- |
+| The app, a changelog with no picture, native page | 75 MB | 186 MB (a scroll), then 93 MB |
+| The app, only a still copy of the logo | 74 MB | — |
+| The app, only the animated logo | — | 173 MB |
+| A program of 30 lines that only clears a Metal view of 700 by 500 points | 24 MB | 121 MB |
+
+The 90 MB are the same for a window of 700 by 500 and of 1,400 by 900
+points, with two and with three drawables, and for each document.
+`MTLDevice.currentAllocatedSize` of the app does not change between
+still and a scroll (31 MB for the default window), and the layers of
+the window with contents are the same. Each frame of the logo is 256
+by 258 px, and one texture for all its frames changed nothing. So this
+is a cost of the system for a process that draws with Metal, not of
+the drawing, its frames, or the textures of the page: there is nothing
+to remove in the core. What the page can do is not draw: it draws no
+frame while nothing moves, and an animation that is not in the view
+makes no frame.
 
 The app, for the changes in the host view: `app.py --renderer native
 --documents short,pictures`, Release builds, the base at `main` with
 #836, ten launches each: no row marked. Instructions are the same
 (0.0 %), memory is the same (-0.5 %), and the times are inside the
 spread of the runs (-1 to -4 %).
+
+## A key in a large table measures only the cells of its rows (2026-12-15)
+
+The widths of the columns of a table come from each of its cells, so
+each key in a table measured each cell of it: over 90 % of a key in a
+table of 20,000 rows (a profile of `bench.m` with 1,500 keys at the
+caret). The layout now keeps the width of each cell of the table of
+the last change of rows, four bytes for a cell, and a key measures the
+cells of the rows that it changed.
+
+`core.py --case type --base origin/main --documents
+table,table-mixed,table-mixed20,long,real`, four runs. A typed
+character at a caret that a click put in the view:
+
+| Document | `main` | The change | Instructions |
+| --- | --- | --- | --- |
+| `table`, 2,000 rows | 3.63 ms | 1.26 ms | 29 M to 6.3 M, -78.8 % |
+| `table-mixed`, 2,000 rows | 4.20 ms | 1.49 ms | -79.9 % |
+| `table-mixed20`, 20,000 rows | 13.6 ms | 3.66 ms | 304 M to 46.9 M, -84.6 % |
+| `long`, `real` (no large table) | 0.86, 1.24 ms | 0.81, 1.20 ms | +0.2 %, -0.0 % |
+
+The Mac was busy for this run, so the times of the two small tables
+are high; an earlier run of the same code gave 1.43 to 0.66 ms for
+`table`. The other cases of `type` change text with
+`mdcore_replace_text`, which parses the table as a piece: no change.
+
+In the app (Release builds of `main` and the change, native Edit Mode,
+the caret near the top of the document, 40 keys sent to the process
+150 ms apart, CPU and instructions of the app process for each key,
+with what the app does when it is idle taken off). The app was not in
+front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table`, a character and Backspace in turns | 12.0 ms, 31.0 M | 2.4 ms, 6.6 M |
+| `table-mixed20`, a character and Backspace in turns | 42.9 ms, 324 M | 6.5 ms, 45.4 M |
+| `table-mixed20`, 40 characters into one cell | 65.6 ms, 1,328 M | 52.6 ms, 792 M |
+| `real` (no large table), 40 characters | 5.6 ms, 7.3 M | no change, 7.3 M |
+
+The third row is a cell that becomes the widest of its column: each
+key then changes the width of the column, and all of the table is laid
+out again. The kept widths take away the two measures of all cells
+there, not the layout; that is the next step (`AGENTS.md`, Open work).
+
+What is left of a key that keeps the widths, from a profile of the
+core: the copies of the records of the part (about 45 %), and a read of
+all the kept numbers (0.1 to 0.25 ms for 120,000 cells).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 %, memory
+-0.2 %.
+
+## A key that changes the width of a column moves the rows (2026-12-15)
+
+A cell that becomes the widest of its column changes the width of the
+column with each key. The rows-only path of the layout then gave up,
+and all rows of the table were laid out again. The rows that stay now
+move sideways to the new widths, when each cell keeps its lines (no
+column that is narrower than its widest cell gets another width).
+
+In the app (Release builds of `main` and the change in turns, native
+Edit Mode, the caret near the top of the document, 40 keys sent to the
+process 150 ms apart, CPU and instructions of the app process for each
+key, with what the app does when it is idle taken off). The app was
+not in front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table-mixed20` (20,000 rows), 40 characters into one cell | 52.5 ms, 791 M | 14.6 to 16.7 ms, 52 M |
+| `table-mixed20`, a character and Backspace in turns | 12.5 ms, 45.1 M | 12.6 ms, 45.1 M |
+| `table`, a character and Backspace in turns | 4.9 ms, 6.5 M | 4.8 ms, 6.5 M |
+| `real` (no large table), a character and Backspace in turns | 5.5 ms, 7.0 M | 5.6 ms, 6.9 M |
+
+In the core, a copy of `bench.m` that puts the caret in a cell of the
+body of `table-mixed20` and types into it (CPU and instructions for
+each key):
+
+| Keys | `main` | The change |
+| --- | --- | --- |
+| 19 characters (8 of them change the width of the column) | 21.7 ms, 393 M | 4.4 ms, 40.5 M |
+| 40 characters (one more takes the column over its widest) | 13.1 ms, 219 M | 5.3 ms, 51.8 M |
+
+A key that moves the rows costs what a key that leaves the widths
+costs: the move is about 3 M instructions for 140,000 lines. The one
+key that takes a column over the widest that a column can be
+(`TABLE_COLUMN_MOST`) still lays out all of the table: its cells wrap
+from there on.
+
+`core.py --case type --base origin/main --documents
+long,real,table,table-mixed,table-mixed20`: a typed character at a
+caret and a step of the caret, instructions -0.1 % to +0.1 % (the keys
+of that case leave the widths).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 % and
++0.0 %, memory -0.1 % and -0.3 %.
 
 ## The source view: the display and the switch (2026-12-15)
 
