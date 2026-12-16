@@ -1187,9 +1187,9 @@ long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdco
 // a row (`column` below 0), as a drag over them does, in a view with a
 // caret. True when the table has the column or the row.
 bool mdcore_table_select(void *ctx, long id, long row, long column);
-// Makes the edit, as one step of Undo. In a view with a caret, the caret
+// Makes the edit, as one step of Undo, in a view with a caret. The caret
 // goes to the new row or column, to the one that moved, or to where the
-// one that went was; a view with no caret (Read mode) gets no caret. An edit of columns writes each line of the table
+// one that went was. An edit of columns writes each line of the table
 // again, with one space at each side of each cell. True when the source
 // changed.
 bool mdcore_table_op(void *ctx, long id, long row, long column, mdcore_table_op_kind op);
