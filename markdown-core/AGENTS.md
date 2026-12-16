@@ -2498,8 +2498,9 @@ Design, before the features that need it:
   `BENCHMARKS.md` (2026-12-16): the page as on `main` (±1.3 % of the
   instructions, the same heap), a key in the app 12 to 24 % below a
   key in the page, 9 to 11 MB more memory. Open from those numbers: a
-  key in the app is ten times its cost in the core (13.1 against 1.3
-  million instructions in `real`); the host does the rest, most of it
+  key in the app is about three times its cost in the core (13.1
+  against 4.09 million instructions at the top of `real`; the two
+  steps are near, not the same); the host does the rest, a part of it
   the refresh of the inspector and the outline of all of the document,
   the same open part as for the page. The cost of a key in the web
   editor was not measured (a key in the background does not reach it).

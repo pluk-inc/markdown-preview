@@ -4859,13 +4859,18 @@ the same run for a sense of size):
 | Find, a new text in all of the source | 29.6 | 229 | 13.3 |
 | Find, a step to the next match | 0.72 | 1.16 | 0.96 |
 | A typed character while the matches show | 13.2 | 1.74 | 1.47 |
-| Heap after those (MB) | 16.6 | 63.2 | 9.53 |
+| Heap after the new width, before the keys and Find (MB) | 16.6 | 63.2 | 9.53 |
 
-No row grows with the size of the document but the search of a new
-text (it reads all of it) and the switch (the lines of all of the
-text are found). The heap with the source view is below the heap of the
-page with all of the document laid out (20.7, 92.6, 10.4 MB): the view
-keeps the lines near it only. `long` costs more for a key than a
+In these three documents only the search of a new text shows the size
+of the document plainly (it reads all of it). Two more steps grow with
+it, by less: a new width guesses the rows of each line (14.8 million at
+9.8 MB against 9.37 at 270 KB), and a typed character moves the start
+of each later line (4.24 against 4.09 million at the top; nothing at
+the end). Do not read the table as flat for a larger file. The heap of
+the row is read before the keys and Find (the checks of those rows ask
+the core for copies of all of the source), and it is below the heap of
+the page with all of the document laid out (20.7, 92.6, 10.4 MB): the
+view keeps the lines near it only. `long` costs more for a key than a
 document ten times its size: it has 3,200 link definitions with 128
 copies of each name, and a piece is parsed with the definitions that it
 uses (section "The looks of the Markdown").
@@ -4894,7 +4899,10 @@ out and shapes the paragraph of the key (1.3 ms), which the source view
 does not do. What is left is the same in the two: the refresh of the
 inspector and the outline of all of the document after a key (0.4 to
 0.6 ms; 3 ms at 10 MB), which is in Open work for the page since
-2026-12-15. The core is 1.3 of the 13.1 million.
+2026-12-15. The core row for the same place is 4.09 of the 13.1
+million (a typed character with the view at the top; the keys of the
+app are a letter and Backspace in turns, and the bar asks for its
+state after each, so the two are near and not the same step).
 
 The web editor is not in the table. Its keys could not be measured
 this way: a key that is sent to the process reaches the web view only
