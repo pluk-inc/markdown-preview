@@ -22,38 +22,91 @@ import MDCore
 /// `CancellationError`.
 @MainActor
 final class NativePaperSession {
-    /// A paper of a print, and the size of the text on it.
+    /// A paper, and what its pages look like.
     struct Paper: Equatable {
         /// The size of the paper, in points.
         var size: NSSize
-        /// The size of the body text, in points.
-        var pointSize: Int
-        /// The scale of the print: the layout is at the printable width
+        var look: NativeRendererStyle.PaperLook
+        /// The scale of the pages: the layout is at the printable width
         /// divided by it, and drawn that much larger.
         var scale: CGFloat
+        /// The margins of the text, in points of the paper.
+        var top, side, bottom: CGFloat
+        /// The edges of the paper that the printer (or the PDF of the
+        /// panel) leaves out, at the top left: AppKit keeps them also for
+        /// a print with no margins.
+        var edge: CGPoint
 
-        init(info: NSPrintInfo, pointSize: Int) {
+        init(info: NSPrintInfo, look: NativeRendererStyle.PaperLook) {
             size = info.paperSize
-            self.pointSize = pointSize
-            scale = info.scalingFactor.isFinite && info.scalingFactor > 0 ? info.scalingFactor : 1
+            self.look = look
+            let area = info.imageablePageBounds
+            let edges = (left: max(0, area.minX), top: max(0, size.height - area.maxY),
+                         right: max(0, size.width - area.maxX), bottom: max(0, area.minY))
+            edge = CGPoint(x: edges.left, y: edges.top)
+            switch look {
+            case .print, .serif:
+                scale = look == .serif ? 1
+                    : info.scalingFactor.isFinite && info.scalingFactor > 0 ? info.scalingFactor : 1
+                (top, side, bottom) = Self.paperMargins
+                page = NSSize(width: size.width - 2 * side, height: size.height - top - bottom)
+            case .window:
+                // The page of the window, with its padding, as wide as the
+                // paper (the web path fits the page to the paper), and its
+                // padding, or the edge where it is wider.
+                scale = size.width / MarkdownHTML.preferredPageWidth
+                top = max(MarkdownHTML.pagePaddingTop * scale, edges.top)
+                side = max(MarkdownHTML.pagePaddingHorizontal * scale, edges.left, edges.right)
+                bottom = max(MarkdownHTML.pagePaddingBottom * scale, edges.bottom)
+                page = NSSize(width: size.width - edges.left - edges.right, height: size.height - edges.top - edges.bottom)
+            }
         }
 
-        /// The margins of a page, as the web path's paper has them.
-        static let top = MarkdownHTML.printPageMarginTopPoints
-        static let side = MarkdownHTML.printPageMarginSidePoints
-        static let bottom = MarkdownHTML.printPageMarginBottomPoints
+        /// The margins of white paper, as the web path's paper has them.
+        static let paperMargins = (top: MarkdownHTML.printPageMarginTopPoints,
+                                   side: MarkdownHTML.printPageMarginSidePoints,
+                                   bottom: MarkdownHTML.printPageMarginBottomPoints)
+
+        /// The margins of the print operation for a look: the margins of
+        /// white paper, or none for a page that draws its own
+        /// (`PaperLook.fillsPaper`).
+        static func printMargins(for look: NativeRendererStyle.PaperLook) -> (top: CGFloat, side: CGFloat, bottom: CGFloat) {
+            look.fillsPaper ? (0, 0, 0) : paperMargins
+        }
 
         /// The part of a page that has the text, in points of the paper.
         var printable: NSSize {
-            NSSize(width: size.width - 2 * Self.side, height: size.height - Self.top - Self.bottom)
+            NSSize(width: size.width - 2 * side, height: size.height - top - bottom)
         }
+
+        /// A page as the print operation has it: the paper but its edges,
+        /// or the part between the print's margins.
+        var page: NSSize
+
+        /// The top left of the text in a page of the operation.
+        var textOrigin: CGPoint { look.fillsPaper ? CGPoint(x: side - edge.x, y: top - edge.y) : .zero }
     }
 
     /// What the session draws on a page over the core's drawing, in
     /// points of the layout from the top left of the page.
     nonisolated private struct Page: Sendable {
+        /// Where the page starts and how high it is, in the layout.
+        var top = 0.0, height = 0.0
         var images: [(address: String, rect: CGRect, radius: CGFloat)] = []
         var tasks: [(rect: CGRect, checked: Bool)] = []
+    }
+
+    /// A link of a page: its target as the document has it, and its
+    /// rectangle in points of the layout from the top left of the page.
+    typealias Link = (target: String, rect: CGRect)
+
+    /// A heading, for the outline of a PDF: its level, its text, its
+    /// page (from 0), and its top in the layout from the top of the page.
+    struct Heading {
+        var level: Int
+        var title: String
+        var page: Int
+        var y: CGFloat
     }
 
     /// How long a print waits for the sizes of pictures of the web. Then
@@ -69,6 +122,7 @@ final class NativePaperSession {
     private var markdown: String?
     /// The settings of the last call, and its work.
     private var preparation: (paper: Paper, work: Task<Void, Error>)?
+    /// The pages of the last layout.
     private var pages: [Page] = []
     /// The pixels of each picture, and their width: a later layout that
     /// wants no more pixels reads none.
@@ -82,7 +136,6 @@ final class NativePaperSession {
     /// The system's check box, drawn on paper as on screen.
     private lazy var checkBox: (button: NSButton, box: NSRect) = {
         let button = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-        button.appearance = NSAppearance(named: .aqua)
         button.sizeToFit()
         return (button, button.cell?.imageRect(forBounds: button.bounds) ?? button.bounds)
     }()
@@ -104,13 +157,13 @@ final class NativePaperSession {
         NativeRendererView.giveFigureMessages(to: ctx)
     }
 
-    /// Lays out the document for a paper and a size of text, and cuts it
-    /// into pages. A later call while one runs waits for it, then lays
-    /// out with its own settings; a call that a later one replaced before
-    /// its turn lays out nothing.
-    func prepare(printInfo: NSPrintInfo, pointSize: Int) async throws {
+    /// Lays out the document for a paper and a look, and cuts it into
+    /// pages. A later call while one runs waits for it, then lays out with
+    /// its own settings; a call that a later one replaced before its turn
+    /// lays out nothing.
+    func prepare(printInfo: NSPrintInfo, look: NativeRendererStyle.PaperLook) async throws {
         guard !isClosed else { throw CancellationError() }
-        let paper = Paper(info: printInfo, pointSize: pointSize)
+        let paper = Paper(info: printInfo, look: look)
         let printable = paper.printable
         guard printable.width.isFinite, printable.height.isFinite, printable.width > 0, printable.height > 0 else {
             throw DocumentExportSession.exportError("The selected paper has no printable area.")
@@ -147,7 +200,8 @@ final class NativePaperSession {
         }
         let width = paper.printable.width / paper.scale
         let height = paper.printable.height / paper.scale
-        NativeRendererStyle.paper(height: height, pointSize: paper.pointSize).apply(to: ctx)
+        let style = NativeRendererStyle.paper(height: height, look: paper.look)
+        style.apply(to: ctx)
         // Lines and shapes on quarters of a point: a print has more
         // pixels than a screen.
         mdcore_resize(ctx, width, height, 4)
@@ -157,6 +211,24 @@ final class NativePaperSession {
         guard !isClosed else { throw CancellationError() }
         pages = laid
         laidOut = paper
+        pageColor = paper.look.fillsPaper ? style.pageColor : .white
+    }
+
+    /// The color of the paper of the last layout.
+    private var pageColor: CGColor = .white
+
+    /// The headings of the last layout, with their pages, for the outline
+    /// of a PDF.
+    func headings() -> [Heading] {
+        guard !isClosed, !pages.isEmpty else { return [] }
+        return NativeRendererView.outlineHeadings(of: ctx).enumerated().compactMap { index, heading in
+            var y = 0.0
+            guard mdcore_heading_top(ctx, index, &y) else { return nil }
+            // The page where it starts; the space at a cut is of none, and
+            // a heading there starts the next page.
+            let page = pages.firstIndex { $0.top + $0.height > y } ?? pages.count - 1
+            return Heading(level: heading.level, title: heading.title, page: page, y: max(0, y - pages[page].top))
+        }
     }
 
     /// Lays out all of the document, and answers the core's asks for the
@@ -259,16 +331,18 @@ final class NativePaperSession {
     }
 
     /// Draws a page (from 0) into a context whose y goes down, with the
-    /// top left of the printable area at `origin`: the paper, the core's
-    /// drawing, then the pictures and the check boxes.
+    /// top left of the operation's page (`Paper.page`) at `origin`: the
+    /// paper, the core's drawing, then the pictures and the check boxes.
     func draw(page: Int, in cg: CGContext, at origin: CGPoint) {
         guard !isClosed, let paper = laidOut, pages.indices.contains(page) else { return }
         cg.saveGState()
         defer { cg.restoreGState() }
         cg.translateBy(x: origin.x, y: origin.y)
-        // Paper is white, whatever the theme of the window.
-        cg.setFillColor(.white)
-        cg.fill(CGRect(origin: .zero, size: paper.printable))
+        // White paper whatever the theme of the window, or the window's
+        // page on all of the paper.
+        cg.setFillColor(pageColor)
+        cg.fill(CGRect(origin: .zero, size: paper.page))
+        cg.translateBy(x: paper.textOrigin.x, y: paper.textOrigin.y)
         cg.scaleBy(x: paper.scale, y: paper.scale)
         mdcore_paper_draw(ctx, page, Unmanaged.passUnretained(cg).toOpaque())
         for item in pages[page].images {
@@ -283,18 +357,19 @@ final class NativePaperSession {
             cg.draw(image, in: CGRect(origin: .zero, size: item.rect.size))
             cg.restoreGState()
         }
-        drawCheckBoxes(pages[page].tasks, in: cg)
+        drawCheckBoxes(pages[page].tasks, in: cg, appearance: paper.look.appearance)
     }
 
     /// The system's check box on each task, scaled so its box has the
     /// place that the core gives, as on screen.
-    private func drawCheckBoxes(_ tasks: [(rect: CGRect, checked: Bool)], in cg: CGContext) {
+    private func drawCheckBoxes(_ tasks: [(rect: CGRect, checked: Bool)], in cg: CGContext, appearance: NSAppearance) {
         guard !tasks.isEmpty else { return }
         let (button, box) = checkBox
+        button.appearance = appearance
         let saved = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
         defer { NSGraphicsContext.current = saved }
-        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+        appearance.performAsCurrentDrawingAppearance {
             for task in tasks where box.width > 0 {
                 let zoom = task.rect.width / box.width
                 cg.saveGState()
@@ -352,11 +427,22 @@ final class NativePaperSession {
         await Task.detached(priority: .userInitiated) { work() }.value
     }
 
-    /// The pictures and the tasks of a page of the last layout.
+    /// The links of a page of the last layout, for a PDF that is saved:
+    /// read when it is, not at each layout.
+    func links(ofPage page: Int) -> [Link] {
+        guard !isClosed, pages.indices.contains(page) else { return [] }
+        return Self.readAll(mdcore_paper_link(), { mdcore_paper_links(ctx, page, $0, $1) }).map { link in
+            (String(decoding: UnsafeRawBufferPointer(start: link.target, count: link.length), as: UTF8.self),
+             CGRect(x: link.x, y: link.y, width: link.w, height: link.h))
+        }
+    }
+
+    /// The place, the pictures, and the tasks of a page of the last
+    /// layout.
     nonisolated private static func page(_ page: Int, of ctx: UnsafeMutableRawPointer) -> Page {
         var top = 0.0, height = 0.0
         mdcore_paper_page(ctx, page, &top, &height)
-        var out = Page()
+        var out = Page(top: top, height: height)
         for image in readAll(mdcore_paper_image(), { mdcore_paper_images(ctx, page, $0, $1) }) {
             let address = String(decoding: UnsafeRawBufferPointer(start: image.address, count: image.length), as: UTF8.self)
             out.images.append((address, CGRect(x: image.x, y: image.y, width: image.w, height: image.h), image.radius))

@@ -1257,6 +1257,25 @@ steps is the stack that starts with `feature/native-print-surface`.
   of a task is the system's check box, drawn by its cell, as on screen.
   The panel and its Font Size and Scale are the web path's
   (`PaperPrintSetup`).
+- Export as PDF of a native page: the Export panel of the web path
+  (`ExportPanelSetup`) with only its two PDF formats. "PDF Document" is
+  the page as the window shows it (its appearance, the theme's colors,
+  the body at 15 pt), at the web path's page width (900) and padding,
+  scaled to the width of the paper, with the page's color on all of the
+  paper that a print reaches: the print has no margins, and AppKit
+  keeps the printer's edges (18 pt for the panel's PDF), so the session
+  lays out in the paper's `imageablePageBounds`. "PDF Document (A4
+  Serif)" is white A4 at 12 pt in Times New Roman, with Songti SC for
+  Chinese (a cascade list), as the web path's serif stack. A PDF that
+  the panel saves, from Export or from Print, is written again with
+  CoreGraphics, off the main thread, with a link on each link of the
+  text (`mdcore_paper_links`, read only then: an address of the web or
+  mail opens, a heading of the document goes to its place, a file has
+  none), an outline of the headings, and the title and authors of the
+  front matter. Not PDFKit: on macOS 27 it writes the page of a target
+  as a name that no page has, and drops the outline. All of the pages
+  or a From–To range get all of it; a selection of pages in the panel
+  gets the title and authors only.
 
 ## Rules for the code
 
@@ -1809,9 +1828,12 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page (PDF, PNG, HTML, EPUB) is not there yet: the
-  menu items stay off. A picture prints at a point for each pixel, as
-  on screen; the web path prints a pixel at 0.75 point (a CSS pixel).
+- Export of a native page as PNG, HTML, and EPUB is not there yet: the
+  Export panel of a native page has only the PDF formats. A table too
+  wide for the page is not made smaller yet (the web path's
+  `ExportTableLayout`). A footnote's number is no link in a PDF. A
+  picture prints at a point for each pixel, as on screen; the web path
+  prints a pixel at 0.75 point (a CSS pixel).
 
 For a large document (5 to 10 MB), from the profile of 2026-11-29, in
 the order of what it costs (`BENCHMARKS.md`, "A large document"):
@@ -5264,3 +5286,6 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — Print of a native page: File ▸ Print, the toolbar,
   and Finder's Print draw pages of paper of the core, in the print
   panel of the web path (Decisions, "Print of a native page").
+- **2026-12-16** — Export as PDF of a native page, its two styles, and
+  links, an outline, and details in a saved PDF (`mdcore_paper_links`;
+  Decisions, "Export as PDF of a native page").

@@ -86,6 +86,12 @@ span_under :: proc(l: ^Layout, x: f32, y: f64, styles: document.Inline_Set) -> (
 	return
 }
 
+// The link of a span: its number in the links of the document, when the
+// span is of a link that the document has.
+span_link :: proc(l: ^Layout, span: document.Span) -> (link: int, ok: bool) {
+	return span.link - 1, .Link in span.style && span.link > 0 && span.link <= len(l.doc.links)
+}
+
 // The link that a point of the page is on: its number in the links of
 // the document (`Document.links`). False for each other point, and for
 // what is not laid out.
@@ -152,7 +158,8 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 				return
 			}
 			span := document.span_at(para.src, first)
-			return span.link - 1, true, .Link in span.style && span.link > 0 && span.link <= len(l.doc.links)
+			found, linked := span_link(l, span^)
+			return found, true, linked
 		}
 		nearest := para.base + text.line_index_for_x(shaped.line, x - shaped.x)
 		for candidate in ([2]int{nearest, nearest - 1}) {

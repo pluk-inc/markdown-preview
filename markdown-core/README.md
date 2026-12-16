@@ -155,9 +155,11 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export, and VoiceOver. Print is native: the core lays out all of the
-document for paper, cuts it into pages, and draws each page into a
-context of CoreGraphics (`mdcore_paper_*` in `include/mdcore.h`).
+export as PNG, HTML, and EPUB, and VoiceOver. Print and Export as PDF
+are native: the core lays out all of the document for paper, cuts it
+into pages, and draws each page into a context of CoreGraphics
+(`mdcore_paper_*` in `include/mdcore.h`); a saved PDF has links that
+open and an outline of the headings.
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are

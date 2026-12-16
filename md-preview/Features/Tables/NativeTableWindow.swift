@@ -90,8 +90,7 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
                 }
             }
         }
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return }
-        switch MarkdownLinkTarget.resolve(url, assetBase: assetBase) {
+        switch MarkdownLinkTarget.resolve(href: href, assetBase: assetBase) {
         case .external(let address): ExternalLinkOpener.open(address, window: tableWindow)
         case .markdownFile(let file): open(file)
         case .file(let file): NSWorkspace.shared.open(file)

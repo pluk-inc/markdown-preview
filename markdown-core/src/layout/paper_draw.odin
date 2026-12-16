@@ -75,6 +75,15 @@ Paper_Image :: struct {
 	radius:     f32,
 }
 
+// The text of a link on a line: its rectangle (the height of the line)
+// and its number in the links of the document (`Document.links`). Not
+// drawn: a host makes the link of a PDF from it. A link on two lines has
+// a rectangle on each.
+Paper_Link :: struct {
+	x, y, w, h: f32,
+	link:       int,
+}
+
 Paper_Op :: union {
 	Paper_Fill,
 	Paper_Shape,
@@ -82,6 +91,7 @@ Paper_Op :: union {
 	Paper_Text,
 	Paper_Figure,
 	Paper_Image,
+	Paper_Link,
 }
 
 // The pieces of the text of a paragraph of paper where its color can
@@ -282,8 +292,8 @@ paper_card :: proc(l: ^Layout, d: Decor, zoom: f32, out: ^[dynamic]Paper_Op) {
 	append(out, side, fill)
 }
 
-// The text of a box: each line with the colors of its pieces, and the
-// pictures and formulas in it.
+// The text of a box: each line with the colors of its pieces, the
+// pictures and formulas in it, and the rectangles of its links.
 @(private = "file")
 paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number: int, done: bool, dy, from, to: f32, out: ^[dynamic]Paper_Op) {
 	part := &l.parts[p]
@@ -309,6 +319,9 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		// formula is then at its place in the line.
 		text_step := len(out)
 		append(out, Paper_Text{})
+		// The rectangle of the last link of the line: the next span of the
+		// same link (a bold word in it) makes it wider.
+		last_link := -1
 		if para.src == nil {
 			append(&pieces, text.Color_Piece{0, color, 0})
 		} else {
@@ -329,6 +342,17 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 				}
 				at := max(span.start, from_byte)
 				end := min(span.end, to_byte)
+				if link, linked := span_link(l, span); linked && at < end {
+					left, right := text.line_char_edges(line.line, at - para.base, end - para.base)
+					rect := Paper_Link{line.x + left, line.top + dy, right - left, line.height, link}
+					before := last_link >= 0 ? &out[last_link].(Paper_Link) : nil
+					if before != nil && before.link == link && abs(before.x + before.w - rect.x) < 0.5 {
+						before.w = rect.x + rect.w - before.x
+					} else if rect.w > 0 {
+						last_link = len(out)
+						append(out, rect)
+					}
+				}
 				for at < end {
 					// The run of code at `at`, or the text before the next one.
 					for colored && r < len(code_runs) && int(code_runs[r].end) <= at {

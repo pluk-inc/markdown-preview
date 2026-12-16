@@ -33,6 +33,9 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 	for op in ops {
 		in_line := false
 		#partial switch o in op {
+		case layout.Paper_Image, layout.Paper_Link:
+			// The host draws pictures; a link is no drawing.
+			continue
 		case layout.Paper_Text, layout.Paper_Glyph:
 			in_line = true
 		case layout.Paper_Fill:
@@ -59,7 +62,7 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 			text.paper_draw_line(o.line, ctx, o.x, o.baseline, o.pieces)
 		case layout.Paper_Figure:
 			paper_figure(cg, o)
-		case layout.Paper_Image:
+		case layout.Paper_Image, layout.Paper_Link:
 		}
 	}
 }

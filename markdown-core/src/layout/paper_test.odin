@@ -627,6 +627,38 @@ test_a_formula_error_at_two_sizes_keeps_its_fonts_on_paper :: proc(t: ^testing.T
 	testing.expect(t, sizes >= 2, "the two errors have one font")
 }
 
+// A link on paper has the rectangle of its text, as a point of the view
+// finds it (`link_at`), and a link in two spans (a bold word in it) one.
+@(test)
+test_a_link_on_paper_has_the_rectangle_of_its_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text with [a **bold** link](https://example.com/a) and [two][r] here.\n\n[r]: other.md#part\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	for op in ops {
+		if link, ok := op.(Paper_Link); ok {
+			append(&links, link)
+		}
+	}
+	if !testing.expect_value(t, len(links), 2) {
+		return
+	}
+	for name, n in ([]string{"a bold link", "two"}) {
+		link := links[n]
+		testing.expect_value(t, link.link, n)
+		// The page of paper starts at the top of the layout.
+		found, on := link_at(&f.page, link.x + link.w / 2, f64(link.y + link.h / 2))
+		testing.expect(t, on && found == n, "the middle of the rectangle is not on its link")
+		_, before := link_at(&f.page, link.x - 6, f64(link.y + link.h / 2))
+		_, after := link_at(&f.page, link.x + link.w + 6, f64(link.y + link.h / 2))
+		testing.expect(t, !before && !after, "the rectangle is not as wide as the text of its link")
+	}
+}
+
 // The bar of a fraction and the sign of a root belong to their line: they
 // are drawn with its text, not cut at the cut of the page.
 @(test)

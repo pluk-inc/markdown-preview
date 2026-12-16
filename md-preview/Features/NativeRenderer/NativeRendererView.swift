@@ -2434,19 +2434,15 @@ final class NativeRendererView: NSView {
         // The heading can be in the part of a large document that is
         // not read yet.
         finishLoading()
-        // The empty fragment is the top of the page, also when a heading
-        // has no letter and no digit, so that its name is empty too.
-        if fragment.isEmpty {
+        switch MarkdownLinkTarget.place(forFragment: fragment, titles: outlineHeadings().map(\.title)) {
+        case .heading(let heading):
+            return scroll(toHeading: heading)
+        case .top:
             scrollToTop()
             return true
+        case nil:
+            return false
         }
-        let titles = outlineHeadings().map(\.title)
-        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-            return scroll(toHeading: heading)
-        }
-        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
-        scrollToTop()
-        return true
     }
 
     /// Scrolls to a heading, counted from 0 in the order of the outline.
@@ -4604,6 +4600,11 @@ extension NativeRendererView: DocumentEditor {
 
     /// The headings of the core in order (`mdcore_outline`).
     func outlineHeadings() -> [MarkdownTOC.RawHeading] {
+        Self.outlineHeadings(of: ctx)
+    }
+
+    /// The headings of the outline of a context of the core.
+    static func outlineHeadings(of ctx: UnsafeMutableRawPointer?) -> [MarkdownTOC.RawHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?
         guard let headings = mdcore_outline(ctx, &count, &titles) else { return [] }
