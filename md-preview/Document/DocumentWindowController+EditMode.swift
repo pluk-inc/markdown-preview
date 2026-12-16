@@ -60,9 +60,7 @@ extension DocumentWindowController {
         syncSidebarToolbarState()
     }
 
-    /// The source mode is of the web editor: the native renderer's Edit
-    /// mode has it only when that view is on
-    /// (`NativeRendererView.hasSourceView`).
+    /// True when the editor of this window can show the Markdown source.
     var canToggleSourceMode: Bool {
         isEditing && mainSplit?.formattingEditor?.formattingControls.contains(.sourceMode) == true
     }

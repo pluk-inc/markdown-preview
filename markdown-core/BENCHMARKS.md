@@ -4761,3 +4761,64 @@ of the source view differ by 20 to 30 % between runs of one build, and
 "a typed character, the view at the end" did so in the first run: work
 moves between them with the order of the threads, and the count of the
 full run does not change. Read them with the full run.
+
+## The source view: Find, the rows of an item, and the band of the caret (2026-12-16)
+
+The source view has Find (its own matches, as ranges of bytes), the
+rows of a long item or quote under its text, lines from right to left,
+a band behind the line of the caret, and Writing Tools.
+
+`core.py --base feature/native-source-rules --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions, the three rows of Find on the
+page have the same count (-0.1 %, 0.0 %, 0.0 %), and the full run has
++0.2 %, +0.4 %, +0.3 %. One page row moves between runs and not with
+the code, as in the part before: a step of the caret to the left or to
+the right in `prose10` (1.15 million ±21 %).
+
+The rows of the source view, in millions of instructions (before,
+after; "–" for a row that this part made):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| To the end, layout and first frame there | 12.6, 12.6 | 9.1, 9.2 | 11.9, 11.9 |
+| A new width at the end, layout and frame | 7.0, 7.5 | 14.9, 14.9 | 9.4, 9.5 |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.23 | 1.35, 1.32 |
+| A step of the caret up or down | 1.09, 1.19 | 1.11, 1.20 | 1.03, 1.12 |
+| Find, a new text in all of the source, with its frame | –, 29.6 | –, 229 | –, 13.3 |
+| Find, a step to the next match | –, 0.72 | –, 1.17 | –, 0.96 |
+| A typed character while the matches show | 13.1, 13.2 | 1.72, 1.74 | 1.35, 1.47 |
+
+- A step of the caret is 8 to 9 % more: the band, and the colors of the
+  numbers of two lines, which are changed in the display list as it is
+  and sent again. The first form made the display list again for each
+  step to another line (the glyphs of five views); a review found it
+  before it was measured.
+- A key while the matches show costs what a key costs (+0.02 to +0.12
+  million): the search reads the text around the change only, and
+  stops where it is the search of before again. The page finds all of
+  its matches again after a key (184 million in `prose10`).
+- A new text in 10 MB is 229 million instructions, near the 182 million
+  of the page for the same word (the source has the marks and the
+  addresses of links too). Its time in the table of the run is 50 ms
+  against 18 ms for the page. That is the place of the case in the
+  program and not the code: the same scan three times in a row there
+  took 53, 32, and 22 ms, and 20.5 ms alone in a test.
+
+Three things were found by these runs and taken out, each one a
+regression that a table of times alone did not show:
+
+- One procedure for the step of the two searches (a finding of the
+  review) made the search of the page 13 to 15 % more instructions.
+  The page has its loop as it was, and the source has a copy of it.
+  The same when the search of the source called the procedure of the
+  page: +2 to 3 % for the page, which then was no part of its caller
+  any more.
+- The hang of a row asked the shaped text where the prefix ends: +47 %
+  for the layout at the end of `real`, and +56 % for a key there. A
+  prefix is spaces and marks of one width in the font of code, so the
+  hang is their count times that width; the shaped text is asked only
+  for a prefix with a tab.
+- A guess of the rows of a line that counts the hang read the prefix
+  of each line at each new width: +27 % for that step in `prose10`.
+  The guess is as it was.

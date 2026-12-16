@@ -210,6 +210,37 @@ These came from the maintainer. Do not undo one without asking.
   text: a bracket that the reader typed is not stepped over. Tab is
   `document.tab_edit`, as on the page, and a tab character where that
   has no level of a list to make.
+- **Find in the source has its own matches, as ranges of bytes**
+  (2026-12-16, `plain_find.odin`, `document.text_find`). The page
+  finds in the text of blocks, and a match there is an address in a
+  block; the source shows its bytes, so a match is two offsets, and the
+  marks of Markdown are found. The text of the search, the flag for a
+  match that the reader did not step to, and the bounce are the ones of
+  the page (`find_set`, `find_step`, `bounce_show`): one search field
+  of the host is for the view that shows. The switch finds the matches
+  of the other view (`mdcore_set_source_mode`) and lets the ones of the
+  view of before go. After a key, `text_find_update` reads only the
+  text around the change: the matches before it stay, and the scan
+  stops where it is the scan of before again (a match of before that
+  it comes to with no match open); the ones after move by the growth.
+  A test compares it with a new search after each of many random
+  changes. The quads (`source.find_quads`) are of the rows that show
+  only: a line of a thousand rows gives the matches of its rows in the
+  view.
+- **A row of the source has a start of its own** (2026-12-16,
+  `source.row_x`). Each place that has an x of a row (the caret, a
+  click, the glyphs, the selection, the matches, the strike line) adds
+  `row_x`: the hang of the rows after the first one (`Kept.hang`: under
+  the text after the indent and the marks of lists and quotes, measured
+  in the shaped first row, so a tab counts as it shows; none when the
+  rows would have room for fewer than `HANG_LEAST` characters), and
+  for a line from right to left (`Kept.rtl`) the room that its row
+  leaves at the left. The band of the line of the caret is a quad of
+  the list of the selection; the number of that line has the color of
+  the text, and a caret in another line changes the colors of the
+  quads of the two numbers in the display list as it is
+  (`source.set_active`, `View.numbers`): no text is made into quads
+  for a step of the caret.
 - **A change of the text reads only its lines again in the source
   view** (2026-12-15, `source.edit`). The starts of the lines after the
   change move by the bytes that came, the lines of the change get their
@@ -1871,11 +1902,10 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 The formatting bar (2026-12-04):
 
-- The bar has each control of the web editor's bar but the switch to
-  the Markdown source (`formattingControls` of the native view). The
-  native form of the source is in progress (Open work, "The source
-  view"): the switch shows only when the app is launched with
-  `-MarkdownPreview.nativeSourceView YES`.
+- The bar has each control of the web editor's bar
+  (`formattingControls` of the native view), with the switch to the
+  Markdown source since the source has Find (2026-12-16; until then
+  the switch was behind a launch argument).
 - The popover of the block styles (`mdcore_format_block`): code in a
   fence is made only of paragraphs, headings, and code by its indent
   that are in no quote and no list, and the text of code is made only
@@ -2408,14 +2438,14 @@ Design, before the features that need it:
 - **The source view, the open parts** (2026-12-15; the plan is a stack
   of pull requests, each with its benchmark, and the page path must
   measure the same as `main` after each one). Done: the display and the
-  switch (`mdcore_set_source_mode`), behind the launch argument
-  `-MarkdownPreview.nativeSourceView YES` (`NativeRendererView.hasSourceView`);
-  and the caret, the selection (keys, a drag, a double and a triple
+  switch (`mdcore_set_source_mode`); and the caret, the selection (keys, a drag, a double and a triple
   click), typed text, the input method, the delete keys, cut, copy,
   paste, and Undo, with a change of the text that reads only its lines
   again (Decisions, "A change of the text reads only its lines again").
-  The launch argument stays until the source has Find: without it a
-  search finds nothing. Also done: the rules of the keys (Return, Tab,
+  The launch argument that the switch was behind
+  (`-MarkdownPreview.nativeSourceView YES`) went with Find
+  (2026-12-16): the switch is in the bar of each native editor. Also
+  done: the rules of the keys (Return, Tab,
   brackets that close), the format commands, and the bar (Decisions,
   "A format command reads a target, not the caret of a view" and "The
   keys of the source view have rules of their own"). A picture that is
@@ -2442,9 +2472,30 @@ Design, before the features that need it:
   that it does for the change); a document with many definitions of
   one name (the document `long` of the benchmark: 3,200) parses each
   of them with each piece that uses the name, as the page does.
-  (5) Find in the source, lines of a list or a quote that go on under
-  their text, the direction of the text of a line, the band of the line
-  of the caret, Writing Tools.
+  Also done (2026-12-16): Find, the rows of an item or a quote under
+  its text, the direction of a line, the band of the line of the caret,
+  and Writing Tools (Decisions, "Find in the source has its own
+  matches, as ranges of bytes" and "A row of the source has a start of
+  its own"). Their open parts: the direction of a line is read from its
+  first letter with a table of scripts, and the shaper has its own
+  rule for the order of the glyphs (the two say the same for Hebrew
+  and Arabic text; a line that starts with a digit of those scripts or
+  a direction mark can differ: `text` should give the direction of
+  the shaped paragraph); the selection of the page across text of two
+  directions has no width where a match has one now
+  (`text.line_x_span` is used by the matches of the two views and by
+  the selection and the strike line of the source); a key while the
+  matches show moves each match after it (8 bytes each: a search for
+  one letter in 10 MB is a million of them); the prefix of a line is
+  read from its bytes in `source` (`hang_prefix`), with the rule of
+  the web editor, and not with `document.list_mark_at`; Writing Tools
+  in the source was not run on a screen (the panel needs the pointer);
+  the guess for the rows of a line that is not shaped does not count
+  the hang, so a long item has a row more than its guess now and then
+  (a guess with the hang read the prefix of each line of the document
+  at each new width: +27 % of the instructions of that step in 10 MB).
+  Next: (6) the numbers and the documents of the source view as a
+  whole.
   Known gaps of the display: a tab has the width that the text system
   gives it, not four characters; a very long line (a picture as
   base64) is shaped whole, where only its rows in the view are needed;
@@ -5276,6 +5327,15 @@ in (Decisions, "Syntax colors"); what is open of them is above
   needs a caret, and a caret makes the page an editor (each alert
   opens). The window of an expanded table has no edits (its owner does
   not save).
+- **2026-12-16** — The source view, its fifth part: Find
+  (`src/plain_find.odin`, `document.text_find`), the rows of an item or
+  a quote under its text, lines from right to left, the band of the
+  line of the caret, and Writing Tools; the launch argument that the
+  switch was behind is gone. Decisions, "Find in the source has its
+  own matches, as ranges of bytes" and "A row of the source has a start
+  of its own". A match in text of two directions (a Latin word in a
+  line of Hebrew) has its width now, on the page too
+  (`text.line_x_span`).
 - **2026-12-15** — The source view, its fourth part: the rules of the
   keys (Return goes on with a list and a quote, Tab, a fence and
   brackets that close) and the format commands with the bar, which read

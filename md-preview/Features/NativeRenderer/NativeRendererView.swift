@@ -804,15 +804,10 @@ final class NativeRendererView: NSView {
 
     // MARK: Source mode
 
-    /// The view of the Markdown source is not complete (it has no format
-    /// commands and no Find yet), so it is there only when the app is
-    /// launched with `-MarkdownPreview.nativeSourceView YES`.
-    static let hasSourceView = UserDefaults.standard.bool(forKey: "MarkdownPreview.nativeSourceView")
-
     /// Shows the Markdown source or the page, as the setting says: the
     /// source shows in Edit mode only, as in the web editor.
     func applySourceMode() {
-        showsSource = isEditable && Self.hasSourceView && appParts?.editorShowsSource == true
+        showsSource = isEditable && appParts?.editorShowsSource == true
     }
 
     /// The view shows the Markdown source as plain text, not the page.
@@ -845,6 +840,8 @@ final class NativeRendererView: NSView {
             // no styles.
             noteFormatting()
             updateCaretIndicator()
+            // A search that is on has the matches of the other view now.
+            noteFindCount()
         }
     }
 
@@ -2698,7 +2695,8 @@ final class NativeRendererView: NSView {
     }
 
     /// Find in the native page: the core finds the matches in the text
-    /// that the page shows and gives them their highlight; the view goes
+    /// that the page shows (in the Markdown source, when the view shows
+    /// that) and gives them their highlight; the view goes
     /// to the match that the reader is at when it is not all in view. An
     /// empty query takes the highlights away. The result has no place:
     /// the scroll is done here.
@@ -4656,11 +4654,9 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// All the controls of the bar. The switch to the Markdown source is
-    /// there only when the view has it (`hasSourceView`).
+    /// All the controls of the bar.
     var formattingControls: FormattingControls {
-        let controls: FormattingControls = [.heading, .emphasis, .link, .lists, .styling]
-        return Self.hasSourceView ? controls.union(.sourceMode) : controls
+        [.heading, .emphasis, .link, .lists, .styling, .sourceMode]
     }
 
     /// The styles of the core by the names of the commands of the bar.

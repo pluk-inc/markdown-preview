@@ -274,7 +274,9 @@ const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length)
 // the source ends it, and so does an edit that changed more than the
 // part (marks that the core moved or took away): the tool's copy of the
 // range would not be the source any more. A refused edit leaves the
-// selection as it was. `was` is the source
+// selection as it was. While the Markdown source shows
+// (mdcore_set_source_mode), the new text takes the place of the bytes
+// of the part as they are, and no mark moves. `was` is the source
 // between the two offsets as the host read it. False, with no change,
 // with no caret, for a part that is not in the range, for a source that
 // has other text there now, and for a part that has no edit.
@@ -585,9 +587,10 @@ void mdcore_set_page_width(void *ctx, double width);
 // a list item, the marks of a quote, or the indent of code (and takes
 // the mark of an item with no text away), mdcore_indent makes a level
 // of a list or puts in a tab, and one typed bracket or quote mark
-// (mdcore_insert) gets the one that closes it. The source has no Find
-// yet: those calls do nothing while it shows, and a call that asks for
-// a thing of the page (an image, a table, a task) finds none.
+// (mdcore_insert) gets the one that closes it. Find (mdcore_find) looks
+// in the source then, and a search that is on goes on in the other
+// view after the switch, from the top of that view. A call that asks
+// for a thing of the page (an image, a table, a task) finds none.
 void mdcore_set_source_mode(void *ctx, bool on);
 
 // The core lays out a document where the view is, not from its top. What
@@ -1273,7 +1276,9 @@ bool mdcore_note_at(void *ctx, double x, double y, long *number, bool *definitio
 bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // Find. Looks for a text in the text that the page shows (not in the
 // source: the marks of Markdown are not found, but for the ones that show
-// around the caret of an editor, which are text of the page then), with small and large
+// around the caret of an editor, which are text of the page then), or
+// in the Markdown source as it is while that shows
+// (mdcore_set_source_mode), with small and large
 // ASCII letters as the same letter; `word_start`: only at the start of a
 // word. The matches have a highlight on the page until a call with an
 // empty text. A call with a new text (or another `word_start`) goes to

@@ -1486,6 +1486,19 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), nil))
 }
 
+// The left and the right edge of the text from the byte `from` to the
+// byte `to` of a line, for text of one direction: from the side of
+// `from` that its character starts at, to the side of `to` that the
+// character before it ends at. (Where the direction changes, the two
+// are one place for `line_x_for_index`: a word of Latin letters in a
+// line of Hebrew, with a space on each side, would have no width.)
+line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	second: CG.Float
+	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, from), nil)
+	CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, to), &second)
+	return f32(min(first, second)), f32(max(first, second))
+}
+
 // The two places of a caret before the character at byte `index`: they
 // are one place in text of one direction, and two where the direction of
 // the text changes (the end of the run before it, and the start of the

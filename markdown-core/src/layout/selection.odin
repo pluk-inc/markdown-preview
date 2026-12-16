@@ -563,11 +563,7 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 					if shaped == nil {
 						shaped = shaped_line(l, p, i)
 					}
-					x1 := text.line_x_for_index(shaped.line, start - para.base)
-					x2 := text.line_x_for_index(shaped.line, end - para.base)
-					if x2 < x1 {
-						x1, x2 = x2, x1
-					}
+					x1, x2 := text.line_x_span(shaped.line, start - para.base, end - para.base)
 					color := from + k == active ? l.style.find_active : l.style.find
 					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), shaped.height, color, FIND_RADIUS, scale, part.top, origin_y))
 				}
