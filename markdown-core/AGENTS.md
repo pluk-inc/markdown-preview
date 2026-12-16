@@ -2491,7 +2491,10 @@ Design, before the features that need it:
   two ranges and does not give them yet), so "(<a b> "t")" is wrong;
   a definition of a link, an escape, and an entity have no look; raw
   HTML in a list or a quote takes the marks of those at the start of
-  its later lines into its grammar (they are not gray); code in a fence that is in a list or a quote has no colors of
+  its later lines into its grammar (they are not gray), and a tag in a
+  text that goes over two lines there is two ranges, so its second line
+  has no colors of a tag (the grammar must read the tag without the
+  marks, and its runs go back to the offsets of the source); code in a fence that is in a list or a quote has no colors of
   its language (its lines start with the marks of those); the line under the
   names of the columns of a table is gray only out of a list and a
   quote; a typed key parses
