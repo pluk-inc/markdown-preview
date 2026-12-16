@@ -1271,9 +1271,11 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   has the elements of the tree in page order, made on the first search
   after a change; a search goes from the place of the current item
   (block, then byte in its text).
-- An element stays the same object through a change that keeps its kind
-  and its source start (so the cursor of a client stays on a task that
-  was checked).
+- A block element stays the same object through a change that keeps its
+  kind and its source start (so the cursor of a client stays on a task
+  that was checked). The elements of links and pictures in a text are
+  made again after each change. A press of a task or an alert first
+  makes the tree again, and fails for an element that it no longer has.
 - `markdown-core/tests/axdump.swift` prints the tree of a running app
   (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
   on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.

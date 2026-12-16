@@ -433,9 +433,11 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         update()
         guard let inPage = pagePoint(fromScreen: point), let place = place(at: inPage),
               byBlock.indices.contains(place.block), let element = byBlock[place.block] else { return nil }
-        // A link or an image in the text.
-        if element.hasItems, let inline = element.inlineKids.first(where: {
-            ($0 as? InlineElement).map { $0.from <= place.byte && place.byte < $0.to } == true
+        // A link or an image in the text, by its rectangles: the place
+        // is the caret nearest to the point, also below a line.
+        if element.hasItems, let inline = element.inlineKids.first(where: { kid in
+            guard let kid = kid as? InlineElement else { return false }
+            return pageRects(of: kid.block, from: kid.from, to: kid.to).contains { $0.contains(inPage) }
         }) {
             return inline
         }
@@ -911,6 +913,11 @@ nonisolated final class FoldElement: PageElement, @unchecked Sendable {
     // Opens or closes it, as a click on its title does. Its block is the
     // title block.
     override func accessibilityPerformPress() -> Bool {
+        // The tree of the document now: an alert that a client kept from
+        // before an edit is in it no more, and the block of one that is
+        // comes from the document now.
+        withTree(()) { $0.update() }
+        guard !retired else { return false }
         let block = block
         // The tree is made again now: this element gets its state from
         // the core, and the alert's blocks are there or not.
@@ -992,7 +999,15 @@ nonisolated final class LinkElement: InlineElement, @unchecked Sendable {
         let (target, note) = (target, note)
         return withTree(false) { tree in
             guard note > 0 else { return tree.view.followLinkForAccessibility(target) }
-            guard let top = tree.view.showNoteForAccessibility(note) else { return false }
+            guard let top = tree.view.showNoteForAccessibility(note) else {
+                // An inline note has no text of its own to go to: the
+                // client says its text, as a click shows it.
+                guard let text = tree.noteText(note) else { return false }
+                NSAccessibility.post(element: tree.page, notification: .announcementRequested, userInfo: [
+                    .announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+                return true
+            }
             // The client's cursor goes to the note, as the page did.
             if let found = tree.element(atPageY: top + 1) {
                 NSAccessibility.post(element: tree.page, notification: .layoutChanged, userInfo: [.uiElements: [found]])
