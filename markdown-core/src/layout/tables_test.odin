@@ -1763,8 +1763,10 @@ test_the_records_of_a_table_in_a_view_are_in_its_spans :: proc(t: ^testing.T) {
 	}
 }
 
-// A click in a table finds the line that a look at all of the lines of
-// the table finds (`hit_test` looks at the rows around the point only):
+// A click in a table finds the nearest line of the cell that the point
+// is in, and for a cell with no text the line that a look at all of the
+// lines of the table finds (`hit_test` looks at the rows around the
+// point only):
 // in cells of two lines, in empty cells, in a row with no text, in the
 // padding of the cells. (Out of the frame, the blocks above and below
 // are nearer.)
@@ -1775,6 +1777,10 @@ test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testin
 		// Two rows with no text between two with text: a point in them is
 		// as high above the one as below the other.
 		"Above.\n\n| H |\n|---|\n| long text |\n| |\n| |\n| b |\n\nBelow.\n",
+		// A last row with a cell of many lines beside a cell of one: a
+		// point low in the short cell is nearer in height to the text
+		// below the table than to the line of its cell.
+		"Above.\n\n| A | B |\n|---|---|\n| a | b |\n| one<br>two<br>three<br>four<br>five<br>six<br>seven | short |\n\nBelow.\n",
 	}
 	for source in SOURCES {
 		f: Fixture
@@ -1790,11 +1796,27 @@ test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testin
 		frame := part.decor[box.decor_first + FRAME_AROUND]
 		for y := frame.y; y < frame.y + frame.h; y += 1 {
 			for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 3 {
-				// All of the lines of the table, as before.
+				// The lines of the cell that the point is in, where that
+				// cell has text; if not, all of the lines of the table.
 				best, score := -1, f64(1e30)
-				for line, i in part.lines[box.line_first:box.line_end] {
-					if s, ok := line_score(part, line, x, part.top + f64(y)); ok && s < score {
-						best, score = box.line_first + i, s
+				// A point left or right of the table is at its first or
+				// last column.
+				own: ^document.Text
+				inside := clamp(x, frame.x, frame.x + frame.w - 1)
+				if row, column, in_cell := table_cell_hit(part, box, b, inside, y); in_cell {
+					own = &b.cells[row * b.columns + column]
+				}
+				for of_cell in ([]bool{true, false}) {
+					for line, i in part.lines[box.line_first:box.line_end] {
+						if of_cell && part.paras[line.para].src != own {
+							continue
+						}
+						if s, ok := line_score(part, line, x, part.top + f64(y)); ok && s < score {
+							best, score = box.line_first + i, s
+						}
+					}
+					if best >= 0 {
+						break
 					}
 				}
 				at, ok := hit_test(&f.page, x, part.top + f64(y))
@@ -1887,4 +1909,67 @@ test_an_edit_in_a_row_with_an_empty_first_cell_keeps_the_row_of_the_reader :: pr
 	all_of(&f.page)
 	expect_ok(t, &f.page)
 	testing.expect_value(t, take_place(&f.page, y).place.cell / columns, 1000)
+}
+
+// A row whose first cell has two lines and whose other cells have one:
+// a point below the text of a cell of one line is at that cell, and the
+// caret goes up and down its column, from each row to the next one.
+@(test)
+test_the_caret_keeps_its_column_beside_a_cell_of_two_lines :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| Notes | Name | End |\n|---|---|---|\n")
+	for row in 0 ..< 8 {
+		fmt.sbprintf(&rows, "| one<br>two | name %d | end %d |\n", row, row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 600)
+	defer teardown(&f)
+	all_of(&f.page)
+	block := f.doc.starts[0]
+	for column in 1 ..= 2 {
+		// A click below the one line of the cell, beside the second
+		// line of the first cell.
+		at := document.Address{block = block, cell = 3 + column}
+		x, y, height, placed := caret_y(&f.page, at, false)
+		testing.expect(t, placed)
+		hit, _, hit_ok := caret_hit(&f.page, x + 2, y + f64(height) * 1.5)
+		testing.expect(t, hit_ok && hit.cell == at.cell, fmt.tprintf("a click below the text of cell %d is in cell %d", at.cell, hit.cell))
+		// Down each row, and up again.
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, x, true)
+			testing.expect(t, moved && next.cell == at.cell + 3, fmt.tprintf("down from cell %d is cell %d", at.cell, next.cell))
+			at = next
+		}
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, x, false)
+			testing.expect(t, moved && next.cell == at.cell - 3, fmt.tprintf("up from cell %d is cell %d", at.cell, next.cell))
+			at = next
+		}
+	}
+	// A goal left of the table and one right of it (the caret came from a
+	// text above that is wider): the first column and the last one.
+	for goal, i in ([]f32{-50, 5000}) {
+		at := document.Address{block = block, cell = 3 + i * 2}
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, goal, true)
+			if i == 0 && next.cell == at.cell && next.byte > at.byte {
+				// The second line of the cell of two lines.
+				at = next
+				next, _, moved = caret_line_step(&f.page, at, false, goal, true)
+			}
+			testing.expect(t, moved && next.cell == at.cell + 3, fmt.tprintf("down from cell %d with the goal %v is cell %d", at.cell, goal, next.cell))
+			at = next
+		}
+	}
+	// Up from the second line of a cell of two lines is its first line.
+	low := document.Address{block = block, cell = 6, byte = 8}
+	low_x, _, _, _ := caret_y(&f.page, low, false)
+	high, _, went := caret_line_step(&f.page, low, false, low_x, false)
+	testing.expect(t, went && high.cell == 6 && high.byte < 4, fmt.tprintf("up in a cell of two lines is %v", high))
+	// In the cell of two lines, the caret goes to its second line first.
+	first := document.Address{block = block, cell = 3}
+	x, _, _, _ := caret_y(&f.page, first, false)
+	second, _, moved := caret_line_step(&f.page, first, false, x, true)
+	testing.expect(t, moved && second.cell == 3 && second.byte > 0, fmt.tprintf("down in a cell of two lines is %v", second))
 }
