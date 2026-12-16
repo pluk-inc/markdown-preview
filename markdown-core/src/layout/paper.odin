@@ -94,22 +94,26 @@ Band :: Paper_Page
 //   block after it: neither is the last block of a page.
 //
 // One of these that starts at the top of the page is cut as the records
-// let it. A record higher than a page (none of a paper layout's is:
-// `paper_height`) is cut at the bottom of the page. A record that crosses a cut (the card of a code
-// block, the bar of a quote, the frame of a table) is on both pages,
-// each with its part.
+// let it. A row of a table higher than a page is cut between its lines;
+// a line or a picture higher than a page (none of a paper layout's is:
+// `paper_height`) at the bottom of the page. A record that crosses a cut
+// (the card of a code block, the bar of a quote, the frame of a table)
+// is on both pages, each with its part, and so is the edge out of a box.
 paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page {
 	page := l.style.paper
 	top, end := l.origin, l.origin + l.content_height
 	if page <= 0 || end <= top {
 		return make([]Paper_Page, 1, allocator)
 	}
-	// What cannot be cut; what is better not cut; what is drawn.
+	// What cannot be cut: a line, a picture, a row of the panel (`least`),
+	// a row of a table too (`atoms`); what is better not cut; what is
+	// drawn.
+	least := make([dynamic]Band, context.temp_allocator)
 	atoms := make([dynamic]Band, context.temp_allocator)
 	keep := make([dynamic]Band, context.temp_allocator)
 	drawn := make([dynamic]Band, context.temp_allocator)
 	for row in l.panel.rows {
-		append(&atoms, Band{l.origin + f64(row.y), l.origin + f64(row.y + row.h)})
+		append(&least, Band{l.origin + f64(row.y), l.origin + f64(row.y + row.h)})
 	}
 	for d in l.panel.decor {
 		append(&drawn, Band{l.origin + f64(d.y), l.origin + f64(d.y + d.h)})
@@ -133,14 +137,16 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 					first_line = line.top
 				}
 				band := Band{part.top + f64(line.top), part.top + f64(line.top + line.height)}
-				append(&atoms, band)
+				append(&least, band)
 				append(&drawn, band)
 			}
 			for d in part.decor[box.decor_first:box.decor_end] {
-				first, last = min(first, d.y), max(last, d.y + d.h)
-				band := Band{part.top + f64(d.y), part.top + f64(d.y + d.h)}
+				// With the edge that is drawn out of it.
+				out: f32 = has_edge(d) || d.kind == .Card ? EDGE * zoom_of(l) : 0
+				first, last = min(first, d.y - out), max(last, d.y + d.h + out)
+				band := Band{part.top + f64(d.y - out), part.top + f64(d.y + d.h + out)}
 				if d.kind == .Picture {
-					append(&atoms, band)
+					append(&least, band)
 				}
 				append(&drawn, band)
 			}
@@ -169,12 +175,14 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 				leading = nil
 			}
 			b := &l.doc.parts[p].blocks[slot]
-			if b.kind == .Heading || box.line_end == box.line_first {
+			if b.kind == .Heading || b.kind == .Rule {
 				leading = block.top
 			}
 		}
 	}
+	append(&atoms, ..least[:])
 	append(&keep, ..atoms[:])
+	lines := merge_bands(least[:], false)
 	blocked := merge_bands(atoms[:], false)
 	kept := merge_bands(keep[:], false)
 	covered := merge_bands(drawn[:], true)
@@ -189,6 +197,9 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 		if inside, has := band_at(kept, cut); has && inside.top > top {
 			cut = inside.top
 		} else if inside, has := band_at(blocked, cut); has && inside.top > top {
+			cut = inside.top
+		} else if inside, has := band_at(lines, cut); has && inside.top > top {
+			// A row higher than a page: between its lines.
 			cut = inside.top
 		}
 		append(&pages, Paper_Page{top, cut})
