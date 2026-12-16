@@ -231,9 +231,11 @@ final class NativePaperSession {
         for (address, size) in wanted {
             // No more pixels than its file has: a drawing (no pixels of
             // its own) has as many as are asked for.
+            // The decoder limits the longest edge: compare those.
             var cap = 1.0
-            if let file = natural[address], file.pixelsWide > 0 {
-                cap = min(1, Double(file.pixelsWide) / Double(max(size.width, 1)))
+            if let file = natural[address], file.pixelsWide > 0, file.width > 0 {
+                let fileLongest = Double(file.pixelsWide) * max(1, file.height / file.width)
+                cap = min(1, fileLongest / Double(max(size.width, size.height, 1)))
             }
             let width = Int((Double(size.width) * cap).rounded(.up)), height = Int((Double(size.height) * cap).rounded(.up))
             guard width > 0, height > 0 else { continue }
