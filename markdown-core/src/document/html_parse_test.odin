@@ -33,6 +33,37 @@ shown :: proc(doc: ^Document) -> string {
 	return string(out[:])
 }
 
+// As `shown`, with the styles of each span of text in braces after it.
+@(private = "file")
+styled :: proc(doc: ^Document) -> string {
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(doc, i)
+		for span in b.text.spans {
+			append(&out, string(b.text.bytes[span.start:span.end]))
+			if span.style != {} {
+				append(&out, "{")
+				first := true
+				for style in span.style {
+					append(&out, fmt.tprintf(first ? "%v" : ", %v", style))
+					first = false
+				}
+				append(&out, "}")
+			}
+		}
+		append(&out, "|")
+	}
+	return string(out[:])
+}
+
+@(private = "file")
+expect_styled :: proc(t: ^testing.T, source, want: string, loc := #caller_location) {
+	doc := parse(source)
+	defer destroy(&doc)
+	testing.expect_value(t, styled(&doc), want, loc)
+}
+
 @(private = "file")
 expect_shown :: proc(t: ^testing.T, source, want: string, loc := #caller_location) {
 	doc := parse(source)
@@ -110,7 +141,49 @@ test_a_link_and_a_line_break_of_html :: proc(t: ^testing.T) {
 	// What is no entity is text: a number with a letter in it.
 	expect_shown(t, "<p>a&#12z;b &#120; &#x78; &bogus; <img src=\"a&#12z;.png\"></p>\n", "p Left: a&#12z;b x x &bogus; {a&#12z;.png \"\" 0 0 0}|")
 	// The text of a tag that the page does not know stays.
-	expect_shown(t, "a <blink>b</blink> <kbd>c</kbd>\n", "p Left: a b c|")
+	expect_shown(t, "a <blink>b</blink> <span>c</span>\n", "p Left: a b c|")
+}
+
+// The tags of a style give their text the style that the marks of
+// Markdown give it, in the text of a paragraph and in a block of HTML.
+@(test)
+test_the_tags_of_a_style :: proc(t: ^testing.T) {
+	expect_styled(t, "a <b>b</b> <strong>c</strong> d\n", "a b{Bold} c{Bold} d|")
+	expect_styled(t, "<i>a</i><em>b</em><cite>c</cite><var>d</var><dfn>e</dfn>\n", "abcde{Italic}|")
+	expect_styled(t, "<s>a</s> <del>b</del> <strike>c</strike>\n", "a{Strike} b{Strike} c{Strike}|")
+	expect_styled(t, "<code>a</code> <samp>b</samp> <tt>c</tt>\n", "a{Code} b{Code} c{Code}|")
+	// Large letters, and two styles in each other.
+	expect_styled(t, "<B>a <I>b</I></B> c\n", "a {Bold}b{Bold, Italic} c|")
+	// With the marks of Markdown.
+	expect_styled(t, "**a <i>b</i>** <b>*c*</b>\n", "a {Bold}b{Bold, Italic} c{Bold, Italic}|")
+	// A tag adds no space: "<b>a</b>b" is one word.
+	expect_styled(t, "<b>a</b>b\n", "a{Bold}b|")
+	// In a block of HTML: the space before the tag has the style of
+	// the text before it.
+	expect_styled(t, "<p align=\"center\">a <b>b</b> <code>c</code></p>\n", "a b{Bold} c{Code}|")
+	expect_styled(t, "<p>one</p>\n<p><b>two</b></p>\n", "one|two{Bold}|")
+	// In a heading and in a cell of a table.
+	expect_styled(t, "# a <em>b</em>\n", "a b{Italic}|")
+	expect_styled(t, "<h2><b>a</b> b</h2>\n", "a{Bold} b|")
+	doc := parse("| <b>a</b> | b |\n| - | - |\n| <i>c | d |\n")
+	defer destroy(&doc)
+	table := block_at(&doc, 0)
+	testing.expect_value(t, table.cells[0].spans[0].style, Inline_Set{.Bold})
+	testing.expect_value(t, table.cells[2].spans[0].style, Inline_Set{.Italic})
+	// A tag with no end tag ends with its cell.
+	testing.expect_value(t, table.cells[3].spans[0].style, Inline_Set{})
+}
+
+// A tag of a style with no end tag styles its block to the end, and no
+// block after it; an end tag with no start does nothing.
+@(test)
+test_a_tag_of_a_style_with_no_end :: proc(t: ^testing.T) {
+	expect_styled(t, "a <b>b\n\nc\n", "a b{Bold}|c|")
+	expect_styled(t, "a </b>b <b>c</b></b> d\n", "a b c{Bold} d|")
+	expect_styled(t, "<p><b>a</p>\n\nb\n", "a{Bold}|b|")
+	expect_styled(t, "<div>\n\n<b>a\n\nb\n\n</div>\n", "a{Bold}|b|")
+	// In a list item and in a quote.
+	expect_styled(t, "- <b>a\n- b\n\n> <i>c\n>\n> d\n", "a{Bold}|b|c{Italic}|d|")
 }
 
 @(test)
@@ -186,6 +259,7 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		// An end tag that an edit far from the start tag completes.
 		"a <script>\n\nb\n\nc\n\nd\n\ne\n\n</scrip>\n\nz\n\ny\n",
 		"a\n\nb\n\nc\n\nd\n\ne\n\n</script>\n\nz\n",
+		"a <b>b</b> c <i>d\n\n<p><code>e</code> f</p>\n\n<s>g</s>\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -200,6 +274,7 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 				apply(&doc, change)
 				fresh := parse(string(doc.source))
 				testing.expectf(t, shown(&doc) == shown(&fresh), "%q at %d of %q:\n %s, not\n %s", change.text, at, source, shown(&doc), shown(&fresh))
+				testing.expectf(t, styled(&doc) == styled(&fresh), "%q at %d of %q:\n %s, not\n %s", change.text, at, source, styled(&doc), styled(&fresh))
 				destroy(&fresh)
 				destroy(&doc)
 			}

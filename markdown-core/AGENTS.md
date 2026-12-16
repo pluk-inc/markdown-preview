@@ -31,7 +31,8 @@ links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
-`<img>` with a size, `<a>`, `<br>`),
+`<img>` with a size, `<a>`, `<br>`, the tags of bold, italic, struck
+text, and code),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 diagrams of all the types of the diagram library (a `mermaid` code
 block, drawn by the core from the Odin diagram library), with the
@@ -5159,3 +5160,15 @@ in (Decisions, "Syntax colors"); what is open of them is above
   line of the cell of its column first (the first or the last column
   for a point left or right of the table); a cell with no line keeps
   the search by height.
+- **2026-12-16** — Raw HTML, the tags of a style (the plan of
+  2026-12-16, phase 1 of `native-html-tags-plan.md`, step 2 of the
+  plan of 2026-11-30). `<b strong>`, `<i em cite var dfn>`,
+  `<s del strike>`, and `<code samp tt>` give the styles that exist,
+  through one procedure (`html_style`) for a tag in the text of a
+  paragraph and in a block of HTML. Their counts are in `Html_State`
+  (apart from the counts of Markdown, which the parser balances), and
+  `current_style` adds the styles with a count; they end with the text
+  or cell (`push_block`, the end of a cell, the end of a block of
+  HTML), and a later run of the same block of HTML keeps them. A tag adds no space and does not
+  end a run of text. The new styles (`<u>`, `<mark>`, `<sub>`, `<sup>`,
+  `<kbd>`, `<small>`) are the next phase.
