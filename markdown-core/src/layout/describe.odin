@@ -1,8 +1,6 @@
 package layout
 
 import "../document"
-import "core:bytes"
-import "core:slice"
 import "../text"
 import "core:bytes"
 import "core:slice"
