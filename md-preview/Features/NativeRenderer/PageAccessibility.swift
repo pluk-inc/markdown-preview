@@ -60,7 +60,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         }
     }
 
-    private func update() {
+    fileprivate func update() {
         let revision = mdcore_document_revision(ctx)
         guard revision != documentRevision else { return }
         documentRevision = revision
@@ -93,7 +93,11 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             }
         }
         collect(top)
-        defer { reusable = [:] }
+        // The elements that the document has no more.
+        defer {
+            for element in reusable.values { element.retired = true }
+            reusable = [:]
+        }
 
         var roots: [PageElement] = []
         // The containers that the block before is in, from the outer one.
@@ -127,7 +131,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     // level, when one of the same kind is there and the
                     // block before is in an item at this level (no rule
                     // between them).
-                    let ordered = info.marker == Int32(MDCORE_MARKER_NUMBER.rawValue)
+                    let ordered = info.ordered
                     let before = open.isEmpty ? roots.last : open.last?.kids.last
                     let inItem = last.map { Int($0.depth) > level && ($0.nest >> UInt64(2 * level)) & 3 == 2 } ?? false
                     let list: PageElement
@@ -146,7 +150,9 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     let folds = info.fold != Int32(MDCORE_FOLD_NONE.rawValue)
                     made = element(Key(kind: .alert, start: start, extra: level), .group, block: index,
                                    as: folds ? FoldElement.self : PageElement.self)
-                    made.label = name(of: info)
+                    // Its own title has the words of its pictures and
+                    // formulas; the kind's title is the name.
+                    made.label = info.text_len > 0 ? spokenText(of: index, cell: 0).string : name(of: info)
                     (made as? FoldElement)?.expanded = info.fold == Int32(MDCORE_FOLD_OPEN.rawValue)
                     add(made)
                 default:
@@ -207,14 +213,16 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             let figure = element(key, .image, block: index)
             figure.label = name(of: info)
             return figure
-        case MDCORE_KIND_FORMULA.rawValue:
+        case MDCORE_KIND_FORMULA.rawValue where !Self.isTask(info):
             // Its label is its LaTeX: the words of its text.
             let formula = element(key, .image, block: index)
             formula.labelIsText = true
             return formula
         default:
             let marker = UInt32(info.marker)
-            guard marker == MDCORE_MARKER_TASK_OPEN.rawValue || marker == MDCORE_MARKER_TASK_DONE.rawValue else {
+            // A task of one formula is a task too: its label has the
+            // formula's words.
+            guard Self.isTask(info) else {
                 let paragraph = element(key, .staticText, block: index)
                 paragraph.reads = true
                 return paragraph
@@ -228,6 +236,10 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     }
 
     /// The language of code, or the title of an alert, as the page shows it.
+    private static func isTask(_ info: mdcore_block_info) -> Bool {
+        info.marker == Int32(MDCORE_MARKER_TASK_OPEN.rawValue) || info.marker == Int32(MDCORE_MARKER_TASK_DONE.rawValue)
+    }
+
     private func name(of info: mdcore_block_info) -> String {
         withUnsafeBytes(of: info.name) { bytes in
             String(decoding: bytes.prefix(max(0, min(Int(info.name_len), bytes.count))), as: UTF8.self)
@@ -438,7 +450,9 @@ nonisolated struct SpokenText {
     func byte(ofUnit unit: Int, end: Bool = false) -> Int {
         guard let piece = pieces.last(where: { $0.unit <= unit }) else { return 0 }
         let into = min(unit - piece.unit, piece.units)
-        if piece.swapped { return into == 0 || !end ? piece.byte : piece.byte + piece.bytes }
+        // The end of an item's words is the end of the item, for a start
+        // too (a caret after a picture at the end of a text).
+        if piece.swapped { return into == 0 ? piece.byte : end || into >= piece.units ? piece.byte + piece.bytes : piece.byte }
         let index = String.Index(utf16Offset: into, in: piece.text)
         return piece.byte + piece.text[..<index].utf8.count
     }
@@ -472,6 +486,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
     fileprivate(set) var block = 0
     fileprivate var level = 0
     fileprivate var ordered = false
+    /// The tree has it no more: the document changed.
+    fileprivate var retired = false
     fileprivate var checked = false
     /// A row of a table: its number, the table's columns, and its text.
     fileprivate var row: Int?
@@ -494,6 +510,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         self.role = role
         self.block = block
         parentElement = nil
+        retired = false
         kids = []
         roleDescription = nil
         label = nil
@@ -642,6 +659,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
         guard reads else { return [0] }
         let (block, keptRevision) = (block, lineStarts?.revision)
         let (bytes, revision) = withTree(([Int]?.none, -1)) { tree -> ([Int]?, Int) in
+            // All of its lines are laid out, not only the part in view.
+            tree.view.layOutForAccessibility(block)
             let revision = tree.layoutRevision
             if keptRevision == revision { return (nil, revision) }
             let starts = tree.lineStarts(of: block)
@@ -682,9 +701,17 @@ nonisolated final class TaskElement: PageElement, @unchecked Sendable {
     override func isAccessibilityEnabled() -> Bool { withTree(false) { $0.view.tasksChange } }
 
     override func accessibilityPerformPress() -> Bool {
+        // The tree of the document now: an element that a client kept
+        // from before an edit is in it no more, and the line of one that
+        // is comes from the document now.
+        withTree(()) { $0.update() }
+        guard !retired else { return false }
         let (line, checked) = (line, checked)
         guard withTree(false, { $0.view.setTask(line: line, checked: !checked) }) else { return false }
-        self.checked.toggle()
+        // The state that the document has: a read-only document shows
+        // its text again, with no change.
+        withTree(()) { $0.update() }
+        guard self.checked != checked else { return false }
         NSAccessibility.post(element: self, notification: .valueChanged)
         return true
     }

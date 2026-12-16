@@ -20,6 +20,7 @@ Host_Block :: struct {
 	fold:                 c.int,
 	hidden:               bool,
 	has_items:            bool,
+	ordered:              bool,
 	number:               c.long,
 	item:                 c.long,
 	line:                 c.long,
@@ -62,7 +63,7 @@ Host_Rect :: struct {
 mdcore_document_revision :: proc "c" (handle: rawptr) -> c.long {
 	ctx := cast(^Ctx)handle
 	// Two counts that only go up: their sum goes up with each one.
-	return c.long(sync.atomic_load(&ctx.doc.revision) + sync.atomic_load(&ctx.page.fold_changes))
+	return c.long(sync.atomic_load(&ctx.doc.revision) + sync.atomic_load(&ctx.page.shape_changes))
 }
 
 // See the header.
@@ -124,6 +125,7 @@ host_block :: proc(ctx: ^Ctx, block: int, part: ^document.Part, b: ^document.Blo
 		source_start = c.long(start),
 		source_end   = c.long(end),
 	}
+	h.ordered = b.ordered
 	if b.kind != .Table {
 		h.text_len = c.long(len(b.text.bytes))
 	}

@@ -102,3 +102,16 @@ test_an_alert_with_no_title_is_named_by_its_type :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(block_at(&doc, 0).text.bytes), 0)
 	testing.expect_value(t, string(block_at(&doc, 2).text.bytes), "Own title")
 }
+
+// A task in a numbered list is in that list: a reader hears one list.
+@(test)
+test_a_task_knows_its_list_is_numbered :: proc(t: ^testing.T) {
+	doc := parse("1. First\n2. [ ] Second\n3. Third\n\n- [x] Bullet task\n")
+	defer destroy(&doc)
+	want := [?]bool{true, true, true, false}
+	testing.expect_value(t, doc.count, len(want))
+	for ordered, block in want {
+		testing.expect_value(t, block_at(&doc, block).ordered, ordered)
+	}
+	testing.expect_value(t, block_at(&doc, 1).marker, Marker.Task_Open)
+}

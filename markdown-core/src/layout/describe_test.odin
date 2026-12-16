@@ -292,7 +292,7 @@ test_the_line_starts_of_long_code_are_after_each_break :: proc(t: ^testing.T) {
 	append(&want, 0)
 	defer delete(want)
 	for c, i in src {
-		if c == '\n' && i + 1 < len(src) {
+		if c == '\n' {
 			append(&want, i + 1)
 		}
 	}
@@ -413,3 +413,26 @@ test_the_frame_of_code_in_progress_ends_with_its_part :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(bottom - want) < 0.5, "the frame ends at %v, the part at %v", bottom, want)
 }
 
+// Code that ends with an empty line, and code of empty lines only: each
+// line has its start, the last one at the end of the text.
+@(test)
+test_the_empty_last_lines_of_code_have_starts :: proc(t: ^testing.T) {
+	for source, i in ([]string{"```\na\n\n```\n", "```\n\n\n\n```\n"}) {
+		f: Fixture
+		setup(&f, source, 500)
+		lay_out(&f.page, -1e30, 1e30, 0)
+		starts: [dynamic]int
+		line_starts(&f.page, 0, 0, &starts)
+		src := document.text_at(&f.doc, {block = 0}).bytes
+		breaks := 0
+		for c in src {
+			breaks += c == '\n' ? 1 : 0
+		}
+		testing.expectf(t, len(starts) == breaks + 1, "%d: %q has %v", i, string(src), starts[:])
+		if len(starts) > 0 {
+			testing.expect_value(t, starts[len(starts) - 1], len(src) if breaks > 0 else 0)
+		}
+		delete(starts)
+		teardown(&f)
+	}
+}

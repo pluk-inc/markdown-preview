@@ -500,6 +500,7 @@ take_item_position :: proc(p: ^Parser, b: ^Block) {
 	if p.item_blocks == 0 {
 		b.marker = p.item_marker
 		b.number = p.item_number
+		b.ordered = p.lists[len(p.lists) - 1].ordered
 		// The first block of the definition of a footnote: the
 		// definition knows it, for its number.
 		if b.marker == .Note && len(p.found.definitions) > 0 {

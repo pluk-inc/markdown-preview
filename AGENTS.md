@@ -65,8 +65,10 @@ app needs on top of them:
 - The native renderer's page has accessibility elements for its blocks
   (headings, paragraphs, list items, tasks, alerts, code, table rows), with
   their frames, so you can find a block in the tree and press a task. Edit
-  Mode shows the same elements, but no text field and no caret: to type or
-  to put the caret, click and scroll by `x, y` from the screenshot, and pass
+  Mode shows the same elements, but the page itself has no text field and
+  no caret (the field of a front matter value that is open is a real
+  one): to type in the page or to put its caret, click and scroll by
+  `x, y` from the screenshot, and pass
   `x, y` to `type_text` (it refuses to type with no text field in focus).
   There are no elements for links or for the controls that show on hover.
   The driver reports these page actions as `unverifiable`, so confirm each

@@ -111,7 +111,7 @@ let app = AXUIElementCreateApplication(pid)
 // A window on another Space is not in AXWindows; the main window is.
 let listed = (attribute(app, "AXWindows") as? [AXUIElement]) ?? []
 let main = attribute(app, "AXMainWindow").map { [$0 as! AXUIElement] } ?? []
-let windows = (listed.isEmpty ? main : listed).filter { window in
+let windows = (listed + main.filter { window in !listed.contains { CFEqual($0, window) } }).filter { window in
     windowTitle.map { ((attribute(window, "AXTitle") as? String) ?? "").contains($0) } ?? true
 }
 guard let page = windows.lazy.compactMap({ findPage($0) }).first else {

@@ -1347,6 +1347,15 @@ final class NativeRendererView: NSView {
     /// only shows it (Quick Look).
     var tasksChange: Bool { isEditable || taskCheckboxToggled != nil }
 
+    /// Lays out all of a block for an accessibility client, which reads
+    /// its lines and their places.
+    @discardableResult
+    func layOutForAccessibility(_ block: Int) -> Bool {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return false }
+        updatePageArea()
+        return true
+    }
+
     /// Checks or opens the task whose "[ ]" is on a source line (a click
     /// on its box, an accessibility client). False when it did not change.
     @discardableResult
@@ -1358,6 +1367,8 @@ final class NativeRendererView: NSView {
         defer {
             taskBoxRange = nil
             updateTaskCheckBoxes()
+            // A client of accessibility hears the new state of a click.
+            accessibility?.noteChanges()
         }
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
@@ -3031,7 +3042,19 @@ private final class PageArea: NSView {
         owner?.pageAccessibility.rotors ?? []
     }
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        let found = MainActor.assumeIsolated { owner?.pageAccessibility.element(atScreen: point) }
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            // The controls of the front matter, as AppKit finds them.
+            for control in (accessibilityChildren() ?? []).compactMap({ $0 as? NSView }) {
+                guard let window = control.window else { continue }
+                let inWindow = window.convertPoint(fromScreen: point)
+                if control.convert(control.bounds, to: nil).contains(inWindow) {
+                    found = control.accessibilityHitTest(point) ?? control
+                    return
+                }
+            }
+            found = owner?.pageAccessibility.element(atScreen: point)
+        }
         return found ?? self
     }
 

@@ -229,17 +229,15 @@ line_starts :: proc(l: ^Layout, block, cell: int, out: ^[dynamic]int) {
 			append(out, para.base + line.line.start)
 		}
 	}
-	if len(out) == first {
-		return
-	}
 	// An empty line of code has no line of the layout: it starts after
 	// its line break (16 bytes in a step, `bytes.index_byte`), or at the
-	// start of the text.
+	// start of the text. A break at the end of the text starts an empty
+	// last line (code that ends with an empty line).
 	append(out, 0)
 	next := 0
 	for {
 		found := bytes.index_byte(src.bytes[next:], '\n')
-		if found < 0 || next + found + 1 >= len(src.bytes) {
+		if found < 0 {
 			break
 		}
 		next += found + 1
