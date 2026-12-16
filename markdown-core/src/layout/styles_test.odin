@@ -109,6 +109,8 @@ test_a_key :: proc(t: ^testing.T) {
 	}
 	under, key := decor[0], decor[1]
 	testing.expect_value(t, under.color, f.style.rule)
+	// With the edge too: its bottom shows below the edge of the key.
+	testing.expect_value(t, under.edge, f.style.rule)
 	testing.expect_value(t, key.color, f.style.code_background)
 	testing.expect_value(t, key.edge, f.style.rule)
 	testing.expect_value(t, under.x, key.x)
@@ -195,4 +197,43 @@ test_a_raised_code_box :: proc(t: ^testing.T) {
 	plain_bottom := plain.y + plain.h - line_baseline(plain_line.top, plain_line.height, plain_line.line.ascent, plain_line.line.descent)
 	raised_bottom := raised.y + raised.h - line_baseline(raised_line.top, raised_line.height, raised_line.line.ascent, raised_line.line.descent)
 	testing.expect(t, raised_bottom < plain_bottom - 15 * NOTE_RAISE * 0.9, "above the line of the text")
+}
+
+// Two keys side by side are two keys.
+@(test)
+test_two_keys_side_by_side :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Press <kbd>Ctrl</kbd><kbd>C</kbd>\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, len(decor_of(&f)), 4)
+}
+
+// A line under one span in a "<mark>" ends with that span; the color
+// behind goes on.
+@(test)
+test_a_line_under_part_of_a_mark :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<mark><u>one</u> two three</mark>\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	testing.expect_value(t, len(decor), 2)
+	if len(decor) == 2 {
+		behind, under := decor[0], decor[1]
+		testing.expect(t, under.above && !behind.above)
+		testing.expect(t, under.w < behind.w / 2, "the line is under \"one\" only")
+	}
+}
+
+// Text that goes from right to left has its line under it and its color
+// behind it at their full width.
+@(test)
+test_styles_of_right_to_left_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<u>שלום עולם</u> <mark>مرحبا بالعالم</mark>\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	testing.expect_value(t, len(decor), 2)
+	for d in decor {
+		testing.expect(t, d.w > 20, "as wide as the words")
+	}
 }

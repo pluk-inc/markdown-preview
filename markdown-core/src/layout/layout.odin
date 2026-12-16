@@ -1361,8 +1361,9 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			continue
 		}
 		raise := span_raise(span.style, para.size)
-		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
-		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
+		// The left and the right edge of the span: in text that goes
+		// from right to left its start is the right one.
+		x1, x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(span.end, line_end) - para.base))
 		if .Code in span.style {
 			// Round the text, not the full height of the line.
 			y, h := code_box_y(l, para, span, baseline)
@@ -1406,9 +1407,11 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			}
 			// A key of a keyboard ("<kbd>") stands on a heavier edge at
 			// its bottom: a box of the color of the edge, lower by a
-			// line, behind the box.
+			// line, behind the box. It has the edge too, so its bottom
+			// shows below the edge of the box at each scale of the
+			// pixels, also where the edge is one whole pixel.
 			if .Key in span.style {
-				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, CODE_SPAN_RADIUS)
+				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, CODE_SPAN_RADIUS, l.style.rule)
 			}
 			// The border has the color of the lines of a table.
 			push_decor(l, left, y, right - left, h, l.style.code_background, CODE_SPAN_RADIUS, l.style.rule)
@@ -1425,9 +1428,9 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 					i += 1
 					end = src.spans[i].end
 				}
-				x2 := x + text.line_x_for_index(line, min(end, line_end) - para.base)
+				group_x1, group_x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(end, line_end) - para.base))
 				y, h := text_box_y(para.size, baseline)
-				push_decor(l, x1, y, x2 - x1, h, highlight_color(l), 2)
+				push_decor(l, group_x1, y, group_x2 - group_x1, h, highlight_color(l), 2)
 			}
 		}
 		if .Underline in span.style {
@@ -1437,6 +1440,12 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			push_text_line(l, para, span.style, x1, x2, top + para.line_height / 2 + para.size * STRIKE_RISE - raise)
 		}
 	}
+}
+
+// Two numbers, the smaller one first.
+@(private)
+min_max :: proc(a, b: f32) -> (lo, hi: f32) {
+	return min(a, b), max(a, b)
 }
 
 // A line through or under the text of a span, from x1 to x2, with its

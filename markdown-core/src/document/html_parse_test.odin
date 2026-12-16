@@ -182,6 +182,10 @@ test_the_tags_of_styles_that_only_html_gives :: proc(t: ^testing.T) {
 	expect_styled(t, "H<sub>2</sub>O x<sup>2</sup> <small>s</small>\n", "H2{Sub}O x2{Super} s{Small}|")
 	expect_styled(t, "Press <kbd>Cmd</kbd>+<KBD>K</KBD>\n", "Press Cmd{Code, Key}+K{Code, Key}|")
 	expect_styled(t, "<p align=\"center\"><kbd><b>A</b></kbd></p>\n", "A{Bold, Code, Key}|")
+	// Two keys side by side are two spans, each its own box.
+	doc := parse("<kbd>Ctrl</kbd><kbd>C</kbd> and <code>a</code><code>b</code>\n")
+	defer destroy(&doc)
+	testing.expect_value(t, len(block_at(&doc, 0).text.spans), 5)
 	// "<code>" in "<kbd>" stays code when the key ends.
 	expect_styled(t, "<code><kbd>a</kbd>b</code>\n", "a{Code, Key}b{Code}|")
 }

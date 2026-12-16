@@ -229,6 +229,24 @@ def notes(target_bytes: int) -> str:
     return body + "\n\n" + "\n".join(definitions) + "\n"
 
 
+def html_styles(target_bytes: int) -> str:
+    """Prose with the tags of a style of raw HTML in most paragraphs:
+    keys, a color behind text, lines under it, text below and above the
+    line, small text, and the tags of the styles that Markdown has too."""
+    text = Text(7)
+    tags = ("kbd", "kbd", "mark", "u", "sub", "sup", "small", "b", "em", "code")
+
+    def block() -> str:
+        words = text.paragraph().split(" ")
+        for _ in range(text.random.randint(0, 5)):
+            at = text.random.randrange(len(words))
+            tag = text.random.choice(tags)
+            words[at] = f"<{tag}>{words[at]}</{tag}>"
+        return " ".join(words)
+
+    return until(target_bytes, block, "\n\n")
+
+
 # The pictures of the document with images: files beside it, each of
 # another size, made with it. (Width, height, how many.)
 PICTURES = ((1600, 900, 20), (800, 600, 20), (90, 20, 20))
@@ -329,6 +347,7 @@ MAKERS = {
     "table": lambda: table(2000),
     "paragraph": lambda: paragraph(60_000),
     "real": real,
+    "html": lambda: html_styles(300_000),
     "front": front,
     "notes": lambda: notes(300_000),
     "pictures": pictures,
