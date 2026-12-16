@@ -1414,6 +1414,7 @@ typedef struct {
     int fold;
     unsigned int ordered; // a bit for each level of nest, from the outer one: an item of a numbered
                           // list there (also a task)
+    unsigned int lists;   // a bit for each level of nest: the block is the first one of a list there
     bool hidden;    // in the body of a closed alert: the page does not show it
     bool has_items; // its text or a cell has a link, an image, a formula, or a note (mdcore_block_inlines)
     long number;    // MDCORE_MARKER_NUMBER: the number of the item; MDCORE_MARKER_NOTE: of the footnote

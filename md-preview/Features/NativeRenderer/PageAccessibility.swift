@@ -135,7 +135,8 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     let before = open.isEmpty ? roots.last : open.last?.kids.last
                     let inItem = last.map { Int($0.depth) > level && ($0.nest >> UInt64(2 * level)) & 3 == 2 } ?? false
                     let list: PageElement
-                    if inItem, let before, before.role == .list, before.ordered == ordered {
+                    let starts = level < 32 && (info.lists >> UInt32(level)) & 1 == 1
+                    if !starts, inItem, let before, before.role == .list, before.ordered == ordered {
                         list = before
                     } else {
                         list = element(Key(kind: .list, start: start, extra: level), .list, block: index)

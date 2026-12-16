@@ -19,6 +19,7 @@ Host_Block :: struct {
 	alert_kind:           c.int,
 	fold:                 c.int,
 	ordered:              u32,
+	lists:                u32,
 	hidden:               bool,
 	has_items:            bool,
 	number:               c.long,
@@ -125,7 +126,7 @@ host_block :: proc(ctx: ^Ctx, block: int, part: ^document.Part, b: ^document.Blo
 		source_start = c.long(start),
 		source_end   = c.long(end),
 	}
-	h.ordered = b.ordered
+	h.ordered, h.lists = b.ordered, b.lists
 	if b.kind != .Table {
 		h.text_len = c.long(len(b.text.bytes))
 	}

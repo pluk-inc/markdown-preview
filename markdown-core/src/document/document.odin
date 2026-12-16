@@ -304,15 +304,6 @@ Block :: struct {
 	// (`Address.spaces`). 0 for each other block. Counted with the empty
 	// paragraphs (`count_empties`).
 	end_spaces:  u16,
-	// How many bytes of the source the lines of the block have, from
-	// `source`: to the start of the line after its last one (the
-	// parser says; the closing fence of code and the line under a
-	// heading are lines of the block, the empty lines after it are not).
-	lines:       u32,
-	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
-	// For each level of `nest` (a bit from the outer one): an item of a
-	// numbered list, also when it is a task.
-	ordered:     u32,
 	// The block has another shape with the caret in it in Edit Mode, so
 	// the blocks are parsed again for a caret that comes to it or goes
 	// (`reveal_block` of the core). It is text of a block of raw HTML
@@ -324,6 +315,18 @@ Block :: struct {
 	// The block is such a block of HTML as its source: each line of it
 	// as it is, in the font of code. Return in it is a line break.
 	html_source: bool,
+	// How many bytes of the source the lines of the block have, from
+	// `source`: to the start of the line after its last one (the
+	// parser says; the closing fence of code and the line under a
+	// heading are lines of the block, the empty lines after it are not).
+	lines:       u32,
+	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
+	// For each level of `nest` (a bit from the outer one): an item of a
+	// numbered list, also when it is a task.
+	ordered:     u32,
+	// For each level of `nest`: the block is the first of a list there
+	// (two lists can follow each other, as `1.` and `2)` do).
+	lists:       u32,
 }
 
 // The limit of the parser for the uses of definitions of links, for a

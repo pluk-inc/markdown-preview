@@ -117,3 +117,21 @@ test_a_block_knows_which_of_its_lists_are_numbered :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, block_at(&doc, 1).marker, Marker.Task_Open)
 }
+
+// Two lists that follow each other (another delimiter) are two lists: the
+// first block of each says so at its level.
+@(test)
+test_a_block_knows_where_a_list_starts :: proc(t: ^testing.T) {
+	doc := parse("1. - nested\n2) next\n3) more\n")
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 3)
+	testing.expect_value(t, block_at(&doc, 0).lists, 0b11)
+	testing.expect_value(t, block_at(&doc, 1).lists, 0b1)
+	testing.expect_value(t, block_at(&doc, 2).lists, 0)
+	// The definitions of footnotes in a run are one list.
+	notes := parse("A[^a] and b[^b].\n\n[^a]: First.\n[^b]: Second.\n")
+	defer destroy(&notes)
+	testing.expect_value(t, notes.count, 3)
+	testing.expect_value(t, block_at(&notes, 1).lists, 1)
+	testing.expect_value(t, block_at(&notes, 2).lists, 0)
+}
