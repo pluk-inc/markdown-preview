@@ -448,12 +448,14 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         guard let inPage = pagePoint(fromScreen: point), let place = place(at: inPage),
               byBlock.indices.contains(place.block), let element = byBlock[place.block] else { return nil }
         // A link or an image in the text, by its rectangles: the place
-        // is the caret nearest to the point, also below a line.
-        if element.hasItems, let inline = element.inlineKids.first(where: { kid in
-            guard let kid = kid as? InlineElement else { return false }
-            return pageRects(of: kid.block, from: kid.from, to: kid.to).contains { $0.contains(inPage) }
-        }) {
-            return inline
+        // is the caret nearest to the point, also below a line. A note
+        // first, as a click finds it: the link around a note has its
+        // rectangle too.
+        if element.hasItems {
+            let hit = element.inlineKids.compactMap { $0 as? InlineElement }.filter { kid in
+                pageRects(of: kid.block, from: kid.from, to: kid.to).contains { $0.contains(inPage) }
+            }
+            if let inline = hit.first(where: { ($0 as? LinkElement)?.note ?? 0 > 0 }) ?? hit.first { return inline }
         }
         // A table: the row of the cell.
         guard element.key?.kind == .block, element.kids.first?.row != nil else { return element }
@@ -705,6 +707,8 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
 
     /// The links and images in its text, made when a client asks.
     fileprivate var inlineKids: [PageElement] {
+        // Of the text now: a change elsewhere can give it other links.
+        guard refreshed() else { return [] }
         if let inlines { return inlines }
         guard hasItems else { return [] }
         let block = block
@@ -967,6 +971,17 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
         return withTree(false) { $0.isCurrent(made) }
     }
 
+    /// `isCurrent` for an action that uses its number or its bytes: all
+    /// of a document that loads in two steps is there first, as for a
+    /// click, so no load changes them between the check and the action.
+    fileprivate var isCurrentAndLoaded: Bool {
+        let made = madeAt
+        return withTree(false) { tree in
+            tree.view.finishLoadingForAccessibility()
+            return tree.isCurrent(made)
+        }
+    }
+
     override fileprivate var position: Position { Position(block: block, byte: from) }
 
     // A link is named by its text.
@@ -986,7 +1001,7 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
     // Its own text, which can be lower than the window in a long block.
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
-        guard isCurrent else { return }
+        guard isCurrentAndLoaded else { return }
         let (block, from, to) = (block, from, to)
         withTree(()) { $0.view.showRangeForAccessibility(block, cell: 0, from: from, to: to) }
     }
@@ -1017,11 +1032,11 @@ nonisolated final class LinkElement: InlineElement, @unchecked Sendable {
     // its bubble.
     override func accessibilityHelp() -> String? {
         let note = note
-        return note == 0 || !isCurrent ? nil : withTree(nil) { $0.noteText(note) }
+        return note == 0 || !isCurrentAndLoaded ? nil : withTree(nil) { $0.noteText(note) }
     }
 
     override func accessibilityPerformPress() -> Bool {
-        guard isCurrent else { return false }
+        guard isCurrentAndLoaded else { return false }
         let (target, note) = (target, note)
         return withTree(false) { tree in
             guard note > 0 else { return tree.view.followLinkForAccessibility(target) }

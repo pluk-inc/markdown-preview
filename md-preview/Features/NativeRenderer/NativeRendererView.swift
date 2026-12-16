@@ -2676,6 +2676,13 @@ final class NativeRendererView: NSView {
         return target
     }
 
+    /// Waits until the core has all of a document that loads in two
+    /// steps, as a click does: an accessibility client then reads or
+    /// follows a note or a link of the whole document.
+    func finishLoadingForAccessibility() {
+        finishLoading()
+    }
+
     /// Follows a link for an accessibility client, as a click in Read
     /// mode does.
     func followLinkForAccessibility(_ target: String) -> Bool {
