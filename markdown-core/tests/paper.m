@@ -192,17 +192,19 @@ static void test_full_sample_pdf(NSString *samples) {
     NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
     NSCharacterSet *notLetters = NSCharacterSet.letterCharacterSet.invertedSet;
     // Not the words of formulas (their LaTeX) and of the alternative text
-    // of images: the page shows a formula and a picture.
-    NSMutableSet *hidden = [NSMutableSet set];
+    // of images: the page shows a formula and a picture. Counted: the
+    // same word in the text around them is still on the page.
+    NSCountedSet *hidden = [NSCountedSet set];
     NSRegularExpression *shown = [NSRegularExpression regularExpressionWithPattern:@"\\$\\$[\\s\\S]*?\\$\\$|\\$[^$\\n]+\\$|```math[\\s\\S]*?```|!\\[[^\\]]*\\]" options:0 error:nil];
     for (NSTextCheckingResult *match in [shown matchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)]) {
         [hidden addObjectsFromArray:[[markdown substringWithRange:match.range] componentsSeparatedByCharactersInSet:notLetters]];
     }
     // Whole words: "image" is not found in "images".
     NSSet *printed = [NSSet setWithArray:[all componentsSeparatedByCharactersInSet:notLetters]];
+    NSCountedSet *words = [[NSCountedSet alloc] initWithArray:[text componentsSeparatedByCharactersInSet:notLetters]];
     int missing = 0;
-    for (NSString *word in [text componentsSeparatedByCharactersInSet:notLetters]) {
-        if (word.length >= 3 && ![hidden containsObject:word] && ![printed containsObject:word]) {
+    for (NSString *word in words) {
+        if (word.length >= 3 && [words countForObject:word] > [hidden countForObject:word] && ![printed containsObject:word]) {
             missing += 1;
             if (missing <= 20) {
                 fprintf(stderr, "  not in the PDF: %s\n", word.UTF8String);
