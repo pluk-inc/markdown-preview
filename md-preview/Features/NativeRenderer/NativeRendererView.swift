@@ -2092,11 +2092,14 @@ final class NativeRendererView: NSView {
     /// in the window. Near the width of the press the edge stops at that
     /// width, and when the drag comes back to it, the trackpad taps once,
     /// as a guide of the system does: the reader can find the old width
-    /// again without seeing it.
+    /// again without seeing it. A column that the room of its table
+    /// squeezed below the least width does not get its width again, so
+    /// it has no stop and no tap.
     fileprivate func dragColumn(to x: CGFloat) {
         guard let drag = columnDrag else { return }
         let offset = x - drag.downX
-        let atStart = abs(offset) <= Self.columnStartSnap
+        let canReturn = drag.edge.width >= drag.edge.least - 0.01 && drag.edge.width <= drag.edge.most + 0.01
+        let atStart = canReturn && abs(offset) <= Self.columnStartSnap
         columnDrag?.atStart = atStart
         if atStart, !drag.atStart {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)

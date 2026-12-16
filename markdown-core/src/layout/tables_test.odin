@@ -1545,6 +1545,10 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		testing.expect_value(t, first.column, 0)
 		testing.expect_value(t, first.x, line)
 		testing.expectf(t, abs(first.width - (line - head.x)) < 0.01, "%v is not %v", first.width, line - head.x)
+		// The range of a drag of it: the least width of a column, and no
+		// widest for a table of the page, which scrolls sideways.
+		testing.expect_value(t, first.least, TABLE_COLUMN_LEAST + 2 * pad_x)
+		testing.expect(t, first.least <= first.width && first.width <= first.most)
 		last, on_last := table_edge_at(&f.page, head.x + head.w - 2, middle)
 		testing.expect(t, on_last)
 		testing.expect_value(t, last.column, 1)
