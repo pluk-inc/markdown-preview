@@ -35,15 +35,15 @@ plain_find_at :: proc(ctx: ^Ctx) -> int {
 	return ctx.plain_find_active >= 0 ? int(ctx.plain_find[ctx.plain_find_active][0]) : -1
 }
 
-// The offset of the first line of the view: a search starts there.
+// The offset of the first row of the view: a search starts there. (Of
+// the row and not of its line: a reader far down a long paragraph is
+// not taken up to its first match.)
 @(private)
 plain_find_top :: proc(ctx: ^Ctx) -> int {
 	if !ctx.plain_valid {
 		return 0
 	}
-	line, _ := source.line_at(&ctx.plain, plain_top(ctx))
-	start, _ := source.line_range(&ctx.plain, line)
-	return start
+	return source.take_place(&ctx.plain, plain_top(ctx)).offset
 }
 
 // The match that a search starts at: the first one at or after the first

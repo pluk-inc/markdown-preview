@@ -3305,7 +3305,8 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 		// The source as it is: the new text takes the place of the
 		// part, and no mark moves.
 		clear(&ctx.gone)
-		plain_replace(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "", .Other)
+		// (No edit for nothing in the place of nothing.)
+		plain_replace(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "", .Other) or_return
 		ctx.tool_range = [2]int{range[0], range[1] + int(max(length, 0)) - int(to - from)}
 		return true
 	}
@@ -4127,6 +4128,11 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			scroll_to(ctx, scroll_y, anchor_y)
 			if !ctx.display_valid || left_shown_part(ctx) {
 				show(ctx)
+			}
+			// The bounce of a match of Find, as in a frame of the page:
+			// it ends there too.
+			if ctx.find_bounce || ctx.bounce_shown {
+				bounce_show(ctx)
 			}
 		} else {
 			if !ctx.layout_valid {
