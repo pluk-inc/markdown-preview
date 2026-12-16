@@ -1024,7 +1024,7 @@ void mdcore_note_scroll(void *ctx, double scroll_y);
 // The edge of a column of a table (mdcore_table_edge_at).
 typedef struct {
     long id, column;
-    double width;
+    double width, least, most;
 } mdcore_table_edge;
 typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
@@ -1145,7 +1145,9 @@ bool mdcore_code_scroll_to(void *ctx, long id, double to);
 // the table, at most 5 points from the right edge of one of its
 // columns. The reader gives the column another width with a drag of it.
 // `id` is the table, as a code block has one, and `width` is the width
-// of the column with its padding. False, with nothing written, for each
+// of the column with its padding. `least` and `most` are the least and
+// the most width that mdcore_table_set_column gives it: a column that
+// the room of its table squeezed can be narrower than `least`. False, with nothing written, for each
 // other point. mdcore_pointer_shape writes the same to its `edge` (when
 // that is not NULL) for MDCORE_POINTER_COLUMN, with no wait.
 bool mdcore_table_edge_at(void *ctx, double x, double y, mdcore_table_edge *out);
