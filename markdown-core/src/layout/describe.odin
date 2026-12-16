@@ -2,6 +2,7 @@ package layout
 
 import "../document"
 import "../text"
+import "core:bytes"
 import "core:slice"
 
 // Where the blocks of the page are, for a reader who does not see it (an
@@ -173,14 +174,31 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		return
 	}
 	// An empty line of code has no line record, only its height: the
-	// place of a caret on it, as wide as nothing, among the others.
-	bytes := src.bytes
-	for k in from ..< min(to, len(bytes)) {
-		if bytes[k] != '\n' || (k > 0 && bytes[k - 1] != '\n') {
+	// place of a caret on it, as wide as nothing, among the others. A run
+	// of empty lines has the place of its first line, and a line more
+	// for each next one. Only lines that are laid out.
+	code := src.bytes
+	limit := min(to, len(code))
+	if slot >= blocks_done(part) {
+		limit = min(limit, part.next)
+	}
+	for k := from; k < limit; {
+		next := bytes.index_byte(code[k:limit], '\n')
+		if next < 0 {
+			break
+		}
+		k += next
+		if k > 0 && code[k - 1] != '\n' {
+			k += 1
 			continue
 		}
-		if x, top, height, cp, ok := caret_place(l, {block = block, cell = cell, byte = k}); ok {
+		x, top, height, cp, ok := caret_place(l, {block = block, cell = cell, byte = k})
+		if !ok {
+			break
+		}
+		for ; k < limit && code[k] == '\n'; k += 1 {
 			append(out, Page_Rect{f64(x), l.parts[cp].top + f64(top), 0, f64(height)})
+			top += height
 		}
 	}
 	slice.sort_by(out[start_count:], proc(a, b: Page_Rect) -> bool { return a.y < b.y })

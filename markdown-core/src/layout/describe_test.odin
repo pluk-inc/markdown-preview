@@ -211,6 +211,20 @@ test_a_range_over_an_empty_code_line_has_its_rectangle :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, rects[0].y < rects[1].y && rects[1].y < rects[2].y)
 	testing.expect_value(t, rects[1].width, 0)
+	// A run of empty lines: each at the place of a caret on it.
+	g: Fixture
+	setup(&g, "```\na\n\n\n\nb\n```\n", 500)
+	defer teardown(&g)
+	lay_out(&g.page, -1e30, 1e30, 0)
+	clear(&rects)
+	range_rects(&g.page, 0, 0, 0, 6, &rects)
+	if !testing.expect_value(t, len(rects), 5) {
+		return
+	}
+	for k in 2 ..= 4 {
+		_, top, _, p, _ := caret_place(&g.page, {block = 0, byte = k})
+		testing.expect_value(t, rects[k - 1].y, g.page.parts[p].top + f64(top))
+	}
 }
 
 @(test)
