@@ -204,8 +204,15 @@ plain_restore_place :: proc(ctx: ^Ctx) {
 @(private)
 plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change: document.Change) {
 	if ctx.plain_caret >= 0 {
-		ctx.plain_caret = offset_through(ctx.plain_caret, edit.start, edit.end, bytes)
-		ctx.plain_anchor = offset_through(ctx.plain_anchor, edit.start, edit.end, bytes)
+		// Not in a character: an edit that the core found between two
+		// texts can end in one (as for the caret of the page).
+		src := ctx.doc.source
+		for &offset in ([]^int{&ctx.plain_caret, &ctx.plain_anchor}) {
+			offset^ = offset_through(offset^, edit.start, edit.end, bytes)
+			for offset^ > 0 && offset^ < len(src) && src[offset^] & 0xc0 == 0x80 {
+				offset^ -= 1
+			}
+		}
 	}
 	ctx.plain_unit = nil
 	// Also with no lines yet (a view of no width): the looks that are
