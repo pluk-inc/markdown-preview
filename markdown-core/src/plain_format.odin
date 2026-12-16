@@ -30,15 +30,19 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		t.empty = true
 		return t, true
 	}
-	// An empty line: a command for blocks types its mark there.
-	line := document.line_start(src, t.caret)
-	line_end, _ := document.line_at(src, line)
-	blank := len(strings.trim_space(string(src[line:line_end]))) == 0
+	// An empty line: a command for blocks types its mark there. (Read
+	// only for a caret that is in no block: a line of code can be long.)
+	blank :: proc(src: []u8, caret: int) -> bool {
+		line := document.line_start(src, caret)
+		line_end, _ := document.line_at(src, line)
+		return len(strings.trim_space(string(src[line:line_end]))) == 0
+	}
 	if doc.count == 0 {
 		// Not in a line with text that is of no block (a definition
 		// of a link).
-		t.empty = !blank
-		t.in_empty = !selected && blank
+		is_blank := blank(src, t.caret)
+		t.empty = !is_blank
+		t.in_empty = !selected && is_blank
 		return t, true
 	}
 	inside: bool
@@ -47,7 +51,7 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		// In an empty line a mark is typed; a line of no block that
 		// has text (a definition of a link) has no command.
 		t.empty = true
-		t.in_empty = !selected && blank
+		t.in_empty = !selected && blank(src, t.caret)
 	}
 	if selected {
 		// The blocks that the selection has text of: not one that it
@@ -57,7 +61,10 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 		if from < document.block_start(doc, first) {
 			first_inside = true
 		}
-		if !first_inside || (first < last && from >= document.content_end(doc, first)) {
+		// (From the end of the text of a block: none of it, also with
+		// no later block; an empty block has its end at its start.)
+		first_end := document.content_end(doc, first)
+		if !first_inside || (from >= first_end && (first < last || first_end > document.block_start(doc, first))) {
 			first += 1
 		}
 		if to <= document.block_start(doc, last) {
@@ -141,7 +148,8 @@ plain_break :: proc(ctx: ^Ctx) {
 		return
 	}
 	from, to, selected := plain_selected(ctx)
-	history.begin(&ctx.history, .Other, ctx.plain_caret, selected ? ctx.plain_anchor : -1, ctx.caret_upstream)
+	anchor := selected ? ctx.plain_anchor : -1
+	history.begin(&ctx.history, .Other, ctx.plain_caret, anchor, ctx.caret_upstream, plain_selects_all(ctx, anchor))
 	if selected {
 		change_source_held(ctx, "", [2]int{from, to})
 	}

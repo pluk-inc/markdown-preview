@@ -38,8 +38,16 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		return offset, offset, strings.to_string(out^), offset + strings.builder_len(out^)
 	}
 	// A line with only the marks of a quote.
-	bare_quote :: proc(source: []u8, line, line_end: int) -> bool {
-		return skip_quote_marks(source, line, line_end) == line_end && !blank(source[line:line_end])
+	// With the caret after its last ">": else Return is a line break.
+	bare_quote :: proc(source: []u8, line, line_end, caret: int) -> bool {
+		if skip_quote_marks(source, line, line_end) != line_end || blank(source[line:line_end]) {
+			return false
+		}
+		last := line_end
+		for last > line && source[last - 1] != '>' {
+			last -= 1
+		}
+		return caret >= last
 	}
 	// The line after a fence is empty (with the marks of the quotes of
 	// the fence at most), or there is none: the fence was
@@ -59,7 +67,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	if !inside {
 		// In a line of no block: an empty line of a quote, which ends
 		// here.
-		if line >= doc.hidden && bare_quote(source, line, line_end) {
+		if line >= doc.hidden && bare_quote(source, line, line_end, offset) {
 			return line, line_end, "", line
 		}
 		return carry(&out, nl, nil, offset)
@@ -92,8 +100,26 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	lead := line_lead(source, line, line_end, b.quote_depth)
 	if mark_end, _, found := list_mark_at(source, lead, line_end); found && b.marker != .None && line == block_start(doc, block) {
 		// The first line of a list item. Before its mark: a line
-		// before the item.
-		if offset < mark_end {
+		// before the item. In the marks after it (a task box, the
+		// marks of a quote in the item): a line break there, not a
+		// new item with the marks on both sides.
+		after := mark_end
+		for after < line_end && (source[after] == ' ' || source[after] == '\t') {
+			after += 1
+		}
+		prefix_end := after
+		if b.marker == .Task_Open || b.marker == .Task_Done {
+			if prefix_end + 3 <= line_end && source[prefix_end] == '[' && source[prefix_end + 2] == ']' {
+				prefix_end += 3
+				for prefix_end < line_end && (source[prefix_end] == ' ' || source[prefix_end] == '\t') {
+					prefix_end += 1
+				}
+			}
+		}
+		if b.quote_depth > 0 && prefix_end < line_end && source[prefix_end] == '>' {
+			prefix_end = line_lead(source, prefix_end, line_end, b.quote_depth)
+		}
+		if offset < mark_end || (offset > mark_end && offset < prefix_end && len(b.text.bytes) > 0) {
 			return carry(&out, nl, nil, offset)
 		}
 		if len(b.text.bytes) == 0 {
@@ -113,16 +139,12 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		}
 		// A quote that starts in the item goes on in the new one.
 		// (After the spaces of the mark, which can be more than one.)
-		after := mark_end
-		for after < line_end && (source[after] == ' ' || source[after] == '\t') {
-			after += 1
-		}
 		if b.quote_depth > 0 && after < line_end && source[after] == '>' {
 			strings.write_bytes(&out, source[after:line_lead(source, after, line_end, b.quote_depth)])
 		}
 		return offset, offset, strings.to_string(out), offset + strings.builder_len(out)
 	}
-	if b.quote_depth > 0 && bare_quote(source, line, line_end) {
+	if b.quote_depth > 0 && bare_quote(source, line, line_end, offset) {
 		return line, line_end, "", line
 	}
 	// Under the text of the line: after its indent and its marks of
