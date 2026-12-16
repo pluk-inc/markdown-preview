@@ -2080,24 +2080,28 @@ end_work :: proc(l: ^Layout) {
 		part.complete = false
 		part.height = l.y + max(part.rest, 0)
 		if l.in_block {
-			box := work.boxes[len(work.boxes) - 1]
-			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
-				// What is left of a table: each row that has no records
-				// is as high as the rows above it are, which is its real
-				// height in a table with no cell of two lines. And its
-				// empty paragraphs, which come at its end.
-				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(document.table_rows(b) - l.next, 0))
-				part.height += f32(b.empties) * empty_height(l)
-			} else {
-				// What is left of a code block: of its first estimate,
-				// the share of the bytes that have no line yet. No look
-				// at the bytes again: a long block is laid out in many
-				// calls.
-				bytes := len(b.text.bytes)
-				part.height += part.block_rest * f32(max(bytes - l.next, 0)) / f32(max(bytes, 1))
-			}
+			part.height += in_block_rest(l, part, &blocks.blocks[len(work.boxes) - 1], work.boxes[len(work.boxes) - 1])
 		}
 	}
+}
+
+// The estimated height of what is left of the block that a part is laid
+// out in (`Part.in_block`), below `part.y`: the part's height has it, and
+// so does the frame of the block (`block_frames`).
+in_block_rest :: proc(l: ^Layout, part: ^Part, b: ^document.Block, box: Box) -> f32 {
+	if b.kind == .Table {
+		// What is left of a table: each row that has no records is as
+		// high as the rows above it are, which is its real height in a
+		// table with no cell of two lines. And its empty paragraphs,
+		// which come at its end.
+		rest := (part.y - box.top) / f32(max(part.next, 1)) * f32(max(document.table_rows(b) - part.next, 0))
+		return rest + f32(b.empties) * empty_height(l)
+	}
+	// What is left of a code block: of its first estimate, the share of
+	// the bytes that have no line yet. No look at the bytes again: a long
+	// block is laid out in many calls.
+	bytes := len(b.text.bytes)
+	return part.block_rest * f32(max(bytes - part.next, 0)) / f32(max(bytes, 1))
 }
 
 // Some blocks of a part got other content at their place in memory

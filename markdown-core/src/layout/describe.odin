@@ -22,8 +22,9 @@ Block_Frame :: struct {
 // The frames of the blocks of part `p` from slot `first` to `end`. A
 // block with no records is below the last box of its part, after the
 // estimated heights of the blocks between: one walk gives all of them.
-// A block that is laid out only to a line or a row has at least its
-// estimated height, and the blocks below it start after that.
+// A block that is laid out only to a line or a row has the estimate of
+// the rest of it that the part's height has (`in_block_rest`), and the
+// blocks below it start after that.
 @(private = "file")
 part_frames :: proc(l: ^Layout, p, first, end: int, out: []Block_Frame) {
 	part := &l.parts[p]
@@ -33,8 +34,7 @@ part_frames :: proc(l: ^Layout, p, first, end: int, out: []Block_Frame) {
 	unfinished := -1
 	if part.in_block && len(part.boxes) > 0 {
 		unfinished = len(part.boxes) - 1
-		box := part.boxes[unfinished]
-		y = max(y, part.top + f64(box.top) + f64(estimate_block(l, block + unfinished, &blocks[unfinished])))
+		y += f64(in_block_rest(l, part, &blocks[unfinished], part.boxes[unfinished]))
 	}
 	for s in len(part.boxes) ..< first {
 		y += f64(estimate_block(l, block + s, &blocks[s]))

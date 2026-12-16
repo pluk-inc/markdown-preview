@@ -269,3 +269,33 @@ test_the_frames_below_a_table_in_progress_are_below_it :: proc(t: ^testing.T) {
 	testing.expect(t, !last.exact)
 	testing.expect_value(t, last.rect, table.rect)
 }
+
+// A code block that is laid out to a line has the same estimate for the
+// rest of it as its part's height: its frame ends where the part does,
+// also after a long first line.
+@(test)
+test_the_frame_of_code_in_progress_ends_with_its_part :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "```\n")
+	for _ in 0 ..< 4000 {
+		strings.write_byte(&b, 'x')
+	}
+	strings.write_byte(&b, '\n')
+	for line in 0 ..< 3000 {
+		fmt.sbprintf(&b, "line %d\n", line)
+	}
+	strings.write_string(&b, "```\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 600, 0)
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block)
+	code, _ := block_frame(&f.page, 0, -1)
+	testing.expect(t, !code.exact)
+	bottom := code.y + code.height
+	want := part.top + f64(part.height)
+	testing.expectf(t, abs(bottom - want) < 0.5, "the frame ends at %v, the part at %v", bottom, want)
+}
+
