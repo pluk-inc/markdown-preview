@@ -124,6 +124,13 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 				if abs(moved.y - b.decor[i].y) <= max(abs(moved.y), 1) * 1e-6 {
 					moved.y = b.decor[i].y
 				}
+				// And a record of a cell whose column moved sideways
+				// (`columns_move`): its place from the left, the same way,
+				// and its width, which a new layout takes from its two
+				// edges at their new places.
+				if step := max(abs(moved.x), 1) * 1e-6; abs(moved.x - b.decor[i].x) <= step && abs(moved.w - b.decor[i].w) <= step {
+					moved.x, moved.w = b.decor[i].x, b.decor[i].w
+				}
 				if mem.compare_ptrs(&moved, &b.decor[i], size_of(Decor)) != 0 {
 					return fail(t, what, fmt.tprintf("decoration %d of part %d is %v, not %v", i, p, d, b.decor[i]), loc)
 				}
@@ -1269,6 +1276,133 @@ test_edits_that_follow_each_other_in_a_table_keep_the_widths_of_its_cells :: pro
 		// Most edits of rows read the kept widths.
 		testing.expectf(t, read >= 25, "%d edits read the kept widths at %v", read, width)
 		testing.expect(t, outside > 0)
+	}
+}
+
+// Keys that make a column wider, and then narrower again: the rows that
+// stay are not laid out again; they go to the places of the new widths
+// (`columns_move`), and the table has the records of a new layout. Of a
+// column of each alignment, with all of the table laid out and with a
+// part of it; the cells of the columns after it have inline code and a
+// line through their text.
+@(test)
+test_a_key_that_changes_the_width_of_a_column_moves_the_rows :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	// Cells with a record of their own after the columns that change:
+	// the box of inline code, and a line through text.
+	strings.write_string(&rows, "# Title\n\n| Left | Middle | Right | Code | Last |\n|:---|:---:|---:|---:|---|\n")
+	for row in 0 ..< 400 {
+		if row % 9 == 4 {
+			// Empty cells, and a cell of two lines.
+			fmt.sbprintf(&rows, "| | m%d<br>n | | `c%d` | |\n", row, row)
+			continue
+		}
+		fmt.sbprintf(&rows, "| l%d | m%d | r%d | a `c%d` b | ~~z%d~~ |\n", row, row, row, row, row)
+	}
+	strings.write_string(&rows, "\nAfter the table.\n")
+	for complete in ([]bool{true, false}) {
+		for column in ([]string{"l", "m", "r"}) {
+			f: Fixture
+			setup(&f, strings.to_string(rows), 900)
+			defer teardown(&f)
+			lay_out(&f.page, 0, 700, 0)
+			if complete {
+				all_of(&f.page)
+			}
+			// Wider with each key, and then narrower.
+			for step in 0 ..< 16 {
+				cell :: proc(column: string, keys: int) -> string {
+					return fmt.tprintf("| %s7%s |", column, strings.repeat("W", keys, context.temp_allocator))
+				}
+				now, replaced := strings.replace(string(f.doc.source), cell(column, step < 9 ? step : 16 - step), cell(column, step < 8 ? step + 1 : 15 - step), 1)
+				testing.expect(t, replaced)
+				apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+				expect_ok(t, &f.page)
+				if complete {
+					all_of(&f.page)
+					expect_fresh(t, &f.page, now, 900, fmt.tprintf("key %d in column %s", step, column))
+				}
+				delete(now)
+			}
+			// The first key keeps the widths of the cells; each later one
+			// moves the rows that are laid out.
+			testing.expectf(t, f.page.kept.moves >= 14, "%d keys moved the rows of column %s", f.page.kept.moves, column)
+			if !complete {
+				all_of(&f.page)
+				expect_fresh(t, &f.page, string(f.doc.source), 900, fmt.tprintf("keys in column %s of a table in progress", column))
+			}
+		}
+	}
+}
+
+// A table that is wider than its room, moved to its right end: a key
+// that makes a column narrower moves its rows, and the table is no
+// further left than it is wider than its room.
+@(test)
+test_a_narrower_column_moves_a_table_at_its_right_end :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| A | B | C | D | E | F | G | H |\n|---|---|:---:|---|---|---|---:|---|\n")
+	for row in 0 ..< 120 {
+		fmt.sbprintf(&rows, "| a column %d | of some `code` | and text %d | that is wide | in each row | of the table | number %d | last%s |\n", row, row, row, row == 5 ? "WWWWWWWW" : "")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	slot := 0
+	key := Code_Key{0, f.doc.parts[0].blocks[slot].source}
+	_, _, most, wide := table_wide(&f.page, 0, slot)
+	testing.expect(t, wide && most > 0, "the table is wider than its room")
+	table_move(&f.page, key, slot, most)
+	for step in 0 ..< 7 {
+		now, _ := strings.replace(string(f.doc.source), "W |", " |", 1)
+		apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+		expect_ok(t, &f.page)
+		all_of(&f.page)
+		// A new layout, as far left as this one.
+		fresh: Fixture
+		setup(&fresh, now, 900)
+		all_of(&fresh.page)
+		_, _, most_now, _ := table_wide(&fresh.page, 0, slot)
+		at := f.page.parts[0].boxes[slot].code_x
+		testing.expectf(t, at == most_now && at < most, "key %d: the table is %v left, of %v", step, at, most_now)
+		table_move(&fresh.page, key, slot, at)
+		expect_same(t, &f.page, &fresh.page, 0, true, fmt.tprintf("key %d at the right end", step))
+		teardown(&fresh)
+		delete(now)
+	}
+	testing.expectf(t, f.page.kept.moves >= 5, "%d keys moved the rows", f.page.kept.moves)
+}
+
+// A column that is narrower than its widest cell, with a word that is
+// wider than the column, and keys in the column before it: the table
+// has the records of a new layout after each key.
+@(test)
+test_keys_beside_a_column_whose_cells_wrap_give_a_new_layout :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| Name | Notes | End |\n|---|---:|---|\n")
+	for row in 0 ..< 80 {
+		fmt.sbprintf(&rows, "| n%d | a long text of row %d that goes on and on with `code` and ~~more~~ words until it is wider than a column can be %s | e%d |\n", row, row, row % 7 == 3 ? "`averyveryverylongwordthatcannotbreakandiswiderthanthecolumnofthetablethatitisinwhenitiscapped`" : "", row)
+	}
+	for width in ([]f32{900, 420}) {
+		f: Fixture
+		setup(&f, strings.to_string(rows), width)
+		defer teardown(&f)
+		all_of(&f.page)
+		for step in 0 ..< 10 {
+			keys := step < 5 ? step : 10 - step
+			next := step < 5 ? step + 1 : 9 - step
+			now, replaced := strings.replace(string(f.doc.source), fmt.tprintf("| n9%s |", strings.repeat("W", keys, context.temp_allocator)), fmt.tprintf("| n9%s |", strings.repeat("W", next, context.temp_allocator)), 1)
+			testing.expect(t, replaced)
+			apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+			expect_ok(t, &f.page)
+			all_of(&f.page)
+			expect_fresh(t, &f.page, now, width, fmt.tprintf("key %d at the width %v", step, width))
+			delete(now)
+		}
 	}
 }
 

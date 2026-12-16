@@ -2040,11 +2040,22 @@ numbers are of an M3 Pro):
     columns (`table_widths`). The layout now keeps the width of each
     cell of the table that the reader types in (`Kept_Cells`), and a
     key measures the cells of its rows.
-  - A key that makes a column wider or narrower lays out all of the
-    table again (`frame_has_widths` says no): 792 M instructions for a
-    key at the top of a table of 20,000 rows, against 46 M for a key
-    that leaves the widths. The rows keep their heights when no cell
-    wraps, so they could move sideways with no new layout.
+  - Done 2026-12-15: a key that makes a column wider or narrower laid
+    out all of the table again (792 M instructions for a key at the
+    top of a table of 20,000 rows, against 46 M for a key that leaves
+    the widths). The rows that stay now move sideways to the new
+    widths (`columns_move`): 51 M. The move needs each cell to keep
+    its lines, so these keys still lay out all of the table
+    (`columns_can_move`): a column that is narrower than its widest
+    cell and gets another width (a column over `TABLE_COLUMN_MOST` in
+    a table wider than its room, each column of a too-wide table in a
+    quote or a list; also the one key that takes a column over that
+    limit), a narrow column with a word wider than it, the first key
+    in a table, a key in the header row, and a table with pictures.
+  - A record of a cell that a move takes with its column (the box of
+    inline code, a line through text) is one step of an f32 from its
+    place in a new layout: a new layout takes it from the shaped text
+    at the new place. The tests allow that step (`expect_same`).
   - With the widths kept, what a key in a table of 20,000 rows costs
     is the copies of the records (next item) and `close_part`: about
     45 % of it.
@@ -2059,8 +2070,9 @@ numbers are of an M3 Pro):
   - `frame_has_widths` reads the widths of the columns back from the
     frame of the table. Where each row starts is a record of the
     layout since 2026-12-12 (`Row`, below).
-  - A change of the header row, or of the widths of the columns, lays
-    out all of the table, as before.
+  - A change of the header row lays out all of the table, as before;
+    so does a change of the widths of the columns where a cell can
+    get other lines (the item above with `columns_move`).
   - An edit of the header, of a row with a bracket or a "<", or in a
     document with footnotes parses the table as a piece, all of it
     (`prepare_rows`).
@@ -5129,8 +5141,12 @@ in (Decisions, "Syntax colors"); what is open of them is above
   of the cells of the table of the last change of rows (`Kept_Cells`,
   four bytes for a cell), and the widths of the shaped text of the
   widest cells: 13.4 to 3.8 ms in the core, 43 to 6.5 ms in the app.
-  Open after it, from the same profile: a key that changes the width
-  of a column (above), the scroll views of code blocks and wide tables
+  A key that changes the width of a column laid out all of the table
+  again; the rows now move sideways when each cell keeps its lines
+  (`columns_move`, with the columns of the table kept beside the
+  widths of its cells, `Kept_Cells.made`): 792 M to 51 M instructions
+  for such a key in the app.
+  Open after it, from the same profile: the scroll views of code blocks and wide tables
   that the host sets again after each key (their scrollers flash,
   about 1.7 ms), and the outline of all of the document after keys
   (3 ms at 10 MB).
