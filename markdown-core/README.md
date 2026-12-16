@@ -228,8 +228,9 @@ press on one closes the open menu and opens its own. The places come
 from `mdcore_table_cell_near`, which does not wait for a frame and
 finds the row only near the left edge of the table: the row of a table
 of many rows is a walk of its rows, which is not for each move of the
-pointer. Not yet: the controls in Read mode, and the control of a row
-of a table whose left edge is scrolled out of the view.
+pointer. Read mode has no edits of a table, by a decision: not the
+controls, and not the Row and Column menus. Not yet: the control of a
+row of a table whose left edge is scrolled out of the view.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian

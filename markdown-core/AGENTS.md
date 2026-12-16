@@ -5202,6 +5202,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
   needs a caret, and a caret makes the page an editor (each alert
   opens). The window of an expanded table has no edits (its owner does
   not save).
+  Taken out again on 2026-12-16 (below).
 - **2026-12-15** — Typing in a large table. A profile of the app, not
   of the core alone, gave the order of the work: a key costs 5 to 14 ms
   of CPU in the app for a document with no large table and 43 to 70 ms
@@ -5235,3 +5236,12 @@ in (Decisions, "Syntax colors"); what is open of them is above
   tree of the `long` document (15,360 blocks) costs 2.5 ms in the core,
   and the frames of all of its blocks 0.4 ms (`BENCHMARKS.md`). A
   figure laid out for its place keeps the text of the view where it is.
+- **2026-12-16** — No edits of a table in Read mode. The maintainer's
+  word: the menus that change a table are a bad idea there. The
+  controls on the edges and the Row and Column menus of the right
+  button are of Edit Mode only again, and `mdcore_table_op` works only
+  in a view with a caret. What stays in Read mode: Expand Table, the
+  drag of a column edge (it changes the view, not the file), a click
+  on a task, and the language of a code block, with the alert of a
+  document that cannot save. Do not bring the edits of a table back to
+  Read mode without the maintainer's word.

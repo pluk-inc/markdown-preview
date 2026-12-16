@@ -5141,13 +5141,13 @@ Table_Edge_Shown :: struct {
 
 // The edge of a column of a table for the host (`mdcore_table_edge`).
 Host_Table_Edge :: struct {
-	id, column: c.long,
-	width:      f64,
+	id, column:         c.long,
+	width, least, most: f64,
 }
 
 @(private)
 host_table_edge :: proc(edge: layout.Table_Edge) -> Host_Table_Edge {
-	return {code_id(edge.key), c.long(edge.column), f64(edge.width)}
+	return {code_id(edge.key), c.long(edge.column), f64(edge.width), f64(edge.least), f64(edge.most)}
 }
 
 // See the header.
@@ -5322,15 +5322,12 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
 	block := keyed_block_number(ctx, id, .Table) or_return
 	start, end, text, to_row, to_column := document.table_op_edit(&ctx.doc, block, op, int(row), int(column)) or_return
 	defer delete(text)
-	// A view with no caret (Read mode) changes its text as with the
-	// language of a code block: no caret comes, and the page stays.
-	if ctx.caret < 0 {
-		edit_away(ctx, text, start, end)
-		return true
-	}
 	command(ctx, .Other)
 	defer command_end(ctx)
 	change_source_held(ctx, text, [2]int{start, end}, start)

@@ -995,7 +995,7 @@ void mdcore_note_scroll(void *ctx, double scroll_y);
 // The edge of a column of a table (mdcore_table_edge_at).
 typedef struct {
     long id, column;
-    double width;
+    double width, least, most;
 } mdcore_table_edge;
 typedef enum {
     MDCORE_POINTER_DEFAULT = 0,
@@ -1116,7 +1116,9 @@ bool mdcore_code_scroll_to(void *ctx, long id, double to);
 // the table, at most 5 points from the right edge of one of its
 // columns. The reader gives the column another width with a drag of it.
 // `id` is the table, as a code block has one, and `width` is the width
-// of the column with its padding. False, with nothing written, for each
+// of the column with its padding. `least` and `most` are the least and
+// the most width that mdcore_table_set_column gives it: a column that
+// the room of its table squeezed can be narrower than `least`. False, with nothing written, for each
 // other point. mdcore_pointer_shape writes the same to its `edge` (when
 // that is not NULL) for MDCORE_POINTER_COLUMN, with no wait.
 bool mdcore_table_edge_at(void *ctx, double x, double y, mdcore_table_edge *out);
@@ -1185,9 +1187,9 @@ long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdco
 // a row (`column` below 0), as a drag over them does, in a view with a
 // caret. True when the table has the column or the row.
 bool mdcore_table_select(void *ctx, long id, long row, long column);
-// Makes the edit, as one step of Undo. In a view with a caret, the caret
+// Makes the edit, as one step of Undo, in a view with a caret. The caret
 // goes to the new row or column, to the one that moved, or to where the
-// one that went was; a view with no caret (Read mode) gets no caret. An edit of columns writes each line of the table
+// one that went was. An edit of columns writes each line of the table
 // again, with one space at each side of each cell. True when the source
 // changed.
 bool mdcore_table_op(void *ctx, long id, long row, long column, mdcore_table_op_kind op);
