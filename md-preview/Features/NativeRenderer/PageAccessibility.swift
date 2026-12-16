@@ -356,7 +356,15 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             made[made.count - 1].from = item.from
             made[made.count - 1].to = item.to
         }
+        for element in made { element.madeAt = documentRevision }
         return made
+    }
+
+    /// The document is the one of a revision: an element of a link from
+    /// before a change has another place and number now.
+    fileprivate func isCurrent(_ revision: Int) -> Bool {
+        update()
+        return revision == documentRevision
     }
 
     /// The text of a footnote, for the help of a reference to it.
@@ -943,6 +951,15 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
     /// Its bytes of the text of its block.
     fileprivate var from = 0
     fileprivate var to = 0
+    /// The document revision it was made from: its bytes and its note
+    /// number are of that document.
+    fileprivate var madeAt = -1
+
+    /// Its document is the one now; an old element does nothing.
+    fileprivate var isCurrent: Bool {
+        let made = madeAt
+        return withTree(false) { $0.isCurrent(made) }
+    }
 
     override fileprivate var position: Position { Position(block: block, byte: from) }
 
@@ -963,6 +980,7 @@ nonisolated class InlineElement: PageElement, @unchecked Sendable {
     // Its own text, which can be lower than the window in a long block.
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
+        guard isCurrent else { return }
         let (block, from, to) = (block, from, to)
         withTree(()) { $0.view.showRangeForAccessibility(block, cell: 0, from: from, to: to) }
     }
@@ -992,10 +1010,11 @@ nonisolated final class LinkElement: InlineElement, @unchecked Sendable {
     // its bubble.
     override func accessibilityHelp() -> String? {
         let note = note
-        return note == 0 ? nil : withTree(nil) { $0.noteText(note) }
+        return note == 0 || !isCurrent ? nil : withTree(nil) { $0.noteText(note) }
     }
 
     override func accessibilityPerformPress() -> Bool {
+        guard isCurrent else { return false }
         let (target, note) = (target, note)
         return withTree(false) { tree in
             guard note > 0 else { return tree.view.followLinkForAccessibility(target) }

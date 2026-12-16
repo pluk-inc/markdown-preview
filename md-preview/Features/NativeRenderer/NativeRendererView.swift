@@ -2696,8 +2696,13 @@ final class NativeRendererView: NSView {
     /// not show: an accessibility client goes to a link in it.
     func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
         guard layOutForAccessibility(block) else { return }
+        // All of its lines: a long link has more than the first guess.
         var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
-        let count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        var count = mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count)
+        if count > rects.count {
+            rects = [mdcore_rect](repeating: mdcore_rect(), count: count)
+            count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        }
         guard count > 0 else { return }
         let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
         reveal(top: top, height: bottom - top, room: Self.headingRoom)
