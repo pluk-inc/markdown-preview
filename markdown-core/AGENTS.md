@@ -1205,11 +1205,13 @@ steps is the stack that starts with `feature/native-print-surface`.
   each page needs its final heights. A host does it off the main
   thread, and answers the sizes of pictures until the call says true.
 - Pages are slices of the one layout, not a new layout for each page
-  (`paper_pages`): a cut goes only between records that cannot be cut
-  (lines, rows of tables, drawings of figures, rows of the panel), a
-  heading or a rule goes to the next page with what follows it, and a
-  block shorter than a third of a page, or whose first line would be on
-  the next page, is not cut. A record that crosses a cut is drawn on
+  (`paper_pages`). Each rule is a band that a cut does not go through,
+  in two levels: never through a record that cannot be cut (lines, rows
+  of tables, drawings of figures, rows of the panel); and, when the page
+  above keeps something, not through a block shorter than a third of a
+  page, the top of a block down to its first line, or a heading or a
+  rule down to the first of these of the block after it. No rule moves
+  the cut again after another. A record that crosses a cut is drawn on
   both pages; the empty space at a cut is on no page. No widows and
   orphans work, and no header row again on the next page of a table
   (the web path has neither).
