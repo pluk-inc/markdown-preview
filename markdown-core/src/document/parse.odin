@@ -565,10 +565,12 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	p := cast(^Parser)userdata
 	context = p.ctx
 	// Text that stands directly in a list item (a tight list) ends where
-	// the next block starts.
+	// the next block starts, and so do the tags of a style in it, also
+	// with no text open ("- <b>" before a list in the item).
 	#partial switch type {
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
 		close_text(p)
+		html_styles_end(&p.html)
 	}
 	#partial switch type {
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:

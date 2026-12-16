@@ -314,8 +314,10 @@ styles that only HTML has: `<u>` and `<ins>` a line under the text,
 `<mark>` a color behind it, `<sub>` and `<sup>` small text below and
 above the line, `<small>` smaller text, and `<kbd>` a key of a
 keyboard (inline code with a heavier bottom edge). Such a tag with no
-end tag styles the rest of its paragraph or cell, and no block after
-it. `samples/raw-html.md` has each of these tags. These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+end tag styles the rest of its paragraph of Markdown, its cell, or its
+block of HTML (where a browser opens it again in the next paragraph),
+and no block after it. `samples/raw-html.md` has each of these tags.
+These tags, `<img>`, `<a href>`, and `<br>` also work in the text
 of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag
