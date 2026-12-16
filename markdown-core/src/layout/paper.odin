@@ -94,7 +94,8 @@ Band :: Paper_Page
 //   block after it: neither is the last block of a page.
 //
 // One of these that starts at the top of the page is cut as the records
-// let it. A row of a table higher than a page is cut between its lines;
+// let it. A row of a table or of the panel higher than a page is cut
+// between its lines;
 // a line or a picture higher than a page (none of a paper layout's is:
 // `paper_height`) at the bottom of the page. A record that crosses a cut
 // (the card of a code block, the bar of a quote, the frame of a table)
@@ -105,27 +106,37 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 	if page <= 0 || end <= top {
 		return make([]Paper_Page, 1, allocator)
 	}
-	// What cannot be cut: a line, a picture, a row of the panel (`least`),
-	// a row of a table too (`atoms`); what is better not cut; what is
-	// drawn.
+	// What cannot be cut: a line, a picture, a check box of a task
+	// (`least`), a row of a table or of the panel too (`atoms`); what is
+	// better not cut; what is drawn.
 	least := make([dynamic]Band, context.temp_allocator)
 	atoms := make([dynamic]Band, context.temp_allocator)
 	keep := make([dynamic]Band, context.temp_allocator)
 	drawn := make([dynamic]Band, context.temp_allocator)
 	for row in l.panel.rows {
-		append(&least, Band{l.origin + f64(row.y), l.origin + f64(row.y + row.h)})
+		append(&atoms, Band{l.origin + f64(row.y), l.origin + f64(row.y + row.h)})
 	}
 	for d in l.panel.decor {
 		append(&drawn, Band{l.origin + f64(d.y), l.origin + f64(d.y + d.h)})
 	}
 	for line in l.panel.lines {
 		y := l.origin + f64(line.top)
-		append(&drawn, Band{y, y + f64(line.line.ascent + line.line.descent)})
+		band := Band{y, y + f64(line.line.ascent + line.line.descent)}
+		append(&least, band)
+		append(&drawn, band)
 	}
 	// The heading or the rule before the block that comes, which waits
 	// for the end of that block's first band.
 	leading: Maybe(f64)
+	task := f64(task_box_size(l.m))
 	for &part, p in l.parts {
+		// A check box stands on a whole point of the page
+		// (`tasks_between`).
+		for t in part.tasks {
+			y := math.round(part.top + f64(t.y))
+			append(&least, Band{y, y + task})
+			append(&drawn, Band{y, y + task})
+		}
 		for box, slot in part.boxes {
 			// From its first record to its last: the box has the space
 			// above the block too.

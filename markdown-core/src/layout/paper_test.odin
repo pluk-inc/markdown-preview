@@ -4,6 +4,7 @@ import "../base"
 import "../document"
 import "../text"
 import "core:fmt"
+import "core:math"
 import "core:math/rand"
 import "core:os"
 import "core:strings"
@@ -291,6 +292,17 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 	// Of each page: its last block is a heading, and it has a block that
 	// is not a heading (above the last one: with only headings, the cut
 	// cannot go above them).
+	for line in l.panel.lines {
+		top := l.origin + f64(line.top)
+		testing.expectf(t, on_page(pages, top, top + f64(line.line.ascent + line.line.descent)) >= 0, "a line of the panel at %v is cut", top, loc = loc)
+	}
+	task := f64(task_box_size(l.m))
+	for &part in l.parts {
+		for box in part.tasks {
+			top := math.round(part.top + f64(box.y))
+			testing.expectf(t, on_page(pages, top, top + task) >= 0, "a check box at %v is on no page", top, loc = loc)
+		}
+	}
 	last_heading := make([]bool, len(pages), context.temp_allocator)
 	has_text := make([]bool, len(pages), context.temp_allocator)
 	for &part, p in l.parts {
@@ -357,6 +369,32 @@ test_a_row_higher_than_a_page_is_cut_between_lines :: proc(t: ^testing.T) {
 	lay_out_all(&f.page)
 	pages := paper_pages(&f.page, context.temp_allocator)
 	testing.expect(t, len(pages) > 2)
+	expect_pages(t, &f.page, pages)
+}
+
+// A value of front matter higher than a page: its row goes on over
+// pages, cut between its lines. And empty tasks, each check box whole on
+// a page.
+@(test)
+test_a_panel_row_and_empty_tasks_break_into_pages :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "---\nsummary: ")
+	for _ in 0 ..< 1500 {
+		strings.write_string(&b, "word ")
+	}
+	strings.write_string(&b, "\n---\n\n")
+	for _ in 0 ..< 120 {
+		strings.write_string(&b, "- [ ] \n")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(f.page.panel.lines) > 40, "the value wraps")
+	testing.expect(t, len(f.page.parts[0].tasks) > 0, "the tasks have boxes")
+	testing.expect(t, len(pages) > 3)
 	expect_pages(t, &f.page, pages)
 }
 
