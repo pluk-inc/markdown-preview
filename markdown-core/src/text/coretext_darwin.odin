@@ -1659,7 +1659,9 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 	CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, -1, 0, 0})
 	runs := CT.LineGetGlyphRuns(line.handle)
 	piece := 0
-	last: base.Color
+	// The color of the context is set for the first run that is drawn:
+	// the line can start with an object, whose run is not drawn.
+	last: Maybe(base.Color)
 	for r in 0 ..< CF.ArrayGetCount(runs) {
 		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
 		// An object (a formula, a picture) has no glyph of its own: its
@@ -1678,7 +1680,7 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 			piece += 1
 		}
 		p := pieces[piece]
-		if r == 0 || p.color != last {
+		if p.color != last {
 			paper_set_color(cg, p.color)
 			last = p.color
 		}

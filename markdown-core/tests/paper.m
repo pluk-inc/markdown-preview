@@ -198,9 +198,11 @@ static void test_full_sample_pdf(NSString *samples) {
     for (NSTextCheckingResult *match in [shown matchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)]) {
         [hidden addObjectsFromArray:[[markdown substringWithRange:match.range] componentsSeparatedByCharactersInSet:notLetters]];
     }
+    // Whole words: "image" is not found in "images".
+    NSSet *printed = [NSSet setWithArray:[all componentsSeparatedByCharactersInSet:notLetters]];
     int missing = 0;
     for (NSString *word in [text componentsSeparatedByCharactersInSet:notLetters]) {
-        if (word.length >= 3 && ![hidden containsObject:word] && ![all containsString:word]) {
+        if (word.length >= 3 && ![hidden containsObject:word] && ![printed containsObject:word]) {
             missing += 1;
             if (missing <= 20) {
                 fprintf(stderr, "  not in the PDF: %s\n", word.UTF8String);

@@ -288,7 +288,7 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		// Only a line that is all on the page: no cut goes through one
 		// (`paper_pages`), and the text of a line of the next page that
 		// is drawn under the clip is still text of this page in a PDF.
-		if !on_page(part.lines[i].top, part.lines[i].height, from, to) {
+		if !on_page(part.lines[i].top, part.lines[i].height, from, to, l.style.paper) {
 			continue
 		}
 		line := shaped_line(l, p, i)^
@@ -354,16 +354,21 @@ overlaps :: proc(top, height, from, to: f32) -> bool {
 
 // A line from `top` and `height` high is on the page from `from` to `to`,
 // in the same space. The edges of records are sums of 32-bit numbers: a
-// line can end a little after the next one starts.
+// line can end a little after the next one starts. A line higher than a
+// page (`page`, a page smaller than a line of text) is on the page where
+// it starts, cut at its bottom.
 @(private = "file")
-on_page :: proc(top, height, from, to: f32) -> bool {
-	return top >= from - 0.01 && top + height <= to + 0.01
+on_page :: proc(top, height, from, to: f32, page: f64) -> bool {
+	return top >= from - 0.01 && (top + height <= to + 0.01 || (f64(height) > page && top < to))
 }
 
 // The picture of an image, or the formula, of a span of a line.
 @(private = "file")
 paper_object :: proc(l: ^Layout, para: ^Para, line: Line, span: document.Span, baseline: f32, color: base.Color, out: ^[dynamic]Paper_Op) {
-	x := line.x + text.line_x_for_index(line.line, span.start - para.base)
+	// Its left edge, as the view has it: in text of the other direction
+	// the caret before it is at its right.
+	left, _ := text.line_char_edges(line.line, span.start - para.base, span.end - para.base)
+	x := line.x + left
 	if target, is_formula := document.formula_target(l.doc, span); is_formula {
 		paper_formula(l, para.look, target, x, baseline, color, out)
 		return
@@ -434,7 +439,7 @@ paper_panel_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 	}
 	for placed in panel.lines {
 		shown := &panel.texts[placed.of]
-		if shown.hidden || !on_page(placed.top, shown.line_height, from, to) {
+		if shown.hidden || !on_page(placed.top, shown.line_height, from, to, l.style.paper) {
 			continue
 		}
 		baseline := line_baseline(placed.top, shown.line_height, placed.line.ascent, placed.line.descent)
