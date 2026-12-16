@@ -590,3 +590,7 @@
 "Choose the folder containing this Markdown file to save the image." = "پوشهٔ حاوی این فایل Markdown را برای ذخیرهٔ تصویر انتخاب کنید.";
 /* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
 "quote" = "نقل‌قول";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "ریاضی";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "نمودار";

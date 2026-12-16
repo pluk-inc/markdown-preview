@@ -1233,6 +1233,10 @@ long mdcore_heading_at(void *ctx, double y);
 // is false there. Find opens a closed alert that its match is in.
 // mdcore_pointer_shape gives the arrow over such a title.
 bool mdcore_fold_toggle(void *ctx, double x, double y, bool slide);
+// The same for the title block of an alert (mdcore_blocks): for a host
+// that has no point, such as an accessibility client. False for a block
+// that is no title of an alert that folds, and in an editor.
+bool mdcore_fold_toggle_block(void *ctx, long block, bool slide);
 // True for a point of the page on the title of an alert that
 // mdcore_fold_toggle opens and closes: a press there is one on a
 // control, which selects no word with its second click.

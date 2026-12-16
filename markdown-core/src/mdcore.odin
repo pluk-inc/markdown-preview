@@ -5376,6 +5376,29 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 	if !on_title {
 		return false
 	}
+	fold_toggle_title(ctx, title, slide)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_fold_toggle_block :: proc "c" (handle: rawptr, block: c.long, slide: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || block < 0 || int(block) >= ctx.doc.count || ctx.page.unfolded ||
+	   !layout.folds(document.block_at(&ctx.doc, int(block))) {
+		return false
+	}
+	fold_toggle_title(ctx, int(block), slide)
+	return true
+}
+
+// Opens or closes the alert of a title block that folds, as a click on
+// its title does.
+@(private)
+fold_toggle_title :: proc(ctx: ^Ctx, title: int, slide: bool) {
 	// The alert gets another height: the text that the reader is at
 	// stays where it is.
 	take_place(ctx)
@@ -5415,7 +5438,6 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 	}
 	layout.restore_place(&ctx.page, ctx.place)
 	layout_changed(ctx)
-	return true
 }
 
 // See the header.

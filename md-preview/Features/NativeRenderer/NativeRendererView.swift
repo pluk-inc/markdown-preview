@@ -2126,6 +2126,19 @@ final class NativeRendererView: NSView {
     fileprivate func toggleFold(at point: NSPoint) {
         let slide = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard hasDocument, mdcore_fold_toggle(ctx, point.x, point.y, slide) else { return }
+        foldChanged()
+    }
+
+    /// Opens or closes an alert by its title block, for an accessibility
+    /// client: at once, so the client finds its blocks or not right
+    /// after. False for a block that is no title of an alert that folds.
+    func toggleFoldForAccessibility(_ title: Int) -> Bool {
+        guard hasDocument, mdcore_fold_toggle_block(ctx, title, false) else { return false }
+        foldChanged()
+        return true
+    }
+
+    private func foldChanged() {
         // A key scroll in progress would go on from the old page.
         endScrollAnimation()
         setNeedsDraw()
@@ -2632,28 +2645,50 @@ final class NativeRendererView: NSView {
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
-        var target = 0.0
         if note.isDefinition {
             if let back = noteReturns.removeValue(forKey: number) {
                 scroll(toY: back)
                 setNeedsDraw()
                 return
             }
-            guard mdcore_note_top(ctx, number, 1, &target) else { return }
-        } else {
-            guard mdcore_note_top(ctx, number, 0, &target) else {
-                // An inline footnote has its text only at its number: the
-                // click shows it there, with no wait.
-                noteBubbleNumber = number
-                showNoteBubble(number, at: point)
-                return
-            }
-            noteReturns[number] = scrollY
+            scroll(toNote: number, reference: true)
+        } else if !scroll(toNote: number, reference: false) {
+            // An inline footnote has its text only at its number: the
+            // click shows it there, with no wait.
+            noteBubbleNumber = number
+            showNoteBubble(number, at: point)
         }
+    }
+
+    /// Goes to the text of a footnote, or to its first reference. False
+    /// for an inline footnote, which has no text of its own.
+    @discardableResult
+    private func scroll(toNote number: Int, reference: Bool) -> Bool {
+        var target = 0.0
+        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return false }
+        // From its text the reader goes back here.
+        if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.noteRoom)
         setNeedsDraw()
+        return true
+    }
+
+    /// Follows a link for an accessibility client, as a click in Read
+    /// mode does.
+    func followLinkForAccessibility(_ target: String) -> Bool {
+        guard hasDocument, let linkActivated else { return false }
+        linkActivated(target, false)
+        return true
+    }
+
+    /// Goes to the text of a footnote for an accessibility client, as a
+    /// click on its number does.
+    func showNoteForAccessibility(_ number: Int) -> Bool {
+        guard hasDocument else { return false }
+        endScrollAnimation()
+        return scroll(toNote: number, reference: false)
     }
 
     /// Room above the block that a click on a footnote goes to.
