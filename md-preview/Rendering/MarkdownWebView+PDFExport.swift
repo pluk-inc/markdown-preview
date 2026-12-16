@@ -150,8 +150,33 @@ private final class ExportFormatRowView: NSView {
     }
 }
 
+/// What Print… shows around a view of paper, for each renderer: the
+/// print panel with the Markdown Preview pane (Font Size and Scale).
+@MainActor
+enum PaperPrintSetup {
+    /// Gives `operation` the print panel with the pane. `preparePaper`
+    /// lays the document out for a paper (its size and its scale) and a
+    /// font size, before the preview and the print read the view.
+    static func attachPanel(
+        to operation: NSPrintOperation,
+        from window: NSWindow,
+        preparePaper: @escaping (NSPrintInfo, Int) async throws -> Void
+    ) {
+        let accessory = PrintSizeAccessoryController()
+        accessory.preparePaper = preparePaper
+        accessory.presentError = { window.presentError($0) }
+        let panel = PaperPrintPanel()
+        // Scale is applied before pagination, via our accessory.
+        panel.options.remove(.showsScaling)
+        panel.prepare = { try await accessory.prepareForPrinting(using: $0) }
+        panel.addAccessoryController(accessory)
+        panel.options.insert(.showsPreview)
+        operation.printPanel = panel
+    }
+}
+
 /// Printed body size, persisted so the panel reopens with the last choice.
-private enum PrintSizeOptions {
+enum PrintSizeOptions {
     private static let defaultsKey = "PrintBodyPointSize"
     static let minimumPointSize = 6
     static let maximumPointSize = 48
@@ -289,7 +314,7 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
     @objc private dynamic var previewRevision = 0
 
     private var pointSize = PrintSizeOptions.pointSize
-    private var scalePercent: Int
+    private var scalePercent = 100
     private var scaleRow: PrintNumberRowView?
     private var exportFormat: DocumentExportFormat?
     private let showsPrintSize: Bool
@@ -357,9 +382,7 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
         }
     }
 
-    init(exportFormat: DocumentExportFormat? = nil, paperScale: CGFloat = 1) {
-        scalePercent = paperScale.isFinite && paperScale > 0
-            ? Int(min(max(paperScale * 100, 50), 200).rounded()) : 100
+    init(exportFormat: DocumentExportFormat? = nil) {
         self.exportFormat = exportFormat
         showsPrintSize = exportFormat == nil
         super.init(nibName: nil, bundle: nil)
@@ -1069,19 +1092,10 @@ extension MarkdownWebView {
                 let paperView = try await export.preparePaper(using: info, pointSize: PrintSizeOptions.pointSize)
                 let operation = makePrintOperation(for: paperView, from: window,
                                                    printInfo: DocumentExportSession.printInfoForPreparedPaper(info))
-                let accessory = PrintSizeAccessoryController(paperScale: info.scalingFactor)
-                accessory.preparePaper = { [weak operation] info, size in
+                PaperPrintSetup.attachPanel(to: operation, from: window) { [weak operation] info, size in
                     let view = try await export.preparePaper(using: info, pointSize: size)
                     operation?.view?.frame = view.bounds
                 }
-                accessory.presentError = { window.presentError($0) }
-                let panel = PaperPrintPanel()
-                // Scale is applied before WebKit paginates, via our accessory.
-                panel.options.remove(.showsScaling)
-                panel.prepare = { try await accessory.prepareForPrinting(using: $0) }
-                panel.addAccessoryController(accessory)
-                panel.options.insert(.showsPreview)
-                operation.printPanel = panel
                 // Outside `completion?(…)`: a nil completion skips its arguments.
                 let didPrint = await export.runPrintOperation(operation, from: window)
                 completion?(didPrint)

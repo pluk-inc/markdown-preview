@@ -23,11 +23,31 @@ nonisolated struct NativeRendererStyle {
     private let code: NSFont
     private var style = mdcore_style()
 
+    /// How much of the width of the view the text has.
+    enum Width {
+        /// The reader's column, padding, and margins.
+        case column
+        /// All of the width, with the padding of a page and no margins
+        /// (a window of one table).
+        case fillsWidth
+        /// All of the width and no padding, for a layout of paper whose
+        /// pages have this height, in points (`mdcore_paper_lay_out`):
+        /// the paper has its margins.
+        case paper(height: CGFloat)
+    }
+
     /// The current reader settings, for a view with the given appearance.
-    /// `fillsWidth`: the text has all of the width of the view, with the
-    /// padding of a page and no margins (a window of one table).
+    /// The style of paper: always light, with the reader's font and the
+    /// body at `pointSize`, on pages of `height` points.
     @MainActor
-    init(appearance: NSAppearance, zoom: CGFloat, fillsWidth: Bool = false) {
+    static func paper(height: CGFloat, pointSize: Int) -> NativeRendererStyle {
+        NativeRendererStyle(appearance: NSAppearance(named: .aqua)!,
+                            zoom: CGFloat(pointSize) / MarkdownHTML.bodyFontSize,
+                            width: .paper(height: height))
+    }
+
+    @MainActor
+    init(appearance: NSAppearance, zoom: CGFloat, width: Width = .column) {
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let scheme: ThemeColorScheme = isDark ? .dark : .light
         let theme = ThemeColorsSetting.current
@@ -52,9 +72,17 @@ nonisolated struct NativeRendererStyle {
         // zero it takes away from the padding around the column.
         style.page_padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, layout.marginsPercent) / 100)
         style.column_inset = CGFloat(layout.pageInset)
-        if fillsWidth {
+        switch width {
+        case .column:
+            break
+        case .fillsWidth:
             style.column_width = 0
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
+            style.column_inset = 0
+        case .paper(let height):
+            style.paper = height
+            style.column_width = 0
+            style.page_padding = 0
             style.column_inset = 0
         }
         // The zoom makes the column, its padding, and its inset larger

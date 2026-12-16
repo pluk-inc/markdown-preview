@@ -638,15 +638,29 @@ final class ContentViewController: NSViewController {
 
     func printDocument(completion: ((Bool) -> Void)? = nil) {
         // Finder's Print and `open -p` come here without the menu's check.
-        guard !isShowingNativeRenderer, let window = view.window, let source = exportSource else {
+        guard canPrintDocument, let window = view.window, let source = exportSource else {
             completion?(false)
+            return
+        }
+        if let nativeRenderer {
+            // The native page prints its own pages of paper, with the
+            // text as the reader has it now.
+            Task {
+                let didPrint = await NativePaperPrint.run(for: nativeRenderer, from: window)
+                completion?(didPrint)
+            }
             return
         }
         webView.printDocument(assetBaseURL: source.assetBaseURL, from: window, completion: completion)
     }
 
-    /// Print and export read the web page, which the native renderer
-    /// does not load.
+    /// Print reads the web page, or the native renderer's paper. Not while
+    /// a native page waits for its first frame: it has no text yet.
+    var canPrintDocument: Bool {
+        exportSource != nil && (!isShowingNativeRenderer || nativeRenderer != nil)
+    }
+
+    /// Export reads the web page, which the native renderer does not load.
     var hasExportableDocument: Bool {
         exportSource != nil && !isShowingNativeRenderer
     }
