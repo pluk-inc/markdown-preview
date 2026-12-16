@@ -1,6 +1,7 @@
 package layout
 
 import "../document"
+import "core:bytes"
 import "core:slice"
 import "../text"
 import "core:bytes"
@@ -232,11 +233,17 @@ line_starts :: proc(l: ^Layout, block, cell: int, out: ^[dynamic]int) {
 		return
 	}
 	// An empty line of code has no line of the layout: it starts after
-	// its line break.
-	for c, i in src.bytes {
-		if c == '\n' && i + 1 < len(src.bytes) {
-			append(out, i + 1)
+	// its line break (16 bytes in a step, `bytes.index_byte`), or at the
+	// start of the text.
+	append(out, 0)
+	next := 0
+	for {
+		found := bytes.index_byte(src.bytes[next:], '\n')
+		if found < 0 || next + found + 1 >= len(src.bytes) {
+			break
 		}
+		next += found + 1
+		append(out, next)
 	}
 	slice.sort(out[first:])
 	unique := slice.unique(out[first:])

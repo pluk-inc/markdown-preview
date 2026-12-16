@@ -265,6 +265,46 @@ test_the_line_starts_are_the_lines_of_the_page :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(starts), 1)
 }
 
+// The line breaks of a long text are found 16 bytes in a step: the
+// same starts as a loop over each byte, for breaks at each place of a
+// step.
+@(test)
+test_the_line_starts_of_long_code_are_after_each_break :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "```\n")
+	for i in 0 ..< 200 {
+		for _ in 0 ..< i % 37 {
+			strings.write_byte(&b, 'x')
+		}
+		strings.write_byte(&b, '\n')
+	}
+	strings.write_string(&b, "end\n```\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 2000)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	starts: [dynamic]int
+	defer delete(starts)
+	line_starts(&f.page, 0, 0, &starts)
+	src := document.text_at(&f.doc, {block = 0}).bytes
+	want: [dynamic]int
+	append(&want, 0)
+	defer delete(want)
+	for c, i in src {
+		if c == '\n' && i + 1 < len(src) {
+			append(&want, i + 1)
+		}
+	}
+	testing.expect_value(t, len(starts), len(want))
+	for w, i in want {
+		if i < len(starts) && starts[i] != w {
+			testing.expectf(t, false, "line %d starts at %d, not %d", i, starts[i], w)
+			break
+		}
+	}
+}
+
 @(test)
 test_a_cell_range_is_on_the_line_of_its_cell :: proc(t: ^testing.T) {
 	f: Fixture
