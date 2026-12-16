@@ -700,6 +700,7 @@ discard :: proc(p: ^Pending) {
 // when the range is not in their part; each block that was not parsed
 // stays as it is.
 commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
+	changed(doc)
 	if p.row_end > 0 {
 		return commit_rows(doc, p)
 	}
@@ -1121,6 +1122,7 @@ take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
 	}
 	blocks_pair(doc, fresh, true)
 	doc.line_breaks = fresh.line_breaks
+	changed(doc)
 	return true
 }
 

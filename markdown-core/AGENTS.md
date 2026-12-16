@@ -1152,6 +1152,65 @@ These came from the maintainer. Do not undo one without asking.
   title that folds is one on a control: the second click of a fast
   pair toggles and selects no word (`mdcore_fold_at`, the host).
 
+### The page describes itself for accessibility (2026-12-16)
+
+The first step for VoiceOver with the native renderer: calls of the core
+that describe the page (`src/describe.odin`, `document/describe.odin`,
+`layout/describe.odin`, the header's "The page for a reader who does not
+see it"). The host makes its accessibility tree from them; the core
+knows no platform. No host uses them yet.
+
+- The text of a block for these calls is the text that the layout has,
+  with U+FFFC for an image and a formula, and the items of
+  `mdcore_block_inlines` say what each one is (the alternative text, the
+  LaTeX). The core gives no text with those put in: then the offsets of
+  the text, of `mdcore_block_range_rects`, and of `mdcore_place_at`
+  would be of two texts. A host puts the words in when it makes its
+  string, in the same pass that makes the UTF-16 offsets.
+- A text is addressed as a caret is (`document.text_at`): cell 0 for a
+  block that is no table. Only a frame takes -1, for all of a table.
+- The frames never lay out: a block with no records has a frame from
+  the estimated heights of its part (`exact` false). A host that needs
+  many asks `mdcore_block_frames`, one walk of each part; a call for
+  each block adds the estimates before it again (Numbers).
+- `mdcore_block_lay_out` lays out the part of a block with the text at
+  the reader's view kept where it is: `layout.lay_out_block` takes the
+  height of the view as its anchor (`view`). Without it, the block's
+  own part stays in place, and the text of the view moved by all that
+  a part above it grew (240 points in the test). The figure calls
+  (`figure_lay_out`) had the same jump for a figure above the view, and
+  take the view too now. It opens no closed alert, as `block_top` does.
+- The calls hold the state as each other call does (`hold`). The parse
+  of the rest of a large document runs with `source_lock` only, so they
+  do not wait for it; they describe the part that is there, and the
+  revision goes up when the rest comes.
+- `Document.revision` goes up with each change of the blocks or their
+  texts (`document.changed`: `commit`, `reveal_block`, `set_task_done`,
+  `take_line_breaks`). A host matches its old elements to the new ones
+  by kind and source start; the core has no stable block ids for this.
+- A figure is `Figure` while its drawing did not fail
+  (`layout.figure_shows`, which makes no figure): one that failed shows
+  as its code, and is `Code`. A formula that stands alone is one rule
+  for the page and for the kind (`document.formula_alone`).
+- What an accessibility client of AppKit does with such elements
+  (a test program with 10,000 `NSAccessibilityElement`s and a client
+  that reads them through `AXUIElement`, 2026-12-16, macOS 27.2): the
+  role `AXHeading` gives the role description "heading" and the level
+  as the value; `accessibilityCustomRotors` show as `AXCustomRotors`
+  (a heading rotor is type 4); custom actions show in the names of the
+  actions; `AXScrollToVisible` reaches an element only through
+  `accessibilityPerformAction(_:)` (the constant is in the SDK from
+  macOS 26); the system search for headings
+  (`AXUIElementsForSearchPredicate`) is not there for such a tree. All
+  10,000 children came in 10 ms, and role, value, and frame of all of
+  them in 450 ms. AppKit asks `accessibilityChildren` again for each
+  query: the host keeps the array. On the SDK of macOS 27,
+  `NSAccessibilityElement` does not conform to
+  `NSAccessibilityElementProtocol` by itself; a subclass declares it and
+  gives `accessibilityIdentifier`. What VoiceOver says, and if it sends
+  the scroll when its cursor comes to an element, needs a person with
+  VoiceOver: not checked.
+
 ### Quick Look previews use the native page (2026-12-15)
 
 With the renderer setting on native, the Quick Look extension shows a
@@ -3099,8 +3158,18 @@ The menu of the right button (2026-12-05):
 - Look Up draws its highlight in a system font of the height of the
   line, not in the page's font.
 
+VoiceOver: the core describes the page (Decisions, "The page describes
+itself for accessibility"). Open: the tree of elements in the host for
+Read mode (text, then links, images, tasks, footnotes, formulas,
+figures, alerts, front matter, then tables), the view as a text area of
+the source in Edit Mode, custom actions for the controls that show on
+hover, and the same in Quick Look. Each needs a check by a person with
+VoiceOver. Not in the core yet: a call for the folds of alerts by block
+(`mdcore_fold_toggle` takes a point), and the Edit Mode calls
+(selection range, rectangles and lines of the source).
+
 Next features after that, in the order that seems best (not agreed with
-the maintainer): VoiceOver, print and export (alerts are in). Code colors are
+the maintainer): print and export (alerts are in). Code colors are
 in (Decisions, "Syntax colors"); what is open of them is above
 ("Syntax colors, what is not done").
 
@@ -5160,6 +5229,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   line of the cell of its column first (the first or the last column
   for a point left or right of the table); a cell with no line keeps
   the search by height.
+- **2026-12-16** — The page describes itself: the blocks, their texts
+  and items, their frames (exact or estimated), the rectangles of a
+  range, and the text at a point, for an accessibility tree of the host
+  (Decisions, "The page describes itself for accessibility"). A full
+  tree of the `long` document (15,360 blocks) costs 2.5 ms in the core,
+  and the frames of all of its blocks 0.4 ms (`BENCHMARKS.md`). A
+  figure laid out for its place keeps the text of the view where it is.
 - **2026-12-16** — No edits of a table in Read mode. The maintainer's
   word: the menus that change a table are a bad idea there. The
   controls on the edges and the Row and Column menus of the right

@@ -4722,3 +4722,32 @@ of that case leave the widths).
 `app.py --renderer native --documents short,table`, the two Release
 builds, ten launches each: no row marked; instructions -0.1 % and
 +0.0 %, memory -0.1 % and -0.3 %.
+
+## The page describes itself for accessibility (2026-12-16)
+
+The calls that describe the page to an accessibility client of a host
+(`mdcore_blocks`, `mdcore_block_text`, `mdcore_block_inlines`,
+`mdcore_block_frames`). A new case of `bench.m`, `describe`, with the
+view at the end of the document: each block, the text of each block and
+each cell, and the items of each text that has some; then the frames of
+all blocks in one call, with no layout (an estimate where the page has
+none). `core.py --base origin/main --documents short,long,real`, four
+runs in turns, the Mac busy (load 9.8), so read the instructions:
+
+| Document | Blocks | Blocks, texts, and items | Frames of all blocks |
+| --- | --- | --- | --- |
+| `short` (9 KB) | 120 | 0.021 ms, 0.18 M | 0.003 ms, 0.07 M |
+| `real` (270 KB) | 1,231 | 0.23 ms, 1.6 M | 0.036 ms, 0.34 M |
+| `long` (1.1 MB) | 15,360 | 2.5 ms, 24 M | 0.43 ms, 4.1 M |
+
+A first form asked the frame of each block with its own call, which
+adds the estimates of the blocks of its part before it: 5.1 ms and
+107 M instructions for `long`. The call for many blocks walks each part
+one time.
+
+With no accessibility client nothing of this runs. In the same
+sitting, the instructions of each other case are within ±0.4 % of
+`main`, but for two cases that this change does not touch and whose
+counts move from run to run: Select All (-10 %, 0.055 M) and the copy of
+all of the text of `long` (+93 % ±25 %). The total of each run is
+marked (+2.2 % to +4.0 %): it has the new case in it.

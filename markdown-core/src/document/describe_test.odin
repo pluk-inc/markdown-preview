@@ -1,0 +1,92 @@
+package document
+
+import "../extension"
+import "core:mem"
+import "core:testing"
+
+@(private = "file")
+no_figure :: proc(language, source: string, look: ^extension.Look, allocator: mem.Allocator) -> (extension.Figure, extension.Made) {
+	return {}, .Code
+}
+
+@(private = "file")
+EXTENSIONS := [?]extension.Block{{name = "test", languages = {"figure-test"}, figure = no_figure}}
+
+@(test)
+test_each_block_has_the_kind_a_reader_hears :: proc(t: ^testing.T) {
+	extension.use(EXTENSIONS[:])
+	source := "# Title\n\nText with $x$ in it.\n\n$$\nE = mc^2\n$$\n\n```math\na + b\n```\n\n```go\nx := 1\n```\n\n```figure-test\na --> b\n```\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	want := [?]Described_Kind{.Heading, .Paragraph, .Formula, .Formula, .Code, .Figure, .Rule, .Table}
+	testing.expect_value(t, doc.count, len(want))
+	for kind, block in want {
+		testing.expect_value(t, described_kind(&doc, block_at(&doc, block)), kind)
+	}
+}
+
+@(test)
+test_the_items_of_a_text_are_its_links_images_formulas_and_notes :: proc(t: ^testing.T) {
+	source := "See [the **bold** site](https://example.com), ![a cat](cat.png), $x^2$, and a note[^n].\n\n[^n]: The note.\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	items: [dynamic]Inline_Item
+	defer delete(items)
+	inline_items(&doc, &b.text, &items)
+	testing.expect(t, has_items(&b.text))
+	testing.expect_value(t, len(items), 4)
+	if len(items) < 4 {
+		return
+	}
+	text := string(b.text.bytes)
+	// One link over the spans of its styles.
+	testing.expect_value(t, items[0].kind, Inline_Kind.Link)
+	testing.expect_value(t, text[items[0].from:items[0].to], "the bold site")
+	testing.expect_value(t, items[0].target, "https://example.com")
+	testing.expect_value(t, items[1].kind, Inline_Kind.Image)
+	testing.expect_value(t, text[items[1].from:items[1].to], OBJECT)
+	testing.expect_value(t, items[1].target, "cat.png")
+	testing.expect_value(t, items[1].label, "a cat")
+	testing.expect_value(t, items[2].kind, Inline_Kind.Formula)
+	testing.expect_value(t, items[2].target, "x^2")
+	testing.expect_value(t, items[2].label, "$x^2$")
+	testing.expect_value(t, items[3].kind, Inline_Kind.Note)
+	testing.expect_value(t, items[3].number, 1)
+	testing.expect_value(t, text[items[3].from:items[3].to], "1")
+}
+
+@(test)
+test_a_text_of_plain_words_has_no_items :: proc(t: ^testing.T) {
+	doc := parse("Only **words** here.\n\n| a | [b](x) |\n| - | - |\n| 1 | 2 |\n\n---\n")
+	defer destroy(&doc)
+	items: [dynamic]Inline_Item
+	defer delete(items)
+	inline_items(&doc, &block_at(&doc, 0).text, &items)
+	testing.expect_value(t, len(items), 0)
+	testing.expect(t, !has_items(&block_at(&doc, 0).text))
+	// The cells of a table, the header first.
+	table := block_at(&doc, 1)
+	testing.expect(t, has_items(&table.cells[1]))
+	testing.expect(t, !has_items(&table.cells[3]))
+}
+
+// Two references to one note side by side are two items: a link of
+// spans of other styles is one.
+@(test)
+test_each_reference_to_a_note_is_an_item :: proc(t: ^testing.T) {
+	source := "Twice[^n][^n].\n\n[^n]: The note.\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	items: [dynamic]Inline_Item
+	defer delete(items)
+	inline_items(&doc, &b.text, &items)
+	testing.expect_value(t, len(items), 2)
+	if len(items) < 2 {
+		return
+	}
+	testing.expect_value(t, items[0].kind, Inline_Kind.Note)
+	testing.expect_value(t, items[1].kind, Inline_Kind.Note)
+	testing.expect_value(t, items[0].to, items[1].from)
+}

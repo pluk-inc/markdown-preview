@@ -4,6 +4,7 @@ package document
 
 import "../base"
 import "core:mem"
+import "core:sync"
 
 Inline :: enum u8 {
 	Bold,
@@ -507,6 +508,16 @@ Document :: struct {
 	// and not all of the text into new memory.
 	spare:      []u8,
 	spare_same: int,
+	// Goes up with each change of the blocks or of their texts
+	// (`changed`), for a reader of them that keeps what it read (an
+	// accessibility client of a host). Atomic: read with no lock.
+	revision:   int,
+}
+
+// Notes a change of the blocks of a document or of their texts
+// (`Document.revision`).
+changed :: proc(doc: ^Document) {
+	sync.atomic_add(&doc.revision, 1)
 }
 
 // The range of the source that a block has: from the start of its first
@@ -741,6 +752,7 @@ set_task_done :: proc(doc: ^Document, line: int, done: bool, mark: ^int = nil, w
 		}
 		b.marker = done ? .Task_Done : .Task_Open
 		b.done = done
+		changed(doc)
 		if mark != nil && doc.source[counted] != (done ? 'x' : ' ') {
 			mark^ = counted
 			if was != nil {
