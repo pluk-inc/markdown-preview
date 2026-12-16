@@ -106,7 +106,7 @@ paper_pieces :: proc(l: ^Layout, part: int, para: ^Para) -> []int {
 			break
 		}
 		// The runs of code in the span, then its end.
-		for ; r < len(code_runs) && int(code_runs[r].start) < span.end; r += 1 {
+		for ; r < len(code_runs) && int(code_runs[r].start) < min(span.end, to); r += 1 {
 			add(&out, int(code_runs[r].start), from, to)
 			add(&out, int(code_runs[r].end), from, to)
 		}

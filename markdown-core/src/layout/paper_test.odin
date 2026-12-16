@@ -187,6 +187,34 @@ test_a_picture_is_no_higher_than_a_page :: proc(t: ^testing.T) {
 	}
 }
 
+// A formula higher than a page is drawn smaller on paper, so its line is
+// no higher than a page; on a view it keeps its size.
+@(test)
+test_a_formula_is_no_higher_than_a_page :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "$$\\begin{matrix}")
+	for _ in 0 ..< 60 {
+		strings.write_string(&b, "a \\\\ ")
+	}
+	strings.write_string(&b, "a\\end{matrix}$$\n")
+	for paper in ([2]f64{0, PAGE}) {
+		f: Fixture
+		setup(&f, strings.to_string(b), 500, paper)
+		lay_out_all(&f.page)
+		tallest: f32
+		for line in f.page.parts[0].lines {
+			tallest = max(tallest, line.height)
+		}
+		if paper > 0 {
+			testing.expectf(t, tallest <= f32(PAGE) + 0.01, "paper: no higher than a page: %v", tallest)
+		} else {
+			testing.expectf(t, tallest > f32(PAGE), "view: higher than a page: %v", tallest)
+		}
+		teardown(&f)
+	}
+}
+
 // A picture that failed, with a size from its tag that is higher than a
 // page, is no higher than a page either.
 @(test)

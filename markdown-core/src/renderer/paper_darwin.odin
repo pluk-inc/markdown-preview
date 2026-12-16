@@ -111,7 +111,8 @@ paper_shape :: proc(cg: CG.ContextRef, s: layout.Paper_Shape) {
 // three times its size (`svg.draw_into`).
 @(private = "file")
 paper_figure :: proc(cg: CG.ContextRef, f: layout.Paper_Figure) {
-	drawing, ok := svg.open(transmute([]u8)f.svg)
+	// An image in a figure shows as nothing, as on the view.
+	drawing, ok := svg.open(transmute([]u8)f.svg, empty_images = true)
 	if !ok {
 		return
 	}

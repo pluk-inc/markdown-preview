@@ -180,8 +180,10 @@ formula_record :: proc(l: ^Layout, target: document.Target) -> ^Formula_Record {
 		return record
 	}
 	// The limit, here where one is added: no caller keeps a record over
-	// a call for another one.
-	if len(f.records) >= FORMULAS_KEPT {
+	// a call for another one. Paper has no limit: the steps of a page
+	// (`paper_page_ops`) hold the memory of each formula on it, and it
+	// lays out all of the document anyway.
+	if len(f.records) >= FORMULAS_KEPT && !on_paper(l) {
 		formulas_drop(f)
 	}
 	record := new(Formula_Record)
@@ -244,7 +246,8 @@ formula_font :: proc(l: ^Layout, which: formula.Font, size: f32) -> base.Font {
 }
 
 // The size of one em of a formula in a text, in points: smaller for a
-// formula that is wider than its room.
+// formula that is wider than its room, and on paper for one that is
+// higher than a page (`paper_height`), which a line cannot go past.
 @(private)
 formula_em :: proc(l: ^Layout, look: Text_Look, record: ^Formula_Record) -> f32 {
 	em := look.size * FORMULA_SIZE
@@ -254,6 +257,11 @@ formula_em :: proc(l: ^Layout, look: Text_Look, record: ^Formula_Record) -> f32 
 		// pixels of its own, and a window that gets another width asks
 		// for a size for each step of it.
 		em = max(math.floor(em * limit / wide * 4) / 4, em * FORMULA_SMALLEST)
+	}
+	if page := paper_height(l); page > 0 {
+		if high := (record.height + record.depth) * em; high > page {
+			em = max(math.floor(em * page / high * 4) / 4, 0.25)
+		}
 	}
 	return em
 }
