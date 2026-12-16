@@ -310,10 +310,9 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 			colored := len(code_runs) > 0 && para.src == &block.text
 			from_byte, to_byte := para.base + line.line.start, para.base + line.line.end
 			r := colored ? code_run_after(code_runs, from_byte) : 0
-			for span in para.src.spans {
-				if span.end <= from_byte {
-					continue
-				}
+			// Spans are in text order: from the first one that reaches the
+			// line, as `decorate_line` (0 when there is none).
+			for span in para.src.spans[document.span_index(para.src, from_byte):] {
 				if span.start >= to_byte {
 					break
 				}
