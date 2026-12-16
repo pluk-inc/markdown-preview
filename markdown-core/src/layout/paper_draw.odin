@@ -123,6 +123,8 @@ paper_pieces :: proc(l: ^Layout, part: int, para: ^Para) -> []int {
 // memory of the layout and of the working memory: use them before the
 // next change of the layout.
 paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
+	// The steps of the page before are drawn: their fonts can go.
+	formula_runs_drop(&l.formulas.paper)
 	paper_panel_ops(l, top, bottom, out)
 	zoom := zoom_of(l)
 	// The boxes on the page.
@@ -390,6 +392,9 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 	if !record.ok {
 		formula_error_line(l, look, target, record)
 		for run in record.wrong.runs {
+			// The same formula at another size on this page drops the
+			// record's runs before the page is drawn.
+			append(&l.formulas.paper, Formula_Run{text.font_retain(run.font), run.first, run.end})
 			for k in run.first ..< run.end {
 				at := record.wrong.at[k]
 				append(out, Paper_Glyph{run.font, record.wrong.ids[k], x + at.x, baseline - at.y, FORMULA_ERROR})
