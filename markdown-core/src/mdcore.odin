@@ -5421,13 +5421,13 @@ Table_Edge_Shown :: struct {
 
 // The edge of a column of a table for the host (`mdcore_table_edge`).
 Host_Table_Edge :: struct {
-	id, column: c.long,
-	width:      f64,
+	id, column:         c.long,
+	width, least, most: f64,
 }
 
 @(private)
 host_table_edge :: proc(edge: layout.Table_Edge) -> Host_Table_Edge {
-	return {code_id(edge.key), c.long(edge.column), f64(edge.width)}
+	return {code_id(edge.key), c.long(edge.column), f64(edge.width), f64(edge.least), f64(edge.most)}
 }
 
 // See the header.
