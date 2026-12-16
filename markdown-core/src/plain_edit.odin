@@ -286,16 +286,21 @@ plain_select_word :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 // the state.
 @(private)
 plain_apply :: proc(ctx: ^Ctx, edit: document.Edit, anchor, anchor_after, caret_after: int, kind := history.Kind.Other) {
-	// A selection of all of the source is Select All for the page, as
-	// Undo gives it back there.
-	src := ctx.doc.source
-	all := anchor >= 0 && min(anchor, ctx.plain_caret) <= document.bom_size(src) && max(anchor, ctx.plain_caret) == len(src)
-	history.begin(&ctx.history, kind, ctx.plain_caret, anchor, ctx.caret_upstream, all)
+	history.begin(&ctx.history, kind, ctx.plain_caret, anchor, ctx.caret_upstream, plain_selects_all(ctx, anchor))
 	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end})
 	history.end(&ctx.history, caret_after)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	plain_select(ctx, anchor_after, caret_after)
+}
+
+// A selection from `anchor` to the caret is all of the source (after a
+// byte order mark): Select All for the page, as Undo gives it back
+// there. False for no selection (`anchor` -1).
+@(private)
+plain_selects_all :: proc(ctx: ^Ctx, anchor: int) -> bool {
+	src := ctx.doc.source
+	return anchor >= 0 && min(anchor, ctx.plain_caret) <= document.bom_size(src) && max(anchor, ctx.plain_caret) == len(src)
 }
 
 // Puts `text` in the place of a range of the source, as one command of
@@ -383,13 +388,25 @@ plain_delete :: proc(ctx: ^Ctx, move: Move) -> bool {
 	plain_replace(ctx, from, to, "", kind) or_return
 	if pair {
 		ctx.plain_closers = closers - 1
-	} else if kind == .Back {
+	} else if kind == .Back && !opens_pair(ctx.gone[:]) {
 		// Backspace of a character before the caret: the brackets
 		// after the caret are as they were, and stay known (the next
-		// Backspace takes "(" with its ")").
+		// Backspace takes "(" with its ")"). Not when it took a
+		// bracket that opens (with a mark that combines with it).
 		ctx.plain_closers = closers
 	}
 	return true
+}
+
+// The bytes have a character that a typed one gets a pair for.
+@(private)
+opens_pair :: proc(bytes: []u8) -> bool {
+	for b in bytes {
+		if document.pair_close(b) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // `mdcore_delete_lines` for the source: the lines of the selection or

@@ -2489,8 +2489,7 @@ Design, before the features that need it:
   two ranges and does not give them yet), so "(<a b> "t")" is wrong;
   a definition of a link, an escape, an entity, and raw HTML have no
   look; code in a fence that is in a list or a quote has no colors of
-  its language (its lines start with the marks of those), and front
-  matter with "+++" has none (no TOML grammar); the line under the
+  its language (its lines start with the marks of those); the line under the
   names of the columns of a table is gray only out of a list and a
   quote, and the bars of the cells are not marks; a typed key parses
   its piece two times (the document could note the marks in the parse
