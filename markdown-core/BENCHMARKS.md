@@ -4822,3 +4822,83 @@ regression that a table of times alone did not show:
 - A guess of the rows of a line that counts the hang read the prefix
   of each line at each new width: +27 % for that step in `prose10`.
   The guess is as it was.
+
+## The source view as a whole (2026-12-16)
+
+The five parts above made the source view. This is the page of the
+core with all of them, against the commit of `main` that the first part
+started from, and the source view by itself in the core and in the app.
+
+**The page.** `core.py --base 6d9d8720 --documents long,prose10,real
+--runs 6`: the instructions of each row of the page are in ±1.3 % of
+the base (the parse −0.2 % in the three documents; a scroll frame −0.3
+to +0.2 %; a typed character −0.0 to +1.3 %; a step of the caret −1.0 to
++0.7 %; Find −0.1 to +0.1 %; to the end −0.1 to +0.1 %). The heap at the
+first frame, after the scroll passes, and with all of the document laid
+out is the same (14.4, 16.1, 20.7 MB in `long`; 58.0, 60.5, 92.6 MB in
+`prose10`; 6.44, 8.4, 10.4 MB in `real`). One row is marked: Copy of all
+of the text in `long`, −47 %, a row of 0.7 ms with ±25 to 37 % between
+its runs. The full run has +20.6 %, +2.7 %, +15.9 % instructions: the
+program runs the case of the source view too, which the base does not
+have.
+
+**The source view, in the core** (millions of instructions; the time of
+the same run for a sense of size):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 117 (13.5 ms) | 75.3 (9.1 ms) | 64.2 (9.3 ms) |
+| Scroll frame, mean | 1.15 (0.45 ms) | 0.83 (0.43 ms) | 0.74 (0.37 ms) |
+| To the end, layout and first frame there | 12.7 | 9.27 | 11.8 |
+| A new width at the end, layout and frame | 8.94 | 14.8 | 9.37 |
+| A typed character, the view at the end | 13.4 | 2.24 | 1.34 |
+| A typed character, the view at the top | 19.5 | 4.24 | 4.09 |
+| A typed character and the state of the bar | 19.1 | 1.80 | 1.34 |
+| Return at the caret | 13.0 | 1.42 | 1.22 |
+| A step of the caret up or down | 1.19 | 1.19 | 1.16 |
+| Find, a new text in all of the source | 29.6 | 229 | 13.3 |
+| Find, a step to the next match | 0.72 | 1.16 | 0.96 |
+| A typed character while the matches show | 13.2 | 1.74 | 1.47 |
+| Heap after those (MB) | 16.6 | 63.2 | 9.53 |
+
+No row grows with the size of the document but the search of a new
+text (it reads all of it) and the switch (the lines of all of the
+text are found). The heap with the source view is below the heap of the
+page with all of the document laid out (20.7, 92.6, 10.4 MB): the view
+keeps the lines near it only. `long` costs more for a key than a
+document ten times its size: it has 3,200 link definitions with 128
+copies of each name, and a piece is parsed with the definitions that it
+uses (section "The looks of the Markdown").
+
+**The source view, in the app.** A Release build of the stack, in the
+background, 40 keys (a letter and Backspace in turns, 150 ms apart) at
+the top of the document in Edit Mode; the CPU and the instructions of
+the process for each key less its idle rate, and its memory footprint
+after the keys:
+
+| | The source view | The page |
+| --- | --- | --- |
+| `real`, a key | 13.1 million (8.8 ms) | 14.9 million (10.1 ms) |
+| `real`, footprint | 89 MB | 80 MB |
+| `prose10`, a key | 48.6 million (19.2 ms) | 63.6 million (34.6 ms) |
+| `prose10`, footprint | 213 MB | 202 MB |
+
+(The times are of the slow cores, which a process in the background
+runs on; read the instructions.) A key in the source view costs 12 to
+24 % less than a key in the page, and the source view adds 9 to 11 MB
+(the lines of the source and the colors of the ones near the view; the
+page keeps what it had, for the switch back). A profile of 60 keys in
+`real` (`sample`, a build with its names): 3.1 ms a key on the main
+thread for the source view against 4.6 ms for the page. The page lays
+out and shapes the paragraph of the key (1.3 ms), which the source view
+does not do. What is left is the same in the two: the refresh of the
+inspector and the outline of all of the document after a key (0.4 to
+0.6 ms; 3 ms at 10 MB), which is in Open work for the page since
+2026-12-15. The core is 1.3 of the 13.1 million.
+
+The web editor is not in the table. Its keys could not be measured
+this way: a key that is sent to the process reaches the web view only
+when it has a caret, and a click in the background does not give it
+one. Its memory for the same step, for the direction only: 255 MB in six
+processes for `real` in Edit Mode, and 1.7 GB for `prose10`, which was
+still at work 45 s after the switch to Edit Mode.
