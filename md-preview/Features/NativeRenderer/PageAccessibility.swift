@@ -98,11 +98,18 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
     private func rebuild() {
         let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
+        // The cells of a row are made again when a client asks: the old
+        // ones are in the tree no more.
+        func retire(_ elements: [PageElement]) {
+            for element in elements {
+                element.retired = true
+                retire(element.kids)
+            }
+        }
         func collect(_ elements: [PageElement]) {
             for element in elements {
                 if let key = element.key { reusable[key] = element }
-                // The cells of a row are made again when a client asks.
-                if !(element is RowElement) { collect(element.kids) }
+                if element is RowElement { retire(element.kids) } else { collect(element.kids) }
             }
         }
         collect(top)
@@ -980,11 +987,12 @@ nonisolated final class TableElement: PageElement, @unchecked Sendable {
         NSLocalizedString("Table", comment: "Table context menu submenu")
     }
 
-    override func accessibilityRows() -> [Any]? { kids }
-    override func accessibilityRowCount() -> Int { kids.count }
-    override func accessibilityColumnCount() -> Int { columns }
+    override func accessibilityRows() -> [Any]? { refreshed() ? kids : [] }
+    override func accessibilityRowCount() -> Int { refreshed() ? kids.count : 0 }
+    override func accessibilityColumnCount() -> Int { refreshed() ? columns : 0 }
 
     override func accessibilityColumns() -> [Any]? {
+        guard refreshed() else { return [] }
         // The same table with columns more or less after an edit.
         if let columnElements, columnElements.count == columns { return columnElements }
         let made: [ColumnElement] = (0..<columns).map { index in
@@ -998,11 +1006,11 @@ nonisolated final class TableElement: PageElement, @unchecked Sendable {
     }
 
     override func accessibilityColumnHeaderUIElements() -> [Any]? {
-        (kids.first as? RowElement)?.cells
+        refreshed() ? (kids.first as? RowElement)?.cells : nil
     }
 
     override func accessibilityCell(forColumn column: Int, row: Int) -> Any? {
-        (kids[safe: row] as? RowElement)?.cells[safe: column]
+        refreshed() ? (kids[safe: row] as? RowElement)?.cells[safe: column] : nil
     }
 }
 
@@ -1012,6 +1020,7 @@ nonisolated final class RowElement: PageElement, @unchecked Sendable {
     fileprivate var cellsHaveItems = false
 
     fileprivate var cells: [PageElement] {
+        guard refreshed() else { return [] }
         if kids.isEmpty, columns > 0, let row {
             let (block, start, columns, hasItems) = (block, key?.start ?? 0, columns, cellsHaveItems)
             let made = withTree([PageElement]()) {
@@ -1023,15 +1032,19 @@ nonisolated final class RowElement: PageElement, @unchecked Sendable {
     }
 
     override func accessibilityChildren() -> [Any]? { cells }
-    override func accessibilityIndex() -> Int { row ?? 0 }
+    override func accessibilityIndex() -> Int { refreshed() ? row ?? 0 : 0 }
 }
 
 /// A cell of a table.
 nonisolated final class CellElement: PageElement, @unchecked Sendable {
     fileprivate var column = 0
 
-    override func accessibilityRowIndexRange() -> NSRange { NSRange(location: row ?? 0, length: 1) }
-    override func accessibilityColumnIndexRange() -> NSRange { NSRange(location: column, length: 1) }
+    override func accessibilityRowIndexRange() -> NSRange {
+        NSRange(location: refreshed() ? row ?? 0 : 0, length: 1)
+    }
+    override func accessibilityColumnIndexRange() -> NSRange {
+        NSRange(location: refreshed() ? column : 0, length: 1)
+    }
 }
 
 /// A column of a table, which has the cells of each row.
@@ -1043,13 +1056,14 @@ nonisolated final class ColumnElement: NSAccessibilityElement, @unchecked Sendab
     override func accessibilityParent() -> Any? { table }
     override func accessibilityIndex() -> Int { column }
     override func accessibilityChildren() -> [Any]? {
+        guard let table, table.refreshed() else { return [] }
         let index = column
-        return table?.kids.compactMap { ($0 as? RowElement)?.cells[safe: index] }
+        return table.kids.compactMap { ($0 as? RowElement)?.cells[safe: index] }
     }
 
     // Its first and its last cell, with no cell made.
     override func accessibilityFrame() -> NSRect {
-        guard let table else { return .zero }
+        guard let table, table.refreshed() else { return .zero }
         let (block, first, last) = (table.block, column, (table.kids.count - 1) * table.columns + column)
         return table.withTree(.zero) { tree in
             tree.screenRect(tree.pageFrame(of: block, cell: first).union(tree.pageFrame(of: block, cell: last)))
