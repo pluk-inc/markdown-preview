@@ -1182,8 +1182,9 @@ bool mdcore_table_cell_at(void *ctx, double x, double y, mdcore_table_cell *out)
 // column only.
 long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdcore_table_cell *out);
 // Selects all of the cells of a column of a table (`row` below 0) or of
-// a row (`column` below 0), as a drag over them does, in a view with a
-// caret. True when the table has the column or the row.
+// a row (`column` below 0), as a drag over them does. A view with no
+// caret (Read mode) gets no caret from it. True when the table has the
+// column or the row.
 bool mdcore_table_select(void *ctx, long id, long row, long column);
 // Makes the edit, as one step of Undo. In a view with a caret, the caret
 // goes to the new row or column, to the one that moved, or to where the

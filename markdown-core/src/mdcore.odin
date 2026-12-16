@@ -3374,7 +3374,8 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 // fewer cells in its line than the table has columns: the selection
 // keeps all of the rectangle. With `backward`, the selection is from
 // the end of the last cell back to the start of the first one, where the
-// caret is then, as after a drag up the table.
+// caret is then, as after a drag up the table. A view with no caret
+// gets the selection and no caret.
 @(private)
 select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := false) {
 	// A rectangle that the table no longer has (an edit changed it).
@@ -3391,6 +3392,12 @@ select_cells :: proc(ctx: ^Ctx, block: int, cells: document.Cells, backward := f
 	last := document.Address{block = block, cell = last_cell, byte = len(b.cells[last_cell].bytes)}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	// A view with no caret (Read mode) has the selection alone, as
+	// after a drag over the cells there: no caret comes with it.
+	if ctx.caret < 0 {
+		select_between(ctx, first, last)
+		return
+	}
 	if backward {
 		if stop, ok := stop_at(ctx, first); ok {
 			ctx.select_from = nil
@@ -5284,9 +5291,6 @@ mdcore_table_select :: proc "c" (handle: rawptr, id, row, column: c.long) -> boo
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 {
-		return false
-	}
 	block := keyed_block_number(ctx, id, .Table) or_return
 	b := document.block_at(&ctx.doc, block)
 	rows := len(b.cells) / b.columns

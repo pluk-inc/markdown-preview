@@ -5129,9 +5129,11 @@ in (Decisions, "Syntax colors"); what is open of them is above
   click on a task does (`documentChangedInReadMode`). `mdcore_table_op`
   works in a view with no caret: it changes the source with
   `edit_away`, as `mdcore_code_set_language` does, and no caret comes.
-  Read mode selects no cells while the menu is open: a selection there
-  needs a caret, and a caret makes the page an editor (each alert
-  opens). The window of an expanded table has no edits (its owner does
+  Read mode selects the row or the column while the menu is open, as
+  Edit Mode does, since 2026-12-16 (`mdcore_table_select` sets the
+  selection alone there; a first form selected nothing, because the
+  selection of Edit Mode comes with a caret, and a caret makes the
+  page an editor). The window of an expanded table has no edits (its owner does
   not save).
 - **2026-12-15** — Typing in a large table. A profile of the app, not
   of the core alone, gave the order of the work: a key costs 5 to 14 ms

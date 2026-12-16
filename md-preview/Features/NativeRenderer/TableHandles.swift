@@ -235,8 +235,8 @@ final class TableHandles {
         open = (t, column)
         // After `open`: the selection is a change of the page, and the
         // controls stay through a change while a menu is open.
-        // Read mode has no caret, so no cells to select.
-        if host.isEditable { host.selectTable(t.cell, column: column) }
+        // In Read mode too, where no caret comes with the selection.
+        host.selectTable(t.cell, column: column)
         // The other control of this cell goes: the second pair shows what
         // is under the pointer while the menu is open.
         (column ? rowControl : columnControl).isHidden = true
