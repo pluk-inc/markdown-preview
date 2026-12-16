@@ -145,9 +145,20 @@ host_block :: proc(ctx: ^Ctx, block: int, b: ^document.Block, start, end: int) -
 	}
 	h.kind = c.int(kind)
 	if b.kind == .Code {
-		h.language_len = c.long(copy(h.language[:], b.language))
+		h.language_len = c.long(copy_language(h.language[:], b.language))
 	}
 	return
+}
+
+// Copies the name of a language into the room of a host. A word that is
+// cut ends with a whole character. Returns its bytes.
+@(private)
+copy_language :: proc(out: []u8, language: string) -> int {
+	size := min(len(language), len(out))
+	for size > 0 && size < len(language) && language[size] & 0xc0 == 0x80 {
+		size -= 1
+	}
+	return copy(out, language[:size])
 }
 
 // See the header.

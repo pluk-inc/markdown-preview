@@ -4886,13 +4886,8 @@ mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Blo
 		fenced  = found.fenced,
 	}
 	// A copy, in the memory of the host: the document can be another
-	// one right after this call. A word that is cut ends with a whole
-	// character.
-	size := min(len(found.language), HOST_LANGUAGE_MOST)
-	for size > 0 && size < len(found.language) && found.language[size] & 0xc0 == 0x80 {
-		size -= 1
-	}
-	out.language_length = c.long(copy(out.language[:], found.language[:size]))
+	// one right after this call.
+	out.language_length = c.long(copy_language(out.language[:], found.language))
 	return 1
 }
 

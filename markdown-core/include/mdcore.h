@@ -1413,8 +1413,9 @@ typedef struct {
     bool hidden;    // in the body of a closed alert: the page does not show it
     bool has_items; // its text or a cell has a link, an image, a formula, or a note (mdcore_block_inlines)
     long number;    // MDCORE_MARKER_NUMBER: the number of the item; MDCORE_MARKER_NOTE: of the footnote
-    long item;      // the list item that the block stands directly in, a number from 1 that an edit
-                    // does not change; 0 for none
+    long item;      // the list item that the block stands directly in, a number from 1 that the
+                    // blocks of one item share; 0 for none. Only for one revision: an edit can
+                    // give the item another number
     // The containers that the block is in, from the outer one in: 2 bits
     // for each (1 quote, 2 list item, 3 alert), the outer one in the lowest
     // two; `depth` of them (up to 32 in `nest`). `opens`: how many of them,
