@@ -190,6 +190,7 @@ private final class TableWindowFrame: NSView {
 
     private let titleField = PassThroughLabel(labelWithString: "")
     private weak var fullScreenButton: NSButton?
+    private var frameBeforeFill: NSRect?
     private let card = NSView()
     private var circleButtons: [NSButton] = []
 
@@ -370,16 +371,24 @@ private final class TableWindowFrame: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2, let window { Self.doubleClickTitleBar(window) }
+        if event.clickCount == 2, let window { doubleClickTitleBar(window) }
     }
 
     /// What a double click on a title bar does, in System Settings
     /// (Desktop & Dock): fill the screen, minimize, nothing, or zoom.
-    private static func doubleClickTitleBar(_ window: NSWindow) {
+    private func doubleClickTitleBar(_ window: NSWindow) {
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
         case "Fill":
-            // The space between the menu bar and the Dock.
-            if let screen = window.screen { window.setFrame(screen.visibleFrame, display: true, animate: true) }
+            // The space between the menu bar and the Dock; a second double
+            // click gives the window its size of before back, as the system does.
+            guard let screen = window.screen else { return }
+            if window.frame == screen.visibleFrame, let before = frameBeforeFill {
+                window.setFrame(before, display: true, animate: true)
+                frameBeforeFill = nil
+            } else {
+                frameBeforeFill = window.frame
+                window.setFrame(screen.visibleFrame, display: true, animate: true)
+            }
         case "Minimize": window.miniaturize(nil)
         case "None": break
         default: window.zoom(nil)
