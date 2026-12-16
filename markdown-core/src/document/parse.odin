@@ -1543,6 +1543,17 @@ text_open :: proc(p: ^Parser) -> bool {
 	return true
 }
 
+// True for bytes that are only spaces, tabs, and line breaks.
+@(private)
+only_space :: proc(bytes: []u8) -> bool {
+	for ch in bytes {
+		if ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' {
+			return false
+		}
+	}
+	return true
+}
+
 @(private)
 on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
@@ -1560,7 +1571,13 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	if type == .Html {
 		if p.html_ranges != nil && noted(p) {
 			if at := source_offset(p, text); at >= 0 {
-				append(p.html_ranges, [2]int{at, at + len(s)})
+				// The lines of one tag come one by one: with only white
+				// space between, they are one range for the grammar.
+				if n := len(p.html_ranges); n > 0 && p.html_ranges[n - 1][1] <= at && only_space(p.bytes[p.html_ranges[n - 1][1]:at]) {
+					p.html_ranges[n - 1][1] = at + len(s)
+				} else {
+					append(p.html_ranges, [2]int{at, at + len(s)})
+				}
 			}
 		}
 		html_inline(p, text, s)

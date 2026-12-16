@@ -90,3 +90,18 @@ test_piece_marks_have_the_ranges_of_raw_html :: proc(t: ^testing.T) {
 		testing.expect_value(t, texts[2], "</kbd>")
 	}
 }
+
+// A tag over two lines is one range of raw HTML: the grammar reads it
+// as one tag.
+@(test)
+test_piece_marks_join_the_lines_of_a_tag :: proc(t: ^testing.T) {
+	source := "text <span\n title=\"hello\">x</span>\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	marks := piece_marks(&doc, 0)
+	defer piece_marks_destroy(&marks)
+	testing.expect_value(t, len(marks.html), 2)
+	if len(marks.html) == 2 {
+		testing.expect_value(t, source[marks.html[0][0]:marks.html[0][1]], "<span\n title=\"hello\">")
+	}
+}

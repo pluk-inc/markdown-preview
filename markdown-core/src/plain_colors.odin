@@ -302,11 +302,6 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			}
 		}
 	}
-	// Raw HTML: the colors of its grammar. (Over the blocks: the lines
-	// of a block of it go with the block before them.)
-	for range in marks.html {
-		paint_code(&paint, src, max(range[0], piece.start), min(range[1], piece.end), "html")
-	}
 	// The styles of the texts, with their marks: an outer one before the
 	// ones in it.
 	for pair in marks.pairs {
@@ -333,6 +328,12 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			paint_color(&paint, pair.open, pair.close_end, PLAIN_LINK)
 		}
 	}
+	// Raw HTML: the colors of its grammar, also in styled text. (Over
+	// the blocks: the lines of a block of it go with the block before
+	// them.)
+	for range in marks.html {
+		paint_code(&paint, src, max(range[0], piece.start), min(range[1], piece.end), "html")
+	}
 	// The marks of the lines are gray (of a quote); the mark of a list
 	// item and of a heading gets its color with the pairs below.
 	for line in marks.lines {
@@ -343,8 +344,13 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			continue
 		}
 		if pair.line {
-			// The mark of a heading or of a list item.
-			paint_color(&paint, pair.open, pair.open_end, PLAIN_TITLE)
+			// The mark of a heading or of a list item; the marks of a
+			// quote in it stay gray.
+			for at in pair.open ..< pair.open_end {
+				if src[at] != '>' {
+					paint_color(&paint, at, at + 1, PLAIN_TITLE)
+				}
+			}
 			continue
 		}
 		// The marks of bold and italic text, of code, and of a link have
