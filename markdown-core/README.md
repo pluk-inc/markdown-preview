@@ -157,11 +157,12 @@ matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
 print, export, and VoiceOver for the source and the caret in Edit Mode
 and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
-that it can open and close, code, tables by row, pictures, formulas, and
+that it can open and close, code, tables by cell with their header row,
+pictures, formulas, and
 diagrams, tasks that it can check) and the links, footnote numbers, and
-pictures in a text, with rotors for headings, links, pictures, and lists;
-not yet front matter, the cells of a table, or the controls that show
-when the pointer is on a block.
+pictures in a text, with rotors for headings, links, pictures, lists, and
+tables; not yet front matter, or the controls that show when the pointer
+is on a block.
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are

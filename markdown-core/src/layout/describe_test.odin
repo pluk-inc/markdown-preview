@@ -436,3 +436,34 @@ test_the_empty_last_lines_of_code_have_starts :: proc(t: ^testing.T) {
 		teardown(&f)
 	}
 }
+
+// A cell of a table wider than the text comes into the width of the
+// text, as a caret in it does: the last cell moves the table left, and
+// the first one moves it back.
+@(test)
+test_a_cell_of_a_wide_table_moves_into_view :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	for row in 0 ..< 3 {
+		for column in 0 ..< 12 {
+			strings.write_string(&b, row == 1 ? "| - " : "| a long cell text ")
+		}
+		strings.write_string(&b, "|\n")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	last := 11
+	before, _ := block_frame(&f.page, 0, last)
+	testing.expect(t, before.x + before.width > f64(f.page.column_x + f.page.column))
+	testing.expect(t, cell_reveal(&f.page, 0, last) > 0)
+	testing.expect_value(t, check(&f.page), "")
+	after, _ := block_frame(&f.page, 0, last)
+	testing.expect(t, after.x + after.width <= f64(f.page.column_x + f.page.column) + 0.01)
+	// Shown already: no move.
+	testing.expect_value(t, cell_reveal(&f.page, 0, last), 0)
+	testing.expect(t, cell_reveal(&f.page, 0, 0) < 0)
+	first, _ := block_frame(&f.page, 0, 0)
+	testing.expect(t, first.x >= f64(f.page.column_x) - 0.01)
+}

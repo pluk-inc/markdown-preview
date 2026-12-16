@@ -1417,7 +1417,19 @@ final class NativeRendererView: NSView {
         var frame = mdcore_frame()
         guard mdcore_block_frame(ctx, block, cell, &frame) else { return }
         reveal(top: frame.y, height: frame.height, room: Self.headingRoom)
+        revealSideways(block, cell: cell)
         setNeedsDraw()
+    }
+
+    /// A table wider than the text moves sideways to a cell; its scroll
+    /// view then shows the new place. The columns moved under the
+    /// controls of the table: they go, as for a scroll.
+    private func revealSideways(_ block: Int, cell: Int) {
+        guard cell >= 0, mdcore_block_reveal_cell(ctx, block, cell) else { return }
+        codeScrollerRange = nil
+        updateCodeScrollers()
+        tableHandles?.hide()
+        updatePointerShape()
     }
 
     /// Scrolls to a place of the page (a top and a height) when it does not
@@ -2713,6 +2725,7 @@ final class NativeRendererView: NSView {
         guard count > 0 else { return }
         let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
         reveal(top: top, height: bottom - top, room: Self.headingRoom)
+        revealSideways(block, cell: cell)
         setNeedsDraw()
     }
 

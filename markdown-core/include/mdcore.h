@@ -1112,6 +1112,13 @@ long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolli
 // next frame is another. A caret in a code block moves its block for
 // itself, as far as it must to show.
 bool mdcore_code_scroll_to(void *ctx, long id, double to);
+// Moves a table that is wider than the text sideways, as little as it
+// takes for a cell (mdcore_block_text's number) to show in the width of
+// the text, as a caret in it does: for a reader with no caret there (an
+// accessibility client). The row of the cell must be laid out
+// (mdcore_block_lay_out). True when the table moved; the host shows its
+// new `scroll_x` (mdcore_scrolling_codes).
+bool mdcore_block_reveal_cell(void *ctx, long block, long cell);
 // The edge of a column of a table at a point of the view: in a row of
 // the table, at most 5 points from the right edge of one of its
 // columns. The reader gives the column another width with a drag of it.
