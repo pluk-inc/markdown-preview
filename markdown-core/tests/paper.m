@@ -85,6 +85,21 @@ static void test_full_sample(NSString *samples) {
     double top2, height2;
     EXPECT(mdcore_page_area(ctx, &top2, &height2) == revision, "a second lay out changed the page");
     EXPECT(height2 == height, "the height changed: %f, %f", height, height2);
+    // Pages of paper: in order down the page, each no higher than the
+    // paper, from the top of the page.
+    long count = mdcore_paper_pages(ctx);
+    EXPECT(count > 3, "%ld pages", count);
+    double last = top;
+    for (long page = 0; page < count; page++) {
+        double page_top, page_height;
+        EXPECT(mdcore_paper_page(ctx, page, &page_top, &page_height), "no page %ld", page);
+        EXPECT(page == 0 ? page_top == top : page_top >= last, "page %ld at %f, after %f", page, page_top, last);
+        EXPECT(page_height > 0 && page_height <= PAPER_HEIGHT + 1e-6, "page %ld is %f high", page, page_height);
+        last = page_top + page_height;
+    }
+    EXPECT(last <= top + height, "the pages end at %f, below the page", last);
+    double unused;
+    EXPECT(!mdcore_paper_page(ctx, count, &unused, &unused), "a page after the last");
     // No surface: these do nothing and do not crash.
     mdcore_draw(ctx, 0);
     EXPECT(!mdcore_draw_figures(ctx), "a renderer with no surface drew figures");
