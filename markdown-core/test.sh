@@ -37,5 +37,5 @@ odin test "$SRC/pkg/diagram" -all-packages -out:"$WORK/diagram-tests" -debug
 "$SRC/build.sh" "$WORK/lib"
 xcrun clang -fobjc-arc -O1 -I"$SRC/include" "$SRC/tests/paper.m" "$WORK/lib/libmdcore.a" \
     -framework Foundation -framework CoreText -framework CoreGraphics -framework QuartzCore \
-    -framework Metal -o "$WORK/paper-tests"
+    -framework Metal -framework PDFKit -o "$WORK/paper-tests"
 "$WORK/paper-tests" "$SRC/../samples"

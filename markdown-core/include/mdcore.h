@@ -663,6 +663,33 @@ long mdcore_paper_pages(void *ctx);
 // number of no page.
 bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
 
+// Paper: draws a page of the last mdcore_paper_pages into a CGContextRef
+// whose user space is the page: points, x as the layout has it (the
+// column is where mdcore_resize put it), y down from the top of the page.
+// A host with a margin translates the context first; a context of
+// CoreGraphics goes up, so a host flips it (an NSView that is flipped
+// does it). Text is real text (a PDF can be searched), and the rest is
+// vector graphics but for a figure with a mask (pixels at three times
+// its size). Nothing is drawn outside the height of the page. The core
+// draws no background, no pictures of images (mdcore_paper_images), and
+// no check boxes of tasks (mdcore_tasks with the range of the page).
+void mdcore_paper_draw(void *ctx, long page, void *cg_context);
+
+// A picture of an image on a page of paper: its address (as
+// mdcore_image_wanted gives it, valid until the next call that changes
+// the document or the layout), and its rectangle with round corners, in
+// the user space of mdcore_paper_draw.
+typedef struct {
+    const char *address;
+    long length;
+    double x, y, w, h, radius;
+} mdcore_paper_image;
+
+// The pictures of images of a page of paper, which the host draws after
+// mdcore_paper_draw: at most `capacity` into `out`; returns how many
+// there are.
+long mdcore_paper_images(void *ctx, long page, mdcore_paper_image *out, long capacity);
+
 // Lays out the last view heights of the document, so its end is at its
 // real height: for a scroll to the end. The text that the view shows now
 // stays where it is.

@@ -391,14 +391,7 @@ display_part :: proc(
 			span: ^document.Span
 			raise: f32
 			object := false // the span is the character of an image
-			// The number of a list item has the color of the text of
-			// the item, as the circle of a bullet has (softer in a
-			// quote); text with no span is soft. The title of an alert
-			// with no title of its own has the color of its kind.
-			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-			if para.tint > 0 {
-				color = alert_color(l, document.Alert_Kind(para.tint - 1))
-			}
+			color := plain_line_color(l, para)
 			// Code with colors: the glyphs of a run of the code have the
 			// color of its role, and the text between two runs has the
 			// color of its span, `plain`.
@@ -481,4 +474,17 @@ display_part :: proc(
 			}
 		}
 	}
+}
+
+// The color of the text of a paragraph with no spans to say it. The
+// number of a list item has the color of the text of the item, as the
+// circle of a bullet has (softer in a quote); text with no span is soft.
+// The title of an alert with no title of its own has the color of its
+// kind.
+@(private)
+plain_line_color :: proc(l: ^Layout, para: ^Para) -> base.Color {
+	if para.tint > 0 {
+		return alert_color(l, document.Alert_Kind(para.tint - 1))
+	}
+	return para.src == nil && !para.quote ? l.style.text : l.style.secondary
 }

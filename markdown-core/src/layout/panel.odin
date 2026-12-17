@@ -276,7 +276,7 @@ panel_text :: proc(l: ^Layout, label: string, size, line_height: f32, color: bas
 	}
 	panel := &l.panel
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, size)}}
-	shaped := text.paragraph_create(label, runs[:])
+	shaped := shape_text(l, label, runs[:])
 	append(&panel.texts, Panel_Text{shaped, color, line_height, hidden})
 	bottom := y
 	for start := 0; true; {
@@ -305,7 +305,7 @@ panel_line :: proc(l: ^Layout) -> f32 {
 // measure of the same text).
 panel_text_width :: proc(l: ^Layout, label: string) -> f32 {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, panel_size(l))}}
-	shaped := text.paragraph_create(label, runs[:])
+	shaped := shape_text(l, label, runs[:])
 	defer text.paragraph_destroy(shaped)
 	broken := text.paragraph_next_line(shaped, 0, max(f32)) or_else text.Line{}
 	return broken.width

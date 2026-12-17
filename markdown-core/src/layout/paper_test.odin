@@ -187,6 +187,34 @@ test_a_picture_is_no_higher_than_a_page :: proc(t: ^testing.T) {
 	}
 }
 
+// A formula higher than a page is drawn smaller on paper, so its line is
+// no higher than a page; on a view it keeps its size.
+@(test)
+test_a_formula_is_no_higher_than_a_page :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "$$\\begin{matrix}")
+	for _ in 0 ..< 60 {
+		strings.write_string(&b, "a \\\\ ")
+	}
+	strings.write_string(&b, "a\\end{matrix}$$\n")
+	for paper in ([2]f64{0, PAGE}) {
+		f: Fixture
+		setup(&f, strings.to_string(b), 500, paper)
+		lay_out_all(&f.page)
+		tallest: f32
+		for line in f.page.parts[0].lines {
+			tallest = max(tallest, line.height)
+		}
+		if paper > 0 {
+			testing.expectf(t, tallest <= f32(PAGE) + 0.01, "paper: no higher than a page: %v", tallest)
+		} else {
+			testing.expectf(t, tallest > f32(PAGE), "view: higher than a page: %v", tallest)
+		}
+		teardown(&f)
+	}
+}
+
 // A picture that failed, with a size from its tag that is higher than a
 // page, is no higher than a page either.
 @(test)
@@ -280,6 +308,15 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 		}
 		return -1
 	}
+	// Starts on a page, and ends inside its paper.
+	on_sheet :: proc(pages: []Paper_Page, top, bottom, page: f64) -> bool {
+		for p in pages {
+			if top >= p.top - 0.01 && top < p.bottom && bottom <= p.top + page + 0.01 {
+				return true
+			}
+		}
+		return false
+	}
 	// In the room between two pages.
 	between :: proc(pages: []Paper_Page, top, bottom: f64) -> bool {
 		for i in 1 ..< len(pages) {
@@ -306,10 +343,6 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 	last_heading := make([]bool, len(pages), context.temp_allocator)
 	has_text := make([]bool, len(pages), context.temp_allocator)
 	for &part, p in l.parts {
-		for line in part.lines {
-			top := part.top + f64(line.top)
-			testing.expectf(t, on_page(pages, top, top + f64(line.height)) >= 0, "a line at %v is cut", top, loc = loc)
-		}
 		for d in part.decor {
 			top := part.top + f64(d.y)
 			if d.kind == .Picture {
@@ -318,10 +351,21 @@ expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #cal
 			testing.expectf(t, d.h <= 0 || !between(pages, top, top + f64(d.h)), "a record at %v is on no page", top, loc = loc)
 		}
 		for box, slot in part.boxes {
+			tall := false
 			for row in box.row_first ..< box.row_end {
 				// A row higher than a page is cut between its lines.
 				top, bottom := part.rows[row].top, row_edge(part.rows, part.decor, box, int(row) + 1).top
+				tall ||= f64(bottom - top) > page
 				testing.expectf(t, f64(bottom - top) > page || on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
+			}
+			for line in part.lines[box.line_first:box.line_end] {
+				// In a row higher than a page whose cells' lines overlap,
+				// a line can cross a cut: it ends inside the paper of the
+				// page where it starts.
+				top := part.top + f64(line.top)
+				bottom := top + f64(line.height)
+				whole := on_page(pages, top, bottom) >= 0 || (tall && on_sheet(pages, top, bottom, page))
+				testing.expectf(t, whole, "a line at %v is cut", top, loc = loc)
 			}
 			heading := l.doc.parts[p].blocks[slot].kind == .Heading
 			for line, i in part.lines[box.line_first:box.line_end] {
@@ -369,6 +413,48 @@ test_a_row_higher_than_a_page_is_cut_between_lines :: proc(t: ^testing.T) {
 	lay_out_all(&f.page)
 	pages := paper_pages(&f.page, context.temp_allocator)
 	testing.expect(t, len(pages) > 2)
+	expect_pages(t, &f.page, pages)
+}
+
+// A row higher than a page whose cells have their lines at other heights
+// (a formula makes the first line of one cell higher): the lines of the
+// two cells overlap all down the row, and there is no place between
+// lines for a cut. Each line is still drawn, on one page.
+@(test)
+test_a_row_of_offset_lines_draws_each_line :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| a | b |\n|---|---|\n| $\\dfrac{\\dfrac{1}{2}}{3}$ ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " | ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " |\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 2)
+	lines := 0
+	for &part in f.page.parts {
+		lines += len(part.lines)
+	}
+	drawn := 0
+	for page in pages {
+		ops := make([dynamic]Paper_Op, context.temp_allocator)
+		paper_page_ops(&f.page, page.top, page.bottom, &ops)
+		for op in ops {
+			if _, is_text := op.(Paper_Text); is_text {
+				drawn += 1
+			}
+		}
+	}
+	testing.expect_value(t, drawn, lines)
 	expect_pages(t, &f.page, pages)
 }
 
@@ -477,5 +563,142 @@ test_random_documents_break_into_pages :: proc(t: ^testing.T) {
 		teardown(&f)
 		strings.builder_destroy(&b)
 		free_all(context.temp_allocator)
+	}
+}
+
+// An alert is one card on paper: the pieces of its title and of its
+// body are one fill, with its four round corners, and it comes before the
+// text that is on it.
+@(test)
+test_alert_is_one_card_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "> [!WARNING]\n> An alert with a title and a body.\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	cards, text_seen := 0, false
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Text:
+			text_seen = true
+		case Paper_Fill:
+			if o.w == 504 {
+				cards += 1
+				testing.expect(t, !text_seen, "a card after the text")
+				testing.expect_value(t, o.corners, bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right})
+			}
+		}
+	}
+	testing.expect_value(t, cards, 1)
+	testing.expect(t, text_seen)
+}
+
+// The same formula with an error in a heading and in the text: two sizes
+// of its error line, and the first one's fonts are still there when the
+// page is drawn.
+@(test)
+test_a_formula_error_at_two_sizes_keeps_its_fonts_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# Head $\\nothing$\n\nText $\\nothing$\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	sizes := 0
+	last: base.Font
+	for op in ops {
+		glyph, is_glyph := op.(Paper_Glyph)
+		if !is_glyph || glyph.color != FORMULA_ERROR {
+			continue
+		}
+		if glyph.font != last {
+			sizes += 1
+			last = glyph.font
+		}
+		kept := false
+		for run in f.page.formulas.paper {
+			kept ||= run.font == glyph.font
+		}
+		testing.expect(t, kept, "a font of an error is not kept for the page")
+	}
+	testing.expect(t, sizes >= 2, "the two errors have one font")
+}
+
+// The bar of a fraction and the sign of a root belong to their line: they
+// are drawn with its text, not cut at the cut of the page.
+@(test)
+test_the_shapes_of_a_formula_go_with_its_line :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text $\\frac{1}{2} + \\sqrt{3}$ text\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	parts := 0
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Fill:
+			testing.expect(t, o.in_line, "a fill of the paragraph is not of its line")
+			parts += 1
+		case Paper_Shape:
+			testing.expect(t, o.in_line, "a shape of the paragraph is not of its line")
+			parts += 1
+		}
+	}
+	testing.expect(t, parts > 0, "the formula has no bar and no sign")
+}
+
+// An alert in an alert: each is one card, the outer one first.
+@(test)
+test_nested_alerts_are_two_cards_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "> [!NOTE]\n> Outer text.\n>\n> > [!WARNING]\n> > Inner text.\n>\n> More outer text.\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	ALL :: bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right}
+	widths := make([dynamic]f32, context.temp_allocator)
+	for op in ops {
+		if fill, ok := op.(Paper_Fill); ok && fill.corners == ALL {
+			append(&widths, fill.w)
+		}
+	}
+	testing.expect_value(t, len(widths), 2)
+	if len(widths) == 2 {
+		testing.expect(t, widths[0] > widths[1], "the outer card is not first")
+	}
+}
+
+// A page draws no record of the next page: the records of each page are
+// inside it, but for the line out of their edge, and no record is drawn on
+// two pages unless the cut goes through it.
+@(test)
+test_a_page_draws_only_its_own_records :: proc(t: ^testing.T) {
+	source := full_sample(t)
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 500)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	for page in pages {
+		ops := make([dynamic]Paper_Op, context.temp_allocator)
+		paper_page_ops(&f.page, page.top, page.bottom, &ops)
+		height := f32(page.bottom - page.top)
+		for op in ops {
+			#partial switch o in op {
+			case Paper_Fill:
+				testing.expectf(t, o.y < height && o.y + o.h > 0, "a fill of another page: %v on a page of %v", o, height)
+			case Paper_Text:
+				testing.expectf(t, o.baseline > 0 && o.baseline < height + 1, "a line of another page at %v on a page of %v", o.baseline, height)
+			}
+		}
 	}
 }
