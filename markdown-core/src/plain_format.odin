@@ -33,7 +33,8 @@ plain_format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
 	// An empty line: a command for blocks types its mark there. (Read
 	// only for a caret that is in no block: a line of code can be long.)
 	blank :: proc(src: []u8, caret: int) -> bool {
-		line := document.line_start(src, caret)
+		// (After a byte order mark, which shows nothing.)
+		line := max(document.line_start(src, caret), document.bom_size(src))
 		line_end, _ := document.line_at(src, line)
 		return len(strings.trim_space(string(src[line:line_end]))) == 0
 	}
@@ -128,7 +129,7 @@ plain_type_mark :: proc(ctx: ^Ctx, mark: string) -> bool {
 	// In the place of the spaces of the line: a mark after four of
 	// them would be code.
 	src := ctx.doc.source
-	line := document.line_start(src, ctx.plain_caret)
+	line := max(document.line_start(src, ctx.plain_caret), document.bom_size(src))
 	line_end, _ := document.line_at(src, line)
 	text, caret := mark, line + len(mark)
 	if strings.has_prefix(mark, "```") {
@@ -153,7 +154,10 @@ plain_indent :: proc(ctx: ^Ctx, t: Target, outdent: bool) -> bool {
 	if lists {
 		// Each block of the caret or the selection: a line of code
 		// that looks like an item of a list is code.
-		for block in document.block_at_offset(doc, t.from) ..= document.block_at_offset(doc, t.to) {
+		// (Of a selection, to its last byte: not a block that it ends
+		// right before.)
+		last := t.from < t.to ? t.to - 1 : t.to
+		for block in document.block_at_offset(doc, t.from) ..= document.block_at_offset(doc, last) {
 			if document.block_at(doc, block).kind == .Code {
 				lists = false
 				break
@@ -180,7 +184,10 @@ plain_break :: proc(ctx: ^Ctx) {
 	from, to, selected := plain_selected(ctx)
 	anchor := selected ? ctx.plain_anchor : -1
 	history.begin(&ctx.history, .Other, ctx.plain_caret, anchor, ctx.caret_upstream, plain_selects_all(ctx, anchor))
+	// The bytes that went, for `mdcore_deleted_text`: the selection.
+	clear(&ctx.gone)
 	if selected {
+		append(&ctx.gone, ..ctx.doc.source[from:to])
 		change_source_held(ctx, "", [2]int{from, to})
 	}
 	start, end, text, caret := document.source_break(&ctx.doc, from)
@@ -212,9 +219,10 @@ plain_typed :: proc(ctx: ^Ctx, text: string, kind: history.Kind, pairs := true) 
 		plain_insert(ctx, text, kind) or_return
 		// A bracket that goes in as it is (a paste, or one typed
 		// before a letter) is not the one of the brackets after the
-		// caret: Backspace takes it alone.
+		// caret: Backspace takes it alone. (Not a quote mark, as an
+		// apostrophe in a word: it closes nothing after the caret.)
 		for c in transmute([]u8)text {
-			if document.pair_close(c) != 0 {
+			if close := document.pair_close(c); close != 0 && close != c {
 				closers = 0
 				break
 			}

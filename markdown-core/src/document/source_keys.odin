@@ -212,7 +212,13 @@ pair_typed :: proc(source: []u8, from, to: int, char: u8, closers: int) -> (key:
 	if close == char && from > 0 {
 		// (A letter or a digit of each script; not a dash or other
 		// punctuation.)
-		before, _ := utf8.decode_last_rune(source[:from])
+		// (The base of a letter with a separate accent mark.)
+		at := from
+		before, size := utf8.decode_last_rune(source[:at])
+		for size > 0 && at - size > 0 && unicode.is_grapheme_extend(before) {
+			at -= size
+			before, size = utf8.decode_last_rune(source[:at])
+		}
 		if before == rune(char) || before == '_' || unicode.is_letter(before) || unicode.is_digit(before) {
 			return .None, close
 		}
