@@ -200,6 +200,7 @@ Ctx :: struct {
 	// sideways (`layout.code_reveal`); 0 for no move.
 	caret_shift:     f32,
 	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
+	svg_out:         [dynamic]u8, // the SVG of a formula (`mdcore_formula_svg`): its own, so no other call ends it
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -906,6 +907,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.svg_out)
 	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -7166,7 +7168,7 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
 		}
 	}
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
 // See the header.
@@ -7178,7 +7180,7 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	hold(ctx)
 	clear(&ctx.source_out)
 	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
 // See the header.
@@ -7204,10 +7206,10 @@ mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	defer free_all(context.temp_allocator)
-	clear(&ctx.source_out)
+	clear(&ctx.svg_out)
 	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
 	if t == nil {
-		return out_bytes(ctx, length)
+		return out_bytes(&ctx.svg_out, length)
 	}
 	for span in t.spans {
 		if span.start != int(from) {
@@ -7224,22 +7226,22 @@ mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width
 		}
 		em := f32(layout.PICTURE_EM)
 		// Into the memory of the output, which keeps its room.
-		out := strings.Builder{ctx.source_out}
+		out := strings.Builder{ctx.svg_out}
 		renderer.ops_svg(ops[:], w * em, (h + d) * em, &out)
-		ctx.source_out = out.buf
+		ctx.svg_out = out.buf
 		width^, height^, depth^ = f64(w), f64(h), f64(d)
 		break
 	}
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.svg_out, length)
 }
 
-// The bytes of `source_out` for the host, with their length; null for
+// The bytes of an output for the host, with their length; null for
 // none.
 @(private)
-out_bytes :: proc(ctx: ^Ctx, length: ^c.long) -> [^]u8 {
-	length^ = c.long(len(ctx.source_out))
-	if len(ctx.source_out) == 0 {
+out_bytes :: proc(out: ^[dynamic]u8, length: ^c.long) -> [^]u8 {
+	length^ = c.long(len(out))
+	if len(out) == 0 {
 		return nil
 	}
-	return raw_data(ctx.source_out)
+	return raw_data(out^)
 }

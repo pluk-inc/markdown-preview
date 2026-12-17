@@ -1033,26 +1033,30 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 }
 
 // The markup of the figure of a block (its SVG, with the colors of the
-// look), for a window of its own. Empty for a block with no figure.
+// look), for a window of its own. Empty for a block with no figure, and
+// for a figure that is not drawn yet.
 figure_markup :: proc(l: ^Layout, block: int) -> string {
-	markup, _, _, _ := figure_drawing(l, block)
-	return markup
-}
-
-// The drawing of the figure of a block, and its size in points as the
-// page shows it at no zoom. False for a block with no figure, and for
-// a figure that is not drawn yet.
-figure_drawing :: proc(l: ^Layout, block: int) -> (markup: string, width, height: f32, ok: bool) {
 	if l.doc == nil || l.pictures == nil || block < 0 || block >= l.doc.count {
-		return
+		return ""
 	}
 	b := document.block_at(l.doc, block)
 	if b.figure == 0 {
-		return
+		return ""
 	}
 	record, has := l.pictures.by_address[figure_key(b)]
-	if !has || record.state != .Sized || record.svg == "" {
+	return record.svg if has && record.state == .Sized else ""
+}
+
+// The drawing of the figure of a block, and its size in points as the
+// laid out page shows it: a drawing higher than the page (a long
+// sequence) is fitted, as there, not its own size. False for a block
+// with no figure, for a figure that is not drawn yet, and for a block
+// that is not laid out.
+figure_drawing :: proc(l: ^Layout, block: int) -> (markup: string, width, height: f32, ok: bool) {
+	markup = figure_markup(l, block)
+	if markup == "" {
 		return
 	}
-	return record.svg, record.width, record.height, true
+	_, drawing := figure_place(l, block, false) or_return
+	return markup, f32(drawing[2]), f32(drawing[3]), true
 }

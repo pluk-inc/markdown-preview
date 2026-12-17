@@ -899,12 +899,13 @@ const char *mdcore_figure_source(void *ctx, long block, long *length);
 const char *mdcore_figure_markup(void *ctx, long block, long *length);
 
 // The figure of a block as a picture, for a file (a book): its size in
-// points as the page shows it at no zoom, with the colors of the look
+// points as the laid out page shows it at no zoom (a drawing higher than
+// the page is fitted, as there), with the colors of the look
 // of the renderer (a book wants a light one: a renderer for paper). With
 // a CGContextRef (`cg`), whose y goes down from the top left, it also
 // draws the figure there at that size; a host scales the context for
 // more pixels. False for a block with no figure, for a figure that is
-// not drawn yet, and for one that the core cannot draw.
+// not drawn yet or not laid out, and for one that the core cannot draw.
 bool mdcore_figure_picture(void *ctx, long block, void *cg, double *width, double *height);
 
 // A formula of a text as a file of SVG, for a book: the outlines of its
@@ -913,8 +914,8 @@ bool mdcore_figure_picture(void *ctx, long block, void *cg, double *width, doubl
 // starts at the byte `from` of the text of a block or a cell (as
 // mdcore_block_inlines gives it). Its size in em of the text around it:
 // `height` above the line that the text stands on, `depth` below. Not
-// ended by a zero byte; valid until the next call of this or of
-// mdcore_figure_markup. Null for no formula there and for one with an
+// ended by a zero byte; valid until the next call of this (no other call
+// writes these bytes). Null for no formula there and for one with an
 // error.
 const char *mdcore_formula_svg(void *ctx, long block, long cell, long from,
                                double *width, double *height, double *depth, long *length);
