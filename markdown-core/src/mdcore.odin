@@ -2860,7 +2860,7 @@ mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
 	hold(ctx)
 	history.seal(&ctx.history)
 	if ctx.plain_on {
-		return plain_caret_in(ctx, top)
+		return plain_caret_in(ctx, top, bottom)
 	}
 	if ctx.doc.count == 0 {
 		// As `mdcore_caret_set`.

@@ -601,6 +601,13 @@ reads_left :: proc(line: []u8) -> bool {
 		r, size := utf8.decode_rune(line[i:])
 		i += size
 		switch r {
+		// The marks of a direction say it, before the range of signs
+		// that they are in: right to left (RLM, RLE, RLO, RLI), left to
+		// right (LRM, LRE, LRO, LRI).
+		case 0x200F, 0x202B, 0x202E, 0x2067:
+			return true
+		case 0x200E, 0x202A, 0x202D, 0x2066:
+			return false
 		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFF, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
 			return true
 		case 0x00A0 ..= 0x00BF, 0x2000 ..= 0x2BFF, 0x3000 ..= 0x303F, 0xFE00 ..= 0xFE6F, 0xFF00 ..= 0xFF20, 0x1F000 ..= 0x1FAFF:
@@ -901,7 +908,13 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 			}
 		}
 		append(&v.numbers, Number{i32(line), i32(number_first), i32(len(glyphs) - number_first)})
-		for row, k in kept.rows {
+		if len(kept.rows) == 0 {
+			continue
+		}
+		// The rows of the line in the range only: a long line has many.
+		k0, k1 := rows_in(v, len(kept.rows), top, y0, y1)
+		for k in k0 ..= k1 {
+			row := kept.rows[k]
 			row_top := top + f64(k) * f64(v.row)
 			if row_top + f64(v.row) < y0 || row_top > y1 {
 				continue

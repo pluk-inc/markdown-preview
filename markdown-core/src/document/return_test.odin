@@ -732,3 +732,20 @@ test_text_for_a_cell_has_no_line_break_of_the_source :: proc(t: ^testing.T) {
 		testing.expectf(t, got == c[1], "%q: got %q, want %q", c[0], got, c[1])
 	}
 }
+
+// The kind of the first line break of a source, for each kind and after
+// a long first line.
+@(test)
+test_the_line_ending_is_the_kind_of_the_first_line_break :: proc(t: ^testing.T) {
+	testing.expect_value(t, line_ending(transmute([]u8)string("")), "\n")
+	testing.expect_value(t, line_ending(transmute([]u8)string("abc")), "\n")
+	testing.expect_value(t, line_ending(transmute([]u8)string("a\nb\r\n")), "\n")
+	testing.expect_value(t, line_ending(transmute([]u8)string("a\r\nb\n")), "\r\n")
+	testing.expect_value(t, line_ending(transmute([]u8)string("a\rb\n")), "\r")
+	testing.expect_value(t, line_ending(transmute([]u8)string("a\r")), "\r")
+	long := strings.repeat("x", 100000)
+	defer delete(long)
+	both := strings.concatenate({long, "\r\n"})
+	defer delete(both)
+	testing.expect_value(t, line_ending(transmute([]u8)both), "\r\n")
+}

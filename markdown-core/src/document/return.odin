@@ -1,21 +1,20 @@
 package document
 
+import "core:bytes"
 import "core:strings"
 
 // What Return and a delete do where the answer is of the block of the
 // caret, and not of the byte that the caret is at.
 
-// The line break of a source: the kind of its first one.
+// The line break of a source: the kind of its first one. With one
+// search for either byte, which reads many bytes at a time: a long
+// first line is read on each Return.
 line_ending :: proc(source: []u8) -> string {
-	for ch, i in source {
-		switch ch {
-		case '\n':
-			return "\n"
-		case '\r':
-			return i + 1 < len(source) && source[i + 1] == '\n' ? "\r\n" : "\r"
-		}
+	at := bytes.index_any(source, {'\r', '\n'})
+	if at < 0 || source[at] == '\n' {
+		return "\n"
 	}
-	return "\n"
+	return at + 1 < len(source) && source[at + 1] == '\n' ? "\r\n" : "\r"
 }
 
 // What Return puts into the source for a caret at an address of the

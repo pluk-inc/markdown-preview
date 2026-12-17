@@ -509,7 +509,8 @@ quote or in a list. The bar has the switch to the Markdown source, as
 the bar of the web editor has: the source view shows the lines of the
 source with their numbers, and has a caret, a selection, typed text,
 the delete keys, copy and paste, Undo, the looks of its Markdown
-(bold, italic, links, gray marks, the colors of code in a fence), the
+(bold, italic, links, gray marks, the colors of code in a fence that
+is not in a list or a quote), the
 format commands of the bar, the rules of an editor for its keys
 (Return goes on with a list or a quote, Tab makes a level of a list,
 a bracket and a fence get the one that closes them), Find in the
