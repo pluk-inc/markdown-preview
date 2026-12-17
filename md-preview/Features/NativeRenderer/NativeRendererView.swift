@@ -3982,6 +3982,12 @@ extension NativeRendererView {
         // the document does not get them between the two, which would
         // show its caret and the marks at it for that time.
         let hadField = frontField != nil
+        // A key of a new entry that the core does not write stays in its
+        // field, as with Return (`keepFrontKey`).
+        if frontKeyIsRefused() {
+            NSSound.beep()
+            return false
+        }
         var value = mdcore_front_value()
         // The entry to open, before the field before keeps its value:
         // that change can make an entry read-only, and the values after
@@ -4106,6 +4112,18 @@ extension NativeRendererView {
         if index < 0 || !editFrontValue(index) { window?.makeFirstResponder(self) }
     }
 
+    /// True when the field of a new entry has a key that the core does
+    /// not write (`mdcore_front_entry_line`): one that the front matter
+    /// has, or one that the parser would not read back.
+    private func frontKeyIsRefused() -> Bool {
+        guard let front = frontField, front.adding else { return false }
+        let key = front.field.string
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        return mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length) < 0
+    }
+
     /// The key of the field of a new entry goes into the document as an
     /// entry with no value. False when the core does not write it.
     private func commitFrontKey() -> Bool {
@@ -4222,7 +4240,9 @@ extension NativeRendererView {
         guard let front = frontField else { return }
         if front.adding {
             if commit {
-                _ = commitFrontKey()
+                // A key that the core does not write goes with the field
+                // (the keys went to another view): a beep says so.
+                if frontKeyIsRefused() { NSSound.beep() } else { _ = commitFrontKey() }
             } else if front.commits > 0 {
                 // A fetch gave the owner the text with the entry, which
                 // a save can have written: the document without it is
