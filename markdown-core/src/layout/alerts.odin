@@ -47,7 +47,8 @@ place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int,
 		line := details ? l.work.lines[lines] : l.work.lines[len(l.work.lines) - 1]
 		chevron_x := details ? x : line.x + line.line.width + alert_chevron_room(l) - size
 		icon := alert_closed(l, block, b) ? ICON_CLOSED : ICON_OPEN
-		append(&l.work.decor, Decor{x = chevron_x, y = line.top + (line.height - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
+		y := details ? line.top + (line.height - size) / 2 : alert_title_middle(l, line.top, line.height) - size / 2
+		append(&l.work.decor, Decor{x = chevron_x, y = y, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
 	}
 	return bottom
 }
@@ -67,6 +68,16 @@ alert_small_title :: proc(b: ^document.Block) -> bool {
 // block: after its icon, or after the chevron of a "<details>".
 alert_title_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 	return alert_small_title(b) ? alert_icon_room(l) : alert_chevron_room(l)
+}
+
+// The middle of the capital letters of the title of an alert in its line
+// at `top`: the middle of its icon and its chevron. Each font places its
+// letters in a line in its own way, so this is not the middle of the line.
+@(private)
+alert_title_middle :: proc(l: ^Layout, top, height: f32) -> f32 {
+	title := font(l, .Semibold, alert_title_size(l))
+	ascent, descent, _ := text.font_metrics(title)
+	return line_baseline(top, height, ascent, descent) - text.font_cap_height(title) / 2
 }
 
 // The room of the text of the title of an alert in the room of its
@@ -212,31 +223,23 @@ alert_icon :: proc(l: ^Layout, icon: Icon) -> []base.Step {
 	return steps
 }
 
-// The title that a title block with no text shows: the type of its tag
-// with a capital first letter ("[!NOTE]" reads "Note", "[!faq]" "Faq"),
-// as the web page has it.
-@(private)
-alert_default_title :: proc(l: ^Layout, part, slot: int) -> string {
-	// A "<details>" with no "<summary>": the word of the host, as a
-	// browser shows one.
-	if kind, _ := document.alert_of(&l.doc.parts[part].blocks[slot]); kind == .Details {
+// The title that a title block with no text shows (`document.alert_title`):
+// for a "<details>" with no "<summary>", the word of the host, as a
+// browser shows one.
+alert_default_title :: proc(l: ^Layout, block: int, b: ^document.Block) -> string {
+	if kind, _ := document.alert_of(b); kind == .Details {
 		return (l.words != nil ? l.words : &DEFAULT_WORDS).details
 	}
-	type := document.alert_type(l.doc, l.doc.starts[part] + slot)
-	if type == "" {
-		return ""
-	}
-	lower := strings.to_lower(type, context.temp_allocator)
-	return strings.concatenate({strings.to_upper(lower[:1], context.temp_allocator), lower[1:]}, context.temp_allocator)
+	return document.alert_title(l.doc, block)
 }
 
 // The icon of the title of an alert at the start of its line: as high as
-// the title, in the middle of its line.
+// the title, in the middle of its capital letters.
 @(private)
 place_alert_icon :: proc(l: ^Layout, b: ^document.Block, x, y: f32) {
 	kind, _ := document.alert_of(b)
 	size := alert_title_size(l)
-	append(&l.work.decor, Decor{x = x, y = y + (alert_title_line(l) - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = Icon(kind), kind = .Icon})
+	append(&l.work.decor, Decor{x = x, y = alert_title_middle(l, y, alert_title_line(l)) - size / 2, w = size, h = size, color = alert_color(l, kind), icon = Icon(kind), kind = .Icon})
 }
 
 // The quad of the icon of an alert (`Decor_Kind.Icon`), from the gray
@@ -248,5 +251,5 @@ icon_quad :: proc(l: ^Layout, cache: ^text.Glyph_Cache, d: Decor, top, origin_y:
 	if state == .No_Room || e.w == 0 {
 		return {}, false
 	}
-	return entry_quad(e, math.floor(d.x * scale), f32(page_pixel(top, d.y, scale) - origin_y), d.color), true
+	return text.entry_quad(e, math.floor(d.x * scale), f32(page_pixel(top, d.y, scale) - origin_y), d.color), true
 }

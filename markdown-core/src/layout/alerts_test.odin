@@ -8,14 +8,14 @@ import "core:testing"
 
 // A layout of a source, with its records checked.
 @(private = "file")
-alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1) {
+alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1, heading: cstring = "") {
 	doc := document.parse(source)
 	defer document.destroy(&doc)
 	size := f32(15 * zoom)
 	style := base.Style {
 		body_font       = text.font_system(.Regular, size),
 		bold_font       = text.font_system(.Bold, size),
-		heading_font    = text.font_system(.Semibold, size),
+		heading_font    = heading == "" ? text.font_system(.Semibold, size) : text.font_named(heading, size),
 		code_font       = text.font_system(.Mono, size),
 		body_size       = f64(size),
 		line_height     = 1.6,
@@ -109,6 +109,29 @@ test_an_alert_with_a_title_and_code :: proc(t: ^testing.T) {
 	})
 }
 
+// The icon and the chevron of a title have their middle at the middle of
+// its capital letters as the line is shaped, in the system font and in
+// Palatino, whose letters stand higher in a line.
+@(test)
+test_the_icon_is_at_the_middle_of_the_capitals_of_the_title :: proc(t: ^testing.T) {
+	check :: proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		line := part.lines[part.boxes[0].line_first]
+		cap_height := text.font_cap_height(font(l, .Semibold, alert_title_size(l)))
+		middle := line_baseline(line.top, line.height, line.line.ascent, line.line.descent) - cap_height / 2
+		icons := records_of(l, 0, .Icon)
+		if !testing.expect_value(t, len(icons), 2) {
+			return
+		}
+		for icon in icons {
+			testing.expect(t, abs(icon.y + icon.h / 2 - middle) < 0.01)
+		}
+	}
+	for heading in ([2]cstring{"", "Palatino-Bold"}) {
+		alert_layout(t, "> [!NOTE]+ Look\n> body\n", check, heading = heading)
+	}
+}
+
 // A title of the type that is longer than the room of the card wraps, and
 // the body starts below its last line, in the card.
 @(test)
@@ -187,7 +210,11 @@ test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
 		testing.expect(t, on && title == 0)
 		_, on = fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[1].top) + 2)
 		testing.expect(t, !on)
+		// Each change of a fold is counted: an accessibility client then
+		// makes its tree again, with other blocks hidden.
+		changes := l.shape_changes
 		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, l.shape_changes, changes + 1)
 		testing.expect_value(t, check(l), "")
 		closed = heights(l)
 		testing.expect(t, closed[1] == 0 && closed[2] == 0 && closed[3] < open[3])
@@ -199,7 +226,9 @@ test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
 	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
 		testing.expect_value(t, heights(l), closed)
 		// An editor shows it open, and a reader as it was.
+		changes := l.shape_changes
 		testing.expect(t, folds_show_all(l, true))
+		testing.expect(t, l.shape_changes > changes)
 		testing.expect_value(t, check(l), "")
 		testing.expect_value(t, heights(l), open)
 		_, on := fold_at(l, l.column_x + ALERT_PAD_X + 2, l.parts[0].top + f64(l.parts[0].boxes[0].top) + 2)

@@ -1,0 +1,68 @@
+package document
+
+import "core:testing"
+
+// The marks of a piece are the ones of each of its blocks, as offsets of
+// the source: of a block of no list by itself, and of all blocks of a
+// list together.
+@(test)
+test_piece_marks_are_of_all_blocks_of_the_piece :: proc(t: ^testing.T) {
+	source := "# Title\n\nplain **bold** text\n\n- one *a*\n- two ~~b~~ ![alt](p.png)\n\nmiddle\n\n> quote [link](u)\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	pair_at :: proc(marks: ^Piece_Marks, source: string, open: string, style: Pair_Style) -> (pair: Pair, found: bool) {
+		for p in marks.pairs {
+			if p.style == style && !p.line && source[p.open:p.open_end] == open {
+				return p, true
+			}
+		}
+		return
+	}
+	// The paragraph: one piece of one block.
+	marks := piece_marks(&doc, 1)
+	testing.expect_value(t, marks.first, 1)
+	testing.expect_value(t, marks.last, 2)
+	bold, found := pair_at(&marks, source, "**", .Bold)
+	testing.expect(t, found)
+	testing.expect_value(t, source[bold.open_end:bold.close], "bold")
+	testing.expect_value(t, len(marks.pairs), 1)
+	piece_marks_destroy(&marks)
+	// The heading: the mark of its line.
+	marks = piece_marks(&doc, 0)
+	testing.expect_value(t, len(marks.pairs), 1)
+	testing.expect(t, marks.pairs[0].line)
+	testing.expect_value(t, source[marks.pairs[0].open:marks.pairs[0].open_end], "# ")
+	piece_marks_destroy(&marks)
+	// The list, asked for from its second item: the marks of the two.
+	marks = piece_marks(&doc, 3)
+	testing.expect_value(t, marks.first, 2)
+	testing.expect_value(t, marks.last, 4)
+	testing.expect_value(t, marks.start, len("# Title\n\nplain **bold** text\n\n"))
+	italic, has_italic := pair_at(&marks, source, "*", .Italic)
+	testing.expect(t, has_italic)
+	testing.expect_value(t, source[italic.open_end:italic.close], "a")
+	strike, has_strike := pair_at(&marks, source, "~~", .Strike)
+	testing.expect(t, has_strike)
+	testing.expect_value(t, source[strike.open_end:strike.close], "b")
+	// The marks of the items are before the texts of their lines.
+	testing.expect_value(t, len(marks.lines), 2)
+	for line in marks.lines {
+		testing.expect_value(t, source[line.line:line.start], "- ")
+	}
+	if testing.expect_value(t, len(marks.images), 1) {
+		image := marks.images[0]
+		testing.expect_value(t, source[image.start:image.end], "![alt](p.png)")
+		testing.expect_value(t, source[image.label_start:image.label_end], "alt")
+	}
+	piece_marks_destroy(&marks)
+	// The quote: its link, with the address in the second mark.
+	marks = piece_marks(&doc, 5)
+	link, has_link := pair_at(&marks, source, "[", .Link)
+	testing.expect(t, has_link)
+	testing.expect_value(t, source[link.open_end:link.close], "link")
+	testing.expect_value(t, source[link.close:link.close_end], "](u)")
+	if testing.expect_value(t, len(marks.lines), 1) {
+		testing.expect_value(t, source[marks.lines[0].line:marks.lines[0].start], "> ")
+	}
+	piece_marks_destroy(&marks)
+}

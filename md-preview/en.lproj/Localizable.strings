@@ -354,7 +354,7 @@
 "App links" = "App links";
 "Renderer" = "Renderer";
 "Use the experimental native renderer" = "Use the experimental native renderer";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics.";
+"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics.";
 "Code block language" = "Code block language";
 "Code" = "Code";
 "Use “%@”" = "Use “%@”";
@@ -416,6 +416,8 @@
 "Discord Community" = "Discord Community";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "Close";
+"Enter Full Screen" = "Enter Full Screen";
+"Exit Full Screen" = "Exit Full Screen";
 "Support Markdown Preview" = "Support Markdown Preview";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview is free and open source. A coffee helps keep it that way.";
 "Bold Text" = "Bold Text";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "Choose an image to show in place of this one.";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "Choose the folder containing this Markdown file to save the image.";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "quote";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "math";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "diagram";

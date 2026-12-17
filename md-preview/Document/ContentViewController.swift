@@ -638,21 +638,35 @@ final class ContentViewController: NSViewController {
 
     func printDocument(completion: ((Bool) -> Void)? = nil) {
         // Finder's Print and `open -p` come here without the menu's check.
-        guard !isShowingNativeRenderer, let window = view.window, let source = exportSource else {
+        guard canPrintDocument, let window = view.window, let source = exportSource else {
             completion?(false)
+            return
+        }
+        if let nativeRenderer {
+            // The native page prints its own pages of paper, with the
+            // text as the reader has it now.
+            Task {
+                let didPrint = await NativePaperPrint.run(for: nativeRenderer, assetBase: source.assetBaseURL, from: window)
+                completion?(didPrint)
+            }
             return
         }
         webView.printDocument(assetBaseURL: source.assetBaseURL, from: window, completion: completion)
     }
 
-    /// Print and export read the web page, which the native renderer
-    /// does not load.
-    var hasExportableDocument: Bool {
-        exportSource != nil && !isShowingNativeRenderer
+    /// Print reads the web page, or the native renderer's paper. Not while
+    /// a native page waits for its first frame: it has no text yet.
+    var canPrintDocument: Bool {
+        exportSource != nil && (!isShowingNativeRenderer || nativeRenderer != nil)
     }
+
+    /// Export reads the web page, or the native renderer's text (all
+    /// formats but EPUB), as Print does.
+    var hasExportableDocument: Bool { canPrintDocument }
 
     func exportDocument() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: false, from: window) { return }
         webView.exportDocument(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
@@ -663,12 +677,25 @@ final class ContentViewController: NSViewController {
 
     func exportPDF() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: true, from: window) { return }
         webView.exportPDF(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
             assetBaseURL: source.assetBaseURL,
             from: window
         )
+    }
+
+    /// The export panel of the native page, with all formats but EPUB.
+    /// False for a web page.
+    private func exportNative(opensOnPDF: Bool, from window: NSWindow) -> Bool {
+        guard let nativeRenderer else { return false }
+        let source = exportSource
+        Task {
+            await NativePaperPrint.export(nativeRenderer, sourceURL: source?.sourceURL, assetBase: source?.assetBaseURL,
+                                          opensOnPDF: opensOnPDF, from: window)
+        }
+        return true
     }
 
     func zoomIn() { stepZoom(increasing: true) }
@@ -1246,9 +1273,7 @@ final class ContentViewController: NSViewController {
     /// Where a link of the native page goes, from its target as the
     /// document has it: resolved against the folder of the document.
     private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
+        MarkdownLinkTarget.resolve(href: href, assetBase: exportSource?.assetBaseURL)
     }
 
     /// The menu of a link of the native page: the items of the web page's

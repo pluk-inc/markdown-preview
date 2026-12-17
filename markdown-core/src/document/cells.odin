@@ -27,7 +27,6 @@ cell_place :: proc(b: ^Block, cell: int) -> (row, column: int) {
 }
 
 // The rows of a table.
-@(private)
 table_rows :: proc(b: ^Block) -> int {
 	return b.columns > 0 ? len(b.cells) / b.columns : 0
 }
