@@ -142,7 +142,10 @@ html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
 		if token.kind != .Open || !h.picture.open {
 			break
 		}
-		media, _ := html_attribute(token.attributes, "media")
+		// The values with their entities as characters ("&#58;"), as a
+		// browser reads them.
+		media_raw, _ := html_attribute(token.attributes, "media")
+		media := html_value(media_raw, context.temp_allocator)
 		address := html_color_scheme(&h.picture, media)
 		// The first source that matches is the one a browser takes.
 		if address == nil || address^ != "" {
@@ -151,8 +154,9 @@ html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
 		// The first address of the set ("a.png 1x, b.png 2x"): up to
 		// a space, with no commas at its end (a comma in it, as in a
 		// "data:" address, stays).
-		srcset, _ := html_attribute(token.attributes, "srcset")
-		first := strings.trim_space(srcset)
+		srcset_raw, _ := html_attribute(token.attributes, "srcset")
+		srcset := html_value(srcset_raw, context.temp_allocator)
+		first := html_trim_space(srcset)
 		for c, i in transmute([]u8)first {
 			if is_html_space(c) {
 				first = first[:i]
@@ -161,7 +165,7 @@ html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
 		}
 		first = strings.trim_right(first, ",")
 		if first != "" {
-			address^ = html_value(first)
+			address^ = strings.clone(first)
 		}
 	case:
 		return false
