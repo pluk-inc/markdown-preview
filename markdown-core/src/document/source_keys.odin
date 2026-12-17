@@ -43,11 +43,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		if skip_quote_marks(source, line, line_end) != line_end || blank(source[line:line_end]) {
 			return false
 		}
-		last := line_end
-		for last > line && source[last - 1] != '>' {
-			last -= 1
-		}
-		return caret >= last
+		return caret >= after_quote_marks(source, line, line_end)
 	}
 	// The line after a fence is empty (with the marks of the quotes of
 	// the fence at most), or there is none: the fence was
@@ -103,17 +99,11 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		// before the item. In the marks after it (a task box, the
 		// marks of a quote in the item): a line break there, not a
 		// new item with the marks on both sides.
-		after := mark_end
-		for after < line_end && (source[after] == ' ' || source[after] == '\t') {
-			after += 1
-		}
+		after := mark_end + leading_space(source[mark_end:line_end])
 		prefix_end := after
 		if b.marker == .Task_Open || b.marker == .Task_Done {
 			if prefix_end + 3 <= line_end && source[prefix_end] == '[' && source[prefix_end + 2] == ']' {
-				prefix_end += 3
-				for prefix_end < line_end && (source[prefix_end] == ' ' || source[prefix_end] == '\t') {
-					prefix_end += 1
-				}
+				prefix_end += 3 + leading_space(source[prefix_end + 3:line_end])
 			}
 		}
 		if b.quote_depth > 0 && prefix_end < line_end && source[prefix_end] == '>' {
@@ -124,11 +114,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		}
 		if len(b.text.bytes) == 0 {
 			// The mark goes; the marks of the quotes of the item stay.
-			quotes := lead
-			for quotes > line && source[quotes - 1] != '>' {
-				quotes -= 1
-			}
-			strings.write_bytes(&out, source[line:quotes > line ? lead : line])
+			strings.write_bytes(&out, source[line:after_quote_marks(source, line, lead) > line ? lead : line])
 			return line, line_end, strings.to_string(out), line + strings.builder_len(out)
 		}
 		strings.write_string(&out, nl)
@@ -150,6 +136,17 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	// Under the text of the line: after its indent and its marks of
 	// quotes.
 	return carry(&out, nl, source[line:min(lead, offset)], offset)
+}
+
+// The offset after the last ">" of a quote mark in source[from:to], or
+// `from` when there is none.
+@(private = "file")
+after_quote_marks :: proc(source: []u8, from, to: int) -> int {
+	at := to
+	for at > from && source[at - 1] != '>' {
+		at -= 1
+	}
+	return at
 }
 
 // What a typed character does when it is a bracket or a quote mark.
@@ -206,7 +203,7 @@ pair_typed :: proc(source: []u8, from, to: int, char: u8, closers: int) -> (key:
 	}
 	if close == char && from > 0 {
 		before := source[from - 1]
-		if before == char || before >= 0x80 || before == '_' || (before >= '0' && before <= '9') || (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') {
+		if before == char || before >= 0x80 || word_byte(before) {
 			return .None, close
 		}
 	}
