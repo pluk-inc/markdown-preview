@@ -758,3 +758,72 @@ test_picture_sources_for_a_dark_page :: proc(t: ^testing.T) {
 	testing.expect_value(t, plain.address, "plain.png")
 	testing.expect_value(t, plain.dark, "")
 }
+
+// A "<table>" of raw HTML is a table: a row for each "<tr>", the first
+// row the header, the text, styles, links, and pictures of its cells,
+// the alignment of `align`, and empty cells for `colspan` and
+// `rowspan`. It has no table edits.
+@(test)
+test_html_table :: proc(t: ^testing.T) {
+	cell :: proc(doc: ^Document, block, i: int) -> string {
+		return string(block_at(doc, block).cells[i].bytes[:])
+	}
+	doc := parse(`Before.
+
+<table>
+  <tr>
+    <th>Name</th>
+    <th align="right">Count</th>
+  </tr>
+  <tr>
+    <td><b>Apples</b>
+      and pears</td>
+    <td>12</td>
+  </tr>
+  <tr><td colspan="2">Both<br>lines</td></tr>
+  <tr><td rowspan="2">Tall</td><td>a</td></tr>
+  <tr><td>b</td></tr>
+</table>
+
+After.
+`)
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 3)
+	b := block_at(&doc, 1)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect_value(t, b.columns, 2)
+	testing.expect_value(t, len(b.cells), 10)
+	testing.expect_value(t, b.aligns[1], base.Align.Right)
+	testing.expect_value(t, cell(&doc, 1, 0), "Name")
+	testing.expect_value(t, cell(&doc, 1, 2), "Apples and pears")
+	testing.expect(t, .Bold in b.cells[2].spans[0].style)
+	testing.expect_value(t, cell(&doc, 1, 3), "12")
+	testing.expect_value(t, cell(&doc, 1, 4), "Both\nlines")
+	testing.expect_value(t, cell(&doc, 1, 5), "")
+	testing.expect_value(t, cell(&doc, 1, 6), "Tall")
+	testing.expect_value(t, cell(&doc, 1, 7), "a")
+	testing.expect_value(t, cell(&doc, 1, 8), "")
+	testing.expect_value(t, cell(&doc, 1, 9), "b")
+	testing.expect(t, b.two_shapes)
+	testing.expect(t, !b.pictured)
+	testing.expect(t, !table_op_allowed(b, .Row_Below, 1, 0))
+	testing.expect_value(t, string(block_at(&doc, 2).text.bytes[:]), "After.")
+	// A table with an empty line in it is two blocks of HTML: its tags
+	// stay plain.
+	split := parse("<table>\n<tr><td>a</td>\n\n<td>b</td></tr>\n</table>\n")
+	defer destroy(&split)
+	for i in 0 ..< split.count {
+		testing.expect(t, block_at(&split, i).kind != .Table)
+	}
+}
+
+// A picture in a cell of a table of HTML marks the table as one with
+// pictures, so its rows get the height of the picture when it loads.
+@(test)
+test_html_table_with_a_picture :: proc(t: ^testing.T) {
+	doc := parse("<table>\n<tr><td><img src=\"a.png\" width=\"64\"><br>Name</td></tr>\n</table>\n")
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect(t, b.pictured)
+}

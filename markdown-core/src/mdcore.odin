@@ -3600,7 +3600,7 @@ table_delete :: proc(ctx: ^Ctx, move: Move) -> (changed, handled: bool) {
 		return
 	}
 	b := document.block_at(&ctx.doc, at.block)
-	if b.kind != .Table || b.columns <= 0 || at.cell >= len(b.cells) {
+	if !document.markdown_table(b) || b.columns <= 0 || at.cell >= len(b.cells) {
 		return
 	}
 	text := len(b.cells[at.cell].bytes)

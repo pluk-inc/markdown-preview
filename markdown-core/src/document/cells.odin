@@ -139,6 +139,12 @@ cells_reader_copy :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynam
 // select it.
 cells_source :: proc(doc: ^Document, block: int, cells: Cells, out: ^[dynamic]u8) {
 	b := block_at(doc, block)
+	// A table of raw HTML has no rows of pipes to copy: its text, as
+	// Copy as Plain Text gives it.
+	if !markdown_table(b) {
+		cells_reader_copy(doc, block, cells, out)
+		return
+	}
 	// One map of the table for the copies of all of its cells.
 	pairs: [dynamic]Pair
 	defer delete(pairs)
@@ -244,7 +250,7 @@ cells_empty :: proc(doc: ^Document, block: int, cells: Cells) -> bool {
 // `allocator`. False when the source has none of the cells.
 cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := context.allocator) -> (start, end: int, text: string, ok: bool) {
 	b := block_at(doc, block)
-	if b.kind != .Table {
+	if !markdown_table(b) {
 		return
 	}
 	source := doc.source
@@ -286,7 +292,7 @@ cells_clear_edit :: proc(doc: ^Document, block: int, cells: Cells, allocator := 
 rows_delete_edit :: proc(doc: ^Document, block: int, rows: [2]int, allocator := context.allocator) -> (start, end: int, text: string, row: int, ok: bool) {
 	b := block_at(doc, block)
 	count := table_rows(b)
-	if b.kind != .Table || rows[0] < 0 || rows[1] >= count || rows[0] > rows[1] {
+	if !markdown_table(b) || rows[0] < 0 || rows[1] >= count || rows[0] > rows[1] {
 		return
 	}
 	left := count - (rows[1] - rows[0] + 1)

@@ -73,9 +73,7 @@ let sum = 1 &lt; 2
 
 ## A picture for a dark page
 
-A `<picture>` with a `<source>` for `prefers-color-scheme: dark` shows that
-picture on a dark page and the `<img>` on a light page, as GitHub shows a
-logo with light letters:
+A `<picture>` with a `<source>` for `prefers-color-scheme: dark` shows that picture on a dark page and the `<img>` on a light page, as GitHub shows a logo with light letters:
 
 <p align="center">
   <picture>
@@ -83,3 +81,26 @@ logo with light letters:
     <img src="https://img.shields.io/badge/page-light-f6f8fa" alt="The look of the page">
   </picture>
 </p>
+
+## A table of HTML
+
+A `<table>` is a table, with `align` on its cells, links, pictures, and `<br>` in them, as READMEs show their contributors:
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/octocat"><img src="https://github.com/octocat.png" width="64" alt="octocat"/><br /><sub><b>The Octocat</b></sub></a></td>
+    <td align="center"><a href="https://github.com/github"><img src="https://github.com/github.png" width="64" alt="github"/><br /><sub><b>GitHub</b></sub></a></td>
+  </tr>
+</table>
+
+A `<th>` row is the header, and `colspan` gives an empty cell after its cell:
+
+<table>
+  <thead>
+    <tr><th>Key</th><th align="right">Default</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>width</code></td><td align="right">720</td></tr>
+    <tr><td colspan="2"><em>A cell over two columns</em></td></tr>
+  </tbody>
+</table>

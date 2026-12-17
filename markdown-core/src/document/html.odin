@@ -39,6 +39,7 @@ Html_Tag :: enum u8 {
 	B,
 	Blockquote,
 	Br,
+	Caption,
 	Center,
 	Cite,
 	Code,
@@ -73,9 +74,16 @@ Html_Tag :: enum u8 {
 	Sub,
 	Summary,
 	Sup,
+	Table,
+	Tbody,
+	Td,
 	Template,
 	Textarea,
+	Tfoot,
+	Th,
+	Thead,
 	Title,
+	Tr,
 	Tt,
 	U,
 	Var,
@@ -88,6 +96,7 @@ html_tag_names := [Html_Tag]string {
 	.B        = "b",
 	.Blockquote = "blockquote",
 	.Br       = "br",
+	.Caption  = "caption",
 	.Center   = "center",
 	.Cite     = "cite",
 	.Code     = "code",
@@ -122,9 +131,16 @@ html_tag_names := [Html_Tag]string {
 	.Sub      = "sub",
 	.Summary  = "summary",
 	.Sup      = "sup",
+	.Table    = "table",
+	.Tbody    = "tbody",
+	.Td       = "td",
 	.Template = "template",
 	.Textarea = "textarea",
+	.Tfoot    = "tfoot",
+	.Th       = "th",
+	.Thead    = "thead",
 	.Title    = "title",
+	.Tr       = "tr",
 	.Tt       = "tt",
 	.U        = "u",
 	.Var      = "var",
@@ -241,7 +257,7 @@ is_name_start :: proc(c: u8) -> bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-@(private = "file")
+@(private)
 is_name_byte :: proc(c: u8) -> bool {
 	return is_name_start(c) || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ':' || c == '.'
 }

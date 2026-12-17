@@ -6070,3 +6070,43 @@ in (Decisions, "Syntax colors"); what is open of them is above
   of the `<img>`, which is the one it edits. Not done: an `<img>` with
   `#gh-dark-mode-only` or `#gh-light-mode-only` (two images, one
   hidden on each look).
+- **2026-12-17** — Raw HTML, `<table>` (phase 7 of
+  `native-html-tags-plan.md`). `html_table` reads a `<table>` that
+  starts its line, with its end tag at the end of a line of the same
+  block of HTML, as `html_pre` reads a `<pre>`: one `Block_Kind.Table`
+  with `two_shapes` (its HTML at the caret). The rows and cells are
+  read first (`Html_Table`, `Html_Row`, `Html_Cell`: a row for each
+  `<tr>`, a cell for `<td>`/`<th>`, `thead`/`tbody`/`tfoot` ignored),
+  then the columns are the most cells of a row and each row is padded,
+  because the parser gives no column count as it does for a Markdown
+  table. The first row is the header (D4 of the plan; a table with no
+  `<th>` too). `colspan` and `rowspan` add empty cells (`Html_Table.down`
+  for the rows below), not joined cells. A cell's edge is the source
+  between its tags, so a click in it puts the caret there (with no
+  edges the caret walk found "no caret at a click"); a cell with no
+  source (from a span) is MISSING at the end of the one before. A
+  picture in a cell marks `p.table` (`append_object`), so
+  `b.pictured` is read from it: without it a row kept its height when
+  the picture loaded and the picture drew over the row below.
+  The places of the text of a cell are noted with `len(p.cells)` as
+  their cell (`append_text`), which is 0 here (the cells are made
+  after the table is read): each cell keeps the range of its places
+  (`Html_Cell.places`), and they get the cell's number when the table is
+  made. Without that each piece mapped to cell 0, and the caret walk
+  found it (Shift+Right out of the table and back did not come back).
+  `markdown_table` (a table that is not `two_shapes`) is the test of
+  the edits and copies that write rows of pipes: `table_op_allowed`
+  (the Row and Column menus are off), `cells_clear_edit`,
+  `rows_delete_edit`, Backspace in an empty cell, and `cells_source`
+  (a copy of cells of an HTML table is their text, as Copy as Plain
+  Text). The "</table>" is found with a byte search, kept for the
+  `<table>` tags before it (`Html_Run.table_close`, as `pre_close`).
+  Of 1,009 tables in the README survey, 858 (85%) have no empty line and
+  show as tables; the others have Markdown in their cells (an empty
+  line ends the block of HTML) and stay plain. The Return steps of the
+  caret walk fail for a table as for `<div>` with two `<p>` on main.
+  The walk's line-down check reads a correct step as "higher" when the
+  step goes from one block that shows its source to the next one (two
+  tables with no text between them): two blocks change their height
+  and the check knows only the sum (`page_moved`).
+
