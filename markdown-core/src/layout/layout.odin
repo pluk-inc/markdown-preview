@@ -443,7 +443,9 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.style = style
 	l.m = base.metrics(style)
 	l.width = width
-	l.column = width - 2 * l.m.page_pad
+	// Paper has its margins at the sides: the padding of the page is
+	// only the room above and below its blocks there (`part_start`).
+	l.column = width - 2 * (on_paper(l) ? 0 : l.m.page_pad)
 	if l.m.column > 0 {
 		l.column = min(l.column, l.m.column)
 	}
@@ -544,10 +546,22 @@ remake_range :: proc(l: ^Layout, first, count: int) {
 // its first block.
 @(private)
 part_start :: proc(l: ^Layout, part: int) -> f32 {
-	return part == 0 ? l.m.page_pad * TOP_PAD : 0
+	return part == 0 ? page_top(l) : 0
 }
 
 TOP_PAD :: 0.6 // the room above the first block, in page paddings
+
+// The room above the panel of front matter, or the first block when there
+// is none: none on paper, whose margin is that room. Below the panel the
+// room is the one of the page, on paper too (`panel_begin`).
+page_top :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad * TOP_PAD
+}
+
+// The room below the last block: none on paper, whose margin is that room.
+page_end :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad
+}
 
 // Gives each part its top from the heights of the parts above it, and
 // the page its height.
@@ -560,15 +574,15 @@ sum_tops :: proc(l: ^Layout) {
 		top += f64(part.height)
 	}
 	if len(l.parts) == 0 {
-		top += f64(l.m.page_pad * TOP_PAD)
+		top += f64(page_top(l))
 		// Below a panel, the line of the caret of a document with no
 		// block is in the page: a panel higher than the view would
 		// leave it below the end of the page, where no scroll goes.
 		if l.panel.height > 0 {
-			top += f64(text_line_height(l, nil) + l.m.page_pad)
+			top += f64(text_line_height(l, nil) + page_end(l))
 		}
 	} else {
-		top += f64(l.m.page_pad)
+		top += f64(page_end(l))
 	}
 	l.content_height = top - l.origin
 }
@@ -701,6 +715,7 @@ destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
 	delete(l.panel_edit.text)
+	delete(l.panel_edit.key)
 	for steps in l.icons {
 		delete(steps)
 	}
@@ -968,13 +983,13 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
-	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
+	para.handle = shape_text(l, string(para.src.bytes[from:to]), runs[:], on_paper(l) ? paper_pieces(l, part, para) : nil)
 }
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // Breaks a paragraph of the open part into lines of `width` at (x, y).
@@ -987,9 +1002,15 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
-	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	block := &l.doc.parts[l.open].blocks[len(l.work.boxes) - 1]
+	pictured := para.src != nil && !para.mono && block.pictured
 	align := align
-	if pictured && formula_alone(l, para) {
+	// A formula that stands alone is in the middle of its room; in the
+	// text of a block with a marker (a list item, a task, a note, the
+	// title of an alert) it stays beside the marker. Other texts of such
+	// a block (the cells of a table) keep the middle.
+	beside_marker := block.marker != .None && para.src == &block.text
+	if pictured && !beside_marker && formula_alone(l, para) {
 		align = .Center
 	}
 	para.align = align
@@ -2408,8 +2429,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
 	if l.next == 0 {
-		// A new block: the state that the reader gave it.
-		view = card ? l.code_views[key] : {wrapped = true}
+		// A new block: the state that the reader gave it. Paper cannot
+		// scroll, so its code wraps.
+		view = card && !on_paper(l) ? l.code_views[key] : {wrapped = true}
 		if view.table {
 			// Of a table that was here before this block.
 			view = {}

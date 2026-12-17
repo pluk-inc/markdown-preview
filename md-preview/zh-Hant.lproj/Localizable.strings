@@ -354,7 +354,7 @@
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
 "Use the experimental native renderer" = "使用實驗性原生算繪引擎";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "開啟文件速度更快，且佔用較少記憶體。目前尚不支援匯出功能，其編輯模式也僅提供基本功能。";
+"Opens documents faster and uses less memory. It exports only PDF for now, and its Edit Mode has only the basics." = "開啟文件更快，記憶體用量更少。目前僅支援匯出 PDF，編輯模式也只有基本功能。";
 "Code block language" = "程式碼區塊語言";
 "Code" = "程式碼";
 "Use “%@”" = "使用「%@」";

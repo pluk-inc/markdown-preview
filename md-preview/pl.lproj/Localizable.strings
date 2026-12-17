@@ -355,7 +355,7 @@
 "App links" = "Łącza aplikacji";
 "Renderer" = "Silnik renderowania";
 "Use the experimental native renderer" = "Używaj eksperymentalnego natywnego silnika renderowania";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "Otwiera dokumenty szybciej i zużywa mniej pamięci. Nie obsługuje jeszcze eksportu, a jego tryb edycji oferuje tylko podstawowe funkcje.";
+"Opens documents faster and uses less memory. It exports only PDF for now, and its Edit Mode has only the basics." = "Otwiera dokumenty szybciej i zużywa mniej pamięci. Na razie eksportuje tylko do formatu PDF, a jego tryb edycji oferuje jedynie podstawowe funkcje.";
 "Code block language" = "Język bloku kodu";
 "Code" = "Kod";
 "Use “%@”" = "Użyj „%@”";

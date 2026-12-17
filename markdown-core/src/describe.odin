@@ -11,6 +11,7 @@ import "core:sync"
 import "document"
 import "history"
 import "layout"
+import "source"
 
 // See the header: `mdcore_block_info`, field by field.
 Host_Block :: struct {
@@ -357,6 +358,18 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		// The view of the source: its selection is bytes of the source.
+		if ctx.plain_caret < 0 {
+			return false
+		}
+		first, last, selected := plain_selected(ctx)
+		if !selected {
+			first, last = ctx.plain_caret, ctx.plain_caret
+		}
+		from^, to^ = c.long(first), c.long(last)
+		return true
+	}
 	if ctx.caret < 0 {
 		return false
 	}
@@ -382,7 +395,19 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 	// `select_to` holds the view.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || ctx.doc.count == 0 || from < 0 || to < from || int(to) > len(ctx.doc.source) {
+	if from < 0 || to < from || int(to) > len(ctx.doc.source) {
+		return false
+	}
+	if ctx.plain_on {
+		if ctx.plain_caret < 0 {
+			return false
+		}
+		hold(ctx)
+		history.seal(&ctx.history)
+		plain_select(ctx, int(from), int(to))
+		return true
+	}
+	if ctx.caret < 0 || ctx.doc.count == 0 {
 		return false
 	}
 	// A move of the caret: typing after it is a step of Undo of its own.
@@ -401,7 +426,23 @@ mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	size := len(ctx.doc.source)
-	if !ctx.layout_valid || ctx.doc.count == 0 || from < 0 || to < from || int(to) > size {
+	if from < 0 || to < from || int(to) > size {
+		return 0
+	}
+	if ctx.plain_on {
+		// The view of the source: one rectangle, from the first row of the
+		// range to its last.
+		if !ctx.plain_valid {
+			return 0
+		}
+		if capacity > 0 {
+			x, y, width, height: f64
+			plain_range_bounds(ctx, int(from), int(to), &x, &y, &width, &height)
+			out[0] = {x, y, width, height}
+		}
+		return 1
+	}
+	if !ctx.layout_valid || ctx.doc.count == 0 {
 		return 0
 	}
 	a := source_address(ctx, int(from))
@@ -472,6 +513,13 @@ mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		if !ctx.plain_valid {
+			return -1
+		}
+		offset, _ := source.offset_at(&ctx.plain, f32(x), y)
+		return c.long(offset)
+	}
 	if !ctx.layout_valid || ctx.doc.count == 0 {
 		return -1
 	}

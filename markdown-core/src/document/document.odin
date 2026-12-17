@@ -574,6 +574,14 @@ block_at_offset :: proc(doc: ^Document, offset: int) -> int {
 	return doc.starts[lo - 1] + first - 1
 }
 
+// `block_at_offset`, and if the offset is in the lines of the block:
+// false for one in the empty lines after it, and before the first block
+// (front matter, a definition of a link at the start).
+block_of_offset :: proc(doc: ^Document, offset: int) -> (block: int, inside: bool) {
+	block = block_at_offset(doc, offset)
+	return block, offset >= block_start(doc, block) && offset <= content_end(doc, block)
+}
+
 // How many lines of the source end between two offsets. A line ends
 // with LF, CR LF (counted at its LF), or CR alone, as the parser reads
 // lines.

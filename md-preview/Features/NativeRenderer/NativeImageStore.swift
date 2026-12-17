@@ -56,6 +56,18 @@ actor NativeImageStore {
         let bytesPerRow: Int
         /// For one picture of an animation.
         var animation: Animation?
+
+        /// The format of the bytes, for CoreGraphics.
+        static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+
+        /// The pixels as an image.
+        var cgImage: CGImage? {
+            guard let provider = CGDataProvider(data: bytes as CFData),
+                  let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+            return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                           bytesPerRow: bytesPerRow, space: space, bitmapInfo: CGBitmapInfo(rawValue: Self.bitmapInfo),
+                           provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        }
     }
 
     /// What the view needs for the next picture of an animation.
@@ -113,6 +125,8 @@ actor NativeImageStore {
     }
 
     private var closed = false
+    /// The store's page shows another document now: it loads no picture.
+    var isClosed: Bool { closed }
 
     /// The sizes of the pictures of some addresses, given to `answer` on
     /// the main thread: the ones of files in one call, so the page gets
@@ -466,7 +480,7 @@ actor NativeImageStore {
                 guard let context = CGContext(
                     data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
                     bytesPerRow: bytesPerRow, space: space,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                    bitmapInfo: Pixels.bitmapInfo
                 ) else { return false }
                 draw(context, CGRect(x: 0, y: 0, width: width, height: height))
                 return true
