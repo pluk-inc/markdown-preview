@@ -385,11 +385,16 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 plain_blockless_make :: proc(src: []u8, doc: ^document.Document, front: int) -> (piece: Plain_Piece, made: bool) {
 	html: [dynamic][2]int
 	defer delete(html)
-	document.html_of_blockless(doc, &html)
-	if len(html) == 0 || front >= len(src) {
+	if front >= len(src) {
 		return
 	}
+	document.html_of_blockless(doc, &html)
+	// A piece also with no HTML (only definitions of links): it has no
+	// looks, and the next lines do not parse all of the source again.
 	piece.start, piece.end = front, len(src)
+	if len(html) == 0 {
+		return piece, true
+	}
 	paint := Paint{make([]source.Look, piece.end - piece.start), piece.start}
 	defer delete(paint.looks)
 	for range in html {

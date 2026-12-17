@@ -32,7 +32,10 @@ piece_marks_destroy :: proc(marks: ^Piece_Marks) {
 // the source: the page hides that HTML (comments, "<script>"), and the
 // source shows it. One parse of all of the source.
 html_of_blockless :: proc(doc: ^Document, html: ^[dynamic][2]int) {
-	fresh := parse_piece(doc.source, 0, len(doc.source), doc.line_breaks, at_start = true, note_all = true, html_ranges = html)
+	// (The document of the parse owns its text: a copy.)
+	text := make([]u8, len(doc.source))
+	copy(text, doc.source)
+	fresh := parse_piece(text, 0, len(text), doc.line_breaks, at_start = true, note_all = true, html_ranges = html)
 	destroy(&fresh)
 }
 
