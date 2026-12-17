@@ -154,7 +154,12 @@ Renderer :: struct {
 	shown:         u64,
 }
 
+// With no surface (`surface` nil, for paper) the renderer makes no GPU
+// object, and has no size: a frame of it draws nothing.
 init :: proc(r: ^Renderer, surface: rawptr) {
+	if surface == nil {
+		return
+	}
 	shared_init()
 	r.layer = cast(^CA.MetalLayer)surface
 	r.layer->setDevice(shared.device)
@@ -174,6 +179,10 @@ init :: proc(r: ^Renderer, surface: rawptr) {
 	r.layer->setFramebufferOnly(true)
 }
 
+has_surface :: proc(r: ^Renderer) -> bool {
+	return r.layer != nil
+}
+
 destroy :: proc(r: ^Renderer) {
 	release_objects(r)
 	pictures_clear(r)
@@ -187,6 +196,9 @@ destroy :: proc(r: ^Renderer) {
 resize :: proc(r: ^Renderer, width, height, scale, page_width: f32) {
 	r.width, r.height, r.scale = width, height, scale
 	r.page_width = page_width
+	if !has_surface(r) {
+		return
+	}
 	r.layer->setContentsScale(f64(scale))
 	r.layer->setDrawableSize(CG.Size{f64(width * scale), f64(height * scale)})
 }
@@ -344,6 +356,9 @@ pictures_clear :: proc(r: ^Renderer) {
 }
 
 set_selection :: proc(r: ^Renderer, quads: []base.Quad) {
+	if !has_surface(r) {
+		return
+	}
 	replace_quads(&r.selection, quads)
 }
 
@@ -468,7 +483,7 @@ Drawable :: ^CA.MetalDrawable
 
 // The layer has a size, and a frame of it draws into a drawable.
 has_size :: proc(r: ^Renderer) -> bool {
-	return r.width > 0 && r.height > 0
+	return has_surface(r) && r.width > 0 && r.height > 0
 }
 
 // Waits for a free drawable of the layer and keeps it for a frame (a

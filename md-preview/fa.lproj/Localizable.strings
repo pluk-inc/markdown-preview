@@ -354,7 +354,7 @@
 "App links" = "پیوندهای برنامه";
 "Renderer" = "رندرگر";
 "Use the experimental native renderer" = "استفاده از رندرگر بومی آزمایشی";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "سندها را سریع‌تر باز می‌کند و حافظهٔ کمتری مصرف می‌کند. هنوز امکان خروجی گرفتن ندارد و حالت ویرایش آن فقط امکانات پایه را دارد.";
+"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "اسناد را سریع‌تر باز می‌کند و حافظهٔ کمتری مصرف می‌کند. هنوز EPUB صادر نمی‌کند و حالت ویرایش آن فقط امکانات اولیه را دارد.";
 "Code block language" = "زبان بلوک کد";
 "Code" = "کد";
 "Use “%@”" = "استفاده از «%@»";
@@ -416,6 +416,8 @@
 "Discord Community" = "انجمن Discord";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "بستن";
+"Enter Full Screen" = "ورود به تمام‌صفحه";
+"Exit Full Screen" = "خروج از تمام‌صفحه";
 "Support Markdown Preview" = "از Markdown Preview حمایت کنید";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview رایگان و متن‌باز است. یک قهوه کمک می‌کند همین‌طور بماند.";
 "Bold Text" = "متن ضخیم";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "تصویری را برای نمایش به‌جای این تصویر انتخاب کنید.";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "پوشهٔ حاوی این فایل Markdown را برای ذخیرهٔ تصویر انتخاب کنید.";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "نقل‌قول";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "ریاضی";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "نمودار";

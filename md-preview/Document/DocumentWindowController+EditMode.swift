@@ -60,8 +60,7 @@ extension DocumentWindowController {
         syncSidebarToolbarState()
     }
 
-    /// The source mode is of the web editor: the native renderer's Edit
-    /// mode does not have it.
+    /// True when the editor of this window can show the Markdown source.
     var canToggleSourceMode: Bool {
         isEditing && mainSplit?.formattingEditor?.formattingControls.contains(.sourceMode) == true
     }
@@ -135,6 +134,7 @@ extension DocumentWindowController {
 
     func applyEditorSourceModeSetting() {
         mainSplit?.editorViewController?.applySourceMode()
+        (mainSplit?.formattingEditor as? NativeRendererView)?.applySourceMode()
         updateSourceModeButton()
     }
 

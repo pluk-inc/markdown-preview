@@ -7,6 +7,13 @@
       "skillPath": "skills/amore-cli/SKILL.md",
       "computedHash": "d2a569cc64397d101b22fb262cbd6e28daeb577d40ca957723999925057227b3"
     },
+    "gh-stack": {
+      "commit": "80b6d6e910cc1b7eaa26b961d7721ade21084fed",
+      "computedHash": "4ff26e30a0103af77552e5eebbabfbf80734fd23b1485f0c513a0b35a3126613",
+      "skillPath": "skills/gh-stack/SKILL.md",
+      "source": "github/gh-stack",
+      "sourceType": "github"
+    },
     "swift-concurrency": {
       "source": "avdlee/swift-concurrency-agent-skill",
       "sourceType": "github",
