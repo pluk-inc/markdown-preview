@@ -1020,6 +1020,10 @@ final class NativeRendererView: NSView {
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// This page shows its front matter closed to its first row: what it
+    /// gave the core last (`mdcore_set_front_closed`). Kept here, as the
+    /// core gives no panel while the source shows.
+    private var frontClosed = false
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1525,7 +1529,8 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        frontClosed = UserDefaults.standard.bool(forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -2064,12 +2069,7 @@ final class NativeRendererView: NSView {
         // with Return is in the text that prints, and so is the key of a
         // new entry, as in the text that is saved.
         commitFrontValue()
-        // The text first: it finishes the load of the document, so the
-        // panel is there when its state is read.
-        let markdown = sourceTextWithFrontKey(counts: false)
-        var panel = mdcore_front_panel_place()
-        let closed = mdcore_front_panel(ctx, &panel) && panel.closed
-        return (markdown, imageStore, closed)
+        return (sourceTextWithFrontKey(counts: false), imageStore, frontClosed)
     }
 
     /// All of the text of the document, as the core has it now. Never
@@ -4026,8 +4026,9 @@ extension NativeRendererView {
         var panel = mdcore_front_panel_place()
         guard mdcore_front_panel(ctx, &panel) else { return }
         endFrontValue(commit: true)
-        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
-        mdcore_set_front_closed(ctx, !panel.closed)
+        frontClosed = !panel.closed
+        UserDefaults.standard.set(frontClosed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         setNeedsDraw()
         updatePageArea()
         followFrontDisclosure()
