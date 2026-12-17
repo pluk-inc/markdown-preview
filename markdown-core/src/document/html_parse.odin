@@ -955,6 +955,12 @@ html_block_end :: proc(p: ^Parser) {
 				html_style(h, tag, false)
 			}
 		}
+		// A tag that put something in a block (a picture, a line break,
+		// a title with no text) is in it to its end, which can be on a
+		// later line.
+		if run.text_end > token.start {
+			run.text_end = max(run.text_end, token.end)
+		}
 	}
 	html_run_end(p, &run)
 	html_link_close(p)
