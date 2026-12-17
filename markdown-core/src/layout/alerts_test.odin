@@ -157,7 +157,7 @@ test_a_closed_alert_shows_its_title_only :: proc(t: ^testing.T) {
 			testing.expect(t, box.top == box.bottom && box.top == part.boxes[0].bottom)
 			testing.expect(t, box.line_first == box.line_end && box.decor_first == box.decor_end && box.para_first == box.para_end)
 		}
-		testing.expect(t, abs(part.boxes[3].top - part.boxes[0].bottom - space_above(l, document.block_at(l.doc, 3), l.m.body)) < 0.01)
+		testing.expect(t, abs(part.boxes[3].top - part.boxes[0].bottom - space_above(l, after_empty(l, 3), document.block_at(l.doc, 3), l.m.body)) < 0.01)
 		icons := records_of(l, 0, .Icon)
 		if testing.expect_value(t, len(icons), 2) {
 			testing.expect_value(t, icons[1].icon, ICON_CLOSED)

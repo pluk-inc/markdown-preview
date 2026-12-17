@@ -367,30 +367,9 @@ replace_range_kept :: proc(doc: ^Document, from, to: int, text: string, held: He
 		edit, caret = whole_blocks(doc, line, last, text, allocator, kept)
 		return edit, caret, true
 	}
-	// From an empty paragraph: what comes in its place is a paragraph of
-	// its own, at the line of the empty one (`empty_text`). Not for
-	// empty lines only that go: the lines after them are as they were.
-	if empty_at(doc, first, from) > 0 && (len(text) > 0 || first != last) {
-		led := empty_text(doc, text)
-		defer delete(led)
-		edit, caret = range_edit(pairs, doc.source, from, to, led, allocator, kept)
-	} else {
-		edit, caret = range_edit(pairs, doc.source, from, to, text, allocator, kept)
-	}
-	// All of the text of a paragraph went, and nothing came: its line
-	// stays, as an empty line. The paragraph had an empty line before
-	// it, which showed as no line; with the text out, that one shows,
-	// so one of the two goes with the text, and the caret is in the
-	// line where the paragraph was.
-	if len(edit.text) == 0 && first > 0 && a.kind == .Paragraph && a.list_depth == 0 && a.quote_depth == 0 && edit.start == line {
-		source := doc.source
-		line_end, _ := line_at(source, edit.end)
-		before := break_before(source, line)
-		above := line_start(source, before)
-		if line_end == edit.end && before < line && blank(source[above:before]) && block_at(doc, first - 1).kind != .Rule {
-			edit.start, caret, line = above, above, above
-		}
-	}
+	// Each line of the source is a line of the page: no line goes in or
+	// out around the range.
+	edit, caret = range_edit(pairs, doc.source, from, to, text, allocator, kept)
 	// The line under a heading is a line of the heading after its text:
 	// it goes after the first line of what stays of the last block, so
 	// the first block is the heading that it was, with that text. Only

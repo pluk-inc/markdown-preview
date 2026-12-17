@@ -943,9 +943,9 @@ final class NativeRendererView: NSView {
     /// the source of the document, in bytes, and the text itself, which
     /// the system's text input counts in UTF-16 units. The next form of
     /// it, or the final text, takes its place.
-    /// `lead`: the bytes that the core put before the text when it went
-    /// into an empty line (a line break). They go with the text when
-    /// the input method takes all of it back.
+    /// `lead`: the bytes that the core put before the text, if any (the
+    /// first line of code in a fence with no line). They go with the
+    /// text when the input method takes all of it back.
     private var markedText: (start: Int, length: Int, text: String, selection: NSRange, lead: Int)?
     /// The caret that the reader sees: the system's own, which blinks as
     /// the system's settings say. It is on the page, at the place that
@@ -5352,8 +5352,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let end = start + (marked?.length ?? 0)
         markedText = nil
         guard hasCaret, start >= 0 else { return (start, 0, false) }
-        // With all of the text of the input method taken back, the line
-        // break that came with it goes too: the line is empty again.
+        // With all of the text of the input method taken back, what the
+        // core put before it goes too.
         if text.isEmpty { start -= marked?.lead ?? 0 }
         var applied = true
         text.withUTF8 { utf8 in
@@ -5381,8 +5381,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The core put nothing in (a selection that it has no edit for):
         // no text of an input method is in the document.
         guard applied else { return (-1, 0, false) }
-        // The text ends at the caret. In an empty line the core put a
-        // line break before it, so it starts later than `start`.
+        // The text ends at the caret. Where the core put bytes before
+        // it, it starts later than `start`.
         let placed = mdcore_caret_offset(ctx) - text.utf8.count
         return (placed, marked?.lead ?? max(placed - start, 0), true)
     }

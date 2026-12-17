@@ -3190,9 +3190,12 @@ The order of the next steps, from the review of the second step:
   stayed at the end of the text before it until a character came.
   - **An empty paragraph** (`document/empties.odin`) is a line of the
     source with nothing in it right after the lines of a block: each
-    such line but the last one, as the web editor shows them (the
-    maintainer chose that, 2026-11-25; a first form had only the lines
-    where typed text is a paragraph by itself). Each block has their
+    such line, also the one before the next block, as an editor of the
+    lines of the source shows them (the maintainer chose that on
+    2026-12-17, in place of "each but the last" of 2026-11-25, after
+    the caret skipped the one empty line between a heading and a
+    paragraph). The line break at the end of the source is no line.
+    Each block has their
     number (`Shape.empties`, so a change of the empty lines after a
     block is a change of that block for a layout), and each is an
     address of the text of its block: the end of its last text, with
@@ -3200,18 +3203,25 @@ The order of the next steps, from the review of the second step:
     (`Address.empty`; `empty_address`, `empty_of`, `empty_offset`).
     `place_of`, `address_for`, `step`, and the caret places of the
     layout know them, so a caret and the keys that move it need no
-    other kind of place. Text that is typed in one goes in with a line
-    break before it (`empty_text`, in `mdcore.typed`): it is then a
-    paragraph of its own, at the place of the line that it was typed
-    in. A block has none where text typed there breaks what is around
-    it: a rule (no text, so no address), a block before one that goes
-    on a list, lines after raw HTML or a definition of a link, code
-    with no end mark.
+    other kind of place. Text that is typed in one goes in that line of
+    the source, as in an editor of lines: right under a paragraph it is
+    the next line of that paragraph (it shows as a line of its own,
+    because a line break of the source shows as one unless the strict
+    line breaks setting is on), after an empty line it is a paragraph
+    of its own. A block has none after a rule (no text, so no address),
+    after raw HTML or a definition of a link (their lines are of no
+    block), and in code with no end mark (the lines are code).
   - **The page shows them**, in Read mode and in Edit Mode the same
-    (Decisions): the box of a block has a line at its bottom for each
-    (`layout.empty_height`), and all below is lower. A first form
-    showed them only in Edit Mode, with a switch; the maintainer saw
-    the page change between the two modes and said no.
+    (Decisions): the box of a block has a line of body text at its
+    bottom for each (`layout.empty_height`), and those lines are the
+    space above the next block, which then has no space of its own
+    (`layout.space_above`); only blocks with no empty line between keep
+    the space between two blocks. So the space above a block is of the
+    block before it, and a change that gives that block empty lines or
+    takes all of them away lays out the next block again
+    (`layout.remake_after`). A first form showed them only in Edit
+    Mode, with a switch; the maintainer saw the page change between the
+    two modes and said no.
   - **Return** (`document.line_break`, `mdcore_insert_break`) is of the
     block and not of the byte of the caret: in fenced code a line
     break; at the end of the text of a list item a new item of its
@@ -3220,15 +3230,16 @@ The order of the next steps, from the review of the second step:
     of the block (after the line under a heading, after the marks that
     end bold text); in an empty line one more; in an item with no
     text, that item becomes an empty line, so Return two times ends a
-    list; in the text, the spaces and the line break at the caret
-    become the one empty line between the two halves. The line breaks
-    are of the kind that the source has.
-  - **A delete** (`document.delete_back`) takes out an empty line, an
-    item with no text, and with the only character of a paragraph the
-    empty line before it, so the line of that paragraph stays as an
-    empty line. Return and then a delete, and a typed character and
-    then a delete, give the source of before: the two are tested as
-    pairs.
+    list; in the text, the spaces at the caret become one line break,
+    so the rest is the next line (of the same paragraph, in a
+    paragraph; under a heading, a paragraph). One line break each time,
+    as an editor of lines; two only where the source ends with no line
+    break. The line breaks are of the kind that the source has.
+  - **A delete** (`document.delete_back`) takes out an empty line and
+    an item with no text; with all of the text of a paragraph, the line
+    of that paragraph stays as an empty line. Return and then a delete,
+    and a typed character and then a delete, give the source of before:
+    the two are tested as pairs.
 - Done: a caret after a space at the end of a text. Markdown leaves the
   spaces at the end of a paragraph out of its text, so the caret did
   not move for a space until a character came after it, and a delete
@@ -3397,27 +3408,22 @@ The order of the next steps, from the review of the second step:
   a review finding. The parser knows: the closing fence and the line
   under a heading are lines of the block, the blank lines after code by
   its indent are not, an item with no text has the line of its mark.
-- The host knows that text in an empty line gets a line break before
-  it (`NativeRendererView.put`, the `lead` of the text of an input
-  method), to take it back with text that an input method takes back.
-  The core could say where the text starts.
 - A selection over empty paragraphs or over the spaces at the end of a
   text draws nothing on them and a copy leaves them out (`text_between`
   and `selected_part` read bytes of the text), and the pointer is not
   the text pointer over an empty paragraph. They are places of their
   own in `Address` now (`empty`, `spaces`), so this is for the
   selection work. A rule has no empty paragraphs (no text, so no
-  address).
+  address): the empty lines after a rule are no places yet, and
+  neither are the lines with only ">" in a quote.
 - Not as the web preview for empty lines: the web preview gives lines
-  with nothing in them no room, and this renderer shows each but the
-  last as a line, in Read mode too (Decisions). So a document with
-  more than one empty line between two blocks is longer here.
-- Not as the web editor for empty lines: none shows before a block
-  that goes on a list, after a rule, and after raw HTML or a definition
-  of a link (see above for the reason of each).
-- Not done for Return: in a table; at the end of a text whose next
-  block goes on a list (an item with more blocks, a block before a
-  nested item of another kind): nothing happens there; in a quote the
+  with nothing in them no room, and this renderer shows each as a line,
+  in Read mode too (Decisions). So the space between two blocks here is
+  a line, and a document with more empty lines is longer.
+- Not as the web editor for empty lines: none shows after a rule, and
+  after raw HTML or a definition of a link (see above for the reason of
+  each).
+- Not done for Return: in a table; in a quote the
   new paragraph is after the quote and not in it, and a quote that
   goes on below is cut in two; in the text, the rest can become
   another kind of block when it starts with a mark ("a - b" cut before
@@ -5766,3 +5772,17 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — Export as PDF of a native page, its two styles, and
   links, an outline, and details in a saved PDF (`mdcore_paper_links`;
   Decisions, "Export as PDF of a native page").
+- **2026-12-17** — Each empty line is a line of the page. The
+  maintainer tried Return between "#" and the text of a heading, and Up
+  and Down then skipped the one empty line between the empty heading
+  and its text, which the view of the source showed. The maintainer
+  chose, in place of "each but the last" (2026-11-25), the model of an
+  editor of lines (as Obsidian): each empty line of the source is a
+  line of the page and a place for the caret, in Read mode and Edit
+  Mode the same, and the space between two blocks is that line; text
+  typed in the line right under a paragraph is the next line of that
+  paragraph. Return puts in one line break, so Return at the start of
+  the text of a heading leaves "# " and the text on the next line, as
+  Obsidian does. A heading that is only its "#"s has a place for the
+  caret after them. Checked in the app with keys: Return in the
+  heading, then Up and Down through each line, with typed text in each.

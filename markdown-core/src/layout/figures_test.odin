@@ -111,11 +111,11 @@ figure_of :: proc(f: ^Fixture, block: int) -> (frame, drawing: Decor, ok: bool) 
 // A figure stands in a frame of the width of the text, as high as the
 // drawing with its padding, with the drawing at its own size in the
 // middle. The frame is a line with nothing in it, and the space above it
-// is the one of a table.
+// is the one of a table (with no empty line above it).
 @(test)
 test_a_figure_in_its_frame :: proc(t: ^testing.T) {
 	f: Fixture
-	setup(&f, "before\n\n```figure-test\n200 100\n```\n\nafter\n", 600)
+	setup(&f, "before\n```figure-test\n200 100\n```\nafter\n", 600)
 	defer teardown(&f)
 	testing.expect_value(t, check(&f.page), "")
 	frame, drawing, ok := figure_of(&f, 1)
@@ -333,7 +333,7 @@ test_a_copy_with_no_layout :: proc(t: ^testing.T) {
 @(test)
 test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	f: Fixture
-	source := "```figure-test\nnot a figure\n```\n\n```figure-test\n200 100\n```\n"
+	source := "```figure-test\nnot a figure\n```\n```figure-test\n200 100\n```\n"
 	setup(&f, source, 600)
 	defer teardown(&f)
 	_, _, failed := figure_of(&f, 0)
@@ -353,7 +353,7 @@ test_a_figure_that_shows_as_code :: proc(t: ^testing.T) {
 	testing.expect_value(t, record.made, 2)
 	// The caret in the second one: code, at the same place on the page.
 	top := f.page.parts[0].boxes[1].top
-	at := len("```figure-test\nnot a figure\n```\n\n") + 16
+	at := len("```figure-test\nnot a figure\n```\n") + 16
 	places, change := document.reveal_block(&f.doc, 1, at)
 	delete(places)
 	apply_change(&f.page, change)
@@ -416,9 +416,11 @@ test_a_figure_is_one_thing :: proc(t: ^testing.T) {
 	testing.expect_value(t, frame_h, frame.h)
 	_, _, framed = figure_y(&f.page, 0)
 	testing.expect(t, !framed)
-	// Down from the line above goes to its start.
+	// Down from the empty line above goes to its start.
 	first, _, _ := document.text_ends(&f.doc)
-	next, _, stepped := caret_line_step(&f.page, first, false, frame.x, true)
+	empty, _, _ := caret_line_step(&f.page, first, false, frame.x, true)
+	testing.expect_value(t, document.empty_of(&f.doc, empty), 1)
+	next, _, stepped := caret_line_step(&f.page, empty, false, frame.x, true)
 	testing.expect(t, stepped)
 	testing.expect_value(t, next, document.Address{block = 1})
 	quads: [dynamic]base.Quad
@@ -450,7 +452,7 @@ test_a_figure_is_one_thing :: proc(t: ^testing.T) {
 @(test)
 test_a_line_up_into_a_figure :: proc(t: ^testing.T) {
 	f: Fixture
-	source := "before\n\n```figure-test\n200\n100\n```\n\nafter\n"
+	source := "before\n\n```figure-test\n200\n100\n```\nafter\n"
 	setup(&f, source, 600)
 	defer teardown(&f)
 	_, _, ok := figure_of(&f, 1)
@@ -501,7 +503,7 @@ test_a_line_up_into_a_figure :: proc(t: ^testing.T) {
 @(test)
 test_a_figure_that_fails_shows_its_message :: proc(t: ^testing.T) {
 	f: Fixture
-	setup(&f, "before\n\n```figure-test\nerror here\n  two\n\n```\n\n```figure-test\n```\n\nafter\n", 600)
+	setup(&f, "before\n```figure-test\nerror here\n  two\n\n```\n```figure-test\n```\nafter\n", 600)
 	defer teardown(&f)
 	testing.expect_value(t, check(&f.page), "")
 	part := &f.page.parts[0]
@@ -1021,14 +1023,14 @@ test_the_empty_lines_after_a_figure :: proc(t: ^testing.T) {
 	frame, _, ok := figure_of(&f, 1)
 	testing.expect(t, ok)
 	b := document.block_at(&f.doc, 1)
-	testing.expect_value(t, int(b.empties), 2)
+	testing.expect_value(t, int(b.empties), 3)
 	p, slot := document.locate(&f.doc, 1)
 	part := &f.page.parts[p]
 	box := part.boxes[slot]
 	each := empty_height(&f.page)
-	testing.expect(t, box.bottom - 2 * each >= frame.y + frame.h)
-	for n in 1 ..= 2 {
-		y := part.top + f64(box.bottom - f32(2 - n) * each - each / 2)
+	testing.expect(t, box.bottom - 3 * each >= frame.y + frame.h)
+	for n in 1 ..= 3 {
+		y := part.top + f64(box.bottom - f32(3 - n) * each - each / 2)
 		want, has := document.empty_address(&f.doc, 1, n)
 		testing.expect(t, has)
 		at, _, hit := caret_hit(&f.page, frame.x + 5, y)

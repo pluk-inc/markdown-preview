@@ -19,22 +19,22 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		// a block right after, and at the end of the source.
 		{"ab\n\nnext\n", {block = 0, byte = 2}, "ab\n\n\nnext\n", 3, 0},
 		{"ab\nnext2\n\nz\n", {block = 0, byte = 8}, "ab\nnext2\n\n\nz\n", 9, 0},
-		{"ab\n```\nc\n```\n", {block = 0, byte = 2}, "ab\n\n\n```\nc\n```\n", 3, 0},
+		{"ab\n```\nc\n```\n", {block = 0, byte = 2}, "ab\n\n```\nc\n```\n", 3, 0},
 		{"ab\n", {block = 0, byte = 2}, "ab\n\n", 3, 0},
 		{"ab", {block = 0, byte = 2}, "ab\n\n", 3, 0},
 		// After the marks that end the text, and after the line under
 		// a heading.
 		{"**ab**\n\nnext\n", {block = 0, byte = 2}, "**ab**\n\n\nnext\n", 7, 0},
 		{"Title\n=====\n\nnext\n", {block = 0, byte = 5}, "Title\n=====\n\n\nnext\n", 12, 0},
-		// In the text: the rest is a paragraph of its own.
-		{"abcd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
+		// In the text: the rest is the next line of the paragraph.
+		{"abcd\n", {block = 0, byte = 2}, "ab\ncd\n", 3, 0},
 		// At the start of the text of a heading: its mark stays as a
 		// heading with no text, which keeps its space, and the text is a
-		// paragraph after it.
-		{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n# \n\nHi\n", 8, 0},
-		{"# Hi\n", {block = 0, byte = 0}, "# \n\nHi\n", 4, 0},
+		// paragraph on the next line.
+		{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n# \nHi\n", 7, 0},
+		{"# Hi\n", {block = 0, byte = 0}, "# \nHi\n", 3, 0},
 		// In the text of a heading: the mark keeps its space.
-		{"# Hi there\n", {block = 0, byte = 3}, "# Hi\n\nthere\n", 6, 0},
+		{"# Hi there\n", {block = 0, byte = 3}, "# Hi\nthere\n", 5, 0},
 		// In an empty line: one more.
 		{"ab\n\n\nnext\n", {block = 0, byte = 2, empty = 1}, "ab\n\n\n\nnext\n", 4, 0},
 		// A new line of code, with what the line starts with: in a
@@ -50,9 +50,9 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"1. one\n2. two\n", {block = 1, byte = 3}, "1. one\n2. two\n3. \n", 17, 0},
 		{"9) one\n", {block = 0, byte = 3}, "9) one\n10) \n", 11, 0},
 		{"- [x] done\n", {block = 0, byte = 4}, "- [x] done\n- [ ] \n", 17, 0},
-		// In an item with no text: the item goes, and an empty line is
-		// there. Between two items, the item only goes.
-		{"- one\n- \n- two\n", {block = 1}, "- one\n- two\n", 5, 0},
+		// In an item with no text: its line is an empty line, also
+		// between two items.
+		{"- one\n- \n- two\n", {block = 1}, "- one\n\n- two\n", 6, 0},
 		{"- one\n- \n", {block = 1}, "- one\n\n", 6, 0},
 		{"- one\n- \n\nz\n", {block = 1}, "- one\n\n\nz\n", 6, 0},
 		// The first block of the source: its line goes.
@@ -64,13 +64,17 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"- a\n  - b\n", {block = 0, byte = 1}, "- a\n  - b\n- \n", 12, 0},
 		// With the line break of the source.
 		{"ab\r\n\r\nnext\r\n", {block = 0, byte = 2}, "ab\r\n\r\n\r\nnext\r\n", 4, 0},
-		// In the text before a line break of the paragraph: that line
-		// break is the empty line, in a quote too.
-		{"ab\ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
-		{"ab  \ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
-		{"ab\\\ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
-		{"ab \\\r\ncd\r\n", {block = 0, byte = 2}, "ab\r\n\r\ncd\r\n", 6, 0},
-		{"> ab\n> cd\n", {block = 0, byte = 2}, "> ab\n\n> cd\n", 6, 8},
+		// At the end of a line of a paragraph: an empty line after it,
+		// with the spaces and the backslash of a break at its end out,
+		// in a quote too.
+		{"ab\ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 3, 0},
+		{"ab  \ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 3, 0},
+		{"ab\\\ncd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 3, 0},
+		{"ab \\\r\ncd\r\n", {block = 0, byte = 2}, "ab\r\n\r\ncd\r\n", 4, 0},
+		{"> ab\n> cd\n", {block = 0, byte = 2}, "> ab\n\n> cd\n", 5, 0},
+		// At the end of an item with a list in it and a block after
+		// that: an empty line after its text.
+		{"- a\n  - b\n\n  more\n", {block = 0, byte = 1}, "- a\n\n  - b\n\n  more\n", 4, 0},
 		// In an empty line after code and after a table.
 		{"```\nc\n```\n\n\nz\n", {block = 0, byte = 1, empty = 1}, "```\nc\n```\n\n\n\nz\n", 11, 0},
 		{"| a |\n| - |\n\n\nz\n", {block = 0, byte = 1, empty = 1}, "| a |\n| - |\n\n\n\nz\n", 13, 0},
@@ -89,28 +93,28 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"- \n", {block = 0}, "", 0, 0},
 	}
 	// With the caret in a heading, its "# " shows and is in its text
-	// (`reveal`). Before the text, in that mark: an empty paragraph
-	// before the heading, and the caret in the heading still. For the
-	// first block, after a rule, and with a definition of a link
-	// between (the empty lines after it are no empty paragraphs), a
-	// heading with no text before it. After the mark, at the start of
-	// the text (also before the marks of bold text): the split.
+	// (`reveal`). Before the text, in that mark: an empty line before
+	// the heading, and the caret in the heading still. For the first
+	// block, after a rule, and with a definition of a link between (the
+	// empty lines after it are no empty lines of a block), a heading
+	// with no text before it. After the mark, at the start of the text
+	// (also before the marks of bold text): the split.
 	shown := []struct {
 		c:      Case,
 		reveal: int,
 	} {
 		{{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0}, 6},
-		{{"ab\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0}, 5},
-		{{"# Hi\n", {block = 0, byte = 0}, "# \n\n# Hi\n", 6, 0}, 2},
-		{{"# Hi\n", {block = 0, byte = 1}, "# \n\n# Hi\n", 6, 0}, 2},
-		{{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n\n## Hi\n\nz\n", 8, 0}, 3},
-		{{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n\n# Hi\n", 11, 0}, 7},
-		{{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n\n# Hi\n", 19, 0}, 15},
-		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n# \n\nHi\n", 8, 0}, 6},
-		{{"# Hi\n", {block = 0, byte = 2}, "# \n\nHi\n", 4, 0}, 2},
-		{{"## Hi\n", {block = 0, byte = 3}, "## \n\nHi\n", 5, 0}, 3},
-		{{"# **b**\n", {block = 0, byte = 2}, "# \n\n**b**\n", 4, 6}, 2},
-		{{"# Hi there\n", {block = 0, byte = 5}, "# Hi\n\nthere\n", 6, 0}, 5},
+		{{"ab\n# Hi\n", {block = 1, byte = 0}, "ab\n\n# Hi\n", 6, 0}, 5},
+		{{"# Hi\n", {block = 0, byte = 0}, "# \n# Hi\n", 5, 0}, 2},
+		{{"# Hi\n", {block = 0, byte = 1}, "# \n# Hi\n", 5, 0}, 2},
+		{{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n## Hi\n\nz\n", 7, 0}, 3},
+		{{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n# Hi\n", 10, 0}, 7},
+		{{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n# Hi\n", 18, 0}, 15},
+		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n# \nHi\n", 7, 0}, 6},
+		{{"# Hi\n", {block = 0, byte = 2}, "# \nHi\n", 3, 0}, 2},
+		{{"## Hi\n", {block = 0, byte = 3}, "## \nHi\n", 4, 0}, 3},
+		{{"# **b**\n", {block = 0, byte = 2}, "# \n**b**\n", 3, 5}, 2},
+		{{"# Hi there\n", {block = 0, byte = 5}, "# Hi\nthere\n", 5, 0}, 5},
 	}
 	check :: proc(t: ^testing.T, c: Case, reveal: Maybe(int)) {
 		doc := parse_owned(slice.clone(transmute([]u8)c.source), reveal)
@@ -143,14 +147,6 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 	for c in shown {
 		check(t, c.c, c.reveal)
 	}
-	// Nothing at the end of an item that has a block of its own after
-	// a list in it: a new item there would take that block.
-	more := parse("- a\n  - b\n\n  more\n")
-	defer destroy(&more)
-	more_places := block_map(&more, 0)
-	defer delete(more_places)
-	_, _, _, _, refused := line_break(&more, more_places[:], {block = 0, byte = 1})
-	testing.expect(t, !refused)
 	// Nothing in a table yet.
 	table := parse("| a |\n| - |\n")
 	defer destroy(&table)
@@ -163,9 +159,8 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 @(test)
 test_a_delete_takes_out_what_return_made :: proc(t: ^testing.T) {
 	// Return at the end of a text and then a delete give the source of
-	// before. For a paragraph with a block right after it, one empty
-	// line stays between the two, and a source with no line break at
-	// its end gets one: the same text for a reader.
+	// before. A source with no line break at its end gets one: the same
+	// text for a reader.
 	Case :: struct {
 		source: string,
 		at:     Address,
@@ -179,7 +174,7 @@ test_a_delete_takes_out_what_return_made :: proc(t: ^testing.T) {
 		{"ab\r\n\r\nnext\r\n", {block = 0, byte = 2}, "", {}},
 		{"**ab**\n\nnext\n", {block = 0, byte = 2}, "", {}},
 		{"Title\n=====\n\nnext\n", {block = 0, byte = 5}, "", {}},
-		{"ab\n```\nc\n```\n", {block = 0, byte = 2}, "ab\n\n```\nc\n```\n", {}},
+		{"ab\n```\nc\n```\n", {block = 0, byte = 2}, "", {}},
 		{"- one\n- two\n", {block = 0, byte = 3}, "", {}},
 		{"- one\n- two\n", {block = 1, byte = 3}, "", {}},
 		{"1. one\n", {block = 0, byte = 3}, "", {}},
@@ -225,14 +220,8 @@ test_the_line_of_a_paragraph_stays_when_its_only_character_goes :: proc(t: ^test
 			defer destroy(&doc)
 			line, _ := empty_address(&doc, 0, n)
 			offset := empty_offset(&doc, 0, n)
-			text := empty_text(&doc, "x")
-			defer delete(text)
-			apply(&doc, {offset, offset, text})
-			at := address_of(&doc, offset + len(text))
-			testing.expect_value(t, at, Address{block = 1, byte = 1})
-			from, _ := source_of(&doc, {block = 1})
-			to, _ := source_of(&doc, at)
-			edit, caret, ok := replace_range(&doc, from, to, "", allocator = context.temp_allocator)
+			apply(&doc, {offset, offset, "x"})
+			edit, caret, ok := replace_range(&doc, offset, offset + 1, "", allocator = context.temp_allocator)
 			testing.expect(t, ok)
 			apply(&doc, edit)
 			testing.expect_value(t, string(doc.source), source)
@@ -245,7 +234,7 @@ test_the_line_of_a_paragraph_stays_when_its_only_character_goes :: proc(t: ^test
 	Case :: struct {
 		source, after: string,
 	}
-	for c in ([]Case{{"ab\n\nxy\n", "ab\n\nx\n"}, {"ab\n\n**x**\n", "ab\n\n"}, {"ab\n\n- x\n", "ab\n\n- \n"}, {"x\n", "\n"}}) {
+	for c in ([]Case{{"ab\n\nxy\n", "ab\n\nx\n"}, {"ab\n\n**x**\n", "ab\n\n\n"}, {"ab\n\n- x\n", "ab\n\n- \n"}, {"x\n", "\n"}}) {
 		doc := parse(c.source)
 		defer destroy(&doc)
 		block := doc.count - 1
@@ -315,11 +304,11 @@ test_empty_lines_stay_before_a_typed_mark :: proc(t: ^testing.T) {
 	doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), len(source) - 1)
 	defer destroy(&doc)
 	testing.expect(t, block_at(&doc, doc.count - 1).typed)
-	testing.expect_value(t, int(block_at(&doc, doc.count - 2).empties), 1)
-	// Once it is a list item, its list has it with no empty paragraph.
+	testing.expect_value(t, int(block_at(&doc, doc.count - 2).empties), 2)
+	// Once it is a list item, the lines are lines of the page still.
 	plain := parse(source)
 	defer destroy(&plain)
-	testing.expect_value(t, int(block_at(&plain, plain.count - 2).empties), 0)
+	testing.expect_value(t, int(block_at(&plain, plain.count - 2).empties), 2)
 }
 
 // Code in a fence with no line of code has a place for a caret, and
@@ -452,9 +441,9 @@ test_a_typed_fence :: proc(t: ^testing.T) {
 }
 
 // A caret in the line of the closing fence of its code goes to an empty
-// paragraph after the code. With none there, one is made; where none can
-// be (the next block is in a list or in a quote with the code), the
-// caret does not leave.
+// line after the code. With none there, one is made; where none can be
+// (the next block is in a quote with the code), the caret does not
+// leave.
 @(test)
 test_the_caret_leaves_a_closing_fence :: proc(t: ^testing.T) {
 	Case :: struct {
@@ -467,16 +456,16 @@ test_the_caret_leaves_a_closing_fence :: proc(t: ^testing.T) {
 	cases := []Case {
 		{"```\nx\n```\n", 9, true, "```\nx\n```\n\n", 10},
 		{"```\nx\n```", 9, true, "```\nx\n```\n\n", 10},
-		// One empty line is what is between two blocks: one more.
-		{"```\nx\n```\n\nmore\n", 9, true, "```\nx\n```\n\n\nmore\n", 10},
-		// An empty paragraph is there.
+		// An empty line is there: to it.
+		{"```\nx\n```\n\nmore\n", 9, true, "```\nx\n```\n\nmore\n", 10},
 		{"```\nx\n```\n\n\nmore\n", 9, true, "```\nx\n```\n\n\nmore\n", 10},
 		{"```\r\nx\r\n```\r\n", 11, true, "```\r\nx\r\n```\r\n\r\n", 13},
 		// Code in no list leaves before a list too.
-		{"```\nx\n```\n- b\n", 9, true, "```\nx\n```\n\n\n- b\n", 10},
-		// Not out of a list and not out of a quote that go on.
-		{"- ```\n  x\n  ```\n- b\n", 16, false, "", 0},
-		{"- a\n- ```\n  x\n  ```\n- b\n", 20, false, "", 0},
+		{"```\nx\n```\n- b\n", 9, true, "```\nx\n```\n\n- b\n", 10},
+		// Out of a list that goes on: an empty line in it.
+		{"- ```\n  x\n  ```\n- b\n", 15, true, "- ```\n  x\n  ```\n\n- b\n", 16},
+		{"- a\n- ```\n  x\n  ```\n- b\n", 19, true, "- a\n- ```\n  x\n  ```\n\n- b\n", 20},
+		// Not out of a quote that goes on.
 		{"> ~~~\n> x\n> ~~~\n> more\n", 14, false, "", 0},
 		// Not for a caret in the code.
 		{"```\nx\n```\n", 5, false, "", 0},
@@ -580,7 +569,7 @@ test_the_parser_knows_a_closing_fence :: proc(t: ^testing.T) {
 
 // A delete in code in a fence with no text takes the code out: its two
 // fences, and the empty line between them. The marks of its containers
-// stay.
+// stay, and the line of the fence is an empty line.
 @(test)
 test_a_delete_takes_code_with_no_text_out :: proc(t: ^testing.T) {
 	Case :: struct {
@@ -590,16 +579,16 @@ test_a_delete_takes_code_with_no_text_out :: proc(t: ^testing.T) {
 		caret:  int,
 	}
 	cases := []Case {
-		// The line of the fence goes: the source is as it was before a
-		// fence that was typed in an empty paragraph.
-		{"Text\n\n```\n```\n\nMore\n", 1, "Text\n\n\nMore\n", 5},
-		{"Text\n\n```js\n\n```\n", 1, "Text\n\n", 5},
+		// The line of the fence stays, as an empty line: the source is
+		// as it was before a fence that was typed in an empty line.
+		{"Text\n\n```\n```\n\nMore\n", 1, "Text\n\n\n\nMore\n", 6},
+		{"Text\n\n```js\n\n```\n", 1, "Text\n\n\n", 6},
 		// After a line with text, or the closing fence of other code:
 		// an empty line stays, and the caret is in it.
 		{"Text\n```\n```\n", 1, "Text\n\n", 5},
 		{"a\n```\n```\nb\n", 1, "a\n\nb\n", 2},
 		{"```\nx\n```\n```\n```\n", 1, "```\nx\n```\n\n", 10},
-		{"```\nx\n```\n\n```\n```\n", 1, "```\nx\n```\n\n", 10},
+		{"```\nx\n```\n\n```\n```\n", 1, "```\nx\n```\n\n\n", 11},
 		{"```\n```", 0, "", 0},
 		{"```\n", 0, "\n", 0},
 		// Code that is all of a list item: the item goes, as an item
@@ -608,7 +597,7 @@ test_a_delete_takes_code_with_no_text_out :: proc(t: ^testing.T) {
 		{"- a\n\n  ```\n  ```\n\n  more\n", 1, "- a\n\n  \n\n  more\n", 7},
 		{"> ```\n> ```\n> more\n", 0, "> \n> more\n", 2},
 		{"~~~\r\n~~~\r\n\r\nx\r\n", 0, "\r\n\r\nx\r\n", 0},
-		{"a\r\n\r\n~~~\r\n~~~\r\n", 1, "a\r\n\r\n", 3},
+		{"a\r\n\r\n~~~\r\n~~~\r\n", 1, "a\r\n\r\n\r\n", 5},
 	}
 	for c in cases {
 		doc := parse(c.source)

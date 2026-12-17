@@ -458,10 +458,11 @@ test_only_a_line_of_text_is_text_for_the_pointer :: proc(t: ^testing.T) {
 	// Not in the margin right of the column.
 	testing.expect(t, text_at(&f.page, f.page.column_x + f.page.column - 1, mid(&f.page, first)))
 	testing.expect(t, !text_at(&f.page, f.page.column_x + f.page.column + 5, mid(&f.page, first)))
-	// Not in the margin left of it, and not between two blocks.
+	// Not in the margin left of it, and not in the empty line between
+	// two blocks.
 	testing.expect(t, !text_at(&f.page, first.x - 5, mid(&f.page, first)))
-	gap := f64(only(&f.page).boxes[0].bottom + only(&f.page).boxes[1].top) / 2
-	testing.expect(t, only(&f.page).boxes[1].top > only(&f.page).boxes[0].bottom)
+	testing.expect_value(t, int(document.block_at(&f.doc, 0).empties), 1)
+	gap := f64(only(&f.page).boxes[0].bottom - empty_height(&f.page) / 2)
 	testing.expect(t, !text_at(&f.page, first.x + 5, gap))
 	// Not at the check box of the task, which is left of its text.
 	box := only(&f.page).tasks[0]
@@ -515,7 +516,9 @@ test_a_place_is_the_same_text_at_another_width :: proc(t: ^testing.T) {
 	// Long paragraphs, so the lines break at other bytes in another width.
 	source := strings.repeat("One two three four five six seven eight nine ten eleven twelve. ", 12)
 	defer delete(source)
-	doc := strings.concatenate({"# Title\n\n", source, "\n\n- item ", source, "\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n", source, "\n"})
+	// The title right over the first paragraph: no empty line, so the
+	// two have the space between two blocks.
+	doc := strings.concatenate({"# Title\n", source, "\n\n- item ", source, "\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n", source, "\n"})
 	defer delete(doc)
 	wide, narrow: Fixture
 	setup(&wide, doc, 900)
@@ -610,6 +613,18 @@ test_a_place_is_the_same_text_when_a_block_before_it_got_a_line :: proc(t: ^test
 	testing.expect(t, abs(there - f64(same.top + height / 2)) < 0.01)
 }
 
+// The height of the box of a block without the empty lines after it,
+// which are at the bottom of the box.
+@(private)
+text_height :: proc(l: ^Layout, block: int, box: Box) -> f32 {
+	return box.bottom - box.top - f32(document.block_at(l.doc, block).empties) * empty_height(l)
+}
+
+// Words of wide letters, more than the mean width of a letter that an
+// estimate takes (`estimate_block`).
+@(private = "file")
+WIDE_WORDS :: "MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM."
+
 // A document of more parts than one: paragraphs that wrap, some headings,
 // tasks, a table, and a code block, many times.
 @(private = "file")
@@ -617,7 +632,9 @@ long_source :: proc(sections: int) -> string {
 	b := strings.builder_make()
 	for i in 0 ..< sections {
 		fmt.sbprintf(&b, "## Section %d\n\n", i)
-		fmt.sbprintf(&b, "Paragraph %d with enough words in it to go over the end of a line in a narrow page, and `code`.\n\n", i)
+		// Wide letters: the estimate of the paragraph is lower than its
+		// layout, so a part that is laid out moves the parts below it.
+		fmt.sbprintf(&b, "Paragraph %d with enough words in it to go over the end of a line in a narrow page, and `code`. %s\n\n", i, WIDE_WORDS)
 		fmt.sbprintf(&b, "- [ ] open task %d\n- [x] done task %d\n- plain %d\n\n", i, i, i)
 		fmt.sbprintf(&b, "| a%d | b |\n| - | - |\n| 1 | 2 |\n\n", i)
 		fmt.sbprintf(&b, "```\ncode %d\n\nmore\n```\n\n", i)
@@ -1330,7 +1347,7 @@ test_a_place_on_a_rule_or_in_blank_code_lines_is_the_text_below :: proc(t: ^test
 	f: Fixture
 	setup(&f, "First.\n\n---\n\n```\n\n\n\n\n\n\n\n\ncode\n```\n\nLast.\n", 500)
 	defer teardown(&f)
-	lay_out(&f.page, 0, 60, 0)
+	lay_out(&f.page, 0, 90, 0)
 	expect_ok(t, &f.page)
 	rule := only(&f.page).boxes[1]
 	// With records only down to the rule there is no line below it yet.
@@ -1535,11 +1552,12 @@ test_a_caret_goes_up_and_down_by_one_line :: proc(t: ^testing.T) {
 		first_lines += int(stop.at.block == 0)
 	}
 	testing.expect(t, first_lines >= 3)
-	// The short paragraph, and the three lines of the code block: the
-	// empty one between two with text too.
-	testing.expect_value(t, len(path), first_lines + 4)
+	// The empty line after the paragraph (in `first_lines`), the short
+	// paragraph and its empty line, and the three lines of the code
+	// block: the empty one between two with text too.
+	testing.expect_value(t, len(path), first_lines + 5)
 	testing.expect_value(t, path[first_lines].at.block, 1)
-	testing.expect_value(t, path[first_lines + 2].at, document.Address{block = 2, byte = 6})
+	testing.expect_value(t, path[first_lines + 3].at, document.Address{block = 2, byte = 6})
 	testing.expect_value(t, path[len(path) - 1].at.block, 2)
 	// And up again, through the same lines.
 	at := path[len(path) - 1]
@@ -1555,8 +1573,8 @@ test_a_caret_goes_up_and_down_by_one_line :: proc(t: ^testing.T) {
 
 @(test)
 test_a_caret_goes_through_each_block_with_no_text :: proc(t: ^testing.T) {
-	// Six headings with no text between two paragraphs: each is a line
-	// for the caret, down and up.
+	// Six headings with no text between two paragraphs, with an empty
+	// line after each block: each is a line for the caret, down and up.
 	f: Fixture
 	setup(&f, "a\n\n# \n\n# \n\n# \n\n# \n\n# \n\n# \n\nz\n", 300)
 	defer teardown(&f)
@@ -1564,15 +1582,21 @@ test_a_caret_goes_through_each_block_with_no_text :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	at := document.Address{block = 0}
 	for block in 1 ..= 7 {
-		next, _, ok := caret_line_step(&f.page, at, false, 40, true)
+		empty, _, ok := caret_line_step(&f.page, at, false, 40, true)
 		testing.expect(t, ok)
-		testing.expect_value(t, next.block, block)
+		testing.expect_value(t, [2]int{empty.block, document.empty_of(f.page.doc, empty)}, [2]int{block - 1, 1})
+		next, _, next_ok := caret_line_step(&f.page, empty, false, 40, true)
+		testing.expect(t, next_ok)
+		testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{block, 0})
 		at = next
 	}
 	for block := 6; block >= 0; block -= 1 {
-		next, _, ok := caret_line_step(&f.page, at, false, 40, false)
+		empty, _, ok := caret_line_step(&f.page, at, false, 40, false)
 		testing.expect(t, ok)
-		testing.expect_value(t, next.block, block)
+		testing.expect_value(t, [2]int{empty.block, document.empty_of(f.page.doc, empty)}, [2]int{block, 1})
+		next, _, next_ok := caret_line_step(&f.page, empty, false, 40, false)
+		testing.expect(t, next_ok)
+		testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{block, 0})
 		at = next
 	}
 }
@@ -1654,7 +1678,7 @@ test_the_end_of_a_line_with_no_space_is_in_that_line :: proc(t: ^testing.T) {
 
 @(test)
 test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
-	// The same two paragraphs with one empty line after each, and with
+	// The same two paragraphs with one empty line between, and with
 	// more: each line more is a line of the page, so what is after it
 	// is lower.
 	reader, editor: Fixture
@@ -1666,14 +1690,15 @@ test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
 	defer teardown(&editor)
 	step(&editor.page, 1e30)
 	expect_ok(t, &editor.page)
-	testing.expect_value(t, int(document.block_at(editor.page.doc, 0).empties), 2)
+	testing.expect_value(t, int(document.block_at(editor.page.doc, 0).empties), 3)
+	testing.expect_value(t, int(document.block_at(reader.page.doc, 0).empties), 1)
 	testing.expect_value(t, int(document.block_at(editor.page.doc, 1).empties), 1)
 	each := f64(empty_height(&editor.page))
 	testing.expect_value(t, caret_top(t, &editor, {block = 1}), caret_top(t, &reader, {block = 1}) + 2 * each)
 	testing.expect_value(t, editor.page.content_height, reader.page.content_height + 3 * each)
-	// The caret goes down through "first", its two empty paragraphs,
+	// The caret goes down through "first", its three empty lines,
 	// "second", and the one after it; a click in each line is that line.
-	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 5, empty = 1}, {block = 0, byte = 5, empty = 2}, {block = 1, byte = 2}, {block = 1, byte = 6, empty = 1}}
+	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 5, empty = 1}, {block = 0, byte = 5, empty = 2}, {block = 0, byte = 5, empty = 3}, {block = 1, byte = 2}, {block = 1, byte = 6, empty = 1}}
 	x, _, _, _ := caret_y(&editor.page, path[0], false)
 	for at, i in path {
 		cx, y, height, ok := caret_y(&editor.page, at, false)
@@ -1697,7 +1722,7 @@ test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
 		testing.expect_value(t, caret_top(t, &editor, next), caret_top(t, &editor, path[i]))
 		at = next
 	}
-	// An empty paragraph is a line with one place.
+	// An empty line is a line with one place.
 	for end in ([]bool{false, true}) {
 		same, _, ok := caret_line_end(&editor.page, {block = 0, byte = 5, empty = 1}, false, end)
 		testing.expect(t, ok)
