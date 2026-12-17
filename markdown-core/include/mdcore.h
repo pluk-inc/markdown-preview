@@ -974,7 +974,8 @@ bool mdcore_image_shown(void *ctx, const char *address, long length, long *pixel
 typedef struct {
     double x, y, width, height;     // its place: x in the view, y in document space
     long source_start, source_end;  // all of the image in the text of the document: from its "!" to after its ")", or its tag of raw HTML
-    const char *address;            // as the source has it; not ended by a zero byte
+    const char *address;            // of the picture the page shows, as the source has it (on a dark page the dark
+                                    // source of a "<picture>", which is not in the image's own tag); not ended by a zero byte
     long address_length;
     const char *alt;                // its alternative text, with no marks; not ended by a zero byte
     long alt_length;

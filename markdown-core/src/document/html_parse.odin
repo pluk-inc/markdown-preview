@@ -107,6 +107,9 @@ Html_State :: struct {
 @(private)
 Html_Picture :: struct {
 	light, dark: string,
+	// A "<picture>" start tag came, in this block: a "<source>" out of
+	// one is of no image.
+	open:        bool,
 }
 
 @(private)
@@ -123,15 +126,20 @@ html_state_destroy :: proc(h: ^Html_State) {
 // A tag of a "<picture>": its "<source>" for a light page or for a dark
 // one ("prefers-color-scheme") gives the address of the "<img>" after it
 // on that page; a browser does the same. A source for another screen
-// size or format is none. False for each other tag.
+// size or format is none, and so is a source out of a "<picture>" or in
+// another block than its "<img>" (an empty line between them): the
+// state ends with each block, so a parse of a part of the document
+// that starts at the image gives what a parse of all of it gives.
+// False for each other tag.
 @(private)
 html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
 	#partial switch tag {
 	case .Picture:
 		// Its start and its end tag: the sources are of no image after it.
 		html_picture_clear(h)
+		h.picture.open = token.kind == .Open && !token.closed
 	case .Source:
-		if token.kind != .Open {
+		if token.kind != .Open || !h.picture.open {
 			break
 		}
 		media, _ := html_attribute(token.attributes, "media")
@@ -140,15 +148,18 @@ html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
 		if address == nil || address^ != "" {
 			break
 		}
-		// The first address of the set ("a.png 1x, b.png 2x").
+		// The first address of the set ("a.png 1x, b.png 2x"): up to
+		// a space, with no commas at its end (a comma in it, as in a
+		// "data:" address, stays).
 		srcset, _ := html_attribute(token.attributes, "srcset")
 		first := strings.trim_space(srcset)
 		for c, i in transmute([]u8)first {
-			if is_html_space(c) || c == ',' {
+			if is_html_space(c) {
 				first = first[:i]
 				break
 			}
 		}
+		first = strings.trim_right(first, ",")
 		if first != "" {
 			address^ = html_value(first)
 		}
@@ -166,24 +177,45 @@ html_picture_clear :: proc(h: ^Html_State) {
 }
 
 // The address of a picture for the look of the page that a media query
-// asks for ("(prefers-color-scheme: dark)"), nil for another query.
+// asks for: all of it is "(prefers-color-scheme: dark)" or "light", in
+// large or small letters, with spaces. Nil for each other query, also
+// one with more conditions ("print and (prefers-color-scheme: dark)").
 @(private = "file")
 html_color_scheme :: proc(picture: ^Html_Picture, media: string) -> ^string {
-	KEY :: "prefers-color-scheme"
-	for at in 0 ..= len(media) - len(KEY) {
-		if !same_letters(media[at:at + len(KEY)], KEY) {
-			continue
-		}
-		rest := strings.trim_left(media[at + len(KEY):], " \t:")
-		switch {
-		case len(rest) >= 4 && same_letters(rest[:4], "dark"):
-			return &picture.dark
-		case len(rest) >= 5 && same_letters(rest[:5], "light"):
-			return &picture.light
-		}
+	rest := html_trim_space(media)
+	if !strings.has_prefix(rest, "(") || !strings.has_suffix(rest, ")") {
 		return nil
 	}
+	rest = html_trim_space(rest[1:len(rest) - 1])
+	KEY :: "prefers-color-scheme"
+	if len(rest) < len(KEY) || !same_letters(rest[:len(KEY)], KEY) {
+		return nil
+	}
+	rest = html_trim_space(rest[len(KEY):])
+	if !strings.has_prefix(rest, ":") {
+		return nil
+	}
+	rest = html_trim_space(rest[1:])
+	switch {
+	case same_letters(rest, "dark"):
+		return &picture.dark
+	case same_letters(rest, "light"):
+		return &picture.light
+	}
 	return nil
+}
+
+// A text with no spaces of HTML (space, tab, line break) at its ends.
+@(private = "file")
+html_trim_space :: proc(s: string) -> string {
+	s := s
+	for len(s) > 0 && is_html_space(s[0]) {
+		s = s[1:]
+	}
+	for len(s) > 0 && is_html_space(s[len(s) - 1]) {
+		s = s[:len(s) - 1]
+	}
+	return s
 }
 
 // A tag of a style or of a link and its end tag in what is parsed, -1

@@ -757,6 +757,29 @@ test_picture_sources_for_a_dark_page :: proc(t: ^testing.T) {
 	plain := image(&doc, 2)
 	testing.expect_value(t, plain.address, "plain.png")
 	testing.expect_value(t, plain.dark, "")
+	// A source out of a "<picture>", with more conditions, or in another
+	// block than its image is of no image; a comma of a "data:" address
+	// stays in it.
+	other := parse(`<source media="(prefers-color-scheme: dark)" srcset="wrong.png"><img src="alone.png">
+
+<picture><source media="print and (prefers-color-scheme: dark)" srcset="print.png"><source media=" ( Prefers-Color-Scheme :
+ DARK ) " srcset="data:image/png;base64,AAAA, b.png 2x"><img src="light.png"></picture>
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="far.png">
+
+<img src="near.png">
+</picture>
+`)
+	defer destroy(&other)
+	testing.expect_value(t, image(&other, 0).dark, "")
+	testing.expect_value(t, image(&other, 1).dark, "data:image/png;base64,AAAA")
+	last := other.count - 1
+	for last > 0 && image(&other, last).address == "" {
+		last -= 1
+	}
+	testing.expect_value(t, image(&other, last).address, "near.png")
+	testing.expect_value(t, image(&other, last).dark, "")
 }
 
 // A "<table>" of raw HTML is a table: a row for each "<tr>", the first
