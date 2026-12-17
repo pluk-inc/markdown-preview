@@ -200,6 +200,7 @@ Ctx :: struct {
 	// sideways (`layout.code_reveal`); 0 for no move.
 	caret_shift:     f32,
 	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
+	svg_out:         [dynamic]u8, // the SVG of a formula (`mdcore_formula_svg`): its own, so no other call ends it
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -906,6 +907,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.svg_out)
 	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -2461,15 +2463,16 @@ move_from :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, move: Move, g
 		first, last := document.caret_ends(&ctx.doc) or_return
 		next, ok = move == .Document_Start ? first : last, true
 	case .Paragraph_Start, .Paragraph_End:
+		// An empty paragraph is a paragraph with one place (also one of
+		// a rule, which has no text).
+		if document.empty_of(&ctx.doc, at) > 0 {
+			return at, false, true
+		}
 		src := document.text_at(&ctx.doc, at)
 		if src == nil {
 			return
 		}
 		next, ok = at, true
-		// An empty paragraph is a paragraph with one place.
-		if document.empty_of(&ctx.doc, at) > 0 {
-			return
-		}
 		next.byte, next.spaces = document.paragraph_end(src.bytes[:], at.byte, move == .Paragraph_End), 0
 		if move == .Paragraph_End {
 			next = document.with_end_spaces(&ctx.doc, next)
@@ -3532,20 +3535,26 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	}
 	move := move
 	at := ctx.caret_at
-	text := document.text_at(&ctx.doc, at)
-	if text != nil {
-		// At an end of a text, a word or the rest of a paragraph is the
-		// line break only: the text beside it stays.
-		empty := document.empty_of(&ctx.doc, at) > 0
+	// In an empty paragraph (also one of a rule, which has no text), and
+	// at an end of a text, a word or the rest of a paragraph is the line
+	// break only: the text beside it stays.
+	if document.empty_of(&ctx.doc, at) > 0 {
+		#partial switch move {
+		case .Word_Left, .Paragraph_Start:
+			move = .Left
+		case .Word_Right, .Paragraph_End:
+			move = .Right
+		}
+	} else if text := document.text_at(&ctx.doc, at); text != nil {
 		#partial switch move {
 		case .Word_Left:
-			move = at.byte <= 0 || empty ? .Left : move
+			move = at.byte <= 0 ? .Left : move
 		case .Word_Right:
 			move = at.byte >= len(text.bytes) ? .Right : move
 		case .Paragraph_End:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
+			move = document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
 		case .Paragraph_Start:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
+			move = document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
 		}
 	}
 	if move == .Left {
@@ -7159,7 +7168,7 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
 		}
 	}
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
 // See the header.
@@ -7171,16 +7180,72 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	hold(ctx)
 	clear(&ctx.source_out)
 	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
-// The bytes of `source_out` for the host, with their length; null for
+// See the header.
+@(export)
+mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	// The places of the figures are of the last layout.
+	if !ctx.layout_valid {
+		return false
+	}
+	markup, w, h, ok := layout.figure_drawing(&ctx.page, int(block))
+	if !ok {
+		return false
+	}
+	width^, height^ = f64(w), f64(h)
+	return cg == nil || renderer.figure_draw(cg, {markup, 0, 0, w, h})
+}
+
+// See the header.
+@(export)
+mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width, height, depth: ^f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	defer free_all(context.temp_allocator)
+	clear(&ctx.svg_out)
+	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
+	if t == nil {
+		return out_bytes(&ctx.svg_out, length)
+	}
+	for span in t.spans {
+		if span.start != int(from) {
+			continue
+		}
+		target, is_formula := document.formula_target(&ctx.doc, span)
+		ops := make([dynamic]layout.Paper_Op, context.temp_allocator)
+		if !is_formula {
+			break
+		}
+		w, h, d, ok := layout.formula_picture(&ctx.page, target, &ops)
+		if !ok {
+			break
+		}
+		em := f32(layout.PICTURE_EM)
+		// Into the memory of the output, which keeps its room.
+		out := strings.Builder{ctx.svg_out}
+		renderer.ops_svg(ops[:], w * em, (h + d) * em, &out)
+		ctx.svg_out = out.buf
+		width^, height^, depth^ = f64(w), f64(h), f64(d)
+		break
+	}
+	return out_bytes(&ctx.svg_out, length)
+}
+
+// The bytes of an output for the host, with their length; null for
 // none.
 @(private)
-out_bytes :: proc(ctx: ^Ctx, length: ^c.long) -> [^]u8 {
-	length^ = c.long(len(ctx.source_out))
-	if len(ctx.source_out) == 0 {
+out_bytes :: proc(out: ^[dynamic]u8, length: ^c.long) -> [^]u8 {
+	length^ = c.long(len(out))
+	if len(out) == 0 {
 		return nil
 	}
-	return raw_data(ctx.source_out)
+	return raw_data(out^)
 }

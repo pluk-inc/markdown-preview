@@ -194,8 +194,8 @@ enum PaperPrintSetup {
 /// panel's own pipeline saves.
 @MainActor
 enum ExportPanelSetup {
-    /// The formats of a native page: all but EPUB.
-    static let nativeFormats: [DocumentExportFormat] = [.pdf, .a4SerifPDF, .html, .png]
+    /// The formats of a native page.
+    static let nativeFormats: [DocumentExportFormat] = [.pdf, .a4SerifPDF, .html, .png, .epub]
 
     /// Gives `operation` the panel. `preparePDF` lays the document out
     /// for a PDF style and the panel's paper, before the preview and the

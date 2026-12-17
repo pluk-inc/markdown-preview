@@ -408,6 +408,19 @@ final class NativeRendererView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
+    /// Lets the overlay scroll bars show at the next scroll, for a page
+    /// that is taller than the view now. After each scroll of the view,
+    /// also one by the app (a new `topInset`), the system counts the bars
+    /// as shown for 0.5 s; on a page with nothing to scroll none shows.
+    /// A scroll by the reader that starts in that time then shows no bar
+    /// until it ends. A new style makes the state of the bars again. The
+    /// bars of the other style show at all times.
+    private func resetOverlayScrollers() {
+        guard scrollView.scrollerStyle == .overlay else { return }
+        scrollView.scrollerStyle = .legacy
+        scrollView.scrollerStyle = .overlay
+    }
+
     /// Gives the scroll view's page the range that the page has in the
     /// core: its top and its height. The two change when the core lays
     /// out a part whose height was estimated. The top is not 0 then; the
@@ -429,10 +442,12 @@ final class NativeRendererView: NSView {
         let moved = revision != layoutRevision || frameChanged
         layoutRevision = revision
         if frameChanged {
+            let couldScroll = page.frame.height > visible
             page.frame = frame
             // A height in the page area is a height of the core's page,
             // for the check boxes and the pointer.
             page.setBoundsOrigin(frame.origin)
+            if !couldScroll, frame.height > visible { resetOverlayScrollers() }
         }
         if moved {
             // A new layout can have met images whose pictures it does

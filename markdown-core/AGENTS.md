@@ -257,10 +257,12 @@ These came from the maintainer. Do not undo one without asking.
   not agree with the page. One parse of a piece (a block of no list
   and no quote, or all of a list or a quote: `piece_range`) notes the
   marks of all of its blocks (`Parser.note_all`): the pairs of the
-  styles, the marks of the lines, the images. The glue makes one look
+  styles, the marks of the lines, the images, the ranges of raw HTML
+  (`Parser.html_ranges`; the lines of a block of it, and each tag in a
+  text). The glue makes one look
   for each byte from them, from the kinds of the blocks, and from the
   grammar of the language of a fence (`extension.colors_of`; YAML for
-  front matter), and keeps the result as spans by the place of the
+  front matter; HTML for raw HTML), and keeps the result as spans by the place of the
   piece in the source (`ctx.plain_pieces`). The package `source` still
   knows no Markdown: it asks its owner for the spans of a line
   (`View.spans_of`) when it shapes the line, gives the parts their
@@ -1661,6 +1663,51 @@ steps is the stack that starts with `feature/native-print-surface`.
   or a From–To range get all of it; a selection of pages in the panel
   gets the title and authors only.
 
+### A book (EPUB) of a native page (2026-12-17)
+
+The web path makes a book from a hidden web page: its DOM is the XHTML,
+its pictures are captured from the page, and its formulas are KaTeX's
+MathML. The native path has no web page (refused for native work), and
+RaTeX gives no MathML. The maintainer's choice (decision D4 of the plan
+of print and export):
+
+- The host writes the XHTML from the calls that describe the page
+  (`describe.odin`): the blocks and their containers, the text of each
+  block and cell, its runs (`mdcore_block_runs`: a run for each span,
+  with bits for the styles, a link, the number of a footnote, and an
+  object), what a link, a picture, a formula, or a note names
+  (`mdcore_block_inlines`), and the alignment of the columns of a
+  table (`mdcore_table_aligns`). Not a writer of XHTML in the core:
+  the host has the package of a book, the book's details from the front
+  matter, the pictures (it loads them), and the rule that finds the
+  place of a fragment of an address.
+- A formula is a picture of SVG (`mdcore_formula_svg`): the ops that
+  paper draws for it (`layout.formula_picture`, the same
+  `formula_ops`), which `renderer.ops_svg` writes with the outlines of
+  the glyphs (`text.glyph_svg_path`). No text and no font is in the
+  file, so a reader shows the formula as the page does. Its size is in
+  em of the text around it, so it grows with the reader's text.
+- A diagram is a picture of pixels (`mdcore_figure_picture`): the
+  drawing of paper (`renderer.figure_draw`) into a context of the host,
+  at the size of the page and with the colors of the look of the
+  renderer, a light one for paper. Its text is in the pixels: readers
+  do not draw the text of an SVG that has no font in it alike.
+  Its size is the one the page shows it at (`figure_place`): a drawing
+  wider than the column is the width of the column.
+- An image of raw HTML gives the size that its tag asks for
+  (`mdcore_inline.width`, `height`, `width_part`), so each use of the
+  same picture keeps its own size.
+- Open: a glyph with no outline (a color emoji in `\text{}`) has an
+  empty path in the SVG of a formula, so the book shows no emoji there.
+- The app's writer (`NativePaperEPUB.swift`) lays the document out in
+  a paper session of its own, with the front matter closed (its keys
+  name the book; its panel is no part of the text), and writes all of
+  it in one pass. It splits sections and finds the places of links as
+  the web path does: a link goes through `PaperLink`, the rule of the
+  PDF, so the two exports open the same addresses. Images load after
+  the pass, four at a time, and each becomes a file off the main thread
+  right after it loads. The book is packed with the web path's `EPUBPackage`.
+
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
@@ -2213,9 +2260,7 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page as EPUB is not there yet: the Export panel
-  of a native page has the PDF formats, PNG, and HTML. A footnote's
-  number is no link in a PDF. A
+- A footnote's number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
   prints a pixel at 0.75 point (a CSS pixel).
 
@@ -2828,11 +2873,15 @@ Design, before the features that need it:
   open parts: the address and the title in the second mark of a link
   are split at the first space, from the bytes (the parser knows the
   two ranges and does not give them yet), so "(<a b> "t")" is wrong;
-  a definition of a link, an escape, an entity, and raw HTML have no
-  look; code in a fence that is in a list or a quote has no colors of
+  a definition of a link, an escape, and an entity have no look; raw
+  HTML in a list or a quote takes the marks of those at the start of
+  its later lines into its grammar (they are not gray), and a tag in a
+  text that goes over two lines there is two ranges, so its second line
+  has no colors of a tag (the grammar must read the tag without the
+  marks, and its runs go back to the offsets of the source); code in a fence that is in a list or a quote has no colors of
   its language (its lines start with the marks of those); the line under the
   names of the columns of a table is gray only out of a list and a
-  quote, and the bars of the cells are not marks; a typed key parses
+  quote; a typed key parses
   its piece two times (the document could note the marks in the parse
   that it does for the change); a document with many definitions of
   one name (the document `long` of the benchmark: 3,200) parses each
@@ -3285,9 +3334,14 @@ The order of the next steps, from the review of the second step:
     the next line of that paragraph (it shows as a line of its own,
     because a line break of the source shows as one unless the strict
     line breaks setting is on), after an empty line it is a paragraph
-    of its own. A block has none after a rule (no text, so no address),
-    after raw HTML or a definition of a link (their lines are of no
-    block), and in code with no end mark (the lines are code).
+    of its own. A rule has them too (2026-12-17): it has no text, so
+    only its empty paragraphs have addresses (`{block, empty = n}`,
+    cell 0, byte 0), and a step goes from the line above it to its
+    first empty line (`text_beside`). Backspace in its first empty line
+    takes the rule out with the line, as no place of the rule is there
+    to join it to. A block has none after raw HTML or a definition of a
+    link (their lines are of no block), and in code with no end mark
+    (the lines are code).
   - **The page shows them**, in Read mode and in Edit Mode the same
     (Decisions): the box of a block has a line of body text at its
     bottom for each (`layout.empty_height`), and those lines are the
@@ -3496,16 +3550,14 @@ The order of the next steps, from the review of the second step:
   (`empties_selected`, 2026-12-17, as Obsidian). The pointer is not
   the text pointer over an empty paragraph. They are places of their
   own in `Address` now (`empty`, `spaces`), so this is for the
-  selection work. A rule has no empty paragraphs (no text, so no
-  address): the empty lines after a rule are no places yet, and
-  neither are the lines with only ">" in a quote.
+  selection work. The lines with only ">" in a quote are no places
+  yet.
 - Not as the web preview for empty lines: the web preview gives lines
   with nothing in them no room, and this renderer shows each as a line,
   in Read mode too (Decisions). So the space between two blocks here is
   a line, and a document with more empty lines is longer.
-- Not as the web editor for empty lines: none shows after a rule, and
-  after raw HTML or a definition of a link (see above for the reason of
-  each).
+- Not as the web editor for empty lines: none shows after raw HTML or
+  a definition of a link (see above for the reason).
 - Not done for Return: in a table; in a quote the
   new paragraph is after the quote and not in it, and a quote that
   goes on below is cut in two; in the text, the rest can become
@@ -5729,6 +5781,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-16** — The source view, its seventh part: the colors of
+  the kinds of Markdown text, as a source editor of Markdown shows them
+  (the user's reference): a heading and its marks, a rule, and the
+  mark of a list item in the color of a keyword; bold text with its
+  marks in the color of a preprocessor word, italic text in the color
+  of a function; code in a line in the color of a string; a link in the
+  color of links, its address with its brackets in the color of a URL;
+  raw HTML in the colors of the HTML grammar; the bars of a table gray.
+  The colors are the ones of the roles of code, so they follow the
+  theme in light and dark (`src/plain_colors.odin`).
 - **2026-12-16** — The source view, a review of the stack found: a
   line that starts with a byte order mark stopped the program when the
   source view shaped it (CoreFoundation drops the mark from the start
@@ -5974,3 +6036,10 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `indented_code` keeps it out of the edits of indented code. A caret
   walk failure on `<div>` with two `<p>` (Select All, delete) is on main
   too, not from this.
+- **2026-12-17** — The core gives a host what a book (EPUB) of a native
+  page needs: the styled runs of a text, the alignment of the columns of
+  a table, a formula as SVG, and a diagram as a drawing in a context
+  (Decisions, "A book (EPUB) of a native page").
+- **2026-12-17** — A native page exports as an EPUB book: the app writes
+  its XHTML from those calls, with no web page. Formulas are SVG
+  pictures, diagrams PNG pictures; the book passes `epubcheck`.
