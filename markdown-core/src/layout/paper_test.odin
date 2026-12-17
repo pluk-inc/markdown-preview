@@ -948,3 +948,47 @@ test_a_table_with_a_long_word_keeps_its_size_on_paper :: proc(t: ^testing.T) {
 	// Two cells of one line, and the address on more lines.
 	testing.expect(t, table.line_end - table.line_first > 4, "the word breaks")
 }
+
+// A dense table of many rows, measured with no shaping: its pages are cut
+// between its smaller rows, and each line of its cells is drawn on one
+// page only, smaller.
+@(test)
+test_a_dense_table_goes_over_pages :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Before\n\n")
+	for row in 0 ..< 302 {
+		for column in 0 ..< 20 {
+			if row == 1 {
+				strings.write_string(&b, "|---")
+			} else {
+				fmt.sbprintf(&b, "| value%02d", column)
+			}
+		}
+		strings.write_string(&b, "|\n")
+	}
+	strings.write_string(&b, "\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500, 400)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	table := part.boxes[1]
+	testing.expect(t, table.scale > 0 && table.scale < 1, "the table is smaller")
+	testing.expect_value(t, table.line_end - table.line_first, 301 * 20)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) >= 3)
+	expect_pages(t, &f.page, pages)
+	drawn := 0
+	for page in pages {
+		ops := make([dynamic]Paper_Op, context.temp_allocator)
+		paper_page_ops(&f.page, page.top, page.bottom, &ops)
+		for op in ops {
+			if o, is_text := op.(Paper_Text); is_text && o.scale == table.scale {
+				drawn += 1
+			}
+		}
+	}
+	testing.expect_value(t, drawn, 301 * 20)
+}
