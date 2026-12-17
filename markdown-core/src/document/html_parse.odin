@@ -1,5 +1,6 @@
 package document
 
+import "core:slice"
 import "core:strconv"
 import "core:strings"
 import "../base"
@@ -62,6 +63,12 @@ Html_State :: struct {
 	// The starts of the end tags in what is parsed that show as text at
 	// the caret, as the start tags of theirs did (`html_tag_marks`).
 	shown:  [dynamic]int,
+	// The tags of a style or of a link of the text that is parsed, each
+	// with its end tag (`html_tag_ends`), from offset `ends_from` to
+	// `ends_to`: the text is read for them one time, not one time for
+	// each tag. In the order of their start tags.
+	ends:   [dynamic]Html_End,
+	ends_from, ends_to: int,
 	// The tag whose text does not show (`html_text_is_hidden`), to its
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
@@ -94,6 +101,19 @@ html_state_destroy :: proc(h: ^Html_State) {
 	delete(h.lines)
 	delete(h.pending)
 	delete(h.shown)
+	delete(h.ends)
+}
+
+// A tag of a style or of a link and its end tag in what is parsed, -1
+// for none (`html_tag_ends`). `text`: how many pieces of text that are
+// no white space are before the tag, while the text is read; then
+// whether there is one between the two (to the end of the text with no
+// end tag).
+@(private)
+Html_End :: struct {
+	open, close, close_end: int,
+	text:                   int,
+	has_text:               bool,
 }
 
 // Where the lines of a block stand: what the innermost open tag with
@@ -310,6 +330,7 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 html_styles_end :: proc(h: ^Html_State) {
 	h.styles, h.style, h.split = {}, {}, false
 	clear(&h.shown)
+	clear(&h.ends)
 }
 
 // A tag of a style or of a link in the text of a paragraph, at bytes
@@ -334,17 +355,22 @@ html_tag_marks :: proc(p: ^Parser, tag: Html_Tag, start, end: int) {
 	if start < 0 || end <= start || (!noted && !shows) {
 		return
 	}
-	block_end := break_before(p.bytes, clamp(p.block.source + int(p.block.lines), end, len(p.bytes)))
-	if !noted && (reveal < start || reveal > block_end) {
+	text_end := html_text_end(p, end)
+	if !noted && (reveal < start || reveal > text_end) {
 		return
 	}
-	close, close_end, closed, has_text := html_end_tag(string(p.bytes[end:block_end]), tag, end)
+	found := html_tag_ends(p, start, text_end)
+	if found == nil {
+		return
+	}
+	close, close_end, has_text := found.close, found.close_end, found.has_text
+	closed := close >= 0
 	to := closed ? close_end : end
 	if noted && closed {
 		append(p.pairs, Pair{start, end, close, close_end, false, start, to, false, false, .Other})
 	}
 	if shows && has_text && reveal >= start && reveal <= to && text_open(p) {
-		append_mark(p, start, end, reveal)
+		append_mark_lines(p, start, end, reveal)
 		if closed {
 			append(&p.html.shown, close)
 		}
@@ -365,41 +391,79 @@ html_end_mark :: proc(p: ^Parser, start, end: int) {
 	for at, i in p.html.shown {
 		if at == start {
 			unordered_remove(&p.html.shown, i)
-			append_mark(p, start, end, p.reveal.?)
+			append_mark_lines(p, start, end, p.reveal.?)
 			return
 		}
 	}
 }
 
-// The end tag of a tag in `s`, the text after the start tag, which is
-// at offset `base`: the first one that no start tag of the same name in
-// `s` before it ends. And whether text that is no white space is before
-// it (to the end of `s` with none).
+// The end of the text that the tag that ends at `end` is in: of the cell
+// of a table, of the line where the parser has not opened the text yet
+// (the first line of an item of a tight list, which has no range of its
+// own; its block has that line too), or of the block.
 @(private)
-html_end_tag :: proc(s: string, tag: Html_Tag, base: int) -> (start, end: int, ok, has_text: bool) {
-	name := html_tag_names[tag]
-	depth, at := 0, 0
-	for at < len(s) {
-		token := html_next(s, &at) or_break
-		if token.kind == .Text {
-			if !has_text {
-				has_text = strings.trim_space(s[token.start:token.end]) != ""
-			}
-			continue
+html_text_end :: proc(p: ^Parser, end: int) -> int {
+	switch {
+	case p.in_table:
+		return clamp(p.table.source + int(p.edge[1]), end, len(p.bytes))
+	case p.cur == nil:
+		line_end, _ := line_at(p.bytes, end)
+		return line_end
+	}
+	return break_before(p.bytes, clamp(p.block.source + int(p.block.lines), end, len(p.bytes)))
+}
+
+// The tag of a style or of a link that starts at `start`, with its end
+// tag: the first one of its name that no start tag of the same name
+// before it ends, in the text to `to`. The text from the tag to `to` is
+// read one time for all of its tags (`Html_State.ends`).
+@(private)
+html_tag_ends :: proc(p: ^Parser, start, to: int) -> ^Html_End {
+	h := &p.html
+	if len(h.ends) == 0 || start < h.ends_from || to != h.ends_to {
+		clear(&h.ends)
+		h.ends_from, h.ends_to = start, to
+		// For each tag, the last of its start tags with no end yet; for
+		// each start tag, the one before it of its name.
+		last: [Html_Tag]int
+		for &i in last {
+			i = -1
 		}
-		if !same_letters(token.name, name) {
-			continue
-		}
-		if token.kind == .Open && !token.closed {
-			depth += 1
-		} else if token.kind == .Close {
-			if depth == 0 {
-				return base + token.start, base + token.end, true, has_text
+		before := make([dynamic]int, context.temp_allocator)
+		texts := 0
+		s := string(p.bytes[start:to])
+		at := 0
+		for at < len(s) {
+			token := html_next(s, &at) or_break
+			#partial switch token.kind {
+			case .Text:
+				if strings.trim_space(s[token.start:token.end]) != "" {
+					texts += 1
+				}
+			case .Open:
+				tag := html_tag(token.name)
+				if html_tag_is_mark(tag) && !token.closed {
+					append(&h.ends, Html_End{open = start + token.start, close = -1, close_end = -1, text = texts})
+					append(&before, last[tag])
+					last[tag] = len(h.ends) - 1
+				}
+			case .Close:
+				tag := html_tag(token.name)
+				if i := last[tag]; html_tag_is_mark(tag) && i >= 0 {
+					e := &h.ends[i]
+					e.close, e.close_end, e.has_text = start + token.start, start + token.end, texts > e.text
+					last[tag] = before[i]
+				}
 			}
-			depth -= 1
+		}
+		for &e in h.ends {
+			if e.close < 0 {
+				e.has_text = texts > e.text
+			}
 		}
 	}
-	return
+	i, found := slice.binary_search_by(h.ends[:], start, proc(e: Html_End, at: int) -> slice.Ordering {return slice.cmp(e.open, at)})
+	return found ? &h.ends[i] : nil
 }
 
 @(private)

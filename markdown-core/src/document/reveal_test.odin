@@ -76,6 +76,10 @@ test_the_marks_of_the_element_of_an_offset_are_text :: proc(t: ^testing.T) {
 		{"<b>a<b>b</b>c</b>\n", 1, "<b>abc</b>", "^^^   ^^^^"},
 		{"<b>a<b>b</b>c</b>\n", 5, "<b>a<b>b</b>c</b>", "^^^ ^^^ ^^^^ ^^^^"},
 		{"<b>a<i>b</i>c</b>\n", 4, "<b>a<i>b</i>c</b>", "^^^ ^^^ ^^^^ ^^^^"},
+		// In an item of a tight list, which has no range of its own, and
+		// over two lines of a quote: no mark of the quote in the tag.
+		{"- <b>x</b>\n", 4, "<b>x</b>", "^^^ ^^^^"},
+		{"> a <a\n> href=\"x\">b</a>\n", 6, "> a <ahref=\"x\">b</a>", "^^  ^^^^^^^^^^^ ^^^^"},
 		// With no end tag: the tag, for an offset in it.
 		{"a <b>bc d\n", 3, "a <b>bc d", "  ^^^    "},
 		{"a <b>bc d\n", 6, "a bc d", "      "},
@@ -389,4 +393,20 @@ test_an_empty_item_shows_its_mark_at_the_caret :: proc(t: ^testing.T) {
 	defer destroy(&plain)
 	testing.expect_value(t, len(block_at(&plain, 0).text.bytes), 0)
 	testing.expect(t, !block_at(&plain, 0).typed)
+}
+
+// A tag in a cell of a table shows at the caret, with its end tag in the
+// same cell only.
+@(test)
+test_a_tag_in_a_cell_shows_at_the_caret :: proc(t: ^testing.T) {
+	source := "| a | b |\n| - | - |\n| <kbd>K</kbd> | </kbd> |\n"
+	at := strings.index(source, "K<")
+	doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
+	defer destroy(&doc)
+	cells := block_at(&doc, 0).cells
+	testing.expect_value(t, len(cells), 4)
+	if len(cells) == 4 {
+		testing.expect_value(t, string(cells[2].bytes[:]), "<kbd>K</kbd>")
+		testing.expect_value(t, string(cells[3].bytes[:]), "")
+	}
 }

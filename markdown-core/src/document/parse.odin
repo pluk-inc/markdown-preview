@@ -1157,6 +1157,27 @@ append_mark :: proc(p: ^Parser, from, to, reveal: int) {
 	p.doc.reveal = reveal
 }
 
+// A mark that goes on in a next line (the target of a link, a tag of
+// HTML): its bytes of each line, with no line break and no mark of a
+// quote at the start of the next line, which are no text of the block.
+@(private)
+append_mark_lines :: proc(p: ^Parser, from, to, reveal: int) {
+	from := from
+	for from < to {
+		line := from
+		for line < to && p.bytes[line] != '\n' && p.bytes[line] != '\r' {
+			line += 1
+		}
+		if line > from {
+			append_mark(p, from, line, reveal)
+		}
+		from = line
+		for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r' || p.bytes[from] == ' ' || p.bytes[from] == '\t' || p.bytes[from] == '>') {
+			from += 1
+		}
+	}
+}
+
 // A mark of a span: it is noted for the block that `block_map` asks
 // for, and it is text when its element has the offset whose marks show
 // (`Document.reveal`).
@@ -1192,22 +1213,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 				}
 			}
 		}
-		// A mark that goes on in a next line (the target of a link): its
-		// bytes of each line, with no line break and no mark of a quote
-		// at the start of the next line, which are no text of the block.
-		for from < to {
-			line := from
-			for line < to && p.bytes[line] != '\n' && p.bytes[line] != '\r' {
-				line += 1
-			}
-			if line > from {
-				append_mark(p, from, line, reveal)
-			}
-			from = line
-			for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r' || p.bytes[from] == ' ' || p.bytes[from] == '\t' || p.bytes[from] == '>') {
-				from += 1
-			}
-		}
+		append_mark_lines(p, from, to, reveal)
 	}
 	if !noted {
 		return
