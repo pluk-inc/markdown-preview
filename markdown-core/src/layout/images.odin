@@ -303,24 +303,29 @@ IMAGE_EMPTY :: 1.0
 @(private)
 image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
 	limit := look.limit > 0 ? look.limit : l.column
-	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
+	// The sizes of a picture and of its tag are of a page with no zoom:
+	// the zoom makes them larger with the text, as the page zoom of the
+	// web view does, and as paper at the size of its print does.
+	zoom := zoom_of(l)
+	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width * zoom
+	asked_high := asked.height * zoom
 	known = record != nil && record.state == .Sized && record.width > 0 && record.height > 0
 	switch {
-	case !known && wide > 0 && asked.height > 0:
+	case !known && wide > 0 && asked_high > 0:
 		// With the two sizes from its tag, the place of a picture is
 		// right before its picture is there.
-		width, height = wide, asked.height
+		width, height = wide, asked_high
 	case !known:
 		side := math.round(IMAGE_EMPTY * look.size)
 		return side, side, false
-	case wide > 0 && asked.height > 0:
-		width, height = wide, asked.height
+	case wide > 0 && asked_high > 0:
+		width, height = wide, asked_high
 	case wide > 0:
 		width, height = wide, record.height * wide / record.width
-	case asked.height > 0:
-		width, height = record.width * asked.height / record.height, asked.height
+	case asked_high > 0:
+		width, height = record.width * asked_high / record.height, asked_high
 	case:
-		width, height = record.width, record.height
+		width, height = record.width * zoom, record.height * zoom
 	}
 	if width > limit {
 		height *= limit / width
