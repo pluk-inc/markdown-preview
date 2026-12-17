@@ -41,8 +41,7 @@ place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int,
 		l.work.paras[para].tint = u8(kind) + 1
 	}
 	lines := len(l.work.lines)
-	before := details ? alert_chevron_room(l) : alert_icon_room(l)
-	bottom := place_para(l, para, x + before, y, alert_title_room(l, b, width))
+	bottom := place_para(l, para, x + alert_title_x(l, b), y, alert_title_room(l, b, width))
 	if fold != .None && len(l.work.lines) > lines {
 		size := alert_title_size(l)
 		line := details ? l.work.lines[lines] : l.work.lines[len(l.work.lines) - 1]
@@ -51,6 +50,23 @@ place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int,
 		append(&l.work.decor, Decor{x = chevron_x, y = line.top + (line.height - size) / 2, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
 	}
 	return bottom
+}
+
+// True for the title of an alert in the small look of titles
+// (`alert_title_look`); not the title of a "<details>", which has the
+// look of the text of the page.
+alert_small_title :: proc(b: ^document.Block) -> bool {
+	if b == nil || b.marker != .Alert {
+		return false
+	}
+	kind, _ := document.alert_of(b)
+	return kind != .Details
+}
+
+// How far the text of the title of an alert is from the left of its
+// block: after its icon, or after the chevron of a "<details>".
+alert_title_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
+	return alert_small_title(b) ? alert_icon_room(l) : alert_chevron_room(l)
 }
 
 // The room of the text of the title of an alert in the room of its

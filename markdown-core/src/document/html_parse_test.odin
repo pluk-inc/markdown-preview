@@ -523,3 +523,16 @@ test_details_past_nest_most_are_plain_tags :: proc(t: ^testing.T) {
 	testing.expect_value(t, details_depth(last), NEST_MOST)
 	testing.expect_value(t, nest_depth(last), NEST_MOST)
 }
+
+// A "<details>" that its Markdown container ends is no longer open in the
+// HTML: its `align` does not go on to the blocks after the container.
+@(test)
+test_details_that_a_quote_ends_give_no_align_after_it :: proc(t: ^testing.T) {
+	doc := parse("> <details align=\"center\">\n> <summary>S</summary>\n>\n> in\n\nout\n\n<div>\n\nlast\n\n</div>\n")
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 4)
+	testing.expect_value(t, block_at(&doc, 1).align, base.Align.Center)
+	for i in 2 ..< doc.count {
+		testing.expect_value(t, block_at(&doc, i).align, base.Align{})
+	}
+}

@@ -2134,7 +2134,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// The title of an alert, after its icon (`place_marker`),
 				// in the color of its kind. The title of a "<details>" has
 				// the look of the text of the page.
-				if kind, _ := document.alert_of(b); kind != .Details {
+				if alert_small_title(b) {
 					look = alert_title_look(l, alert_title_room(l, b, width))
 				}
 				if len(b.text.bytes) > 0 {

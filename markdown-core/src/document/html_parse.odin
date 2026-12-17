@@ -1037,7 +1037,17 @@ html_details_end :: proc(p: ^Parser) {
 		return
 	}
 	close_text(p)
-	for html_details_close(p) {}
+	for html_details_close(p) {
+		// Its start tag, and the tags in it, are no longer open: no
+		// `align` of them goes on to the blocks after the container.
+		h := &p.html
+		#reverse for open, i in h.open {
+			if open.tag == .Details {
+				resize(&h.open, i)
+				break
+			}
+		}
+	}
 }
 
 // Ends the tags of a paragraph and of a heading that are open at the

@@ -392,6 +392,11 @@ test_details_fold_as_a_browser_shows_them :: proc(t: ^testing.T) {
 		body := part.lines[part.boxes[1].line_first]
 		testing.expect(t, abs(body.x - l.column_x) < 0.01)
 		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
+		// The title has the lines of the text of the page.
+		title_block := document.block_at(l.doc, 0)
+		testing.expect(t, !alert_small_title(title_block))
+		testing.expect_value(t, text_line_height(l, title_block), text_line_height(l, nil))
+		testing.expect_value(t, title.height, text_line_height(l, nil))
 	})
 	alert_layout(t, "<details open>\n\nBody\n\n</details>\n", proc(t: ^testing.T, l: ^Layout) {
 		part := &l.parts[0]
