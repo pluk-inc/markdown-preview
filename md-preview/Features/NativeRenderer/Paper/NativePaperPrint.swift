@@ -62,8 +62,12 @@ final class NativePaperView: NSView {
 enum NativePaperPrint {
     /// Shows the print panel for the text of a native page, and prints
     /// it: the page as the window shows it, scaled to the paper (the
-    /// "PDF Document" of Export), so its lines break where the window's
-    /// do. The panel has no Font Size and Scale for it. Always in the
+    /// "PDF Document" of Export): the page of the web path's width, so
+    /// its lines break where those of a window with room for that page
+    /// do, at any zoom. Not the width of a narrower window, or of the
+    /// Wide content width: on paper that text would be very large or
+    /// very small (the maintainer's choice). The panel has no Font Size
+    /// and Scale for it. Always in the
     /// light appearance: a dark page costs a printer much ink (Export
     /// keeps the window's). True when it printed.
     static func run(for renderer: NativeRendererView, assetBase: URL?, from window: NSWindow) async -> Bool {
