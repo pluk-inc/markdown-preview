@@ -703,29 +703,21 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		if b.kind == .Rule || b.kind == .Code {
 			return
 		}
-		// A heading with no text: at the end of the line of its "#"s,
-		// as the place of "# ", and of a heading that is only its "#"s.
-		// With no place, the caret could not get back to the line once
-		// it left it (Backspace after "# " makes such a heading). In a
-		// quote the block can start at a line of only ">" before that
-		// line, so the line is the first one with a "#" after the marks
-		// of its quotes and list items ("> - 1. #").
+		// A heading with no text: where its text would start, after the
+		// marks of its line, as the parser gives it (`block_lines`): the
+		// place of "# ", and of a heading that is only its "#"s. With no
+		// place, the caret could not get back to the line once it left
+		// it (Backspace after "# " makes such a heading). The line of
+		// its "#"s is not always the first line of the block (a quote
+		// that starts with a line of only ">"), and the marks before them
+		// are of quotes, list items, and footnotes.
 		if b.kind == .Heading {
-			for at := start; at < min(start + int(b.lines), len(doc.source)); {
-				end, next := line_at(doc.source, at)
-				mark := at
-				for mark < end && strings.index_byte(">-*+.)0123456789 \t", doc.source[mark]) >= 0 {
-					mark += 1
-				}
-				if mark < end && doc.source[mark] == '#' {
-					return end, true
-				}
-				if next == at {
-					break
-				}
-				at = next
+			lines := block_lines(doc, at.block)
+			defer delete(lines)
+			if len(lines) == 0 {
+				return
 			}
-			return
+			return lines[0].start, true
 		}
 		line := strings.index_any(string(doc.source[start:]), "\r\n")
 		end := line < 0 ? len(doc.source) : start + line

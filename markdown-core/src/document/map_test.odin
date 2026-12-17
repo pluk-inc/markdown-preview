@@ -298,6 +298,11 @@ test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: p
 	testing.expect_value(t, block_at(&listed, 0).kind, Block_Kind.Heading)
 	testing.expect_value(t, put_at(&listed, {block = 0}), 4)
 	testing.expect_value(t, put_at(&listed, {block = 1}), 9)
+	// A heading that is the text of a footnote: after "[^a]: # ".
+	noted := parse("[^a]: # \n\nref[^a]\n")
+	defer destroy(&noted)
+	testing.expect_value(t, block_at(&noted, 0).kind, Block_Kind.Heading)
+	testing.expect_value(t, put_at(&noted, {block = 0}), 8)
 }
 
 @(test)
