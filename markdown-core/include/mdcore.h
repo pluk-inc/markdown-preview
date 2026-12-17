@@ -1448,6 +1448,8 @@ typedef struct {
     long depth, opens, closes;
     long columns, rows; // a table, with its header row
     long source_start, source_end; // the range of the source that the block has
+    long line_start;    // the start of its first line: the first block's range also has the
+                        // front matter and the empty lines before it
     long text_len;      // bytes of its text (mdcore_block_text with cell 0); 0 for a table
     // The name that the page shows for the block: the language of a code
     // block or a figure; the title of an alert (its own, or the type of

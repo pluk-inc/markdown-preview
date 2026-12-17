@@ -9,6 +9,7 @@ import "base:runtime"
 import "core:c"
 import "core:sync"
 import "document"
+import "history"
 import "layout"
 
 // See the header: `mdcore_block_info`, field by field.
@@ -30,12 +31,13 @@ Host_Block :: struct {
 	columns, rows:        c.long,
 	source_start:         c.long,
 	source_end:           c.long,
+	line_start:           c.long,
 	text_len:             c.long,
 	name_len:             c.long,
 	name:                 [HOST_NAME_MOST]u8,
 }
 
-#assert(size_of(Host_Block) == 200)
+#assert(size_of(Host_Block) == 208)
 
 // See the header: `mdcore_inline`.
 Host_Inline :: struct {
@@ -110,6 +112,7 @@ mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, ca
 				next = doc.parts[p + 1].source + doc.parts[p + 1].blocks[0].source
 			}
 			out[block - int(first)] = host_block(ctx, block, part, &blocks[slot], start, next)
+			out[block - int(first)].line_start = c.long(part.source + blocks[slot].source)
 			block += 1
 		}
 	}
@@ -382,6 +385,8 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 	if ctx.caret < 0 || ctx.doc.count == 0 || from < 0 || to < from || int(to) > len(ctx.doc.source) {
 		return false
 	}
+	// A move of the caret: typing after it is a step of Undo of its own.
+	history.seal(&ctx.history)
 	select_to(ctx, int(from), int(to))
 	return true
 }
@@ -412,7 +417,16 @@ mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_
 			add(rects, f)
 		}
 	}
-	if a.block == b.block && a.cell == b.cell {
+	// The bar of a caret at an address, with its empty paragraph or the
+	// spaces after a text that it is in.
+	caret :: proc(ctx: ^Ctx, at: document.Address, rects: ^[dynamic]layout.Page_Rect) {
+		if x, y, height, ok := layout.caret_bar_y(&ctx.page, at, false); ok {
+			append(rects, layout.Page_Rect{f64(x), y, 0, f64(height)})
+		}
+	}
+	if from == to {
+		caret(ctx, a, &rects)
+	} else if a.block == b.block && a.cell == b.cell {
 		layout.range_rects(&ctx.page, a.block, a.cell, a.byte, b.byte, &rects)
 	} else {
 		// The text of `a` to the end of its block or cell, each block and
@@ -444,7 +458,7 @@ mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_
 	// Text that does not show (marks away from the caret, a fence line):
 	// the place of a caret at the text nearest to it.
 	if len(rects) == 0 {
-		layout.range_rects(&ctx.page, b.block, b.cell, b.byte, b.byte, &rects)
+		caret(ctx, b, &rects)
 	}
 	return rects_out(rects[:], out, capacity)
 }

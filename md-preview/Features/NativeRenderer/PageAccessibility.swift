@@ -1222,13 +1222,15 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
     private func refresh() {
         asked = true
         view.finishLoadingForAccessibility()
+        // The state that the first notice compares with: the one that
+        // the client read.
+        if posted == nil, !noticeWaits { posted = noticeState() }
         let now = mdcore_source_revision(ctx)
         guard now != revision else { return }
         revision = now
         var length = 0
         text = utf8String(mdcore_source(ctx, &length), length)
         starts = nil
-        rotorItems = [:]
     }
 
     var source: String {
@@ -1281,8 +1283,15 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
 
     private var lineStarts: [Int] {
         if let starts { return starts }
+        // A line ends with LF, CR LF, or a CR alone, as the parser reads.
         var made = [0]
-        for (unit, code) in text.utf16.enumerated() where code == 0x0A { made.append(unit + 1) }
+        var afterReturn = false
+        for (unit, code) in text.utf16.enumerated() {
+            if afterReturn, code != 0x0A { made.append(unit) }
+            afterReturn = code == 0x0D
+            if code == 0x0A { made.append(unit + 1) }
+        }
+        if afterReturn { made.append(text.utf16.count) }
         starts = made
         return made
     }
@@ -1383,9 +1392,7 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
             guard let self else { return }
             noticeWaits = false
             guard view.isEditable else { return }
-            var from = 0, to = 0
-            _ = mdcore_selection_range(ctx, &from, &to)
-            let now = (revision: mdcore_source_revision(ctx), from: from, to: to)
+            let now = noticeState()
             if let posted, posted.revision != now.revision {
                 NSAccessibility.post(element: page, notification: .valueChanged)
             }
@@ -1394,6 +1401,13 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
             }
             posted = now
         }
+    }
+
+    /// The core's counts that a notice compares: no copy of the text.
+    private func noticeState() -> (revision: Int, from: Int, to: Int) {
+        var from = 0, to = 0
+        _ = mdcore_selection_range(ctx, &from, &to)
+        return (mdcore_source_revision(ctx), from, to)
     }
 
     // MARK: Rotors
@@ -1405,15 +1419,24 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
     }
 
     /// The blocks of each rotor with their ranges, in the order of the
-    /// source, until the source changes.
+    /// source, until the blocks change: also with no change of the source
+    /// (raw HTML at the caret is one block with the HTML after it).
     private var rotorItems: [NSAccessibilityCustomRotor.RotorType: [(range: NSRange, block: Int)]] = [:]
+    private var rotorRevision = -1
 
     private func items(of type: NSAccessibilityCustomRotor.RotorType) -> [(range: NSRange, block: Int)] {
+        let revision = mdcore_document_revision(ctx)
+        if revision != rotorRevision {
+            rotorRevision = revision
+            rotorItems = [:]
+        }
         if let items = rotorItems[type] { return items }
         let kind = Int(type == .heading ? MDCORE_KIND_HEADING.rawValue : MDCORE_KIND_TABLE.rawValue)
         let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
         let items = infos.enumerated().compactMap { block, info in
-            Int(info.kind) == kind ? (range: units(info.source_start, info.source_end), block: block) : nil
+            // From its first line: the range of the first block also has
+            // front matter and empty lines before it.
+            Int(info.kind) == kind ? (range: units(info.line_start, info.source_end), block: block) : nil
         }
         rotorItems[type] = items
         return items
