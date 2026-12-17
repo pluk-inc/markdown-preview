@@ -157,7 +157,11 @@ text_beside :: proc(doc: ^Document, at: Address, forward: bool) -> (next: Addres
 	for block >= 0 && block < doc.count {
 		b := block_at(doc, block)
 		texts := block_texts(b)
-		if len(texts) == 0 && b.empties > 0 && (block != at.block || (forward && at.cell < 0)) {
+		// A block with no text that the step comes into: from another
+		// block, or forward from before its start (`caret_ends` starts
+		// at cell -1). Not from its own empty paragraphs.
+		comes_in := block != at.block || (forward && at.cell < 0)
+		if len(texts) == 0 && b.empties > 0 && comes_in {
 			if forward {
 				return empty_address(doc, block, 1)
 			}
@@ -202,10 +206,21 @@ caret_ends :: proc(doc: ^Document) -> (first, last: Address, ok: bool) {
 step :: proc(doc: ^Document, at: Address, how: Step, forward: bool) -> (next: Address, ok: bool) {
 	at := at
 	text := text_at(doc, at)
+	// From an empty paragraph to the one beside it, one step of each
+	// kind: the same for a block with no text (a rule), whose empty
+	// paragraphs are its only places.
+	if n := empty_of(doc, at); n > 0 {
+		if forward && n < int(block_at(doc, at.block).empties) {
+			return empty_address(doc, at.block, n + 1)
+		}
+		if !forward && n > 1 {
+			return empty_address(doc, at.block, n - 1)
+		}
+	}
 	// After the end of the last text of a block: the spaces at the end
 	// of the text, a step of a character for each and one step of a
-	// word for all, and then each empty paragraph after the block, one
-	// step of each kind.
+	// word for all, then its first empty paragraph; and back from that
+	// one to the end of the text.
 	if text != nil && at.byte >= len(text.bytes) {
 		b := block_at(doc, at.block)
 		n, spaces := empty_of(doc, at), spaces_of(doc, at)
@@ -215,10 +230,8 @@ step :: proc(doc: ^Document, at: Address, how: Step, forward: bool) -> (next: Ad
 			case forward && n == 0 && spaces < int(b.end_spaces):
 				next.spaces = how == .Word ? int(b.end_spaces) : spaces + 1
 				return next, true
-			case forward && n < int(b.empties):
-				return empty_address(doc, at.block, n + 1)
-			case !forward && n > 1:
-				return empty_address(doc, at.block, n - 1)
+			case forward && n == 0 && b.empties > 0:
+				return empty_address(doc, at.block, 1)
 			case !forward && n == 1:
 				next.empty, next.spaces = 0, int(b.end_spaces)
 				return next, true
@@ -229,17 +242,6 @@ step :: proc(doc: ^Document, at: Address, how: Step, forward: bool) -> (next: Ad
 		}
 		// From here, a place in the text.
 		at.empty, at.spaces = 0, 0
-	}
-	// An empty paragraph of a block with no text (a rule): to the one
-	// beside it, and past the first or the last one to the text beside.
-	if text == nil && at.empty > 0 {
-		n := empty_of(doc, at)
-		if forward && n < int(block_at(doc, at.block).empties) {
-			return empty_address(doc, at.block, n + 1)
-		}
-		if !forward && n > 1 {
-			return empty_address(doc, at.block, n - 1)
-		}
 	}
 	if text == nil || (forward ? at.byte >= len(text.bytes) : at.byte <= 0) {
 		next = text_beside(doc, at, forward) or_return

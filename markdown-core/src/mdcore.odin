@@ -3533,20 +3533,26 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	}
 	move := move
 	at := ctx.caret_at
-	text := document.text_at(&ctx.doc, at)
-	if text != nil {
-		// At an end of a text, a word or the rest of a paragraph is the
-		// line break only: the text beside it stays.
-		empty := document.empty_of(&ctx.doc, at) > 0
+	// In an empty paragraph (also one of a rule, which has no text), and
+	// at an end of a text, a word or the rest of a paragraph is the line
+	// break only: the text beside it stays.
+	if document.empty_of(&ctx.doc, at) > 0 {
+		#partial switch move {
+		case .Word_Left, .Paragraph_Start:
+			move = .Left
+		case .Word_Right, .Paragraph_End:
+			move = .Right
+		}
+	} else if text := document.text_at(&ctx.doc, at); text != nil {
 		#partial switch move {
 		case .Word_Left:
-			move = at.byte <= 0 || empty ? .Left : move
+			move = at.byte <= 0 ? .Left : move
 		case .Word_Right:
 			move = at.byte >= len(text.bytes) ? .Right : move
 		case .Paragraph_End:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
+			move = document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
 		case .Paragraph_Start:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
+			move = document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
 		}
 	}
 	if move == .Left {
