@@ -300,6 +300,8 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		// "<blockquote>" across Markdown blocks, "<hr>", and "<pre>".
 		"a\n\n<blockquote>\n\nb\n\n- c\n\n</blockquote>\n\nd\n\ne\n",
 		"a\n\n<hr>\n\nb\n\n<pre lang=\"go\">\nx &lt; 1\n\n  y\n</pre>\n\nc\n\nd\n",
+		"> <pre>\n> abc\n> def\n> </pre>\n\nz\n",
+		"<div>\n<pre>x</pre>\n<p>y</p>\n</div>\n\nz\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -606,5 +608,30 @@ test_blockquote_hr_and_pre :: proc(t: ^testing.T) {
 	}
 	for c in cases {
 		testing.expectf(t, blocks_shown(c[0]) == c[1], "%q: %q, not %q", c[0], blocks_shown(c[0]), c[1])
+	}
+}
+
+// A rule or code of a block of HTML has its lines to the end of its tag,
+// not to the end of the block of HTML: a copy of it has no more.
+@(test)
+test_html_rule_and_code_end_at_their_tags :: proc(t: ^testing.T) {
+	cases := [][3]string {
+		{"<div>\n<pre>x</pre>\n<p>y</p>\n</div>\n", "Code", "<div>\n<pre>x</pre>\n"},
+		{"<div>\nx\n<hr>\n<p>y</p>\n</div>\n", "Rule", "<hr>\n"},
+	}
+	for c in cases {
+		doc := parse(c[0])
+		defer destroy(&doc)
+		found := false
+		for i in 0 ..< doc.count {
+			b := block_at(&doc, i)
+			if fmt.tprint(b.kind) != c[1] {
+				continue
+			}
+			found = true
+			lines := c[0][b.source:][:int(b.lines)]
+			testing.expectf(t, lines == c[2], "%q: %q, not %q", c[0], lines, c[2])
+		}
+		testing.expectf(t, found, "%q: no %s", c[0], c[1])
 	}
 }

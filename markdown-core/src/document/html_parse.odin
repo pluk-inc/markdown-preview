@@ -768,9 +768,11 @@ html_made_block :: proc(p: ^Parser, b: ^Block, later: bool) {
 }
 
 // One piece of the text of the block of HTML, from `i` to `limit` at the
-// most: an entity as its character, or the text to the next "&" (and
-// with `to_space`, to the next white space). Returns where the next
-// piece starts.
+// most: an entity as its character, or the text to the next "&" or line
+// break (and with `to_space`, to the next white space). A piece is on
+// one line: the lines of the source can have more bytes before them
+// than the text has (the marks of a quote). Returns where the next piece
+// starts.
 @(private = "file")
 html_text_piece :: proc(p: ^Parser, s: string, i, limit: int, to_space: bool) -> int {
 	source := p.places != nil ? html_block_source(p, i) : -1
@@ -779,11 +781,22 @@ html_text_piece :: proc(p: ^Parser, s: string, i, limit: int, to_space: bool) ->
 		return end
 	}
 	end := i + 1
-	for end < limit && s[end] != '&' && !(to_space && is_html_space(s[end])) {
+	for end < limit && s[end] != '&' && s[end] != '\n' && !(to_space && is_html_space(s[end])) {
 		end += 1
 	}
 	append_text(p, s[i:end], source, end - i)
 	return end
+}
+
+// A block that a tag of a block of HTML made ends with the line of the
+// end of the tag (`end`, an offset of the text of the block of HTML): the
+// lines after it are of the next blocks.
+@(private = "file")
+html_block_ends :: proc(p: ^Parser, b: ^Block, end: int) {
+	if at := html_block_source(p, max(end - 1, 0)); at >= 0 {
+		_, next := line_at(p.bytes, min(at, len(p.bytes)))
+		b.lines = u32(max(min(next, b.source + int(b.lines)) - b.source, 0))
+	}
 }
 
 // True when only white space is before an offset on its line of the
@@ -820,6 +833,7 @@ html_rule :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string) {
 	later := html_place_block(p, run, line)
 	b := start_block(p, .Rule)
 	html_made_block(p, &b, later)
+	html_block_ends(p, &b, token.end)
 	add_block(p, b)
 	run.line = line
 }
@@ -876,7 +890,21 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 		switch t.kind {
 		case .Text:
 			for j := t.start; j < t.end; {
-				j = html_text_piece(p, inner, j, t.end, false)
+				if inner[j] != '\n' {
+					j = html_text_piece(p, inner, j, t.end, false)
+					continue
+				}
+				// A line break: its bytes in the source go to the start
+				// of the text of the next line.
+				source, length := -1, 1
+				if p.places != nil {
+					source = html_block_source(p, j)
+					if to := html_block_source(p, j + 1); source >= 0 && to > source {
+						length = to - source
+					}
+				}
+				append_text(p, "\n", source, length)
+				j += 1
 			}
 		case .Open:
 			#partial switch html_tag(t.name) {
@@ -899,6 +927,7 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 	if language != "" {
 		p.block.language = strings.clone(language)
 	}
+	html_block_ends(p, &p.block, close_end)
 	push_block(p)
 	run.line = line
 	run.text_end = close_end
