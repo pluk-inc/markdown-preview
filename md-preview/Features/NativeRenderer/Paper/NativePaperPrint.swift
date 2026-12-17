@@ -7,6 +7,8 @@
 //
 
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 
 /// The view that a print operation reads: one page of the operation for
 /// each page of the session, down the view (`NativePaperSession.Paper.page`).
@@ -72,7 +74,7 @@ enum NativePaperPrint {
     /// keeps the window's). True when it printed.
     static func run(for renderer: NativeRendererView, assetBase: URL?, from window: NSWindow) async -> Bool {
         let look = NativeRendererStyle.PaperLook.window(dark: false)
-        return await present(renderer, assetBase: assetBase, look: look, from: window) { operation, session, view in
+        return await present(renderer.paperSource(), assetBase: assetBase, look: look, from: window) { operation, session, view in
             // The preview asks for the pages when the paper changes, and
             // cannot wait for a layout.
             view.beforePagination = { [weak operation] in
@@ -88,17 +90,40 @@ enum NativePaperPrint {
     }
 
 
-    /// Shows the panel of Export… with the PDF formats, and saves the
-    /// PDF that the reader picks. `opensOnPDF`: Export as PDF…, which
+    /// Shows the panel of Export… with the formats of a native page, and
+    /// saves the file that the reader picks: a PDF, a PNG of the page as
+    /// the window shows it, or HTML. `opensOnPDF`: Export as PDF…, which
     /// opens on "PDF Document" whatever was exported last.
-    static func export(_ renderer: NativeRendererView, assetBase: URL?, opensOnPDF: Bool, from window: NSWindow) async {
-        let panel = ExportPrintPanel(initialFormat: opensOnPDF ? .pdf : nil, formats: ExportPanelSetup.pdfFormats)
+    static func export(_ renderer: NativeRendererView, sourceURL: URL?, assetBase: URL?, opensOnPDF: Bool,
+                       from window: NSWindow) async {
+        let source = renderer.paperSource()
         let dark = renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let image = NativePaperSession.Paper(imageWidth: renderer.pageWidth, dark: dark, zoom: renderer.textZoom)
+        // The save of a PNG ends with the panel: a reader who cancels it
+        // while the pictures load gets no file.
+        var savesPNG: Task<Void, Never>?
+        defer { savesPNG?.cancel() }
+        let files = FileExportSource(
+            markdown: source.markdown, sourceURL: sourceURL, assetBaseURL: assetBase,
+            writePNG: { url, completion in
+                savesPNG = Task { @MainActor in
+                    do {
+                        try await writePNG(of: source, on: image, to: url)
+                        completion(nil)
+                    } catch {
+                        completion(error)
+                    }
+                }
+            },
+            // Not a format of a native page yet.
+            writeEPUB: { _, completion in completion(CancellationError()) })
+        let panel = ExportPrintPanel(fileExportSource: files, initialFormat: opensOnPDF ? .pdf : nil,
+                                     formats: ExportPanelSetup.nativeFormats)
         func look(_ style: DocumentExportSession.PDFStyle) -> NativeRendererStyle.PaperLook {
             style == .a4Serif ? .serif : .window(dark: dark)
         }
         let style = panel.selectedFormat.pdfStyle
-        _ = await present(renderer, assetBase: assetBase, look: look(style), from: window) { operation, session, view in
+        _ = await present(source, assetBase: assetBase, look: look(style), from: window) { operation, session, view in
             ExportPanelSetup.attach(panel, to: operation, from: window, style: style) { [weak view] style, info in
                 let look = look(style)
                 setUp(info, for: look)
@@ -108,16 +133,48 @@ enum NativePaperPrint {
         }
     }
 
+    /// Lays the text out as one long page of the window's width, and
+    /// saves it as a PNG of 144 pixels an inch (two a point), as the web
+    /// path's PNG: it opens at the size of the window's page. The file is
+    /// encoded and written off the main thread.
+    private static func writePNG(of source: NativeRendererView.PaperSource, on paper: NativePaperSession.Paper,
+                                 to url: URL) async throws {
+        guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: source.frontClosed) else {
+            throw NativePaperSession.imageError
+        }
+        defer { session.close() }
+        try await session.prepare(paper)
+        // The window showed another document while the page got ready:
+        // its pictures are gone, as in `present`.
+        if await source.images.isClosed { throw CancellationError() }
+        // Each step that takes time looks for a cancel first, and the file
+        // is written only at the end: a cancelled save leaves the file
+        // that was there.
+        try Task.checkCancellation()
+        let image = try session.image()
+        let dpi = 72 * NativePaperSession.Paper.imageScale
+        let png = try await Task.detached {
+            let data = NSMutableData()
+            guard let file = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else {
+                throw await NativePaperSession.imageError
+            }
+            CGImageDestinationAddImage(file, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
+            guard CGImageDestinationFinalize(file) else { throw await NativePaperSession.imageError }
+            return data as Data
+        }.value
+        try Task.checkCancellation()
+        try await Task.detached { try png.write(to: url, options: .atomic) }.value
+    }
+
     /// Lays the text of the page out for paper with a look, and runs a
     /// print operation of its pages with the panel that `attach` gives
     /// it. A PDF that the panel saved gets links, an outline, and its
     /// details. True when it printed or saved.
     private static func present(
-        _ renderer: NativeRendererView, assetBase: URL?, look: NativeRendererStyle.PaperLook, from window: NSWindow,
-        attach: (NSPrintOperation, NativePaperSession, NativePaperView) -> Void
+        _ source: NativeRendererView.PaperSource, assetBase: URL?, look: NativeRendererStyle.PaperLook,
+        from window: NSWindow, attach: (NSPrintOperation, NativePaperSession, NativePaperView) -> Void
     ) async -> Bool {
-        let source = renderer.paperSource()
-        guard let session = NativePaperSession(markdown: source.markdown, images: source.images) else { return false }
+        guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: source.frontClosed) else { return false }
         defer { session.close() }
         do {
             let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()

@@ -25,6 +25,14 @@ nonisolated struct NativeRendererStyle {
     /// The color of the page, which the host paints under the text.
     let pageColor: CGColor
 
+    /// The padding of the reader's page at the sides, in points at no
+    /// zoom: the Margins slider below zero takes away from it, as
+    /// `ReaderLayoutSetting.cssVariables` gives it to the web page.
+    @MainActor
+    static var readerPadding: CGFloat {
+        MarkdownHTML.pagePaddingHorizontal * (1 + min(0, ReaderLayoutSetting.current.effective.marginsPercent) / 100)
+    }
+
     /// How much of the width of the view the text has.
     enum Width {
         /// The reader's column, padding, and margins.
@@ -37,8 +45,9 @@ nonisolated struct NativeRendererStyle {
         /// margins at the sides. The padding of the page is the room
         /// below the panel of front matter, as on the screen. With
         /// `inset`, the text is as much narrower as the column of the
-        /// window makes it (Settings → Reading → Margins).
-        case paper(height: CGFloat, inset: Bool)
+        /// window makes it (Settings → Reading → Margins), for a look that
+        /// fills the paper; an image also keeps the reader's column.
+        case paper(height: CGFloat, look: PaperLook)
     }
 
     /// What the pages of a print or a PDF look like.
@@ -50,10 +59,15 @@ nonisolated struct NativeRendererStyle {
         /// White paper, serif faces (with serif Chinese), and the body at
         /// the print's default size: "PDF Document (A4 Serif)".
         case serif
+        /// The page as the window shows it now, at its text size and in
+        /// its column, on one long page: the "PNG Image" of Export.
+        case image(dark: Bool, zoom: CGFloat)
 
         var appearance: NSAppearance {
-            if case .window(dark: true) = self { return NSAppearance(named: .darkAqua)! }
-            return NSAppearance(named: .aqua)!
+            switch self {
+            case .window(dark: true), .image(dark: true, _): NSAppearance(named: .darkAqua)!
+            default: NSAppearance(named: .aqua)!
+            }
         }
 
         /// The faces of the serif PDF: the system's faces of the web
@@ -63,10 +77,7 @@ nonisolated struct NativeRendererStyle {
 
         /// The page of the window has its color on all of the paper that a
         /// print reaches, margins too; the others are white paper.
-        var fillsPaper: Bool {
-            if case .window = self { return true }
-            return false
-        }
+        var fillsPaper: Bool { self != .serif }
     }
 
     /// The style of paper, on pages of `height` points. White paper has
@@ -74,19 +85,22 @@ nonisolated struct NativeRendererStyle {
     /// light text (as the web view's print stylesheet does).
     @MainActor
     static func paper(height: CGFloat, look: PaperLook) -> NativeRendererStyle {
-        var pointSize = MarkdownHTML.bodyFontSize
+        var zoom: CGFloat = 1
         var theme = ThemeColorsSetting()
         var face = DocumentFontSetting.current
         var fallback: String?
         switch look {
         case .window:
             theme = .current
+        case .image(_, let textZoom):
+            theme = .current
+            zoom = textZoom
         case .serif:
-            pointSize = CGFloat(MarkdownHTML.defaultPrintPointSize)
+            zoom = CGFloat(MarkdownHTML.defaultPrintPointSize) / MarkdownHTML.bodyFontSize
             (face, fallback) = PaperLook.serifFaces
         }
-        return NativeRendererStyle(appearance: look.appearance, zoom: pointSize / MarkdownHTML.bodyFontSize,
-                                   width: .paper(height: height, inset: look.fillsPaper), theme: theme, face: face,
+        return NativeRendererStyle(appearance: look.appearance, zoom: zoom,
+                                   width: .paper(height: height, look: look), theme: theme, face: face,
                                    fallback: fallback)
     }
 
@@ -122,7 +136,7 @@ nonisolated struct NativeRendererStyle {
         // The Margins slider, as `ReaderLayoutSetting.cssVariables` gives it to
         // the page: above zero it narrows the text inside the column, below
         // zero it takes away from the padding around the column.
-        style.page_padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, layout.marginsPercent) / 100)
+        style.page_padding = Self.readerPadding
         style.column_inset = CGFloat(layout.pageInset)
         switch width {
         case .column:
@@ -131,10 +145,10 @@ nonisolated struct NativeRendererStyle {
             style.column_width = 0
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
             style.column_inset = 0
-        case .paper(let height, let inset):
+        case .paper(let height, let look):
             style.paper = height
-            style.column_width = 0
-            if !inset { style.column_inset = 0 }
+            if case .image = look {} else { style.column_width = 0 }
+            if !look.fillsPaper { style.column_inset = 0 }
         }
         // The zoom makes the column, its padding, and its inset larger
         // with the text, as the page zoom of the web view does: a line

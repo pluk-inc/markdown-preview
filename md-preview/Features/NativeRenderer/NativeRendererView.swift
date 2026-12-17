@@ -254,7 +254,7 @@ final class NativeRendererView: NSView {
     /// room has its strip free at all times, also while a short document
     /// shows no bar: the width of the page then does not depend on its
     /// height, so a bar that comes or goes starts no second layout.
-    private var pageWidth: CGFloat {
+    var pageWidth: CGFloat {
         guard scrollView.scrollerStyle == .legacy else { return bounds.width }
         return max(bounds.width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy), 1)
     }
@@ -1026,6 +1026,10 @@ final class NativeRendererView: NSView {
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// This page shows its front matter closed to its first row: what it
+    /// gave the core last (`mdcore_set_front_closed`). Kept here, as the
+    /// core gives no panel while the source shows.
+    private var frontClosed = false
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1563,7 +1567,8 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        frontClosed = UserDefaults.standard.bool(forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -2092,13 +2097,17 @@ final class NativeRendererView: NSView {
     }
 
     /// What a print of the page needs: the text of the document as the
-    /// reader has it now (with the changes that are not saved), and the
-    /// store of its pictures, which has the ones that the page loaded.
-    func paperSource() -> (markdown: String, images: NativeImageStore) {
+    /// reader has it now (with the changes that are not saved), the store
+    /// of its pictures, which has the ones that the page loaded, and
+    /// whether this page shows its front matter closed: another window
+    /// can have changed the setting since this one read it.
+    typealias PaperSource = (markdown: String, images: NativeImageStore, frontClosed: Bool)
+    func paperSource() -> PaperSource {
         // A value of front matter that the reader typed and did not end
-        // with Return is in the text that prints.
+        // with Return is in the text that prints, and so is the key of a
+        // new entry, as in the text that is saved.
         commitFrontValue()
-        return (sourceText(), imageStore)
+        return (sourceTextWithFrontKey(counts: false), imageStore, frontClosed)
     }
 
     /// All of the text of the document, as the core has it now. Never
@@ -4093,8 +4102,9 @@ extension NativeRendererView {
         var panel = mdcore_front_panel_place()
         guard mdcore_front_panel(ctx, &panel) else { return }
         endFrontValue(commit: true)
-        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
-        mdcore_set_front_closed(ctx, !panel.closed)
+        frontClosed = !panel.closed
+        UserDefaults.standard.set(frontClosed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         setNeedsDraw()
         updatePageArea()
         followFrontDisclosure()
@@ -4280,7 +4290,9 @@ extension NativeRendererView {
     /// The text of the document with the entry of the key that the reader
     /// types and did not keep yet: the document does not get it, so the
     /// field stays as it is, and a second fetch has the entry one time.
-    fileprivate func sourceTextWithFrontKey() -> String {
+    /// `counts`: the text can be saved, so Escape then marks the document
+    /// as changed; not for a print or an export.
+    fileprivate func sourceTextWithFrontKey(counts: Bool = true) -> String {
         let text = sourceText()
         guard let front = frontField, front.adding else { return text }
         let key = front.field.string
@@ -4291,7 +4303,7 @@ extension NativeRendererView {
         guard at >= 0, at <= bytes.count, let line else { return text }
         bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
         // Escape then drops an entry that the owner has (`endFrontValue`).
-        frontField?.commits += 1
+        if counts { frontField?.commits += 1 }
         return String(decoding: bytes, as: UTF8.self)
     }
 
