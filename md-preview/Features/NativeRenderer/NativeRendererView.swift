@@ -5080,8 +5080,7 @@ extension NativeRendererView: FormattingEditor {
     }
 
     func canExec(_ command: String) -> Bool {
-        // The source has no format commands yet.
-        !showsSource && Self.formatCommand(command) != nil
+        Self.formatCommand(command) != nil
     }
 
     func exec(_ command: String) {
@@ -5332,7 +5331,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// one step of Undo with the text typed before it; a paste is a step
     /// of its own.
     @discardableResult
-    private func put(_ text: String, typed: Bool = true) -> (start: Int, lead: Int, applied: Bool) {
+    private func put(_ text: String, typed: Bool = true, composing: Bool = false) -> (start: Int, lead: Int, applied: Bool) {
         var text = text
         let marked = markedText
         var start = marked?.start ?? mdcore_caret_offset(ctx)
@@ -5353,6 +5352,11 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
                     // is a step of its own, not a new form of that text.
                     if !typed { mdcore_end_undo_group(ctx) }
                     mdcore_replace_text(ctx, start, end, $0.baseAddress, $0.count)
+                } else if $0.count > 0, composing {
+                    // The first form of the text of an input method goes
+                    // in as it is: a quote mark of a dead key gets no
+                    // pair, because the next form takes its place.
+                    applied = mdcore_insert_marked(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0, typed {
                     applied = mdcore_insert(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0 {
@@ -5415,7 +5419,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let units = text.utf16.count
         selection.location = min(max(selection.location, 0), units)
         selection.length = min(max(selection.length, 0), units - selection.location)
-        let (start, lead, _) = put(text)
+        let (start, lead, _) = put(text, composing: true)
         markedText = text.isEmpty || start < 0 ? nil : (start, text.utf8.count, text, selection, lead)
         didEdit()
     }

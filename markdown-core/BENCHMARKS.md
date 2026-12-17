@@ -4840,6 +4840,55 @@ caret makes no looks.
 The Mac was busy for this run too, so the times have a wide spread and
 the instructions are the numbers to read.
 
+## The source view: the rules of the keys and the format commands (2026-12-15)
+
+The source view has the rules of an editor for Return, Tab, and
+brackets, and the format commands of the bar. Each format command reads
+a target that the view makes from its caret, so the commands of the
+page go through the same code as before with one more record.
+
+`core.py --base feature/native-source-colors --documents
+long,prose10,real --runs 6` (the branch of the part before), two runs:
+no row of the page is marked for its instructions, and the largest
+difference of a page row is 2.5 % in one run and 1.3 % in the other. The
+full run has the same count (+0.3 %, 0.0 %, +0.1 %). The rows of the
+keys in the source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.24 | 1.36, 1.37 |
+| A typed character, the view at the top | 19.5, 19.4 | 4.75, 4.75 | 4.20, 4.20 |
+| Return at the caret | 12.8, 12.8 | 1.32, 1.31 | 1.07, 1.08 |
+| A typed character and the state of the bar | 13.2, 19.1 | 1.72, 1.80 | 1.37, 1.38 |
+
+(The "before" numbers are from the percent of the run.) The last row is
+new with this part: the app asks for the state of the formatting bar
+(`mdcore_format_state`) after each change of the text, and before this
+part the source view had no answer to give. The answer needs the marks
+of the block of the caret, which is one parse of that block (of one row
+in a table), kept until the source changes: a step of the caret in the
+block parses nothing. In `prose10` and `real` that is 0.01 to 0.08
+million instructions for a key. In `long` it is 5.9 million: each
+paragraph there has links by name, and the document has 128 definitions
+of each name (the same cause as for the looks, in the section before).
+The piece of the looks is parsed for the same key, so one parse could
+give the two; that is open.
+
+In `real`, the rows "a new width at the end" and "a step of the caret"
+of the source view differ by 20 to 30 % between runs of one build, and
+"a typed character, the view at the end" did so in the first run: work
+moves between them with the order of the threads, and the count of the
+full run does not change. Read them with the full run.
+
+The app, `app.py` with Release builds of this part and the part
+before it (2026-12-17, after the review fixes), the Mac busy (load 13
+to 28), ten launches each in turns: no row counts. The instructions of
+the app process 6 s after the first frame are 3,688 and 3,699 million
+for `short` (+0.3 %) and 4,807 and 4,799 million for `long` (-0.2 %),
+the drawn first frame 625 and 628 ms, and 632 and 634 ms, and the
+memory the same (65 and 91 MB). The rules of the keys run only for a
+key in the source, which a launch does not have.
+
 ## The page describes itself for accessibility (2026-12-16)
 
 The calls that describe the page to an accessibility client of a host

@@ -165,9 +165,9 @@ These came from the maintainer. Do not undo one without asking.
   none while the source shows** (2026-12-15, `plain_edit.odin`).
   `ctx.plain_caret` and `ctx.plain_anchor` are offsets of the source,
   as `ctx.caret` is, and `ctx.caret` is -1 while the source shows: each
-  call that is of the page (a format command, a table command, the
-  marks at the caret) finds no caret and does nothing, with no test of
-  the mode in it. The switch moves the caret and the selection from one
+  call that is of the page (a table command, the marks at the caret)
+  finds no caret and does nothing, with no test of the mode in it. The
+  format commands are for the two views (the next decision). The switch moves the caret and the selection from one
   to the other. An edit of the source goes through `change_source_held`
   into the same history as an edit of the page, so Undo after a switch
   takes back the edits of the two views in their order. The geometry
@@ -175,6 +175,41 @@ These came from the maintainer. Do not undo one without asking.
   is in the package (`source/caret.odin`); the steps by a character and
   by a word are the ones of `document`, so the two views agree on what
   a word is.
+- **A format command reads a target, not the caret of a view**
+  (2026-12-15, `Target` and `format_target` in `mdcore.odin`). The
+  target has what a command needs as offsets and blocks of the source:
+  the caret, the range, the block, "in an empty line", "a range for a
+  style of text", and the blocks of a command for blocks. The page
+  makes it from its caret and its addresses, the source from its two
+  offsets (`plain_format_target`), and each command (`mdcore_format_*`,
+  `mdcore_indent`, `mdcore_format_state`) is written one time. The
+  edits were for offsets before this (`document/format.odin`), so only
+  the glue changed. The two ways an edit goes in stay apart
+  (`format_apply`, `format_type`): the page has the marks at the caret
+  and the rules of a typed fence, the source has neither. Rejected: to
+  give the page its caret while the source shows, which would run the
+  marks at the caret and the scroll of the page for a view that does
+  not show. The marks of the block (`format_pairs`) and the word of
+  the caret (`format_word`) are made only for the command that reads
+  them: the host asks for the state of the bar after each move of the
+  caret, and the source parses the block for its marks, so it keeps
+  them until the source changes (`ctx.plain_pairs`).
+- **The keys of the source view have rules of their own, in
+  `document`** (2026-12-15, `document/source_keys.odin`). The page
+  hides the marks and makes paragraphs; the source shows the text as
+  it is. Return (`source_break`) puts in one line break, with the mark
+  of the next item of a list, the marks of a quote, or the indent of a
+  line of code; in an item or a line of a quote with no text the mark
+  goes. A fence with an empty line or no line after it gets its closing
+  fence (the parser reads all text after an open fence as its code, so
+  "no code yet" cannot be the test). A bracket or a quote mark
+  (`pair_typed`) gets the one that closes it, goes around a selection,
+  and steps over one that was put there; Backspace between the two
+  takes the two. "Was put there" is a count (`ctx.plain_closers`) that
+  each set of the caret and each other change clears, not a look at the
+  text: a bracket that the reader typed is not stepped over. Tab is
+  `document.tab_edit`, as on the page, and a tab character where that
+  has no level of a list to make.
 - **A change of the text reads only its lines again in the source
   view** (2026-12-15, `source.edit`). The starts of the lines after the
   change move by the bytes that came, the lines of the change get their
@@ -2596,11 +2631,19 @@ Design, before the features that need it:
   click), typed text, the input method, the delete keys, cut, copy,
   paste, and Undo, with a change of the text that reads only its lines
   again (Decisions, "A change of the text reads only its lines again").
-  The launch argument stays until the source has its format commands
-  and Find: without them the bar shows buttons that are off, and a
-  search finds nothing. Until step 4, Return puts in a line break and
-  Tab a tab character, with no rule of a list, and Shift-Tab does
-  nothing. Next, in this order:
+  The launch argument stays until the source has Find: without it a
+  search finds nothing. Also done: the rules of the keys (Return, Tab,
+  brackets that close), the format commands, and the bar (Decisions,
+  "A format command reads a target, not the caret of a view" and "The
+  keys of the source view have rules of their own"). A picture that is
+  pasted went in as text from the second part on. Their open parts:
+  Return with text selected makes two changes of the source in one
+  step of Undo; a typed key parses the block of the caret one more
+  time when the host asks for the state of the bar (the piece of the
+  looks is parsed for the same key: one parse could give the two); the
+  highlight command of the web editor ("==") has no native form in
+  either view; code and a table from the bar are made only where they
+  are a block of the page. Next, in this order:
   Also done: the looks of the Markdown (Decisions, "The looks of the
   Markdown in the source view come from the parser, by piece"). Their
   open parts: the address and the title in the second mark of a link
@@ -2615,15 +2658,6 @@ Design, before the features that need it:
   that it does for the change); a document with many definitions of
   one name (the document `long` of the benchmark: 3,200) parses each
   of them with each piece that uses the name, as the page does.
-  (4) the rules of the editor (Return goes on with a list, Tab, a fence
-  and brackets that close), the format commands and the bar (the
-  commands of `document/format.odin` take addresses of blocks now),
-  pictures that are pasted; with it one procedure that gives the caret
-  and the other end of the selection of the view that shows, for
-  `command` and `edit_away`, which read `ctx.caret` now (a command of
-  the page that ran while the source shows would record no caret for
-  Undo), and the host's `canExec`, which says "no format command in the
-  source" by itself, goes;
   (5) Find in the source, lines of a list or a quote that go on under
   their text, the direction of the text of a line, the band of the line
   of the caret, Writing Tools.
@@ -5468,6 +5502,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-15** — The source view, its fourth part: the rules of the
+  keys (Return goes on with a list and a quote, Tab, a fence and
+  brackets that close) and the format commands with the bar, which read
+  a target that each view makes from its caret (`src/plain_format.odin`,
+  `src/document/source_keys.odin`). Decisions, "A format command reads
+  a target, not the caret of a view" and "The keys of the source view
+  have rules of their own, in `document`".
 - **2026-12-15** — The source view, its third part: the looks of the
   Markdown (bold, italic, a line through text, links, gray marks and
   quotes, the colors of the language of a fence and of YAML in front
