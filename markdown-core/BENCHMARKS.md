@@ -4799,6 +4799,47 @@ core for a copy of all of the source (`mdcore_source`, the copy of
 Select All), and the core keeps those copies, which is 48 MB for
 `prose10` and is no memory of the source view.
 
+## The source view: the looks of the Markdown (2026-12-15)
+
+The source view gives its lines the looks of their Markdown: one parse
+of a piece of the document for its marks, the grammar of the language
+for code in a fence, and fonts and colors for the parts of a line.
+
+`core.py --base feature/native-source-editing --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions (the largest difference of a
+page row is 1.3 %), so the page costs what it did. The rows of the
+source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 50.0, 117 | 59.8, 75.6 | 44.7, 64.2 |
+| Scroll frame, mean | 0.63, 1.17 | 0.74, 0.84 | 0.71, 0.76 |
+| To the end, layout and first frame | 4.93, 12.6 | 6.34, 9.01 | 8.74, 11.9 |
+| A typed character, the view at the end | 7.36, 13.7 | 1.66, 2.03 | 1.26, 1.57 |
+| A typed character, the view at the top | 18.1, 19.5 | 4.32, 4.76 | 3.25, 4.19 |
+| Return at the caret | 6.80, 12.9 | 1.07, 1.33 | 0.98, 1.07 |
+| A step of the caret up or down | 1.12, 1.12 | 1.16, 1.13 | 1.05, 0.83 |
+
+(The "before" numbers are from the percent of the run, so their last
+digit is not exact.) The heap after the case is 16.3 to 16.7 MB for
+`long`, 62.9 to 63.3 MB for `prose10`, and 9.28 to 9.60 MB for `real`.
+
+The new work is the parse of the pieces of the lines that show, one
+time for each piece. `prose10` and `real` are what a document costs: a
+key is 0.3 to 0.9 million instructions more, and the switch 16 to 20
+million more (the times of the run do not show it: the switch is 8 to
+10 ms with its frame for the two builds). `long` is the short document
+128 times, so it has 3,200 definitions of links with 25 names: a piece
+that uses a name is parsed with each definition of that name, 128 of
+them, as the page parses it for a key (a key at the end of the page of
+`long` is 7.65 million instructions). A typed key parses its piece two
+times now, one for the document and one for the marks; a step of the
+caret makes no looks.
+
+The Mac was busy for this run too, so the times have a wide spread and
+the instructions are the numbers to read.
+
 ## The page describes itself for accessibility (2026-12-16)
 
 The calls that describe the page to an accessibility client of a host

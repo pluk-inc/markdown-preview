@@ -21,10 +21,7 @@ block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, image
 	block_places(doc, block, &places, pairs, text[:], base)
 	if images != nil {
 		for &image in images {
-			image.start += base
-			image.end += base
-			image.label_start += base
-			image.label_end += base
+			move_image(&image, base)
 		}
 	}
 	destroy(&fresh)
@@ -39,9 +36,7 @@ block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
 	defer delete(places)
 	fresh, _, _, base := block_parse(doc, block, &places, nil, false, lines = &lines)
 	for &line in lines {
-		line.line += base
-		line.start += base
-		line.end += base
+		move_line(&line, base)
 	}
 	destroy(&fresh)
 	return
@@ -310,17 +305,7 @@ images_in :: proc(b: ^Block) -> (count: int) {
 // have another text than the parse gives (`reveal_block`).
 @(private)
 block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
-	// From a block where a parse can start to the next such block.
-	first := block
-	for !starts_piece(doc, first) {
-		first -= 1
-	}
-	last := block + 1
-	for last < doc.count && !starts_piece(doc, last) {
-		last += 1
-	}
-	start := first == 0 ? 0 : block_start(doc, first)
-	end := last < doc.count ? block_start(doc, last) : len(doc.source)
+	first, last, start, end := piece_range(doc, block, block + 1)
 	lead: int
 	text, _, _, _, _, lead = piece_text(doc, doc.source[start:end], start, end)
 	base = start - lead
@@ -409,6 +394,38 @@ block_places :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs:
 			move_pair(&pair, base)
 		}
 	}
+}
+
+// The piece of the source that blocks are in: from the last block at
+// `from` or before it where a parse can start (`starts_piece`) to the
+// first such block at `to` or after it, which is not in it.
+@(private)
+piece_range :: proc(doc: ^Document, from, to: int) -> (first, last, start, end: int) {
+	first, last = from, to
+	for first > 0 && !starts_piece(doc, first) {
+		first -= 1
+	}
+	for last < doc.count && !starts_piece(doc, last) {
+		last += 1
+	}
+	start = first == 0 ? 0 : block_start(doc, first)
+	end = last < doc.count ? block_start(doc, last) : len(doc.source)
+	return
+}
+
+@(private)
+move_image :: proc(image: ^Image_Source, by: int) {
+	image.start += by
+	image.end += by
+	image.label_start += by
+	image.label_end += by
+}
+
+@(private)
+move_line :: proc(line: ^Text_Line, by: int) {
+	line.line += by
+	line.start += by
+	line.end += by
 }
 
 // A pair of marks, that many bytes later in the source.

@@ -471,8 +471,9 @@ a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
 the web editor is not there yet: the source view shows the lines of the
 source with their numbers, and has a caret, a selection, typed text,
-the delete keys, copy and paste, and Undo, but no format commands, no
-colors, and no Find, so it is only in an app
+the delete keys, copy and paste, Undo, and the looks of its Markdown
+(bold, italic, links, gray marks, the colors of code in a fence), but
+no format commands and no Find, so it is only in an app
 that is launched with `-MarkdownPreview.nativeSourceView YES`. A picture that is pasted, or dragged to
 the page from another app, goes into the document at the caret (for a
 drag, where the pointer lets it go): the pixels of the pasteboard are

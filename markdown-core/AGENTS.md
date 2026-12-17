@@ -180,6 +180,31 @@ These came from the maintainer. Do not undo one without asking.
   change move by the bytes that came, the lines of the change get their
   starts and their counts of rows again, and with all of them in the
   kept range they get their shaped text at once: a key shapes one line.
+- **The looks of the Markdown in the source view come from the parser,
+  by piece** (2026-12-15, `src/plain_colors.odin`,
+  `document.piece_marks`). The plan was the Markdown grammar of
+  `extensions/syntax`; it is not used here, because a second reader of
+  the bytes says other things than the parser in the hard cases (a "*"
+  that is no mark, a fence in a list), and the source view would then
+  not agree with the page. One parse of a piece (a block of no list
+  and no quote, or all of a list or a quote: `piece_range`) notes the
+  marks of all of its blocks (`Parser.note_all`): the pairs of the
+  styles, the marks of the lines, the images. The glue makes one look
+  for each byte from them, from the kinds of the blocks, and from the
+  grammar of the language of a fence (`extension.colors_of`; YAML for
+  front matter), and keeps the result as spans by the place of the
+  piece in the source (`ctx.plain_pieces`). The package `source` still
+  knows no Markdown: it asks its owner for the spans of a line
+  (`View.spans_of`) when it shapes the line, gives the parts their
+  fonts (the bold and italic faces of the code font have the width of
+  the plain one, so a look changes no row), and colors each glyph in
+  `display`. A change drops the pieces that it is in and the pieces in
+  the blocks that the document made again (`plain_colors_changed`), and
+  `source.edit` asks the kept lines of that range for their looks
+  again: a line with the same looks keeps its shaped text, and one with
+  other colors only keeps its glyphs. The cost of a piece is the cost
+  of its parse, which the page has for a key too; a typed key parses
+  its piece two times now (one for the document, one for the marks).
   The sums of the groups are counted again from the group of the change
   only when the count of lines is another one. A change of more than 64
   lines, or one that is partly out of the kept range, lets the kept
@@ -2576,9 +2601,20 @@ Design, before the features that need it:
   search finds nothing. Until step 4, Return puts in a line break and
   Tab a tab character, with no rule of a list, and Shift-Tab does
   nothing. Next, in this order:
-  (3) colors, for each parsed block by itself (the Markdown grammar of
-  `extensions/syntax`, the grammar of the language of a fence, YAML for
-  front matter), kept by block so a key colors one block;
+  Also done: the looks of the Markdown (Decisions, "The looks of the
+  Markdown in the source view come from the parser, by piece"). Their
+  open parts: the address and the title in the second mark of a link
+  are split at the first space, from the bytes (the parser knows the
+  two ranges and does not give them yet), so "(<a b> "t")" is wrong;
+  a definition of a link, an escape, an entity, and raw HTML have no
+  look; code in a fence that is in a list or a quote has no colors of
+  its language (its lines start with the marks of those); the line under the
+  names of the columns of a table is gray only out of a list and a
+  quote, and the bars of the cells are not marks; a typed key parses
+  its piece two times (the document could note the marks in the parse
+  that it does for the change); a document with many definitions of
+  one name (the document `long` of the benchmark: 3,200) parses each
+  of them with each piece that uses the name, as the page does.
   (4) the rules of the editor (Return goes on with a list, Tab, a fence
   and brackets that close), the format commands and the bar (the
   commands of `document/format.odin` take addresses of blocks now),
@@ -5432,6 +5468,13 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-15** — The source view, its third part: the looks of the
+  Markdown (bold, italic, a line through text, links, gray marks and
+  quotes, the colors of the language of a fence and of YAML in front
+  matter), from one parse of a piece that notes the marks of all of
+  its blocks (`src/plain_colors.odin`, `src/document/marks.odin`).
+  Decisions, "The looks of the Markdown in the source view come from
+  the parser, by piece"; Open work, "The source view, the open parts".
 - **2026-12-15** — The source view, its second part: the caret, the
   selection, typed text, the delete keys, copy, and Undo
   (`src/plain_edit.odin`, `src/source/caret.odin`), and a change of the

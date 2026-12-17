@@ -30,7 +30,6 @@ package document
 // no end mark are lines of the code.
 
 // The start of the line break that ends at an offset, or the offset.
-@(private)
 break_before :: proc(source: []u8, at: int) -> int {
 	at := at
 	if at > 0 && source[at - 1] == '\n' {
@@ -45,7 +44,6 @@ break_before :: proc(source: []u8, at: int) -> int {
 }
 
 // The start of the line that an offset is in.
-@(private)
 line_start :: proc(source: []u8, at: int) -> int {
 	at := at
 	for at > 0 && source[at - 1] != '\n' && source[at - 1] != '\r' {

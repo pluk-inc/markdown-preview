@@ -581,7 +581,9 @@ void mdcore_set_page_width(void *ctx, double width);
 
 // Shows the source of the document as plain text, or the page again: each
 // line of the Markdown with its number, in the font of code, and no
-// picture, table, or formula. The document, its text, and the steps of
+// picture, table, or formula. The Markdown has its looks (bold, italic,
+// the color of links, gray marks, the colors of code in a fence), from
+// the colors of the style. The document, its text, and the steps of
 // Undo are the same ones in the two. The text at the top of the view
 // stays there: the page of the other view has another height and
 // another top (mdcore_page_area). The caret and the selection go with
