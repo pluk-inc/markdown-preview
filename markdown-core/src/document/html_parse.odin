@@ -98,6 +98,15 @@ Html_State :: struct {
 	// The block that the parser is in started in such a tag: with its
 	// end in the tag too, it is no block (`add_block`).
 	drops:  bool,
+	// The addresses of the "<source>" tags of the "<picture>" that is
+	// open, for a light page and for a dark one (`html_picture`): the
+	// "<img>" in it takes them.
+	picture: Html_Picture,
+}
+
+@(private)
+Html_Picture :: struct {
+	light, dark: string,
 }
 
 @(private)
@@ -108,6 +117,73 @@ html_state_destroy :: proc(h: ^Html_State) {
 	delete(h.pending)
 	delete(h.shown)
 	delete(h.ends)
+	html_picture_clear(h)
+}
+
+// A tag of a "<picture>": its "<source>" for a light page or for a dark
+// one ("prefers-color-scheme") gives the address of the "<img>" after it
+// on that page; a browser does the same. A source for another screen
+// size or format is none. False for each other tag.
+@(private)
+html_picture :: proc(h: ^Html_State, tag: Html_Tag, token: Html_Token) -> bool {
+	#partial switch tag {
+	case .Picture:
+		// Its start and its end tag: the sources are of no image after it.
+		html_picture_clear(h)
+	case .Source:
+		if token.kind != .Open {
+			break
+		}
+		media, _ := html_attribute(token.attributes, "media")
+		address := html_color_scheme(&h.picture, media)
+		// The first source that matches is the one a browser takes.
+		if address == nil || address^ != "" {
+			break
+		}
+		// The first address of the set ("a.png 1x, b.png 2x").
+		srcset, _ := html_attribute(token.attributes, "srcset")
+		first := strings.trim_space(srcset)
+		for c, i in transmute([]u8)first {
+			if is_html_space(c) || c == ',' {
+				first = first[:i]
+				break
+			}
+		}
+		if first != "" {
+			address^ = html_value(first)
+		}
+	case:
+		return false
+	}
+	return true
+}
+
+@(private)
+html_picture_clear :: proc(h: ^Html_State) {
+	delete(h.picture.light)
+	delete(h.picture.dark)
+	h.picture = {}
+}
+
+// The address of a picture for the look of the page that a media query
+// asks for ("(prefers-color-scheme: dark)"), nil for another query.
+@(private = "file")
+html_color_scheme :: proc(picture: ^Html_Picture, media: string) -> ^string {
+	KEY :: "prefers-color-scheme"
+	for at in 0 ..= len(media) - len(KEY) {
+		if !same_letters(media[at:at + len(KEY)], KEY) {
+			continue
+		}
+		rest := strings.trim_left(media[at + len(KEY):], " \t:")
+		switch {
+		case len(rest) >= 4 && same_letters(rest[:4], "dark"):
+			return &picture.dark
+		case len(rest) >= 5 && same_letters(rest[:5], "light"):
+			return &picture.light
+		}
+		return nil
+	}
+	return nil
 }
 
 // A tag of a style or of a link and its end tag in what is parsed, -1
@@ -261,12 +337,32 @@ html_align_of :: proc(attributes: string) -> Maybe(base.Align) {
 // it has there.
 @(private)
 html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
+	// An image ends its "<picture>": its sources are for it only.
+	defer html_picture_clear(&p.html)
 	src, has := html_attribute(token.attributes, "src")
 	if !has || len(src) == 0 || p.object > 0 || !text_open(p) {
 		return
 	}
+	// The "<img>" is the picture of a page that no source is for. The
+	// image takes the addresses of the sources.
+	own := html_value(strings.trim_space(src))
+	light, dark := p.html.picture.light, p.html.picture.dark
+	p.html.picture = {}
+	switch {
+	case light == "":
+		light = own
+	case dark == "":
+		dark = own
+	case:
+		delete(own)
+	}
+	if dark == light {
+		delete(dark)
+		dark = ""
+	}
 	target := Target {
-		address = html_value(strings.trim_space(src)),
+		address = light,
+		dark    = dark,
 	}
 	if alt, has_alt := html_attribute(token.attributes, "alt"); has_alt {
 		target.alt = html_value(alt)
@@ -544,6 +640,7 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 		case .Close:
 			if tag == .A {
 				html_link_close(p)
+			} else if html_picture(h, tag, token) {
 			} else {
 				html_style(h, tag, false)
 			}
@@ -553,7 +650,7 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 		case .Open:
 			// Before the style starts: the mark has none.
 			html_tag_marks(p, tag, place(h, source, before, token.start), place(h, source, before, token.end - 1) + 1)
-			if html_style(h, tag, true) {
+			if html_style(h, tag, true) || html_picture(h, tag, token) {
 				continue
 			}
 			if html_text_is_hidden(tag) {
@@ -1088,6 +1185,7 @@ html_block_end :: proc(p: ^Parser) {
 			}
 		case .Open:
 			switch {
+			case html_picture(h, tag, token):
 			case html_text_is_hidden(tag):
 				if !token.closed {
 					// With no end tag: to the end of this block of HTML.
@@ -1139,6 +1237,7 @@ html_block_end :: proc(p: ^Parser) {
 			}
 		case .Close:
 			switch {
+			case html_picture(h, tag, token):
 			case html_is_block(tag):
 				html_run_end(p, &run)
 				#partial switch tag {

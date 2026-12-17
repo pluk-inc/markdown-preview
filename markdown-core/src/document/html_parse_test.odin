@@ -720,3 +720,41 @@ test_details_summary_after_an_empty_line :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(block_at(&doc2, 0).text.bytes), 0)
 	testing.expect_value(t, string(block_at(&doc2, 1).text.bytes[:]), "Body")
 }
+
+// A "<picture>" with a "<source>" for a dark page: its image has the
+// address of the "<img>" and the dark one beside it. A source for a
+// light page is the address; one for another media query is none.
+@(test)
+test_picture_sources_for_a_dark_page :: proc(t: ^testing.T) {
+	image :: proc(doc: ^Document, block: int) -> Target {
+		for span in block_at(doc, block).text.spans {
+			if target, ok := image_target(doc, span); ok {
+				return target
+			}
+		}
+		return {}
+	}
+	doc := parse(`<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="dark.png 1x, dark@2x.png 2x">
+    <source media="(min-width: 600px)" srcset="wide.png">
+    <img src="light.png" alt="Logo">
+  </picture>
+</p>
+
+<picture><source media="(prefers-color-scheme:light)" srcset="day.png"><img src="night.png"></picture> after
+
+<img src="plain.png">
+`)
+	defer destroy(&doc)
+	first := image(&doc, 0)
+	testing.expect_value(t, first.address, "light.png")
+	testing.expect_value(t, first.dark, "dark.png")
+	testing.expect_value(t, first.alt, "Logo")
+	second := image(&doc, 1)
+	testing.expect_value(t, second.address, "day.png")
+	testing.expect_value(t, second.dark, "night.png")
+	plain := image(&doc, 2)
+	testing.expect_value(t, plain.address, "plain.png")
+	testing.expect_value(t, plain.dark, "")
+}

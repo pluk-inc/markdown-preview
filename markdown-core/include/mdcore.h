@@ -110,6 +110,10 @@ typedef struct {
     // Behind text in <mark> of raw HTML; the text keeps its color. Alpha
     // 0 takes the core's own one (the web page's yellow).
     mdcore_color highlight;
+    // The page has the dark look of the system (or of the theme): a
+    // picture of raw HTML with a <source> for prefers-color-scheme: dark
+    // shows that picture, as a browser shows it.
+    bool dark;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

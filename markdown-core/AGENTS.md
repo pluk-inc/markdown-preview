@@ -311,6 +311,34 @@ These came from the maintainer. Do not undo one without asking.
   caret is in it; nothing else changes raw HTML (no popover for an
   `<img>`, no typing in the text that shows). This is a layout rule of
   Edit Mode only, which the maintainer asked for.
+- **Which raw HTML the native page shows** (2026-12-17). The target is
+  not all of HTML: it is what GitHub shows for the tags that READMEs
+  use. A renderer that draws in a browser gets each tag from the
+  browser and only chooses what goes through (CommonMark lets raw HTML
+  through and leaves the safety to the app; GitHub keeps it and takes
+  out unsafe tags and the `style` and `class` attributes; markdown-it
+  turns HTML off by default; marked and Python-Markdown let it all
+  through). A native renderer draws each tag with its own code, so it
+  has a list. This one keeps the rule of `html.odin`: a tag it knows
+  shows, a tag it does not know is dropped and its text stays, and
+  script, style, and the like are hidden. The order of the work comes
+  from use: the maintainer said that the first survey (the files on
+  one Mac) "does not explain the real use", so a second one read 8,017
+  READMEs of GitHub (4,065 popular ones, more than 2,000 stars, 23
+  languages; 3,952 ordinary ones, 10 to 100 stars, 2012 to 2025) and
+  counted the share of FILES with a tag, with code blocks taken out.
+  Popular / ordinary: `img` 58.9% / 21.1%, `a` 46.9 / 12.0, `p`
+  34.8 / 10.4, `br` 27.8 / 9.8, `div` 20.4 / 5.5, comments 15.2 / 5.2,
+  `details` 12.3 / 2.1, `picture` 12.0 / 0.5 (462 of 488 a logo for a
+  dark page), tables 10.5 / 2.0 (`td align` 5.4, `td width` 5.0,
+  `colspan` 0.6), `b` 10.6 / 2.5, `sub` 6.4 / 1.1, `kbd` 2.0 / 0.4,
+  lists `ul`/`li` 1.0 / 0.5, `dl` 0.2 / 0.1, `==highlight==` 0.1 / 0.0;
+  `#gh-dark-mode-only` on an `<img>` 0.8% of all files. So after
+  phases 1–5 of `native-html-tags-plan.md` the maintainer chose
+  `<picture>` for a dark page and HTML tables, and NOT lists, `<dl>`,
+  or `==highlight==` (phases 6 and 8): do not start those without a
+  new reason. The survey reads READMEs only, and shows what people
+  write, not what the readers of this app open.
 - **An image stays a picture in Edit Mode** (2026-11-30). The first
   form copied the web editor: an image showed as its source
   (`![text](address)`) while the caret was at it. The maintainer tried
@@ -6027,3 +6055,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-17** — A native page exports as an EPUB book: the app writes
   its XHTML from those calls, with no web page. Formulas are SVG
   pictures, diagrams PNG pictures; the book passes `epubcheck`.
+- **2026-12-17** — Raw HTML, `<picture>` for a dark page (after the
+  survey in Decisions, "Which raw HTML the native page shows"). A
+  `<source>` in a `<picture>` with `media="(prefers-color-scheme: dark)"`
+  gives the image a second address (`Target.dark`, the first one of its
+  `srcset`); one for a light page is the address, and the `<img>` is
+  then the dark one. A source for another media query is none, the
+  first source of a look wins (as in a browser), and an `<img>` or
+  `</picture>` ends the sources (`Html_State.picture`). The parse does
+  not know the look of the page: the layout does
+  (`layout.image_address`, a page whose text is light is dark), so a
+  change of the look asks the host for the other picture and the
+  document is not parsed again. The image popover keeps the address
+  of the `<img>`, which is the one it edits. Not done: an `<img>` with
+  `#gh-dark-mode-only` or `#gh-light-mode-only` (two images, one
+  hidden on each look).

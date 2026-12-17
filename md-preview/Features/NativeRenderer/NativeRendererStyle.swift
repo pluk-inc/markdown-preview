@@ -257,6 +257,8 @@ nonisolated struct NativeRendererStyle {
                     blue: CGFloat(hex & 0xff) / 255, alpha: 1)
         }
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
+        // A <picture> of raw HTML shows its source for this look.
+        style.dark = isDark
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
         // Text in <mark>: the web page's `mark.md-highlight` (an alpha,
         // which `rgb` does not give) on a light page, a weaker tint of it

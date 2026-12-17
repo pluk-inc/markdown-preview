@@ -72,6 +72,11 @@ image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
 Target :: struct {
 	address: string,
 	alt:     string, // of an image: its alternative text
+	// Of an image of raw HTML in a "<picture>" with a "<source>" for a
+	// dark page ("prefers-color-scheme: dark"): the address of that
+	// picture, which a dark page shows in place of `address` (a logo
+	// with light letters). Empty for none.
+	dark:    string,
 	// Of an image of raw HTML ("<img width="128">"): the size that its
 	// tag asks for in points, 0 for none, and its width as a part of
 	// the width of the text ("50%" is 0.5), 0 for none. An image with
@@ -914,6 +919,7 @@ destroy :: proc(doc: ^Document) {
 	for link in doc.links {
 		delete(link.address)
 		delete(link.alt)
+		delete(link.dark)
 	}
 	delete(doc.links)
 	delete(doc.defs)
