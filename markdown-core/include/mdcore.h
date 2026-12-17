@@ -1007,6 +1007,32 @@ void mdcore_set_front_closed(void *ctx, bool closed);
 // the same field gave the value quotes.
 bool mdcore_set_front_value(void *ctx, long index, const char *utf8, long length, bool typed);
 
+// A reader adds an entry to the front matter: the panel shows an empty
+// row below the entry `after` (mdcore_front_value.entry), with the room
+// of the key typed in a field of the host (`utf8`), and does not draw
+// that key. Call it when the field opens and after each change in it,
+// and with `after` below 0 when the field goes. A new layout of the
+// panel. False for an entry that is none, for a closed panel, for a
+// call that changes nothing, and for an end with no row.
+bool mdcore_front_adding(void *ctx, long after, const char *utf8, long length);
+// The room of the field of the key in that row: x, y, width, and height
+// as mdcore_front_value has them (no text, entry -1). False with no row.
+bool mdcore_front_new_key(void *ctx, mdcore_front_value *out);
+// Adds an entry with a key and no value below the entry `after`: the
+// core writes "key:" (YAML) or `key = ""` (TOML) in a line of its own.
+// The new entry is the one after `after`. One step of Undo of its own.
+// False, with no change, for an empty key, for a key that the front
+// matter has, for one that the panel would not read again as it is (a
+// colon in a key of YAML, a key of TOML that needs quotes), and when
+// the front matter changed since the last layout.
+bool mdcore_add_front_entry(void *ctx, long after, const char *utf8, long length);
+// The same entry as mdcore_add_front_entry, with no change: the line
+// that it writes (not ended by a zero byte, valid until the next call of
+// this function for the same renderer) and the offset of the source
+// where it goes, for a host that gives the text of the document with a
+// key that the reader did not keep yet. -1 when it writes none.
+long mdcore_front_entry_line(void *ctx, long after, const char *utf8, long length, const char **line, long *line_length);
+
 // Gives the image whose source starts at an offset of the text another
 // alternative text, another address, or the two; a length below 0
 // leaves that part as it is. The core writes the Markdown: the
