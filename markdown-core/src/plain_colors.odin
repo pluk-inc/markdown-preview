@@ -245,15 +245,16 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		case .Paragraph:
 			// A formula in a fence ("```math") is a paragraph of the
 			// document: its two fence lines are marks, as the ones of
-			// code are. (A line of three "`" or "~" always opens a
-			// fence, so a paragraph that starts with one is this.)
-			if b.list_depth > 0 || b.quote_depth > 0 || !fence_line(src, start) {
+			// code are. (A line that opens a fence always opens one, so
+			// a paragraph that starts with one is this.)
+			run := fence_open(src, start)
+			if b.list_depth > 0 || b.quote_depth > 0 || run == 0 {
 				break
 			}
 			first_end, _ := document.line_at(src, start)
 			paint_mark(&paint, start, first_end)
 			last := document.line_start(src, document.break_before(src, end))
-			if last > start && fence_line(src, last) {
+			if last > start && fence_closes(src, last, src[start], run) {
 				last_end, _ := document.line_at(src, last)
 				paint_mark(&paint, last, last_end)
 			}
@@ -378,13 +379,49 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 	return piece, true
 }
 
-// A line that starts with three "`" or three "~".
+// The length of the fence that a line opens: three or more "`" or "~"
+// at its start, and for "`" no other "`" in the line (else it is code
+// in the text). 0 for a line that opens no fence.
 @(private)
-fence_line :: proc(src: []u8, line: int) -> bool {
-	if line + 3 > len(src) || (src[line] != '`' && src[line] != '~') {
+fence_open :: proc(src: []u8, line: int) -> (run: int) {
+	end, _ := document.line_at(src, line)
+	if line >= end || (src[line] != '`' && src[line] != '~') {
+		return 0
+	}
+	for line + run < end && src[line + run] == src[line] {
+		run += 1
+	}
+	if run < 3 {
+		return 0
+	}
+	if src[line] == '`' {
+		for i in line + run ..< end {
+			if src[i] == '`' {
+				return 0
+			}
+		}
+	}
+	return
+}
+
+// True for a line that closes a fence of `run` times `char`: as many of
+// the same character or more, and then only spaces.
+@(private)
+fence_closes :: proc(src: []u8, line: int, char: u8, run: int) -> bool {
+	end, _ := document.line_at(src, line)
+	n := 0
+	for line + n < end && src[line + n] == char {
+		n += 1
+	}
+	if n < run {
 		return false
 	}
-	return src[line + 1] == src[line] && src[line + 2] == src[line]
+	for i in line + n ..< end {
+		if src[i] != ' ' && src[i] != '\t' && src[i] != '\r' {
+			return false
+		}
+	}
+	return true
 }
 
 // The second mark of a link or an image, `from` to `to`, has its target
@@ -404,8 +441,16 @@ paint_target :: proc(p: ^Paint, src: []u8, from, to: int) {
 			inner += 1
 		}
 		title := inner
-		for title < inner_end && src[title] != ' ' && src[title] != '\t' && src[title] != '\n' {
-			title += 1
+		if title < inner_end && src[title] == '<' {
+			// An address in "<" and ">" can have spaces in it.
+			for title < inner_end && src[title] != '>' && src[title] != '\n' {
+				title += 1
+			}
+			title = min(title + 1, inner_end)
+		} else {
+			for title < inner_end && src[title] != ' ' && src[title] != '\t' && src[title] != '\n' {
+				title += 1
+			}
 		}
 		paint_color(p, from + 1, title, PLAIN_URL)
 		for title < inner_end && (src[title] == ' ' || src[title] == '\t' || src[title] == '\n') {

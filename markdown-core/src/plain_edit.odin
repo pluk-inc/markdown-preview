@@ -465,6 +465,12 @@ plain_take_caret :: proc(ctx: ^Ctx) {
 	} else if from, to, selected := selection_offsets(ctx); selected {
 		anchor = caret == from ? to : from
 	}
+	// Not before a byte order mark: a page caret at 0 from before a
+	// reload that added one would type in front of it.
+	if caret >= 0 {
+		bom := document.bom_size(ctx.doc.source)
+		caret, anchor = clamp(caret, bom, len(ctx.doc.source)), clamp(anchor, bom, len(ctx.doc.source))
+	}
 	ctx.plain_caret, ctx.plain_anchor = caret, anchor
 	ctx.caret_upstream, ctx.caret_goal, ctx.plain_unit = false, nil, nil
 	ctx.plain_closers, ctx.plain_pairs_valid = 0, false
