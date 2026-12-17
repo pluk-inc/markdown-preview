@@ -150,8 +150,15 @@ plain_type_mark :: proc(ctx: ^Ctx, mark: string) -> bool {
 plain_indent :: proc(ctx: ^Ctx, t: Target, outdent: bool) -> bool {
 	doc := &ctx.doc
 	lists := doc.count > 0 && !(t.from == t.to && t.empty && !outdent)
-	if lists && t.from != t.to {
-		lists = document.block_at(doc, document.block_at_offset(doc, t.from)).kind != .Code
+	if lists {
+		// Each block of the caret or the selection: a line of code
+		// that looks like an item of a list is code.
+		for block in document.block_at_offset(doc, t.from) ..= document.block_at_offset(doc, t.to) {
+			if document.block_at(doc, block).kind == .Code {
+				lists = false
+				break
+			}
+		}
 	}
 	if lists {
 		edit, from_after, to_after, character, has_edit := document.tab_edit(doc, t.from, t.to, outdent, context.temp_allocator)
@@ -203,6 +210,15 @@ plain_typed :: proc(ctx: ^Ctx, text: string, kind: history.Kind, pairs := true) 
 	switch key {
 	case .None:
 		plain_insert(ctx, text, kind) or_return
+		// A bracket that goes in as it is (a paste, or one typed
+		// before a letter) is not the one of the brackets after the
+		// caret: Backspace takes it alone.
+		for c in transmute([]u8)text {
+			if document.pair_close(c) != 0 {
+				closers = 0
+				break
+			}
+		}
 	case .Skip:
 		context.temp_allocator = ctx.temp
 		hold(ctx)
