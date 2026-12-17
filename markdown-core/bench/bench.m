@@ -1468,13 +1468,6 @@ static bool case_source(NSData *source) {
             span_print(span, CPU, 1);
             typed = typed && mdcore_undo(ctx);
             draw(ctx, scroll);
-            // The caret through the rows of the view, and back.
-            span = span_begin("source_caret_cpu_ms");
-            for (int step = 0; step < KEYS; step++) {
-                mdcore_caret_move(ctx, step < KEYS / 2 ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, false);
-                draw(ctx, scroll);
-            }
-            span_print(span, CPU, KEYS);
             // A key as the app has it: the host asks for the state of
             // the formatting bar after each change of the text.
             span = span_begin("source_type_state_cpu_ms");
@@ -1496,6 +1489,16 @@ static bool case_source(NSData *source) {
         long length_after = 0;
         mdcore_source(ctx, &length_after);
         typed = typed && length_after == length_before && mdcore_caret_offset(ctx) == offset;
+        if (place == 0) {
+            // The caret through the rows of the view, and back: after the
+            // check, as a step can stop at an end of a short text.
+            span = span_begin("source_caret_cpu_ms");
+            for (int step = 0; step < KEYS; step++) {
+                mdcore_caret_move(ctx, step < KEYS / 2 ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, false);
+                draw(ctx, scroll);
+            }
+            span_print(span, CPU, KEYS);
+        }
     }
     // Select All and the copy of it, then no selection.
     if (mdcore_caret_offset(ctx) >= 0) {
