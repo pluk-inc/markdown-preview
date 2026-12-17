@@ -122,3 +122,16 @@ alert_type :: proc(doc: ^Document, block: int) -> string {
 	close := strings.index_byte(text[open:], ']')
 	return close < 0 ? "" : text[open + 2:open + close]
 }
+
+// The title that a title block with no text shows: the type of its tag
+// with a capital first letter ("[!NOTE]" reads "Note", "[!faq]" "Faq"),
+// as the web page has it. Empty for a tag with no type. In the temporary
+// memory.
+alert_title :: proc(doc: ^Document, block: int) -> string {
+	type := alert_type(doc, block)
+	if type == "" {
+		return ""
+	}
+	lower := strings.to_lower(type, context.temp_allocator)
+	return strings.concatenate({strings.to_upper(lower[:1], context.temp_allocator), lower[1:]}, context.temp_allocator)
+}

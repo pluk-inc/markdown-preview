@@ -416,6 +416,8 @@
 "Discord Community" = "Społeczność na Discordzie";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "Zamknij";
+"Enter Full Screen" = "Przejdź do trybu pełnoekranowego";
+"Exit Full Screen" = "Zakończ pełny ekran";
 "Support Markdown Preview" = "Wesprzyj Markdown Preview";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview jest darmowy i otwartoźródłowy. Kawa pomaga, by tak zostało.";
 "Bold Text" = "Tekst pogrubiony";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "Wybierz obraz, który zastąpi ten.";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "Wybierz folder zawierający ten plik Markdown, aby zapisać obraz.";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "cytat";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "wzór";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "diagram";

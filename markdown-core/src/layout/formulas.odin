@@ -356,11 +356,7 @@ formula_estimate :: proc(look: Text_Look, target: document.Target) -> f32 {
 // ("$$…$$" with no text beside it): it is in the middle of its lines.
 @(private)
 formula_alone :: proc(l: ^Layout, para: ^Para) -> bool {
-	if para.src == nil || para.mono || len(para.src.spans) != 1 || para.len != len(para.src.bytes) {
-		return false
-	}
-	target, has := document.formula_target(l.doc, para.src.spans[0])
-	return has && target.math == .Display
+	return para.src != nil && !para.mono && document.formula_alone(l.doc, para.src, para.len)
 }
 
 // The quads of a formula whose room starts at `x` on a line with its

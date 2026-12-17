@@ -194,7 +194,7 @@ compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: str
 	// The widths of the columns are the same numbers.
 	for part, p in cheap.doc.parts[:len(cheap.doc.parts)] {
 		for &b, slot in document.part_blocks(part) {
-			if b.kind != .Table || table_rows(&b) == 0 {
+			if b.kind != .Table || document.table_rows(&b) == 0 {
 				continue
 			}
 			x := list_x(&cheap.page, &b) + f32(b.quote_depth) * cheap.page.m.quote_indent
@@ -1545,6 +1545,10 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		testing.expect_value(t, first.column, 0)
 		testing.expect_value(t, first.x, line)
 		testing.expectf(t, abs(first.width - (line - head.x)) < 0.01, "%v is not %v", first.width, line - head.x)
+		// The range of a drag of it: the least width of a column, and no
+		// widest for a table of the page, which scrolls sideways.
+		testing.expect_value(t, first.least, TABLE_COLUMN_LEAST + 2 * pad_x)
+		testing.expect(t, first.least <= first.width && first.width <= first.most)
 		last, on_last := table_edge_at(&f.page, head.x + head.w - 2, middle)
 		testing.expect(t, on_last)
 		testing.expect_value(t, last.column, 1)
@@ -1694,7 +1698,7 @@ test_a_point_in_a_table_of_many_rows_finds_its_row :: proc(t: ^testing.T) {
 		if !testing.expect(t, ok) {
 			return
 		}
-		testing.expect_value(t, len(g.rows), complete ? table_rows(b) : part.next)
+		testing.expect_value(t, len(g.rows), complete ? document.table_rows(b) : part.next)
 		testing.expect(t, len(g.rows) > 1)
 		x := (g.xs[0] + g.xs[1]) / 2
 		for row in 0 ..< len(g.rows) {
@@ -1792,7 +1796,7 @@ test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testin
 		slot := 1
 		box := part.boxes[slot]
 		b := &f.doc.parts[0].blocks[slot]
-		testing.expect_value(t, int(box.row_end - box.row_first), table_rows(b))
+		testing.expect_value(t, int(box.row_end - box.row_first), document.table_rows(b))
 		frame := part.decor[box.decor_first + FRAME_AROUND]
 		for y := frame.y; y < frame.y + frame.h; y += 1 {
 			for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 3 {
