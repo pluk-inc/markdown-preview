@@ -1324,6 +1324,40 @@ web: the web page, as before, and the web view is made only then.
 - The extension compiles the whole view, with its editor. A split of
   the view into a reader and the editor parts is open work.
 
+### Paper is a layout of all of the document (2026-12-16)
+
+Print and export under the native renderer draw the records of the
+layout into a CoreGraphics context, page by page: real text, vector
+shapes. Not a hidden web view (refused), and not pictures of Metal
+frames (no text to select or find, large files). The plan of the
+steps is the stack that starts with `feature/native-print-surface`.
+
+- A renderer with no surface (`mdcore_create(NULL)`) lays out and
+  makes no GPU object: the renderer backend does nothing with no layer
+  (`renderer.has_surface`), and `mdcore_draw`, the pixels of pictures,
+  and the draw of figures do nothing. This is the small form of the
+  open-work item "a view cannot exist without a surface"; the `view`
+  package stays open.
+- Paper is a style (`Style.paper`, the height of the printable area of a
+  page): a table never scrolls sideways, code wraps, each alert shows
+  open, and a picture or a figure is no higher than a page, down to a
+  whole point (`paper_height`), because each page shows whole lines.
+  Read mode and paper differ for alerts: a closed alert on paper would
+  hide its text with no way to open it (the maintainer can still
+  decide that paper keeps the reader's folds).
+- Paper is laid out from the top to the end (`lay_out_all`,
+  `mdcore_paper_lay_out`), the one place where the full document is:
+  each page needs its final heights. A host does it off the main
+  thread, and answers the sizes of pictures until the call says true.
+- Text in a PDF (a test of 2026-12-16 with PDFKit): a CTRun drawn whole
+  (`CTRunDraw` with an empty range) or a CTLine drawn gives the right
+  text; a part of a run (`CTRunDraw` with a range of glyphs) gives text
+  of other places of the string ("Oﬃce afficfiaff"), and glyphs drawn
+  with no string (`CTFontDrawGlyphs`) lose letters. So paper draws whole
+  runs, and its paragraphs split the runs where the color changes (an
+  attribute with the number of the color: the shapes stay the same but
+  for a ligature across the change, 0.04 pt in a line of 419 pt).
+
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
@@ -1460,6 +1494,8 @@ web: the web page, as before, and the web view is made only then.
   keeps its height on the page, and the top of the page (`origin`) moves
   for a part above it. Do not lay out from the first block down to reach
   something, and do not read a height of the page as if it started at 0.
+  Paper is the one exception (`layout.lay_out_all`, Decisions, "Paper is
+  a layout of all of the document").
 - The source of the document changes in one place, `change_source` in
   `mdcore.odin`: a text takes the place of a range of the source
   (`document.Edit`). A key that an editor types is that call
@@ -2453,10 +2489,10 @@ Design, before the features that need it:
   the next draw shows nothing. Form: one private `ensure_layout` in the
   core that every entry calls.
 - **`mdcore.odin` holds the view's state** (the shown and kept window and
-  its rules), which can be tested only through a real Metal layer, and a
-  view cannot exist without a surface. Print, export, and accessibility
-  need one. Form: a `view` package, and a create call that takes the host
-  struct with an optional surface.
+  its rules), which can be tested only through a real Metal layer. A
+  renderer with no surface exists now (`mdcore_create(NULL)`, for
+  paper), and lays out with no GPU; the state of a view (the window,
+  the frames) is still in `mdcore.odin`. Form: a `view` package.
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view when a window has one (a
   native window makes none until something needs it, and its native view
@@ -5340,3 +5376,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   closes an alert; rotors of links, pictures, and lists.
 - **2026-12-16** — VoiceOver: tables with rows, columns, a header row,
   and cells; a cell of a wide table moves the table into view.
+- **2026-12-16** — Paper, the first step of print and export: a
+  renderer with no surface, the paper style, and the layout of all of
+  the document (Decisions, "Paper is a layout of all of the document").
+  `tests/paper.m` tests it through the C API, from `test.sh`, which now
+  builds the library for it (and so needs Xcode's Metal compiler).
+  Nothing that a reader sees changes yet.

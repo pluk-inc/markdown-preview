@@ -141,6 +141,11 @@ Style :: struct {
 	// kinds take one of these: `layout.alert_color`). Alpha 0: the core's
 	// own one.
 	alert:           [7]Color,
+	// Paper (print and export): the height of the printable area of a
+	// page, in points; 0 for a view. On paper a table never scrolls
+	// sideways, code wraps, each alert shows open, and no picture or
+	// figure is higher than a page (`layout`, paper.odin).
+	paper:           f64,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

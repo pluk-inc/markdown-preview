@@ -332,11 +332,13 @@ figures_forget :: proc(p: ^Pictures) {
 
 // The height that the view gives a frame at most: the web page has
 // `min(70vh, 720px)`. With no height of the view (a layout that no view
-// shows), only the fixed limit.
+// shows), only the fixed limit. On paper, the height of a page.
 @(private)
 figure_most :: proc(l: ^Layout) -> f32 {
 	most := FIGURE_MOST * zoom_of(l)
-	if l.view_height > 0 {
+	if on_paper(l) {
+		most = min(most, paper_height(l))
+	} else if l.view_height > 0 {
 		most = min(most, FIGURE_VIEW * l.view_height)
 	}
 	return most

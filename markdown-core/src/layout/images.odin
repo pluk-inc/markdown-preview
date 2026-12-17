@@ -304,36 +304,35 @@ IMAGE_EMPTY :: 1.0
 image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
 	limit := look.limit > 0 ? look.limit : l.column
 	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
-	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
+	known = record != nil && record.state == .Sized && record.width > 0 && record.height > 0
+	switch {
+	case !known && wide > 0 && asked.height > 0:
 		// With the two sizes from its tag, the place of a picture is
 		// right before its picture is there.
-		if wide > 0 && asked.height > 0 {
-			width, height = wide, asked.height
-			if width > limit {
-				height *= limit / width
-				width = limit
-			}
-			return width, max(height, 1), false
-		}
+		width, height = wide, asked.height
+	case !known:
 		side := math.round(IMAGE_EMPTY * look.size)
 		return side, side, false
-	}
-	width, height = record.width, record.height
-	switch {
 	case wide > 0 && asked.height > 0:
 		width, height = wide, asked.height
 	case wide > 0:
-		height *= wide / width
-		width = wide
+		width, height = wide, record.height * wide / record.width
 	case asked.height > 0:
-		width *= asked.height / height
-		height = asked.height
+		width, height = record.width * asked.height / record.height, asked.height
+	case:
+		width, height = record.width, record.height
 	}
 	if width > limit {
 		height *= limit / width
 		width = limit
 	}
-	return width, max(height, 1), true
+	// Paper: no higher than a page, which a picture cannot go past
+	// (`paper_height`).
+	if page := paper_height(l); page > 0 && height > page {
+		width *= page / height
+		height = page
+	}
+	return width, max(height, 1), known
 }
 
 // The size that the tag of an image of raw HTML asks for: in points, 0

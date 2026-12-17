@@ -2409,8 +2409,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
 	if l.next == 0 {
-		// A new block: the state that the reader gave it.
-		view = card ? l.code_views[key] : {wrapped = true}
+		// A new block: the state that the reader gave it. Paper cannot
+		// scroll, so its code wraps.
+		view = card && !on_paper(l) ? l.code_views[key] : {wrapped = true}
 		if view.table {
 			// Of a table that was here before this block.
 			view = {}
