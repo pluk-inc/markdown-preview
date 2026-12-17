@@ -36,44 +36,70 @@ Html_Token :: struct {
 Html_Tag :: enum u8 {
 	Unknown,
 	A,
+	B,
 	Br,
 	Center,
+	Cite,
+	Code,
+	Del,
+	Dfn,
 	Div,
+	Em,
 	H1,
 	H2,
 	H3,
 	H4,
 	H5,
 	H6,
+	I,
 	Img,
 	P,
+	S,
+	Samp,
 	Script,
+	Strike,
+	Strong,
 	Style,
 	Template,
 	Textarea,
 	Title,
+	Tt,
+	Var,
 }
 
 @(private = "file", rodata)
 html_tag_names := [Html_Tag]string {
 	.Unknown  = "",
 	.A        = "a",
+	.B        = "b",
 	.Br       = "br",
 	.Center   = "center",
+	.Cite     = "cite",
+	.Code     = "code",
+	.Del      = "del",
+	.Dfn      = "dfn",
 	.Div      = "div",
+	.Em       = "em",
 	.H1       = "h1",
 	.H2       = "h2",
 	.H3       = "h3",
 	.H4       = "h4",
 	.H5       = "h5",
 	.H6       = "h6",
+	.I        = "i",
 	.Img      = "img",
 	.P        = "p",
+	.S        = "s",
+	.Samp     = "samp",
 	.Script   = "script",
+	.Strike   = "strike",
+	.Strong   = "strong",
 	.Style    = "style",
 	.Template = "template",
 	.Textarea = "textarea",
 	.Title    = "title",
+	.Tt       = "tt",
+	.Var      = "var",
 }
 
 // The tag of a name, with large or small letters.
@@ -131,6 +157,25 @@ html_is_block :: proc(tag: Html_Tag) -> bool {
 		return true
 	}
 	return false
+}
+
+// The style of the text in a tag that says one, as the style that the
+// marks of Markdown give it: one style, or none.
+@(rodata)
+html_tag_style := #partial [Html_Tag]Inline_Set {
+	.B      = {.Bold},
+	.Strong = {.Bold},
+	.I      = {.Italic},
+	.Em     = {.Italic},
+	.Cite   = {.Italic},
+	.Var    = {.Italic},
+	.Dfn    = {.Italic},
+	.S      = {.Strike},
+	.Del    = {.Strike},
+	.Strike = {.Strike},
+	.Code   = {.Code},
+	.Samp   = {.Code},
+	.Tt     = {.Code},
 }
 
 // The level of a heading tag, 1 to 6; 0 for each other tag.

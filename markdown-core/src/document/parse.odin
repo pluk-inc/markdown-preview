@@ -333,7 +333,7 @@ current_style :: proc(p: ^Parser) -> Inline_Set {
 	if p.strike > 0 {style += {.Strike}}
 	if p.note > 0 {style += {.Note}}
 	if p.link > 0 {style += {.Link}}
-	return style
+	return style + p.html.style
 }
 
 @(private)
@@ -467,6 +467,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 // Ends the block with text that is in progress: it goes into the document.
 @(private)
 push_block :: proc(p: ^Parser) {
+	html_styles_end(&p.html)
 	p.block.text = text_make(&p.text)
 	add_block(p, p.block)
 	p.block = {}
@@ -574,10 +575,12 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	p := cast(^Parser)userdata
 	context = p.ctx
 	// Text that stands directly in a list item (a tight list) ends where
-	// the next block starts.
+	// the next block starts, and so do the tags of a style in it, also
+	// with no text open ("- <b>" before a list in the item).
 	#partial switch type {
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
 		close_text(p)
+		html_styles_end(&p.html)
 	}
 	#partial switch type {
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
@@ -819,6 +822,7 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		html_block_end(p)
 	case .Th, .Td:
 		p.cur = nil
+		html_styles_end(&p.html)
 		if p.skip_row || p.row_cells >= p.table.columns {
 			// The cell of a row that is left out is no text of the table.
 			clear(&p.cell.bytes)

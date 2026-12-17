@@ -45,6 +45,15 @@ Html_State :: struct {
 	broke:  bool,
 	// The link of an "<a href>" is open (`Parser.link`).
 	linked: bool,
+	// How many of each tag of a style are open ("<b>", "<em>",
+	// "<code>"), and the styles of the ones that are, which
+	// `current_style` adds for each piece of text (a set, not a look at
+	// each count: that is a cost of each piece of each document). An end
+	// tag ends its own tag only: "</strong>" is no end of a "<b>". They
+	// end with the block that they are in: a tag with no end tag does
+	// not style the rest of the document.
+	styles: [Html_Tag]u16,
+	style:  Inline_Set,
 	// The tag whose text does not show (`html_text_is_hidden`), to its
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
@@ -254,6 +263,42 @@ html_link_open :: proc(p: ^Parser, token: Html_Token) {
 	p.html.linked = true
 }
 
+// A tag of a style starts or ends its style: false for each other tag.
+// An end tag with no start does nothing.
+@(private)
+html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
+	if html_tag_style[tag] == {} {
+		return false
+	}
+	count := &h.styles[tag]
+	if open {
+		// (A count stays at its most: a source of more than 65535 such
+		// tags does not end the style.)
+		count^ = min(count^ + 1, max(u16))
+	} else if count^ > 0 {
+		count^ -= 1
+	} else {
+		return true
+	}
+	// Two tags can give one style ("<b><strong>"): the set is of all
+	// the tags that are open.
+	h.style = {}
+	for n, open_tag in h.styles {
+		if n > 0 {
+			h.style += html_tag_style[open_tag]
+		}
+	}
+	return true
+}
+
+// The styles of the tags end where a text ends (`push_block`), at the
+// end of a cell, and at the end of a block of HTML (which can end with
+// no text open).
+@(private)
+html_styles_end :: proc(h: ^Html_State) {
+	h.styles, h.style = {}, {}
+}
+
 @(private)
 html_link_close :: proc(p: ^Parser) {
 	if p.html.linked {
@@ -319,8 +364,13 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 		case .Close:
 			if tag == .A {
 				html_link_close(p)
+			} else {
+				html_style(h, tag, false)
 			}
 		case .Open:
+			if html_style(h, tag, true) {
+				continue
+			}
 			if html_text_is_hidden(tag) {
 				if !token.closed {
 					// With no end tag: to the end of the lines of the
@@ -480,9 +530,12 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 			append_text(p, "\n", line_break = true)
 			return true
 		}
-		// The block before has the lines to this one.
+		// The block before has the lines to this one. The tags of a
+		// style that are open go on in the next run.
 		p.block.lines = u32(max(line - p.block.source, 0))
+		styles, style := h.styles, h.style
 		close_text(p)
+		h.styles, h.style = styles, style
 	}
 	if p.in_table {
 		return false
@@ -650,12 +703,16 @@ html_block_end :: proc(p: ^Parser) {
 					append_text(p, "\n", line_break = true)
 					run.space = -1
 				}
-			case tag == .A:
-				// The space before a link is no text of the link.
+			case tag == .A, html_tag_style[tag] != {}:
+				// The space before a link or a style is no text of it.
 				if !run.ended {
 					html_space(p, &run, run.space_end)
 				}
-				html_link_open(p, token)
+				if tag == .A {
+					html_link_open(p, token)
+				} else {
+					html_style(h, tag, true)
+				}
 			case tag == .Img:
 				if html_run_text(p, &run, token.start) {
 					html_space(p, &run, run.space_end)
@@ -680,11 +737,14 @@ html_block_end :: proc(p: ^Parser) {
 				}
 			case tag == .A:
 				html_link_close(p)
+			case:
+				html_style(h, tag, false)
 			}
 		}
 	}
 	html_run_end(p, &run)
 	html_link_close(p)
+	html_styles_end(h)
 	close_text(p)
 	if run.source {
 		html_source_block(p, reveal)

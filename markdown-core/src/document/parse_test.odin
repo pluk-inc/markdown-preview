@@ -221,7 +221,11 @@ test_the_tags_of_raw_html_do_not_show :: proc(t: ^testing.T) {
 	defer destroy(&doc)
 	testing.expect_value(t, doc.count, 2)
 	testing.expect_value(t, content(&block_at(&doc, 0).text), "block")
-	testing.expect_value(t, content(&block_at(&doc, 1).text), "text bold end")
+	text := &block_at(&doc, 1).text
+	testing.expect_value(t, content(text), "text bold end")
+	// The tag of a style shows as that style.
+	testing.expect_value(t, len(text.spans), 3)
+	testing.expect_value(t, text.spans[1].style, Inline_Set{.Bold})
 }
 
 @(test)

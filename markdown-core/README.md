@@ -322,14 +322,20 @@ center, right), also for the Markdown blocks in a `<div>` or a
 an image of Markdown is, with the `width` and `height` of its tag (in
 points, or the width as a part of the text: `50%`), `<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
-character. These three also work in the text of a paragraph of
-Markdown. A comment does not show, and the text of `<script>`,
+character. The tags of a style give their text the style that the
+marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
+`<cite>`, `<var>`, and `<dfn>` italic; `<s>`, `<del>`, and `<strike>`
+struck through; `<code>`, `<samp>`, and `<tt>` code. Such a tag with no
+end tag styles the rest of its paragraph of Markdown, its cell, or its
+block of HTML (where a browser opens it again in the next paragraph),
+and no block after it. These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag
 with no end tag hides only the block that it is in, not the rest of
 the document.
-Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
-`<details>`: no style and no closed part yet). Nothing of raw HTML can
+Each other tag does not show and its text stays (`<kbd>`, `<sub>`,
+`<u>`, `<mark>`, a `<details>`: no style and no closed part yet). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of
@@ -339,8 +345,8 @@ code block, and the reader changes it as text. Return there is a line break. The
 no other way to change raw HTML: the popover of a picture is for an
 image of Markdown, not for an `<img>` (a decision of the maintainer:
 raw HTML with no handling, as other editors with a live preview do
-it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`) does
-not show its source yet. The limits: text
+it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`, `<b>`)
+does not show its source yet. The limits: text
 of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
 is a heading with two lines); the blocks below move when a block of
 HTML changes to its source, which has other lines; a selection that

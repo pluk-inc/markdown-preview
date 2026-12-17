@@ -5151,3 +5151,17 @@ and its store of pictures to a print, and the core is the same) with
 (2,996 / 3,398 million, the base 3,011 / 3,411) and memory. The long
 document measured again alone was 503 ms to the drawn frame against the
 base's 502 ms; no difference counts.
+## Raw HTML, the tags of a style (2026-12-16)
+
+`<b>`, `<i>`, `<s>`, `<code>` and their other names give their styles,
+in the text of a paragraph and in a block of HTML.
+
+`core.py --base origin/main --documents long,real` (four runs): no
+difference that counts. Parse: `long` 7.50 to 7.54 ms (+0.1 % of
+instructions), `real` 0.980 to 0.986 ms (+0.2 %).
+
+A first form read the set of styles from the counts of the tags for
+each piece of text (a loop over the styles in `current_style`): that
+was +1.4 % of the instructions of the parse of `long` and `real`, which
+have no such tags. The parser keeps the set beside the counts, so a
+piece of text adds one set, as before.
