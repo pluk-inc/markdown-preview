@@ -146,8 +146,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
         RendererSetting.moveToSharedSettings()
-        NativeRendererWarmUp.start()
         ReleaseNotes.noteLaunch()
+        RendererSetting.chooseForNewInstall(hasUsedAppBefore: ReleaseNotes.hadUsedAppBeforeLaunch)
+        NativeRendererWarmUp.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

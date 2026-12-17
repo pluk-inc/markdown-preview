@@ -122,7 +122,7 @@ cd markdown-preview
 open markdown-preview.xcodeproj
 ```
 
-The build needs the [Odin](https://odin-lang.org) compiler for the experimental native renderer in [`markdown-core/`](markdown-core/README.md). Turn that renderer on in Settings → Advanced; the web view is the default. The setting is also for Quick Look previews: with it on, a preview is drawn by the native renderer.
+The build needs the [Odin](https://odin-lang.org) compiler for the experimental native renderer in [`markdown-core/`](markdown-core/README.md). A new install starts with that renderer; an install that used the app before keeps the web view. Switch between them in Settings → Advanced. The setting is also for Quick Look previews: with it on, a preview is drawn by the native renderer.
 
 Build and run the `markdown-preview` scheme. Swift Package Manager will resolve [Sparkle](https://github.com/sparkle-project/Sparkle), [Sentry](https://github.com/getsentry/sentry-cocoa), and [swift-markdown](https://github.com/swiftlang/swift-markdown) on first build.
 
