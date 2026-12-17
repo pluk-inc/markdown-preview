@@ -442,9 +442,14 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 // the reader sees that the line break is selected. A line is selected
 // from its caret place on: a selection that ends in an empty line, where
 // its caret is, does not mark that line. Only the lines between y0 and
-// y1 (points).
+// y1 (points), and not of a block that does not show.
 @(private)
 empties_selected :: proc(l: ^Layout, block: int, b: ^document.Block, from, to: document.Address, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	// A block in a closed alert shows none of its lines, and its empty
+	// lines neither.
+	if b.empties == 0 || block_hidden(l, block, b) {
+		return
+	}
 	for n in 1 ..= int(b.empties) {
 		at := document.empty_address(l.doc, block, n) or_break
 		if document.before(at, from) {

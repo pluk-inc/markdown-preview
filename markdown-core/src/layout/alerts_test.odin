@@ -367,3 +367,17 @@ test_the_padding_of_an_alert_and_of_a_code_block_has_the_zoom :: proc(t: ^testin
 		testing.expect(t, abs(line.top - box.top - 2 * CODE_PAD) < 1)
 	}, 2)
 }
+
+// A selection over a closed alert marks no empty line of its body,
+// which does not show: the title and the text after it only.
+@(test)
+test_a_selection_marks_no_empty_line_in_a_closed_alert :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		testing.expect(t, document.block_at(l.doc, 2).empties > 0)
+		testing.expect(t, block_hidden(l, 2, document.block_at(l.doc, 2)))
+		quads: [dynamic]base.Quad
+		defer delete(quads)
+		selection_quads(l, document.select_all(l.doc), -1e30, 1e30, 1, 0, &quads)
+		testing.expect_value(t, len(quads), 2)
+	})
+}
