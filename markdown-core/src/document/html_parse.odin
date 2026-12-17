@@ -916,7 +916,13 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 				j += 1
 			}
 		case .Open:
-			#partial switch html_tag(t.name) {
+			tag := html_tag(t.name)
+			if html_text_is_hidden(tag) {
+				// Its text does not show: on at its end tag.
+				i = html_hidden_end(inner, i, tag)
+				continue
+			}
+			#partial switch tag {
 			case .Br:
 				append_text(p, "\n", line_break = true)
 			case .Code:
@@ -1124,30 +1130,6 @@ html_block_end :: proc(p: ^Parser) {
 			case html_is_block(tag):
 				html_run_end(p, &run)
 				#partial switch tag {
-				case .Details, .Blockquote:
-					// The start tag that it ends, the inner one, says if
-					// it has a container.
-					// As in a browser, the containers of raw HTML that are
-					// open in it end too: their start tags go from
-					// `h.open` with it.
-					#reverse for open, i in h.open {
-						if open.tag != tag {
-							continue
-						}
-						if !open.flat && !p.in_table {
-							n := 0
-							for inner in h.open[i:] {
-								n += int(!inner.flat && html_container(inner.tag) != .None)
-							}
-							for _ in 0 ..< n {
-								top := len(p.nest) - 1 - p.html.ending
-								if top < 0 || !nest_is_html(p.nest[top].kind) || !html_container_close(p, p.nest[top].kind) {
-									break
-								}
-							}
-						}
-						break
-					}
 				case .Summary:
 					// An empty "<summary>" is a title with no text, not
 					// the next block.
@@ -1156,9 +1138,14 @@ html_block_end :: proc(p: ^Parser) {
 					}
 				}
 				// To the tag that it ends, with the tags in that one;
-				// nothing for an end tag with no start.
+				// nothing for an end tag with no start. As in a browser,
+				// the containers whose start tags go end too ("</div>"
+				// ends a "<blockquote>" that is open in the "<div>").
 				#reverse for open, i in h.open {
 					if open.tag == tag {
+						if !p.in_table {
+							html_containers_close(p, h.open[i:])
+						}
 						resize(&h.open, i)
 						break
 					}
@@ -1292,6 +1279,23 @@ html_container_close :: proc(p: ^Parser, kind: Nest_Kind) -> bool {
 	}
 	html_container_pop(p)
 	return true
+}
+
+// Ends the containers of some start tags that go from `h.open` (the
+// ones that are no plain tags), from the inner one out: not past a
+// Markdown container that is open in them.
+@(private = "file")
+html_containers_close :: proc(p: ^Parser, opens: []Html_Open) {
+	n := 0
+	for open in opens {
+		n += int(!open.flat && html_container(open.tag) != .None)
+	}
+	for _ in 0 ..< n {
+		top := len(p.nest) - 1 - p.html.ending
+		if top < 0 || !nest_is_html(p.nest[top].kind) || !html_container_close(p, p.nest[top].kind) {
+			break
+		}
+	}
 }
 
 // The inner container ends, and with a "<details>" the state of its

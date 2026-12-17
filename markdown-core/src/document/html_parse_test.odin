@@ -604,6 +604,10 @@ test_blockquote_hr_and_pre :: proc(t: ^testing.T) {
 		{"<div>\na\n<hr>\nb c\n</div>\n", "Paragraph 0 0: a|Rule 0 0: |Paragraph 0 0: b c|"},
 		// An end tag of an outer container ends the ones in it too.
 		{"<blockquote>\n<details open>\n<summary>S</summary>\n\nq\n\n</blockquote>\n\nafter\n", "Paragraph 0 1: S|Paragraph 0 1: q|Paragraph 0 0: after|"},
+		// Text that does not show stays hidden in a "<pre>".
+		{"<div>\n<pre>\n<script>hidden</script>\nkept\n</pre>\n</div>\n", "Code 0 0: \nkept|"},
+		// "</div>" ends a container open in it; "</details>" then ends its own.
+		{"<details open>\n<summary>S</summary>\n<div>\n<blockquote>\n\nx\n\n</div>\n\ny\n\n</details>\n\nz\n", "Paragraph 0 0: S|Paragraph 0 1: x|Paragraph 0 0: y|Paragraph 0 0: z|"},
 		// A plain "<pre>" (text after its end tag), then many more.
 		{"<div>\n<pre>\n<pre>\nx</pre> y\n</div>\n", "Paragraph 0 0: x\ny|"},
 		{"<pre lang=\"c&#43;&#43;\">x</pre>\n", "Code 0 0 c++: x|"},
@@ -669,4 +673,17 @@ test_pre_line_breaks_map_to_their_bytes :: proc(t: ^testing.T) {
 		offset, ok := text_place(&doc, places[:], {block = block, byte = 4})
 		testing.expectf(t, ok && offset == d, "%q: %d, not %d", source, offset, d)
 	}
+}
+
+// An end tag that drops the start tag of a container ends it: the
+// "<details>" around it then ends with its own end tag, and the block
+// after it is in no container of raw HTML.
+@(test)
+test_an_end_tag_ends_the_containers_in_it :: proc(t: ^testing.T) {
+	doc := parse("<details open>\n<summary>S</summary>\n<div>\n<blockquote>\n\nx\n\n</div>\n\ny\n\n</details>\n\nz\n")
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "z")
+	testing.expect_value(t, html_depth(last), 0)
+	testing.expect_value(t, details_depth(block_at(&doc, doc.count - 2)), 1)
 }
