@@ -69,7 +69,7 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 			}
 			text.paper_draw_line(o.line, ctx, x, y, o.pieces)
 		case layout.Paper_Figure:
-			paper_figure(cg, o)
+			figure_draw(rawptr(cg), o)
 		case layout.Paper_Image, layout.Paper_Link:
 		}
 	}
@@ -159,36 +159,37 @@ paper_shape :: proc(cg: CG.ContextRef, s: layout.Paper_Shape) {
 	if s.fill {
 		CG.ContextFillPath(cg)
 	} else {
-		CG.ContextSetLineWidth(cg, f64(math.max(0.04 * s.size, 0.5) / s.size))
+		CG.ContextSetLineWidth(cg, f64(layout.shape_line_width(s.size) / s.size))
 		CG.ContextStrokePath(cg)
 	}
 }
 
-// The drawing of a figure, as lines and text; one with a mask as pixels at
-// three times its size (`svg.draw_into`).
-@(private = "file")
-paper_figure :: proc(cg: CG.ContextRef, f: layout.Paper_Figure) {
+// The drawing of a figure in a context whose y goes down, as lines and
+// text; one with a mask as pixels at three times its size
+// (`svg.draw_into`). False for markup that the core cannot draw.
+figure_draw :: proc(ctx: rawptr, f: layout.Paper_Figure) -> bool {
+	cg := CG.ContextRef(ctx)
 	// An image in a figure shows as nothing, as on the view.
 	drawing, ok := svg.open(transmute([]u8)f.svg, empty_images = true)
 	if !ok {
-		return
+		return false
 	}
 	defer svg.close(drawing)
 	if svg.draw_into(drawing, rawptr(cg), f64(f.x), f64(f.y), f64(f.w), f64(f.h)) {
-		return
+		return true
 	}
 	SCALE :: 3
 	w, h := int(math.ceil(f.w * SCALE)), int(math.ceil(f.h * SCALE))
 	pixels := make([]u8, w * h * 4)
 	defer delete(pixels)
 	if !svg.draw(drawing, 0, w, h, raw_data(pixels), w * 4) {
-		return
+		return false
 	}
 	space := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
 	defer CG.ColorSpaceRelease(space)
 	bitmap := CG.BitmapContextCreate(raw_data(pixels), uint(w), uint(h), 8, uint(w * 4), space, CG.BitmapInfo(u32(CG.ImageAlphaInfo.PremultipliedFirst) | u32(CG.BitmapInfo.ByteOrder32Little)))
 	if bitmap == nil {
-		return
+		return false
 	}
 	defer CG.ContextRelease(bitmap)
 	image := CG.BitmapContextCreateImage(bitmap)
@@ -201,4 +202,5 @@ paper_figure :: proc(cg: CG.ContextRef, f: layout.Paper_Figure) {
 	place.size.width, place.size.height = f64(f.w), f64(f.h)
 	CG.ContextDrawImage(cg, place, image)
 	CG.ContextRestoreGState(cg)
+	return true
 }

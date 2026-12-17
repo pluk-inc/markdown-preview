@@ -234,6 +234,97 @@ static void test_text_after_diagram(void) {
     mdcore_destroy(ctx);
 }
 
+// What a book (EPUB) reads of a document: the styles of a text, the
+// alignment of the columns of a table.
+static void test_book_text(void) {
+    void *ctx = paper_renderer("Plain **bold** *italic* `code` ~~gone~~ [**linked**](https://example.com) $x$ <u>under</u> <mark>marked</mark> <kbd>key</kbd> end\n\n| a | b | c |\n|:-:|--:|---|\n| 1 | 2 | 3 |\n\nPics <img src=\"a.png\" alt=\"A\" width=\"128\"> <img src=\"b.png\" width=\"50%\"> end\n", 12);
+    lay_out(ctx, 0, 0);
+    mdcore_run runs[32];
+    long count = mdcore_block_runs(ctx, 0, 0, runs, 32);
+    long length = 0;
+    const char *text = mdcore_block_text(ctx, 0, 0, &length);
+    NSString *string = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+    int seen = 0;
+    long end = 0;
+    for (long i = 0; i < count && i < 32; i++) {
+        EXPECT(runs[i].from == end, "run %ld starts at %ld, not at the end of the one before (%ld)", i, runs[i].from, end);
+        end = runs[i].to;
+        NSString *part = [[NSString alloc] initWithBytes:text + runs[i].from length:runs[i].to - runs[i].from encoding:NSUTF8StringEncoding];
+        if ([part isEqualToString:@"bold"]) { EXPECT(runs[i].style == 1, "bold has the style %d", runs[i].style); seen |= 1; }
+        if ([part isEqualToString:@"italic"]) { EXPECT(runs[i].style == 2, "italic has the style %d", runs[i].style); seen |= 2; }
+        if ([part isEqualToString:@"code"]) { EXPECT(runs[i].style == 4, "code has the style %d", runs[i].style); seen |= 4; }
+        if ([part isEqualToString:@"gone"]) { EXPECT(runs[i].style == 8, "struck text has the style %d", runs[i].style); seen |= 8; }
+        if ([part isEqualToString:@"linked"]) { EXPECT(runs[i].style == (1 | 16), "bold text of a link has the style %d", runs[i].style); seen |= 16; }
+        if ([part isEqualToString:@"\uFFFC"]) { EXPECT(runs[i].style == 64, "a formula has the style %d", runs[i].style); seen |= 64; }
+        if ([part isEqualToString:@"under"]) { EXPECT(runs[i].style == 128, "underlined text has the style %d", runs[i].style); seen |= 128; }
+        if ([part isEqualToString:@"marked"]) { EXPECT(runs[i].style == 256, "highlighted text has the style %d", runs[i].style); seen |= 256; }
+        if ([part isEqualToString:@"key"]) { EXPECT(runs[i].style == (2048 | 4), "a key has the style %d", runs[i].style); seen |= 2048; }
+    }
+    EXPECT(end == length, "the runs end at %ld, the text at %ld", end, length);
+    EXPECT(seen == (15 | 16 | 64 | 128 | 256 | 2048), "not each style has a run of its own in \"%s\"", string.UTF8String);
+    // An image of raw HTML has the size its tag asks for.
+    mdcore_inline pictures[4];
+    long found = mdcore_block_inlines(ctx, 2, 0, pictures, 4);
+    EXPECT(found == 2, "the paragraph of pictures has %ld items", found);
+    if (found == 2) {
+        EXPECT(pictures[0].kind == MDCORE_INLINE_IMAGE && pictures[0].width == 128 && pictures[0].width_part == 0,
+               "the first picture asks for %g points, %g of the text", pictures[0].width, pictures[0].width_part);
+        EXPECT(pictures[1].width == 0 && fabs(pictures[1].width_part - 0.5) < 0.001,
+               "the second picture asks for %g points, %g of the text", pictures[1].width, pictures[1].width_part);
+    }
+    int aligns[4] = {-1, -1, -1, -1};
+    EXPECT(mdcore_table_aligns(ctx, 1, aligns, 4) == 3, "the table has no 3 columns");
+    EXPECT(aligns[0] == 1 && aligns[1] == 2 && aligns[2] == 0, "the columns are aligned %d %d %d", aligns[0], aligns[1], aligns[2]);
+    EXPECT(mdcore_table_aligns(ctx, 0, aligns, 4) == 0, "a paragraph has columns");
+    mdcore_destroy(ctx);
+}
+
+// A formula and a diagram as pictures for a book: SVG with no text for a
+// formula, and the drawing of a diagram in a context.
+static void test_book_pictures(void) {
+    void *ctx = paper_renderer("Inline $x^2$ and $\\nosuchcommand$.\n\n```mermaid\ngraph LR\n    A[Start] --> B[Done]\n```\n", 12);
+    lay_out(ctx, 0, 0);
+    mdcore_inline items[4];
+    EXPECT(mdcore_block_inlines(ctx, 0, 0, items, 4) == 2, "the paragraph has no 2 formulas");
+    double width = 0, height = 0, depth = 0;
+    long length = 0;
+    const char *svg = mdcore_formula_svg(ctx, 0, 0, items[0].from, &width, &height, &depth, &length);
+    EXPECT(svg != NULL && length > 0, "no SVG for a formula");
+    if (svg) {
+        NSData *data = [NSData dataWithBytes:svg length:length];
+        NSError *error = nil;
+        NSXMLDocument *xml = [[NSXMLDocument alloc] initWithData:data options:0 error:&error];
+        EXPECT(xml != nil, "the SVG of a formula is no XML: %s", error.localizedDescription.UTF8String);
+        EXPECT([xml.rootElement.name isEqualToString:@"svg"], "the SVG of a formula has the root %s", xml.rootElement.name.UTF8String);
+        EXPECT([xml nodesForXPath:@"//*[local-name()='path']" error:nil].count >= 2, "the formula has no glyph outlines");
+        EXPECT([xml nodesForXPath:@"//*[local-name()='text']" error:nil].count == 0, "the formula has text");
+    }
+    EXPECT(width > 0.5 && width < 3 && height > 0.5 && height < 2 && depth >= 0 && depth < 1,
+           "x^2 is %.2f em wide, %.2f high, %.2f deep", width, height, depth);
+    EXPECT(mdcore_formula_svg(ctx, 0, 0, items[1].from, &width, &height, &depth, &length) == NULL,
+           "a formula with an error has an SVG");
+    EXPECT(mdcore_formula_svg(ctx, 0, 0, 0, &width, &height, &depth, &length) == NULL,
+           "text that is no formula has an SVG");
+
+    width = height = 0;
+    EXPECT(!mdcore_figure_picture(ctx, 0, NULL, &width, &height), "a paragraph has a figure");
+    EXPECT(mdcore_figure_picture(ctx, 1, NULL, &width, &height) && width > 20 && height > 10,
+           "the diagram has no size: %.1f by %.1f", width, height);
+    size_t w = (size_t)ceil(width * 2), h = (size_t)ceil(height * 2);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextTranslateCTM(bitmap, 0, h);
+    CGContextScaleCTM(bitmap, 2, -2);
+    EXPECT(mdcore_figure_picture(ctx, 1, bitmap, &width, &height), "the diagram is not drawn");
+    const uint8_t *pixels = CGBitmapContextGetData(bitmap);
+    size_t drawn = 0;
+    for (size_t i = 0; i < w * h; i++) drawn += pixels[i * 4 + 3] > 0;
+    EXPECT(drawn > w * h / 50, "the drawing of the diagram has %zu of %zu pixels", drawn, w * h);
+    CGContextRelease(bitmap);
+    mdcore_destroy(ctx);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -245,6 +336,8 @@ int main(int argc, char **argv) {
         test_pictures_settle();
         test_full_sample_pdf(samples);
         test_text_after_diagram();
+        test_book_text();
+        test_book_pictures();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

@@ -217,3 +217,53 @@ test_a_character_of_another_script_shows :: proc(t: ^testing.T) {
 		testing.expect(t, other.glyph != 0)
 	}
 }
+
+// A formula as a picture of its own (a book, `formula_picture`): its
+// glyphs and the line of its fraction, in the color of the text, inside
+// the size it gives in em; a formula with an error gives none.
+@(test)
+test_a_formula_picture_has_its_ops_in_its_size :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a $\\frac{x}{y}$ b $\\nosuchcommand$\n", 600)
+	defer teardown(&f)
+	b := document.block_at(&f.doc, 0)
+	ops := make([dynamic]Paper_Op)
+	defer delete(ops)
+	formulas := 0
+	for span in b.text.spans {
+		target, is_formula := document.formula_target(&f.doc, span)
+		if !is_formula {
+			continue
+		}
+		clear(&ops)
+		width, height, depth, ok := formula_picture(&f.page, target, &ops)
+		formulas += 1
+		if formulas == 2 {
+			testing.expect(t, !ok)
+			testing.expect_value(t, len(ops), 0)
+			continue
+		}
+		testing.expect(t, ok)
+		// A fraction is higher than the text, and goes below its line.
+		testing.expect(t, width > 0.5 && height > 0.5 && depth > 0.1)
+		right, bottom := width * PICTURE_EM, (height + depth) * PICTURE_EM
+		glyphs, lines := 0, 0
+		for op in ops {
+			#partial switch o in op {
+			case Paper_Glyph:
+				glyphs += 1
+				testing.expect_value(t, o.color, f.style.text)
+				testing.expect(t, o.x >= 0 && o.x < right && o.y > 0 && o.y <= bottom)
+			case Paper_Fill:
+				lines += 1
+				testing.expect_value(t, o.color, f.style.text)
+				testing.expect(t, o.x >= 0 && o.x + o.w <= right + 0.5 && o.y > 0 && o.y + o.h < bottom)
+			case Paper_Shape:
+				lines += 1
+			}
+		}
+		testing.expect_value(t, glyphs, 2)
+		testing.expect_value(t, lines, 1)
+	}
+	testing.expect_value(t, formulas, 2)
+}
