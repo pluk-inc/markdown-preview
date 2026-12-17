@@ -115,6 +115,17 @@ test_matches_of_crlf_line_breaks_have_quads :: proc(t: ^testing.T) {
 	matches := [][2]i32{{3, 4}, {5, 6}}
 	find_quads(v, matches, 0, 0, 2000, 1, 0, &quads)
 	testing.expect_value(t, len(quads), 2)
+	// A "\r" at the end of the text, after text and alone.
+	for text in ([]string{"ab\r", "\r"}) {
+		g: Fixture
+		setup(&g, text, 600)
+		defer teardown(&g)
+		lay_out(&g.view, 0, 2000, 0)
+		clear(&quads)
+		at := i32(len(text) - 1)
+		find_quads(&g.view, [][2]i32{{at, at + 1}}, 0, 0, 2000, 1, 0, &quads)
+		testing.expect_value(t, len(quads), 1)
+	}
 }
 
 // The matches of Find have a quad in each row that has a part of them;
