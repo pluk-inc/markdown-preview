@@ -243,6 +243,9 @@ Box :: struct {
 	// A table: its rows that are laid out (`Row`). None for each other
 	// block.
 	row_first, row_end:      i32,
+	// The block before it had empty lines when it was laid out, which
+	// are the space above it (`space_above`).
+	after_empty:             bool,
 	// A table on paper whose columns do not fit at their least widths:
 	// how much smaller its records are than the layout made them
 	// (`paper_table`). 0 for each other block.
@@ -522,7 +525,8 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 		if !rows {
 			remake_range(l, change.first, change.added)
 		}
-		if folds_spread(l, change) || change.added > 0 {
+		after := remake_after(l, change)
+		if folds_spread(l, change) || change.added > 0 || after {
 			sum_tops(l)
 			when ODIN_DEBUG {
 				problem := check(l)
@@ -543,6 +547,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	for p in first ..< first + change.parts_added {
 		inject_at(&l.parts, p, part_new(l, p))
 	}
+	remake_after(l, change)
 	folds_spread(l, change)
 	sum_tops(l)
 	when ODIN_DEBUG {
@@ -1708,9 +1713,14 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 }
 
 // `figure`: the block shows as a figure, which has the space of a table
-// above it, as in the web page.
+// above it, as in the web page. None after empty lines (`follows_empty`,
+// from `after_empty`): each empty line of the source is a line of the
+// page (`empty_height`), and those lines are the space above the block.
 @(private)
-space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
+space_above :: proc(l: ^Layout, follows_empty: bool, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
+	if follows_empty {
+		return 0
+	}
 	switch b.spacing {
 	case .List_Start:
 		return l.m.paragraph
@@ -1733,11 +1743,37 @@ space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure :=
 	return l.m.paragraph
 }
 
-// The room of one empty paragraph: the space above a paragraph, and a
-// line of body text.
+// True for a block that has empty lines of the block before it above it.
+// They show also after a block in a closed alert: a line with nothing in
+// it ends a quote, so they are lines after the alert.
+@(private)
+after_empty :: proc(l: ^Layout, block: int) -> bool {
+	return block > 0 && document.block_at(l.doc, block - 1).empties > 0
+}
+
+// The block after the range of a change: the empty lines above it, its
+// space above, are of the last block of the range, so with none where it
+// had some, or some where it had none, it is laid out again. With no
+// records, its part gets another estimate (`remake_blocks`), which has
+// that space too: no box says what it was. True when it was done.
+@(private)
+remake_after :: proc(l: ^Layout, change: document.Change) -> bool {
+	next := change.first + change.added
+	if next >= change.count {
+		return false
+	}
+	p, slot := document.locate(l.doc, next)
+	if slot < len(l.parts[p].boxes) && l.parts[p].boxes[slot].after_empty == after_empty(l, next) {
+		return false
+	}
+	remake_range(l, next, 1)
+	return true
+}
+
+// The room of one empty line of the source: a line of body text.
 @(private)
 empty_height :: proc(l: ^Layout) -> f32 {
-	return l.m.paragraph + math.round(l.m.body * l.m.line_height)
+	return math.round(l.m.body * l.m.line_height)
 }
 
 // The height of a block that is not laid out, with the space above it:
@@ -1745,7 +1781,7 @@ empty_height :: proc(l: ^Layout) -> f32 {
 @(private)
 estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	if block_hidden(l, block, b) {
-		return 0
+		return f32(b.empties) * empty_height(l)
 	}
 	first := block == 0
 	// The mean width of a character, in sizes of its font.
@@ -1791,7 +1827,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	height += f32(b.empties) * empty_height(l)
 	// The padding of the cards of the alerts that start and end at it.
 	above, below := alert_room(l, b, 0, shown_closes(l, block, b))
-	return height + (first ? 0 : space_above(l, b, size)) + above + below
+	return height + (first ? 0 : space_above(l, after_empty(l, block), b, size)) + above + below
 }
 
 // The estimated height of the blocks of a part from one of them on.
@@ -2064,10 +2100,17 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		progressed = true
 		b := &blocks.blocks[slot]
 		block := l.doc.starts[index] + slot
-		// A block of the body of a closed alert does not show: a box of
-		// no height, with no records (folds.odin).
+		// A block of the body of a closed alert does not show: a box with
+		// no records (folds.odin), as high as its empty lines only. Those
+		// are lines after the alert (a line with nothing in it ends a
+		// quote), so they show below its card, as each empty line does.
 		if !l.in_block && block_hidden(l, block, b) {
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows))})
+			// Its estimate (`estimate_block`) goes out of the rest of the
+			// part, as for a block that shows.
+			top := l.y
+			l.y += f32(b.empties) * empty_height(l)
+			open_part(l).rest -= l.y - top
+			append(&work.boxes, Box{top = top, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows)), after_empty = after_empty(l, block)})
 			show_work(l)
 			continue
 		}
@@ -2093,12 +2136,15 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
-			l.gap = index > 0 || slot > 0 ? space_above(l, b, heading_size, is_figure) : 0
+			follows_empty := after_empty(l, block)
+			l.gap = index > 0 || slot > 0 ? space_above(l, follows_empty, b, heading_size, is_figure) : 0
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
-			// The block right after the title of an alert is near it.
+			// After empty lines, those lines are the space above the card,
+			// as below it. The block right after the title of an alert is
+			// near it.
 			if above, _ := alert_room(l, b, 0, closes); above > 0 {
-				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
+				l.gap = max(l.gap, (index > 0 || slot > 0) && !follows_empty ? l.m.large_block : 0) + above
 			} else if after_title(l, index, slot, b) {
 				_, _, l.gap = alert_pad(l)
 			}
@@ -2109,7 +2155,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			part := open_part(l)
 			part.block_rest = estimate_block(l, block, b)
 			part.rest -= part.block_rest
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras), row_first = i32(len(work.rows))})
+			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras), row_first = i32(len(work.rows)), after_empty = follows_empty})
 			l.in_block = true
 			l.next = 0
 			l.figure = figure

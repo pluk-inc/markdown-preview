@@ -364,9 +364,12 @@ fold_body :: proc(l: ^Layout, title: int) -> (top, bottom: f64, ok: bool) {
 	if slot >= len(l.parts[p].boxes) || end >= len(l.parts[q].boxes) {
 		return
 	}
+	// Not the empty lines of the last block, at the bottom of its box:
+	// they are after the alert, and show when it is closed too.
 	_, pad := alert_room(l, b, 0, closes_to(l, b, last))
+	empties := f32(document.block_at(l.doc, last).empties) * empty_height(l)
 	top = l.parts[p].top + f64(l.parts[p].boxes[slot].bottom)
-	bottom = l.parts[q].top + f64(l.parts[q].boxes[end].bottom - pad)
+	bottom = l.parts[q].top + f64(l.parts[q].boxes[end].bottom - empties - pad)
 	return top, bottom, bottom > top
 }
 

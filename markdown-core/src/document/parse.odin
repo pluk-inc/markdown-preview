@@ -203,14 +203,14 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false)
 // the document so far, and `full_size` the size of all of its source.
 // `line_breaks`: the rule of the document for soft breaks
 // (`Document.line_breaks`), which each parse of a piece of it takes.
-// `end`, `followed`, and `followed_in_list`: see `count_empties`; with
-// none, the piece is all of a source. `at_start`: the piece starts at the
-// start of the source, where the bytes of `hidden_start` (front matter)
-// are no Markdown: the parser reads them as blank lines. `after_note`:
+// `end`: see `count_empties`; with none, the piece is all of a source.
+// `at_start`: the piece starts at the start of the source, where the
+// bytes of `hidden_start` (front matter) are no Markdown: the parser
+// reads them as blank lines. `after_note`:
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, followed := false, followed_in_list := false, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -319,7 +319,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 	// (definitions of links after it), where a block of the document
 	// starts.
 	if places == nil {
-		count_empties(&doc, end < 0 ? len(bytes) : end, followed, followed_in_list)
+		count_empties(&doc, end < 0 ? len(bytes) : end)
 	}
 	// The parser gave offsets from the start of the source.
 	anchor(&doc, 0, len(doc.parts) - 1)

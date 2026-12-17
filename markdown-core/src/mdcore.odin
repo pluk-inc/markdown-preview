@@ -1024,11 +1024,10 @@ mdcore_replace_text :: proc "c" (handle: rawptr, start, end: c.long, utf8: [^]u8
 }
 
 // Text that a reader put in, from a key or from the host: it takes the
-// place of a range of the source. In an empty paragraph it starts a
-// paragraph of its own there (`document.empty_text`). The caller holds
-// `source_lock`, and not the lock of the state: the text that is made
-// here is memory of its own, because a frame uses the working memory
-// of the view at the same time.
+// place of a range of the source. The caller holds `source_lock`, and
+// not the lock of the state: the text that is made here is memory of
+// its own, because a frame uses the working memory of the view at the
+// same time.
 @(private)
 typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	// Not for text that starts with a line break itself (the bytes of a
@@ -1044,13 +1043,6 @@ typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 		return
 	}
 	if len(text) > 0 && start == end && start == ctx.caret && ctx.doc.count > 0 {
-		// Text with no line break at its start, in an empty paragraph.
-		if text[0] != '\n' && text[0] != '\r' && document.empty_of(&ctx.doc, ctx.caret_at) > 0 {
-			own := document.empty_text(&ctx.doc, text)
-			defer delete(own)
-			change_source_held(ctx, own, [2]int{start, end})
-			return
-		}
 		// The first text of code in a fence with no line of code: lines
 		// of that code (`document.code_first_line`), also for text that
 		// starts with a line break, or the closing fence would be at the

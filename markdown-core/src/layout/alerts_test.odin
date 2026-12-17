@@ -3,6 +3,7 @@ package layout
 import "../base"
 import "../document"
 import "../text"
+import "core:math"
 import "core:strings"
 import "core:testing"
 
@@ -175,12 +176,16 @@ test_a_closed_alert_shows_its_title_only :: proc(t: ^testing.T) {
 		testing.expect_value(t, cards[0].corners, bit_set[Corner;u8]{.Top_Left, .Top_Right, .Bottom_Left, .Bottom_Right})
 		title := part.lines[part.boxes[0].line_end - 1]
 		testing.expect(t, abs(cards[0].y + cards[0].h - (title.top + title.height) - ALERT_PAD_Y) < 0.01)
-		for slot in 1 ..< 3 {
+		for slot in 1 ..< 2 {
 			box := part.boxes[slot]
 			testing.expect(t, box.top == box.bottom && box.top == part.boxes[0].bottom)
 			testing.expect(t, box.line_first == box.line_end && box.decor_first == box.decor_end && box.para_first == box.para_end)
 		}
-		testing.expect(t, abs(part.boxes[3].top - part.boxes[0].bottom - space_above(l, document.block_at(l.doc, 3), l.m.body)) < 0.01)
+		// The empty line after the hidden last block is a line after the
+		// alert: it shows below the card, and is the space above the
+		// block after it.
+		testing.expect_value(t, part.boxes[2].bottom - part.boxes[2].top, empty_height(l))
+		testing.expect_value(t, part.boxes[3].top, part.boxes[2].bottom)
 		icons := records_of(l, 0, .Icon)
 		if testing.expect_value(t, len(icons), 2) {
 			testing.expect_value(t, icons[1].icon, ICON_CLOSED)
@@ -197,7 +202,9 @@ test_a_closed_alert_shows_its_title_only :: proc(t: ^testing.T) {
 test_an_alert_opens_and_closes :: proc(t: ^testing.T) {
 	heights :: proc(l: ^Layout) -> [4]f32 {
 		boxes := l.parts[0].boxes
-		return {boxes[0].bottom - boxes[0].top, boxes[1].bottom - boxes[1].top, boxes[2].bottom - boxes[2].top, boxes[3].top}
+		// Of the text of each block: the empty line after the last block
+		// of the alert shows when it is closed too.
+		return {text_height(l, 0, boxes[0]), text_height(l, 1, boxes[1]), text_height(l, 2, boxes[2]), boxes[3].top}
 	}
 	@(static) open, closed: [4]f32
 	alert_layout(t, "> [!faq]+ Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
@@ -272,12 +279,12 @@ test_a_closed_alert_ends_the_containers_around_it :: proc(t: ^testing.T) {
 test_a_block_in_a_closed_alert_shows_for_find :: proc(t: ^testing.T) {
 	alert_layout(t, "> [!faq]- Outer\n> One.\n>\n> > [!note]- Inner\n> > Two.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
 		boxes := l.parts[0].boxes
-		testing.expect(t, boxes[1].top == boxes[1].bottom && boxes[3].top == boxes[3].bottom)
+		testing.expect(t, text_height(l, 1, boxes[1]) == 0 && text_height(l, 3, boxes[3]) == 0)
 		testing.expect(t, !fold_reveal(l, 4) && !fold_reveal(l, 0))
 		testing.expect(t, fold_reveal(l, 3))
 		testing.expect_value(t, check(l), "")
 		boxes = l.parts[0].boxes
-		testing.expect(t, boxes[1].bottom > boxes[1].top && boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+		testing.expect(t, text_height(l, 1, boxes[1]) > 0 && text_height(l, 2, boxes[2]) > 0 && text_height(l, 3, boxes[3]) > 0)
 		testing.expect(t, !fold_reveal(l, 3))
 	})
 }
@@ -296,23 +303,23 @@ test_a_change_in_an_alert_reaches_its_other_blocks :: proc(t: ^testing.T) {
 			lay_out(l, -1e30, 1e9, 0)
 		}
 		boxes := l.parts[0].boxes
-		testing.expect(t, boxes[2].top == boxes[2].bottom && boxes[3].top == boxes[3].bottom)
+		testing.expect(t, text_height(l, 2, boxes[2]) == 0 && text_height(l, 3, boxes[3]) == 0)
 		// The mark of the title is a plus now: only that block changed.
 		edit(l, strings.index(string(l.doc.source), "]-") + 1, "+")
 		testing.expect_value(t, check(l), "")
 		boxes = l.parts[0].boxes
-		testing.expect(t, boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+		testing.expect(t, text_height(l, 2, boxes[2]) > 0 && text_height(l, 3, boxes[3]) > 0)
 		// And a minus again.
 		edit(l, strings.index(string(l.doc.source), "]+") + 1, "-")
 		testing.expect_value(t, check(l), "")
 		boxes = l.parts[0].boxes
-		testing.expect(t, boxes[2].top == boxes[2].bottom && boxes[3].top == boxes[3].bottom)
+		testing.expect(t, text_height(l, 2, boxes[2]) == 0 && text_height(l, 3, boxes[3]) == 0)
 		// The reader opened it; a change of its last block keeps that.
 		testing.expect(t, fold_toggle(l, 1))
 		edit(l, strings.index(string(l.doc.source), "More"), "m")
 		testing.expect_value(t, check(l), "")
 		boxes = l.parts[0].boxes
-		testing.expect(t, boxes[2].bottom > boxes[2].top && boxes[3].bottom > boxes[3].top)
+		testing.expect(t, text_height(l, 2, boxes[2]) > 0 && text_height(l, 3, boxes[3]) > 0)
 	})
 }
 
@@ -389,6 +396,25 @@ test_the_padding_of_an_alert_and_of_a_code_block_has_the_zoom :: proc(t: ^testin
 		testing.expect_value(t, line.x, part.decor[box.decor_first].x + 2 * CODE_PAD)
 		testing.expect(t, abs(line.top - box.top - 2 * CODE_PAD) < 1)
 	}, 2)
+}
+
+// A selection over a closed alert: the title, the empty line after the
+// alert, which shows below its card (not over the title), and the text
+// after it.
+@(test)
+test_a_selection_over_a_closed_alert_marks_the_empty_line_below_it :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!faq]- Why?\n> Because.\n>\n> More.\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		testing.expect(t, document.block_at(l.doc, 2).empties > 0)
+		testing.expect(t, block_hidden(l, 2, document.block_at(l.doc, 2)))
+		quads: [dynamic]base.Quad
+		defer delete(quads)
+		selection_quads(l, document.select_all(l.doc), -1e30, 1e30, 1, 0, &quads)
+		testing.expect_value(t, len(quads), 3)
+		if len(quads) == 3 {
+			title := l.parts[0].boxes[0]
+			testing.expect(t, quads[1].pos.y >= math.round(title.bottom))
+		}
+	})
 }
 
 // A "<details>" as a browser shows it: a chevron at the left of its
