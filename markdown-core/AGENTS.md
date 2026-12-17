@@ -3408,9 +3408,11 @@ The order of the next steps, from the review of the second step:
   a review finding. The parser knows: the closing fence and the line
   under a heading are lines of the block, the blank lines after code by
   its indent are not, an item with no text has the line of its mark.
-- A selection over empty paragraphs or over the spaces at the end of a
-  text draws nothing on them and a copy leaves them out (`text_between`
-  and `selected_part` read bytes of the text), and the pointer is not
+- A selection over the spaces at the end of a text draws nothing on
+  them, and a copy leaves out those spaces and the empty paragraphs
+  (`text_between` and `selected_part` read bytes of the text). Over an
+  empty paragraph a selection draws a narrow mark at its caret place
+  (`empties_selected`, 2026-12-17, as Obsidian). The pointer is not
   the text pointer over an empty paragraph. They are places of their
   own in `Address` now (`empty`, `spaces`), so this is for the
   selection work. A rule has no empty paragraphs (no text, so no

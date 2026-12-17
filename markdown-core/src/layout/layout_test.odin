@@ -1370,6 +1370,49 @@ test_a_place_on_a_rule_or_in_blank_code_lines_is_the_text_below :: proc(t: ^test
 	testing.expect(t, abs(at - y) < 0.01)
 }
 
+// The empty lines at the end of a part are the space above the first
+// block of the next one. With them out, a next part with no records has
+// the estimate of a new layout, with the space between two blocks.
+@(test)
+test_the_estimate_of_the_next_part_knows_the_empty_lines_above_it :: proc(t: ^testing.T) {
+	// Fenced code only: with no empty line after an end fence, the next
+	// block is a block of its own still.
+	before := strings.repeat("```\ncode\n```\n\n", 2000)
+	defer delete(before)
+	f: Fixture
+	setup(&f, before, 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 300, 0)
+	last := -1
+	for p in 1 ..< len(f.doc.parts) {
+		before := document.block_at(&f.doc, f.doc.starts[p] - 1)
+		if len(f.page.parts[p].boxes) == 0 && before.kind == .Code && before.empties > 0 {
+			last = f.doc.starts[p] - 1
+			break
+		}
+	}
+	testing.expect(t, last >= 0)
+	if last < 0 {
+		return
+	}
+	// All of the empty lines of the last block of the first part go.
+	start := document.empty_offset(&f.doc, last, 1)
+	_, end := document.empty_range(&f.doc, last, int(document.block_at(&f.doc, last).empties))
+	now := document.edited(f.doc.source, {start = start, end = end})
+	defer delete(now)
+	change_to(&f, string(now))
+	expect_ok(t, &f.page)
+	testing.expect(t, !after_empty(&f.page, last + 1))
+	fresh: Fixture
+	setup(&fresh, string(f.doc.source), 500)
+	defer teardown(&fresh)
+	for p in 1 ..< len(f.page.parts) {
+		if len(f.page.parts[p].boxes) == 0 {
+			testing.expect_value(t, f.page.parts[p].height, fresh.page.parts[p].height)
+		}
+	}
+}
+
 @(test)
 test_a_layout_after_edits_is_the_layout_of_its_source :: proc(t: ^testing.T) {
 	PIECES := []string{"x", "\n\n", "# ", "- ", "> ", "```\n", "| a |\n| - |\n", "\n\nA new paragraph with some words in it.\n\n"}
@@ -2900,4 +2943,35 @@ test_rows_of_the_front_matter_panel_are_selected_as_cells :: proc(t: ^testing.T)
 	testing.expect_value(t, quads[0].color, f.page.style.selection)
 	panel_rows_quad(&f.page, 1, 4, 1, 0, &quads)
 	testing.expect_value(t, len(quads), 1)
+}
+
+// A selection over empty lines marks each that it goes over, at its
+// caret place and as high as its line, as a line break that is selected;
+// not the one where it ends (the caret is there), and not the text
+// lines, which have their highlight of text.
+@(test)
+test_a_selection_marks_the_empty_lines_that_it_goes_over :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "ab\n\n\n\ncd\n", 400)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	testing.expect_value(t, int(document.block_at(&f.doc, 0).empties), 3)
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	// From the end of "ab" to empty line 2: line 1 only.
+	s := document.Selection{active = true, anchor = {byte = 2}, focus = {byte = 2, empty = 2}}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+	if len(quads) == 1 {
+		x, top, height, _, ok := caret_place(&f.page, {byte = 2, empty = 1})
+		testing.expect(t, ok)
+		testing.expect_value(t, quads[0].pos, [2]f32{math.round(x), math.round(top)})
+		testing.expect_value(t, quads[0].size.y, math.round(top + height) - math.round(top))
+	}
+	// From "b" over all three to "c": the text of the two lines, and the
+	// three marks.
+	clear(&quads)
+	s = document.Selection{active = true, anchor = {byte = 1}, focus = {block = 1, byte = 1}}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 5)
 }

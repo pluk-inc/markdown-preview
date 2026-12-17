@@ -1578,10 +1578,11 @@ after_empty :: proc(l: ^Layout, block: int) -> bool {
 	return block > 0 && document.block_at(l.doc, block - 1).empties > 0
 }
 
-// The block after the range of a change, when it has records: the empty
-// lines above it, its space above, are of the last block of the range,
-// so with none where it had some, or some where it had none, it is laid
-// out again. True when it was.
+// The block after the range of a change: the empty lines above it, its
+// space above, are of the last block of the range, so with none where it
+// had some, or some where it had none, it is laid out again. With no
+// records, its part gets another estimate (`remake_blocks`), which has
+// that space too: no box says what it was. True when it was done.
 @(private)
 remake_after :: proc(l: ^Layout, change: document.Change) -> bool {
 	next := change.first + change.added
@@ -1589,7 +1590,7 @@ remake_after :: proc(l: ^Layout, change: document.Change) -> bool {
 		return false
 	}
 	p, slot := document.locate(l.doc, next)
-	if slot >= len(l.parts[p].boxes) || l.parts[p].boxes[slot].after_empty == after_empty(l, next) {
+	if slot < len(l.parts[p].boxes) && l.parts[p].boxes[slot].after_empty == after_empty(l, next) {
 		return false
 	}
 	remake_range(l, next, 1)
