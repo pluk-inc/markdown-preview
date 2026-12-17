@@ -2134,8 +2134,13 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				// The title of an alert, after its icon (`place_marker`),
 				// in the color of its kind. The title of a "<details>" has
 				// the look of the text of the page.
+				// A picture or a formula in it is no wider than the room
+				// of its text.
+				room := alert_title_room(l, b, width)
 				if alert_small_title(b) {
-					look = alert_title_look(l, alert_title_room(l, b, width))
+					look = alert_title_look(l, room)
+				} else {
+					look.limit = room
 				}
 				if len(b.text.bytes) > 0 {
 					para := make_para(l, &b.text, 0, len(b.text.bytes), look)

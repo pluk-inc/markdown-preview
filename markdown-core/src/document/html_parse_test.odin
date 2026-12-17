@@ -497,7 +497,10 @@ test_details_is_a_container_that_folds :: proc(t: ^testing.T) {
 		// An end tag after text: the text after it on its line goes on
 		// in that block, which ends the container.
 		{"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n", "title Details Closed 0 1: S|0 1: body\nafter|0 0: z|"},
-		// After text on its line, a block cannot start: a plain tag.
+		// After text on its line, a block cannot start: a plain tag. Also
+		// after text that a later line of the block has.
+		{"<div>\na\nb<details>\n\nbody\n\n</details>\n</div>\n", "0 0: a b|0 0: body|"},
+		{"<p>x<img src=\"i.png\"><details>\n<summary>S</summary>\n</details></p>\n\nz\n", "0 0: x\uFFFC|0 0: S|0 0: z|"},
 		{"<div>before<details><summary>T</summary>body</details>after</div>\n", "0 0: before\nT\nbody\nafter|"},
 		// The end tag of a "<details>" in one with no container ends
 		// that one, and the end tag of the outer one ends none.

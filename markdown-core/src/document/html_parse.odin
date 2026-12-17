@@ -647,6 +647,11 @@ Html_Run :: struct {
 	ended:       bool,
 	// The line of the source that the open run started at.
 	line:        int,
+	// Where the last text that the block of HTML put in a block ends, in
+	// its text; -1 for none. And how far after it the text is known to
+	// have no line break (`html_after_text`).
+	text_end:    int,
+	no_break:    int,
 	// The block of HTML shows as its source (the caret is in it): its
 	// tags are read for what they say of the blocks after it, and no
 	// text of it is made.
@@ -693,6 +698,8 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	if run.source {
 		return false
 	}
+	// What comes at the offset goes in the block that is open.
+	run.text_end = max(run.text_end, offset + 1)
 	if p.cur != nil && !run.ended {
 		return true
 	}
@@ -813,8 +820,9 @@ html_block_end :: proc(p: ^Parser) {
 	h := &p.html
 	s := string(h.text[:])
 	run := Html_Run {
-		first = p.doc.count,
-		space = -1,
+		first    = p.doc.count,
+		space    = -1,
+		text_end = -1,
 	}
 	// With the caret in the block of HTML (in Edit Mode, where marks
 	// show at the caret), it shows as its source.
@@ -860,6 +868,7 @@ html_block_end :: proc(p: ^Parser) {
 				}
 				append_text(p, s[i:end], source, end - i)
 				i = end
+				run.text_end = end
 			}
 		case .Open:
 			switch {
@@ -877,7 +886,7 @@ html_block_end :: proc(p: ^Parser) {
 					align := html_align_of(token.attributes)
 					append(&h.open, Html_Open{tag = tag, align = tag == .Center ? base.Align.Center : align})
 					if tag == .Details {
-						html_details_open(p, &run, token, s[at:])
+						html_details_open(p, &run, token, s, at)
 					}
 				}
 			case run.source:
@@ -970,12 +979,12 @@ html_block_end :: proc(p: ^Parser) {
 // kinds of (`NEST_MOST`), and after text on its line, as each block has
 // lines of its own (its title would start where that text does).
 @(private = "file")
-html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: string) {
-	line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
-	if p.in_table || len(p.nest) >= NEST_MOST || (p.cur != nil && line <= p.block.source) {
+html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: int) {
+	if p.in_table || len(p.nest) >= NEST_MOST || html_after_text(p, run, s, token.start) {
 		p.html.open[len(p.html.open) - 1].flat = true
 		return
 	}
+	next := s[at:]
 	html_run_end(p, run)
 	close_text(p)
 	nest_push(p, .Details)
@@ -995,6 +1004,25 @@ html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: s
 	if html_run_text(p, run, token.start) {
 		html_run_end(p, run)
 	}
+}
+
+// True when the text of the block that is open is on the line of an
+// offset of the text of the block of HTML: no line break between the
+// two. What was looked at is not looked at again (`Html_Run.no_break`),
+// so many tags on one long line take one pass over it.
+@(private = "file")
+html_after_text :: proc(p: ^Parser, run: ^Html_Run, s: string, offset: int) -> bool {
+	if p.cur == nil || run.text_end < 0 {
+		return false
+	}
+	from := max(run.text_end, run.no_break)
+	for i in from ..< offset {
+		if s[i] == '\n' || s[i] == '\r' {
+			return false
+		}
+	}
+	run.no_break = offset
+	return true
 }
 
 // A "</details>" ends the inner container when it is a "<details>":
