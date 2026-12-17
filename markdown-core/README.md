@@ -155,7 +155,14 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export, and VoiceOver. Print is native: the core lays out all of the
+export, and VoiceOver for the source and the caret in Edit Mode
+and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
+that it can open and close, code, tables by cell with their header row,
+pictures, formulas, and
+diagrams, tasks that it can check) and the links, footnote numbers, and
+pictures in a text, with rotors for headings, links, pictures, lists, and
+tables; not yet front matter, or the controls that show when the pointer
+is on a block. Print is native: the core lays out all of the
 document for paper, cuts it into pages, and draws each page into a
 context of CoreGraphics (`mdcore_paper_*` in `include/mdcore.h`).
 
@@ -230,8 +237,9 @@ press on one closes the open menu and opens its own. The places come
 from `mdcore_table_cell_near`, which does not wait for a frame and
 finds the row only near the left edge of the table: the row of a table
 of many rows is a walk of its rows, which is not for each move of the
-pointer. Not yet: the controls in Read mode, and the control of a row
-of a table whose left edge is scrolled out of the view.
+pointer. Read mode has no edits of a table, by a decision: not the
+controls, and not the Row and Column menus. Not yet: the control of a
+row of a table whose left edge is scrolled out of the view.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian

@@ -689,8 +689,8 @@ extension DocumentWindowController {
     }
 
     /// Saves the document after a control of the page changed it in Read
-    /// mode (a click on a task, another language of a code block, an edit
-    /// of a table): `updated` is all of its text now.
+    /// mode (a click on a task, another language of a code block):
+    /// `updated` is all of its text now.
     func saveReadModeChange(_ updated: String) {
         guard !isEditing, let baseline = currentMarkdown, updated != baseline else {
             rerenderCurrentPreview()

@@ -35,7 +35,7 @@ import QuickLookUI
 
 final class NativeRendererView: NSView {
     /// The core's renderer. Read in `deinit`, which is why it is unsafe.
-    nonisolated(unsafe) private var ctx: UnsafeMutableRawPointer?
+    nonisolated(unsafe) private(set) var ctx: UnsafeMutableRawPointer?
     private var hasDocument = false
     private let scrollView = NSScrollView()
     private let page = PageArea()
@@ -459,6 +459,8 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
+        // A client of accessibility that asked hears of a new document.
+        accessibility?.noteChanges()
     }
 
     /// The zoom of the document: the text size is the body size times this.
@@ -764,9 +766,8 @@ final class NativeRendererView: NSView {
     /// already; the owner changes the source and saves it.
     var taskCheckboxToggled: ((_ line: Int, _ checked: Bool) -> Void)?
     /// The reader changed the document with a control of the page in
-    /// Read mode (the language of a code block, an edit of a table): the
-    /// text of the document now, which the owner saves. The view shows it
-    /// already.
+    /// Read mode (the language of a code block): the text of the
+    /// document now, which the owner saves. The view shows it already.
     var documentChangedInReadMode: ((_ markdown: String) -> Void)?
 
     // MARK: Edit mode
@@ -1129,9 +1130,10 @@ final class NativeRendererView: NSView {
     /// drag moves the page's coordinates, not the pointer.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
     /// The column of a table whose edge a drag moves
-    /// (`mdcore_table_set_column`): the edge as it was at the press, and
-    /// the x of the press in the window.
-    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat)?
+    /// (`mdcore_table_set_column`): the edge as it was at the press, the
+    /// x of the press in the window, and whether the column has the width
+    /// of the press (`dragColumn(to:)`).
+    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat, atStart: Bool)?
     /// The edge of a column that the core shows as a line
     /// (`mdcore_table_edge_show`).
     private struct ColumnEdge: Equatable { let id, column: Int }
@@ -1302,7 +1304,7 @@ final class NativeRendererView: NSView {
         for task in tasks {
             let button = taskCheckBoxes[task.line] ?? spareTaskCheckBoxes.popLast() ?? {
                 let button = TaskCheckBox(checkboxWithTitle: "", target: self, action: #selector(taskCheckBoxClicked))
-                button.isEnabled = isEditable || taskCheckboxToggled != nil
+                button.isEnabled = tasksChange
                 button.setFrameSize(shape.size)
                 page.addSubview(button)
                 return button
@@ -1345,10 +1347,36 @@ final class NativeRendererView: NSView {
     @objc private func taskCheckBoxClicked(_ sender: NSButton) {
         // What the reader clicked, before the wait: the end of a load
         // gives each box the state of the document again.
-        let line = sender.tag
-        let checked = sender.state == .on
+        setTask(line: sender.tag, checked: sender.state == .on)
+    }
+
+    /// A task's check box can change the document: not in a preview that
+    /// only shows it (Quick Look).
+    var tasksChange: Bool { isEditable || taskCheckboxToggled != nil }
+
+    /// Lays out all of a block for an accessibility client, which reads
+    /// its lines and their places.
+    @discardableResult
+    func layOutForAccessibility(_ block: Int) -> Bool {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return false }
+        updatePageArea()
+        return true
+    }
+
+    /// Checks or opens the task whose "[ ]" is on a source line (a click
+    /// on its box, an accessibility client). False when it did not change.
+    @discardableResult
+    func setTask(line: Int, checked: Bool) -> Bool {
+        guard tasksChange else { return false }
         finishLoading()
-        sender.state = checked ? .on : .off
+        // Each box shows the state of the document after this, also the
+        // one that was clicked when the change did not happen.
+        defer {
+            taskBoxRange = nil
+            updateTaskCheckBoxes()
+            // A client of accessibility hears the new state of a click.
+            accessibility?.noteChanges()
+        }
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
         // the view shows gets the same change, so `open` knows the
@@ -1357,16 +1385,71 @@ final class NativeRendererView: NSView {
         if isEditable {
             // In Edit mode the core has the text: the mark changes
             // there, and the owner saves it with the other edits.
-            if mdcore_set_task_checked(ctx, line, checked) { didEdit() }
-            return
+            guard mdcore_set_task_checked(ctx, line, checked) else { return false }
+            didEdit()
+            return true
         }
+        var changed = false
         if let shown = shownMarkdown,
-           let changed = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
+           let text = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
            mdcore_set_task_checked(ctx, line, checked) {
-            shownMarkdown = changed
+            shownMarkdown = text
+            changed = true
             setNeedsDraw()
         }
         taskCheckboxToggled?(line, checked)
+        return changed
+    }
+
+    // MARK: Accessibility
+
+    /// The elements that an accessibility client reads on the page, made
+    /// when one first asks (`PageArea`).
+    private var accessibility: PageAccessibility?
+
+    fileprivate var pageAccessibility: PageAccessibility {
+        if let accessibility { return accessibility }
+        let made = PageAccessibility(view: self, page: page)
+        accessibility = made
+        return made
+    }
+
+    /// Lays out the part of the page that has a block and scrolls to the
+    /// block, or a cell of it (-1 for all of it), when it does not show:
+    /// an accessibility client goes to it.
+    func showBlockForAccessibility(_ block: Int, cell: Int) {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        var frame = mdcore_frame()
+        guard mdcore_block_frame(ctx, block, cell, &frame) else { return }
+        reveal(top: frame.y, height: frame.height, room: Self.headingRoom)
+        revealSideways(block, cell: cell)
+        setNeedsDraw()
+    }
+
+    /// A table wider than the text moves sideways to a cell, or to the
+    /// bytes `from` to `to` of its text (a link in a cell wider than the
+    /// text); its scroll view then shows the new place. The columns moved
+    /// under the controls of the table: they go, as for a scroll.
+    private func revealSideways(_ block: Int, cell: Int, from: Int = -1, to: Int = -1) {
+        guard cell >= 0, mdcore_block_reveal_cell(ctx, block, cell, from, to) else { return }
+        codeScrollerRange = nil
+        updateCodeScrollers()
+        tableHandles?.hide()
+        updatePointerShape()
+    }
+
+    /// Scrolls to a place of the page (a top and a height) when it does not
+    /// show all of it, or its top for one higher than the view, with
+    /// `room` above it.
+    private func reveal(top: CGFloat, height: CGFloat, room: CGFloat) {
+        // A scroll that runs would take the place out of the view.
+        endScrollAnimation()
+        let shown = visiblePageRange
+        if top < shown.lowerBound || top + min(height, shown.upperBound - shown.lowerBound) > shown.upperBound {
+            scroll(toY: top - topInset - room)
+        }
     }
 
     /// Shows a document. `keepsScroll` is for the same document again (the
@@ -2073,6 +2156,19 @@ final class NativeRendererView: NSView {
     fileprivate func toggleFold(at point: NSPoint) {
         let slide = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard hasDocument, mdcore_fold_toggle(ctx, point.x, point.y, slide) else { return }
+        foldChanged()
+    }
+
+    /// Opens or closes an alert by its title block, for an accessibility
+    /// client: at once, so the client finds its blocks or not right
+    /// after. False for a block that is no title of an alert that folds.
+    func toggleFoldForAccessibility(_ title: Int) -> Bool {
+        guard hasDocument, mdcore_fold_toggle_block(ctx, title, false) else { return false }
+        foldChanged()
+        return true
+    }
+
+    private func foldChanged() {
         // A key scroll in progress would go on from the old page.
         endScrollAnimation()
         setNeedsDraw()
@@ -2098,6 +2194,29 @@ final class NativeRendererView: NSView {
         guard shown != shownColumnEdge else { return }
         shownColumnEdge = shown
         if mdcore_table_edge_show(ctx, shown?.id ?? 0, shown?.column ?? -1) { setNeedsDraw() }
+    }
+
+    /// How near, in points, a drag of a column edge must come to the width
+    /// that the column had at the press to stop at that width.
+    private static let columnStartSnap: CGFloat = 4
+
+    /// Moves the edge of the column of `columnDrag` to the pointer at `x`
+    /// in the window. Near the width of the press the edge stops at that
+    /// width, and when the drag comes back to it, the trackpad taps once,
+    /// as a guide of the system does: the reader can find the old width
+    /// again without seeing it. A column that the room of its table
+    /// squeezed below the least width does not get its width again, so
+    /// it has no stop and no tap.
+    fileprivate func dragColumn(to x: CGFloat) {
+        guard let drag = columnDrag else { return }
+        let offset = x - drag.downX
+        let canReturn = drag.edge.width >= drag.edge.least - 0.01 && drag.edge.width <= drag.edge.most + 0.01
+        let atStart = canReturn && abs(offset) <= Self.columnStartSnap
+        columnDrag?.atStart = atStart
+        if atStart, !drag.atStart {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        setColumn(drag.edge, width: drag.edge.width + (atStart ? 0 : offset))
     }
 
     /// Gives the column of an edge another width, or with no width the
@@ -2556,27 +2675,75 @@ final class NativeRendererView: NSView {
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
-        var target = 0.0
         if note.isDefinition {
             if let back = noteReturns.removeValue(forKey: number) {
                 scroll(toY: back)
                 setNeedsDraw()
                 return
             }
-            guard mdcore_note_top(ctx, number, 1, &target) else { return }
-        } else {
-            guard mdcore_note_top(ctx, number, 0, &target) else {
-                // An inline footnote has its text only at its number: the
-                // click shows it there, with no wait.
-                noteBubbleNumber = number
-                showNoteBubble(number, at: point)
-                return
-            }
-            noteReturns[number] = scrollY
+            scroll(toNote: number, reference: true)
+        } else if scroll(toNote: number, reference: false) == nil {
+            // An inline footnote has its text only at its number: the
+            // click shows it there, with no wait.
+            noteBubbleNumber = number
+            showNoteBubble(number, at: point)
         }
+    }
+
+    /// Goes to the text of a footnote, or to its first reference, and
+    /// gives its top. Nil for an inline footnote, which has no text of its
+    /// own.
+    @discardableResult
+    private func scroll(toNote number: Int, reference: Bool) -> CGFloat? {
+        var target = 0.0
+        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return nil }
+        // From its text the reader goes back here.
+        if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.noteRoom)
+        setNeedsDraw()
+        return target
+    }
+
+    /// Waits until the core has all of a document that loads in two
+    /// steps, as a click does: an accessibility client then reads or
+    /// follows a note or a link of the whole document.
+    func finishLoadingForAccessibility() {
+        finishLoading()
+    }
+
+    /// Follows a link for an accessibility client, as a click in Read
+    /// mode does.
+    func followLinkForAccessibility(_ target: String) -> Bool {
+        guard hasDocument, let linkActivated else { return false }
+        linkActivated(target, false)
+        return true
+    }
+
+    /// Goes to the text of a footnote for an accessibility client, as a
+    /// click on its number does, and gives its top on the page.
+    func showNoteForAccessibility(_ number: Int) -> CGFloat? {
+        guard hasDocument else { return nil }
+        endScrollAnimation()
+        return scroll(toNote: number, reference: false)
+    }
+
+    /// Lays out a block and scrolls to a range of its text when it does
+    /// not show: an accessibility client goes to a link in it.
+    func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
+        guard layOutForAccessibility(block) else { return }
+        // All of its lines: a long link has more than the first guess.
+        var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
+        var count = mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count)
+        if count > rects.count {
+            rects = [mdcore_rect](repeating: mdcore_rect(), count: count)
+            count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        }
+        guard count > 0 else { return }
+        let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
+        reveal(top: top, height: bottom - top, room: Self.headingRoom)
+        revealSideways(block, cell: cell, from: from, to: to)
         setNeedsDraw()
     }
 
@@ -2678,12 +2845,7 @@ final class NativeRendererView: NSView {
         // The page can have another height with that part laid out.
         updatePageArea()
         if placed {
-            // A scroll that runs would take the match out of the view.
-            endScrollAnimation()
-            let shown = visiblePageRange
-            if top < shown.lowerBound || top + height > shown.upperBound {
-                scroll(toY: top - topInset - visibleHeight / 3)
-            }
+            reveal(top: top, height: height, room: visibleHeight / 3)
         }
         // The frames of the bounce come from the render loop.
         setNeedsDraw()
@@ -2952,6 +3114,41 @@ private final class PageArea: NSView {
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
 
+    // An accessibility client reads the page as a document of elements
+    // (`PageAccessibility`); its own views (the check boxes of tasks, the
+    // scroll views of code) are not in it, as their blocks say what they
+    // do. The button of the front matter panel is, and the field of a
+    // value that the reader changes in it.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRoleDescription() -> String? {
+        NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    override func accessibilityChildren() -> [Any]? {
+        guard let owner else { return [] }
+        let front: [NSView] = [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
+        return front + owner.pageAccessibility.children
+    }
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        owner?.pageAccessibility.rotors ?? []
+    }
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            // The controls of the front matter, as AppKit finds them.
+            for control in (accessibilityChildren() ?? []).compactMap({ $0 as? NSView }) {
+                guard let window = control.window else { continue }
+                let inWindow = window.convertPoint(fromScreen: point)
+                if control.convert(control.bounds, to: nil).contains(inWindow) {
+                    found = control.accessibilityHitTest(point) ?? control
+                    return
+                }
+            }
+            found = owner?.pageAccessibility.element(atScreen: point)
+        }
+        return found ?? self
+    }
+
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
     /// The pointer is on no footnote of the page now, and on no diagram,
     /// and the cursor of the page does not go with it.
@@ -2991,7 +3188,7 @@ private final class PageArea: NSView {
             if event.clickCount == 2 {
                 owner.setColumn(edge, width: nil)
             } else {
-                owner.columnDrag = (edge, event.locationInWindow.x)
+                owner.columnDrag = (edge, event.locationInWindow.x, true)
                 owner.showColumnEdge(edge)
             }
             owner.updatePointerShape()
@@ -3058,8 +3255,8 @@ private final class PageArea: NSView {
             owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
             return
         }
-        if let owner, let drag = owner.columnDrag {
-            owner.setColumn(drag.edge, width: drag.edge.width + event.locationInWindow.x - drag.downX)
+        if let owner, owner.columnDrag != nil {
+            owner.dragColumn(to: event.locationInWindow.x)
             return
         }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
@@ -3265,8 +3462,8 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// itself (Ask Siri, Services). Read mode has Copy and Copy as Plain
     /// Text; Edit Mode has Cut, Copy, and Paste, and the groups of the web
     /// editor's menu: the Format menu, the inline styles, the code blocks,
-    /// and Insert Table. On a cell of a table, both modes have the edits
-    /// of its row and its column (Read mode saves them at once). `point` is in page coordinates. Nil for a menu with no
+    /// and Insert Table, and on a cell of a table the edits of its row and
+    /// its column. `point` is in page coordinates. Nil for a menu with no
     /// item.
     /// Copy and Copy as Plain Text for a host with no menu bar to copy
     /// the items from (a Quick Look preview).
@@ -3308,7 +3505,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
         } else {
             groups.append(edits)
         }
-        if editsTables, let tableCell { groups.append(tableItems(tableCell)) }
+        if isEditable, let tableCell { groups.append(tableItems(tableCell)) }
         if let tableCell, canExpandTables {
             let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
                                   action: #selector(expandTableItem(_:)), keyEquivalent: "")
@@ -3396,21 +3593,15 @@ extension NativeRendererView: NSServicesMenuRequestor {
 
     /// An item of the Row or the Column submenu: its edit, at its cell.
     @objc private func editTable(_ sender: NSMenuItem) {
-        guard editsTables, let cell = sender.representedObject as? mdcore_table_cell else { return }
+        guard isEditable, let cell = sender.representedObject as? mdcore_table_cell else { return }
         finishLoading()
         markedText = nil
-        guard mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) else { return }
-        if isEditable { didEdit() } else { changedInReadMode() }
+        if mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) { didEdit() }
     }
 
-    /// The edits of a table: in Edit Mode, and in Read mode for a page
-    /// with an owner that saves the change (not the window of one
-    /// table). A read-only document says so when it saves.
-    var editsTables: Bool { changesDocument }
-
     /// False for a page that only shows its document (a Quick Look
-    /// preview): no owner saves a change of Read mode, so a table has no
-    /// menus and a code block does not offer another language.
+    /// preview): no owner saves a change of Read mode, so a code block
+    /// does not offer another language.
     private var changesDocument: Bool { isEditable || documentChangedInReadMode != nil }
 
     /// Look Up and Translate of the selected text, and the search of the
