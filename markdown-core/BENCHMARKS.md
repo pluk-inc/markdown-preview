@@ -4879,6 +4879,15 @@ of the source view differ by 20 to 30 % between runs of one build, and
 moves between them with the order of the threads, and the count of the
 full run does not change. Read them with the full run.
 
+The app, `app.py` with Release builds of this part and the part
+before it (2026-12-17, after the review fixes), the Mac busy (load 13
+to 28), ten launches each in turns: no row counts. The instructions of
+the app process 6 s after the first frame are 3,688 and 3,699 million
+for `short` (+0.3 %) and 4,807 and 4,799 million for `long` (-0.2 %),
+the drawn first frame 625 and 628 ms, and 632 and 634 ms, and the
+memory the same (65 and 91 MB). The rules of the keys run only for a
+key in the source, which a launch does not have.
+
 ## The source view: Find, the rows of an item, and the band of the caret (2026-12-16)
 
 The source view has Find (its own matches, as ranges of bytes), the
