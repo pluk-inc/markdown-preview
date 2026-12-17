@@ -269,6 +269,12 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 paper_table :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynamic]Shaped_Cell) -> (columns: []f32, narrow: bool, scale: f32) {
 	// The width that each column needs for one line of each cell.
 	columns, _ = table_widths(l, l.open, b, max(f32), shaped)
+	// Those texts have pictures with no limit of the room: the cells of
+	// a table with pictures are shaped again for their columns.
+	if b.pictured {
+		shaped_texts_free(shaped[:min(len(shaped), TABLE_KEPT)])
+		clear(shaped)
+	}
 	count := b.columns
 	if columns[count] <= width {
 		return

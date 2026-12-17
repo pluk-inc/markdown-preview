@@ -5798,4 +5798,5 @@ in (Decisions, "Syntax colors"); what is open of them is above
   "Export as PNG and HTML of a native page").
 - **2026-12-17** — A table too wide for the paper at the widths of its
   widest words is made smaller as one piece, and no word of a table
-  breaks on paper (Decisions, "A table on paper").
+  breaks on paper but one wider than the page (Decisions, "A table on
+  paper").

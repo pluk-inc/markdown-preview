@@ -992,3 +992,31 @@ test_a_dense_table_goes_over_pages :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, drawn, 301 * 20)
 }
+
+// A table with a picture wider than the paper: the picture is no wider
+// than its cell, and the line of the picture is as high as the picture
+// at that width.
+@(test)
+test_a_wide_picture_in_a_table_fits_its_cell_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "| Name | Picture |\n|---|---|\n| a | ![wide](wide.png) |\n", 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	picture_set(&f.pictures, "wide.png", .Sized, 10000, 100, 10000)
+	pictures_apply(&f.page)
+	lay_out_all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	table := part.boxes[0]
+	testing.expect(t, right_of(part, table) <= f.page.column_x + f.page.column + 0.5, "in the column")
+	for line in part.lines[table.line_first:table.line_end] {
+		testing.expectf(t, line.height < 40, "a line no higher than the picture at its width: %v", line.height)
+	}
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, f.page.origin, f.page.origin + f64(f.page.content_height), &ops)
+	for op in ops {
+		if o, is_image := op.(Paper_Image); is_image {
+			testing.expect(t, o.x + o.w <= f.page.column_x + f.page.column + 0.5, "the picture is in its cell")
+		}
+	}
+}
