@@ -354,7 +354,7 @@ final class DocumentExportSession {
         pages.removeAll()
     }
 
-    private static func exportError(_ message: String) -> NSError {
+    static func exportError(_ message: String) -> NSError {
         NSError(domain: "doc.md-preview.export", code: 1, userInfo: [
             NSLocalizedDescriptionKey: NSLocalizedString(message, comment: "Document export failure"),
         ])
@@ -411,7 +411,8 @@ private final class ExportPage: NSObject, WKNavigationDelegate {
 }
 
 @MainActor
-private final class ExportPrintCompletion: NSObject {
+/// Runs a print operation as a sheet and gives its result when it ends.
+final class ExportPrintCompletion: NSObject {
     private var continuation: CheckedContinuation<Bool, Never>?
 
     func run(_ operation: NSPrintOperation, from window: NSWindow) async -> Bool {

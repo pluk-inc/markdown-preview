@@ -650,7 +650,7 @@ final class NativeRendererView: NSView {
     private var coreStyle: NativeRendererStyle?
 
     private func giveStyleToCore() {
-        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, fillsWidth: fillsWidth)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, width: fillsWidth ? .fillsWidth : .column)
         style.apply(to: ctx)
         coreStyle = style
         // The scroll view paints the page color. The system makes its edge
@@ -704,7 +704,7 @@ final class NativeRendererView: NSView {
     var documentDidLoadRest: (() -> Void)?
 
     /// Gives the core a text, or its first bytes.
-    nonisolated private static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
+    nonisolated static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
         text.withUTF8 { utf8 in
             utf8.withMemoryRebound(to: CChar.self) { mdcore_set_markdown(ctx, $0.baseAddress, end ?? $0.count) }
         }
@@ -1278,6 +1278,16 @@ final class NativeRendererView: NSView {
         let sizes = pendingImageSizes
         pendingImageSizes = []
         guard !sizes.isEmpty else { return }
+        Self.give(sizes, to: ctx)
+        // The page has another height, and the text below the images
+        // another place.
+        setNeedsDraw()
+        updatePageArea()
+    }
+    /// Gives the core the sizes of pictures (`nil`: no picture). From any
+    /// thread: the core lays out the blocks of the pictures again.
+    nonisolated static func give(_ sizes: [(address: String, size: NativeImageStore.Size?)],
+                                 to ctx: UnsafeMutableRawPointer?) {
         // The addresses as C strings that live for the call.
         let names = sizes.map { strdup($0.address) }
         defer { names.forEach { free($0) } }
@@ -1287,11 +1297,8 @@ final class NativeRendererView: NSView {
                               pixels_wide: entry.size?.pixelsWide ?? 0)
         }
         mdcore_set_image_sizes(ctx, answers, answers.count)
-        // The page has another height, and the text below the images
-        // another place.
-        setNeedsDraw()
-        updatePageArea()
     }
+
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 
     /// Puts a check box on each task near the visible part of the page.
@@ -2044,6 +2051,16 @@ final class NativeRendererView: NSView {
         // Find nothing: the count of the matches is told here.
         noteFindCount()
         documentChangedInReadMode?(markdown)
+    }
+
+    /// What a print of the page needs: the text of the document as the
+    /// reader has it now (with the changes that are not saved), and the
+    /// store of its pictures, which has the ones that the page loaded.
+    func paperSource() -> (markdown: String, images: NativeImageStore) {
+        // A value of front matter that the reader typed and did not end
+        // with Return is in the text that prints.
+        commitFrontValue()
+        return (sourceText(), imageStore)
     }
 
     /// All of the text of the document, as the core has it now. Never

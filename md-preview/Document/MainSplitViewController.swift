@@ -466,12 +466,14 @@ final class MainSplitViewController: NSSplitViewController {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        let documentActions = [
+        if menuItem.action == #selector(printMarkdown(_:)) {
+            return contentViewController?.canPrintDocument == true
+        }
+        let exportActions = [
             #selector(exportMarkdownDocument(_:)),
             #selector(exportMarkdownAsPDF(_:)),
-            #selector(printMarkdown(_:)),
         ]
-        if let action = menuItem.action, documentActions.contains(action) {
+        if let action = menuItem.action, exportActions.contains(action) {
             return contentViewController?.hasExportableDocument == true
         }
         if menuItem.action == #selector(resetDocumentZoom(_:)) {

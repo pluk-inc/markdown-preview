@@ -1540,6 +1540,19 @@ steps is the stack that starts with `feature/native-print-surface`.
   only when its own rectangle is on it, or the edge of a box that starts
   at the cut, and the text of a figure under the clip, are on the page
   above too.
+- Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
+  a `NativePaperSession` has a context with no surface, the text of the
+  page (unsaved changes too), and the page's store of pictures. It lays
+  out at the printable area of the paper divided by the Scale, with the
+  Font Size as the body size, always light, and draws each page scaled
+  by the Scale, so the print operation has no scale of its own; the
+  margins are the web path's, in the `NSPrintInfo`. It answers the sizes
+  of pictures until the layout is whole (a picture of the web waits 5 s
+  at most, then has none), and reads each picture at four pixels a
+  point before the panel shows: `NSView.draw` cannot wait. A check box
+  of a task is the system's check box, drawn by its cell, as on screen.
+  The panel and its Font Size and Scale are the web path's
+  (`PaperPrintSetup`).
 
 ## Rules for the code
 
@@ -2093,6 +2106,9 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
+- Export of a native page (PDF, PNG, HTML, EPUB) is not there yet: the
+  menu items stay off. A picture prints at a point for each pixel, as
+  on screen; the web path prints a pixel at 0.75 point (a CSS pixel).
 
 For a large document (5 to 10 MB), from the profile of 2026-11-29, in
 the order of what it costs (`BENCHMARKS.md`, "A large document"):
@@ -5712,3 +5728,6 @@ in (Decisions, "Syntax colors"); what is open of them is above
   PDF and checks it with PDFKit (the size of each page, text inside the
   margins, each word of the document in the PDF), and a diagram before
   text.
+- **2026-12-16** — Print of a native page: File ▸ Print, the toolbar,
+  and Finder's Print draw pages of paper of the core, in the print
+  panel of the web path (Decisions, "Print of a native page").
