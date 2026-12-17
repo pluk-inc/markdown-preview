@@ -772,6 +772,10 @@ test_picture_sources_for_a_dark_page :: proc(t: ^testing.T) {
 </picture>
 `)
 	defer destroy(&other)
+	// Entities are characters before the values are read.
+	coded := parse(`<picture><source media="(prefers-color-scheme&#58; dark)" srcset="dark.png&#32;1x"><img src="light.png"></picture>`)
+	defer destroy(&coded)
+	testing.expect_value(t, image(&coded, 0).dark, "dark.png")
 	testing.expect_value(t, image(&other, 0).dark, "")
 	testing.expect_value(t, image(&other, 1).dark, "data:image/png;base64,AAAA")
 	last := other.count - 1
