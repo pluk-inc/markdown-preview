@@ -1118,9 +1118,15 @@ code_side :: proc(size: f32) -> f32 {
 // group of code span i.
 @(private)
 code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
-	span := t.spans[i]
-	start, end = span.start, span.end
-	for j := i - 1; j >= 0; j -= 1 {
+	first, last := i, i
+	for first > 0 && code_joined(t, first) {
+		first -= 1
+	}
+	for last + 1 < len(t.spans) && code_joined(t, last + 1) {
+		last += 1
+	}
+	start, end = t.spans[first].start, t.spans[last].end
+	for j := first - 1; j >= 0; j -= 1 {
 		if t.spans[j].end > t.spans[j].start {
 			if mark := t.spans[j]; .Mark in mark.style && mark.end == start {
 				for start > mark.start && t.bytes[start - 1] == '`' {
@@ -1130,7 +1136,7 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 			break
 		}
 	}
-	for j := i + 1; j < len(t.spans); j += 1 {
+	for j := last + 1; j < len(t.spans); j += 1 {
 		if t.spans[j].end > t.spans[j].start {
 			if mark := t.spans[j]; .Mark in mark.style && mark.start == end {
 				for end < mark.end && t.bytes[end] == '`' {
@@ -1141,6 +1147,20 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 		}
 	}
 	return
+}
+
+// Code span i goes on from the code span before it, in one group: it
+// touches it and has another style, as the text of "<kbd>A<b>B</b></kbd>"
+// (a key or not, as it). Two spans of one style are two elements
+// ("<kbd>A</kbd><kbd>B</kbd>"), which the parser keeps apart; so are
+// "<kbd>A</kbd><kbd><b>B</b></kbd>", which this takes as one key.
+@(private)
+code_joined :: proc(t: ^document.Text, i: int) -> bool {
+	if i == 0 {
+		return false
+	}
+	a, b := t.spans[i - 1], t.spans[i]
+	return is_code_span(a) && is_code_span(b) && a.end == b.start && a.style != b.style && (.Key in a.style) == (.Key in b.style)
 }
 
 // The empty room of the glyphs at the two edges of the group [start,
@@ -1241,7 +1261,8 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 		if span.start >= to {
 			break
 		}
-		if span.end > from && is_code_span(span) {
+		// One group for the spans of a group, from the first of them.
+		if span.end > from && is_code_span(span) && (len(groups) == 0 || !code_joined(t, first + i)) {
 			g: Group
 			g.start, g.end = code_group(t, first + i)
 			g.before, g.after, _, _ = code_group_room(l, t, g.start, g.end, look)
@@ -1351,6 +1372,13 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		return
 	}
 	line_start, line_end := para.base + line.start, para.base + line.end
+	// The colors behind highlighted text go after the boxes of the code
+	// of the line, so they are in one order also in code and round it
+	// ("<code><mark>a</mark></code>", "<mark>a<code>b</code></mark>"):
+	// over the box, which shows through.
+	highlights: [dynamic]Decor
+	highlights.allocator = context.temp_allocator
+	defer append(&l.work.decor, ..highlights[:])
 	// Spans are in text order: start at the first one that reaches the line.
 	first_span := document.span_index(src, line_start)
 	for span, k in src.spans[first_span:] {
@@ -1364,7 +1392,8 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		// The left and the right edge of the span: in text that goes
 		// from right to left its start is the right one.
 		x1, x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(span.end, line_end) - para.base))
-		if .Code in span.style {
+		// One box for a group, from its first span on the line.
+		if .Code in span.style && !(code_joined(src, first_span + k) && src.spans[first_span + k - 1].end > line_start) {
 			// Round the text, not the full height of the line.
 			y, h := code_box_y(l, para, span, baseline)
 			// The box covers the backticks round the code that show at
@@ -1393,18 +1422,14 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 					right_room = line_right
 				}
 			}
-			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
 			// At the end of a line the place of the caret is before the
 			// room after its last character, not in its middle.
-			right: f32
-			switch {
-			case end < line_end:
-				right = gx2 - after / 2 - right_room + side
-			case end == line_end:
-				right = gx2 - right_room + side
-			case:
-				right = gx2 - right_room + side
-			}
+			// In text that goes from right to left the group starts at
+			// its right edge: the same rooms, the other way.
+			dir: f32 = gx1 <= gx2 ? 1 : -1
+			start_edge := gx1 + dir * ((start > line_start ? before / 2 : 0) + left_room - side)
+			end_edge := gx2 - dir * ((end < line_end ? after / 2 : 0) + right_room - side)
+			left, right := min_max(start_edge, end_edge)
 			// A key of a keyboard ("<kbd>") stands on a heavier edge at
 			// its bottom: a box of the color of the edge, lower by a
 			// line, behind the box. It has the edge too, so its bottom
@@ -1430,7 +1455,7 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 				}
 				group_x1, group_x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(end, line_end) - para.base))
 				y, h := text_box_y(para.size, baseline)
-				push_decor(l, group_x1, y, group_x2 - group_x1, h, highlight_color(l), 2)
+				append(&highlights, Decor{x = group_x1, y = y, w = group_x2 - group_x1, h = h, color = highlight_color(l), radius = 2})
 			}
 		}
 		if .Underline in span.style {

@@ -4771,3 +4771,11 @@ highlight, lines, text of three more sizes), so it does more work:
 Not profiled yet: how much of this is the cost of what is drawn, and
 how much can go (the room of each key is measured from its glyphs, as
 for inline code, and each size of text is a font of its own).
+
+`app.py` with Release builds of the base and of this change (before the
+last fixes of the review, which only change how the boxes of code are
+grouped and ordered), `--documents short,long,html`, ten launches each:
+no difference that counts. On `html` the first frame is 661 to 639 ms
+(±15 %), the instructions of the app process 3499 to 3517 million
+(+0.5 %), and its memory 60.0 to 60.2 MB: the first view is a small part
+of the work that `core.py` measures to the end of the document.

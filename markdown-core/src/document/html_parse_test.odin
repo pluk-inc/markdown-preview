@@ -188,6 +188,10 @@ test_the_tags_of_styles_that_only_html_gives :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(block_at(&doc, 0).text.spans), 5)
 	// A tag of code in a key stays in that key.
 	expect_styled(t, "<kbd>A<code>B</code>C</kbd>\n", "ABC{Code, Key}|")
+	// Two keys side by side in code are two keys.
+	doc2 := parse("<code><kbd>A</kbd><kbd>B</kbd></code>\n")
+	defer destroy(&doc2)
+	testing.expect_value(t, len(block_at(&doc2, 0).text.spans), 2)
 	// "<code>" in "<kbd>" stays code when the key ends.
 	expect_styled(t, "<code><kbd>a</kbd>b</code>\n", "a{Code, Key}b{Code}|")
 }

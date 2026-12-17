@@ -219,6 +219,9 @@ test_a_line_under_part_of_a_mark :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(decor), 2)
 	if len(decor) == 2 {
 		behind, under := decor[0], decor[1]
+		if behind.above {
+			behind, under = under, behind
+		}
 		testing.expect(t, under.above && !behind.above)
 		testing.expect(t, under.w < behind.w / 2, "the line is under \"one\" only")
 	}
@@ -235,5 +238,47 @@ test_styles_of_right_to_left_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(decor), 2)
 	for d in decor {
 		testing.expect(t, d.w > 20, "as wide as the words")
+	}
+}
+
+// Other styles in a key are in the same key: one box and the one under
+// it.
+@(test)
+test_styles_in_a_key :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Press <kbd>A<b>B</b>C</kbd> and `x<b>`\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	// The key (two boxes) and the box of the code.
+	testing.expect_value(t, len(decor), 3)
+}
+
+// Inline code and a key in text that goes from right to left are as
+// wide as their text.
+@(test)
+test_code_in_right_to_left_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "שלום `עולם` <kbd>مرحبا</kbd>\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	testing.expect_value(t, len(decor), 3)
+	for d in decor {
+		testing.expect(t, d.w > 20, "as wide as the words")
+	}
+}
+
+// The color behind highlighted text is over the box of code, in code
+// and round it.
+@(test)
+test_a_mark_and_code :: proc(t: ^testing.T) {
+	for source in ([]string{"<mark>a <code>b</code></mark>\n", "<mark><code>a</code> b</mark>\n", "<code>a <mark>b</mark></code>\n"}) {
+		f: Fixture
+		setup(&f, source, 600)
+		decor := decor_of(&f)
+		testing.expect_value(t, len(decor), 2)
+		if len(decor) == 2 {
+			testing.expect_value(t, decor[1].color, HIGHLIGHT_COLOR)
+		}
+		teardown(&f)
 	}
 }
