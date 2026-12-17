@@ -137,6 +137,8 @@ Failure_Kind :: enum u8 {
 Messages :: struct {
 	kinds:    [Failure_Kind]string,
 	position: string,
+	// The title of a "<details>" of raw HTML with no "<summary>".
+	details:  string,
 }
 
 MESSAGES :: Messages {
@@ -149,6 +151,7 @@ MESSAGES :: Messages {
 		.Empty = "This diagram is empty.",
 	},
 	position = "Line %d, column %d",
+	details = "Details",
 }
 
 // An extension that draws code blocks of some languages as figures.

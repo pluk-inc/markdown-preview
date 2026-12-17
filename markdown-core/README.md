@@ -156,8 +156,10 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export as PNG, HTML, and EPUB, and VoiceOver for the source and the
-caret in Edit Mode and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
+export as EPUB, and VoiceOver in Quick Look. In Edit
+Mode VoiceOver reads the page as a text area of the Markdown source,
+with the caret, the selection, and rotors for headings and tables. In
+Read mode it reads the blocks of the page (headings, lists, quotes, alerts
 that it can open and close, code, tables by cell with their header row,
 pictures, formulas, and
 diagrams, tasks that it can check) and the links, footnote numbers, and
@@ -320,14 +322,36 @@ center, right), also for the Markdown blocks in a `<div>` or a
 an image of Markdown is, with the `width` and `height` of its tag (in
 points, or the width as a part of the text: `50%`), `<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
-character. These three also work in the text of a paragraph of
-Markdown. A comment does not show, and the text of `<script>`,
+character. The tags of a style give their text the style that the
+marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
+`<cite>`, `<var>`, and `<dfn>` italic; `<s>`, `<del>`, and `<strike>`
+struck through; `<code>`, `<samp>`, and `<tt>` code. Other tags give
+styles that only HTML has: `<u>` and `<ins>` a line under the text,
+`<mark>` a color behind it, `<sub>` and `<sup>` small text below and
+above the line, `<small>` smaller text, and `<kbd>` a key of a
+keyboard (inline code with a heavier bottom edge). Such a tag with no
+end tag styles the rest of its paragraph of Markdown, its cell, or its
+block of HTML (where a browser opens it again in the next paragraph),
+and no block after it. `samples/raw-html.md` has each of these tags.
+These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag
 with no end tag hides only the block that it is in, not the rest of
 the document.
-Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
-`<details>`: no style and no closed part yet). Nothing of raw HTML can
+A `<details>` is a part that folds, as a browser shows it: a chevron
+before the text of its `<summary>` ("Details" with none), closed until
+a click unless the tag has `open`, with the HTML and the Markdown
+blocks after it to its end tag (or to the end of the quote, list, or
+document that it is in). In Edit Mode each one is open. A
+`<blockquote>` is a quote, with the bar and the room of a quote of
+Markdown, to its end tag (or to the end of the container that it is
+in). An `<hr>` alone on its line is a rule. A `<pre>` that starts its
+line and whose end tag ends its line is a code block: its text as it
+is, with the language of `lang` or of a `<code class="language-x">` in
+it. Next to text on its line, each of these tags is a plain tag.
+Each other tag does not show and its text stays (`<span>`,
+`<abbr>`). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of
@@ -337,8 +361,16 @@ code block, and the reader changes it as text. Return there is a line break. The
 no other way to change raw HTML: the popover of a picture is for an
 image of Markdown, not for an `<img>` (a decision of the maintainer:
 raw HTML with no handling, as other editors with a live preview do
-it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`) does
-not show its source yet. The limits: text
+it). In the text of a paragraph of Markdown a tag of a style or a
+link (`<b>`, `<kbd>`, `<a href>`) and its end tag are marks as `**` is:
+they show as their source while the caret is between the start of the
+tag and the end of its end tag, and an edit that takes one of the two
+out keeps the other as text. A tag with no text that shows between it
+and its end tag does not show (an item of a list that is only
+`<b></b>`). The limits: `<br>`, `<img>`, and the tags that do not
+change the text (`<span>`) do not show their source in a paragraph;
+the end tag is looked for in the source of the block, also where the
+parser reads it as no tag (in inline code); text
 of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
 is a heading with two lines); the blocks below move when a block of
 HTML changes to its source, which has other lines; a selection that

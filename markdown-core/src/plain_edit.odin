@@ -511,6 +511,14 @@ plain_selection_bounds :: proc(ctx: ^Ctx, x, y, width, height: ^f64) -> bool {
 		return false
 	}
 	from, to := plain_selected(ctx) or_return
+	plain_range_bounds(ctx, from, to, x, y, width, height)
+	return true
+}
+
+// The rectangle of a range of the source in the view of the source, as
+// `plain_selection_bounds` gives it for the selection.
+@(private)
+plain_range_bounds :: proc(ctx: ^Ctx, from, to: int, x, y, width, height: ^f64) {
 	v := &ctx.plain
 	x0, top0 := source.caret_spot(v, from, false)
 	x1, top1 := source.caret_spot(v, to, true)
@@ -521,7 +529,6 @@ plain_selection_bounds :: proc(ctx: ^Ctx, x, y, width, height: ^f64) -> bool {
 		x^, width^ = f64(left), f64(ctx.layout_width - left)
 	}
 	y^, height^ = top0, top1 + f64(v.row) - top0
-	return true
 }
 
 // The selected bytes of the source, into the buffer of a copy.

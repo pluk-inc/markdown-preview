@@ -335,14 +335,13 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 	if b.inside && block > 0 {
 		return false
 	}
-	if b.list_depth == 0 && b.quote_depth == 0 {
+	if nest_depth(b) == 0 {
 		return true
 	}
 	if block == 0 || starts_note(b) {
 		return true
 	}
-	before := block_at(doc, block - 1)
-	return before.list_depth == 0 && before.quote_depth == 0
+	return nest_depth(block_at(doc, block - 1)) == 0
 }
 
 // True for the first block of the definition of a footnote that is in

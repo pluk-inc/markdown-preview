@@ -354,7 +354,7 @@
 "App links" = "App-Links";
 "Renderer" = "Renderer";
 "Use the experimental native renderer" = "Experimentellen nativen Renderer verwenden";
-"Opens documents faster and uses less memory. It exports only PDF for now, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Arbeitsspeicher. Vorerst ist nur der PDF-Export möglich, und der Bearbeitungsmodus bietet nur die Grundfunktionen.";
+"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Arbeitsspeicher. EPUB-Export wird noch nicht unterstützt, und der Bearbeitungsmodus bietet nur die Grundfunktionen.";
 "Code block language" = "Sprache des Codeblocks";
 "Code" = "Code";
 "Use “%@”" = "„%@“ verwenden";

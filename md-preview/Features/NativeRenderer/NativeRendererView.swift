@@ -254,7 +254,7 @@ final class NativeRendererView: NSView {
     /// room has its strip free at all times, also while a short document
     /// shows no bar: the width of the page then does not depend on its
     /// height, so a bar that comes or goes starts no second layout.
-    private var pageWidth: CGFloat {
+    var pageWidth: CGFloat {
         guard scrollView.scrollerStyle == .legacy else { return bounds.width }
         return max(bounds.width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy), 1)
     }
@@ -459,7 +459,8 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
-        // A client of accessibility that asked hears of a new document.
+        // A client of accessibility that asked hears of a new document
+        // (in Edit Mode: `updateCaretIndicator` above).
         accessibility?.noteChanges()
     }
 
@@ -800,6 +801,11 @@ final class NativeRendererView: NSView {
             updateCaretIndicator()
             noteFormatting()
             applySourceMode()
+            // The page is another kind of element now (`PageArea`): a
+            // client reads the focus again.
+            if NSWorkspace.shared.isVoiceOverEnabled {
+                NSAccessibility.post(element: page, notification: .focusedUIElementChanged)
+            }
         }
     }
 
@@ -1020,6 +1026,10 @@ final class NativeRendererView: NSView {
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// This page shows its front matter closed to its first row: what it
+    /// gave the core last (`mdcore_set_front_closed`). Kept here, as the
+    /// core gives no panel while the source shows.
+    private var frontClosed = false
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1463,6 +1473,38 @@ final class NativeRendererView: NSView {
         return made
     }
 
+    /// The text area of Edit Mode for an accessibility client, made when
+    /// one first asks (`PageArea`).
+    private var sourceAccess: SourceAccessibility?
+
+    fileprivate var sourceAccessibility: SourceAccessibility {
+        if let sourceAccess { return sourceAccess }
+        let made = SourceAccessibility(view: self, page: page, tree: pageAccessibility)
+        sourceAccess = made
+        return made
+    }
+
+    /// Selects a range of the source (UTF-8 bytes) for an accessibility
+    /// client, as a move of the caret does: the page shows the caret.
+    func selectSource(from: Int, to: Int) {
+        guard isEditable, hasCaret else { return }
+        finishLoading()
+        guard mdcore_select_range(ctx, from, to) else { return }
+        caretWasSet()
+        caretDidMove()
+        updateCaretIndicator()
+    }
+
+    // In Edit Mode the view has the keys, and the page is the text area
+    // that a client reads (`PageArea`).
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            found = isEditable ? page : super.accessibilityFocusedUIElement
+        }
+        return found
+    }
+
     /// Lays out the part of the page that has a block and scrolls to the
     /// block, or a cell of it (-1 for all of it), when it does not show:
     /// an accessibility client goes to it.
@@ -1525,7 +1567,8 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        frontClosed = UserDefaults.standard.bool(forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -2054,13 +2097,17 @@ final class NativeRendererView: NSView {
     }
 
     /// What a print of the page needs: the text of the document as the
-    /// reader has it now (with the changes that are not saved), and the
-    /// store of its pictures, which has the ones that the page loaded.
-    func paperSource() -> (markdown: String, images: NativeImageStore) {
+    /// reader has it now (with the changes that are not saved), the store
+    /// of its pictures, which has the ones that the page loaded, and
+    /// whether this page shows its front matter closed: another window
+    /// can have changed the setting since this one read it.
+    typealias PaperSource = (markdown: String, images: NativeImageStore, frontClosed: Bool)
+    func paperSource() -> PaperSource {
         // A value of front matter that the reader typed and did not end
-        // with Return is in the text that prints.
+        // with Return is in the text that prints, and so is the key of a
+        // new entry, as in the text that is saved.
         commitFrontValue()
-        return (sourceText(), imageStore)
+        return (sourceTextWithFrontKey(counts: false), imageStore, frontClosed)
     }
 
     /// All of the text of the document, as the core has it now. Never
@@ -3173,25 +3220,34 @@ private final class PageArea: NSView {
     // (`PageAccessibility`); its own views (the check boxes of tasks, the
     // scroll views of code) are not in it, as their blocks say what they
     // do. The button of the front matter panel is, and the field of a
-    // value that the reader changes in it.
+    // value that the reader changes in it. In Edit Mode the page is a text
+    // area of the source (`SourceAccessibility`).
+    private var source: SourceAccessibility? {
+        guard let owner, owner.isEditable else { return nil }
+        return owner.sourceAccessibility
+    }
     override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRole() -> NSAccessibility.Role? { source != nil ? .textArea : .group }
     override func accessibilityRoleDescription() -> String? {
-        NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+        if source != nil { return NSAccessibility.Role.textArea.description(with: nil) }
+        return NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    private var frontControls: [NSView] {
+        guard let owner else { return [] }
+        return [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
     }
     override func accessibilityChildren() -> [Any]? {
         guard let owner else { return [] }
-        let front: [NSView] = [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
-        return front + owner.pageAccessibility.children
+        return source != nil ? frontControls : frontControls + owner.pageAccessibility.children
     }
     override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
-        owner?.pageAccessibility.rotors ?? []
+        source?.rotors ?? owner?.pageAccessibility.rotors ?? []
     }
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         nonisolated(unsafe) var found: Any?
         MainActor.assumeIsolated {
             // The controls of the front matter, as AppKit finds them.
-            for control in (accessibilityChildren() ?? []).compactMap({ $0 as? NSView }) {
+            for control in frontControls {
                 guard let window = control.window else { continue }
                 let inWindow = window.convertPoint(fromScreen: point)
                 if control.convert(control.bounds, to: nil).contains(inWindow) {
@@ -3199,9 +3255,38 @@ private final class PageArea: NSView {
                     return
                 }
             }
-            found = owner?.pageAccessibility.element(atScreen: point)
+            if source == nil { found = owner?.pageAccessibility.element(atScreen: point) }
         }
         return found ?? self
+    }
+
+    override func isAccessibilityFocused() -> Bool {
+        source != nil && window?.firstResponder === owner
+    }
+    override func accessibilityValue() -> Any? { source?.source ?? super.accessibilityValue() }
+    override func accessibilityNumberOfCharacters() -> Int { source?.length ?? 0 }
+    override func accessibilitySelectedTextRange() -> NSRange { source?.selectedRange ?? NSRange(location: 0, length: 0) }
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) { source?.select(range) }
+    override func accessibilitySelectedText() -> String? {
+        guard let source else { return nil }
+        return source.string(for: source.selectedRange)
+    }
+    override func accessibilityInsertionPointLineNumber() -> Int { source?.insertionLine ?? 0 }
+    override func accessibilityVisibleCharacterRange() -> NSRange { source?.visibleRange ?? NSRange(location: 0, length: 0) }
+    override func accessibilityString(for range: NSRange) -> String? { source?.string(for: range) }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        source?.string(for: range).map { NSAttributedString(string: $0) }
+    }
+    override func accessibilityRange(for index: Int) -> NSRange {
+        source?.range(for: index) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityRange(for point: NSPoint) -> NSRange {
+        source?.range(at: point) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityFrame(for range: NSRange) -> NSRect { source?.frame(for: range) ?? .zero }
+    override func accessibilityLine(for index: Int) -> Int { source?.line(for: index) ?? 0 }
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        source?.range(forLine: line) ?? NSRange(location: NSNotFound, length: 0)
     }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
@@ -4017,8 +4102,9 @@ extension NativeRendererView {
         var panel = mdcore_front_panel_place()
         guard mdcore_front_panel(ctx, &panel) else { return }
         endFrontValue(commit: true)
-        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
-        mdcore_set_front_closed(ctx, !panel.closed)
+        frontClosed = !panel.closed
+        UserDefaults.standard.set(frontClosed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         setNeedsDraw()
         updatePageArea()
         followFrontDisclosure()
@@ -4204,7 +4290,9 @@ extension NativeRendererView {
     /// The text of the document with the entry of the key that the reader
     /// types and did not keep yet: the document does not get it, so the
     /// field stays as it is, and a second fetch has the entry one time.
-    fileprivate func sourceTextWithFrontKey() -> String {
+    /// `counts`: the text can be saved, so Escape then marks the document
+    /// as changed; not for a print or an export.
+    fileprivate func sourceTextWithFrontKey(counts: Bool = true) -> String {
         let text = sourceText()
         guard let front = frontField, front.adding else { return text }
         let key = front.field.string
@@ -4215,7 +4303,7 @@ extension NativeRendererView {
         guard at >= 0, at <= bytes.count, let line else { return text }
         bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
         // Escape then drops an entry that the owner has (`endFrontValue`).
-        frontField?.commits += 1
+        if counts { frontField?.commits += 1 }
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -5277,6 +5365,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// Puts the system's caret where the core's caret is, and shows it
     /// while the view takes the keys.
     fileprivate func updateCaretIndicator() {
+        // Each change of the selection comes here (a drag too).
+        sourceAccess?.noteChanges()
         var x = 0.0, y = 0.0, height = 0.0
         let hasKeys = window?.firstResponder === self && window?.isKeyWindow == true
         let takesKeys = isEditable && hasCaret && hasKeys
@@ -5803,11 +5893,12 @@ extension NativeRendererView {
             NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
             NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
             NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
         ].map { strdup($0) }
         defer { words.forEach { free($0) } }
         var messages = mdcore_figure_messages(
             other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6]
+            limit: words[4], empty: words[5], position: words[6], details: words[7]
         )
         mdcore_set_figure_messages(ctx, &messages)
     }

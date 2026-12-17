@@ -70,6 +70,9 @@ test_text_goes_out_and_the_styles_of_the_rest_stay :: proc(t: ^testing.T) {
 		{"`a` `b`\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "`ab`\n"},
 		{"**a** **b** c\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "**ab** c\n"},
 		{"**a** _b_\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "**a**_b_\n"},
+		// A tag of a style in the text is a mark as "**" is.
+		{"x <b>bc</b> d\n", {block = 0, cell = 0, byte = 2}, {block = 0, cell = 0, byte = 4}, "", "x  d\n"},
+		{"x <kbd>bc</kbd> d\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 3}, "", "x<kbd>c</kbd> d\n"},
 		// The "<" and ">" of an address are not kept as marks.
 		{"x <https://e.com> y\n", {block = 0, cell = 0, byte = 0}, {block = 0, cell = 0, byte = 6}, "", "s://e.com> y\n"},
 		// A definition of a link in the range stays, before the block.

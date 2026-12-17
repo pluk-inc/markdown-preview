@@ -60,6 +60,8 @@ Ctx :: struct {
 	// One call at a time works on the state. The host can call from its
 	// main thread and from a thread that draws.
 	lock:            sync.Mutex,
+	// Goes up with each change of the source (`mdcore_source_revision`).
+	source_changes:  int,
 	// Held for all of a draw, which gives `lock` free before it waits for
 	// the display. A call that the frame in progress cannot live with (a
 	// new size, the end of the view) takes it first.
@@ -1135,6 +1137,7 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	// are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -4359,6 +4362,7 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	// and so are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.
@@ -6988,6 +6992,7 @@ mdcore_svg_close :: proc "c" (handle: rawptr) {
 Host_Messages :: struct {
 	other, unsupported, syntax, semantic, limit, empty: cstring,
 	position:                                          cstring,
+	details:                                           cstring,
 }
 
 // See the header.
@@ -6997,9 +7002,9 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position}
+	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position, words.details}
 	english := extension.MESSAGES
-	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position}
+	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position, english.details}
 	// All of them in one piece of memory: the strings are slices of it.
 	clear(&ctx.words_bytes)
 	ends: [len(given)]int
@@ -7014,6 +7019,7 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx.words = {
 		kinds = {.Other = piece(b, ends[:], 0), .Unsupported = piece(b, ends[:], 1), .Syntax = piece(b, ends[:], 2), .Semantic = piece(b, ends[:], 3), .Limit = piece(b, ends[:], 4), .Empty = piece(b, ends[:], 5)},
 		position = piece(b, ends[:], 6),
+		details = piece(b, ends[:], 7),
 	}
 	// The messages that show have other words: a new layout.
 	take_place(ctx)

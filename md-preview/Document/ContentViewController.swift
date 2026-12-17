@@ -660,8 +660,8 @@ final class ContentViewController: NSViewController {
         exportSource != nil && (!isShowingNativeRenderer || nativeRenderer != nil)
     }
 
-    /// Export reads the web page, or the native renderer's paper (PDF
-    /// only), as Print does.
+    /// Export reads the web page, or the native renderer's text (all
+    /// formats but EPUB), as Print does.
     var hasExportableDocument: Bool { canPrintDocument }
 
     func exportDocument() {
@@ -686,12 +686,15 @@ final class ContentViewController: NSViewController {
         )
     }
 
-    /// The export panel of the native page, with only the PDF formats.
+    /// The export panel of the native page, with all formats but EPUB.
     /// False for a web page.
     private func exportNative(opensOnPDF: Bool, from window: NSWindow) -> Bool {
         guard let nativeRenderer else { return false }
-        let assetBase = exportSource?.assetBaseURL
-        Task { await NativePaperPrint.export(nativeRenderer, assetBase: assetBase, opensOnPDF: opensOnPDF, from: window) }
+        let source = exportSource
+        Task {
+            await NativePaperPrint.export(nativeRenderer, sourceURL: source?.sourceURL, assetBase: source?.assetBaseURL,
+                                          opensOnPDF: opensOnPDF, from: window)
+        }
         return true
     }
 

@@ -9,14 +9,14 @@ import "core:testing"
 
 // A layout of a source, with its records checked.
 @(private = "file")
-alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1) {
+alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1, heading: cstring = "") {
 	doc := document.parse(source)
 	defer document.destroy(&doc)
 	size := f32(15 * zoom)
 	style := base.Style {
 		body_font       = text.font_system(.Regular, size),
 		bold_font       = text.font_system(.Bold, size),
-		heading_font    = text.font_system(.Semibold, size),
+		heading_font    = heading == "" ? text.font_system(.Semibold, size) : text.font_named(heading, size),
 		code_font       = text.font_system(.Mono, size),
 		body_size       = f64(size),
 		line_height     = 1.6,
@@ -108,6 +108,29 @@ test_an_alert_with_a_title_and_code :: proc(t: ^testing.T) {
 		// The card of the code is inside the padding of the alert.
 		testing.expect_value(t, part.decor[code.decor_first].x, l.column_x + ALERT_PAD_X)
 	})
+}
+
+// The icon and the chevron of a title have their middle at the middle of
+// its capital letters as the line is shaped, in the system font and in
+// Palatino, whose letters stand higher in a line.
+@(test)
+test_the_icon_is_at_the_middle_of_the_capitals_of_the_title :: proc(t: ^testing.T) {
+	check :: proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		line := part.lines[part.boxes[0].line_first]
+		cap_height := text.font_cap_height(font(l, .Semibold, alert_title_size(l)))
+		middle := line_baseline(line.top, line.height, line.line.ascent, line.line.descent) - cap_height / 2
+		icons := records_of(l, 0, .Icon)
+		if !testing.expect_value(t, len(icons), 2) {
+			return
+		}
+		for icon in icons {
+			testing.expect(t, abs(icon.y + icon.h / 2 - middle) < 0.01)
+		}
+	}
+	for heading in ([2]cstring{"", "Palatino-Bold"}) {
+		alert_layout(t, "> [!NOTE]+ Look\n> body\n", check, heading = heading)
+	}
 }
 
 // A title of the type that is longer than the room of the card wraps, and
@@ -391,5 +414,72 @@ test_a_selection_over_a_closed_alert_marks_the_empty_line_below_it :: proc(t: ^t
 			title := l.parts[0].boxes[0]
 			testing.expect(t, quads[1].pos.y >= math.round(title.bottom))
 		}
+	})
+}
+
+// A "<details>" as a browser shows it: a chevron at the left of its
+// summary, in the look of the text of the page, no card and no bar, its
+// body at the left of the column. Closed, it shows its summary only; a
+// click opens it. With no summary, the title is the word of the host.
+@(test)
+test_details_fold_as_a_browser_shows_them :: proc(t: ^testing.T) {
+	alert_layout(t, "<details>\n<summary>Why?</summary>\n\nBecause.\n\n</details>\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		if !testing.expect_value(t, len(part.boxes), 3) {
+			return
+		}
+		for slot in 0 ..< 3 {
+			testing.expect_value(t, len(records_of(l, slot, .Card)), 0)
+			testing.expect_value(t, len(records_of(l, slot, .Bar)), 0)
+		}
+		icons := records_of(l, 0, .Icon)
+		title := part.lines[part.boxes[0].line_first]
+		if testing.expect_value(t, len(icons), 1) {
+			testing.expect_value(t, icons[0].icon, ICON_CLOSED)
+			testing.expect(t, abs(icons[0].x - l.column_x) < 0.01 && icons[0].x + icons[0].w <= title.x)
+		}
+		testing.expect(t, block_hidden(l, 1, document.block_at(l.doc, 1)))
+		title_at, on := fold_at(l, l.column_x + 2, part.top + f64(part.boxes[0].top) + 2)
+		testing.expect(t, on && title_at == 0)
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, check(l), "")
+		testing.expect(t, !block_hidden(l, 1, document.block_at(l.doc, 1)))
+		body := part.lines[part.boxes[1].line_first]
+		testing.expect(t, abs(body.x - l.column_x) < 0.01)
+		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
+		// The title has the lines of the text of the page.
+		title_block := document.block_at(l.doc, 0)
+		testing.expect(t, !alert_small_title(title_block))
+		testing.expect_value(t, text_line_height(l, title_block), text_line_height(l, nil))
+		testing.expect_value(t, title.height, text_line_height(l, nil))
+	})
+	alert_layout(t, "<details open>\n\nBody\n\n</details>\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		testing.expect(t, !block_hidden(l, 1, document.block_at(l.doc, 1)))
+		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
+		testing.expect(t, part.boxes[0].line_end > part.boxes[0].line_first)
+	})
+}
+
+// A "<blockquote>" has the bar, the room, and the color of a quote, also
+// for code in it (its records: `document.quote_bars`), with no ">" in the
+// source.
+@(test)
+test_an_html_quote_looks_as_a_quote :: proc(t: ^testing.T) {
+	alert_layout(t, "<blockquote>\n\nquoted\n\n<pre>\ncode\n</pre>\n\n</blockquote>\n\nafter\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		if !testing.expect_value(t, len(part.boxes), 3) {
+			return
+		}
+		b := document.block_at(l.doc, 0)
+		testing.expect_value(t, b.quote_depth, 0)
+		testing.expect_value(t, document.quote_bars(b), 1)
+		testing.expect(t, quoted(b))
+		testing.expect_value(t, len(records_of(l, 0, .Bar)), 1)
+		testing.expect_value(t, len(records_of(l, 1, .Bar)), 1)
+		testing.expect_value(t, document.block_at(l.doc, 1).kind, document.Block_Kind.Code)
+		left, _ := nest_x(l, b)
+		testing.expect_value(t, left, l.m.quote_indent)
+		testing.expect_value(t, len(records_of(l, 2, .Bar)), 0)
 	})
 }

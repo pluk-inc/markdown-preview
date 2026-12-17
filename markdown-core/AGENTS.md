@@ -31,7 +31,9 @@ links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
-`<img>` with a size, `<a>`, `<br>`),
+`<img>` with a size, `<a>`, `<br>`, the tags of styles: bold, italic,
+struck text, code, a line under text, a color behind it, text below
+and above the line, small text, and keys),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 diagrams of all the types of the diagram library (a `mermaid` code
 block, drawn by the core from the Odin diagram library), with the
@@ -1243,7 +1245,8 @@ These came from the maintainer. Do not undo one without asking.
 - **A block knows its containers, from the outer one in** (2026-12-07,
   with the maintainer's word, before alerts). The quotes and the items
   of lists that a block is in are in its shape: their kinds in order
-  (`Shape.nest`, two bits for each level, 32 levels), how many of the
+  (`Shape.nest`, three bits for each level, 21 levels, since
+  `<details>` on 2026-12-17; two bits and 32 before), how many of the
   inner ones start at it (`opens`), and how many end at it (`closes`).
   The parser sets them (`nest_push`, `nest_close`, `add_block`). Not a
   list of containers in the document with a number in each block, which
@@ -1448,6 +1451,53 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
   on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.
 
+Edit Mode (2026-12-17, `SourceAccessibility` in the same file): the page
+view is a text area (`AXTextArea`) of the Markdown source, marks and all,
+and has no tree. The view's `accessibilityFocusedUIElement` gives it, as
+the view, not the page, is the first responder.
+
+- Why the source and not the shown text: the caret and each edit are
+  source offsets already, and the shown text changes under the caret
+  (marks show and hide), so its offsets move while the reader types. A
+  reader who edits Markdown hears the marks, as in a text editor. So the
+  two modes differ for a client on purpose.
+- The calls: `mdcore_selection_range`, `mdcore_select_range`,
+  `mdcore_source_rects`, `mdcore_source_at`, `mdcore_source_revision`.
+  The range that a client reads is the range that a copy in Edit Mode
+  takes (`document.copy_range`, "A copy in Edit Mode"): part of bold
+  text reads with no marks, bold text that is all selected with its
+  "**", Select All as all of the source. So a range that a client sets
+  can read back larger. `selection_offsets` (where text goes) is not
+  used: it puts the "**" before selected bold text in also when only a
+  part is selected. Source text that does not show (a fence line, marks
+  away from the caret) has the rectangle of a caret at the text nearest
+  to it.
+- With the view of the source on (`mdcore_set_source_mode`) the text
+  area is the same one: the four calls use its caret, its selection
+  (raw bytes, no copy rule), and its rows.
+- The text is made again only when `mdcore_source_revision` changes
+  (an edit, a new text, a task), not with `mdcore_document_revision`,
+  which also changes with the marks at the caret and a picture that
+  loads. The notices compare the core's byte offsets and that count, so
+  a key makes no copy of the text when no client reads it.
+- A line is a line of the source, counted in Swift from the source (one
+  pass when a client first asks for a line of a new text, in the UTF-16
+  offsets that the client counts in). A paragraph that wraps is
+  one line: lines of the page would need a layout of every block before
+  the caret to be numbered. Up and Down in a wrapped paragraph then
+  keep the line number; what VoiceOver says for them is not checked.
+- Notices: `valueChanged` after an edit and `selectedTextChanged` after
+  a move, once in a run-loop turn, only after a client read the text.
+  Entering or leaving Edit Mode posts `focusedUIElementChanged` while
+  VoiceOver is on, as the page is another kind of element then.
+- Rotors in Edit Mode: headings (by their text) and tables (by their
+  header line), as ranges of the source from `line_start` (the first
+  block's `source_start` is 0, before front matter) to `source_end`. The
+  items are made again when `mdcore_document_revision` changes: raw HTML
+  at the caret is one block with the HTML after it, with no change of
+  the source. A line ends with LF, CR LF, or a CR alone. Links and pictures have no source range in `mdcore_block_inlines`, so
+  they have no rotor here yet.
+
 ### Quick Look previews use the native page (2026-12-15)
 
 With the renderer setting on native, the Quick Look extension shows a
@@ -1496,6 +1546,22 @@ steps is the stack that starts with `feature/native-print-surface`.
   Read mode and paper differ for alerts: a closed alert on paper would
   hide its text with no way to open it (the maintainer can still
   decide that paper keeps the reader's folds).
+- A table on paper gets column widths of its own (`paper_table`,
+  2026-12-17), as the web path's `ExportTableLayout`: a column gets at
+  least the width of its widest word, so no word breaks, and the rest
+  of the room goes to the columns for what they need more. When the
+  widest words do not fit (16 to 40 columns), the table is laid out at
+  those widths and then made smaller as one piece to the width of the
+  room (`paper_table_scale`): its records in the layout, so pages and
+  the boxes after it have its smaller height, and the steps of its
+  lines when they are drawn (`Box.scale`; a `text.Line` keeps the
+  size it was shaped at, and the drawer draws it smaller). The text
+  around it keeps its size. A word wider than the room alone (an
+  address) breaks in its cell, and the table keeps the size of its
+  text. The widest word of a cell of plain words comes from the
+  numbers of its bytes, at the breaks of `text.widths_break`; of each
+  other cell, from the text system's breaks
+  (`text.paragraph_least_width`), which shapes it.
 - Paper is laid out from the top to the end (`lay_out_all`,
   `mdcore_paper_lay_out`), the one place where the full document is:
   each page needs its final heights. A host does it off the main
@@ -1559,8 +1625,20 @@ steps is the stack that starts with `feature/native-print-surface`.
   point before the panel shows: `NSView.draw` cannot wait. A check box
   of a task is the system's check box, drawn by its cell, as on screen.
   The panel is the web path's (`PaperPrintSetup`), with no pane.
+- Export as PNG and HTML of a native page (2026-12-17): "PNG Image" is
+  the page as the window shows it now, as the web path's PNG is: the
+  window's width, text size, appearance, and column, on one long page.
+  The session lays it out as paper (all of the document, alerts open,
+  tables that do not scroll) at the window's width less its padding, in
+  slices of 100,000 points that the image puts one below the other at
+  their places, with the window's padding around them
+  (`Paper(imageWidth:look:)`, `NativePaperSession.png`), at 2 pixels a
+  point. "HTML Document" is the web path's pure-Swift HTML of the text
+  as the reader has it now. Paper of each format shows the front matter
+  as the window does, closed to its first row when the reader closed it
+  (`mdcore_set_front_closed`; the plan's D2).
 - Export as PDF of a native page: the Export panel of the web path
-  (`ExportPanelSetup`) with only its two PDF formats. "PDF Document" is
+  (`ExportPanelSetup`) with its two PDF formats. "PDF Document" is
   the page as the window shows it (its appearance, the theme's colors,
   the body at 15 pt, the Margins inset), at the web path's page width
   (900) and side padding, scaled to the width of the paper; the top of
@@ -2135,10 +2213,9 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page as PNG, HTML, and EPUB is not there yet: the
-  Export panel of a native page has only the PDF formats. A table too
-  wide for the page is not made smaller yet (the web path's
-  `ExportTableLayout`). A footnote's number is no link in a PDF. A
+- Export of a native page as EPUB is not there yet: the Export panel
+  of a native page has the PDF formats, PNG, and HTML. A footnote's
+  number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
   prints a pixel at 0.75 point (a CSS pixel).
 
@@ -3607,12 +3684,13 @@ The menu of the right button (2026-12-05):
 
 VoiceOver: the core describes the page, and Read mode has a tree of
 elements for its blocks (Decisions, "The page describes itself for
-accessibility"). Open: front matter (the core has no call for its keys
-and values yet); the view as a text area of
-the source in Edit Mode, custom actions for the controls that show on
-hover, and the same in Quick Look. Each needs a check by a person with
-VoiceOver. Not in the core yet: the Edit Mode calls (selection range,
-rectangles and lines of the source).
+accessibility"), and in Edit Mode the page is a text area of the
+source. Open: front matter (the core has no call for its keys and
+values yet), rotors of links and pictures in Edit Mode (they need source
+ranges of the items of a text), `NSTextInputClient` on the source
+offsets (it gives an input method only the text that is not final),
+custom actions for the controls that show on hover, and the same in
+Quick Look. Each needs a check by a person with VoiceOver.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): print and export (alerts are in). Code colors are
@@ -4632,7 +4710,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   formula of math is a library", "A formula is an object of the
   text"). In: `$…$` and `$$…$$` in each text (lists, tables, quotes,
   headings, links), a fenced block of `math`, the color and the size of
-  the text around, a formula alone in the middle of its lines, one
+  the text around, a formula alone in the middle of its lines (since
+  2026-12-17 beside the marker in the first block of a list item, a
+  task, a note or an alert title, as the maintainer asked), one
   that is too wide drawn smaller (to half at the least), an error as
   the source in red. Of the 915 examples of KaTeX's list of functions
   911 have a layout (`formula_test.odin`). Glyphs are glyphs of the
@@ -5792,3 +5872,105 @@ in (Decisions, "Syntax colors"); what is open of them is above
   Obsidian does. A heading that is only its "#"s has a place for the
   caret after them. Checked in the app with keys: Return in the
   heading, then Up and Down through each line, with typed text in each.
+- **2026-12-17** — Export of a native page as PNG and HTML, and paper
+  shows the front matter closed when the window does (Decisions,
+  "Export as PNG and HTML of a native page").
+- **2026-12-17** — VoiceOver in Edit Mode: the page is a text area of
+  the Markdown source, with the caret and the selection (a client can
+  set them), lines, the rectangles of a range, the text at a point,
+  notices of edits and moves, and rotors of headings and tables.
+- **2026-12-17** — A table too wide for the paper at the widths of its
+  widest words is made smaller as one piece, and no word of a table
+  breaks on paper but one wider than the page (Decisions, "A table on
+  paper").
+- **2026-12-16** — Raw HTML, the tags of a style (the plan of
+  2026-12-16, phase 1 of `native-html-tags-plan.md`, step 2 of the
+  plan of 2026-11-30). `<b strong>`, `<i em cite var dfn>`,
+  `<s del strike>`, and `<code samp tt>` give the styles that exist,
+  through one procedure (`html_style`) for a tag in the text of a
+  paragraph and in a block of HTML. Their counts are in `Html_State`
+  (apart from the counts of Markdown, which the parser balances), and
+  `current_style` adds the styles with a count; they end with the text
+  or cell (`push_block`, the end of a cell, the end of a block of
+  HTML), and a later run of the same block of HTML keeps them. A tag adds no space and does not
+  end a run of text. The new styles (`<u>`, `<mark>`, `<sub>`, `<sup>`,
+  `<kbd>`, `<small>`) are the next phase.
+- **2026-12-16** — Raw HTML, the styles that only HTML gives (phase 2
+  of `native-html-tags-plan.md`). `Inline_Set` is 16 bits now (`Span`
+  stays 32 bytes), with `Underline`, `Highlight`, `Sub`, `Super`,
+  `Key`, `Small` from `<u ins>`, `<mark>`, `<sub>`, `<sup>`, `<kbd>`,
+  `<small>`. The maintainer chose the look of a key for `<kbd>` (not
+  the plain monospace of the web page): `<kbd>` gives `Code` and
+  `Key`, so it is a group of inline code (its font, its room, one
+  group in a wrap), and `decorate_line` puts a box of the color of the
+  edge one line lower behind its box. A line under text is a `Decor`
+  as the line through it is; the color behind `<mark>` is a `Fill` as
+  high as the box of inline code, from `mdcore_style.highlight` (the
+  web page's yellow; weaker on a dark page). `<sub>` and `<sup>` have
+  the size of the number of a footnote; `span_raise` gives the
+  display their place, as it did for that number only, and the boxes
+  and lines that `decorate_line` draws for them (and the caret in
+  code) move with them. Touching highlighted spans have one box, so a
+  change of style in a `<mark>` makes no notch. Open: the selection
+  stands at the line of the text, not at the raised or lowered glyphs
+  (as for the number of a footnote).
+- **2026-12-17** — Raw HTML, the tags at the caret (phase 3 of
+  `native-html-tags-plan.md`, decision D2 of the maintainer: an inline
+  tag shows at the caret as `**` does; a block of HTML keeps its card
+  of source). A tag of a style or `<a>` in a paragraph is a `Pair` of
+  marks with its own end tag (`html_tag_marks`). md4c gives no range of
+  the element for raw HTML, so the end tag is looked for in the rest of
+  the block (`html_end_tag`, with the depth of tags of the same name),
+  only for the block of the caret or the one that `block_map` maps. A
+  caret from the start of the tag to the end of its end tag shows both
+  as `.Mark` text; the end tag shows when it comes (`Html_State.shown`).
+  The start tag's mark goes before the style starts, so a key's split
+  (`Html_State.split`) is for its text and not for the mark. A tag with
+  no text between it and its end tag never shows: an item that is only
+  `<b></b>` has no block, and a mark would make one, which breaks the
+  rule that marks make the blocks that a parse with none makes
+  (`test_marks_make_no_block_for_an_item_with_no_text`). Not done:
+  `<br>` and `<img>` at the caret.
+- **2026-12-17** — Raw HTML, `<details>` (phase 4 of
+  `native-html-tags-plan.md`, decision D3 of the maintainer: the look of
+  a browser). A `<details>` is a container of its own kind
+  (`Nest_Kind.Details`) whose first block is its title, a paragraph with
+  `Marker.Alert` and `Alert_Kind.Details`: the text of its `<summary>`,
+  or with none the word of the host (`mdcore_figure_messages.details`,
+  "Details"). So it folds with the code of alerts (`layout/folds.odin`),
+  closed unless the tag has `open`, and open in an editor. It has no
+  card, no bar, no room, and no record (`push_containers`); the chevron
+  is at the left of the summary, in the look of the text of the page.
+  It has no marks in the source, so it does NOT count in `quote_depth`,
+  which stays the count of ">" that the code of edits reads: a first
+  version counted it there and took it out again for the marks, and the
+  review found six places that read the marks and were missed (the
+  parse of one row of a table, Code Block, list marks...).
+  `details_depth` counts the levels in `Shape.nest` (bit 2 of a level is
+  only `Details`; `Shape` had no byte for a count), and `nest_depth`
+  adds it. It ends at its end tag, at the end of the Markdown container
+  it opened in (`html_containers_end` in `leave_block`), or at the end of
+  the document. A parse of a piece does not start in one
+  (`starts_piece` reads `nest_depth`).
+- **2026-12-17** — Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (phase
+  5 of `native-html-tags-plan.md`). `<blockquote>` is the second
+  container of raw HTML (`Nest_Kind.Html_Quote`, 5): the code of
+  `<details>` became one for both (`html_container_open`, `_close`,
+  `html_containers_end`; an end tag closes only the inner container of
+  its kind). Bit 2 of a level of `Shape.nest` is the bit of raw HTML
+  (`HTML_BITS`, `nest_is_html`), so `html_depth` is one count of bits.
+  Like `<details>` it has no marks and does NOT count in `quote_depth`;
+  the bars of a block are `quote_bars` (`quote_depth` plus the
+  `<blockquote>` levels, one load for a block with no raw HTML), which
+  the layout reads for the indent, the bars, and the record slices. The
+  edit checks compare containers with `same_containers`. `<hr>` alone on
+  its line is a `Rule`. `<pre>` that starts its line, with an end tag
+  that ends its line, is a `Code` block with `two_shapes` (its HTML at
+  the caret): the text as it is, entities decoded, tags dropped, `<br>`
+  a line break, `lang` or `class="language-x"` the language. Its last
+  line break is left out of the source that is read, not popped after:
+  a popped byte left the place of the piece one byte past the text, and
+  the caret walk found it (a Shift step out of the block and back).
+  `indented_code` keeps it out of the edits of indented code. A caret
+  walk failure on `<div>` with two `<p>` (Select All, delete) is on main
+  too, not from this.

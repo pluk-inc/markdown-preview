@@ -36,44 +36,94 @@ Html_Token :: struct {
 Html_Tag :: enum u8 {
 	Unknown,
 	A,
+	B,
+	Blockquote,
 	Br,
 	Center,
+	Cite,
+	Code,
+	Del,
+	Details,
+	Dfn,
 	Div,
+	Em,
 	H1,
 	H2,
 	H3,
 	H4,
 	H5,
 	H6,
+	Hr,
+	I,
 	Img,
+	Ins,
+	Kbd,
+	Mark,
 	P,
+	Pre,
+	S,
+	Samp,
 	Script,
+	Small,
+	Strike,
+	Strong,
 	Style,
+	Sub,
+	Summary,
+	Sup,
 	Template,
 	Textarea,
 	Title,
+	Tt,
+	U,
+	Var,
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 html_tag_names := [Html_Tag]string {
 	.Unknown  = "",
 	.A        = "a",
+	.B        = "b",
+	.Blockquote = "blockquote",
 	.Br       = "br",
 	.Center   = "center",
+	.Cite     = "cite",
+	.Code     = "code",
+	.Del      = "del",
+	.Details  = "details",
+	.Dfn      = "dfn",
 	.Div      = "div",
+	.Em       = "em",
 	.H1       = "h1",
 	.H2       = "h2",
 	.H3       = "h3",
 	.H4       = "h4",
 	.H5       = "h5",
 	.H6       = "h6",
+	.Hr       = "hr",
+	.I        = "i",
 	.Img      = "img",
+	.Ins      = "ins",
+	.Kbd      = "kbd",
+	.Mark     = "mark",
 	.P        = "p",
+	.Pre      = "pre",
+	.S        = "s",
+	.Samp     = "samp",
 	.Script   = "script",
+	.Small    = "small",
+	.Strike   = "strike",
+	.Strong   = "strong",
 	.Style    = "style",
+	.Sub      = "sub",
+	.Summary  = "summary",
+	.Sup      = "sup",
 	.Template = "template",
 	.Textarea = "textarea",
 	.Title    = "title",
+	.Tt       = "tt",
+	.U        = "u",
+	.Var      = "var",
 }
 
 // The tag of a name, with large or small letters.
@@ -127,10 +177,36 @@ html_tag_starts :: proc(s: string) -> bool {
 // starts and where one ends.
 html_is_block :: proc(tag: Html_Tag) -> bool {
 	#partial switch tag {
-	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
+	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6, .Details, .Summary, .Blockquote, .Hr, .Pre:
 		return true
 	}
 	return false
+}
+
+// The styles of the text in a tag that says one: the style that the
+// marks of Markdown give it, or one that only HTML gives.
+@(rodata)
+html_tag_style := #partial [Html_Tag]Inline_Set {
+	.B      = {.Bold},
+	.Strong = {.Bold},
+	.I      = {.Italic},
+	.Em     = {.Italic},
+	.Cite   = {.Italic},
+	.Var    = {.Italic},
+	.Dfn    = {.Italic},
+	.S      = {.Strike},
+	.Del    = {.Strike},
+	.Strike = {.Strike},
+	.Code   = {.Code},
+	.Samp   = {.Code},
+	.Tt     = {.Code},
+	.U      = {.Underline},
+	.Ins    = {.Underline},
+	.Mark   = {.Highlight},
+	.Sub    = {.Sub},
+	.Sup    = {.Super},
+	.Kbd    = {.Code, .Key},
+	.Small  = {.Small},
 }
 
 // The level of a heading tag, 1 to 6; 0 for each other tag.
