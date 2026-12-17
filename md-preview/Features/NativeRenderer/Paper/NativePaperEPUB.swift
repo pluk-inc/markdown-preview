@@ -281,9 +281,12 @@ private struct BookWriter {
     }
 
     private mutating func openContainers(of info: mdcore_block_info) {
+        // The marker and the number of a block are of its deepest list
+        // item, which can hold a quote or an alert around the block.
+        let itemLevel = (0..<Int(info.depth)).last { Self.container(info, $0) == .item }
         for level in open.count..<Int(info.depth) {
             let kind = Self.container(info, level)
-            let innermost = level == info.depth - 1
+            let innermost = level == itemLevel
             switch kind {
             case .item:
                 let note = innermost && info.marker == Int32(MDCORE_MARKER_NOTE.rawValue)
@@ -293,7 +296,8 @@ private struct BookWriter {
                         emit("<section class=\"footnotes\"><ol>")
                         lists.append((level, tag, "</ol></section>"))
                     } else {
-                        let numbered = innermost && info.marker == Int32(MDCORE_MARKER_NUMBER.rawValue) && info.number != 1
+                        // Also of a task: its number is kept with its box.
+                        let numbered = innermost && tag == "ol" && info.number > 1
                         emit(numbered ? "<ol start=\"\(info.number)\">" : "<\(tag)>")
                         lists.append((level, tag, "</\(tag)>"))
                     }
