@@ -113,6 +113,24 @@ test_a_formula_beside_a_marker_is_not_in_the_middle :: proc(t: ^testing.T) {
 	testing.expect(t, under.x > text_line.x + 100)
 }
 
+// A formula alone in a cell of a table that starts a list item is in
+// the middle of its cell: only the text of the item is beside the
+// marker.
+@(test)
+test_a_formula_in_a_table_of_a_list_item_is_in_the_middle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "- | a wide header of the column |\n  | --- |\n  | $$x$$ |\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	block := &f.doc.parts[0].blocks[0]
+	testing.expect_value(t, block.kind, document.Block_Kind.Table)
+	testing.expect_value(t, block.marker, document.Marker.Bullet)
+	// The header is at the start of the cell, the formula under it.
+	part := &f.page.parts[0]
+	header, cell := part.lines[part.boxes[0].line_first], part.lines[len(part.lines) - 1]
+	testing.expect(t, cell.x > header.x + 50)
+}
+
 // The source of a formula with an error keeps the characters of another
 // script, in a font that has them.
 @(test)
