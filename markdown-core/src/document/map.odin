@@ -48,6 +48,7 @@ block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
 // does, and the change for a layout. The links of the text are the
 // ones that it had.
 reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, change: Change) {
+	changed(doc)
 	doc.reveal = reveal
 	fresh, index, text, base := block_parse(doc, block, &places, pairs, true)
 	old, new := block_at(doc, block), block_at(&fresh, index)
