@@ -323,8 +323,13 @@ of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 the end tag: also the Markdown blocks between the two tags. Such a tag
 with no end tag hides only the block that it is in, not the rest of
 the document.
-Each other tag does not show and its text stays (`<span>`, `<abbr>`, a
-`<details>`: no closed part yet). Nothing of raw HTML can
+A `<details>` is a part that folds, as a browser shows it: a chevron
+before the text of its `<summary>` ("Details" with none), closed until
+a click unless the tag has `open`, with the HTML and the Markdown
+blocks after it to its end tag (or to the end of the quote, list, or
+document that it is in). In Edit Mode each one is open.
+Each other tag does not show and its text stays (`<span>`,
+`<abbr>`). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of

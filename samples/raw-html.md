@@ -27,3 +27,28 @@ Tags of raw HTML that the native renderer shows. Each other tag does not show, a
 | --- | --- |
 | <kbd>⌘</kbd> <kbd>E</kbd> | Edit Mode |
 | <kbd>⌘</kbd> <kbd>F</kbd> | <mark>Find</mark> |
+
+## A part that folds
+
+<details>
+<summary>A closed part: click to open it</summary>
+
+Markdown in the part: **bold**, a list, and a part in the part.
+
+- one
+- two
+
+<details open>
+<summary>An open part in it</summary>
+
+It has the attribute `open`.
+
+</details>
+
+</details>
+
+<details>
+
+A part with no summary shows "Details".
+
+</details>
