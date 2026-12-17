@@ -2064,9 +2064,12 @@ final class NativeRendererView: NSView {
         // with Return is in the text that prints, and so is the key of a
         // new entry, as in the text that is saved.
         commitFrontValue()
+        // The text first: it finishes the load of the document, so the
+        // panel is there when its state is read.
+        let markdown = sourceTextWithFrontKey(counts: false)
         var panel = mdcore_front_panel_place()
         let closed = mdcore_front_panel(ctx, &panel) && panel.closed
-        return (sourceTextWithFrontKey(counts: false), imageStore, closed)
+        return (markdown, imageStore, closed)
     }
 
     /// All of the text of the document, as the core has it now. Never

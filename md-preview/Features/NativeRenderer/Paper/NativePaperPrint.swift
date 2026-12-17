@@ -147,16 +147,23 @@ enum NativePaperPrint {
         // The window showed another document while the page got ready:
         // its pictures are gone, as in `present`.
         if await source.images.isClosed { throw CancellationError() }
-        let image = try session.image()
+        // Each step that takes time looks for a cancel first, and the file
+        // is written only at the end: a cancelled save leaves the file
+        // that was there.
         try Task.checkCancellation()
+        let image = try session.image()
         let dpi = 72 * NativePaperSession.Paper.imageScale
-        try await Task.detached {
-            guard let file = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+        let png = try await Task.detached {
+            let data = NSMutableData()
+            guard let file = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else {
                 throw await NativePaperSession.imageError
             }
             CGImageDestinationAddImage(file, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
             guard CGImageDestinationFinalize(file) else { throw await NativePaperSession.imageError }
+            return data as Data
         }.value
+        try Task.checkCancellation()
+        try await Task.detached { try png.write(to: url, options: .atomic) }.value
     }
 
     /// Lays the text of the page out for paper with a look, and runs a
