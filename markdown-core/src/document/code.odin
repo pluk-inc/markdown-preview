@@ -190,7 +190,6 @@ code_delete :: proc(doc: ^Document, at: Address, offset: int) -> (start, end: in
 
 // The line of the closing fence of a block of code: its start and its
 // end before the line break. False for code with no closing fence.
-@(private)
 code_close :: proc(doc: ^Document, block: int) -> (line, end: int, ok: bool) {
 	b := block_at(doc, block)
 	if !b.fenced || !b.closed {

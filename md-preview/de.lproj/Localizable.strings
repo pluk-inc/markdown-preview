@@ -354,7 +354,7 @@
 "App links" = "App-Links";
 "Renderer" = "Renderer";
 "Use the experimental native renderer" = "Experimentellen nativen Renderer verwenden";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Speicher. Export ist noch nicht verfügbar, und der Bearbeitungsmodus bietet nur die Grundlagen.";
+"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Arbeitsspeicher. EPUB-Export wird noch nicht unterstützt, und der Bearbeitungsmodus bietet nur die Grundfunktionen.";
 "Code block language" = "Sprache des Codeblocks";
 "Code" = "Code";
 "Use “%@”" = "„%@“ verwenden";
@@ -416,6 +416,8 @@
 "Discord Community" = "Discord-Community";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "Schließen";
+"Enter Full Screen" = "Vollbildmodus aktivieren";
+"Exit Full Screen" = "Vollbildmodus beenden";
 "Support Markdown Preview" = "Markdown Preview unterstützen";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview ist kostenlos und Open Source. Ein Kaffee hilft dabei, dass es so bleibt.";
 "Bold Text" = "Fetter Text";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "Wähle ein Bild aus, das anstelle dieses Bildes angezeigt werden soll.";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "Wähle den Ordner mit dieser Markdown-Datei aus, um das Bild zu sichern.";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "Zitat";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "Formel";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "Diagramm";

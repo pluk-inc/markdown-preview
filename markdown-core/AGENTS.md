@@ -131,6 +131,157 @@ These came from the maintainer. Do not undo one without asking.
   must agree with md4c each time), and another parser. A pull request
   to md4c for the calls (five now) is a thing to do only when the maintainer
   asks for it.
+- **The source of the document is a view of its own package, in the
+  same view of the core** (2026-12-15, the maintainer's choice). The
+  Markdown source as plain text (`src/source`, the glue in
+  `src/plain.odin`) is another editor than the page: it works in lines
+  and bytes, and knows no block. So it is a package that uses only
+  `base` and `text`, not a second branch in each procedure of `layout`.
+  It is not a library or a view of its own: the switch must keep the
+  text, the steps of Undo, and the place of the reader, as the web
+  editor does, and one `Ctx` with one source, one history, and one
+  renderer gives that with no copy. `Ctx.plain_on` says which of the two
+  shows. The page has no layout while the source shows
+  (`layout_valid` is false, as after a new style), so each call that
+  asks the page for a thing (an image, a table, a task) finds none, with
+  no guard of its own; `page_begin` asserts that. The parse stays on:
+  the outline, the switch back, and (later) the colors need the blocks.
+  The look is the one of the source mode of the web editor (the font of
+  code at 0.923 of the text, rows of 1.4, the full width, the numbers
+  of the lines). The rule that Read mode and Edit Mode show the same
+  page is of the page: the source is another view by design. The scope
+  is what the web source mode has: no Replace, no check of spelling, no
+  second caret.
+- **The source view shapes only the lines near the view, and keeps
+  them as one range** (2026-12-15, `source.View.kept`). Each line has a
+  count of rows: a guess from its length until it is shaped, the count
+  of its shaped text after. The height of a line is a sum of counts
+  (in groups of 256 lines), with one height for each row, as the web
+  editor has. The lines with shaped text are one range with no line
+  left out (`kept_first`): a frame adds lines at its ends and lets the
+  far ones go, and a jump lets all of them go. A first form kept a bit
+  in the count for "shaped" beside the list of kept lines: a line that
+  was let go still had the bit, and showed as an empty row when the
+  view came back (found by the review before the pull request).
+- **The caret of the source is a field of its own, and the page has
+  none while the source shows** (2026-12-15, `plain_edit.odin`).
+  `ctx.plain_caret` and `ctx.plain_anchor` are offsets of the source,
+  as `ctx.caret` is, and `ctx.caret` is -1 while the source shows: each
+  call that is of the page (a table command, the marks at the caret)
+  finds no caret and does nothing, with no test of the mode in it. The
+  format commands are for the two views (the next decision). The switch moves the caret and the selection from one
+  to the other. An edit of the source goes through `change_source_held`
+  into the same history as an edit of the page, so Undo after a switch
+  takes back the edits of the two views in their order. The geometry
+  (the row of a caret, the offset at a point, the quads of a selection)
+  is in the package (`source/caret.odin`); the steps by a character and
+  by a word are the ones of `document`, so the two views agree on what
+  a word is.
+- **A format command reads a target, not the caret of a view**
+  (2026-12-15, `Target` and `format_target` in `mdcore.odin`). The
+  target has what a command needs as offsets and blocks of the source:
+  the caret, the range, the block, "in an empty line", "a range for a
+  style of text", and the blocks of a command for blocks. The page
+  makes it from its caret and its addresses, the source from its two
+  offsets (`plain_format_target`), and each command (`mdcore_format_*`,
+  `mdcore_indent`, `mdcore_format_state`) is written one time. The
+  edits were for offsets before this (`document/format.odin`), so only
+  the glue changed. The two ways an edit goes in stay apart
+  (`format_apply`, `format_type`): the page has the marks at the caret
+  and the rules of a typed fence, the source has neither. Rejected: to
+  give the page its caret while the source shows, which would run the
+  marks at the caret and the scroll of the page for a view that does
+  not show. The marks of the block (`format_pairs`) and the word of
+  the caret (`format_word`) are made only for the command that reads
+  them: the host asks for the state of the bar after each move of the
+  caret, and the source parses the block for its marks, so it keeps
+  them until the source changes (`ctx.plain_pairs`).
+- **The keys of the source view have rules of their own, in
+  `document`** (2026-12-15, `document/source_keys.odin`). The page
+  hides the marks and makes paragraphs; the source shows the text as
+  it is. Return (`source_break`) puts in one line break, with the mark
+  of the next item of a list, the marks of a quote, or the indent of a
+  line of code; in an item or a line of a quote with no text the mark
+  goes. A fence with an empty line or no line after it gets its closing
+  fence (the parser reads all text after an open fence as its code, so
+  "no code yet" cannot be the test). A bracket or a quote mark
+  (`pair_typed`) gets the one that closes it, goes around a selection,
+  and steps over one that was put there; Backspace between the two
+  takes the two. "Was put there" is a count (`ctx.plain_closers`) that
+  each set of the caret and each other change clears, not a look at the
+  text: a bracket that the reader typed is not stepped over. Tab is
+  `document.tab_edit`, as on the page, and a tab character where that
+  has no level of a list to make.
+- **Find in the source has its own matches, as ranges of bytes**
+  (2026-12-16, `plain_find.odin`, `document.text_find`). The page
+  finds in the text of blocks, and a match there is an address in a
+  block; the source shows its bytes, so a match is two offsets, and the
+  marks of Markdown are found. The text of the search, the flag for a
+  match that the reader did not step to, and the bounce are the ones of
+  the page (`find_set`, `find_step`, `bounce_show`): one search field
+  of the host is for the view that shows. The switch finds the matches
+  of the other view (`mdcore_set_source_mode`) and lets the ones of the
+  view of before go. After a key, `text_find_update` reads only the
+  text around the change: the matches before it stay, and the scan
+  stops where it is the scan of before again (a match of before that
+  it comes to with no match open); the ones after move by the growth.
+  A test compares it with a new search after each of many random
+  changes. The quads (`source.find_quads`) are of the rows that show
+  only: a line of a thousand rows gives the matches of its rows in the
+  view.
+- **A row of the source has a start of its own** (2026-12-16,
+  `source.row_x`). Each place that has an x of a row (the caret, a
+  click, the glyphs, the selection, the matches, the strike line) adds
+  `row_x`: the hang of the rows after the first one (`Kept.hang`: under
+  the text after the indent and the marks of lists and quotes, measured
+  in the shaped first row, so a tab counts as it shows; none when the
+  rows would have room for fewer than `HANG_LEAST` characters), and
+  for a line from right to left (`Kept.rtl`) the room that its row
+  leaves at the left. The band of the line of the caret is a quad of
+  the list of the selection; the number of that line has the color of
+  the text, and a caret in another line changes the colors of the
+  quads of the two numbers in the display list as it is
+  (`source.set_active`, `View.numbers`): no text is made into quads
+  for a step of the caret.
+- **A change of the text reads only its lines again in the source
+  view** (2026-12-15, `source.edit`). The starts of the lines after the
+  change move by the bytes that came, the lines of the change get their
+  starts and their counts of rows again, and with all of them in the
+  kept range they get their shaped text at once: a key shapes one line.
+- **The looks of the Markdown in the source view come from the parser,
+  by piece** (2026-12-15, `src/plain_colors.odin`,
+  `document.piece_marks`). The plan was the Markdown grammar of
+  `extensions/syntax`; it is not used here, because a second reader of
+  the bytes says other things than the parser in the hard cases (a "*"
+  that is no mark, a fence in a list), and the source view would then
+  not agree with the page. One parse of a piece (a block of no list
+  and no quote, or all of a list or a quote: `piece_range`) notes the
+  marks of all of its blocks (`Parser.note_all`): the pairs of the
+  styles, the marks of the lines, the images. The glue makes one look
+  for each byte from them, from the kinds of the blocks, and from the
+  grammar of the language of a fence (`extension.colors_of`; YAML for
+  front matter), and keeps the result as spans by the place of the
+  piece in the source (`ctx.plain_pieces`). The package `source` still
+  knows no Markdown: it asks its owner for the spans of a line
+  (`View.spans_of`) when it shapes the line, gives the parts their
+  fonts (the bold and italic faces of the code font have the width of
+  the plain one, so a look changes no row), and colors each glyph in
+  `display`. A change drops the pieces that it is in and the pieces in
+  the blocks that the document made again (`plain_colors_changed`), and
+  `source.edit` asks the kept lines of that range for their looks
+  again: a line with the same looks keeps its shaped text, and one with
+  other colors only keeps its glyphs. The cost of a piece is the cost
+  of its parse, which the page has for a key too; a typed key parses
+  its piece two times now (one for the document, one for the marks).
+  The sums of the groups are counted again from the group of the change
+  only when the count of lines is another one. A change of more than 64
+  lines, or one that is partly out of the kept range, lets the kept
+  lines go, and the frame shapes what it shows. Left as it is, because
+  it is as much work as the move of the line starts that each key has:
+  the recount of the sums after a new line (one read for each line
+  after it). Not done: a line far from the view that the caret is in is
+  shaped for each question about it (three to five times for one key
+  there), where one spare shaped line would do.
 - **Edit Mode shows what the Edit Mode of the web view shows**
   (2026-11-25): the text as a reader sees it, with the Markdown marks
   only where the caret is, and the source of the document as a view of
@@ -235,9 +386,15 @@ These came from the maintainer. Do not undo one without asking.
   selection ends them (`front_rows_end`), `front_drag` makes them, and a
   copy has their lines of the source before the text
   (`Front_Entry.lines`, `panel_rows_source`). Open: a key that changes
-  selected rows, and a part of a value in Read mode. The panel is a
-  card with the fill of a code
-  block, in the font of code: the keys in a column, the values beside
+  selected rows, and a part of a value in Read mode. A reader adds an
+  entry (2026-12-17, the maintainer's choice): Return in a value opens
+  an empty row below it with a field of the host for the key
+  (`Panel_Edit.adding`, `mdcore_front_adding`, `mdcore_front_new_key`),
+  and Return or Tab writes "key:" or `key = ""` in a line of its own
+  (`document.front_entry_add`, `mdcore_add_front_entry`); a key that the
+  front matter has, or one that the parser would not read back, is
+  refused. The panel is a card with the fill and the corners of a code
+  block (`CODE_RADIUS`), in the font of code: the keys in a column, the values beside
   them, and each item of a sequence on a token (`Style.token`; the one
   below the pointer is darker, `panel_point`). A reader closes it to its
   first row (`Layout.panel_closed`; the host keeps that in its
@@ -1154,6 +1311,192 @@ These came from the maintainer. Do not undo one without asking.
   title that folds is one on a control: the second click of a fast
   pair toggles and selects no word (`mdcore_fold_at`, the host).
 
+### The page describes itself for accessibility (2026-12-16)
+
+The first step for VoiceOver with the native renderer: calls of the core
+that describe the page (`src/describe.odin`, `document/describe.odin`,
+`layout/describe.odin`, the header's "The page for a reader who does not
+see it"). The host makes its accessibility tree from them; the core
+knows no platform. The app's native page uses them in Read mode
+(`PageAccessibility.swift`, below).
+
+- The text of a block for these calls is the text that the layout has,
+  with U+FFFC for an image and a formula, and the items of
+  `mdcore_block_inlines` say what each one is (the alternative text, the
+  LaTeX). The core gives no text with those put in: then the offsets of
+  the text, of `mdcore_block_range_rects`, and of `mdcore_place_at`
+  would be of two texts. A host puts the words in when it makes its
+  string, in the same pass that makes the UTF-16 offsets.
+- A text is addressed as a caret is (`document.text_at`): cell 0 for a
+  block that is no table. Only a frame takes -1, for all of a table.
+- The frames never lay out: a block with no records has a frame from
+  the estimated heights of its part (`exact` false). A host that needs
+  many asks `mdcore_block_frames`, one walk of each part; a call for
+  each block adds the estimates before it again (Numbers).
+- `mdcore_block_lay_out` lays out the part of a block with the text at
+  the reader's view kept where it is: `layout.lay_out_block` takes the
+  height of the view as its anchor (`view`). Without it, the block's
+  own part stays in place, and the text of the view moved by all that
+  a part above it grew (240 points in the test). The figure calls
+  (`figure_lay_out`) had the same jump for a figure above the view, and
+  take the view too now. It opens no closed alert, as `block_top` does.
+- The calls hold the state as each other call does (`hold`). The parse
+  of the rest of a large document runs with `source_lock` only, so they
+  do not wait for it; they describe the part that is there, and the
+  revision goes up when the rest comes.
+- `Document.revision` goes up with each change of the blocks or their
+  texts (`document.changed`: `commit`, `reveal_block`, `set_task_done`,
+  `take_line_breaks`). A host matches its old elements to the new ones
+  by kind and source start; the core has no stable block ids for this.
+- A figure is `Figure` while its drawing did not fail
+  (`layout.figure_shows`, which makes no figure): one that failed shows
+  as its code, and is `Code`. A formula that stands alone is one rule
+  for the page and for the kind (`document.formula_alone`).
+- What an accessibility client of AppKit does with such elements
+  (a test program with 10,000 `NSAccessibilityElement`s and a client
+  that reads them through `AXUIElement`, 2026-12-16, macOS 27.2): the
+  role `AXHeading` gives the role description "heading" and the level
+  as the value; `accessibilityCustomRotors` show as `AXCustomRotors`
+  (a heading rotor is type 4); custom actions show in the names of the
+  actions; `AXScrollToVisible` reaches an element only through
+  `accessibilityPerformAction(_:)` (the constant is in the SDK from
+  macOS 26); the system search for headings
+  (`AXUIElementsForSearchPredicate`) is not there for such a tree. All
+  10,000 children came in 10 ms, and role, value, and frame of all of
+  them in 450 ms. AppKit asks `accessibilityChildren` again for each
+  query: the host keeps the array. On the SDK of macOS 27,
+  `NSAccessibilityElement` does not conform to
+  `NSAccessibilityElementProtocol` by itself; a subclass declares it and
+  gives `accessibilityIdentifier`. What VoiceOver says, and if it sends
+  the scroll when its cursor comes to an element, needs a person with
+  VoiceOver: not checked.
+- `mdcore_block_info` has what the host would otherwise guess: `name`
+  is the name that the page shows for a block (the language of code, the
+  title of an alert, its own or the type of its tag:
+  `document.alert_title`, which the layout's marker uses too), and
+  `line` is the source line of a task's "[ ]", which
+  `mdcore_set_task_checked` takes.
+- `mdcore_document_revision` counts an alert that opens or closes too
+  (`Layout.fold_changes`): which blocks are `hidden` is part of what
+  `mdcore_blocks` says, and a host makes its tree again for it.
+- `mdcore_block_line_starts` gives the lines of a text from the layout's
+  line records, and the start after each line break (an empty line of
+  code has no record). A host that guesses them from
+  `mdcore_block_range_rects` and `mdcore_place_at` gets a text from right
+  to left wrong: the left edge of its line is not its start.
+
+The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
+2026-12-16):
+
+- The page view is the one element that AppKit knows (role group,
+  "Document", with the heading rotor). Its children are made when a
+  client first asks, and made again when a client asks after the
+  document revision changed. A new layout only posts
+  `layoutChanged`, once a run-loop turn and only while VoiceOver is
+  on: a key in Edit Mode makes no tree.
+- Containers come from `nest`/`depth`/`opens`: a quote is a group
+  ("quote"), a list item a group in a list (an item goes into the list
+  right before it when that has the same kind), an alert a group named
+  by its title (its title block has no element). The links and images
+  of the title are the alert's first children; a closed alert has only
+  those, as the page shows no body.
+- A block is a heading (AXHeading, level as value), text that reads by
+  line and word (a paragraph, the lines of code in a group named by its
+  language), a table (below), an image (a figure by its
+  language, a formula by its LaTeX), or a check box (a task, which a
+  press checks through the same path as a click on its box). A rule has
+  none.
+- The text that a client reads puts the words of an image (its
+  alternative text, else its file name) and of a formula (its LaTeX)
+  where the core has U+FFFC, and maps the client's UTF-16 offsets to the
+  core's bytes (`SpokenText`), for headings and cells too. A range of a
+  client that ends in the words of an item has all of the item. The lines
+  come from `mdcore_block_line_starts`, kept until the layout revision
+  changes (a window of another width wraps the text in another way).
+- A list goes on only when the block before is in one of its items: a
+  rule between two lists makes two lists, though it has no element.
+- A text with items (`has_items`) has children, made when a client asks:
+  a link (one for its parts of other styles, named by its text, its
+  address as `URL` when it has a scheme; a press is a click in Read
+  mode), a footnote number ("Footnote 1", the note's text as help; a
+  press goes to the note), a picture (its words). A formula in a text is
+  its words in the text. A formula block is an image with the role
+  description "math", a diagram one with "diagram".
+- A press on an alert that folds opens or closes it at once
+  (`mdcore_fold_toggle_block`, the block form of the click's
+  `mdcore_fold_toggle`), and the tree is made again in the press, so the
+  client reads its new state and blocks right after.
+- A table is an `AXTable`: its rows are its children, its columns are
+  made when a client asks, its first row is the header, and a row makes
+  its cells (each with a text that reads) when a client asks for them,
+  so a long table costs one element a row until then. A cell's frame
+  follows the table that scrolls sideways (its decor has the scroll),
+  and a client that goes to a cell out of the width of the text moves
+  the table as a caret does (`mdcore_block_reveal_cell`, the same rule
+  as `table_reveal`: `table_reveal_span`). A link in a cell moves the
+  table to the link, not to its cell: a cell wider than the text shows
+  from its left edge.
+- Rotors: headings, links (with footnote numbers), pictures, lists,
+  tables. Each
+  has the elements of the tree in page order, made on the first search
+  after a change; a search goes from the place of the current item
+  (block, then byte in its text).
+- A block element stays the same object through a change that keeps its
+  kind and its source start (so the cursor of a client stays on a task
+  that was checked). The elements of links and pictures in a text are
+  made again after each change. A press of a task or an alert first
+  makes the tree again, and fails for an element that it no longer has.
+- `markdown-core/tests/axdump.swift` prints the tree of a running app
+  (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
+  on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.
+
+Edit Mode (2026-12-17, `SourceAccessibility` in the same file): the page
+view is a text area (`AXTextArea`) of the Markdown source, marks and all,
+and has no tree. The view's `accessibilityFocusedUIElement` gives it, as
+the view, not the page, is the first responder.
+
+- Why the source and not the shown text: the caret and each edit are
+  source offsets already, and the shown text changes under the caret
+  (marks show and hide), so its offsets move while the reader types. A
+  reader who edits Markdown hears the marks, as in a text editor. So the
+  two modes differ for a client on purpose.
+- The calls: `mdcore_selection_range`, `mdcore_select_range`,
+  `mdcore_source_rects`, `mdcore_source_at`, `mdcore_source_revision`.
+  The range that a client reads is the range that a copy in Edit Mode
+  takes (`document.copy_range`, "A copy in Edit Mode"): part of bold
+  text reads with no marks, bold text that is all selected with its
+  "**", Select All as all of the source. So a range that a client sets
+  can read back larger. `selection_offsets` (where text goes) is not
+  used: it puts the "**" before selected bold text in also when only a
+  part is selected. Source text that does not show (a fence line, marks
+  away from the caret) has the rectangle of a caret at the text nearest
+  to it.
+- With the view of the source on (`mdcore_set_source_mode`) the text
+  area is the same one: the four calls use its caret, its selection
+  (raw bytes, no copy rule), and its rows.
+- The text is made again only when `mdcore_source_revision` changes
+  (an edit, a new text, a task), not with `mdcore_document_revision`,
+  which also changes with the marks at the caret and a picture that
+  loads. The notices compare the core's byte offsets and that count, so
+  a key makes no copy of the text when no client reads it.
+- A line is a line of the source, counted in Swift from the source (one
+  pass when a client first asks for a line of a new text, in the UTF-16
+  offsets that the client counts in). A paragraph that wraps is
+  one line: lines of the page would need a layout of every block before
+  the caret to be numbered. Up and Down in a wrapped paragraph then
+  keep the line number; what VoiceOver says for them is not checked.
+- Notices: `valueChanged` after an edit and `selectedTextChanged` after
+  a move, once in a run-loop turn, only after a client read the text.
+  Entering or leaving Edit Mode posts `focusedUIElementChanged` while
+  VoiceOver is on, as the page is another kind of element then.
+- Rotors in Edit Mode: headings (by their text) and tables (by their
+  header line), as ranges of the source from `line_start` (the first
+  block's `source_start` is 0, before front matter) to `source_end`. The
+  items are made again when `mdcore_document_revision` changes: raw HTML
+  at the caret is one block with the HTML after it, with no change of
+  the source. A line ends with LF, CR LF, or a CR alone. Links and pictures have no source range in `mdcore_block_inlines`, so
+  they have no rotor here yet.
+
 ### Quick Look previews use the native page (2026-12-15)
 
 With the renderer setting on native, the Quick Look extension shows a
@@ -1181,6 +1524,142 @@ web: the web page, as before, and the web view is made only then.
 - The extension compiles the whole view, with its editor. A split of
   the view into a reader and the editor parts is open work.
 
+### Paper is a layout of all of the document (2026-12-16)
+
+Print and export under the native renderer draw the records of the
+layout into a CoreGraphics context, page by page: real text, vector
+shapes. Not a hidden web view (refused), and not pictures of Metal
+frames (no text to select or find, large files). The plan of the
+steps is the stack that starts with `feature/native-print-surface`.
+
+- A renderer with no surface (`mdcore_create(NULL)`) lays out and
+  makes no GPU object: the renderer backend does nothing with no layer
+  (`renderer.has_surface`), and `mdcore_draw`, the pixels of pictures,
+  and the draw of figures do nothing. This is the small form of the
+  open-work item "a view cannot exist without a surface"; the `view`
+  package stays open.
+- Paper is a style (`Style.paper`, the height of the printable area of a
+  page): a table never scrolls sideways, code wraps, each alert shows
+  open, and a picture or a figure is no higher than a page, down to a
+  whole point (`paper_height`), because each page shows whole lines.
+  Read mode and paper differ for alerts: a closed alert on paper would
+  hide its text with no way to open it (the maintainer can still
+  decide that paper keeps the reader's folds).
+- A table on paper gets column widths of its own (`paper_table`,
+  2026-12-17), as the web path's `ExportTableLayout`: a column gets at
+  least the width of its widest word, so no word breaks, and the rest
+  of the room goes to the columns for what they need more. When the
+  widest words do not fit (16 to 40 columns), the table is laid out at
+  those widths and then made smaller as one piece to the width of the
+  room (`paper_table_scale`): its records in the layout, so pages and
+  the boxes after it have its smaller height, and the steps of its
+  lines when they are drawn (`Box.scale`; a `text.Line` keeps the
+  size it was shaped at, and the drawer draws it smaller). The text
+  around it keeps its size. A word wider than the room alone (an
+  address) breaks in its cell, and the table keeps the size of its
+  text. The widest word of a cell of plain words comes from the
+  numbers of its bytes, at the breaks of `text.widths_break`; of each
+  other cell, from the text system's breaks
+  (`text.paragraph_least_width`), which shapes it.
+- Paper is laid out from the top to the end (`lay_out_all`,
+  `mdcore_paper_lay_out`), the one place where the full document is:
+  each page needs its final heights. A host does it off the main
+  thread, and answers the sizes of pictures until the call says true.
+- Pages are slices of the one layout, not a new layout for each page
+  (`paper_pages`). Each rule is a band that a cut does not go through,
+  in two levels: never through a record that cannot be cut (lines, rows
+  of tables, drawings of figures, rows of the panel); and, when the page
+  above keeps something, not through a block shorter than a third of a
+  page, the top of a block down to its first line, or a heading or a
+  rule down to the first of these of the block after it. No rule moves
+  the cut again after another. A record that crosses a cut is drawn on
+  both pages; the empty space at a cut is on no page. No widows and
+  orphans work, and no header row again on the next page of a table
+  (the web path has neither).
+- Text in a PDF (a test of 2026-12-16 with PDFKit): a CTRun drawn whole
+  (`CTRunDraw` with an empty range) or a CTLine drawn gives the right
+  text; a part of a run (`CTRunDraw` with a range of glyphs) gives text
+  of other places of the string ("Oﬃce afficfiaff"), and glyphs drawn
+  with no string (`CTFontDrawGlyphs`) lose letters. So paper draws whole
+  runs, and its paragraphs split the runs where the color changes (an
+  attribute with the number of the color: the shapes stay the same but
+  for a ligature across the change, 0.04 pt in a line of 419 pt).
+- The core draws a page (`layout.paper_page_ops`, then
+  `renderer.paper_draw`, `mdcore_paper_draw`) into the context that the
+  host gives: fills, the shapes of icons and formulas, glyphs, lines of
+  text, and figures as vector paths (`svg.draw_into`; one with a mask as
+  pixels at three times its size, because a mask of the SVG drawer is a
+  bitmap). The host draws the pictures of images (`mdcore_paper_images`)
+  and the boxes of tasks (`mdcore_tasks`), as on screen, and the
+  background. Traps that the PDF tests found: the text of paper takes
+  the fill color of the context (`kCTForegroundColorFromContext`), or
+  each run is black; the text matrix and the text position are no part
+  of the saved state; the run of an object (a formula, a picture) is not
+  drawn, or a PDF has U+FFFC in its text; the text of a line comes
+  before the steps of its objects, or PDFKit puts a formula's glyphs at
+  the start of the line; a drawing of the SVG package has working memory
+  of its own (`Svg.scratch`), because each call frees its working memory
+  at its end and once freed the rest of the page; an alert is one fill
+  on paper (its pieces in each box are joined, an alert in an alert is a
+  card of its own), drawn before all text; a record is drawn on a page
+  only when its own rectangle is on it, or the edge of a box that starts
+  at the cut, and the text of a figure under the clip, are on the page
+  above too.
+- Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
+  a `NativePaperSession` has a context with no surface, the text of the
+  page (unsaved changes too), and the page's store of pictures. Print
+  gives the page of "PDF Document" (below), but always in the light
+  appearance (a dark page costs a printer much ink; the maintainer's
+  choice): the maintainer asked for a print 1:1 with the window, with
+  its line breaks, so the panel has no
+  Font Size and no Scale (the window's text size and the paper set
+  them), and no pane of its own. With no pane to wait for a layout, the
+  page view lays the document out again on the main thread when the
+  preview asks for the pages of another paper (`layOutNow`: the sizes of
+  the pictures are known, and the pictures that it has are drawn
+  scaled); the print lays out once more for its paper before it prints,
+  with pictures at their size. It answers the sizes
+  of pictures until the layout is whole (a picture of the web waits 5 s
+  at most, then has none), and reads each picture at four pixels a
+  point before the panel shows: `NSView.draw` cannot wait. A check box
+  of a task is the system's check box, drawn by its cell, as on screen.
+  The panel is the web path's (`PaperPrintSetup`), with no pane.
+- Export as PNG and HTML of a native page (2026-12-17): "PNG Image" is
+  the page as the window shows it now, as the web path's PNG is: the
+  window's width, text size, appearance, and column, on one long page.
+  The session lays it out as paper (all of the document, alerts open,
+  tables that do not scroll) at the window's width less its padding, in
+  slices of 100,000 points that the image puts one below the other at
+  their places, with the window's padding around them
+  (`Paper(imageWidth:look:)`, `NativePaperSession.png`), at 2 pixels a
+  point. "HTML Document" is the web path's pure-Swift HTML of the text
+  as the reader has it now. Paper of each format shows the front matter
+  as the window does, closed to its first row when the reader closed it
+  (`mdcore_set_front_closed`; the plan's D2).
+- Export as PDF of a native page: the Export panel of the web path
+  (`ExportPanelSetup`) with its two PDF formats. "PDF Document" is
+  the page as the window shows it (its appearance, the theme's colors,
+  the body at 15 pt, the Margins inset), at the web path's page width
+  (900) and side padding, scaled to the width of the paper; the top of
+  a page has the native page's room above its first block. Each room
+  between blocks is the window's: on paper the page padding is only
+  not at the sides, so the room below the panel of front matter is
+  there too (a test checks it). With the page's color on all of the
+  paper that a print reaches: the print has no margins, and AppKit
+  keeps the printer's edges (18 pt for the panel's PDF), so the session
+  lays out in the paper's `imageablePageBounds`. "PDF Document (A4
+  Serif)" is white A4 at 12 pt in Times New Roman, with Songti SC for
+  Chinese (a cascade list), as the web path's serif stack. A PDF that
+  the panel saves, from Export or from Print, is written again with
+  CoreGraphics, off the main thread, with a link on each link of the
+  text (`mdcore_paper_links`, read only then: an address of the web or
+  mail opens, a heading of the document goes to its place, a file has
+  none), an outline of the headings, and the title and authors of the
+  front matter. Not PDFKit: on macOS 27 it writes the page of a target
+  as a name that no page has, and drops the outline. All of the pages
+  or a From–To range get all of it; a selection of pages in the panel
+  gets the title and authors only.
+
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
@@ -1191,7 +1670,8 @@ web: the web page, as before, and the web view is made only then.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `extension`,
   `document`, `text`, `svg` (which uses no package of the core),
-  `formula` (which uses only `base`), `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them;
+  `formula` (which uses only `base`), `layout`, `source` (which uses
+  only `base` and `text`), `renderer`. `mdcore.odin` is the C API and uses all of them;
   `extensions.odin` beside it is the only file that names an extension
   (`extensions/<name>`).
 - The C API in `include/mdcore.h` is the contract with hosts. A change to
@@ -1317,6 +1797,8 @@ web: the web page, as before, and the web view is made only then.
   keeps its height on the page, and the top of the page (`origin`) moves
   for a part above it. Do not lay out from the first block down to reach
   something, and do not read a height of the page as if it started at 0.
+  Paper is the one exception (`layout.lay_out_all`, Decisions, "Paper is
+  a layout of all of the document").
 - The source of the document changes in one place, `change_source` in
   `mdcore.odin`: a text takes the place of a range of the source
   (`document.Edit`). A key that an editor types is that call
@@ -1728,6 +2210,14 @@ glyph atlas. Later passes over the same text have none.
 
 ## Open work
 
+- Paper does not draw the tints of the lines of a diff in code blocks
+  yet (`paper_page_ops`).
+- Export of a native page as EPUB is not there yet: the Export panel
+  of a native page has the PDF formats, PNG, and HTML. A footnote's
+  number is no link in a PDF. A
+  picture prints at a point for each pixel, as on screen; the web path
+  prints a pixel at 0.75 point (a CSS pixel).
+
 For a large document (5 to 10 MB), from the profile of 2026-11-29, in
 the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
@@ -1752,9 +2242,10 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 
 The formatting bar (2026-12-04):
 
-- The bar has each control of the web editor's bar but the switch to
-  the Markdown source, which has no native form (`formattingControls`
-  of the native view).
+- The bar has each control of the web editor's bar
+  (`formattingControls` of the native view), with the switch to the
+  Markdown source since the source has Find (2026-12-16; until then
+  the switch was behind a launch argument).
 - The popover of the block styles (`mdcore_format_block`): code in a
   fence is made only of paragraphs, headings, and code by its indent
   that are in no quote and no list, and the text of code is made only
@@ -2309,11 +2800,88 @@ Design, before the features that need it:
 - **The host must call `mdcore_resize` after a new style or document**, or
   the next draw shows nothing. Form: one private `ensure_layout` in the
   core that every entry calls.
+- **The source view, the open parts** (2026-12-15; the plan is a stack
+  of pull requests, each with its benchmark, and the page path must
+  measure the same as `main` after each one). Done: the display and the
+  switch (`mdcore_set_source_mode`); and the caret, the selection (keys, a drag, a double and a triple
+  click), typed text, the input method, the delete keys, cut, copy,
+  paste, and Undo, with a change of the text that reads only its lines
+  again (Decisions, "A change of the text reads only its lines again").
+  The launch argument that the switch was behind
+  (`-MarkdownPreview.nativeSourceView YES`) went with Find
+  (2026-12-16): the switch is in the bar of each native editor. Also
+  done: the rules of the keys (Return, Tab,
+  brackets that close), the format commands, and the bar (Decisions,
+  "A format command reads a target, not the caret of a view" and "The
+  keys of the source view have rules of their own"). A picture that is
+  pasted went in as text from the second part on. Their open parts:
+  Return with text selected makes two changes of the source in one
+  step of Undo; a typed key parses the block of the caret one more
+  time when the host asks for the state of the bar (the piece of the
+  looks is parsed for the same key: one parse could give the two); the
+  highlight command of the web editor ("==") has no native form in
+  either view; code and a table from the bar are made only where they
+  are a block of the page. Next, in this order:
+  Also done: the looks of the Markdown (Decisions, "The looks of the
+  Markdown in the source view come from the parser, by piece"). Their
+  open parts: the address and the title in the second mark of a link
+  are split at the first space, from the bytes (the parser knows the
+  two ranges and does not give them yet), so "(<a b> "t")" is wrong;
+  a definition of a link, an escape, an entity, and raw HTML have no
+  look; code in a fence that is in a list or a quote has no colors of
+  its language (its lines start with the marks of those); the line under the
+  names of the columns of a table is gray only out of a list and a
+  quote, and the bars of the cells are not marks; a typed key parses
+  its piece two times (the document could note the marks in the parse
+  that it does for the change); a document with many definitions of
+  one name (the document `long` of the benchmark: 3,200) parses each
+  of them with each piece that uses the name, as the page does.
+  Also done (2026-12-16): Find, the rows of an item or a quote under
+  its text, the direction of a line, the band of the line of the caret,
+  and Writing Tools (Decisions, "Find in the source has its own
+  matches, as ranges of bytes" and "A row of the source has a start of
+  its own"). Their open parts: the direction of a line is read from its
+  first letter with a table of scripts, and the shaper has its own
+  rule for the order of the glyphs (the two say the same for Hebrew
+  and Arabic text; a line that starts with a digit of those scripts or
+  a direction mark can differ: `text` should give the direction of
+  the shaped paragraph); the selection of the page across text of two
+  directions has no width where a match has one now
+  (`text.line_x_span` is used by the matches of the two views and by
+  the selection and the strike line of the source); a selection or a
+  match that ends in the middle of a run of the other direction is one
+  rectangle between its two ends in the two views, so it can cover
+  letters that are not in it (a rectangle for each visual run is the
+  full answer); a key while the
+  matches show moves each match after it (8 bytes each: a search for
+  one letter in 10 MB is a million of them); the prefix of a line is
+  read from its bytes in `source` (`hang_prefix`), with the rule of
+  the web editor, and not with `document.list_mark_at`; Writing Tools
+  in the source was not run on a screen (the panel needs the pointer);
+  the guess for the rows of a line that is not shaped does not count
+  the hang, so a long item has a row more than its guess now and then
+  (a guess with the hang read the prefix of each line of the document
+  at each new width: +27 % of the instructions of that step in 10 MB).
+  (6) The numbers of the source view as a whole are in
+  `BENCHMARKS.md` (2026-12-16): the page as on `main` (±1.3 % of the
+  instructions, the same heap), a key in the app 12 to 24 % below a
+  key in the page, 9 to 11 MB more memory. Open from those numbers: a
+  key in the app is about three times its cost in the core (13.1
+  against 4.09 million instructions at the top of `real`; the two
+  steps are near, not the same); the host does the rest, a part of it
+  the refresh of the inspector and the outline of all of the document,
+  the same open part as for the page. The cost of a key in the web
+  editor was not measured (a key in the background does not reach it).
+  Known gaps of the display: a tab has the width that the text system
+  gives it, not four characters; a very long line (a picture as
+  base64) is shaped whole, where only its rows in the view are needed;
+  a line that ends with a carriage return alone is no line end here
+  and is one in `document` (the outline counts it).
 - **`mdcore.odin` holds the view's state** (the shown and kept window and
-  its rules), which can be tested only through a real Metal layer, and a
-  view cannot exist without a surface. Print, export, and accessibility
-  need one. Form: a `view` package, and a create call that takes the host
-  struct with an optional surface.
+  its rules), which can be tested only through a real Metal layer. A
+  renderer with no surface exists now (`mdcore_create(NULL)`, for
+  paper), and lays out with no GPU; the state of a view (the window,
+  the frames) is still in `mdcore.odin`. Form: a `view` package.
 - **The host pairs the native view with the web view in about ten
   places**, and the zoom lives in the web view when a window has one (a
   native window makes none until something needs it, and its native view
@@ -2332,8 +2900,8 @@ Design, before the features that need it:
   system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
   the alternative
-  text in the box of an image with no picture, a picture
-  that follows the zoom, a file that changes on the disk, a click and
+  text in the box of an image with no picture, a file that changes on
+  the disk, a click and
   a menu on a picture, a pasted picture for a document with no file,
   the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
@@ -3101,8 +3669,18 @@ The menu of the right button (2026-12-05):
 - Look Up draws its highlight in a system font of the height of the
   line, not in the page's font.
 
+VoiceOver: the core describes the page, and Read mode has a tree of
+elements for its blocks (Decisions, "The page describes itself for
+accessibility"), and in Edit Mode the page is a text area of the
+source. Open: front matter (the core has no call for its keys and
+values yet), rotors of links and pictures in Edit Mode (they need source
+ranges of the items of a text), `NSTextInputClient` on the source
+offsets (it gives an input method only the text that is not final),
+custom actions for the controls that show on hover, and the same in
+Quick Look. Each needs a check by a person with VoiceOver.
+
 Next features after that, in the order that seems best (not agreed with
-the maintainer): VoiceOver, print and export (alerts are in). Code colors are
+the maintainer): print and export (alerts are in). Code colors are
 in (Decisions, "Syntax colors"); what is open of them is above
 ("Syntax colors, what is not done").
 
@@ -4119,7 +4697,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   formula of math is a library", "A formula is an object of the
   text"). In: `$…$` and `$$…$$` in each text (lists, tables, quotes,
   headings, links), a fenced block of `math`, the color and the size of
-  the text around, a formula alone in the middle of its lines, one
+  the text around, a formula alone in the middle of its lines (since
+  2026-12-17 beside the marker in the first block of a list item, a
+  task, a note or an alert title, as the maintainer asked), one
   that is too wide drawn smaller (to half at the least), an error as
   the source in red. Of the 915 examples of KaTeX's list of functions
   911 have a layout (`formula_test.odin`). Glyphs are glyphs of the
@@ -5135,6 +5715,63 @@ in (Decisions, "Syntax colors"); what is open of them is above
   needs a caret, and a caret makes the page an editor (each alert
   opens). The window of an expanded table has no edits (its owner does
   not save).
+  Taken out again on 2026-12-16 (below).
+- **2026-12-16** — The source view, a review of the stack found: a
+  line that starts with a byte order mark stopped the program when the
+  source view shaped it (CoreFoundation drops the mark from the start
+  of the bytes; `text.paragraph_create` puts a word joiner in its
+  place). No test or check had a document with the mark: a check of
+  the source view needs one. Also: the caret of the source stays after
+  the mark; a caret in front matter comes back to the page at its
+  first block; the text of an input method goes in with
+  `mdcore_insert_marked` (no bracket pair for a quote mark of a dead
+  key).
+- **2026-12-16** — The source view, its sixth part: the numbers of the
+  view as a whole against `main`, in the core and in the app
+  (`BENCHMARKS.md`, "The source view as a whole"). No code.
+- **2026-12-16** — The source view, its fifth part: Find
+  (`src/plain_find.odin`, `document.text_find`), the rows of an item or
+  a quote under its text, lines from right to left, the band of the
+  line of the caret, and Writing Tools; the launch argument that the
+  switch was behind is gone. Decisions, "Find in the source has its
+  own matches, as ranges of bytes" and "A row of the source has a start
+  of its own". A match in text of two directions (a Latin word in a
+  line of Hebrew) has its width now, on the page too
+  (`text.line_x_span`).
+- **2026-12-15** — The source view, its fourth part: the rules of the
+  keys (Return goes on with a list and a quote, Tab, a fence and
+  brackets that close) and the format commands with the bar, which read
+  a target that each view makes from its caret (`src/plain_format.odin`,
+  `src/document/source_keys.odin`). Decisions, "A format command reads
+  a target, not the caret of a view" and "The keys of the source view
+  have rules of their own, in `document`".
+- **2026-12-15** — The source view, its third part: the looks of the
+  Markdown (bold, italic, a line through text, links, gray marks and
+  quotes, the colors of the language of a fence and of YAML in front
+  matter), from one parse of a piece that notes the marks of all of
+  its blocks (`src/plain_colors.odin`, `src/document/marks.odin`).
+  Decisions, "The looks of the Markdown in the source view come from
+  the parser, by piece"; Open work, "The source view, the open parts".
+- **2026-12-15** — The source view, its second part: the caret, the
+  selection, typed text, the delete keys, copy, and Undo
+  (`src/plain_edit.odin`, `src/source/caret.odin`), and a change of the
+  text that reads only its lines again (`src/source/edit.odin`).
+  Decisions, "The caret of the source is a field of its own" and "A
+  change of the text reads only its lines again". `select_to` has a
+  form for a caller that holds the lock of the state (`select_held`),
+  and the rule for an offset through an edit is one procedure
+  (`offset_through`).
+- **2026-12-15** — The source view, its first part: the Markdown source
+  as plain text in the native view (`src/source`, `src/plain.odin`,
+  `mdcore_set_source_mode`), with the numbers of the lines, lines that
+  wrap, and the switch from the page and back that keeps the text at
+  the top of the view. Decisions, "The source of the document is a view
+  of its own package"; Open work, "The source view, the open parts".
+  `glyph_quad` and `entry_quad` moved from `layout` to `text`, for the
+  two packages that make quads of glyphs. The frame of the page is a
+  procedure of its own now (`page_frame`), and `show`, `scroll_to`, and
+  `keep_window` work for the two views. The page path measures the
+  same as `main` (`BENCHMARKS.md`).
 - **2026-12-15** — Typing in a large table. A profile of the app, not
   of the core alone, gave the order of the work: a key costs 5 to 14 ms
   of CPU in the app for a document with no large table and 43 to 70 ms
@@ -5161,6 +5798,64 @@ in (Decisions, "Syntax colors"); what is open of them is above
   line of the cell of its column first (the first or the last column
   for a point left or right of the table); a cell with no line keeps
   the search by height.
+- **2026-12-16** — The page describes itself: the blocks, their texts
+  and items, their frames (exact or estimated), the rectangles of a
+  range, and the text at a point, for an accessibility tree of the host
+  (Decisions, "The page describes itself for accessibility"). A full
+  tree of the `long` document (15,360 blocks) costs 2.5 ms in the core,
+  and the frames of all of its blocks 0.4 ms (`BENCHMARKS.md`). A
+  figure laid out for its place keeps the text of the view where it is.
+- **2026-12-16** — No edits of a table in Read mode. The maintainer's
+  word: the menus that change a table are a bad idea there. The
+  controls on the edges and the Row and Column menus of the right
+  button are of Edit Mode only again, and `mdcore_table_op` works only
+  in a view with a caret. What stays in Read mode: Expand Table, the
+  drag of a column edge (it changes the view, not the file), a click
+  on a task, and the language of a code block, with the alert of a
+  document that cannot save. Do not bring the edits of a table back to
+  Read mode without the maintainer's word.
+- **2026-12-16** — VoiceOver reads the native page in Read mode: a tree
+  of elements for its blocks, a rotor of headings, tasks that a press
+  checks, and the scroll to an element that the cursor comes to. The
+  tree of `long` is made in 12 ms when a client asks (`BENCHMARKS.md`);
+  with no client nothing is made.
+- **2026-12-16** — VoiceOver: links, footnote numbers, and pictures in a
+  text are elements; a press opens a link, goes to a note, or opens and
+  closes an alert; rotors of links, pictures, and lists.
+- **2026-12-16** — VoiceOver: tables with rows, columns, a header row,
+  and cells; a cell of a wide table moves the table into view.
+- **2026-12-16** — Paper, the first step of print and export: a
+  renderer with no surface, the paper style, and the layout of all of
+  the document (Decisions, "Paper is a layout of all of the document").
+  `tests/paper.m` tests it through the C API, from `test.sh`, which now
+  builds the library for it (and so needs Xcode's Metal compiler).
+  Nothing that a reader sees changes yet.
+- **2026-12-16** — Pages of paper (`paper_pages`, `mdcore_paper_pages`,
+  `mdcore_paper_page`). The tests cut 2,400 generated documents at
+  random page heights (60 seeds): no line or row on two pages, nothing
+  drawn between pages, no page that ends with a heading after text.
+- **2026-12-16** — Paper draws (`mdcore_paper_draw`,
+  `mdcore_paper_images`): `tests/paper.m` writes the full sample as a
+  PDF and checks it with PDFKit (the size of each page, text inside the
+  margins, each word of the document in the PDF), and a diagram before
+  text.
+- **2026-12-16** — Print of a native page: File ▸ Print, the toolbar,
+  and Finder's Print draw pages of paper of the core, in the print
+  panel of the web path (Decisions, "Print of a native page").
+- **2026-12-16** — Export as PDF of a native page, its two styles, and
+  links, an outline, and details in a saved PDF (`mdcore_paper_links`;
+  Decisions, "Export as PDF of a native page").
+- **2026-12-17** — Export of a native page as PNG and HTML, and paper
+  shows the front matter closed when the window does (Decisions,
+  "Export as PNG and HTML of a native page").
+- **2026-12-17** — VoiceOver in Edit Mode: the page is a text area of
+  the Markdown source, with the caret and the selection (a client can
+  set them), lines, the rectangles of a range, the text at a point,
+  notices of edits and moves, and rotors of headings and tables.
+- **2026-12-17** — A table too wide for the paper at the widths of its
+  widest words is made smaller as one piece, and no word of a table
+  breaks on paper but one wider than the page (Decisions, "A table on
+  paper").
 - **2026-12-16** — Raw HTML, the tags of a style (the plan of
   2026-12-16, phase 1 of `native-html-tags-plan.md`, step 2 of the
   plan of 2026-11-30). `<b strong>`, `<i em cite var dfn>`,

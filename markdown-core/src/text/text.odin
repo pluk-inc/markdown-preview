@@ -25,6 +25,15 @@ Run :: struct {
 	word:       f32,
 }
 
+// The color of the text of a line of paper from a byte of its paragraph
+// on (`paper_draw_line`), up to the next piece, and how far above the line
+// it stands (the number of a footnote).
+Color_Piece :: struct {
+	start: int,
+	color: base.Color,
+	raise: f32,
+}
+
 // The room of a thing in a line that is no text, in points: how wide it
 // is, how far it goes up from the line that the text stands on, and how
 // far down.

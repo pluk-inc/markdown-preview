@@ -66,6 +66,10 @@ Svg :: struct {
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
 	allocator: mem.Allocator,
+	// The working memory of a call (`open`, `state`, `draw`,
+	// `draw_into`): the temp memory of the call, which it frees at its
+	// end. The drawing's own, so a call frees none of its caller's.
+	scratch:   virtual.Arena,
 }
 
 attr :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (string, bool) {
@@ -1357,6 +1361,12 @@ open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 	}
 	s = new(Svg)
 	s.doc = doc
+	if virtual.arena_init_growing(&s.scratch, 64 * mem.Kilobyte) != nil {
+		xml.destroy(doc)
+		free(s)
+		return nil, false
+	}
+	context.temp_allocator = virtual.arena_allocator(&s.scratch)
 	s.empty_images = empty_images
 	platform_open(s)
 	for el, id in doc.elements[:doc.element_count] {
@@ -1458,6 +1468,7 @@ close :: proc(s: ^Svg) {
 	delete(s.unknown)
 	delete(s.ids)
 	virtual.arena_destroy(&s.arena)
+	virtual.arena_destroy(&s.scratch)
 	platform_close(s)
 	xml.destroy(s.doc)
 	free(s)
@@ -1478,6 +1489,7 @@ state :: proc(s: ^Svg, time: f64) -> u64 {
 	if s == nil {
 		return 0
 	}
+	context.temp_allocator = virtual.arena_allocator(&s.scratch)
 	set_time(s, time)
 	hash: u64 = 14695981039346656037
 	mix :: proc(hash: ^u64, bytes: []u8) {

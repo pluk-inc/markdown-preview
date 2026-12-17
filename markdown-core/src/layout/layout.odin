@@ -243,6 +243,25 @@ Box :: struct {
 	// A table: its rows that are laid out (`Row`). None for each other
 	// block.
 	row_first, row_end:      i32,
+	// A table on paper whose columns do not fit at their least widths:
+	// how much smaller its records are than the layout made them
+	// (`paper_table`). 0 for each other block.
+	scale:                   f32,
+}
+
+// How large the records of a box are drawn: 1 but for a table that
+// paper makes smaller (`Box.scale`).
+@(private)
+box_scale :: proc(box: Box) -> f32 {
+	return box.scale > 0 ? box.scale : 1
+}
+
+// The first line of the cells of a table: the lines before it are of
+// what stands beside the table (the number of its list item), which
+// keeps its size when paper makes the table smaller.
+@(private)
+table_first_line :: proc(rows: []Row, box: Box) -> int {
+	return box.row_end > box.row_first ? int(rows[box.row_first].line) : box.line_end
 }
 
 // A row of a table that is laid out (`place_table`): its top, from the
@@ -353,6 +372,11 @@ Layout :: struct {
 	// title block: open or not (folds.odin). A new layout of the same
 	// document keeps it.
 	folds:          map[int]bool,
+	// Goes up when an alert opens or closes, or all show open (the blocks
+	// that a closed alert hides are others then: `block_hidden`), and when
+	// the drawing of a figure fails (it shows as code: `figure_shows`).
+	// Read with no lock (`mdcore_document_revision`).
+	shape_changes:   int,
 	// Each alert shows open: the view is an editor.
 	unfolded:       bool,
 	// The chevron of one title block shows at a step of its turn
@@ -440,7 +464,9 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.style = style
 	l.m = base.metrics(style)
 	l.width = width
-	l.column = width - 2 * l.m.page_pad
+	// Paper has its margins at the sides: the padding of the page is
+	// only the room above and below its blocks there (`part_start`).
+	l.column = width - 2 * (on_paper(l) ? 0 : l.m.page_pad)
 	if l.m.column > 0 {
 		l.column = min(l.column, l.m.column)
 	}
@@ -541,10 +567,22 @@ remake_range :: proc(l: ^Layout, first, count: int) {
 // its first block.
 @(private)
 part_start :: proc(l: ^Layout, part: int) -> f32 {
-	return part == 0 ? l.m.page_pad * TOP_PAD : 0
+	return part == 0 ? page_top(l) : 0
 }
 
 TOP_PAD :: 0.6 // the room above the first block, in page paddings
+
+// The room above the panel of front matter, or the first block when there
+// is none: none on paper, whose margin is that room. Below the panel the
+// room is the one of the page, on paper too (`panel_begin`).
+page_top :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad * TOP_PAD
+}
+
+// The room below the last block: none on paper, whose margin is that room.
+page_end :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad
+}
 
 // Gives each part its top from the heights of the parts above it, and
 // the page its height.
@@ -557,15 +595,15 @@ sum_tops :: proc(l: ^Layout) {
 		top += f64(part.height)
 	}
 	if len(l.parts) == 0 {
-		top += f64(l.m.page_pad * TOP_PAD)
+		top += f64(page_top(l))
 		// Below a panel, the line of the caret of a document with no
 		// block is in the page: a panel higher than the view would
 		// leave it below the end of the page, where no scroll goes.
 		if l.panel.height > 0 {
-			top += f64(text_line_height(l, nil) + l.m.page_pad)
+			top += f64(text_line_height(l, nil) + page_end(l))
 		}
 	} else {
-		top += f64(l.m.page_pad)
+		top += f64(page_end(l))
 	}
 	l.content_height = top - l.origin
 }
@@ -698,6 +736,7 @@ destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
 	delete(l.panel_edit.text)
+	delete(l.panel_edit.key)
 	for steps in l.icons {
 		delete(steps)
 	}
@@ -991,13 +1030,13 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
-	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
+	para.handle = shape_text(l, string(para.src.bytes[from:to]), runs[:], on_paper(l) ? paper_pieces(l, part, para) : nil)
 }
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // Breaks a paragraph of the open part into lines of `width` at (x, y).
@@ -1010,9 +1049,15 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
-	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	block := &l.doc.parts[l.open].blocks[len(l.work.boxes) - 1]
+	pictured := para.src != nil && !para.mono && block.pictured
 	align := align
-	if pictured && formula_alone(l, para) {
+	// A formula that stands alone is in the middle of its room; in the
+	// text of a block with a marker (a list item, a task, a note, the
+	// title of an alert) it stays beside the marker. Other texts of such
+	// a block (the cells of a table) keep the middle.
+	beside_marker := block.marker != .None && para.src == &block.text
+	if pictured && !beside_marker && formula_alone(l, para) {
 		align = .Center
 	}
 	para.align = align
@@ -1514,7 +1559,7 @@ marker_text :: proc(l: ^Layout, part, slot: int) -> string {
 	case .Alert:
 		// The title of an alert with no title of its own.
 		if len(b.text.bytes) == 0 {
-			return alert_default_title(l, part, slot)
+			return document.alert_title(l.doc, l.doc.starts[part] + slot)
 		}
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
@@ -1730,7 +1775,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		height = 1
 	case .Table:
 		_, pad_y := cell_pad(l)
-		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
+		height = f32(document.table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -2216,24 +2261,28 @@ end_work :: proc(l: ^Layout) {
 		part.complete = false
 		part.height = l.y + max(part.rest, 0)
 		if l.in_block {
-			box := work.boxes[len(work.boxes) - 1]
-			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
-				// What is left of a table: each row that has no records
-				// is as high as the rows above it are, which is its real
-				// height in a table with no cell of two lines. And its
-				// empty paragraphs, which come at its end.
-				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
-				part.height += f32(b.empties) * empty_height(l)
-			} else {
-				// What is left of a code block: of its first estimate,
-				// the share of the bytes that have no line yet. No look
-				// at the bytes again: a long block is laid out in many
-				// calls.
-				bytes := len(b.text.bytes)
-				part.height += part.block_rest * f32(max(bytes - l.next, 0)) / f32(max(bytes, 1))
-			}
+			part.height += in_block_rest(l, part, &blocks.blocks[len(work.boxes) - 1], work.boxes[len(work.boxes) - 1])
 		}
 	}
+}
+
+// The estimated height of what is left of the block that a part is laid
+// out in (`Part.in_block`), below `part.y`: the part's height has it, and
+// so does the frame of the block (`block_frames`).
+in_block_rest :: proc(l: ^Layout, part: ^Part, b: ^document.Block, box: Box) -> f32 {
+	if b.kind == .Table {
+		// What is left of a table: each row that has no records is as
+		// high as the rows above it are, which is its real height in a
+		// table with no cell of two lines. And its empty paragraphs,
+		// which come at its end.
+		rest := (part.y - box.top) / f32(max(part.next, 1)) * f32(max(document.table_rows(b) - part.next, 0))
+		return rest + f32(b.empties) * empty_height(l)
+	}
+	// What is left of a code block: of its first estimate, the share of
+	// the bytes that have no line yet. No look at the bytes again: a long
+	// block is laid out in many calls.
+	bytes := len(b.text.bytes)
+	return part.block_rest * f32(max(bytes - part.next, 0)) / f32(max(bytes, 1))
 }
 
 // Some blocks of a part got other content at their place in memory
@@ -2498,14 +2547,21 @@ lay_out_end :: proc(l: ^Layout, height, anchor_y: f64) -> (changed: bool) {
 }
 
 // Lays out a part down to one block, which a place is in
-// (`restore_place`).
-// That part is the anchor: it is where the view goes.
-lay_out_block :: proc(l: ^Layout, block: int) -> bool {
+// (`restore_place`). That part is the anchor: it is where the view goes.
+// With `view`, the height that the reader's view is at, the text there
+// stays where it is instead: a part above it that gets its real height
+// moves the top of the page and not that text (for a block that the
+// view does not go to). Returns true when it made records.
+lay_out_block :: proc(l: ^Layout, block: int, view: Maybe(f64) = nil) -> bool {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return false
 	}
 	p, slot := document.locate(l.doc, block)
-	return lay_out_part(l, p, p, slot)
+	anchor := p
+	if y, kept := view.?; kept {
+		anchor = part_at(l, y)
+	}
+	return lay_out_part(l, p, anchor, slot)
 }
 
 // Lays out lines of a code block down to `until`, each as its own
@@ -2528,8 +2584,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
 	if l.next == 0 {
-		// A new block: the state that the reader gave it.
-		view = card ? l.code_views[key] : {wrapped = true}
+		// A new block: the state that the reader gave it. Paper cannot
+		// scroll, so its code wraps.
+		view = card && !on_paper(l) ? l.code_views[key] : {wrapped = true}
 		if view.table {
 			// Of a table that was here before this block.
 			view = {}

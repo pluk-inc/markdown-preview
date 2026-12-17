@@ -354,7 +354,7 @@
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
 "Use the experimental native renderer" = "使用實驗性原生算繪引擎";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "開啟文件速度更快，且佔用較少記憶體。目前尚不支援匯出功能，其編輯模式也僅提供基本功能。";
+"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "開啟文件更快，記憶體用量也更少。目前尚不支援匯出 EPUB，編輯模式也僅提供基本功能。";
 "Code block language" = "程式碼區塊語言";
 "Code" = "程式碼";
 "Use “%@”" = "使用「%@」";
@@ -416,6 +416,8 @@
 "Discord Community" = "Discord 社群";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "關閉";
+"Enter Full Screen" = "進入全螢幕";
+"Exit Full Screen" = "結束全螢幕";
 "Support Markdown Preview" = "支持 Markdown Preview";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview 是免費的開放原始碼軟體。請我們喝杯咖啡，就能幫助我們繼續維護它。";
 "Bold Text" = "粗體文字";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "選擇要用來取代目前圖片的圖片。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "選擇此 Markdown 檔案所在的資料夾，以儲存圖片。";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "引言";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "公式";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "圖表";

@@ -109,6 +109,10 @@ Formulas :: struct {
 	// Working memory of `formula_show`, and of the line of an error.
 	quads:   [dynamic]base.Quad,
 	buffer:  text.Glyph_Buffer,
+	// The fonts of the errors on the last page of paper: its steps draw
+	// them after the error of the same formula at another size dropped
+	// the record's (`paper_formula`).
+	paper:   [dynamic]Formula_Run,
 }
 
 @(private)
@@ -168,6 +172,8 @@ formulas_destroy :: proc(f: ^Formulas) {
 	delete(f.fonts)
 	delete(f.others)
 	delete(f.quads)
+	formula_runs_drop(&f.paper)
+	delete(f.paper)
 	text.glyph_buffer_destroy(&f.buffer)
 	f^ = {}
 }
@@ -180,8 +186,10 @@ formula_record :: proc(l: ^Layout, target: document.Target) -> ^Formula_Record {
 		return record
 	}
 	// The limit, here where one is added: no caller keeps a record over
-	// a call for another one.
-	if len(f.records) >= FORMULAS_KEPT {
+	// a call for another one. Paper has no limit: the steps of a page
+	// (`paper_page_ops`) hold the memory of each formula on it, and it
+	// lays out all of the document anyway.
+	if len(f.records) >= FORMULAS_KEPT && !on_paper(l) {
 		formulas_drop(f)
 	}
 	record := new(Formula_Record)
@@ -244,7 +252,8 @@ formula_font :: proc(l: ^Layout, which: formula.Font, size: f32) -> base.Font {
 }
 
 // The size of one em of a formula in a text, in points: smaller for a
-// formula that is wider than its room.
+// formula that is wider than its room, and on paper for one that is
+// higher than a page (`paper_height`), which a line cannot go past.
 @(private)
 formula_em :: proc(l: ^Layout, look: Text_Look, record: ^Formula_Record) -> f32 {
 	em := look.size * FORMULA_SIZE
@@ -254,6 +263,11 @@ formula_em :: proc(l: ^Layout, look: Text_Look, record: ^Formula_Record) -> f32 
 		// pixels of its own, and a window that gets another width asks
 		// for a size for each step of it.
 		em = max(math.floor(em * limit / wide * 4) / 4, em * FORMULA_SMALLEST)
+	}
+	if page := paper_height(l); page > 0 {
+		if high := (record.height + record.depth) * em; high > page {
+			em = max(math.floor(em * page / high * 4) / 4, 0.25)
+		}
 	}
 	return em
 }
@@ -342,11 +356,7 @@ formula_estimate :: proc(look: Text_Look, target: document.Target) -> f32 {
 // ("$$…$$" with no text beside it): it is in the middle of its lines.
 @(private)
 formula_alone :: proc(l: ^Layout, para: ^Para) -> bool {
-	if para.src == nil || para.mono || len(para.src.spans) != 1 || para.len != len(para.src.bytes) {
-		return false
-	}
-	target, has := document.formula_target(l.doc, para.src.spans[0])
-	return has && target.math == .Display
+	return para.src != nil && !para.mono && document.formula_alone(l.doc, para.src, para.len)
 }
 
 // The quads of a formula whose room starts at `x` on a line with its
@@ -368,7 +378,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 				// Most glyphs stand on the line; a mark above or below a
 				// letter has its own place.
 				py := at.y == 0 ? row : f32(page_pixel(top, baseline - at.y, scale) - origin_y)
-				if quad, ok := glyph_quad(cache, fid, record.wrong.ids[k], (x + at.x) * scale, py, FORMULA_ERROR); ok {
+				if quad, ok := text.glyph_quad(cache, fid, record.wrong.ids[k], (x + at.x) * scale, py, FORMULA_ERROR); ok {
 					append(quads, quad)
 				}
 			}
@@ -378,9 +388,6 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 	em := formula_em(l, look, record)
 	// The top of the box of the formula: the y of its items is from it.
 	box := baseline - record.height * em
-	tint :: proc(c, text: base.Color) -> base.Color {
-		return formula.themed(c) ? text : c
-	}
 	for r in record.rects {
 		y, h := r.y * em, r.h * em
 		if r.rule {
@@ -388,7 +395,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 			thick := max(h, 1 / scale)
 			y, h = y + h - thick, thick
 		}
-		append(rects, rect_quad(x + r.x * em, box + y, r.w * em, h, tint(r.color, color), 0, scale, top, origin_y))
+		append(rects, rect_quad(x + r.x * em, box + y, r.w * em, h, formula_tint(r.color, color), 0, scale, top, origin_y))
 	}
 	fid, last, last_size := u16(0), formula.Font.Other, f32(-1)
 	for g, i in record.glyphs {
@@ -408,7 +415,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 			fid, last, last_size = text.font_id(cache, formula_font(l, g.font, size)), g.font, size
 		}
 		py := f32(page_pixel(top, box + g.y * em, scale) - origin_y)
-		if quad, ok := glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, tint(g.color, color)); ok {
+		if quad, ok := text.glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, formula_tint(g.color, color)); ok {
 			append(quads, quad)
 		}
 	}
@@ -426,11 +433,18 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 				break
 			}
 			if e.w > 0 {
-				append(quads, entry_quad(e, px, py, tint(path.color, color)))
+				append(quads, text.entry_quad(e, px, py, formula_tint(path.color, color)))
 			}
 			if state == .Last {
 				break
 			}
 		}
 	}
+}
+
+// The color of an item of a formula: one of the theme takes the color of
+// the text around it.
+@(private)
+formula_tint :: proc(c, text: base.Color) -> base.Color {
+	return formula.themed(c) ? text : c
 }
