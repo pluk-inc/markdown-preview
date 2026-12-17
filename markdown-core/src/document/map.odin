@@ -703,6 +703,29 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		if b.kind == .Rule || b.kind == .Code {
 			return
 		}
+		// A heading with no text: at the end of the line of its "#"s,
+		// as the place of "# ", and of a heading that is only its "#"s.
+		// With no place, the caret could not get back to the line once
+		// it left it (Backspace after "# " makes such a heading). In a
+		// quote the block can start at a line of only ">" before that
+		// line, so the line is the first one with a "#" after its marks.
+		if b.kind == .Heading {
+			for at := start; at < min(start + int(b.lines), len(doc.source)); {
+				end, next := line_at(doc.source, at)
+				mark := at
+				for mark < end && (doc.source[mark] == '>' || doc.source[mark] == ' ' || doc.source[mark] == '\t') {
+					mark += 1
+				}
+				if mark < end && doc.source[mark] == '#' {
+					return end, true
+				}
+				if next == at {
+					break
+				}
+				at = next
+			}
+			return
+		}
 		line := strings.index_any(string(doc.source[start:]), "\r\n")
 		end := line < 0 ? len(doc.source) : start + line
 		if end > start && (doc.source[end - 1] == ' ' || doc.source[end - 1] == '\t') {
@@ -712,12 +735,6 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		// the mark, where text that is typed makes it a mark that is
 		// being typed (`typed_mark`).
 		if bare_mark_line(doc.source, start, end) {
-			return end, true
-		}
-		// A heading that is only its "#"s: after them, as the place of
-		// "# ". With no place, the caret could not get back to the line
-		// once it left it (Backspace after "# " makes such a heading).
-		if b.kind == .Heading && end > start {
 			return end, true
 		}
 		return

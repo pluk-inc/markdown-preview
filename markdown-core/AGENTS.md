@@ -3219,7 +3219,11 @@ The order of the next steps, from the review of the second step:
     the space between two blocks. So the space above a block is of the
     block before it, and a change that gives that block empty lines or
     takes all of them away lays out the next block again
-    (`layout.remake_after`). A first form showed them only in Edit
+    (`layout.remake_after`). The empty lines after the last block of a
+    closed alert show below its card: a line with nothing in it ends a
+    quote, so they are lines after the alert, and the body that a fold
+    hides and shows (`fold_body`) ends above them. A first form showed
+    them only in Edit
     Mode, with a switch; the maintainer saw the page change between the
     two modes and said no.
   - **Return** (`document.line_break`, `mdcore_insert_break`) is of the

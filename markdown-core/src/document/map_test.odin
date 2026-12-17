@@ -286,6 +286,12 @@ test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: p
 	testing.expect_value(t, put_at(&items, {block = 0}), 2)
 	testing.expect_value(t, put_at(&items, {block = 2}), 9)
 	testing.expect_value(t, put_at(&items, {block = 3}), 12)
+	// In a quote, the heading starts at the line of only ">" before it:
+	// its place is on the line of its "#"s, not on that line.
+	quoted := parse(">\n> #\n")
+	defer destroy(&quoted)
+	testing.expect_value(t, block_at(&quoted, 0).kind, Block_Kind.Heading)
+	testing.expect_value(t, put_at(&quoted, {block = 0}), 5)
 }
 
 @(test)

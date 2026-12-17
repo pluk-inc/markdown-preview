@@ -1573,6 +1573,8 @@ space_above :: proc(l: ^Layout, follows_empty: bool, b: ^document.Block, heading
 }
 
 // True for a block that has empty lines of the block before it above it.
+// They show also after a block in a closed alert: a line with nothing in
+// it ends a quote, so they are lines after the alert.
 @(private)
 after_empty :: proc(l: ^Layout, block: int) -> bool {
 	return block > 0 && document.block_at(l.doc, block - 1).empties > 0
@@ -1608,7 +1610,7 @@ empty_height :: proc(l: ^Layout) -> f32 {
 @(private)
 estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	if block_hidden(l, block, b) {
-		return 0
+		return f32(b.empties) * empty_height(l)
 	}
 	first := block == 0
 	// The mean width of a character, in sizes of its font.
@@ -1912,10 +1914,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		progressed = true
 		b := &blocks.blocks[slot]
 		block := l.doc.starts[index] + slot
-		// A block of the body of a closed alert does not show: a box of
-		// no height, with no records (folds.odin).
+		// A block of the body of a closed alert does not show: a box with
+		// no records (folds.odin), as high as its empty lines only. Those
+		// are lines after the alert (a line with nothing in it ends a
+		// quote), so they show below its card, as each empty line does.
 		if !l.in_block && block_hidden(l, block, b) {
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows))})
+			top := l.y
+			l.y += f32(b.empties) * empty_height(l)
+			append(&work.boxes, Box{top = top, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows)), after_empty = after_empty(l, block)})
 			show_work(l)
 			continue
 		}
