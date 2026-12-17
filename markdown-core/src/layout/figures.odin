@@ -1,5 +1,6 @@
 package layout
 
+import "core:sync"
 import "../base"
 import "../document"
 import "../extension"
@@ -176,6 +177,8 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 		if result == .Failed {
 			record.state, record.failure = .Message, made.failure
 		}
+		// A reader of the page hears code now, not a picture.
+		sync.atomic_add(&l.shape_changes, 1)
 		return
 	}
 	record.state, record.width, record.height = .Sized, made.width, made.height

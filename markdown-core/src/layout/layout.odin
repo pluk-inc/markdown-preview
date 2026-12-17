@@ -351,6 +351,11 @@ Layout :: struct {
 	// title block: open or not (folds.odin). A new layout of the same
 	// document keeps it.
 	folds:          map[int]bool,
+	// Goes up when an alert opens or closes, or all show open (the blocks
+	// that a closed alert hides are others then: `block_hidden`), and when
+	// the drawing of a figure fails (it shows as code: `figure_shows`).
+	// Read with no lock (`mdcore_document_revision`).
+	shape_changes:   int,
 	// Each alert shows open: the view is an editor.
 	unfolded:       bool,
 	// The chevron of one title block shows at a step of its turn
@@ -1378,7 +1383,7 @@ marker_text :: proc(l: ^Layout, part, slot: int) -> string {
 	case .Alert:
 		// The title of an alert with no title of its own.
 		if len(b.text.bytes) == 0 {
-			return alert_default_title(l, part, slot)
+			return document.alert_title(l.doc, l.doc.starts[part] + slot)
 		}
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
@@ -1594,7 +1599,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		height = 1
 	case .Table:
 		_, pad_y := cell_pad(l)
-		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
+		height = f32(document.table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
@@ -2080,24 +2085,28 @@ end_work :: proc(l: ^Layout) {
 		part.complete = false
 		part.height = l.y + max(part.rest, 0)
 		if l.in_block {
-			box := work.boxes[len(work.boxes) - 1]
-			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
-				// What is left of a table: each row that has no records
-				// is as high as the rows above it are, which is its real
-				// height in a table with no cell of two lines. And its
-				// empty paragraphs, which come at its end.
-				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
-				part.height += f32(b.empties) * empty_height(l)
-			} else {
-				// What is left of a code block: of its first estimate,
-				// the share of the bytes that have no line yet. No look
-				// at the bytes again: a long block is laid out in many
-				// calls.
-				bytes := len(b.text.bytes)
-				part.height += part.block_rest * f32(max(bytes - l.next, 0)) / f32(max(bytes, 1))
-			}
+			part.height += in_block_rest(l, part, &blocks.blocks[len(work.boxes) - 1], work.boxes[len(work.boxes) - 1])
 		}
 	}
+}
+
+// The estimated height of what is left of the block that a part is laid
+// out in (`Part.in_block`), below `part.y`: the part's height has it, and
+// so does the frame of the block (`block_frames`).
+in_block_rest :: proc(l: ^Layout, part: ^Part, b: ^document.Block, box: Box) -> f32 {
+	if b.kind == .Table {
+		// What is left of a table: each row that has no records is as
+		// high as the rows above it are, which is its real height in a
+		// table with no cell of two lines. And its empty paragraphs,
+		// which come at its end.
+		rest := (part.y - box.top) / f32(max(part.next, 1)) * f32(max(document.table_rows(b) - part.next, 0))
+		return rest + f32(b.empties) * empty_height(l)
+	}
+	// What is left of a code block: of its first estimate, the share of
+	// the bytes that have no line yet. No look at the bytes again: a long
+	// block is laid out in many calls.
+	bytes := len(b.text.bytes)
+	return part.block_rest * f32(max(bytes - part.next, 0)) / f32(max(bytes, 1))
 }
 
 // Some blocks of a part got other content at their place in memory
@@ -2362,14 +2371,21 @@ lay_out_end :: proc(l: ^Layout, height, anchor_y: f64) -> (changed: bool) {
 }
 
 // Lays out a part down to one block, which a place is in
-// (`restore_place`).
-// That part is the anchor: it is where the view goes.
-lay_out_block :: proc(l: ^Layout, block: int) -> bool {
+// (`restore_place`). That part is the anchor: it is where the view goes.
+// With `view`, the height that the reader's view is at, the text there
+// stays where it is instead: a part above it that gets its real height
+// moves the top of the page and not that text (for a block that the
+// view does not go to). Returns true when it made records.
+lay_out_block :: proc(l: ^Layout, block: int, view: Maybe(f64) = nil) -> bool {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return false
 	}
 	p, slot := document.locate(l.doc, block)
-	return lay_out_part(l, p, p, slot)
+	anchor := p
+	if y, kept := view.?; kept {
+		anchor = part_at(l, y)
+	}
+	return lay_out_part(l, p, anchor, slot)
 }
 
 // Lays out lines of a code block down to `until`, each as its own
