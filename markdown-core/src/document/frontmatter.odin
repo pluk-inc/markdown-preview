@@ -578,8 +578,9 @@ front_entry_add :: proc(source: []u8, entries: []Front_Entry, after: int, key: s
 	if !toml && yaml_needs_quotes(key, false) {
 		return
 	}
+	// A key in quotes is the same key as the one with none.
 	for entry in entries {
-		if entry.key == key {
+		if unquote(entry.key) == key {
 			return
 		}
 	}

@@ -968,7 +968,8 @@ final class NativeRendererView: NSView {
     /// has no escapes, also after a change gave the value quotes.
     /// `adding`: the field is the key of a new entry in an empty row
     /// below the entry `entry`, whose value is `index`
-    /// (`mdcore_front_adding`).
+    /// (`mdcore_front_adding`); `commits` then counts the fetches whose
+    /// text had the entry (`sourceTextWithFrontKey`).
     fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool,
                                  adding: Bool)?
     /// The control that closes the panel of front matter to its first
@@ -3985,10 +3986,15 @@ extension NativeRendererView {
         // The entry to open, before the field before keeps its value:
         // that change can make an entry read-only, and the values after
         // it then have another index.
-        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        var entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        // The key of a new entry before it goes in as an entry: the
+        // entries after that one have a number more then.
+        let addedAfter = frontField.flatMap { $0.adding ? $0.entry : nil }
+        let entries = frontEntryCount()
         endFrontValue(commit: true, givesKeysToPage: false)
         // The change of the field before can have made a new layout.
         updatePageArea()
+        if let addedAfter, entry > addedAfter, frontEntryCount() == entries + 1 { entry += 1 }
         let index = frontValueIndex(of: entry, from: index)
         var panel = mdcore_front_panel_place()
         guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
@@ -4018,6 +4024,12 @@ extension NativeRendererView {
         // The page does not draw the value that the field shows.
         frontValueTyped(opens: true)
         return true
+    }
+
+    /// How many entries the front matter has, as the panel shows them.
+    private func frontEntryCount() -> Int {
+        var panel = mdcore_front_panel_place()
+        return mdcore_front_panel(ctx, &panel) ? panel.entries : 0
     }
 
     /// The number of the value of an entry: `index` when it is still that
@@ -4117,6 +4129,8 @@ extension NativeRendererView {
         var bytes = Array(text.utf8)
         guard at >= 0, at <= bytes.count, let line else { return text }
         bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
+        // Escape then drops an entry that the owner has (`endFrontValue`).
+        frontField?.commits += 1
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -4207,7 +4221,14 @@ extension NativeRendererView {
     fileprivate func endFrontValue(commit: Bool, givesKeysToPage: Bool = true, closes: Bool = false) {
         guard let front = frontField else { return }
         if front.adding {
-            if commit { _ = commitFrontKey() }
+            if commit {
+                _ = commitFrontKey()
+            } else if front.commits > 0 {
+                // A fetch gave the owner the text with the entry, which
+                // a save can have written: the document without it is
+                // another text than that one.
+                contentDidChange?()
+            }
         } else if commit {
             commitFrontValue()
         } else if front.commits > 0 {

@@ -205,6 +205,8 @@ test_front_entry_add_writes_a_line_after_the_entry :: proc(t: ^testing.T) {
 		{"---\r\ntitle: A\r\n---\r\n", 0, "k", "---\r\ntitle: A\r\nk:\r\n---\r\n"},
 		{"+++\ntitle = \"A\"\n+++\n", 0, "draft", "+++\ntitle = \"A\"\ndraft = \"\"\n+++\n"},
 		{"---\ntitle: A\n---\n", 0, "title", ""},
+		{"---\n\"title\": A\nx: 1\n---\n", 1, "title", ""},
+		{"+++\n\"title\" = \"A\"\nx = 1\n+++\n", 1, "title", ""},
 		{"---\ntitle: A\n---\n", 0, "a: b", ""},
 		{"---\ntitle: A\n---\n", 0, "- a", ""},
 		{"---\ntitle: A\n---\n", 0, "@name", ""},
