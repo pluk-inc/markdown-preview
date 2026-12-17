@@ -991,20 +991,14 @@ static bool case_scroll(NSData *source) {
     return true;
 }
 
-// To the end of the document, as the End key does: the layout there and
-// the first frame. Then a new width with the reader at the end, as one
-// step of a live resize: the new layout, which keeps the reader's place,
-// and the frame at the same scroll position.
-static bool case_end(NSData *source) {
+// New widths with the reader at a scroll position, as the steps of a
+// live resize: for each the new layout, which keeps the reader's place,
+// and the frame at the same position. Prints the median.
+static void resize_pass(void *ctx, const char *name, double bottom) {
     enum { WIDTHS = 5 };
-    void *ctx = open_view(source);
-    Span span = span_begin("end_frame_ms");
-    double bottom = go_to_end(ctx);
-    span_print(span, WALL, 1);
-
     double took[WIDTHS], counted[WIDTHS];
     for (int width = 0; width < WIDTHS; width++) {
-        span = span_begin("resize_at_end_ms");
+        Span span = span_begin(name);
         mdcore_note_scroll(ctx, bottom);
         mdcore_resize(ctx, VIEW_WIDTH - (width % 2 == 0 ? 40 : 0), VIEW_HEIGHT, VIEW_SCALE);
         draw(ctx, bottom);
@@ -1012,7 +1006,20 @@ static bool case_end(NSData *source) {
         took[width] = cost.wall_ms;
         counted[width] = cost.instructions;
     }
-    print_cost("resize_at_end_ms", median(took, WIDTHS), median(counted, WIDTHS));
+    print_cost(name, median(took, WIDTHS), median(counted, WIDTHS));
+}
+
+// To the end of the document, as the End key does: the layout there and
+// the first frame. Then a new width with the reader at the end, as one
+// step of a live resize: the new layout, which keeps the reader's place,
+// and the frame at the same scroll position.
+static bool case_end(NSData *source) {
+    void *ctx = open_view(source);
+    Span span = span_begin("end_frame_ms");
+    double bottom = go_to_end(ctx);
+    span_print(span, WALL, 1);
+
+    resize_pass(ctx, "resize_at_end_ms", bottom);
     mdcore_destroy(ctx);
     return true;
 }
@@ -1400,6 +1407,36 @@ static const char *find_check(void) {
     return NULL;
 }
 
+// The view of the source is not in a core from before it: as Find.
+extern void mdcore_set_source_mode(void *ctx, bool on) __attribute__((weak_import));
+
+// The Markdown source as plain text: the switch to it from the page at
+// the top of the document (the lines of all of the source, and the first
+// frame), a scroll pass through it, the jump to its end, a new width
+// there, and the switch back to the page with the reader at the end
+// (the layout of the page there, and its frame).
+static bool case_source(NSData *source) {
+    if (mdcore_set_source_mode == NULL) return true;
+    void *ctx = open_view(source);
+    Span span = span_begin("source_switch_ms");
+    mdcore_set_source_mode(ctx, true);
+    draw(ctx, 0);
+    span_print(span, WALL, 1);
+    scroll_pass(ctx, "source_scroll", scroll_end(ctx));
+    span = span_begin("source_end_ms");
+    double bottom = go_to_end(ctx);
+    span_print(span, WALL, 1);
+    resize_pass(ctx, "source_resize_ms", bottom);
+    printf("source_heap_mb %.2f\n", heap_mb());
+    span = span_begin("source_back_ms");
+    mdcore_note_scroll(ctx, bottom);
+    mdcore_set_source_mode(ctx, false);
+    draw(ctx, bottom);
+    span_print(span, WALL, 1);
+    mdcore_destroy(ctx);
+    return true;
+}
+
 // The calls that describe the page to an accessibility client are not in
 // a core from before them: then the case is left out, as for Find.
 #ifdef MDCORE_DESCRIBES
@@ -1453,6 +1490,7 @@ static const struct {
 } CASES[] = {
     {"open", case_open},     {"scroll", case_scroll}, {"end", case_end},       {"change", case_change},
     {"type", case_type},     {"select", case_select}, {"find", case_find},     {"layout", case_layout},
+    {"source", case_source},
     {"describe", case_describe},
 };
 enum { CASE_COUNT = sizeof CASES / sizeof CASES[0] };

@@ -799,6 +799,48 @@ final class NativeRendererView: NSView {
             updatePageArea()
             updateCaretIndicator()
             noteFormatting()
+            applySourceMode()
+        }
+    }
+
+    // MARK: Source mode
+
+    /// The view of the Markdown source is not complete (it has no caret
+    /// yet), so it is there only when the app is launched with
+    /// `-MarkdownPreview.nativeSourceView YES`.
+    static let hasSourceView = UserDefaults.standard.bool(forKey: "MarkdownPreview.nativeSourceView")
+
+    /// Shows the Markdown source or the page, as the setting says: the
+    /// source shows in Edit mode only, as in the web editor.
+    func applySourceMode() {
+        showsSource = isEditable && Self.hasSourceView && appParts?.editorShowsSource == true
+    }
+
+    /// The view shows the Markdown source as plain text, not the page.
+    /// The document and its steps of Undo are the same ones, and the text
+    /// at the top of the view stays there.
+    private var showsSource = false {
+        didSet {
+            guard showsSource != oldValue else { return }
+            // The controls of the host are of the page of before.
+            tableHandles?.hide()
+            discardImagePopover()
+            discardLanguagePopover()
+            endFrontValue(commit: true)
+            let on = showsSource
+            // The source has no caret yet: the keys scroll there, and
+            // the page has a caret again when it comes back.
+            if on { clearCaret() }
+            if hasPageToDraw {
+                drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
+            } else {
+                mdcore_set_source_mode(ctx, on)
+            }
+            if !on { placeCaretInView() }
+            // The bar shows the style at the caret, and the source has
+            // no caret.
+            noteFormatting()
+            updateCaretIndicator()
         }
     }
 
@@ -1568,6 +1610,18 @@ final class NativeRendererView: NSView {
         laidOutScale = scale
         laidOutPageWidth = pageWidth
         let size = bounds.size
+        // The new size, then its frame.
+        drawNewPage { [ctx] in
+            mdcore_set_page_width(ctx, pageWidth)
+            mdcore_resize(ctx, size.width, size.height, scale)
+        }
+        if firstCaretWaits { placeCaretInView() }
+    }
+
+    /// Draws the frame of a page that `change` gives another layout (a
+    /// new size, the source in the place of the page), with the frame
+    /// and the scroll view at the same offset.
+    private func drawNewPage(_ change: @escaping () -> Void) {
         // A key scroll in progress goes to an offset of the layout before:
         // it ends where it is. The places that the reader came to a
         // footnote from are heights of that layout too: a click on the
@@ -1578,10 +1632,8 @@ final class NativeRendererView: NSView {
         let topInset = topInset
         let bottomInset = bottomInset
         let viewHeight = scrollView.contentView.bounds.height
-        // The new size, then its frame.
         drawNow { [ctx] in
-            mdcore_set_page_width(ctx, pageWidth)
-            mdcore_resize(ctx, size.width, size.height, scale)
+            change()
             // Not past an end of the new page, where the scroll view
             // cannot go: the frame must be the one that stays.
             var top = 0.0, height = 0.0
@@ -1589,7 +1641,6 @@ final class NativeRendererView: NSView {
             return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight,
                                 bottom: bottomInset)
         }
-        if firstCaretWaits { placeCaretInView() }
     }
 
     /// Draws a frame now and waits for it: the first frame of a document,
@@ -4967,9 +5018,12 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// All the controls of the bar but the switch to the Markdown
-    /// source, which the native view has no form of.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists, .styling] }
+    /// All the controls of the bar. The switch to the Markdown source is
+    /// there only when the view has it (`hasSourceView`).
+    var formattingControls: FormattingControls {
+        let controls: FormattingControls = [.heading, .emphasis, .link, .lists, .styling]
+        return Self.hasSourceView ? controls.union(.sourceMode) : controls
+    }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [

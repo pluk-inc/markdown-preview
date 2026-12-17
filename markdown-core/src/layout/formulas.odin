@@ -364,7 +364,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 				// Most glyphs stand on the line; a mark above or below a
 				// letter has its own place.
 				py := at.y == 0 ? row : f32(page_pixel(top, baseline - at.y, scale) - origin_y)
-				if quad, ok := glyph_quad(cache, fid, record.wrong.ids[k], (x + at.x) * scale, py, FORMULA_ERROR); ok {
+				if quad, ok := text.glyph_quad(cache, fid, record.wrong.ids[k], (x + at.x) * scale, py, FORMULA_ERROR); ok {
 					append(quads, quad)
 				}
 			}
@@ -404,7 +404,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 			fid, last, last_size = text.font_id(cache, formula_font(l, g.font, size)), g.font, size
 		}
 		py := f32(page_pixel(top, box + g.y * em, scale) - origin_y)
-		if quad, ok := glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, tint(g.color, color)); ok {
+		if quad, ok := text.glyph_quad(cache, fid, id, (x + g.x * em) * scale, py, tint(g.color, color)); ok {
 			append(quads, quad)
 		}
 	}
@@ -422,7 +422,7 @@ formula_show :: proc(l: ^Layout, cache: ^text.Glyph_Cache, look: Text_Look, targ
 				break
 			}
 			if e.w > 0 {
-				append(quads, entry_quad(e, px, py, tint(path.color, color)))
+				append(quads, text.entry_quad(e, px, py, tint(path.color, color)))
 			}
 			if state == .Last {
 				break

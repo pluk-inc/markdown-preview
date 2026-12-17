@@ -129,6 +129,38 @@ These came from the maintainer. Do not undo one without asking.
   must agree with md4c each time), and another parser. A pull request
   to md4c for the calls (five now) is a thing to do only when the maintainer
   asks for it.
+- **The source of the document is a view of its own package, in the
+  same view of the core** (2026-12-15, the maintainer's choice). The
+  Markdown source as plain text (`src/source`, the glue in
+  `src/plain.odin`) is another editor than the page: it works in lines
+  and bytes, and knows no block. So it is a package that uses only
+  `base` and `text`, not a second branch in each procedure of `layout`.
+  It is not a library or a view of its own: the switch must keep the
+  text, the steps of Undo, and the place of the reader, as the web
+  editor does, and one `Ctx` with one source, one history, and one
+  renderer gives that with no copy. `Ctx.plain_on` says which of the two
+  shows. The page has no layout while the source shows
+  (`layout_valid` is false, as after a new style), so each call that
+  asks the page for a thing (an image, a table, a task) finds none, with
+  no guard of its own; `page_begin` asserts that. The parse stays on:
+  the outline, the switch back, and (later) the colors need the blocks.
+  The look is the one of the source mode of the web editor (the font of
+  code at 0.923 of the text, rows of 1.4, the full width, the numbers
+  of the lines). The rule that Read mode and Edit Mode show the same
+  page is of the page: the source is another view by design. The scope
+  is what the web source mode has: no Replace, no check of spelling, no
+  second caret.
+- **The source view shapes only the lines near the view, and keeps
+  them as one range** (2026-12-15, `source.View.kept`). Each line has a
+  count of rows: a guess from its length until it is shaped, the count
+  of its shaped text after. The height of a line is a sum of counts
+  (in groups of 256 lines), with one height for each row, as the web
+  editor has. The lines with shaped text are one range with no line
+  left out (`kept_first`): a frame adds lines at its ends and lets the
+  far ones go, and a jump lets all of them go. A first form kept a bit
+  in the count for "shaped" beside the list of kept lines: a line that
+  was let go still had the bit, and showed as an empty row when the
+  view came back (found by the review before the pull request).
 - **Edit Mode shows what the Edit Mode of the web view shows**
   (2026-11-25): the text as a reader sees it, with the Markdown marks
   only where the caret is, and the source of the document as a view of
@@ -1379,7 +1411,8 @@ steps is the stack that starts with `feature/native-print-surface`.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `extension`,
   `document`, `text`, `svg` (which uses no package of the core),
-  `formula` (which uses only `base`), `layout`, `renderer`. `mdcore.odin` is the C API and uses all of them;
+  `formula` (which uses only `base`), `layout`, `source` (which uses
+  only `base` and `text`), `renderer`. `mdcore.odin` is the C API and uses all of them;
   `extensions.odin` beside it is the only file that names an extension
   (`extensions/<name>`).
 - The C API in `include/mdcore.h` is the contract with hosts. A change to
@@ -1943,8 +1976,10 @@ the order of what it costs (`BENCHMARKS.md`, "A large document"):
 The formatting bar (2026-12-04):
 
 - The bar has each control of the web editor's bar but the switch to
-  the Markdown source, which has no native form (`formattingControls`
-  of the native view).
+  the Markdown source (`formattingControls` of the native view). The
+  native form of the source is in progress (Open work, "The source
+  view"): the switch shows only when the app is launched with
+  `-MarkdownPreview.nativeSourceView YES`.
 - The popover of the block styles (`mdcore_format_block`): code in a
   fence is made only of paragraphs, headings, and code by its indent
   that are in no quote and no list, and the text of code is made only
@@ -2499,6 +2534,32 @@ Design, before the features that need it:
 - **The host must call `mdcore_resize` after a new style or document**, or
   the next draw shows nothing. Form: one private `ensure_layout` in the
   core that every entry calls.
+- **The source view, the open parts** (2026-12-15; the plan is a stack
+  of pull requests, each with its benchmark, and the page path must
+  measure the same as `main` after each one). Done: the display and the
+  switch (`mdcore_set_source_mode`), behind the launch argument
+  `-MarkdownPreview.nativeSourceView YES` (`NativeRendererView.hasSourceView`),
+  because the source has no caret yet. Next, in this order:
+  (2) the caret, the selection, typed text, the input method, the delete
+  keys, cut, copy, paste, and Undo, all through `change_source`; with it
+  a change of the text that makes only the changed lines again
+  (`plain_changed` makes all lines again now: 2 to 4 ms for 10 MB, too
+  much for a key), and the launch argument goes;
+  (3) colors, for each parsed block by itself (the Markdown grammar of
+  `extensions/syntax`, the grammar of the language of a fence, YAML for
+  front matter), kept by block so a key colors one block;
+  (4) the rules of the editor (Return goes on with a list, Tab, a fence
+  and brackets that close), the format commands and the bar (the
+  commands of `document/format.odin` take addresses of blocks now),
+  pictures that are pasted;
+  (5) Find in the source, lines of a list or a quote that go on under
+  their text, the direction of the text of a line, the band of the line
+  of the caret, Writing Tools.
+  Known gaps of the display: a tab has the width that the text system
+  gives it, not four characters; a very long line (a picture as
+  base64) is shaped whole, where only its rows in the view are needed;
+  a line that ends with a carriage return alone is no line end here
+  and is one in `document` (the outline counts it).
 - **`mdcore.odin` holds the view's state** (the shown and kept window and
   its rules), which can be tested only through a real Metal layer. A
   renderer with no surface exists now (`mdcore_create(NULL)`, for
@@ -5335,6 +5396,17 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-15** — The source view, its first part: the Markdown source
+  as plain text in the native view (`src/source`, `src/plain.odin`,
+  `mdcore_set_source_mode`), with the numbers of the lines, lines that
+  wrap, and the switch from the page and back that keeps the text at
+  the top of the view. Decisions, "The source of the document is a view
+  of its own package"; Open work, "The source view, the open parts".
+  `glyph_quad` and `entry_quad` moved from `layout` to `text`, for the
+  two packages that make quads of glyphs. The frame of the page is a
+  procedure of its own now (`page_frame`), and `show`, `scroll_to`, and
+  `keep_window` work for the two views. The page path measures the
+  same as `main` (`BENCHMARKS.md`).
 - **2026-12-15** — Typing in a large table. A profile of the app, not
   of the core alone, gave the order of the work: a key costs 5 to 14 ms
   of CPU in the app for a document with no large table and 43 to 70 ms

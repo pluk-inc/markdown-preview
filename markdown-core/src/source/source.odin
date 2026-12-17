@@ -1,0 +1,523 @@
+// The source of a document as an editor of plain text shows it: each line
+// of the source is a line of the view, with its number beside it, in the
+// font of code, and a line that is wider than the view goes on in the
+// next row.
+//
+// This package knows no Markdown and no block. It reads the bytes of the
+// source, which its owner keeps, and makes rows of text from its lines.
+// Only the lines near the view are shaped; each other line has the count
+// of rows that its length says, until the view comes to it.
+package source
+
+import "../base"
+import "../text"
+import "core:bytes"
+import "core:math"
+import "core:slice"
+
+// How the view looks.
+Style :: struct {
+	face:   base.Font, // the font of code, at any size; the owner's
+	size:   f32, // of the text, in points
+	zoom:   f32, // of the page: the rooms below are this much larger
+	text:   base.Color,
+	number: base.Color,
+}
+
+// The sizes of the view, in points of a page with no zoom: they are the
+// ones of the source mode of the web editor.
+ROW :: 1.4 // the height of a row, in sizes of the text
+NUMBER_SIZE :: 0.917 // the size of a number of a line, in sizes of the text
+TOP :: 8 // above the first line
+NUMBER_LEFT :: 14 // left of the numbers
+NUMBER_RIGHT :: 10 // between a number and its line
+TEXT_LEFT :: 4 // left of the text of a line, after that
+TEXT_RIGHT :: 16 // right of the text
+DIGITS_LEAST :: 3 // the room of the numbers is for this many digits or more
+
+// The lines are counted in groups of this many, so the height of a line
+// is a sum of a part of the groups and of a part of one group, not of
+// all lines before it.
+@(private)
+GROUP :: 256
+
+// A line near the view, shaped: its paragraph and its rows.
+@(private)
+Kept :: struct {
+	para: ^text.Paragraph,
+	rows: []text.Line,
+}
+
+View :: struct {
+	text:        []u8, // the source; the owner's
+	style:       Style,
+	width:       f32, // of the view
+	past_end:    f32, // empty room below the last line
+	// Where each line starts in the source. A line ends before the line
+	// break that the next one starts after; the text after the last line
+	// break is a line too, also when it is empty.
+	starts:      [dynamic]u32,
+	// How many rows each line has: of its shaped text for a line that
+	// was shaped at this width, a guess from its length for each other.
+	rows:        [dynamic]u32,
+	groups:      [dynamic]u32, // the rows of each `GROUP` lines
+	total:       int, // rows of all lines
+	// The height of the page that the top of the view's content is at.
+	// It moves when lines above the reader get another count of rows, so
+	// the scroll position of the host shows the same text.
+	origin:      f64,
+	// The lines that have their shaped text: the ones from `kept_first`
+	// on, with no line left out. A frame shapes the lines that it needs
+	// (`lay_out`) and lets the far ones go (`keep`).
+	kept:        [dynamic]Kept,
+	kept_first:  int,
+	// From the style and the width.
+	font:        base.Font, // of the text, at its size; the view's own
+	number_font: base.Font, // of the numbers of the lines
+	row:         f32, // the height of a row
+	to_baseline: f32, // from the top of a row to the line that its text stands on
+	cell:        f32, // the width of a character of the font
+	number_cell: f32, // the width of a digit of a number
+	digits:      [10]u16, // the glyphs of the digits
+	text_x:      f32, // where the text of a line starts
+	room:        f32, // the width that a row of text has
+}
+
+// A place in the view: a row of text, and how far below its top. The
+// row is known by its first byte in the source, so it is the same text
+// at each width, where a line has other rows.
+Place :: struct {
+	offset: int, // of the row; of its line for a line with no shaped text
+	below:  f64,
+	y:      f64, // the height of the page that the place was at
+}
+
+destroy :: proc(v: ^View) {
+	forget(v, 0, len(v.kept))
+	delete(v.kept)
+	delete(v.starts)
+	delete(v.rows)
+	delete(v.groups)
+	text.font_release(v.font)
+	text.font_release(v.number_font)
+	v^ = {}
+}
+
+// Starts the view of a text at a width, from its top. `past_end`: how
+// much empty room the page has below the last line.
+begin :: proc(v: ^View, source: []u8, style: Style, width, past_end: f32) {
+	text.font_release(v.font)
+	text.font_release(v.number_font)
+	v.font = text.font_sized(style.face, style.size)
+	v.number_font = text.font_sized(style.face, style.size * NUMBER_SIZE)
+	v.style, v.width, v.past_end = style, width, past_end
+	v.origin = 0
+	v.row = math.round(ROW * style.size)
+	// The text stands in the middle of the height of its row.
+	ascent, descent, _ := text.font_metrics(v.font)
+	v.to_baseline = (v.row - (ascent + descent)) / 2 + ascent
+	v.cell = max(text.text_width("0", v.font), 1)
+	v.number_cell = text.text_width("0", v.number_font)
+	for &glyph, digit in v.digits {
+		glyph = text.font_glyph(v.number_font, rune('0' + digit))
+	}
+	set_text(v, source)
+}
+
+// Takes another text, or the same text at another place of the memory.
+// Each line gets its count of rows again.
+set_text :: proc(v: ^View, source: []u8) {
+	v.text = source
+	clear(&v.starts)
+	append(&v.starts, 0)
+	for at := 0; at < len(source); {
+		found := bytes.index_byte(source[at:], '\n')
+		if found < 0 {
+			break
+		}
+		at += found + 1
+		append(&v.starts, u32(at))
+	}
+	// The room of the numbers is of the count of the lines.
+	digits := DIGITS_LEAST
+	for n := len(v.starts); n >= 1000; n /= 10 {
+		digits += 1
+	}
+	v.text_x = (NUMBER_LEFT + NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom + f32(digits) * v.number_cell
+	guess_rows(v)
+}
+
+// Another width or another room below the end, with the same text.
+resize :: proc(v: ^View, width, past_end: f32) {
+	v.past_end = past_end
+	if width != v.width {
+		v.width = width
+		guess_rows(v)
+	}
+}
+
+// Each line gets the count of rows that its length says, in the room
+// that the width leaves for text: its bytes as characters of one width.
+// A line with text of more bytes for a character gets too many, until
+// it is shaped. No line keeps its shaped text.
+@(private)
+guess_rows :: proc(v: ^View) {
+	forget(v, 0, len(v.kept))
+	v.room = max(v.width - v.text_x - TEXT_RIGHT * v.style.zoom, v.cell)
+	count := len(v.starts)
+	non_zero_resize(&v.rows, count)
+	resize_dynamic_array(&v.groups, (count + GROUP - 1) / GROUP)
+	slice.zero(v.groups[:])
+	in_row := max(int(v.room / v.cell), 1)
+	v.total = 0
+	for i in 0 ..< count {
+		start, end := line_range(v, i)
+		rows := u32(max((end - start + in_row - 1) / in_row, 1))
+		v.rows[i] = rows
+		v.groups[i / GROUP] += rows
+		v.total += int(rows)
+	}
+}
+
+line_count :: proc(v: ^View) -> int {
+	return len(v.starts)
+}
+
+// The bytes of a line, with no line break.
+line_range :: proc(v: ^View, line: int) -> (start, end: int) {
+	start = int(v.starts[line])
+	end = line + 1 < len(v.starts) ? int(v.starts[line + 1]) - 1 : len(v.text)
+	if end > start && v.text[end - 1] == '\r' {
+		end -= 1
+	}
+	return
+}
+
+// The line that has an offset of the source.
+line_of :: proc(v: ^View, offset: int) -> int {
+	lo, hi := 0, len(v.starts)
+	for hi - lo > 1 {
+		mid := (lo + hi) / 2
+		if int(v.starts[mid]) <= offset {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// The lines from a line on, each with the height of the page that its
+// top is at: for a loop down the page.
+@(private)
+Walk :: struct {
+	v:    ^View,
+	line: int,
+	top:  f64,
+}
+
+@(private)
+walk_from :: proc(v: ^View, y: f64) -> Walk {
+	line, top := line_at(v, y)
+	return {v, line, top}
+}
+
+// The next line of a walk whose top is above the height `until`. The
+// count of rows of the line is read at the step after it, so the body
+// of the loop can shape the line.
+@(private)
+walk_next :: proc(w: ^Walk, until: f64) -> (line: int, top: f64, ok: bool) {
+	if w.line >= len(w.v.rows) || w.top >= until {
+		return
+	}
+	line, top = w.line, w.top
+	w.line += 1
+	return line, top, true
+}
+
+@(private)
+walk_step :: proc(w: ^Walk) {
+	w.top += f64(w.v.rows[w.line - 1]) * f64(w.v.row)
+}
+
+@(private)
+rows_before :: proc(v: ^View, line: int) -> (rows: int) {
+	group := line / GROUP
+	for count in v.groups[:group] {
+		rows += int(count)
+	}
+	for count in v.rows[group * GROUP:line] {
+		rows += int(count)
+	}
+	return
+}
+
+// The height of the page that the top of a line is at.
+line_top :: proc(v: ^View, line: int) -> f64 {
+	return v.origin + f64(TOP * v.style.zoom) + f64(rows_before(v, line)) * f64(v.row)
+}
+
+// The line at a height of the page, and the height of its top: the
+// first line for a height above it, the last one for a height below it.
+line_at :: proc(v: ^View, y: f64) -> (line: int, top: f64) {
+	first := v.origin + f64(TOP * v.style.zoom)
+	row := clamp(int(math.floor((y - first) / f64(v.row))), 0, max(v.total - 1, 0))
+	before := 0
+	group := 0
+	for group < len(v.groups) - 1 && before + int(v.groups[group]) <= row {
+		before += int(v.groups[group])
+		group += 1
+	}
+	line = group * GROUP
+	for line < len(v.rows) - 1 && before + int(v.rows[line]) <= row {
+		before += int(v.rows[line])
+		line += 1
+	}
+	return line, first + f64(before) * f64(v.row)
+}
+
+// The height of the content: the page is from `origin` to this much
+// below it.
+content_height :: proc "contextless" (v: ^View) -> f64 {
+	return f64(TOP * v.style.zoom) + f64(v.total) * f64(v.row) + f64(v.past_end)
+}
+
+// The place of a reader whose view shows the page from the height y down.
+take_place :: proc(v: ^View, y: f64) -> Place {
+	line, top := line_at(v, y)
+	start, _ := line_range(v, line)
+	below := y - top
+	if kept := kept_of(v, line); kept != nil && len(kept.rows) > 0 {
+		row := clamp(int(below / f64(v.row)), 0, len(kept.rows) - 1)
+		return {start + kept.rows[row].start, below - f64(row) * f64(v.row), y}
+	}
+	return {start, below, y}
+}
+
+// Moves the top of the page so that a place is at the height it had.
+// A place in a row after the first one of its line shapes that line to
+// find the row, and gives the line the count of its rows. The kept
+// lines stay as they are: the place can be far from them (the lines at
+// the end of the text are laid out with the reader's place as the
+// anchor).
+restore_place :: proc(v: ^View, place: Place) {
+	line := line_of(v, clamp(place.offset, 0, len(v.text)))
+	start, _ := line_range(v, line)
+	below := place.below
+	if byte := place.offset - start; byte > 0 {
+		rows: []text.Line
+		shaped: Kept
+		if kept := kept_of(v, line); kept != nil {
+			rows = kept.rows
+		} else {
+			shaped = shape_rows(v, line)
+			rows = shaped.rows
+			set_rows(v, line, len(rows))
+		}
+		for row, index in rows {
+			if row.start <= byte {
+				below = place.below + f64(index) * f64(v.row)
+			}
+		}
+		if shaped.para != nil {
+			kept_destroy(shaped)
+		}
+	}
+	// Not below the end of its line, which can have fewer rows now.
+	below = min(below, f64(int(v.rows[line])) * f64(v.row))
+	v.origin += place.y - (line_top(v, line) + below)
+}
+
+// The shaped text of a line; nil for a line that has none now.
+@(private)
+kept_of :: proc(v: ^View, line: int) -> ^Kept {
+	index := line - v.kept_first
+	return index >= 0 && index < len(v.kept) ? &v.kept[index] : nil
+}
+
+// Frees the shaped text of the kept lines with the numbers `first` to
+// before `end` of `kept`: the first ones or the last ones, so the lines
+// that stay have no line left out.
+@(private)
+forget :: proc(v: ^View, first, end: int) {
+	for kept in v.kept[first:end] {
+		kept_destroy(kept)
+	}
+	remove_range(&v.kept, first, end)
+	if first == 0 {
+		v.kept_first += end
+	}
+}
+
+// Shapes a line that has no shaped text, and gives it the count of its
+// rows. The line before the kept ones or the line after them goes with
+// them; for each other line the kept ones go first.
+@(private)
+shape :: proc(v: ^View, line: int) {
+	kept := shape_rows(v, line)
+	switch {
+	case line == v.kept_first + len(v.kept):
+		append(&v.kept, kept)
+	case line == v.kept_first - 1:
+		inject_at(&v.kept, 0, kept)
+		v.kept_first = line
+	case:
+		forget(v, 0, len(v.kept))
+		append(&v.kept, kept)
+		v.kept_first = line
+	}
+	set_rows(v, line, len(kept.rows))
+}
+
+// The shaped text of a line, which the caller owns.
+@(private)
+shape_rows :: proc(v: ^View, line: int) -> Kept {
+	start, end := line_range(v, line)
+	para := text.paragraph_create(string(v.text[start:end]), {{start = 0, end = end - start, font = v.font}})
+	rows := make([dynamic]text.Line, 0, 1)
+	for at := 0; at < end - start; {
+		row := text.paragraph_next_line(para, at, v.room) or_break
+		append(&rows, row)
+		at = row.end
+	}
+	return {para, rows[:]}
+}
+
+@(private)
+kept_destroy :: proc(kept: Kept) {
+	for row in kept.rows {
+		text.line_destroy(row)
+	}
+	delete(kept.rows)
+	text.paragraph_destroy(kept.para)
+}
+
+// Gives a line the count of rows that its shaped text has.
+@(private)
+set_rows :: proc(v: ^View, line, shaped: int) {
+	count := max(shaped, 1) // an empty line is one row with no text
+	grew := count - int(v.rows[line])
+	v.rows[line] = u32(count)
+	v.groups[line / GROUP] = u32(int(v.groups[line / GROUP]) + grew)
+	v.total += grew
+}
+
+// True when each line between two heights of the page has its shaped
+// text.
+laid_out :: proc(v: ^View, y0, y1: f64) -> bool {
+	walk := walk_from(v, y0)
+	for line in walk_next(&walk, y1) {
+		if kept_of(v, line) == nil {
+			return false
+		}
+		walk_step(&walk)
+	}
+	return true
+}
+
+// Shapes the lines between two heights of the page that have no shaped
+// text. The text at the height `anchor` stays at that height: the top of
+// the page moves by what the lines above it grew. True when a line was
+// shaped.
+lay_out :: proc(v: ^View, y0, y1, anchor: f64) -> (changed: bool) {
+	place := take_place(v, anchor)
+	// A line that has more rows than its guess moves the lines below it
+	// down, and the walk can end before the lines that the range had:
+	// with the anchor back at its height, the range is walked again,
+	// until it has no line to shape.
+	for {
+		shaped := false
+		first, _ := line_at(v, y0)
+		// The lines above the kept ones first, from the kept ones up,
+		// when the range reaches the kept ones: so they stay kept.
+		if len(v.kept) > 0 && first < v.kept_first && line_top(v, v.kept_first) < y1 {
+			for line := v.kept_first - 1; line >= first; line -= 1 {
+				shape(v, line)
+			}
+			shaped = true
+		}
+		walk := walk_from(v, y0)
+		for line in walk_next(&walk, y1) {
+			if kept_of(v, line) == nil {
+				shape(v, line)
+				shaped = true
+			}
+			walk_step(&walk)
+		}
+		if !shaped {
+			return
+		}
+		changed = true
+		restore_place(v, place)
+	}
+}
+
+// Keeps the shaped text of the lines between two heights of the page
+// only.
+keep :: proc(v: ^View, y0, y1: f64) {
+	if len(v.kept) == 0 {
+		return
+	}
+	first, _ := line_at(v, y0)
+	last, _ := line_at(v, y1)
+	if last + 1 < v.kept_first + len(v.kept) {
+		forget(v, max(last + 1 - v.kept_first, 0), len(v.kept))
+	}
+	if first > v.kept_first {
+		forget(v, 0, min(first - v.kept_first, len(v.kept)))
+	}
+}
+
+// The whole pixel of the page for a height of it.
+@(private)
+pixel :: proc(y: f64, scale: f32) -> f64 {
+	return math.round(y * f64(scale))
+}
+
+// Makes the quads of the lines between the heights y0 and y1 of the page
+// that have their shaped text (`lay_out`). `origin_y` (device pixels) is
+// taken from every y. `buffer` is working memory that the caller keeps.
+display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, glyphs: ^[dynamic]base.Quad, buffer: ^text.Glyph_Buffer) {
+	scale := cache.scale
+	font := text.font_id(cache, v.font)
+	number_font := text.font_id(cache, v.number_font)
+	number_right := v.text_x - (NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom
+	walk := walk_from(v, y0)
+	for line, top in walk_next(&walk, y1) {
+		walk_step(&walk)
+		kept := kept_of(v, line)
+		if kept == nil {
+			continue
+		}
+		baseline := f32(pixel(top + f64(v.to_baseline), scale) - origin_y)
+		// The number of the line, beside its first row, with its last
+		// digit at the right edge of the room of the numbers.
+		x := number_right
+		for n := line + 1; n > 0; n /= 10 {
+			x -= v.number_cell
+			if quad, ok := text.glyph_quad(cache, number_font, v.digits[n % 10], x * scale, baseline, v.style.number); ok {
+				append(glyphs, quad)
+			}
+		}
+		for row, k in kept.rows {
+			row_top := top + f64(k) * f64(v.row)
+			if row_top + f64(v.row) < y0 || row_top > y1 {
+				continue
+			}
+			baseline = f32(pixel(row_top + f64(v.to_baseline), scale) - origin_y)
+			text.line_glyphs(row, buffer)
+			for run in buffer.runs {
+				// A character that the font of code has no glyph for
+				// has the font that the system put in its place.
+				fid := run.font == v.font ? font : text.font_id(cache, run.font)
+				#no_bounds_check for g in run.first ..< run.end {
+					at := buffer.glyphs.at[g]
+					py := at.y == 0 ? baseline : baseline - f32(math.round(at.y * f64(scale)))
+					if quad, ok := text.glyph_quad(cache, fid, buffer.glyphs.id[g], (v.text_x + f32(at.x)) * scale, py, v.style.text); ok {
+						append(glyphs, quad)
+					}
+				}
+			}
+		}
+	}
+}

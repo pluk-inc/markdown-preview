@@ -26,6 +26,7 @@ import "extension"
 import "history"
 import "layout"
 import "renderer"
+import "source"
 import "svg"
 import "text"
 
@@ -287,6 +288,15 @@ Ctx :: struct {
 	// view or goes out of it, in the frames from a time on
 	// (`fold_frame`).
 	fold_slide:      Maybe(Fold_Slide),
+	// The view shows the source of the document as plain text, not the
+	// page (plain.odin). `plain_valid`: it has its lines at the width
+	// of the view (as `layout_valid` says of the page, which has no
+	// layout meanwhile).
+	plain_on:        bool,
+	plain_valid:     bool,
+	plain:           source.View,
+	// The place of the reader in the source, as `place` is in the page.
+	plain_place:     Maybe(source.Place),
 }
 
 // The slide of the body of an alert (`Ctx.fold_slide`). The alert is
@@ -384,7 +394,7 @@ style_release :: proc(style: ^base.Style) {
 @(private)
 show :: proc(ctx: ^Ctx) {
 	height := f64(ctx.height)
-	ctx.shown_y0 = max(ctx.scroll - SHOWN_ABOVE * height, ctx.page.origin)
+	ctx.shown_y0 = max(ctx.scroll - SHOWN_ABOVE * height, ctx.plain_on ? ctx.plain.origin : ctx.page.origin)
 	ctx.shown_y1 = ctx.scroll + SHOWN_BELOW * height
 	// The page below the body of an alert that slides shows right below
 	// its title, however high the body is (`fold_frame`).
@@ -397,7 +407,7 @@ show :: proc(ctx: ^Ctx) {
 	// After new text sizes (a pinch goes through many), room for their
 	// glyphs: the frame before holds no place in the atlas now.
 	text.cache_prepare(&ctx.cache)
-	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	show_quads(ctx)
 	other_part := ctx.shown_y1 <= ctx.emptied_y0 || ctx.shown_y0 >= ctx.emptied_y1
 	if text.cache_retry_full(&ctx.cache, other_part) {
 		// Glyphs of this display had no room, and the atlas had glyphs
@@ -407,7 +417,14 @@ show :: proc(ctx: ^Ctx) {
 		ctx.emptied_y0, ctx.emptied_y1 = ctx.shown_y0, ctx.shown_y1
 		clear(&ctx.rects)
 		clear(&ctx.glyphs)
-		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+		show_quads(ctx)
+	}
+	if ctx.plain_on {
+		// The source has no pictures.
+		renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], nil)
+		show_selection(ctx)
+		ctx.display_valid = true
+		return
 	}
 	show_pictures(ctx)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
@@ -422,6 +439,16 @@ show :: proc(ctx: ^Ctx) {
 	}
 	show_selection(ctx)
 	ctx.display_valid = true
+}
+
+// The quads of the shown part: of the page, or of the source.
+@(private)
+show_quads :: proc(ctx: ^Ctx) {
+	if ctx.plain_on {
+		source.display(&ctx.plain, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.glyphs, &ctx.glyph_buffer)
+	} else {
+		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	}
 }
 
 // A picture of the display list with fewer pixels at the renderer than
@@ -507,6 +534,12 @@ free_gone :: proc(ctx: ^Ctx) {
 @(private)
 keep_window :: proc(ctx: ^Ctx) {
 	height := f64(ctx.height)
+	if ctx.plain_on {
+		if ctx.plain_valid {
+			source.keep(&ctx.plain, ctx.scroll - KEPT_ABOVE * height, ctx.scroll + KEPT_BELOW * height)
+		}
+		return
+	}
 	layout.keep(&ctx.page, ctx.scroll - KEPT_ABOVE * height, ctx.scroll + KEPT_BELOW * height)
 }
 
@@ -587,6 +620,11 @@ front_drag :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 @(private)
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
+	if ctx.plain_on {
+		// The source has no selection, no caret, and no Find yet.
+		renderer.set_selection(&ctx.gpu, nil)
+		return
+	}
 	// The matches of Find are under the selection.
 	find_refresh(ctx)
 	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
@@ -737,7 +775,8 @@ layout_changed :: proc(ctx: ^Ctx) {
 left_shown_part :: proc(ctx: ^Ctx) -> bool {
 	height := f64(ctx.height)
 	margin := SHOWN_MARGIN * height
-	return (ctx.shown_y0 > ctx.page.origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
+	origin := ctx.plain_on ? ctx.plain.origin : ctx.page.origin
+	return (ctx.shown_y0 > origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
 }
 
 // Starts the runtime of the core, one time for the process: each call
@@ -798,6 +837,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
+	plain_end(ctx)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
 	layout.code_colors_destroy(&ctx.code_colors)
@@ -915,6 +955,7 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
+	ctx.plain_valid = false
 }
 
 // Takes a new text of the document. See the header.
@@ -1864,6 +1905,8 @@ change_moved :: proc(ctx: ^Ctx, change: document.Change) {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
+	// `commit` takes the edit out of `pending`.
+	edit, bytes := pending.edit, pending.bytes
 	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
 	change_moved(ctx, change)
@@ -1878,6 +1921,9 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	free_gone(ctx)
 	if change.count == 0 {
 		ctx.selection, ctx.place = {}, {}
+	}
+	if ctx.plain_on {
+		plain_changed(ctx, edit, bytes)
 	}
 }
 
@@ -2611,6 +2657,9 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		return false // the source has no caret and no selection yet
+	}
 	history.seal(&ctx.history)
 	if _, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && ctx.layout_valid {
 		// The panel of front matter is no text of the document.
@@ -2671,6 +2720,9 @@ mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		return false // the source has no caret and no selection yet
+	}
 	history.seal(&ctx.history)
 	if ctx.doc.count == 0 {
 		// As `mdcore_caret_set`.
@@ -3651,15 +3703,12 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	}
 	ctx.width = f32(width)
 	page_width := layout.page_width(ctx.width, ctx.page_width)
-	if !ctx.layout_valid || page_width != ctx.layout_width {
+	if ctx.plain_on {
+		plain_resize(ctx, page_width, f32(height))
+	} else if !ctx.layout_valid || page_width != ctx.layout_width {
 		take_place(ctx)
 		ctx.layout_width = page_width
-		ctx.page.view_height = figure_view(f32(height), ctx.top_inset)
-		layout.begin(&ctx.page, &ctx.doc, ctx.style, page_width)
-		// The text that the reader was at keeps its height on the page.
-		layout.restore_place(&ctx.page, ctx.place)
-		ctx.layout_valid = true
-		layout_changed(ctx)
+		page_begin(ctx, f32(height))
 	} else {
 		figures_refit(ctx, figure_view(f32(height), ctx.top_inset))
 	}
@@ -3670,6 +3719,20 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
+}
+
+// Starts the layout of the page at the width of the view, with the text
+// that the reader was at (`Ctx.place`) at the height it had.
+@(private)
+page_begin :: proc(ctx: ^Ctx, height: f32) {
+	// Each call that asks the page for a thing finds none while the
+	// source shows, because the page has no layout then.
+	assert(!ctx.plain_on)
+	ctx.page.view_height = figure_view(height, ctx.top_inset)
+	layout.begin(&ctx.page, &ctx.doc, ctx.style, ctx.layout_width)
+	layout.restore_place(&ctx.page, ctx.place)
+	ctx.layout_valid = true
+	layout_changed(ctx)
 }
 
 @(export)
@@ -3695,6 +3758,10 @@ mdcore_layout_end :: proc "c" (handle: rawptr) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		plain_layout_end(ctx)
+		return
+	}
 	if !ctx.layout_valid {
 		return
 	}
@@ -3755,7 +3822,11 @@ mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
-	top^, height^ = ctx.page.origin, ctx.page.content_height
+	if ctx.plain_on {
+		top^, height^ = plain_area(ctx)
+	} else {
+		top^, height^ = ctx.page.origin, ctx.page.content_height
+	}
 	return c.long(ctx.revision)
 }
 
@@ -3821,6 +3892,13 @@ scroll_to :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
 	ctx.scroll = scroll_y
 	keep_window(ctx)
 	height := f64(ctx.height)
+	if ctx.plain_on {
+		if !source.laid_out(&ctx.plain, ctx.scroll - NEEDED_ABOVE * height, ctx.scroll + NEEDED_BELOW * height) &&
+		   source.lay_out(&ctx.plain, ctx.scroll - LAID_ABOVE * height, ctx.scroll + LAID_BELOW * height, anchor_y) {
+			layout_changed(ctx)
+		}
+		return
+	}
 	if !layout.laid_out(&ctx.page, ctx.scroll - NEEDED_ABOVE * height, ctx.scroll + NEEDED_BELOW * height) &&
 	   layout.lay_out(&ctx.page, ctx.scroll - LAID_ABOVE * height, ctx.scroll + LAID_BELOW * height, anchor_y) {
 		layout_changed(ctx)
@@ -3832,10 +3910,14 @@ scroll_to :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
 // calls this first.
 @(private)
 take_place :: proc(ctx: ^Ctx) {
-	if !ctx.layout_valid || !sync.atomic_load(&ctx.place_stale) {
+	if !(ctx.plain_on ? ctx.plain_valid : ctx.layout_valid) || !sync.atomic_load(&ctx.place_stale) {
 		return
 	}
 	sync.atomic_store(&ctx.place_stale, false)
+	if ctx.plain_on {
+		plain_take_place(ctx)
+		return
+	}
 	// Only the line of the place needs its records: the first line of
 	// text at or below the height. That can be some way down (below a
 	// rule, below blank lines of a code block), so the range grows until
@@ -3872,6 +3954,43 @@ mdcore_note_scroll :: proc "c" (handle: rawptr, scroll_y: f64) {
 	}
 }
 
+// What a frame of the page does before it is drawn: the layout of what
+// the view shows, and the quads of it.
+@(private)
+page_frame :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
+	// Before the layout of the frame: the last frame of a slide of
+	// an alert that closes makes its blocks again.
+	if s, slides := ctx.fold_slide.?; slides && fold_time(s) >= 1 {
+		take_place(ctx)
+		fold_slide_end(ctx)
+	}
+	scroll_to(ctx, scroll_y, anchor_y)
+	// The chevron of an alert whose body slides turns with it: a new
+	// display list for each step of the turn.
+	if s, slides := ctx.fold_slide.?; slides && layout.fold_turn(&ctx.page, s.title, fold_open(s)) {
+		ctx.display_valid = false
+	}
+	// A figure whose draw gave no pixels is asked for again now: a
+	// display list that stays would not ask (`show_pictures`).
+	if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
+		ctx.display_valid = false
+	}
+	if !ctx.display_valid || left_shown_part(ctx) {
+		// The time before the display list: the list asks for each
+		// figure in the view whose retry time is before it (it reads
+		// the clock after this), so those wait no more. A figure whose
+		// time comes while the list is made can be asked or not: it
+		// still waits, and gets one more frame.
+		before := time.tick_now()
+		show(ctx)
+		ctx.figure_shown_at = before
+		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
+	}
+	if ctx.find_bounce || ctx.bounce_shown {
+		bounce_show(ctx)
+	}
+}
+
 // `anchor_y`: the height of the page whose text stays where it is when
 // this frame lays out a part.
 @(private)
@@ -3887,39 +4006,19 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	frame: renderer.Frame
 	{
 		hold(ctx)
-		if !ctx.layout_valid {
-			return
-		}
-		// Before the layout of the frame: the last frame of a slide of
-		// an alert that closes makes its blocks again.
-		if s, slides := ctx.fold_slide.?; slides && fold_time(s) >= 1 {
-			take_place(ctx)
-			fold_slide_end(ctx)
-		}
-		scroll_to(ctx, scroll_y, anchor_y)
-		// The chevron of an alert whose body slides turns with it: a new
-		// display list for each step of the turn.
-		if s, slides := ctx.fold_slide.?; slides && layout.fold_turn(&ctx.page, s.title, fold_open(s)) {
-			ctx.display_valid = false
-		}
-		// A figure whose draw gave no pixels is asked for again now: a
-		// display list that stays would not ask (`show_pictures`).
-		if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
-			ctx.display_valid = false
-		}
-		if !ctx.display_valid || left_shown_part(ctx) {
-			// The time before the display list: the list asks for each
-			// figure in the view whose retry time is before it (it reads
-			// the clock after this), so those wait no more. A figure whose
-			// time comes while the list is made can be asked or not: it
-			// still waits, and gets one more frame.
-			before := time.tick_now()
-			show(ctx)
-			ctx.figure_shown_at = before
-			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
-		}
-		if ctx.find_bounce || ctx.bounce_shown {
-			bounce_show(ctx)
+		if ctx.plain_on {
+			if !ctx.plain_valid {
+				return
+			}
+			scroll_to(ctx, scroll_y, anchor_y)
+			if !ctx.display_valid || left_shown_part(ctx) {
+				show(ctx)
+			}
+		} else {
+			if !ctx.layout_valid {
+				return
+			}
+			page_frame(ctx, scroll_y, anchor_y)
 		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
 		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx), fold_frame(ctx))
@@ -4881,6 +4980,12 @@ mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 		if ctx.layout_valid {
 			figures_refit(ctx, figure_view(ctx.height, inset))
 		}
+		if ctx.plain_valid {
+			// The room below the last line is of the view below the
+			// strip, so the page has another height: the host reads it.
+			source.resize(&ctx.plain, ctx.layout_width, plain_past_end(ctx))
+			layout_changed(ctx)
+		}
 	}
 }
 
@@ -5813,6 +5918,11 @@ mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
 	}
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
+	if ctx.plain_valid {
+		line, _ := source.line_at(&ctx.plain, y)
+		start, _ := source.line_range(&ctx.plain, line)
+		return c.long(document.heading_before(&ctx.doc, start))
+	}
 	// With no layout the answer is not known, as while a frame works.
 	if !ctx.layout_valid {
 		return -2
@@ -5827,6 +5937,10 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		y^ = plain_heading_top(ctx, int(index)) or_return
+		return true
+	}
 	if !ctx.layout_valid {
 		return false
 	}
@@ -5910,6 +6024,12 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	index^, total^ = 0, 0
+	// The source has no Find yet. A text of no length ends the search
+	// of the page, which else shows its matches again after the switch
+	// back.
+	if ctx.plain_on && length > 0 {
+		return false
+	}
 	asked := query[:max(int(length), 0)]
 	needle := document.find_needle(asked, context.temp_allocator)
 	// The same text as it was given: one with other large letters is a
@@ -6119,6 +6239,9 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		return // the source has no caret and no selection yet
+	}
 	history.seal(&ctx.history)
 	if phase != 1 {
 		ctx.front_press = nil
@@ -6293,6 +6416,9 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		return false // the source has no caret and no selection yet
+	}
 	history.seal(&ctx.history)
 	if row, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && row >= ctx.front_rows[0] && row < ctx.front_rows[1] {
 		// Selected rows of the panel that have the place stay.
@@ -6376,6 +6502,9 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		return // the source has no caret and no selection yet
+	}
 	ctx.selection = document.select_all(&ctx.doc)
 	// Its highlight is made with the next frame (`select_between` makes
 	// it now: for all of a long document that is 0.7 ms more).

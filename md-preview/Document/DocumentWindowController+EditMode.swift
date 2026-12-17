@@ -61,7 +61,8 @@ extension DocumentWindowController {
     }
 
     /// The source mode is of the web editor: the native renderer's Edit
-    /// mode does not have it.
+    /// mode has it only when that view is on
+    /// (`NativeRendererView.hasSourceView`).
     var canToggleSourceMode: Bool {
         isEditing && mainSplit?.formattingEditor?.formattingControls.contains(.sourceMode) == true
     }
@@ -135,6 +136,7 @@ extension DocumentWindowController {
 
     func applyEditorSourceModeSetting() {
         mainSplit?.editorViewController?.applySourceMode()
+        (mainSplit?.formattingEditor as? NativeRendererView)?.applySourceMode()
         updateSourceModeButton()
     }
 

@@ -1,0 +1,228 @@
+// The view of the source of the document (`source`): what `mdcore.odin`
+// does for the page, for a view that shows the Markdown as plain text.
+// The document, its source, its history, and the renderer are the same
+// ones; only what is laid out and drawn is another thing. The page has
+// no layout while the source shows (`Ctx.layout_valid` is false), so
+// each call that asks the page for something finds nothing there.
+package mdcore
+
+import "core:math"
+import "core:sync"
+import "base:runtime"
+import "document"
+import "layout"
+import "renderer"
+import "source"
+import "text"
+
+// The size of the text of the source, in sizes of the text of the page,
+// and how much of the soft color the number of a line has: the sizes of
+// the source mode of the web editor.
+PLAIN_SIZE :: 0.923
+PLAIN_NUMBER_ALPHA :: 0.6
+
+// See the header.
+@(export)
+mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	// The place of the reader is a look at the source, and no frame has
+	// the view of before.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	sync.lock(&ctx.draw_lock)
+	defer sync.unlock(&ctx.draw_lock)
+	hold(ctx)
+	if on == ctx.plain_on {
+		return
+	}
+	take_place(ctx)
+	if on {
+		// The place of the reader in the page stays (`Ctx.place`), and
+		// follows the changes of the text: the view of the source starts
+		// from it (`plain_begin`).
+		// No caret and no selection of the page: they are places in the
+		// texts of blocks.
+		ctx.caret = -1
+		ctx.selection = {}
+		ctx.select_from = nil
+		front_rows_end(ctx)
+		reveal_update(ctx)
+		ctx.fold_slide = nil
+		// The pictures of the page show no more (an animated one would
+		// go on with its frames), and the bounce of a match of Find is
+		// of the page: a frame of the source ends neither.
+		clear(&ctx.page.shown)
+		ctx.find_bounce, ctx.bounce_shown = false, false
+		renderer.set_overlay(&ctx.gpu, nil)
+		layout.begin(&ctx.page, nil, ctx.style, 0)
+		ctx.layout_valid = false
+		ctx.plain_on = true
+		if ctx.width > 0 {
+			plain_begin(ctx)
+		}
+	} else {
+		// The text of the first row of the view goes to the top of
+		// the view.
+		// A view of the source that never had a width has the place of
+		// the page still.
+		if ctx.plain_valid {
+			ctx.place = {}
+			if place, known := ctx.plain_place.?; known && ctx.doc.count > 0 && place.y > ctx.plain.origin + 0.5 {
+				ctx.place = {known = true, place = {at = document.address_of(&ctx.doc, clamp(place.offset, 0, len(ctx.doc.source)))}, y = place.y}
+			}
+		}
+		plain_end(ctx)
+		ctx.plain_on = false
+		if ctx.width > 0 {
+			page_begin(ctx, ctx.height)
+		}
+	}
+	layout_changed(ctx)
+}
+
+// Starts the view of the source at the width of the view, with the place
+// of the reader where it was. A view that comes from the page has the
+// line of the source of the text at the top of the page, at the top.
+@(private)
+plain_begin :: proc(ctx: ^Ctx) {
+	size := f32(ctx.style.body_size) * PLAIN_SIZE
+	number := ctx.style.secondary
+	number.a = u8(math.round(f32(number.a) * PLAIN_NUMBER_ALPHA))
+	style := source.Style {
+		face   = ctx.style.code_font,
+		size   = size,
+		zoom   = ctx.style.zoom > 0 ? f32(ctx.style.zoom) : 1,
+		text   = ctx.style.text,
+		number = number,
+	}
+	source.begin(&ctx.plain, ctx.doc.source, style, ctx.layout_width, plain_past_end(ctx))
+	ctx.plain_valid = true
+	if ctx.place.known && ctx.doc.count > 0 {
+		// Of the line of the page, not of its block: a reader in the
+		// middle of long code stays there. A line with no place in the
+		// source (a drawing) has the start of its block.
+		at := ctx.place.place.at
+		at.block = clamp(at.block, 0, ctx.doc.count - 1)
+		start, mapped := document.source_of(&ctx.doc, at)
+		if !mapped {
+			start = document.block_start(&ctx.doc, at.block)
+		}
+		ctx.plain_place = source.Place{offset = start, y = ctx.place.y}
+	}
+	ctx.place = {}
+	plain_restore_place(ctx)
+}
+
+// Ends the view of the source: the page shows again, or the view goes.
+@(private)
+plain_end :: proc(ctx: ^Ctx) {
+	source.destroy(&ctx.plain)
+	ctx.plain_valid = false
+	ctx.plain_place = nil
+}
+
+// The empty room below the last line: half of the view that the host
+// does not cover, so the last line can stand in its middle.
+@(private)
+plain_past_end :: proc(ctx: ^Ctx) -> f32 {
+	return figure_view(ctx.height, ctx.top_inset) / 2
+}
+
+// `mdcore_resize` for the view of the source.
+@(private)
+plain_resize :: proc(ctx: ^Ctx, page_width, height: f32) {
+	if !ctx.plain_valid {
+		ctx.layout_width, ctx.height = page_width, height
+		plain_begin(ctx)
+		layout_changed(ctx)
+		return
+	}
+	if page_width == ctx.layout_width && height == ctx.height {
+		return
+	}
+	take_place(ctx)
+	ctx.layout_width, ctx.height = page_width, height
+	source.resize(&ctx.plain, page_width, plain_past_end(ctx))
+	plain_restore_place(ctx)
+	layout_changed(ctx)
+}
+
+// `take_place` for the view of the source. The caller knows that the
+// host scrolled since the place was taken.
+@(private)
+plain_take_place :: proc(ctx: ^Ctx) {
+	at := transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
+	ctx.plain_place = source.take_place(&ctx.plain, at)
+}
+
+// The place of the reader at the height it had, in the view of the
+// source as it is now.
+@(private)
+plain_restore_place :: proc(ctx: ^Ctx) {
+	if place, known := ctx.plain_place.?; known {
+		source.restore_place(&ctx.plain, place)
+	}
+}
+
+// After a change of the source: the view has the new text. `edit` is
+// the range of the source of before that changed, and `bytes` how much
+// longer the source is: the place of the reader is in the text of
+// before, and moves with the text that it is in.
+@(private)
+plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int) {
+	if !ctx.plain_valid {
+		return
+	}
+	if place, known := &ctx.plain_place.?; known {
+		switch {
+		case place.offset >= edit.end:
+			place.offset += bytes
+		case place.offset > edit.start:
+			// In the text that went: the start of what took its place.
+			place.offset, place.below = edit.start, 0
+		}
+	}
+	source.set_text(&ctx.plain, ctx.doc.source)
+	plain_restore_place(ctx)
+	layout_changed(ctx)
+}
+
+// `mdcore_heading_top` for the view of the source: the height of the
+// line that the heading starts at. The lines of one view above it and
+// below it get their shaped text here, with the heading where it is: a
+// frame that goes there then finds no line above the heading that gets
+// more rows, which would move the heading down in the view.
+@(private)
+plain_heading_top :: proc(ctx: ^Ctx, index: int) -> (y: f64, ok: bool) {
+	if !ctx.plain_valid {
+		return
+	}
+	block := document.heading_block(&ctx.doc, index) or_return
+	line := source.line_of(&ctx.plain, document.block_start(&ctx.doc, block))
+	y = source.line_top(&ctx.plain, line)
+	if source.lay_out(&ctx.plain, y - f64(ctx.height), y + f64(ctx.height), y) {
+		layout_changed(ctx)
+		ctx.display_valid = false
+	}
+	return source.line_top(&ctx.plain, line), true
+}
+
+// The top and the height of the page of the source.
+@(private)
+plain_area :: proc "contextless" (ctx: ^Ctx) -> (top, height: f64) {
+	return ctx.plain.origin, source.content_height(&ctx.plain)
+}
+
+@(private)
+plain_layout_end :: proc(ctx: ^Ctx) {
+	if !ctx.plain_valid {
+		return
+	}
+	top, height := plain_area(ctx)
+	end := top + height
+	if source.lay_out(&ctx.plain, end - LAID_AT_END * f64(ctx.height), end, ctx.scroll) {
+		layout_changed(ctx)
+	}
+}

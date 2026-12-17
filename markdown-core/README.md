@@ -22,6 +22,7 @@ markdown-core/
     text/          fonts, line breaking, glyph bitmaps, the glyph cache
     formula/       the layout of math formulas, from pkg/ratex
     layout/        places of blocks and lines, the display list, the selection
+    source/        the Markdown source as lines of plain text, for the source view
     renderer/      draws the display list on the GPU
   extensions/      plug-ins that the core knows only through the contract:
     mermaid/       diagrams of `mermaid` code blocks, from pkg/diagram
@@ -468,7 +469,9 @@ in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
 quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. A picture that is pasted, or dragged to
+the web editor is not there yet: the source view shows the lines of the
+source with their numbers, but has no caret, so it is only in an app
+that is launched with `-MarkdownPreview.nativeSourceView YES`. A picture that is pasted, or dragged to
 the page from another app, goes into the document at the caret (for a
 drag, where the pointer lets it go): the pixels of the pasteboard are
 saved as a PNG in the pictures folder beside the document, as the web
