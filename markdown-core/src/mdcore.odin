@@ -1618,7 +1618,7 @@ Block_Style :: enum c.int {
 // caller holds `source_lock`.
 @(private)
 block_style :: proc(ctx: ^Ctx, t: Target, formats: document.Formats) -> Block_Style {
-	if ctx.doc.count == 0 || t.empty || !t.blocks {
+	if t.empty || !t.blocks {
 		return .None
 	}
 	first, last := t.first, t.last
@@ -3760,27 +3760,16 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
 	t := format_target(ctx) or_return
-	edit: document.Edit
-	from_after, to_after: int
-	character, has_edit: bool
-	// Not for a caret in an empty paragraph of the page (also one after
-	// a code block, whose offset is the block's): a tab there would
-	// make the text typed after it code.
-	// Nor for a selection of the source in a code block: lines of code
-	// that look like items of a list are code.
-	in_code := ctx.plain_on && t.from != t.to && ctx.doc.count > 0 && document.block_at(&ctx.doc, document.block_at_offset(&ctx.doc, t.from)).kind == .Code
-	if ctx.doc.count > 0 && !(t.from == t.to && t.empty && !outdent) && !in_code {
-		edit, from_after, to_after, character, has_edit = document.tab_edit(&ctx.doc, t.from, t.to, outdent, context.temp_allocator)
+	if ctx.plain_on {
+		return plain_indent(ctx, t, outdent)
 	}
-	if ctx.plain_on && (!has_edit || character) {
-		// The source is the text as it is: Tab at a caret with no
-		// level of a list to make is a tab.
-		// With a selection that is of no list, in its place.
-		return !outdent && plain_insert(ctx, "\t", .Other)
-	}
-	if !has_edit {
+	// Not for a caret in an empty paragraph (also one after a code
+	// block, whose offset is the block's): a tab there would make the
+	// text typed after it code.
+	if ctx.doc.count == 0 || (t.from == t.to && t.empty && !outdent) {
 		return false
 	}
+	edit, from_after, to_after, character := document.tab_edit(&ctx.doc, t.from, t.to, outdent, context.temp_allocator) or_return
 	if character {
 		// A tab character, as a typed one: in a code block with no line
 		// yet, it goes in a new line of the code. A step of Undo of its
