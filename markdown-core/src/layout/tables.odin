@@ -730,8 +730,7 @@ table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bo
 		}
 	} else if total > width {
 		narrow = true
-		padding := f32(columns) * 2 * pad_x
-		room := max(width - padding, f32(columns))
+		padding, room := cells_room(l, columns, width)
 		for &w in widths[:columns] {
 			w = w / (total - padding) * room
 		}
@@ -745,6 +744,15 @@ table_widths_sum :: proc(l: ^Layout, widths: []f32, width: f32, set, scrolls: bo
 		}
 	}
 	return widths, narrow
+}
+
+// Of a table of `columns` columns in `width`: the room that the
+// padding of its cells takes, and the room that is left for their text.
+@(private)
+cells_room :: proc(l: ^Layout, columns: int, width: f32) -> (padding, room: f32) {
+	pad_x, _ := cell_pad(l)
+	padding = f32(columns) * 2 * pad_x
+	return padding, max(width - padding, f32(columns))
 }
 
 // Lays out rows of a table down to `until`, so a table of many rows does
@@ -776,11 +784,15 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	known := part.table.shaped
 	if l.next == 0 {
 		table_progress_delete(&part.table)
-		part.table.columns, part.table.narrow = table_widths(l, l.open, b, width, &shaped)
+		placed := &work.boxes[len(work.boxes) - 1]
+		if on_paper(l) {
+			part.table.columns, part.table.narrow, placed.scale = paper_table(l, b, width, &shaped)
+		} else {
+			part.table.columns, part.table.narrow = table_widths(l, l.open, b, width, &shaped)
+		}
 		// As far left as the reader moved it, and not further than it
 		// is wider than its room now.
 		key := Code_Key{l.open, b.source}
-		placed := &work.boxes[len(work.boxes) - 1]
 		placed.code_x = 0
 		if view, moved := l.code_views[key]; moved && view.table {
 			placed.code_x = clamp(view.x, 0, table_most_x(l, b, part.table.columns[columns], width))
@@ -910,6 +922,9 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	// last row that is there.
 	frame_down_to(work, box, b, l.y)
 	if l.next >= rows {
+		if work.boxes[len(work.boxes) - 1].scale > 0 {
+			paper_table_scale(l, b, x)
+		}
 		table_progress_delete(&part.table)
 		return true
 	}

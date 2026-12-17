@@ -61,14 +61,15 @@ teardown :: proc(f: ^Fixture) {
 	}
 }
 
-// The right edge of the widest record of a box.
+// The right edge of the widest record of a box. The text of a table
+// that paper makes smaller is that much narrower (`paper_table`).
 @(private = "file")
 right_of :: proc(part: ^Part, box: Box) -> (right: f32) {
 	for d in part.decor[box.decor_first:box.decor_end] {
 		right = max(right, d.x + d.w)
 	}
 	for line in part.lines[box.line_first:box.line_end] {
-		right = max(right, line.x + line.line.width)
+		right = max(right, line.x + line.line.width * box_scale(box))
 	}
 	return
 }
@@ -867,4 +868,83 @@ test_a_page_draws_only_its_own_records :: proc(t: ^testing.T) {
 			}
 		}
 	}
+}
+
+// A table of many columns whose words do not fit in the column of
+// paper at their least widths: paper makes all of it smaller, as one
+// piece, and breaks no word. The text before and after it keeps its
+// size, and the text after it comes right below its smaller frame.
+@(test)
+test_a_dense_table_is_smaller_on_paper :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Before the table.\n\n")
+	for row in 0 ..< 4 {
+		for column in 0 ..< 30 {
+			if row == 1 {
+				strings.write_string(&b, "|---")
+			} else {
+				fmt.sbprintf(&b, "| cell%02d", column)
+			}
+		}
+		strings.write_string(&b, "|\n")
+	}
+	strings.write_string(&b, "\nAfter the table.\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	before, table, after := part.boxes[0], part.boxes[1], part.boxes[2]
+	testing.expect(t, table.scale > 0 && table.scale < 1, "the table is smaller")
+	edge := f.page.column_x + f.page.column
+	testing.expect(t, right_of(part, table) <= edge + 0.5, "in the column")
+	// Each cell is one word on one line: 30 columns of 3 rows.
+	testing.expect_value(t, table.line_end - table.line_first, 90)
+	// The frame ends at the bottom of the box, and the text after it
+	// starts below that, with the size of the text before.
+	frame := part.decor[table.decor_first + FRAME_AROUND]
+	testing.expect(t, abs(frame.y + frame.h - table.bottom) < 1, "the box ends with its frame")
+	testing.expect(t, after.top >= table.bottom)
+	testing.expect_value(t, part.lines[after.line_first].height, part.lines[before.line_first].height)
+	// Its text is drawn smaller, by the scale of the table.
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, f.page.origin, f.page.origin + f64(f.page.content_height), &ops)
+	scaled, plain := 0, 0
+	for op in ops {
+		if o, is_text := op.(Paper_Text); is_text {
+			if o.scale == table.scale {
+				scaled += 1
+			} else if o.scale == 0 {
+				plain += 1
+			}
+		}
+	}
+	testing.expect_value(t, scaled, 90)
+	testing.expect_value(t, plain, 2)
+}
+
+// A table with a word wider than all of the column (an address): the
+// word breaks in its cell, and the table keeps the size of its text.
+@(test)
+test_a_table_with_a_long_word_keeps_its_size_on_paper :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| Name | Address |\n|---|---|\n| Home | https://")
+	for _ in 0 ..< 20 {
+		strings.write_string(&b, "averyveryverylongpathname/")
+	}
+	strings.write_string(&b, " |\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	table := part.boxes[0]
+	testing.expect_value(t, table.scale, 0)
+	testing.expect(t, right_of(part, table) <= f.page.column_x + f.page.column + 0.5, "in the column")
+	// Two cells of one line, and the address on more lines.
+	testing.expect(t, table.line_end - table.line_first > 4, "the word breaks")
 }

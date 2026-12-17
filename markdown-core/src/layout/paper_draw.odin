@@ -49,6 +49,9 @@ Paper_Glyph :: struct {
 	id:    u16,
 	x, y:  f32,
 	color: base.Color,
+	// Of a table that paper makes smaller: the size of the glyph, from
+	// its pen (`paper_table`). 0 for its own size.
+	scale: f32,
 }
 
 // A line of text, its left at x and the line it stands on at `baseline`,
@@ -59,6 +62,9 @@ Paper_Text :: struct {
 	x:        f32,
 	baseline: f32,
 	pieces:   []text.Color_Piece,
+	// As `Paper_Glyph.scale`, from the start of the line on its
+	// baseline.
+	scale:    f32,
 }
 
 // The drawing of a figure: its markup (SVG) in the rectangle. Memory of
@@ -232,7 +238,7 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 			case .Grid:
 				// With a radius, the frame of the table: a line of one
 				// point.
-				append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, ring = d.radius > 0 ? 1 : 0, color = color})
+				append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, ring = d.radius > 0 ? box_scale(box) : 0, color = color})
 			case .Bar:
 				// Square at each end that goes on: with no round corner,
 				// no radius at all.
@@ -312,6 +318,17 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		}
 		line := shaped_line(l, p, i)^
 		para := &part.paras[line.para]
+		// A line of a table that paper made smaller: its steps are made
+		// at the size of its text, from its top left, and then made
+		// smaller from there (`paper_table_scale`).
+		scale := i >= table_first_line(part.rows, box) ? box.scale : 0
+		first_op := len(out)
+		if scale > 0 {
+			line.height /= scale
+		}
+		defer if scale > 0 {
+			paper_scale_ops(out[first_op:], line.x, line.top + dy, scale)
+		}
 		baseline := line_baseline(line.top, line.height, line.line.ascent, line.line.descent)
 		color := plain_line_color(l, para)
 		pieces := make([dynamic]text.Color_Piece, 0, 4, context.temp_allocator)
@@ -380,7 +397,40 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 				}
 			}
 		}
-		out[text_step] = Paper_Text{line.line, line.x, baseline + dy, pieces[:]}
+		out[text_step] = Paper_Text{line = line.line, x = line.x, baseline = baseline + dy, pieces = pieces[:]}
+	}
+}
+
+// Makes steps `scale` of their size, from (x, y).
+@(private = "file")
+paper_scale_ops :: proc(ops: []Paper_Op, x, y, scale: f32) {
+	at :: proc(px, py: ^f32, x, y, scale: f32) {
+		px^, py^ = x + (px^ - x) * scale, y + (py^ - y) * scale
+	}
+	for &op in ops {
+		switch &o in op {
+		case Paper_Fill:
+			at(&o.x, &o.y, x, y, scale)
+			o.w, o.h, o.radius, o.ring = o.w * scale, o.h * scale, o.radius * scale, o.ring * scale
+		case Paper_Shape:
+			at(&o.x, &o.y, x, y, scale)
+			o.size *= scale
+		case Paper_Glyph:
+			at(&o.x, &o.y, x, y, scale)
+			o.scale = scale
+		case Paper_Text:
+			at(&o.x, &o.baseline, x, y, scale)
+			o.scale = scale
+		case Paper_Figure:
+			at(&o.x, &o.y, x, y, scale)
+			o.w, o.h = o.w * scale, o.h * scale
+		case Paper_Image:
+			at(&o.x, &o.y, x, y, scale)
+			o.w, o.h, o.radius = o.w * scale, o.h * scale, o.radius * scale
+		case Paper_Link:
+			at(&o.x, &o.y, x, y, scale)
+			o.w, o.h = o.w * scale, o.h * scale
+		}
 	}
 }
 
@@ -451,7 +501,7 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 			append(&l.formulas.paper, Formula_Run{text.font_retain(run.font), run.first, run.end})
 			for k in run.first ..< run.end {
 				at := record.wrong.at[k]
-				append(out, Paper_Glyph{run.font, record.wrong.ids[k], x + at.x, baseline - at.y, FORMULA_ERROR})
+				append(out, Paper_Glyph{font = run.font, id = record.wrong.ids[k], x = x + at.x, y = baseline - at.y, color = FORMULA_ERROR})
 			}
 		}
 		return
@@ -474,7 +524,7 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 		if id == 0 {
 			continue
 		}
-		append(out, Paper_Glyph{face, id, x + g.x * em, box + g.y * em, formula_tint(g.color, color)})
+		append(out, Paper_Glyph{font = face, id = id, x = x + g.x * em, y = box + g.y * em, color = formula_tint(g.color, color)})
 	}
 	for path in record.paths {
 		append(out, Paper_Shape{x + path.x * em, box + path.y * em, em, path.commands, path.fill, formula_tint(path.color, color), true})
@@ -504,6 +554,6 @@ paper_panel_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 		baseline := line_baseline(placed.top, shown.line_height, placed.line.ascent, placed.line.descent)
 		pieces := make([]text.Color_Piece, 1, context.temp_allocator)
 		pieces[0] = {0, shown.color, 0}
-		append(out, Paper_Text{placed.line, placed.x, baseline + dy, pieces})
+		append(out, Paper_Text{line = placed.line, x = placed.x, baseline = baseline + dy, pieces = pieces})
 	}
 }

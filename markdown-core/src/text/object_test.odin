@@ -1,5 +1,6 @@
 package text
 
+import "../base"
 import "core:testing"
 
 // A run that is no text has the room that it asks for in its line, and
@@ -47,4 +48,26 @@ test_a_byte_order_mark_at_the_start_is_a_character :: proc(t: ^testing.T) {
 	defer line_destroy(line)
 	testing.expect(t, ok)
 	testing.expect_value(t, line.end, len(s))
+}
+
+// The least width of a paragraph is its widest word: Latin text breaks
+// at its spaces, and Japanese text between its characters.
+@(test)
+test_the_least_width_is_the_widest_word :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	width :: proc(s: string, font: base.Font) -> (natural, least: f32) {
+		p := paragraph_create(s, {{start = 0, end = len(s), font = font}})
+		defer paragraph_destroy(p)
+		return paragraph_natural_width(p), paragraph_least_width(p)
+	}
+	word, _ := width("internationalization", font)
+	natural, least := width("a internationalization of words", font)
+	testing.expect(t, abs(least - word) < 0.01, "the widest word")
+	testing.expect(t, least < natural)
+	one, _ := width("日", font)
+	_, japanese := width("日本語の文章です", font)
+	testing.expect(t, japanese < one * 1.5, "Japanese breaks between characters")
+	_, empty := width("", font)
+	testing.expect_value(t, empty, 0)
 }

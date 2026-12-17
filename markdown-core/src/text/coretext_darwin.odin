@@ -596,6 +596,31 @@ paragraph_natural_width :: proc(p: ^Paragraph) -> f32 {
 	return f32(CT.LineGetTypographicBounds(line, nil, nil, nil))
 }
 
+// The least width that the paragraph's lines can have with no word cut:
+// the width of its widest piece between two places where a line can
+// break (the rules of the system, which knows the breaks of each
+// script), with no space at its end. A table on paper that cannot give
+// a column this width is made smaller as a whole (`layout.paper_table`).
+paragraph_least_width :: proc(p: ^Paragraph) -> f32 {
+	if p.len == 0 {
+		return 0
+	}
+	all := CF.Range{0, CF.Index(p.len16)}
+	pieces := CF.StringTokenizerCreate(nil, CF.AttributedStringGetString(CF.AttributedStringRef(p.astr)), all, CF.kStringTokenizerUnitLineBreak, nil)
+	if pieces == nil {
+		return paragraph_natural_width(p)
+	}
+	defer CF.Release(CF.TypeRef(pieces))
+	least: f64
+	for CF.StringTokenizerAdvanceToNextToken(pieces) != CF.StringTokenizerTokenType_None {
+		piece := CF.StringTokenizerGetCurrentTokenRange(pieces)
+		line := CT.TypesetterCreateLine(typesetter(p), piece)
+		least = max(least, CT.LineGetTypographicBounds(line, nil, nil, nil) - CT.LineGetTrailingWhitespaceWidth(line))
+		CF.Release(CF.TypeRef(line))
+	}
+	return f32(least)
+}
+
 // ---- Widths with no shaping -------------------------------------------------
 
 // The first and the number of the characters that `Widths` knows: the

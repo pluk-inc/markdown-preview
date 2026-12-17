@@ -57,14 +57,37 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 		case layout.Paper_Shape:
 			paper_shape(cg, o)
 		case layout.Paper_Glyph:
-			text.paper_draw_glyph(o.font, o.id, ctx, o.x, o.y, o.color)
+			x, y := scaled(cg, o.x, o.y, o.scale)
+			defer if o.scale > 0 {
+				CG.ContextRestoreGState(cg)
+			}
+			text.paper_draw_glyph(o.font, o.id, ctx, x, y, o.color)
 		case layout.Paper_Text:
-			text.paper_draw_line(o.line, ctx, o.x, o.baseline, o.pieces)
+			x, y := scaled(cg, o.x, o.baseline, o.scale)
+			defer if o.scale > 0 {
+				CG.ContextRestoreGState(cg)
+			}
+			text.paper_draw_line(o.line, ctx, x, y, o.pieces)
 		case layout.Paper_Figure:
 			paper_figure(cg, o)
 		case layout.Paper_Image, layout.Paper_Link:
 		}
 	}
+}
+
+// Where to draw what stands at (x, y) with a `scale` (0 for none): with
+// one, the state of the context is saved, and what is drawn at (0, 0) is
+// `scale` of its size at (x, y), the text of a table that paper makes
+// smaller (`layout.paper_table`). The caller then restores the state.
+@(private = "file")
+scaled :: proc(cg: CG.ContextRef, x, y, scale: f32) -> (f32, f32) {
+	if scale <= 0 {
+		return x, y
+	}
+	CG.ContextSaveGState(cg)
+	CG.ContextTranslateCTM(cg, f64(x), f64(y))
+	CG.ContextScaleCTM(cg, f64(scale), f64(scale))
+	return 0, 0
 }
 
 // Clips to the page from its top to `height`. A path, not

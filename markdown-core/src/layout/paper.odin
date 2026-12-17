@@ -15,6 +15,7 @@
 // final heights. A host does it off the main thread.
 package layout
 
+import "../document"
 import "../text"
 import "core:math"
 import "core:slice"
@@ -251,6 +252,135 @@ paper_pages :: proc(l: ^Layout, allocator := context.allocator) -> []Paper_Page 
 		}
 	}
 	return pages[:]
+}
+
+// The widths of the columns of a table on paper, which cannot scroll,
+// as `table_widths` gives them, and the scale that the table gets at its
+// end (`paper_table_scale`), or 0. A column gets at least its least
+// width, the one of its widest word, so no word breaks: the columns of a
+// table that is wider than its room get their least widths and a part
+// of the rest of the room for what they need more. When the least
+// widths do not fit, the table is laid out at those widths and is then
+// made smaller as one piece, to the width of the room, as the web path
+// does (`ExportTableLayout`). A word that is wider than the room alone
+// (an address) gets a part of the room and breaks: the table then keeps
+// the size of its text.
+@(private)
+paper_table :: proc(l: ^Layout, b: ^document.Block, width: f32, shaped: ^[dynamic]Shaped_Cell) -> (columns: []f32, narrow: bool, scale: f32) {
+	// The width that each column needs for one line of each cell.
+	columns, _ = table_widths(l, l.open, b, max(f32), shaped)
+	count := b.columns
+	if columns[count] <= width {
+		return
+	}
+	pad_x, _ := cell_pad(l)
+	padding, room := cells_room(l, count, width)
+	least := make([]f32, count, context.temp_allocator)
+	head, body := table_looks(l, b, width)
+	each: []text.Advance
+	for &cell, index in b.cells[:document.table_rows(b) * count] {
+		column := index % count
+		// A column that has its natural width needs no more cells.
+		if least[column] >= columns[column] {
+			continue
+		}
+		// A point more than the widest word, as the natural width has
+		// (`TABLE_FIT`).
+		least[column] = max(least[column], cell_least_width(l, b, &cell, index < count ? head : body, &each) + 2 * TABLE_FIT)
+	}
+	least_sum, more: f32
+	for &w, column in least {
+		// Wider than a table of this one column can be.
+		if w > width - 2 * pad_x {
+			w = room / f32(count)
+		}
+		w = clamp(w, TABLE_COLUMN_LEAST, columns[column])
+		least_sum += w
+		more += columns[column] - w
+	}
+	if least_sum > room {
+		copy(columns, least)
+		columns[count] = least_sum + padding
+		return columns, true, width / columns[count]
+	}
+	rest := room - least_sum
+	for &w, column in columns[:count] {
+		w = least[column] + (more > 0 ? (w - least[column]) / more * rest : 0)
+	}
+	columns[count] = room + padding
+	return columns, true, 0
+}
+
+// The width of the widest word of a cell. A cell of plain words that the
+// layout breaks with no shaping (`text.widths_breaks_known`) is measured
+// that way, from the numbers of its bytes, at the places where
+// `text.widths_break` breaks a line; each other one is shaped, and the
+// text system finds its breaks. `each`: memory for the numbers, which
+// the calls share.
+@(private = "file")
+cell_least_width :: proc(l: ^Layout, b: ^document.Block, cell: ^document.Text, look: Text_Look, each: ^[]text.Advance) -> (least: f32) {
+	s := string(cell.bytes)
+	if len(each^) < len(s) {
+		each^ = make([]text.Advance, max(len(s), 64), context.temp_allocator)
+	}
+	if m, ok := cell_measure(l, b, cell, look, each^); ok && m.plain && text.widths_breaks_known(s) {
+		word: f64
+		for i in 0 ..< len(s) {
+			if s[i] == ' ' {
+				word = 0
+				continue
+			}
+			word += m.each[i].single + m.each[i].kern
+			least = max(least, f32(word))
+			// A line can end after a "-" that a letter comes after.
+			if s[i] == '-' && i + 1 < len(s) && (s[i + 1] | 0x20) >= 'a' && (s[i + 1] | 0x20) <= 'z' {
+				word = 0
+			}
+		}
+		return
+	}
+	para := cell_para(cell, look)
+	shape_para(l, l.open, &para)
+	if para.handle != nil {
+		least = text.paragraph_least_width(para.handle)
+		text.paragraph_destroy(para.handle)
+	}
+	return
+}
+
+// Makes the records of the table that ends now `Box.scale` of their
+// size, from its top left (x, the top of its box), and the bottom of the
+// layout with them: its frame and the records and lines of its rows. The
+// bars of its quotes stay where they are across and get its height, as
+// the lines of its frame (`frame_down_to`); the mark or the number of
+// its list item stays as it is.
+@(private)
+paper_table_scale :: proc(l: ^Layout, b: ^document.Block, x: f32) {
+	work := &l.work
+	box := &work.boxes[len(work.boxes) - 1]
+	scale, top := box.scale, box.top
+	at :: proc(v, from, scale: f32) -> f32 {
+		return from + (v - from) * scale
+	}
+	// The box gets the ends of its records after this (`advance`): its
+	// first row has the start of the records of the rows.
+	first := work.rows[box.row_first]
+	frame := work.decor[box.decor_first:][:FRAME_LINES + b.columns - 1]
+	rows := work.decor[first.decor:]
+	for records in ([2][]Decor{frame, rows}) {
+		for &d in records {
+			d.x, d.y, d.w, d.h = at(d.x, x, scale), at(d.y, top, scale), d.w * scale, d.h * scale
+			d.radius *= scale
+		}
+	}
+	for &line in work.lines[first.line:] {
+		line.x, line.top, line.height = at(line.x, x, scale), at(line.top, top, scale), line.height * scale
+	}
+	for &row in work.rows[box.row_first:] {
+		row.top = at(row.top, top, scale)
+	}
+	l.y = at(l.y, top, scale)
+	frame_down_to(work, box^, b, l.y)
 }
 
 // The height of a line of the panel, as paper draws it (`on_page` of
