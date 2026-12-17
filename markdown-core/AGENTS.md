@@ -13,16 +13,17 @@ timeline; do not rewrite its history.
 
 Replace the web view as the reader's renderer with a renderer that draws in
 the app process: text on screen with the window, less memory, and one core
-that can later build for other platforms and the web. The web view stays
-the default until the native renderer has every feature. Features move
-over one at a time.
+that can later build for other platforms and the web. A new install
+starts with the native renderer; an install that used the app before
+keeps the web view until the native renderer has every feature. Features
+move over one at a time.
 
 ## State
 
 | | |
 | --- | --- |
 | Where | `markdown-core/` (the core), `md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
-| How a reader gets it | Settings → Advanced → "Use the experimental native renderer" (`RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). Off by default. |
+| How a reader gets it | Settings → Advanced → "Use the experimental native renderer" (`RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a new install stores `native` (`web` with no Metal device); an install that used the app before gets `web` (`RendererSetting.chooseForNewInstall`). |
 | For one launch | `--args -MarkdownPreview.renderer native` |
 | First pull request | #665 |
 

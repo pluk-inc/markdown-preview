@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Metal
 
 /// Which renderer draws a document in Read mode, and a Quick Look preview.
 /// The native renderer is faster to open; the web view has every feature.
@@ -48,13 +49,15 @@ enum RendererSetting: String {
 
     /// Stores the first renderer of an install that has no choice yet:
     /// native for a new install, the web view for one that used the app
-    /// before. Stored, not read from the fallback of `current`, so the
+    /// before or for a Mac with no Metal device, where the native page
+    /// cannot draw. Stored, not read from the fallback of `current`, so the
     /// Quick Look extension draws with the same renderer, and so a later
     /// change of the fallback does not move a reader. Call at launch after
     /// `moveToSharedSettings()`, before the first read of `current`.
     static func chooseForNewInstall(hasUsedAppBefore: Bool) {
         guard store.string(forKey: defaultsKey) == nil else { return }
-        store.set((hasUsedAppBefore ? web : native).rawValue, forKey: defaultsKey)
+        let startsNative = !hasUsedAppBefore && MTLCreateSystemDefaultDevice() != nil
+        store.set((startsNative ? native : web).rawValue, forKey: defaultsKey)
     }
 
     /// Up to 0.0.77 the choice was in the app's own settings, which the
