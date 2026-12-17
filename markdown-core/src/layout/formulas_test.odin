@@ -96,6 +96,23 @@ test_a_formula_alone_is_in_the_middle :: proc(t: ^testing.T) {
 	testing.expect(t, abs(alone.x + alone.line.width / 2 - 300) < 1)
 }
 
+// A formula alone on the first line of a list item stands beside its
+// marker, where the text of the item starts; one under the first line
+// is in the middle of the room of the item.
+@(test)
+test_a_formula_beside_a_marker_is_not_in_the_middle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "- [ ] $$x^2$$\n- $$x$$\n- text\n\n  $$x$$\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	task, bullet := part.lines[part.boxes[0].line_first], part.lines[part.boxes[1].line_first]
+	text_line, under := part.lines[part.boxes[2].line_first], part.lines[part.boxes[3].line_first]
+	testing.expect(t, abs(task.x - text_line.x) < 1)
+	testing.expect(t, abs(bullet.x - text_line.x) < 1)
+	testing.expect(t, under.x > text_line.x + 100)
+}
+
 // The source of a formula with an error keeps the characters of another
 // script, in a font that has them.
 @(test)
