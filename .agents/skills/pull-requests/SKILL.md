@@ -80,6 +80,27 @@ Do these without being asked, in order:
 5. Wait for the bot reviews and handle them (below). The PR is not
    handed off until both bots have reviewed the latest commit.
 
+## Stacked PRs
+
+A chain of dependent PRs is a GitHub stack, made and merged with `gh stack`.
+Load the `gh-stack` skill for the commands. The rules for this repo:
+
+- Make the stack with `gh stack init <branch>` and `gh stack add <branch>`,
+  not with plain `git checkout -b` on top of another branch. A chain of
+  branches that only point at each other is not a stack on GitHub, and the
+  maintainer then has to make the stack by hand. If the branches already
+  exist, run `gh stack init <bottom> <next> ... <top>` to adopt them.
+- Open the PRs with `gh stack submit --auto --open` (`--open`: ready for
+  review, never drafts). Then edit each title and description with
+  `gh pr edit` to follow the rules above. Confirm with `gh stack view --json`
+  that every branch has a PR.
+- To merge, merge the TOP PR one time:
+  `gh stack merge <top PR> --yes --squash`. That merges every PR below it too,
+  in one all-or-nothing step. Do not merge the PRs one by one, and do not use
+  `gh pr merge` or the `merge-async` API for a PR in a stack. To merge only
+  part of the stack, give the highest PR of that part.
+- After a merge, run `gh stack sync --prune` to update the rest of the stack.
+
 ## Bot reviews: CodeRabbit and Greptile
 
 Both bots (`coderabbitai[bot]`, `greptile-apps[bot]`) review every PR on their
