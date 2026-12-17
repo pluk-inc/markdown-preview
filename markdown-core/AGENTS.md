@@ -2443,8 +2443,8 @@ Design, before the features that need it:
   system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
   the alternative
-  text in the box of an image with no picture, a picture
-  that follows the zoom, a file that changes on the disk, a click and
+  text in the box of an image with no picture, a file that changes on
+  the disk, a click and
   a menu on a picture, a pasted picture for a document with no file,
   the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
