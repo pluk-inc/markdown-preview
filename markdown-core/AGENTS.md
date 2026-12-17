@@ -1349,6 +1349,17 @@ steps is the stack that starts with `feature/native-print-surface`.
   `mdcore_paper_lay_out`), the one place where the full document is:
   each page needs its final heights. A host does it off the main
   thread, and answers the sizes of pictures until the call says true.
+- Pages are slices of the one layout, not a new layout for each page
+  (`paper_pages`). Each rule is a band that a cut does not go through,
+  in two levels: never through a record that cannot be cut (lines, rows
+  of tables, drawings of figures, rows of the panel); and, when the page
+  above keeps something, not through a block shorter than a third of a
+  page, the top of a block down to its first line, or a heading or a
+  rule down to the first of these of the block after it. No rule moves
+  the cut again after another. A record that crosses a cut is drawn on
+  both pages; the empty space at a cut is on no page. No widows and
+  orphans work, and no header row again on the next page of a table
+  (the web path has neither).
 - Text in a PDF (a test of 2026-12-16 with PDFKit): a CTRun drawn whole
   (`CTRunDraw` with an empty range) or a CTLine drawn gives the right
   text; a part of a run (`CTRunDraw` with a range of glyphs) gives text
@@ -5382,3 +5393,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `tests/paper.m` tests it through the C API, from `test.sh`, which now
   builds the library for it (and so needs Xcode's Metal compiler).
   Nothing that a reader sees changes yet.
+- **2026-12-16** — Pages of paper (`paper_pages`, `mdcore_paper_pages`,
+  `mdcore_paper_page`). The tests cut 2,400 generated documents at
+  random page heights (60 seeds): no line or row on two pages, nothing
+  drawn between pages, no page that ends with a heading after text.

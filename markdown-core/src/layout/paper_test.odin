@@ -4,6 +4,8 @@ import "../base"
 import "../document"
 import "../text"
 import "core:fmt"
+import "core:math"
+import "core:math/rand"
 import "core:os"
 import "core:strings"
 import "core:testing"
@@ -240,4 +242,240 @@ test_a_closed_alert_shows_open_on_paper :: proc(t: ^testing.T) {
 	lay_out_all(&f.page)
 	body := f.page.parts[0].boxes[1]
 	testing.expect(t, body.bottom <= body.top, "closed on the view")
+}
+
+// Each line, row of a table, and drawing of a figure is wholly on one
+// page; the pages go down the page with no overlap, from the top of the
+// page, each at most a page high; what is between two pages has nothing
+// drawn; and no page but the last ends with a heading after text.
+@(private = "file")
+expect_pages :: proc(t: ^testing.T, l: ^Layout, pages: []Paper_Page, loc := #caller_location) {
+	page := l.style.paper
+	if !testing.expect(t, len(pages) > 0, "no page", loc = loc) {
+		return
+	}
+	testing.expect_value(t, pages[0].top, l.origin, loc)
+	// The last page can end before the end of the page: the empty space
+	// below the last record is on no page.
+	testing.expect(t, pages[len(pages) - 1].bottom <= l.origin + l.content_height, loc = loc)
+	// An empty document is one empty page.
+	if l.content_height == 0 {
+		testing.expect_value(t, len(pages), 1, loc = loc)
+		return
+	}
+	for p, i in pages {
+		testing.expectf(t, p.bottom > p.top && p.bottom - p.top <= page + 1e-6, "page %v: %v", i, p, loc = loc)
+		if i > 0 {
+			testing.expectf(t, p.top >= pages[i - 1].bottom, "page %v overlaps the one before", i, loc = loc)
+		}
+	}
+	// The page that a range is on, or -1 when it is on none or on two.
+	// The edges of records are sums of 32-bit numbers: a line can end a
+	// little after the next one starts.
+	on_page :: proc(pages: []Paper_Page, top, bottom: f64) -> int {
+		for p, i in pages {
+			if top >= p.top - 0.01 && bottom <= p.bottom + 0.01 {
+				return i
+			}
+		}
+		return -1
+	}
+	// In the room between two pages.
+	between :: proc(pages: []Paper_Page, top, bottom: f64) -> bool {
+		for i in 1 ..< len(pages) {
+			if pages[i].top > pages[i - 1].bottom && top < pages[i].top && bottom > pages[i - 1].bottom {
+				return true
+			}
+		}
+		return false
+	}
+	// Of each page: its last block is a heading, and it has a block that
+	// is not a heading (above the last one: with only headings, the cut
+	// cannot go above them).
+	for line in l.panel.lines {
+		top := l.origin + f64(line.top)
+		testing.expectf(t, on_page(pages, top, top + f64(panel_line_height(l, line))) >= 0, "a line of the panel at %v is cut", top, loc = loc)
+	}
+	task := f64(task_box_size(l.m))
+	for &part in l.parts {
+		for box in part.tasks {
+			top := math.round(part.top + f64(box.y))
+			testing.expectf(t, on_page(pages, top, top + task) >= 0, "a check box at %v is on no page", top, loc = loc)
+		}
+	}
+	last_heading := make([]bool, len(pages), context.temp_allocator)
+	has_text := make([]bool, len(pages), context.temp_allocator)
+	for &part, p in l.parts {
+		for line in part.lines {
+			top := part.top + f64(line.top)
+			testing.expectf(t, on_page(pages, top, top + f64(line.height)) >= 0, "a line at %v is cut", top, loc = loc)
+		}
+		for d in part.decor {
+			top := part.top + f64(d.y)
+			if d.kind == .Picture {
+				testing.expectf(t, on_page(pages, top, top + f64(d.h)) >= 0, "a figure at %v is cut", top, loc = loc)
+			}
+			testing.expectf(t, d.h <= 0 || !between(pages, top, top + f64(d.h)), "a record at %v is on no page", top, loc = loc)
+		}
+		for box, slot in part.boxes {
+			for row in box.row_first ..< box.row_end {
+				// A row higher than a page is cut between its lines.
+				top, bottom := part.rows[row].top, row_edge(part.rows, part.decor, box, int(row) + 1).top
+				testing.expectf(t, f64(bottom - top) > page || on_page(pages, part.top + f64(top), part.top + f64(bottom)) >= 0, "a row at %v is cut", part.top + f64(top), loc = loc)
+			}
+			heading := l.doc.parts[p].blocks[slot].kind == .Heading
+			for line, i in part.lines[box.line_first:box.line_end] {
+				if at := on_page(pages, part.top + f64(line.top), part.top + f64(line.top + line.height)); at >= 0 {
+					if i == 0 {
+						last_heading[at] = heading
+					}
+					has_text[at] |= !heading
+				}
+			}
+		}
+	}
+	for heading, i in last_heading[:len(pages) - 1] {
+		testing.expectf(t, !heading || !has_text[i], "page %v ends with a heading: %v", i, pages[i], loc = loc)
+	}
+}
+
+@(test)
+test_the_full_sample_breaks_into_pages :: proc(t: ^testing.T) {
+	source := full_sample(t)
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 3)
+	expect_pages(t, &f.page, pages)
+}
+
+// A cell higher than a page: its row goes on over pages, cut between
+// its lines.
+@(test)
+test_a_row_higher_than_a_page_is_cut_between_lines :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Before\n\n| a | b |\n|---|---|\n| x | ")
+	for _ in 0 ..< 80 {
+		strings.write_string(&b, "line<br>")
+	}
+	strings.write_string(&b, " |\n\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 2)
+	expect_pages(t, &f.page, pages)
+}
+
+// A value of front matter higher than a page: its row goes on over
+// pages, cut between its lines. And empty tasks, each check box whole on
+// a page.
+@(test)
+test_a_panel_row_and_empty_tasks_break_into_pages :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "---\nsummary: ")
+	for _ in 0 ..< 1500 {
+		strings.write_string(&b, "word ")
+	}
+	strings.write_string(&b, "\n---\n\n")
+	for _ in 0 ..< 120 {
+		strings.write_string(&b, "- [ ] \n")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(f.page.panel.lines) > 40, "the value wraps")
+	testing.expect(t, len(f.page.parts[0].tasks) > 0, "the tasks have boxes")
+	testing.expect(t, len(pages) > 3)
+	expect_pages(t, &f.page, pages)
+}
+
+// A page of almost no height: the cut still goes down the document.
+@(test)
+test_a_tiny_page_ends :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "One\n\nTwo\n", 500)
+	defer teardown(&f)
+	f.page.style.paper = 1e-20
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) > 1)
+	testing.expect(t, len(pages) <= int(f.page.content_height) + 1)
+}
+
+// A table of 70 rows goes on over pages, and each row is whole.
+@(test)
+test_a_long_table_goes_over_pages :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Before\n\n| a | b |\n|---|---|\n")
+	for row in 0 ..< 70 {
+		strings.write_string(&b, row % 7 == 0 ? "| a cell | with words that wrap over two lines or more in a narrow column of a narrow table |\n" : "| x | y |\n")
+	}
+	strings.write_string(&b, "\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 300, 400)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	pages := paper_pages(&f.page, context.temp_allocator)
+	testing.expect(t, len(pages) >= 3)
+	expect_pages(t, &f.page, pages)
+	// The cuts in the table are at its rows: pages are full, and do not
+	// skip the table to the next page.
+	testing.expect(t, pages[0].bottom - pages[0].top > 300)
+}
+
+// A heading near the bottom of a page goes to the next page, with the
+// text after it.
+@(test)
+test_a_heading_goes_with_what_follows_it :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	for i in 0 ..< 40 {
+		strings.write_string(&b, i % 5 == 4 ? "## A heading\n\n" : "A paragraph of some words, which is one line.\n\n")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 500, 200)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	expect_pages(t, &f.page, paper_pages(&f.page, context.temp_allocator))
+}
+
+// Documents of random blocks, at random page heights.
+@(test)
+test_random_documents_break_into_pages :: proc(t: ^testing.T) {
+	pieces := [?]string {
+		"# Heading\n\n",
+		"### Small heading\n\n",
+		"A short paragraph.\n\n",
+		"A paragraph of many words that goes over more than one line in the column of the page, and then over one more line too, with **bold** and `code`.\n\n",
+		"```\nlet a = 1\nlet b = 2\nlet c = 3\n```\n\n",
+		"- one\n- two\n  - nested\n- three\n\n",
+		"> A quote of words\n> over lines.\n\n",
+		"> [!NOTE]\n> An alert.\n\n",
+		"| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n\n",
+		"---\n\n",
+	}
+	for _ in 0 ..< 40 {
+		b := strings.builder_make()
+		for _ in 0 ..< 10 + rand.int_max(60) {
+			strings.write_string(&b, pieces[rand.int_max(len(pieces))])
+		}
+		f: Fixture
+		setup(&f, strings.to_string(b), 300 + f32(rand.int_max(400)), 80 + f64(rand.int_max(600)))
+		lay_out_all(&f.page)
+		pages := paper_pages(&f.page, context.temp_allocator)
+		expect_pages(t, &f.page, pages)
+		teardown(&f)
+		strings.builder_destroy(&b)
+		free_all(context.temp_allocator)
+	}
 }
