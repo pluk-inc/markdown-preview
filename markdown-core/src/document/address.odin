@@ -34,7 +34,7 @@ before :: proc(a, b: Address) -> bool {
 
 // The last place of a block: after its last empty paragraph, or after
 // the spaces at the end of its text. False for a block with no text (a
-// rule).
+// rule) and no empty paragraphs.
 block_end :: proc(doc: ^Document, block: int) -> (at: Address, ok: bool) {
 	b := block_at(doc, block)
 	if b.empties > 0 {

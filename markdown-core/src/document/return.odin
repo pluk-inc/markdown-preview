@@ -125,11 +125,7 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 		// start of its text, after the mark, it is as other text, and so
 		// is a heading by the line under it, which has no mark.
 		if b.kind == .Heading && offset < text_start && b.quote_depth == 0 && b.list_depth == 0 {
-			after_block := at.block > 0 && takes_empties(block_at(doc, at.block - 1))
-			if after_block {
-				first := block_lines_end(doc, at.block - 1)
-				after_block = len(strings.trim_space(string(source[min(first, line):line]))) == 0
-			}
+			after_block := at.block > 0 && len(strings.trim_space(string(source[min(block_lines_end(doc, at.block - 1), line):line]))) == 0
 			if !after_block {
 				strings.write_bytes(&out, source[line:text_start])
 			}
@@ -202,6 +198,13 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 delete_back :: proc(doc: ^Document, places: []Place, at: Address) -> (start, end, caret: int, ok: bool) {
 	if n := empty_of(doc, at); n > 0 {
 		start, end = empty_range(doc, at.block, n)
+		// The first empty line of a rule: no text of the rule is before
+		// it to go back to, so the rule goes with the line, also when no
+		// block is before the rule. The caret is where the rule was.
+		if n == 1 && len(block_texts(block_at(doc, at.block))) == 0 {
+			first := block_start(doc, at.block)
+			return first, end, first, true
+		}
 		// The empty paragraph before it, or the end of the text.
 		before := at
 		before.empty -= 1

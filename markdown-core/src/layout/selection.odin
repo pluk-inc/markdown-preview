@@ -823,7 +823,8 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 // and that part. A byte where a line of a paragraph ends and the next
 // one starts has two places: the start of the second line, and with
 // `upstream` the end of the first one. False when the block has no
-// records (`lay_out_block` makes them) or no text (a rule).
+// records (`lay_out_block` makes them), and for a rule but in its empty
+// paragraphs: it has no text.
 caret_place :: proc(l: ^Layout, at: document.Address, upstream := false) -> (x, top, height: f32, part_index: int, ok: bool) {
 	x, top, height, _, _, part_index, ok = caret_spot(l, at, upstream)
 	return
@@ -839,8 +840,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	p, slot := document.locate(l.doc, at.block)
 	part := &l.parts[p]
 	b := &l.doc.parts[p].blocks[slot]
+	// No text: only an empty paragraph of a rule has a place.
 	src := document.text_at(l.doc, at)
-	if slot >= len(part.boxes) || src == nil {
+	if slot >= len(part.boxes) || (src == nil && document.empty_of(l.doc, at) == 0) {
 		return
 	}
 	// A long code block can have its first lines only, and a table of

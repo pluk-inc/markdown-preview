@@ -19,11 +19,10 @@ package document
 // right under a paragraph it is a line of that paragraph, as in an
 // editor of lines.
 //
-// Not after each block. A rule has no text, so it has no address for
-// them. And the empty lines must come right after the lines of the
-// block, as the parser says where they end (`Block.lines`): ones after
-// raw HTML or after a definition of a link are not counted, and ones in
-// code with no end mark are lines of the code.
+// Not after each block: the empty lines must come right after the
+// lines of the block, as the parser says where they end (`Block.lines`):
+// ones after raw HTML or after a definition of a link are not counted,
+// and ones in code with no end mark are lines of the code.
 
 // The start of the line break that ends at an offset, or the offset.
 break_before :: proc(source: []u8, at: int) -> int {
@@ -75,8 +74,7 @@ blank :: proc(line: []u8) -> bool {
 
 // The empty lines right after the lines of a block: where the first
 // one starts (where the lines of the block end), and how many there
-// are. No lines for a block that has no empty paragraphs; `first` is
-// then where its lines end all the same.
+// are.
 @(private)
 empty_lines :: proc(source: []u8, b: ^Block, start, next: int) -> (first, count: int) {
 	// Not past the end of the text: a piece of a source is parsed with
@@ -84,9 +82,6 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int) -> (first, count:
 	// and those make blocks. The lines of the last block of the piece
 	// can then reach the line break that stands between the two.
 	first = min(start + int(b.lines), next, len(source))
-	if !takes_empties(b) {
-		return
-	}
 	at := first
 	for at < len(source) {
 		// Only the white space at the start of the line is read: a line
@@ -107,13 +102,6 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int) -> (first, count:
 		at = after
 	}
 	return
-}
-
-// True for a block that can have empty paragraphs after it: not a rule,
-// which has no text.
-@(private)
-takes_empties :: proc(b: ^Block) -> bool {
-	return b.kind != .Rule
 }
 
 // Gives each block of a document that was parsed its number of empty
@@ -250,11 +238,12 @@ empty_line_breaks :: proc(source: []u8, after: int) -> int {
 }
 
 // The address of an empty paragraph of a block (`Address.empty`); with
-// 0, the end of its last text. False for a block with no text (a rule).
+// 0, the end of its last text. A rule has no text: only its empty
+// paragraphs have addresses, in its cell 0 at byte 0.
 empty_address :: proc(doc: ^Document, block, n: int) -> (at: Address, ok: bool) {
 	texts := block_texts(block_at(doc, block))
 	if len(texts) == 0 {
-		return
+		return {block = block, empty = n}, n > 0
 	}
 	return {block = block, cell = len(texts) - 1, byte = len(texts[len(texts) - 1].bytes), empty = n}, true
 }
