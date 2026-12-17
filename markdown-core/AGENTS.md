@@ -1559,8 +1559,20 @@ steps is the stack that starts with `feature/native-print-surface`.
   point before the panel shows: `NSView.draw` cannot wait. A check box
   of a task is the system's check box, drawn by its cell, as on screen.
   The panel is the web path's (`PaperPrintSetup`), with no pane.
+- Export as PNG and HTML of a native page (2026-12-17): "PNG Image" is
+  the page as the window shows it now, as the web path's PNG is: the
+  window's width, text size, appearance, and column, on one long page.
+  The session lays it out as paper (all of the document, alerts open,
+  tables that do not scroll) at the window's width less its padding, in
+  slices of 100,000 points that the image puts one below the other at
+  their places, with the window's padding around them
+  (`Paper(imageWidth:look:)`, `NativePaperSession.png`), at 2 pixels a
+  point. "HTML Document" is the web path's pure-Swift HTML of the text
+  as the reader has it now. Paper of each format shows the front matter
+  as the window does, closed to its first row when the reader closed it
+  (`mdcore_set_front_closed`; the plan's D2).
 - Export as PDF of a native page: the Export panel of the web path
-  (`ExportPanelSetup`) with only its two PDF formats. "PDF Document" is
+  (`ExportPanelSetup`) with its two PDF formats. "PDF Document" is
   the page as the window shows it (its appearance, the theme's colors,
   the body at 15 pt, the Margins inset), at the web path's page width
   (900) and side padding, scaled to the width of the paper; the top of
@@ -2135,8 +2147,8 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page as PNG, HTML, and EPUB is not there yet: the
-  Export panel of a native page has only the PDF formats. A table too
+- Export of a native page as EPUB is not there yet: the Export panel
+  of a native page has the PDF formats, PNG, and HTML. A table too
   wide for the page is not made smaller yet (the web path's
   `ExportTableLayout`). A footnote's number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
@@ -5766,3 +5778,6 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — Export as PDF of a native page, its two styles, and
   links, an outline, and details in a saved PDF (`mdcore_paper_links`;
   Decisions, "Export as PDF of a native page").
+- **2026-12-17** — Export of a native page as PNG and HTML, and paper
+  shows the front matter closed when the window does (Decisions,
+  "Export as PNG and HTML of a native page").

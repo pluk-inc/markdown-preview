@@ -49,19 +49,48 @@ final class NativePaperSession {
                 scale = 1
                 (top, side, bottom) = Self.paperMargins
                 page = NSSize(width: size.width - 2 * side, height: size.height - top - bottom)
-            case .window:
+            // An image has its own paper (`init(imageWidth:dark:zoom:)`).
+            case .window, .image:
                 // The page of the window, with its padding, as wide as the
                 // paper (the web path fits the page to the paper), and its
                 // padding, or the edge where it is wider.
                 scale = size.width / MarkdownHTML.preferredPageWidth
                 // The room above the first block of the native page (the
                 // core's `TOP_PAD` of its padding).
-                top = max(MarkdownHTML.pagePaddingHorizontal * 0.6 * scale, edges.top)
+                top = max(MarkdownHTML.pagePaddingHorizontal * Self.topRoom * scale, edges.top)
                 side = max(MarkdownHTML.pagePaddingHorizontal * scale, edges.left, edges.right)
                 bottom = max(MarkdownHTML.pagePaddingBottom * scale, edges.bottom)
                 page = NSSize(width: size.width - edges.left - edges.right, height: size.height - edges.top - edges.bottom)
             }
         }
+
+        /// The window's page at its width `width`, on one long page of an
+        /// image: the margins are the window's padding (the core leaves
+        /// it out on paper), and the text is laid out in slices of
+        /// `sliceHeight` that the image puts one below the other.
+        init(imageWidth width: CGFloat, dark: Bool, zoom: CGFloat) {
+            look = .image(dark: dark, zoom: zoom)
+            scale = 1
+            edge = .zero
+            pixelsPerPoint = Self.imageScale
+            let pad = NativeRendererStyle.readerPadding * zoom
+            // As the core's view has them: `page_top`, `page_end`.
+            (top, side, bottom) = (pad * Self.topRoom, pad, pad)
+            size = NSSize(width: width, height: Self.sliceHeight + top + bottom)
+            page = size
+        }
+
+        /// The height of a slice of the layout of an image.
+        static let sliceHeight: CGFloat = 100_000
+        /// The pixels of an image for each point.
+        static let imageScale: CGFloat = 2
+        /// The room above the first block, in paddings of the page: the
+        /// core's `TOP_PAD`.
+        static let topRoom: CGFloat = 0.6
+
+        /// How many pixels a picture has for each point of its place:
+        /// enough for a printer (288 an inch), or for the image.
+        var pixelsPerPoint: CGFloat = 4
 
         /// The margins of white paper, as the web path's paper has them.
         static let paperMargins = (top: MarkdownHTML.printPageMarginTopPoints,
@@ -113,9 +142,6 @@ final class NativePaperSession {
     /// How long a print waits for the sizes of pictures of the web. Then
     /// it lays out with no picture for the ones that did not come.
     private static let webPictureWait: Duration = .seconds(5)
-    /// How many pixels a picture has for each point of its place: enough
-    /// for a printer (288 pixels an inch).
-    private static let picturePixelsPerPoint: CGFloat = 4
 
     nonisolated(unsafe) private let ctx: UnsafeMutableRawPointer
     private let images: NativeImageStore
@@ -156,6 +182,8 @@ final class NativePaperSession {
         self.images = images
         self.markdown = markdown
         NativeRendererView.giveFigureMessages(to: ctx)
+        // Front matter as the window shows it (the plan's D2).
+        mdcore_set_front_closed(ctx, NativeRendererView.frontMatterClosed)
     }
 
     /// Lays out the document for a paper and a look, and cuts it into
@@ -163,8 +191,12 @@ final class NativePaperSession {
     /// its own settings; a call that a later one replaced before its turn
     /// lays out nothing.
     func prepare(printInfo: NSPrintInfo, look: NativeRendererStyle.PaperLook) async throws {
+        try await prepare(Paper(info: printInfo, look: look))
+    }
+
+    /// Lays the document out for a paper, as `prepare(printInfo:look:)`.
+    func prepare(_ paper: Paper) async throws {
         guard !isClosed else { throw CancellationError() }
-        let paper = Paper(info: printInfo, look: look)
         let printable = paper.printable
         guard printable.width.isFinite, printable.height.isFinite, printable.width > 0, printable.height > 0 else {
             throw DocumentExportSession.exportError("The selected paper has no printable area.")
@@ -204,7 +236,7 @@ final class NativePaperSession {
         let style = resize(for: paper)
         try await settleImages()
         let laid = await Self.offMain { (0..<mdcore_paper_pages(core.ctx)).map { Self.page($0, of: core.ctx) } }
-        try await loadPictures(of: laid, scale: paper.scale)
+        try await loadPictures(of: laid, scale: paper.scale * paper.pixelsPerPoint)
         guard !isClosed else { throw CancellationError() }
         take(laid, of: paper, style: style)
     }
@@ -334,8 +366,8 @@ final class NativePaperSession {
         var wanted: [String: (width: Int, height: Int)] = [:]
         for image in pages.flatMap(\.images) {
             let known = wanted[image.address] ?? (0, 0)
-            wanted[image.address] = (max(known.width, Int((image.rect.width * scale * Self.picturePixelsPerPoint).rounded(.up))),
-                                     max(known.height, Int((image.rect.height * scale * Self.picturePixelsPerPoint).rounded(.up))))
+            wanted[image.address] = (max(known.width, Int((image.rect.width * scale).rounded(.up))),
+                                     max(known.height, Int((image.rect.height * scale).rounded(.up))))
         }
         var missing: [(address: String, width: Int, height: Int)] = []
         for (address, size) in wanted {
@@ -382,6 +414,12 @@ final class NativePaperSession {
         cg.fill(CGRect(origin: .zero, size: paper.page))
         cg.translateBy(x: paper.textOrigin.x, y: paper.textOrigin.y)
         cg.scaleBy(x: paper.scale, y: paper.scale)
+        drawContent(page: page, in: cg, appearance: paper.look.appearance)
+    }
+
+    /// The core's drawing of a page, then its pictures and check boxes, in
+    /// points of the layout from the top left of the page.
+    private func drawContent(page: Int, in cg: CGContext, appearance: NSAppearance) {
         mdcore_paper_draw(ctx, page, Unmanaged.passUnretained(cg).toOpaque())
         for item in pages[page].images {
             guard let image = pictures[item.address]?.image else { continue }
@@ -395,7 +433,40 @@ final class NativePaperSession {
             cg.draw(image, in: CGRect(origin: .zero, size: item.rect.size))
             cg.restoreGState()
         }
-        drawCheckBoxes(pages[page].tasks, in: cg, appearance: paper.look.appearance)
+        drawCheckBoxes(pages[page].tasks, in: cg, appearance: appearance)
+    }
+
+    /// The picture of the last layout of an image
+    /// (`Paper(imageWidth:dark:zoom:)`): the page color, and all of its
+    /// slices one below the other, each at its place in the layout, at
+    /// `Paper.imageScale` pixels a point.
+    func image() throws -> CGImage {
+        guard !isClosed, let paper = laidOut, let last = pages.last else { throw CancellationError() }
+        let scale = Paper.imageScale
+        let size = CGSize(width: paper.size.width, height: paper.top + last.top + last.height + paper.bottom)
+        let width = Int((size.width * scale).rounded()), height = Int((size.height * scale).rounded())
+        guard width > 0, height > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw Self.imageError }
+        // The y of the layout goes down.
+        cg.translateBy(x: 0, y: CGFloat(height))
+        cg.scaleBy(x: scale, y: -scale)
+        cg.setFillColor(pageColor)
+        cg.fill(CGRect(origin: .zero, size: size))
+        for (index, slice) in pages.enumerated() {
+            cg.saveGState()
+            cg.translateBy(x: paper.side, y: paper.top + slice.top)
+            drawContent(page: index, in: cg, appearance: paper.look.appearance)
+            cg.restoreGState()
+        }
+        guard let image = cg.makeImage() else { throw Self.imageError }
+        return image
+    }
+
+    static var imageError: NSError {
+        DocumentExportSession.exportError("The document could not be rendered as an image.")
     }
 
     /// The system's check box on each task, scaled so its box has the

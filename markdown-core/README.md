@@ -156,7 +156,7 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export as PNG, HTML, and EPUB, and VoiceOver for the source and the
+export as EPUB, and VoiceOver for the source and the
 caret in Edit Mode and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
 that it can open and close, code, tables by cell with their header row,
 pictures, formulas, and

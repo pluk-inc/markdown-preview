@@ -1020,6 +1020,9 @@ final class NativeRendererView: NSView {
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// The reader closed the panel of front matter to its first row: each
+    /// page shows it so, paper too.
+    static var frontMatterClosed: Bool { UserDefaults.standard.bool(forKey: frontClosedKey) }
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1525,7 +1528,7 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        mdcore_set_front_closed(ctx, Self.frontMatterClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -2056,7 +2059,8 @@ final class NativeRendererView: NSView {
     /// What a print of the page needs: the text of the document as the
     /// reader has it now (with the changes that are not saved), and the
     /// store of its pictures, which has the ones that the page loaded.
-    func paperSource() -> (markdown: String, images: NativeImageStore) {
+    typealias PaperSource = (markdown: String, images: NativeImageStore)
+    func paperSource() -> PaperSource {
         // A value of front matter that the reader typed and did not end
         // with Return is in the text that prints.
         commitFrontValue()
