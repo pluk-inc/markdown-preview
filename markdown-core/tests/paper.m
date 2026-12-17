@@ -237,7 +237,7 @@ static void test_text_after_diagram(void) {
 // What a book (EPUB) reads of a document: the styles of a text, the
 // alignment of the columns of a table.
 static void test_book_text(void) {
-    void *ctx = paper_renderer("Plain **bold** *italic* `code` ~~gone~~ [**linked**](https://example.com) $x$ <u>under</u> <mark>marked</mark> <kbd>key</kbd> end\n\n| a | b | c |\n|:-:|--:|---|\n| 1 | 2 | 3 |\n", 12);
+    void *ctx = paper_renderer("Plain **bold** *italic* `code` ~~gone~~ [**linked**](https://example.com) $x$ <u>under</u> <mark>marked</mark> <kbd>key</kbd> end\n\n| a | b | c |\n|:-:|--:|---|\n| 1 | 2 | 3 |\n\nPics <img src=\"a.png\" alt=\"A\" width=\"128\"> <img src=\"b.png\" width=\"50%\"> end\n", 12);
     lay_out(ctx, 0, 0);
     mdcore_run runs[32];
     long count = mdcore_block_runs(ctx, 0, 0, runs, 32);
@@ -262,6 +262,16 @@ static void test_book_text(void) {
     }
     EXPECT(end == length, "the runs end at %ld, the text at %ld", end, length);
     EXPECT(seen == (15 | 16 | 64 | 128 | 256 | 2048), "not each style has a run of its own in \"%s\"", string.UTF8String);
+    // An image of raw HTML has the size its tag asks for.
+    mdcore_inline pictures[4];
+    long found = mdcore_block_inlines(ctx, 2, 0, pictures, 4);
+    EXPECT(found == 2, "the paragraph of pictures has %ld items", found);
+    if (found == 2) {
+        EXPECT(pictures[0].kind == MDCORE_INLINE_IMAGE && pictures[0].width == 128 && pictures[0].width_part == 0,
+               "the first picture asks for %g points, %g of the text", pictures[0].width, pictures[0].width_part);
+        EXPECT(pictures[1].width == 0 && fabs(pictures[1].width_part - 0.5) < 0.001,
+               "the second picture asks for %g points, %g of the text", pictures[1].width, pictures[1].width_part);
+    }
     int aligns[4] = {-1, -1, -1, -1};
     EXPECT(mdcore_table_aligns(ctx, 1, aligns, 4) == 3, "the table has no 3 columns");
     EXPECT(aligns[0] == 1 && aligns[1] == 2 && aligns[2] == 0, "the columns are aligned %d %d %d", aligns[0], aligns[1], aligns[2]);

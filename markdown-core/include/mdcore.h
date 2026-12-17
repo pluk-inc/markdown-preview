@@ -1654,6 +1654,10 @@ typedef struct {
     long target_len;
     const char *label;
     long label_len;
+    // An image of raw HTML ("<img width="128">"): the size that its tag
+    // asks for in points, 0 for none, and its width as a part of the
+    // width of the text ("50%" is 0.5), 0 for none.
+    double width, height, width_part;
 } mdcore_inline;
 
 // The links, images, formulas, and references to footnotes of the text

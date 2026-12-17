@@ -49,6 +49,7 @@ Host_Inline :: struct {
 	target_len: c.long,
 	label:      [^]u8,
 	label_len:  c.long,
+	width, height, width_part: f64,
 }
 
 // See the header: `mdcore_frame`.
@@ -229,7 +230,10 @@ mdcore_block_inlines :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]H
 		append(&ctx.describe_items, item.target)
 		label := raw_data(ctx.describe_items)[len(ctx.describe_items):]
 		append(&ctx.describe_items, item.label)
-		out[i] = {c.int(item.kind), c.long(item.from), c.long(item.to), c.long(item.number), target, c.long(len(item.target)), label, c.long(len(item.label))}
+		out[i] = {
+			c.int(item.kind), c.long(item.from), c.long(item.to), c.long(item.number), target, c.long(len(item.target)), label, c.long(len(item.label)),
+			f64(item.width), f64(item.height), f64(item.width_part),
+		}
 	}
 	return c.long(len(found))
 }
