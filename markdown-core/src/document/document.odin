@@ -3,6 +3,7 @@
 package document
 
 import "../base"
+import "base:intrinsics"
 import "core:mem"
 
 Inline :: enum u8 {
@@ -154,10 +155,14 @@ Nest_Kind :: enum u8 {
 	// page shows as a card. It counts in `quote_depth`, for the marks of
 	// the source.
 	Alert,
+	// A "<details>" of raw HTML: a container that folds as an alert does,
+	// with no card, no room at its sides, and no marks in the source. It
+	// counts in `details_depth`, not in `quote_depth`.
+	Details,
 }
 
 // How many containers a block knows the kinds of (`Shape.nest`).
-NEST_MOST :: 32
+NEST_MOST :: 21
 
 // The kind of the container at a level of a block, from 0 for the outer
 // one; `.None` past the ones that it knows.
@@ -165,12 +170,25 @@ nest_at :: proc(b: ^Block, level: int) -> Nest_Kind {
 	if level < 0 || level >= NEST_MOST {
 		return .None
 	}
-	return Nest_Kind((b.nest >> uint(2 * level)) & 3)
+	return Nest_Kind((b.nest >> uint(3 * level)) & 7)
 }
 
 // How many containers a block is in.
 nest_depth :: proc(b: ^Block) -> int {
-	return b.list_depth + b.quote_depth
+	return b.list_depth + b.quote_depth + details_depth(b)
+}
+
+// The bit of each level of `Shape.nest` that only `Nest_Kind.Details`
+// has (4 of 3 bits).
+@(private)
+DETAILS_BITS :: 0o444444444444444444444
+
+// How many "<details>" a block is in (`Nest_Kind.Details`): no count of
+// the source as `quote_depth` is, but the levels of its `nest`. One past
+// `NEST_MOST` is none.
+details_depth :: proc(b: ^Block) -> int {
+	#assert(Nest_Kind.Details == Nest_Kind(4) && len(Nest_Kind) == 5)
+	return int(intrinsics.count_ones(b.nest & DETAILS_BITS))
 }
 
 // How many containers start at a block and end at it (`Shape.opens`,

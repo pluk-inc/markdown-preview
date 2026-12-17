@@ -290,6 +290,11 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a <script>\n\nb\n\nc\n\nd\n\ne\n\n</scrip>\n\nz\n\ny\n",
 		"a\n\nb\n\nc\n\nd\n\ne\n\n</script>\n\nz\n",
 		"a <b>b</b> c <i>d\n\n<p><code>e</code> f</p>\n\n<s>g</s>\n",
+		// A "<details>" across Markdown blocks, one in a quote, and one
+		// with no end tag.
+		"a\n\n<details>\n<summary>S</summary>\n\nb\n\n- c\n\n</details>\n\nd\n\ne\n\nf\n",
+		"> <details open>\n>\n> x\n\ny\n\nz\n",
+		"<details>\n\nb\n\nc\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -444,4 +449,49 @@ base_center :: proc() -> base.Align {
 @(private = "file")
 text_of :: proc(t: ^Text) -> string {
 	return string(t.bytes[:])
+}
+
+// Each block of a source with its marker, its depth of quotes, and the
+// kind and the fold of the alert of a title: "title Details Closed 1: S".
+@(private = "file")
+details_shown :: proc(source: string) -> string {
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(&doc, i)
+		if b.marker == .Alert {
+			kind, fold := alert_of(b)
+			append(&out, fmt.tprintf("title %v %v ", kind, fold))
+		}
+		append(&out, fmt.tprintf("%d %d: %s|", b.quote_depth, details_depth(b), string(b.text.bytes[:])))
+	}
+	return string(out[:])
+}
+
+// A "<details>" is a container that folds: its "<summary>" is the title,
+// closed with no `open`, with Markdown blocks or HTML in it, to its end
+// tag, the end of the Markdown container it is in, or the end of the
+// document. It has no ">" of the source: it is in `details_depth`, not in `quote_depth`.
+@(test)
+test_details_is_a_container_that_folds :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"<details>\n<summary>Title</summary>\n\nBody text\n\n</details>\n\nAfter\n", "title Details Closed 0 1: Title|0 1: Body text|0 0: After|"},
+		{"<details open>\n<summary>T</summary>\n<p>a</p>\n</details>\n", "title Details Open 0 1: T|0 1: a|"},
+		// No "<summary>": a title with no text, which shows a word.
+		{"<details>\n\nBody\n\n</details>\n", "title Details Closed 0 1: |0 1: Body|"},
+		// In a quote: it ends with the quote.
+		{"> <details>\n> <summary>S</summary>\n>\n> in\n\nout\n", "title Details Closed 1 1: S|1 1: in|0 0: out|"},
+		// No end tag, and an end tag with no start.
+		{"<details>\n<summary>S</summary>\n\nx\n", "title Details Closed 0 1: S|0 1: x|"},
+		{"a\n\n</details>\n\nb\n", "0 0: a|0 0: b|"},
+		// Two, one in the other.
+		{"<details>\n<summary>A</summary>\n<details>\n<summary>B</summary>\n\nc\n\n</details>\n</details>\n\nd\n", "title Details Closed 0 1: A|title Details Closed 0 2: B|0 2: c|0 0: d|"},
+		// A callout of Markdown with the name is a note.
+		{"> [!details]\n> x\n", "title Note None 1 0: |1 0: x|"},
+	}
+	for c in cases {
+		testing.expectf(t, details_shown(c[0]) == c[1], "%q: %q, not %q", c[0], details_shown(c[0]), c[1])
+	}
 }

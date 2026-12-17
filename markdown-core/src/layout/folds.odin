@@ -132,11 +132,11 @@ alert_last :: proc(l: ^Layout, title: int, b: ^document.Block) -> int {
 // level of its containers on, the outer one first.
 @(private)
 hiding_title :: proc(l: ^Layout, block: int, b: ^document.Block, from: int) -> (title, level: int, ok: bool) {
-	if b.quote_depth == 0 || l.unfolded {
+	if !in_fold(b) || l.unfolded {
 		return
 	}
 	for at in from ..< min(document.nest_depth(b), document.NEST_MOST) {
-		if document.nest_at(b, at) != .Alert {
+		if kind := document.nest_at(b, at); kind != .Alert && kind != .Details {
 			continue
 		}
 		if first, closed := container_first(l, block, b, at); closed && first != block {
@@ -144,6 +144,13 @@ hiding_title :: proc(l: ^Layout, block: int, b: ^document.Block, from: int) -> (
 		}
 	}
 	return
+}
+
+// True for a block in a container that can fold: a quote, an alert, or
+// a "<details>".
+@(private)
+in_fold :: proc(b: ^document.Block) -> bool {
+	return b.quote_depth > 0 || document.details_depth(b) > 0
 }
 
 // True for a block that does not show: it is in the body of an alert
@@ -158,7 +165,7 @@ block_hidden :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
 // the alert and that the title is in, as that block does not show.
 @(private)
 shown_closes :: proc(l: ^Layout, block: int, b: ^document.Block) -> int {
-	if b.quote_depth == 0 || !alert_closed(l, block, b) {
+	if !in_fold(b) || !alert_closed(l, block, b) {
 		return document.nest_closes(b)
 	}
 	return closed_closes(l, block, b)
@@ -227,7 +234,7 @@ folds_spread :: proc(l: ^Layout, change: document.Change) -> (changed: bool) {
 	}
 	// The outer quote or alert of a block.
 	quote_level :: proc(b: ^document.Block) -> (level: int, ok: bool) {
-		if b.quote_depth == 0 {
+		if !in_fold(b) {
 			return
 		}
 		for at in 0 ..< min(document.nest_depth(b), document.NEST_MOST) {

@@ -104,7 +104,8 @@ Parser :: struct {
 	// item of the same run of definitions.
 	note_closed:  int,
 	note_closed_depth: int,
-	// Containers.
+	// Containers. The "<details>" of raw HTML that are open are in
+	// `nest` only (`Nest_Kind.Details`): they have no marks of the source.
 	quote:        int,
 	lists:        [dynamic]List,
 	// The quotes and the levels of lists that are open, from the outer
@@ -262,6 +263,8 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 	// md4c takes a 32-bit size; a larger source is cut there.
 	size := c.uint(min(len(source), int(max(c.int))))
 	md_parse(raw_data(source), size, &md, &p)
+	// A "<details>" with no end tag ends with the document.
+	html_details_end(&p)
 	close_text(&p)
 	delete(p.lists)
 	delete(p.nest)
@@ -406,7 +409,7 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 @(private)
 nest_bits :: proc(p: ^Parser) -> (nest: u64) {
 	for open, level in p.nest[:min(len(p.nest), NEST_MOST)] {
-		nest |= u64(open.kind) << uint(2 * level)
+		nest |= u64(open.kind) << uint(3 * level)
 	}
 	return
 }
@@ -715,6 +718,11 @@ leave_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		if p.at_depth >= p.open {
 			p.at_known = false
 		}
+	}
+	// A "<details>" that opened in the container ends with it.
+	#partial switch type {
+	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:
+		html_details_end(p)
 	}
 	#partial switch type {
 	case .Footnote_Def:

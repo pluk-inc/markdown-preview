@@ -760,6 +760,11 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 	}
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
+	// The source is no title of a "<details>" (an editor shows each
+	// one open).
+	if p.alert.kind == .Details {
+		p.alert.waits = false
+	}
 	open_text(p, .Paragraph)
 	p.block.two_shapes, p.block.html_source = true, true
 	p.block.card = true
@@ -865,6 +870,9 @@ html_block_end :: proc(p: ^Parser) {
 				if !token.closed {
 					align := html_align_of(token.attributes)
 					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
+					if tag == .Details {
+						html_details_open(p, &run, token, s[at:])
+					}
 				}
 			case run.source:
 				// Only the tags that say something of later blocks.
@@ -899,6 +907,9 @@ html_block_end :: proc(p: ^Parser) {
 			switch {
 			case html_is_block(tag):
 				html_run_end(p, &run)
+				if tag == .Details {
+					html_details_close(p)
+				}
 				// To the tag that it ends, with the tags in that one;
 				// nothing for an end tag with no start.
 				#reverse for open, i in h.open {
@@ -924,6 +935,57 @@ html_block_end :: proc(p: ^Parser) {
 	// A paragraph and a heading do not go on after their block of HTML:
 	// the Markdown after it is other blocks.
 	html_close_text_tags(h)
+}
+
+// A "<details>" starts a container (`Nest_Kind.Details`) that folds as
+// an alert does: closed, or open with the attribute `open`. Its first
+// block is its title (`Marker.Alert`, `Alert_Kind.Details`), the text of
+// its "<summary>"; with no "<summary>" after the tag, a title with no
+// text of its own at the line of the tag, which shows the word of the
+// host ("Details"). `next`: the text after the tag in its block of HTML.
+@(private = "file")
+html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: string) {
+	html_run_end(p, run)
+	close_text(p)
+	nest_push(p, .Details)
+	_, open := html_attribute(token.attributes, "open")
+	p.alert = {kind = .Details, fold = open ? .Open : .Closed, waits = true}
+	at := 0
+	for {
+		t := html_next(next, &at) or_break
+		if t.kind == .Text && strings.trim_space(next[t.start:t.end]) == "" {
+			continue
+		}
+		if t.kind == .Open && html_tag(t.name) == .Summary {
+			return
+		}
+		break
+	}
+	if html_run_text(p, run, token.start) {
+		html_run_end(p, run)
+	}
+}
+
+// A "</details>" ends the inner container when it is a "<details>":
+// not one that a Markdown container in it still has open, and none for
+// an end tag with no start.
+@(private = "file")
+html_details_close :: proc(p: ^Parser) -> bool {
+	if len(p.nest) == 0 || p.nest[len(p.nest) - 1].kind != .Details {
+		return false
+	}
+	close_text(p)
+	nest_close(p)
+	pop(&p.nest)
+	p.alert = {}
+	return true
+}
+
+// Ends each "<details>" that is open in the inner Markdown container:
+// that container ends (and the document, at its end).
+@(private)
+html_details_end :: proc(p: ^Parser) {
+	for html_details_close(p) {}
 }
 
 // Ends the tags of a paragraph and of a heading that are open at the

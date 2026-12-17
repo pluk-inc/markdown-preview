@@ -361,3 +361,42 @@ test_the_padding_of_an_alert_and_of_a_code_block_has_the_zoom :: proc(t: ^testin
 		testing.expect(t, abs(line.top - box.top - 2 * CODE_PAD) < 1)
 	}, 2)
 }
+
+// A "<details>" as a browser shows it: a chevron at the left of its
+// summary, in the look of the text of the page, no card and no bar, its
+// body at the left of the column. Closed, it shows its summary only; a
+// click opens it. With no summary, the title is the word of the host.
+@(test)
+test_details_fold_as_a_browser_shows_them :: proc(t: ^testing.T) {
+	alert_layout(t, "<details>\n<summary>Why?</summary>\n\nBecause.\n\n</details>\n\nAfter\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		if !testing.expect_value(t, len(part.boxes), 3) {
+			return
+		}
+		for slot in 0 ..< 3 {
+			testing.expect_value(t, len(records_of(l, slot, .Card)), 0)
+			testing.expect_value(t, len(records_of(l, slot, .Bar)), 0)
+		}
+		icons := records_of(l, 0, .Icon)
+		title := part.lines[part.boxes[0].line_first]
+		if testing.expect_value(t, len(icons), 1) {
+			testing.expect_value(t, icons[0].icon, ICON_CLOSED)
+			testing.expect(t, abs(icons[0].x - l.column_x) < 0.01 && icons[0].x + icons[0].w <= title.x)
+		}
+		testing.expect(t, block_hidden(l, 1, document.block_at(l.doc, 1)))
+		title_at, on := fold_at(l, l.column_x + 2, part.top + f64(part.boxes[0].top) + 2)
+		testing.expect(t, on && title_at == 0)
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect_value(t, check(l), "")
+		testing.expect(t, !block_hidden(l, 1, document.block_at(l.doc, 1)))
+		body := part.lines[part.boxes[1].line_first]
+		testing.expect(t, abs(body.x - l.column_x) < 0.01)
+		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
+	})
+	alert_layout(t, "<details open>\n\nBody\n\n</details>\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		testing.expect(t, !block_hidden(l, 1, document.block_at(l.doc, 1)))
+		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
+		testing.expect(t, part.boxes[0].line_end > part.boxes[0].line_first)
+	})
+}

@@ -1634,8 +1634,11 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		return
 	}
 	if b.marker == .Alert {
-		// The icon; the title is laid out as the text of the block.
-		place_alert_icon(l, b, x, y)
+		// The icon; the title is laid out as the text of the block. A
+		// "<details>" has none, only its chevron (`place_alert_title`).
+		if kind, _ := document.alert_of(b); kind != .Details {
+			place_alert_icon(l, b, x, y)
+		}
 		return
 	}
 	label := marker_text(l, l.open, len(l.work.boxes) - 1)
@@ -1797,7 +1800,7 @@ quoted :: proc(b: ^document.Block) -> bool {
 			return true
 		case .Alert:
 			quotes += 1
-		case .Item, .None:
+		case .Item, .Details, .None:
 		}
 	}
 	return false
@@ -1821,7 +1824,13 @@ after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
 		return false
 	}
 	before := document.block_at(l.doc, index - 1)
-	return before.marker == .Alert && before.closes == 0
+	if before.marker != .Alert || before.closes != 0 {
+		return false
+	}
+	// The body of a "<details>" has the space of the blocks of a page
+	// below its title.
+	kind, _ := document.alert_of(before)
+	return kind != .Details
 }
 
 // The radius of the ends of the bar of a quote, which is 3 points wide.
@@ -1855,6 +1864,10 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 		kind := level_kind(b, level, records)
 		if kind == .Item {
 			x += l.m.list_indent
+			continue
+		}
+		// A "<details>" has no bar, no card, and no room.
+		if kind == .Details {
 			continue
 		}
 		records += 1
@@ -1946,7 +1959,12 @@ set_container_bottoms :: proc(l: ^Layout, decor: []Decor, b: ^document.Block, cl
 		if d.kind != .Bar && d.kind != .Card {
 			continue
 		}
-		for level < depth && level_kind(b, level, records) == .Item {
+		// A level of a list or a "<details>" has no record.
+		for level < depth {
+			kind := level_kind(b, level, records)
+			if kind != .Item && kind != .Details {
+				break
+			}
 			level += 1
 		}
 		if level >= depth {
@@ -2114,15 +2132,19 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			}
 			if b.marker == .Alert {
 				// The title of an alert, after its icon (`place_marker`),
-				// in the color of its kind.
-				look = alert_title_look(l, alert_title_room(l, b, width))
+				// in the color of its kind. The title of a "<details>" has
+				// the look of the text of the page.
+				if kind, _ := document.alert_of(b); kind != .Details {
+					look = alert_title_look(l, alert_title_room(l, b, width))
+				}
 				if len(b.text.bytes) > 0 {
 					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 					l.y = place_alert_title(l, block, b, para, x, l.y, width)
 					break
 				}
 				// No title of its own: the type of its tag, as the number
-				// of a list item is text of no source (`marker_text`).
+				// of a list item is text of no source (`marker_text`), or
+				// the word of the host for a "<details>".
 				label := marker_text(l, l.open, slot)
 				if label == "" {
 					l.y += look.line_height

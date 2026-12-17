@@ -739,6 +739,7 @@ typedef struct {
     const char *limit;        // "The diagram is too large to draw."
     const char *empty;        // "This diagram is empty."
     const char *position;     // "Line %d, column %d"
+    const char *details;      // "Details": the title of a <details> with no <summary>
 } mdcore_figure_messages;
 
 void mdcore_set_figure_messages(void *ctx, const mdcore_figure_messages *messages);
