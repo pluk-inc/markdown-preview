@@ -863,6 +863,54 @@ After.
 	testing.expect_value(t, cell(&rows, 0, 5), "D")
 	testing.expect_value(t, cell(&rows, 0, 6), "one\ntwo")
 	testing.expect_value(t, cell(&rows, 0, 7), "x")
+	// The end of the table is read as a tag: not in a comment or a value.
+	tags := parse(`<table>
+<tr><td title="</table>"><!-- <table> -->A</td></tr>
+<!-- </table>
+-->
+<tr><td>B</td></tr>
+</table>
+`)
+	defer destroy(&tags)
+	testing.expect_value(t, tags.count, 1)
+	g := block_at(&tags, 0)
+	testing.expect_value(t, g.kind, Block_Kind.Table)
+	testing.expect_value(t, len(g.cells), 2)
+	testing.expect_value(t, cell(&tags, 0, 0), "A")
+	testing.expect_value(t, cell(&tags, 0, 1), "B")
+	// A "<script>" in a cell that ends after the table: no table, and the
+	// text after the table stays hidden.
+	script := parse("<table>\n<tr><td><script>hidden</td></tr>\n</table>\n\nAFTER\n\n</script>\n")
+	defer destroy(&script)
+	for i in 0 ..< script.count {
+		testing.expect(t, block_at(&script, i).kind != .Table)
+		testing.expect(t, !strings.contains(string(block_at(&script, i).text.bytes[:]), "AFTER"))
+	}
+}
+
+// A table with more cells than a table can have keeps its first rows,
+// with no memory for the cells after them, also for large spans.
+@(test)
+test_html_table_cell_limit :: proc(t: ^testing.T) {
+	wide := strings.builder_make()
+	defer strings.builder_destroy(&wide)
+	strings.write_string(&wide, "<table>\n<tr>")
+	for _ in 0 ..< 2000 {
+		strings.write_string(&wide, `<td colspan="100">A</td>`)
+	}
+	strings.write_string(&wide, "</tr>\n<tr><td>B</td></tr>\n")
+	for _ in 0 ..< 200 {
+		strings.write_string(&wide, `<tr><td colspan="100" rowspan="100">C</td></tr>` + "\n")
+	}
+	strings.write_string(&wide, "</table>\n")
+	doc := parse(strings.to_string(wide))
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect(t, doc.cells_cut)
+	testing.expect(t, len(b.cells) > 0)
+	testing.expect(t, len(b.cells) <= MIN_TABLE_CELLS + len(doc.source))
+	testing.expect_value(t, string(b.cells[0].bytes[:]), "A")
 }
 
 // A picture in a cell of a table of HTML marks the table as one with

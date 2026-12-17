@@ -257,7 +257,7 @@ is_name_start :: proc(c: u8) -> bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-@(private)
+@(private = "file")
 is_name_byte :: proc(c: u8) -> bool {
 	return is_name_start(c) || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ':' || c == '.'
 }
