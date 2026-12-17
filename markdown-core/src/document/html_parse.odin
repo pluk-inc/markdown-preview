@@ -24,15 +24,15 @@ import "../base"
 Html_Open :: struct {
 	tag:   Html_Tag,
 	align: Maybe(base.Align),
+	// A "<details>" with no container (`html_details_open`): its end tag
+	// ends none.
+	flat:  bool,
 }
 
 @(private)
 Html_State :: struct {
 	// The tags that are open, the outer ones first.
 	open:   [dynamic]Html_Open,
-	// The "<details>" that are open with no container (`html_details_open`):
-	// their end tags end none.
-	flat:   int,
 	// The "<details>" whose end tag came in the text of a block: they end
 	// with that block (`html_details_ended`).
 	ending: int,
@@ -875,7 +875,7 @@ html_block_end :: proc(p: ^Parser) {
 				html_close_text_tags(h)
 				if !token.closed {
 					align := html_align_of(token.attributes)
-					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
+					append(&h.open, Html_Open{tag = tag, align = tag == .Center ? base.Align.Center : align})
 					if tag == .Details {
 						html_details_open(p, &run, token, s[at:])
 					}
@@ -915,12 +915,15 @@ html_block_end :: proc(p: ^Parser) {
 				html_run_end(p, &run)
 				#partial switch tag {
 				case .Details:
-					switch {
-					case p.in_table:
-					case p.html.flat > 0:
-						p.html.flat -= 1
-					case:
-						html_details_close(p)
+					// The start tag that it ends, the inner one, says if
+					// it has a container.
+					#reverse for open in h.open {
+						if open.tag == .Details {
+							if !open.flat && !p.in_table {
+								html_details_close(p)
+							}
+							break
+						}
 					}
 				case .Summary:
 					// An empty "<summary>" is a title with no text, not
@@ -968,12 +971,9 @@ html_block_end :: proc(p: ^Parser) {
 // lines of its own (its title would start where that text does).
 @(private = "file")
 html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: string) {
-	if p.in_table {
-		return
-	}
 	line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
-	if len(p.nest) >= NEST_MOST || (p.cur != nil && line <= p.block.source) {
-		p.html.flat += 1
+	if p.in_table || len(p.nest) >= NEST_MOST || (p.cur != nil && line <= p.block.source) {
+		p.html.open[len(p.html.open) - 1].flat = true
 		return
 	}
 	html_run_end(p, run)
@@ -1042,7 +1042,7 @@ html_details_end :: proc(p: ^Parser) {
 		// `align` of them goes on to the blocks after the container.
 		h := &p.html
 		#reverse for open, i in h.open {
-			if open.tag == .Details {
+			if open.tag == .Details && !open.flat {
 				resize(&h.open, i)
 				break
 			}
