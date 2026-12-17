@@ -101,6 +101,22 @@ test_a_line_from_right_to_left_is_at_the_right :: proc(t: ^testing.T) {
 	testing.expect(t, abs(spaced - (v.text_x + v.room)) < 0.5)
 }
 
+// A match of a line break ("\n" of "\r\n") has a quad, at the end of a
+// line with text and in an empty line.
+@(test)
+test_matches_of_crlf_line_breaks_have_quads :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "ab\r\n\r\ncd", 600)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, 0, 2000, 0)
+	quads := make([dynamic]base.Quad)
+	defer delete(quads)
+	matches := [][2]i32{{3, 4}, {5, 6}}
+	find_quads(v, matches, 0, 0, 2000, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 2)
+}
+
 // The matches of Find have a quad in each row that has a part of them;
 // the one that the reader is at has its color.
 @(test)
