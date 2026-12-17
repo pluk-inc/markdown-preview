@@ -4930,9 +4930,10 @@ after; "–" for a row that this part made):
   against 18 ms for the page. That is the place of the case in the
   program and not the code: the same scan three times in a row there
   took 53, 32, and 22 ms, and 20.5 ms alone in a test. (The two rows
-  do not measure the same work: the time of the source has its frame
-  in it, the one of the page has not. The instructions compare the
-  scans.)
+  do not measure the same work: the row of the source has its frame
+  in it, the one of the page has not, in its time and in its
+  instructions. So neither compares the scans alone; the three scans
+  in a row and the test alone do.)
 
 Three things were found by these runs and taken out, each one a
 regression that a table of times alone did not show:

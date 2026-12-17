@@ -103,6 +103,7 @@ test_typed_brackets_get_the_one_that_closes_them :: proc(t: ^testing.T) {
 	// After a dash of another script a pair; in a word of one, none.
 	testing.expect_value(t, key("Hello—|", '"'), Pair_Key.Pair)
 	testing.expect_value(t, key("café|", '\''), Pair_Key.None)
+	testing.expect_value(t, key("café|", '\''), Pair_Key.None)
 	// Over a bracket that a pair put there, and only then.
 	testing.expect_value(t, key("(|)", ')', 1), Pair_Key.Skip)
 	testing.expect_value(t, key("(|)", ')', 0), Pair_Key.None)
