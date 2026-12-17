@@ -14,6 +14,9 @@ import AppKit
 /// (`NativePaperPrint.setUp`).
 final class NativePaperView: NSView {
     private let session: NativePaperSession
+    /// Runs before AppKit asks for the pages: a print whose panel has no
+    /// pane lays the pages out again for the panel's paper here.
+    var beforePagination: (() -> Void)?
 
     init(session: NativePaperSession) {
         self.session = session
@@ -36,6 +39,10 @@ final class NativePaperView: NSView {
     }
 
     override func knowsPageRange(_ range: NSRangePointer) -> Bool {
+        if let beforePagination {
+            beforePagination()
+            update()
+        }
         range.pointee = NSRange(location: 1, length: pageCount)
         return true
     }
@@ -54,15 +61,29 @@ final class NativePaperView: NSView {
 @MainActor
 enum NativePaperPrint {
     /// Shows the print panel for the text of a native page, and prints
-    /// it. True when it printed.
+    /// it: the page as the window shows it, scaled to the paper (the
+    /// "PDF Document" of Export), so its lines break where the window's
+    /// do. The panel has no Font Size and Scale for it. True when it
+    /// printed.
     static func run(for renderer: NativeRendererView, assetBase: URL?, from window: NSWindow) async -> Bool {
-        await present(renderer, assetBase: assetBase, look: .print(pointSize: PrintSizeOptions.pointSize),
-                      from: window) { operation, session, view in
-            PaperPrintSetup.attachPanel(to: operation, from: window) { [weak view] info, size in
-                try await session.prepare(printInfo: info, look: .print(pointSize: size))
+        let look = NativeRendererStyle.PaperLook.window(dark: isDark(renderer))
+        return await present(renderer, assetBase: assetBase, look: look, from: window) { operation, session, view in
+            // The preview asks for the pages when the paper changes, and
+            // cannot wait for a layout.
+            view.beforePagination = { [weak operation] in
+                guard let info = operation?.printInfo else { return }
+                session.layOutNow(printInfo: info, look: look)
+            }
+            PaperPrintSetup.attachPanel(to: operation) { [weak view] info in
+                setUp(info, for: look)
+                try await session.prepare(printInfo: info, look: look)
                 view?.update()
             }
         }
+    }
+
+    private static func isDark(_ renderer: NativeRendererView) -> Bool {
+        renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
     /// Shows the panel of Export… with the PDF formats, and saves the
@@ -70,7 +91,7 @@ enum NativePaperPrint {
     /// opens on "PDF Document" whatever was exported last.
     static func export(_ renderer: NativeRendererView, assetBase: URL?, opensOnPDF: Bool, from window: NSWindow) async {
         let panel = ExportPrintPanel(initialFormat: opensOnPDF ? .pdf : nil, formats: ExportPanelSetup.pdfFormats)
-        let dark = renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let dark = isDark(renderer)
         func look(_ style: DocumentExportSession.PDFStyle) -> NativeRendererStyle.PaperLook {
             style == .a4Serif ? .serif : .window(dark: dark)
         }
@@ -138,6 +159,8 @@ enum NativePaperPrint {
     /// PDF.
     private static func setUp(_ info: NSPrintInfo, for look: NativeRendererStyle.PaperLook) {
         if look == .serif { DocumentExportSession.useA4Serif(info) }
+        // A preset of the panel can bring back a scale of AppKit.
+        info.scalingFactor = 1
         let margins = NativePaperSession.Paper.printMargins(for: look)
         info.topMargin = margins.top
         info.bottomMargin = margins.bottom

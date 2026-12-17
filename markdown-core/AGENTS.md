@@ -1246,17 +1246,21 @@ steps is the stack that starts with `feature/native-print-surface`.
   above too.
 - Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
   a `NativePaperSession` has a context with no surface, the text of the
-  page (unsaved changes too), and the page's store of pictures. It lays
-  out at the printable area of the paper divided by the Scale, with the
-  Font Size as the body size, always light, and draws each page scaled
-  by the Scale, so the print operation has no scale of its own; the
-  margins are the web path's, in the `NSPrintInfo`. It answers the sizes
+  page (unsaved changes too), and the page's store of pictures. Print
+  gives the page of "PDF Document" (below): the maintainer asked for a
+  print 1:1 with the window, with its line breaks, so the panel has no
+  Font Size and no Scale (the window's text size and the paper set
+  them), and no pane of its own. With no pane to wait for a layout, the
+  page view lays the document out again on the main thread when the
+  preview asks for the pages of another paper (`layOutNow`: the sizes of
+  the pictures are known, and the pictures that it has are drawn
+  scaled); the print lays out once more for its paper before it prints,
+  with pictures at their size. It answers the sizes
   of pictures until the layout is whole (a picture of the web waits 5 s
   at most, then has none), and reads each picture at four pixels a
   point before the panel shows: `NSView.draw` cannot wait. A check box
   of a task is the system's check box, drawn by its cell, as on screen.
-  The panel and its Font Size and Scale are the web path's
-  (`PaperPrintSetup`).
+  The panel is the web path's (`PaperPrintSetup`), with no pane.
 - Export as PDF of a native page: the Export panel of the web path
   (`ExportPanelSetup`) with only its two PDF formats. "PDF Document" is
   the page as the window shows it (its appearance, the theme's colors,

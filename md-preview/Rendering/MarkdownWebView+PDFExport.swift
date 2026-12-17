@@ -174,6 +174,19 @@ enum PaperPrintSetup {
         panel.options.insert(.showsPreview)
         operation.printPanel = panel
     }
+
+    /// Gives `operation` the print panel with no pane, for a page that
+    /// lays itself out again for each paper of the panel
+    /// (`NativePaperView`). `prepare` lays it out for the paper of the
+    /// print before it prints.
+    static func attachPanel(to operation: NSPrintOperation, prepare: @escaping (NSPrintInfo) async throws -> Void) {
+        let panel = PaperPrintPanel()
+        // The page has the scale of the window's page on the paper.
+        panel.options.remove(.showsScaling)
+        panel.options.insert(.showsPreview)
+        panel.prepare = prepare
+        operation.printPanel = panel
+    }
 }
 
 /// What Export… shows around a view of the document's PDF, for each

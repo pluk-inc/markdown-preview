@@ -43,9 +43,6 @@ nonisolated struct NativeRendererStyle {
 
     /// What the pages of a print or a PDF look like.
     enum PaperLook: Equatable {
-        /// A print: white paper with the light colors of the app, the
-        /// reader's font, and the body at `pointSize`.
-        case print(pointSize: Int)
         /// The page as the window shows it: its appearance and the
         /// colors of the theme, with the reader's font at the size of a
         /// page with no zoom (the "PDF Document" of Export).
@@ -82,8 +79,6 @@ nonisolated struct NativeRendererStyle {
         var face = DocumentFontSetting.current
         var fallback: String?
         switch look {
-        case .print(let size):
-            pointSize = CGFloat(size)
         case .window:
             theme = .current
         case .serif:

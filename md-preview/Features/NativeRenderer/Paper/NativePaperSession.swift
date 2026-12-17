@@ -45,9 +45,8 @@ final class NativePaperSession {
                          right: max(0, size.width - area.maxX), bottom: max(0, area.minY))
             edge = CGPoint(x: edges.left, y: edges.top)
             switch look {
-            case .print, .serif:
-                scale = look == .serif ? 1
-                    : info.scalingFactor.isFinite && info.scalingFactor > 0 ? info.scalingFactor : 1
+            case .serif:
+                scale = 1
                 (top, side, bottom) = Self.paperMargins
                 page = NSSize(width: size.width - 2 * side, height: size.height - top - bottom)
             case .window:
@@ -191,6 +190,8 @@ final class NativePaperSession {
     }
 
     private func layOut(_ paper: Paper) async throws {
+        laysOut = true
+        defer { laysOut = false }
         let core = Core(ctx: ctx)
         if let text = markdown {
             // A parse of all of the document: off the main thread.
@@ -200,21 +201,52 @@ final class NativePaperSession {
                 NativeRendererView.give(&text, to: core.ctx)
             }
         }
-        let width = paper.printable.width / paper.scale
+        let style = resize(for: paper)
+        try await settleImages()
+        let laid = await Self.offMain { (0..<mdcore_paper_pages(core.ctx)).map { Self.page($0, of: core.ctx) } }
+        try await loadPictures(of: laid, scale: paper.scale)
+        guard !isClosed else { throw CancellationError() }
+        take(laid, of: paper, style: style)
+    }
+
+    /// Lays the document out again for another paper, on the main thread
+    /// and with the pictures that it has: the preview of a print panel
+    /// asks for the pages when its paper changes, and cannot wait. Only
+    /// after a layout of `prepare`, which gave the core the text and the
+    /// sizes of the pictures, and while none runs. A print gets its
+    /// pictures at their size from the `prepare` before it.
+    func layOutNow(printInfo: NSPrintInfo, look: NativeRendererStyle.PaperLook) {
+        let paper = Paper(info: printInfo, look: look)
+        guard !isClosed, !laysOut, laidOut != nil, paper != laidOut,
+              paper.printable.width > 0, paper.printable.height > 0 else { return }
+        // The next `prepare` lays out again: the core no longer has the
+        // paper of the last one.
+        preparation = nil
+        let style = resize(for: paper)
+        guard mdcore_paper_lay_out(ctx) else { return }
+        take((0..<mdcore_paper_pages(ctx)).map { Self.page($0, of: ctx) }, of: paper, style: style)
+    }
+
+    /// Gives the core the style and the size of the text of a paper.
+    private func resize(for paper: Paper) -> NativeRendererStyle {
         let height = paper.printable.height / paper.scale
         let style = NativeRendererStyle.paper(height: height, look: paper.look)
         style.apply(to: ctx)
         // Lines and shapes on quarters of a point: a print has more
         // pixels than a screen.
-        mdcore_resize(ctx, width, height, 4)
-        try await settleImages()
-        let laid = await Self.offMain { (0..<mdcore_paper_pages(core.ctx)).map { Self.page($0, of: core.ctx) } }
-        try await loadPictures(of: laid, scale: paper.scale)
-        guard !isClosed else { throw CancellationError() }
+        mdcore_resize(ctx, paper.printable.width / paper.scale, height, 4)
+        return style
+    }
+
+    /// Keeps the pages of a layout for a paper.
+    private func take(_ laid: [Page], of paper: Paper, style: NativeRendererStyle) {
         pages = laid
         laidOut = paper
         pageColor = paper.look.fillsPaper ? style.pageColor : .white
     }
+
+    /// True while `layOut` runs: the core is in use off the main thread.
+    private var laysOut = false
 
     /// The color of the paper of the last layout.
     private var pageColor: CGColor = .white
