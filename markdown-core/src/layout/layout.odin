@@ -1002,9 +1002,15 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
-	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	block := &l.doc.parts[l.open].blocks[len(l.work.boxes) - 1]
+	pictured := para.src != nil && !para.mono && block.pictured
 	align := align
-	if pictured && formula_alone(l, para) {
+	// A formula that stands alone is in the middle of its room; in the
+	// text of a block with a marker (a list item, a task, a note, the
+	// title of an alert) it stays beside the marker. Other texts of such
+	// a block (the cells of a table) keep the middle.
+	beside_marker := block.marker != .None && para.src == &block.text
+	if pictured && !beside_marker && formula_alone(l, para) {
 		align = .Center
 	}
 	para.align = align

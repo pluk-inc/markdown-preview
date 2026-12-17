@@ -4620,7 +4620,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   formula of math is a library", "A formula is an object of the
   text"). In: `$…$` and `$$…$$` in each text (lists, tables, quotes,
   headings, links), a fenced block of `math`, the color and the size of
-  the text around, a formula alone in the middle of its lines, one
+  the text around, a formula alone in the middle of its lines (since
+  2026-12-17 beside the marker in the first block of a list item, a
+  task, a note or an alert title, as the maintainer asked), one
   that is too wide drawn smaller (to half at the least), an error as
   the source in red. Of the 915 examples of KaTeX's list of functions
   911 have a layout (`formula_test.odin`). Glyphs are glyphs of the
