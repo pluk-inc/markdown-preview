@@ -652,6 +652,11 @@ Html_Run :: struct {
 	// have no line break (`html_after_text`).
 	text_end:    int,
 	no_break:    int,
+	// The first "</pre>" after an offset of the block of HTML that a
+	// "<pre>" looked for (`html_pre`), and that offset: a later "<pre>"
+	// before it finds the same one, with no second search. -1: none yet.
+	pre_from:    int,
+	pre_close:   int,
 	// The block of HTML shows as its source (the caret is in it): its
 	// tags are read for what they say of the blocks after it, and no
 	// text of it is made.
@@ -734,6 +739,8 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	later := html_place_block(p, run, line)
 	open_text(p, level > 0 ? .Heading : .Paragraph, level)
 	html_made_block(p, &p.block, later)
+	// A new run: the next text on its line goes on in it.
+	run.ended = false
 	run.line = line
 	return true
 }
@@ -852,7 +859,12 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 	if run.source || p.in_table || !html_starts_line(s, token.start) {
 		return false
 	}
-	close := html_hidden_end(s, at^, .Pre)
+	// A "<pre>" whose end tag has text after it on its line is a plain
+	// tag, and the next "<pre>" before that end tag finds it again.
+	if run.pre_from < 0 || at^ < run.pre_from || at^ > run.pre_close {
+		run.pre_from, run.pre_close = at^, html_hidden_end(s, at^, .Pre)
+	}
+	close := run.pre_close
 	close_end := close
 	if close < len(s) {
 		close_end = close + strings.index_byte(s[close:], '>') + 1
@@ -894,14 +906,11 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 					j = html_text_piece(p, inner, j, t.end, false)
 					continue
 				}
-				// A line break: its bytes in the source go to the start
-				// of the text of the next line.
+				// A line break: its bytes in the source, from the end of
+				// its line to the start of the text of the next line.
 				source, length := -1, 1
 				if p.places != nil {
-					source = html_block_source(p, j)
-					if to := html_block_source(p, j + 1); source >= 0 && to > source {
-						length = to - source
-					}
+					source, length = html_break_source(p, j)
 				}
 				append_text(p, "\n", source, length)
 				j += 1
@@ -933,6 +942,21 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 	run.text_end = close_end
 	at^ = close_end
 	return true
+}
+
+// The bytes of the source of a line break of the text of the block of
+// HTML: from the end of its line (a "\r" of CRLF too) to the start of
+// the text of the next line (after the marks of a quote).
+@(private = "file")
+html_break_source :: proc(p: ^Parser, offset: int) -> (source, length: int) {
+	if html_block_source(p, offset) < 0 {
+		return -1, 1
+	}
+	h := &p.html
+	line := h.lines[h.line]
+	source = line[1] + line[2]
+	to := h.line + 1 < len(h.lines) ? h.lines[h.line + 1][1] : source + 1
+	return source, max(to - source, 1)
 }
 
 // The block of HTML of the block that is open, for the caret.
@@ -1003,9 +1027,11 @@ html_block_end :: proc(p: ^Parser) {
 	h := &p.html
 	s := string(h.text[:])
 	run := Html_Run {
-		first    = p.doc.count,
-		space    = -1,
-		text_end = -1,
+		first     = p.doc.count,
+		space     = -1,
+		text_end  = -1,
+		pre_from  = -1,
+		pre_close = -1,
 	}
 	// With the caret in the block of HTML (in Edit Mode, where marks
 	// show at the caret), it shows as its source.
@@ -1101,13 +1127,26 @@ html_block_end :: proc(p: ^Parser) {
 				case .Details, .Blockquote:
 					// The start tag that it ends, the inner one, says if
 					// it has a container.
-					#reverse for open in h.open {
-						if open.tag == tag {
-							if !open.flat && !p.in_table {
-								html_container_close(p, html_container(tag))
-							}
-							break
+					// As in a browser, the containers of raw HTML that are
+					// open in it end too: their start tags go from
+					// `h.open` with it.
+					#reverse for open, i in h.open {
+						if open.tag != tag {
+							continue
 						}
+						if !open.flat && !p.in_table {
+							n := 0
+							for inner in h.open[i:] {
+								n += int(!inner.flat && html_container(inner.tag) != .None)
+							}
+							for _ in 0 ..< n {
+								top := len(p.nest) - 1 - p.html.ending
+								if top < 0 || !nest_is_html(p.nest[top].kind) || !html_container_close(p, p.nest[top].kind) {
+									break
+								}
+							}
+						}
+						break
 					}
 				case .Summary:
 					// An empty "<summary>" is a title with no text, not

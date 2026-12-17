@@ -600,6 +600,12 @@ test_blockquote_hr_and_pre :: proc(t: ^testing.T) {
 		{"<pre lang=\"go\">x := 1</pre>\n", "Code 0 0 go: x := 1|"},
 		{"<pre><code class=\"hl language-rust\">fn <b>main</b>()</code></pre>\n", "Code 0 0 rust: fn main()|"},
 		{"<pre>a<br>b</pre>\n", "Code 0 0: a\nb|"},
+		// The words after a rule on their line are one paragraph.
+		{"<div>\na\n<hr>\nb c\n</div>\n", "Paragraph 0 0: a|Rule 0 0: |Paragraph 0 0: b c|"},
+		// An end tag of an outer container ends the ones in it too.
+		{"<blockquote>\n<details open>\n<summary>S</summary>\n\nq\n\n</blockquote>\n\nafter\n", "Paragraph 0 1: S|Paragraph 0 1: q|Paragraph 0 0: after|"},
+		// A plain "<pre>" (text after its end tag), then many more.
+		{"<div>\n<pre>\n<pre>\nx</pre> y\n</div>\n", "Paragraph 0 0: x\ny|"},
 		{"<pre lang=\"c&#43;&#43;\">x</pre>\n", "Code 0 0 c++: x|"},
 		{"<pre><code class=\"a\tlanguage-go\">x</code></pre>\n", "Code 0 0 go: x|"},
 		// Next to text: a plain tag.
@@ -633,5 +639,34 @@ test_html_rule_and_code_end_at_their_tags :: proc(t: ^testing.T) {
 			testing.expectf(t, lines == c[2], "%q: %q, not %q", c[0], lines, c[2])
 		}
 		testing.expectf(t, found, "%q: no %s", c[0], c[1])
+	}
+}
+
+// A line break of a "<pre>" maps from the end of its line to the text of
+// the next line, in a quote and with CRLF: an offset of the source at
+// the start of a line is the start of that line in the text.
+@(test)
+test_pre_line_breaks_map_to_their_bytes :: proc(t: ^testing.T) {
+	sources := []string{"<pre>abc\ndef</pre>\n", "> <pre>abc\n> def</pre>\n", "<pre>abc\r\ndef</pre>\r\n"}
+	for source in sources {
+		doc := parse(source)
+		defer destroy(&doc)
+		block := -1
+		for i in 0 ..< doc.count {
+			if block_at(&doc, i).kind == .Code {
+				block = i
+			}
+		}
+		if !testing.expectf(t, block >= 0, "%q: no code", source) {
+			continue
+		}
+		places := block_map(&doc, block)
+		defer delete(places)
+		d := strings.index(source, "def")
+		testing.expectf(t, address_in(places[:], block, d).byte == 4, "%q: %v", source, address_in(places[:], block, d))
+		// The start of the second line in the text is where its text
+		// starts in the source.
+		offset, ok := text_place(&doc, places[:], {block = block, byte = 4})
+		testing.expectf(t, ok && offset == d, "%q: %d, not %d", source, offset, d)
 	}
 }
