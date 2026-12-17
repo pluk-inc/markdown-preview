@@ -20,6 +20,7 @@ import "text"
 // the source mode of the web editor.
 PLAIN_SIZE :: 0.923
 PLAIN_NUMBER_ALPHA :: 0.6
+PLAIN_BAND_ALPHA :: 0.07 // of the color of the text: the band behind the line of the caret
 
 // See the header.
 @(export)
@@ -63,6 +64,10 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		if ctx.width > 0 {
 			plain_begin(ctx)
 		}
+		// A search that is on goes on in the source.
+		if len(ctx.find_needle) > 0 {
+			plain_find_all(ctx, -1, false, true)
+		}
 	} else {
 		// The text of the first row of the view goes to the top of
 		// the view.
@@ -76,6 +81,12 @@ mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
 		}
 		plain_end(ctx)
 		ctx.plain_on = false
+		// A search that is on goes on in the page, which finds its
+		// matches when it shows.
+		clear(&ctx.plain_find)
+		shrink(&ctx.plain_find)
+		ctx.plain_find_active = -1
+		ctx.find_active, ctx.find_source, ctx.find_stale = -1, -1, len(ctx.find_needle) > 0
 		if ctx.width > 0 {
 			page_begin(ctx, ctx.height)
 		}
@@ -118,6 +129,8 @@ plain_begin :: proc(ctx: ^Ctx) {
 	size := f32(ctx.style.body_size) * PLAIN_SIZE
 	number := ctx.style.secondary
 	number.a = u8(math.round(f32(number.a) * PLAIN_NUMBER_ALPHA))
+	band := ctx.style.text
+	band.a = u8(math.round(f32(band.a) * PLAIN_BAND_ALPHA))
 	style := source.Style {
 		face   = ctx.style.code_font,
 		size   = size,
@@ -125,10 +138,14 @@ plain_begin :: proc(ctx: ^Ctx) {
 		text   = ctx.style.text,
 		number = number,
 		selection = ctx.style.selection,
+		find = ctx.style.find,
+		find_active = ctx.style.find_active,
+		band = band,
 		colors = plain_colors(ctx),
 	}
 	source.begin(&ctx.plain, ctx.doc.source, style, ctx.layout_width, plain_past_end(ctx))
 	ctx.plain.spans_of, ctx.plain.user = plain_spans, ctx
+	source.set_active(&ctx.plain, ctx.plain_caret, nil)
 	ctx.plain_valid = true
 	if ctx.place.known && ctx.doc.count > 0 {
 		// Of the line of the page, not of its block: a reader in the
@@ -222,6 +239,7 @@ plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change: docume
 	// kept are of the source of before.
 	looks := plain_colors_changed(ctx, edit, bytes, change)
 	if !ctx.plain_valid {
+		plain_find_changed(ctx, edit, bytes)
 		return
 	}
 	if place, known := &ctx.plain_place.?; known {
@@ -234,6 +252,8 @@ plain_changed :: proc(ctx: ^Ctx, edit: document.Edit, bytes: int, change: docume
 	}
 	source.edit(&ctx.plain, ctx.doc.source, edit.start, edit.end, edit.end - edit.start + bytes, looks)
 	plain_restore_place(ctx)
+	plain_find_changed(ctx, edit, bytes)
+	plain_active(ctx)
 	layout_changed(ctx)
 }
 

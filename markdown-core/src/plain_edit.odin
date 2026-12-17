@@ -12,6 +12,7 @@ import "core:math"
 import "core:sync"
 import "document"
 import "history"
+import "renderer"
 import "source"
 
 // The two ends of the selected text of the source, in the order of the
@@ -49,6 +50,7 @@ plain_set_caret :: proc(ctx: ^Ctx, caret: int, extend: bool, upstream := false) 
 	if !ctx.plain_valid {
 		return
 	}
+	plain_active(ctx)
 	// The row of the caret is of the shaped text of its line.
 	if source.measure(&ctx.plain, ctx.plain_caret, plain_top(ctx)) {
 		layout_changed(ctx)
@@ -77,10 +79,28 @@ plain_goal :: proc(ctx: ^Ctx, caret: int, upstream: bool) -> f32 {
 	return x
 }
 
-// The quads of the selection and of the caret, for `show_selection`.
+// The view knows the caret: the number of its line has the color of
+// the text. For a caret in another line, the quads of the two numbers
+// get their colors in the display list as it is, and the renderer gets
+// the list again: no text is made into quads for it.
+@(private)
+plain_active :: proc(ctx: ^Ctx) {
+	if ctx.plain_valid && source.set_active(&ctx.plain, ctx.plain_caret, ctx.glyphs[:]) && ctx.display_valid {
+		renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], nil)
+	}
+}
+
+// The quads of the matches of Find, of the selection and of the caret,
+// for `show_selection`.
 @(private)
 plain_selection_quads :: proc(ctx: ^Ctx) {
-	if !ctx.plain_valid || ctx.plain_caret < 0 {
+	if !ctx.plain_valid {
+		return
+	}
+	// The band of the line of the caret is under all.
+	source.band_quad(&ctx.plain, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
+	source.find_quads(&ctx.plain, ctx.plain_find[:], ctx.plain_find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
+	if ctx.plain_caret < 0 {
 		return
 	}
 	from, to, _ := plain_selected(ctx)

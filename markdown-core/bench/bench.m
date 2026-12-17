@@ -1481,6 +1481,35 @@ static bool case_source(NSData *source) {
             for (int key = 0; key < KEYS; key++) {
                 mdcore_delete(ctx, MDCORE_MOVE_LEFT);
             }
+            // Find in the source (a core from before it finds nothing):
+            // a new text, steps through its matches, and keys while
+            // the matches show, with the count that the host asks for.
+            if (mdcore_find != NULL && mdcore_find_count != NULL) {
+                long index = 0, total = 0;
+                double top = 0, high = 0;
+                span = span_begin("source_find_ms");
+                mdcore_find(ctx, "the", 3, false, false, false, &index, &total, &top, &high);
+                draw(ctx, scroll);
+                span_print(span, WALL, 1);
+                printf("source_find_matches %ld\n", total);
+                span = span_begin("source_find_step_cpu_ms");
+                for (int step = 0; step < KEYS; step++) {
+                    mdcore_find(ctx, "the", 3, false, step >= KEYS / 2, false, &index, &total, &top, &high);
+                    draw(ctx, scroll);
+                }
+                span_print(span, CPU, KEYS);
+                span = span_begin("source_find_type_cpu_ms");
+                for (int key = 0; key < KEYS; key++) {
+                    mdcore_insert(ctx, "x", 1);
+                    mdcore_find_count(ctx, &index, &total);
+                    draw(ctx, scroll);
+                }
+                span_print(span, CPU, KEYS);
+                for (int key = 0; key < KEYS; key++) {
+                    mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+                }
+                mdcore_find(ctx, "", 0, false, false, false, &index, &total, &top, &high);
+            }
         }
         for (int key = 0; caret && key < KEYS; key++) {
             mdcore_delete(ctx, MDCORE_MOVE_LEFT);

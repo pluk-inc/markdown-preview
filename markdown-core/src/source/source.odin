@@ -14,6 +14,7 @@ import "../text"
 import "core:bytes"
 import "core:math"
 import "core:slice"
+import "core:unicode/utf8"
 
 // How the view looks.
 Style :: struct {
@@ -23,6 +24,8 @@ Style :: struct {
 	text:   base.Color,
 	number: base.Color,
 	selection: base.Color, // behind selected text
+	find, find_active: base.Color, // behind a match of Find, and behind the one that the reader is at
+	band:   base.Color, // behind the line of the caret
 	colors: [COLORS]base.Color, // of the looks; one with no alpha is the color of the text
 }
 
@@ -35,6 +38,9 @@ NUMBER_LEFT :: 14 // left of the numbers
 NUMBER_RIGHT :: 10 // between a number and its line
 TEXT_LEFT :: 4 // left of the text of a line, after that
 TEXT_RIGHT :: 16 // right of the text
+BAND_EDGE :: 8 // from the band of the line of the caret to the numbers, and to the text at the right
+BAND_RADIUS :: 5 // the corners of that band
+HANG_LEAST :: 8 // the rows of a line that hang have room for this many characters, or the line has no hang
 DIGITS_LEAST :: 3 // the room of the numbers is for this many digits or more
 
 // The lines are counted in groups of this many, so the height of a line
@@ -49,6 +55,20 @@ Kept :: struct {
 	para:  ^text.Paragraph,
 	rows:  []text.Line,
 	spans: []Span, // the looks of its parts, in the order of the text
+	// How far right of the first row the rows after it start: under the
+	// text after the indent, the mark of a list, or the mark of a quote
+	// (`hang_prefix`).
+	hang:  f32,
+	// The text of the line goes from right to left (`reads_left`): its
+	// rows end at the right edge of the room of the text, and the rows
+	// after the first one hang from that side.
+	rtl:   bool,
+}
+
+// The quads of the number of a line in a display list.
+@(private)
+Number :: struct {
+	line, first, count: i32,
 }
 
 // How a part of a line looks: its font (bold, italic), a line through
@@ -115,6 +135,13 @@ View :: struct {
 	number_cell: f32, // the width of a digit of a number
 	digits:      [10]u16, // the glyphs of the digits
 	text_x:      f32, // where the text of a line starts
+	// The line of the caret, whose number has the color of the text and
+	// which has a band behind it; -1 for none. The owner's
+	// (`set_active`).
+	active:      int,
+	// Where the quads of the number of each line are in the display
+	// list that `display` made last, in the order of the lines.
+	numbers:     [dynamic]Number,
 	room:        f32, // the width that a row of text has
 }
 
@@ -132,6 +159,7 @@ destroy :: proc(v: ^View) {
 	delete(v.kept)
 	delete(v.starts)
 	delete(v.rows)
+	delete(v.numbers)
 	delete(v.groups)
 	fonts_release(v)
 	text.font_release(v.number_font)
@@ -149,6 +177,7 @@ begin :: proc(v: ^View, source: []u8, style: Style, width, past_end: f32) {
 	v.number_font = text.font_sized(style.face, style.size * NUMBER_SIZE)
 	v.style, v.width, v.past_end = style, width, past_end
 	v.origin = 0
+	v.active = -1
 	v.row = math.round(ROW * style.size)
 	// The text stands in the middle of the height of its row.
 	ascent, descent, _ := text.font_metrics(v.fonts[0])
@@ -371,12 +400,12 @@ restore_place :: proc(v: ^View, place: Place) {
 	start, _ := line_range(v, line)
 	below := place.below
 	if byte := place.offset - start; byte > 0 {
-		rows, own := rows_of(v, line)
-		defer rows_end(own)
-		if own.para != nil {
-			set_rows(v, line, len(rows))
+		kept, own := rows_of(v, line)
+		defer rows_end(kept, own)
+		if own {
+			set_rows(v, line, len(kept.rows))
 		}
-		below += f64(row_with(rows, byte, false)) * f64(v.row)
+		below += f64(row_with(kept.rows, byte, false)) * f64(v.row)
 	}
 	// Not below the end of its line, which can have fewer rows now.
 	below = min(below, f64(int(v.rows[line])) * f64(v.row))
@@ -456,14 +485,175 @@ shape_with :: proc(v: ^View, start, end: int, spans: []Span) -> Kept {
 	if at < end - start || len(runs) == 0 {
 		append(&runs, text.Run{start = at, end = end - start, font = v.fonts[0]})
 	}
-	para := text.paragraph_create(string(v.text[start:end]), runs[:])
+	line := v.text[start:end]
+	para := text.paragraph_create(string(line), runs[:])
 	rows := make([dynamic]text.Line, 0, 1)
-	for at := 0; at < end - start; {
-		row := text.paragraph_next_line(para, at, v.room) or_break
+	kept := Kept{para = para, spans = spans, rtl = reads_left(line)}
+	room := v.room
+	for at := 0; at < len(line); {
+		row := text.paragraph_next_line(para, at, room) or_break
 		append(&rows, row)
 		at = row.end
+		if len(rows) > 1 || at >= len(line) {
+			continue
+		}
+		// The line goes on in more rows: they start under the text
+		// after its prefix, where that is in the first row. A prefix
+		// is spaces and marks, each as wide as a character of the
+		// font: the shaped text is asked only for one with a tab,
+		// which counts as it shows (the question costs as much as the
+		// shaping of a short line).
+		prefix := hang_prefix(line)
+		if prefix == 0 || prefix >= row.end {
+			continue
+		}
+		hang := f32(prefix) * v.cell
+		if slice.contains(line[:prefix], '\t') {
+			hang = text.line_x_for_index(row, prefix)
+			if kept.rtl {
+				hang = row.width - hang
+			}
+		}
+		if hang > 0 && v.room - hang >= HANG_LEAST * v.cell {
+			kept.hang = hang
+			room = v.room - hang
+		}
 	}
-	return {para, rows[:], spans}
+	kept.rows = rows[:]
+	return kept
+}
+
+// How many bytes at the start of a line are its prefix: the indent, the
+// marks of lists (with the box of a task) and the marks of quotes, in
+// any order. The rows of a long line start under the text after it.
+// None for a line that is all prefix. It reads the bytes of the line
+// and not the document: the view shows text, and code that looks like
+// an item hangs as an item does. (The rule of the source mode of the web
+// editor.)
+@(private)
+hang_prefix :: proc(line: []u8) -> int {
+	blank :: proc(ch: u8) -> bool {
+		return ch == ' ' || ch == '\t'
+	}
+	at := 0
+	for at < len(line) && blank(line[at]) {
+		at += 1
+	}
+	for at < len(line) {
+		next := at
+		switch ch := line[at]; {
+		case ch == '>':
+			next += 1
+			if next < len(line) && blank(line[next]) {
+				next += 1
+			}
+		case ch == '-' || ch == '*' || ch == '+':
+			next += 1
+		case ch >= '0' && ch <= '9':
+			for next < len(line) && next - at < 9 && line[next] >= '0' && line[next] <= '9' {
+				next += 1
+			}
+			if next >= len(line) || (line[next] != '.' && line[next] != ')') {
+				return at
+			}
+			next += 1
+		case:
+			return at
+		}
+		if line[at] != '>' {
+			// White space after the mark of an item, and then the box
+			// of a task with white space after it.
+			spaces := next
+			for spaces < len(line) && blank(line[spaces]) {
+				spaces += 1
+			}
+			if spaces == next {
+				return at
+			}
+			next = spaces
+			if next + 3 < len(line) && line[next] == '[' && (line[next + 1] == ' ' || line[next + 1] == 'x' || line[next + 1] == 'X') && line[next + 2] == ']' && blank(line[next + 3]) {
+				next += 4
+				for next < len(line) && blank(line[next]) {
+					next += 1
+				}
+			}
+		}
+		at = next
+	}
+	return 0
+}
+
+// True for a line whose text goes from right to left: its first
+// character with a direction is a Hebrew or an Arabic one (or one of
+// the other scripts of that direction). The shaped text has the same
+// rule for the order of its glyphs.
+@(private)
+reads_left :: proc(line: []u8) -> bool {
+	for i := 0; i < len(line); {
+		ch := line[i]
+		if ch < 0x80 {
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') {
+				return false
+			}
+			i += 1
+			continue
+		}
+		r, size := utf8.decode_rune(line[i:])
+		i += size
+		switch r {
+		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFF, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
+			return true
+		case 0x00A0 ..= 0x00BF, 0x2000 ..= 0x2BFF, 0x3000 ..= 0x303F, 0xFE00 ..= 0xFE6F, 0xFF00 ..= 0xFF20, 0x1F000 ..= 0x1FAFF:
+		// Signs, spaces, arrows, pictures: no direction of their own.
+		case:
+			return false
+		}
+	}
+	return false
+}
+
+// How far right of the start of the text (`View.text_x`) a row of a
+// line starts.
+@(private)
+row_x :: proc(v: ^View, kept: ^Kept, k: int) -> f32 {
+	hang := k > 0 ? kept.hang : 0
+	if kept.rtl {
+		// (The white space at the end of a row is right of its text,
+		// past the edge.)
+		return v.room - hang - kept.rows[k].width
+	}
+	return hang
+}
+
+// The caret is at an offset of the text (-1: no caret). `glyphs` is the
+// display list that `display` made last, or nil for none: the quads of
+// the number of the line that the caret was in and of the one that it
+// is in now get their colors there. True when the list is another one
+// then.
+set_active :: proc(v: ^View, offset: int, glyphs: []base.Quad) -> (changed: bool) {
+	line := offset >= 0 ? line_of(v, min(offset, len(v.text))) : -1
+	if v.active == line {
+		return false
+	}
+	for number in v.numbers {
+		color := v.style.number
+		switch int(number.line) {
+		case line:
+			color = v.style.text
+		case v.active:
+		case:
+			continue
+		}
+		if int(number.first + number.count) > len(glyphs) {
+			break
+		}
+		for &quad in glyphs[number.first:][:number.count] {
+			quad.color = color
+		}
+		changed = true
+	}
+	v.active = line
+	return
 }
 
 // The spans of a line from its owner, which the caller owns: in the
@@ -690,6 +880,7 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 	strike := max(math.round(v.style.size / 14 * scale), 1) / scale
 	number_font := text.font_id(cache, v.number_font)
 	number_right := v.text_x - (NUMBER_RIGHT + TEXT_LEFT) * v.style.zoom
+	clear(&v.numbers)
 	walk := walk_from(v, y0)
 	for line, top in walk_next(&walk, y1) {
 		walk_step(&walk)
@@ -701,18 +892,22 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 		// The number of the line, beside its first row, with its last
 		// digit at the right edge of the room of the numbers.
 		x := number_right
+		number := line == v.active ? v.style.text : v.style.number
+		number_first := len(glyphs)
 		for n := line + 1; n > 0; n /= 10 {
 			x -= v.number_cell
-			if quad, ok := text.glyph_quad(cache, number_font, v.digits[n % 10], x * scale, baseline, v.style.number); ok {
+			if quad, ok := text.glyph_quad(cache, number_font, v.digits[n % 10], x * scale, baseline, number); ok {
 				append(glyphs, quad)
 			}
 		}
+		append(&v.numbers, Number{i32(line), i32(number_first), i32(len(glyphs) - number_first)})
 		for row, k in kept.rows {
 			row_top := top + f64(k) * f64(v.row)
 			if row_top + f64(v.row) < y0 || row_top > y1 {
 				continue
 			}
 			baseline = f32(pixel(row_top + f64(v.to_baseline), scale) - origin_y)
+			row_left := v.text_x + row_x(v, kept, k)
 			text.line_glyphs(row, buffer)
 			// The spans from the first one of the row on.
 			spans := kept.spans[span_after(kept.spans, row.start):]
@@ -738,7 +933,7 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 					if len(spans) > 0 {
 						color = look_color(v, look_at(spans, buffer.glyphs.index[g], &span))
 					}
-					if quad, ok := text.glyph_quad(cache, fid, buffer.glyphs.id[g], (v.text_x + f32(at.x)) * scale, py, color); ok {
+					if quad, ok := text.glyph_quad(cache, fid, buffer.glyphs.id[g], (row_left + f32(at.x)) * scale, py, color); ok {
 						append(glyphs, quad)
 					}
 				}
@@ -752,11 +947,9 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 				}
 				// (The end is left of the start in text that goes from
 				// right to left.)
-				a := text.line_x_for_index(row, max(int(s.start), row.start))
-				b := text.line_x_for_index(row, min(int(s.end), row.end))
-				x0, x1 := min(a, b), max(a, b)
+				x0, x1 := text.line_x_span(row, max(int(s.start), row.start), min(int(s.end), row.end))
 				if x1 > x0 {
-					append(glyphs, rect(v.text_x + x0, x1 - x0, row_top + f64(v.to_baseline - strike_up), strike, look_color(v, s.look), scale, origin_y))
+					append(glyphs, rect(row_left + x0, x1 - x0, row_top + f64(v.to_baseline - strike_up), strike, look_color(v, s.look), scale, origin_y))
 				}
 			}
 		}

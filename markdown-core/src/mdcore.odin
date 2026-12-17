@@ -317,6 +317,11 @@ Ctx :: struct {
 	plain_pairs_block: int,
 	plain_pairs_cover: document.Map_Cover,
 	plain_pairs_valid: bool,
+	// The matches of Find in the source, as ranges of its bytes
+	// (plain_find.odin), and the one that the reader is at (-1 for
+	// none; a list with a match has one).
+	plain_find:        [dynamic][2]i32,
+	plain_find_active: int,
 	// What a double or a triple click selected in the source, for the
 	// drag after it.
 	plain_unit:      Maybe(Plain_Unit),
@@ -651,7 +656,6 @@ front_drag :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
 	if ctx.plain_on {
-		// The source has no Find yet.
 		plain_selection_quads(ctx)
 		renderer.set_selection(&ctx.gpu, ctx.selection_quads[:])
 		return
@@ -828,7 +832,7 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
 	ctx.caret, ctx.plain_caret = -1, -1
-	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
+	ctx.find_active, ctx.find_source, ctx.find_block_at, ctx.plain_find_active = -1, -1, -1, -1
 	ctx.style = default_style()
 	ctx.doc.line_breaks = !ctx.style.strict_line_breaks
 	ctx.page.pictures = &ctx.pictures
@@ -871,6 +875,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	plain_end(ctx)
 	delete(ctx.plain_pieces)
 	delete(ctx.plain_pairs)
+	delete(ctx.plain_find)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
 	layout.code_colors_destroy(&ctx.code_colors)
@@ -2934,6 +2939,7 @@ mdcore_caret_clear :: proc "c" (handle: rawptr) {
 		}
 	}
 	ctx.caret, ctx.plain_caret = -1, -1
+	plain_active(ctx)
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -3289,7 +3295,13 @@ mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) ->
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
-	first, last, selected := selection_offsets(ctx)
+	first, last: int
+	selected: bool
+	if ctx.plain_on {
+		first, last, selected = plain_selected(ctx)
+	} else {
+		first, last, selected = selection_offsets(ctx)
+	}
 	if !selected {
 		ctx.tool_range = nil
 		from^, to^, length^ = -1, -1, 0
@@ -3310,13 +3322,22 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	range, held := ctx.tool_range.?
-	if ctx.caret < 0 || !held {
+	if (ctx.plain_on ? ctx.plain_caret : ctx.caret) < 0 || !held {
 		return false
 	}
 	// Only a part of the range that the tool got, with the text that the
 	// host read there: a change of that text since then refuses it.
 	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || int(to) > len(ctx.doc.source) || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
 		return false
+	}
+	if ctx.plain_on {
+		// The source as it is: the new text takes the place of the
+		// part, and no mark moves.
+		clear(&ctx.gone)
+		// (No edit for nothing in the place of nothing.)
+		plain_replace(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "", .Other) or_return
+		ctx.tool_range = [2]int{range[0], range[1] + int(max(length, 0)) - int(to - from)}
+		return true
 	}
 	// The part is the selection, as for a paste over a selection: the
 	// edit reads the marks of the block of the caret. A refused edit
@@ -4187,6 +4208,11 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			scroll_to(ctx, scroll_y, anchor_y)
 			if !ctx.display_valid || left_shown_part(ctx) {
 				show(ctx)
+			}
+			// The bounce of a match of Find, as in a frame of the page:
+			// it ends there too.
+			if ctx.find_bounce || ctx.bounce_shown {
+				bounce_show(ctx)
 			}
 		} else {
 			if !ctx.layout_valid {
@@ -6206,14 +6232,11 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	index^, total^ = 0, 0
-	// The source has no Find yet. A text of no length ends the search
-	// of the page, which else shows its matches again after the switch
-	// back.
-	if ctx.plain_on && length > 0 {
-		return false
-	}
 	asked := query[:max(int(length), 0)]
 	needle := document.find_needle(asked, context.temp_allocator)
+	if ctx.plain_on {
+		return plain_find(ctx, asked, needle, word_start, backwards, bounce, index, total, top, height)
+	}
 	// The same text as it was given: one with other large letters is a
 	// new text, which stays at the match that the reader is at.
 	same := string(asked) == string(ctx.find_query) && word_start == ctx.find_word_start
@@ -6230,13 +6253,10 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		if count == 0 {
 			return false
 		}
-		switch {
-		case !had || ctx.find_active < 0:
+		if !had || ctx.find_active < 0 {
 			find_go(ctx, find_first(ctx, backwards))
-		case gone:
-			find_go(ctx, backwards ? (ctx.find_active + count - 1) % count : ctx.find_active)
-		case:
-			find_go(ctx, (ctx.find_active + (backwards ? count - 1 : 1)) % count)
+		} else {
+			find_go(ctx, find_step(ctx.find_active, count, gone, backwards))
 		}
 	} else {
 		// A new text. The reader stays at the match that they are at
@@ -6245,18 +6265,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		// That match, in the text as it is now.
 		find_refresh(ctx)
 		was, had := ctx.find_at, ctx.find_active >= 0
-		delete(ctx.find_needle)
-		delete(ctx.find_query)
-		ctx.find_needle = slice.clone(needle)
-		ctx.find_query = slice.clone(asked)
-		ctx.find_word_start = word_start
-		clear(&ctx.find_matches)
-		if len(needle) == 0 {
-			// The search is over: its list of matches goes, which can
-			// be large (16 bytes for each match).
-			shrink(&ctx.find_matches)
-		}
-		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
+		find_set(ctx, asked, needle, word_start)
 		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
 		ctx.display_valid = false
 		count := len(ctx.find_matches)
@@ -6316,6 +6325,38 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	return true
 }
 
+// A step from the match that the reader is at, of `count` matches, and
+// from the last one to the first. `gone`: a change took the match of
+// the reader out, and they are at the one after it by now, which they
+// did not step to: a step forward stays at it.
+@(private)
+find_step :: proc(active, count: int, gone, backwards: bool) -> int {
+	if gone {
+		return backwards ? (active + count - 1) % count : active
+	}
+	return (active + (backwards ? count - 1 : 1)) % count
+}
+
+// The text that Find looks for is another one: the matches of the page
+// of the text of before go. The caller finds the new ones, of the view
+// that shows; the switch to the other view finds the ones of that view
+// (`mdcore_set_source_mode`).
+@(private)
+find_set :: proc(ctx: ^Ctx, asked, needle: []u8, word_start: bool) {
+	delete(ctx.find_needle)
+	delete(ctx.find_query)
+	ctx.find_needle = slice.clone(needle)
+	ctx.find_query = slice.clone(asked)
+	ctx.find_word_start = word_start
+	clear(&ctx.find_matches)
+	if len(needle) == 0 {
+		// The search is over: its list of matches goes, which can
+		// be large (16 bytes for each match).
+		shrink(&ctx.find_matches)
+	}
+	ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
+}
+
 // The bounce of the match that the view went to, as the find indicator of
 // the system has it: the match with its highlight grows to
 // `BOUNCE_SCALE` of its size and comes back, in `BOUNCE_SECONDS`, over a
@@ -6334,14 +6375,22 @@ BOUNCE_SHADOW :: base.Color{0, 0, 0, 51}
 bounce_show :: proc(ctx: ^Ctx) {
 	clear(&ctx.bounce_quads)
 	at := f32(time.duration_seconds(time.tick_since(ctx.find_bounced)) / BOUNCE_SECONDS)
-	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_active >= len(ctx.find_matches) || ctx.find_stale {
+	has_match := ctx.find_active >= 0 && ctx.find_active < len(ctx.find_matches) && !ctx.find_stale
+	if ctx.plain_on {
+		has_match = ctx.plain_valid && ctx.plain_find_active >= 0
+	}
+	if !ctx.find_bounce || at >= 1 || !has_match {
 		ctx.find_bounce, ctx.bounce_shown = false, false
 		renderer.set_overlay(&ctx.gpu, nil)
 		return
 	}
 	grown := 1 + (BOUNCE_SCALE - 1) * (at < 0.5 ? at * 2 : (1 - at) * 2)
 	lines := make([dynamic]base.Quad, context.temp_allocator)
-	layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	if ctx.plain_on {
+		source.find_quads(&ctx.plain, ctx.plain_find[ctx.plain_find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	} else {
+		layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	}
 	margin := BOUNCE_MARGIN * ctx.scale
 	for line in lines {
 		center := line.pos + line.size / 2
@@ -6385,7 +6434,7 @@ mdcore_animates :: proc "c" (handle: rawptr) -> bool {
 	hold(ctx)
 	// Only for a view that draws: with no layout no frame ends the bounce
 	// or the slide.
-	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown || ctx.fold_slide != nil)
+	return (ctx.layout_valid || ctx.plain_valid) && (ctx.find_bounce || ctx.bounce_shown || ctx.fold_slide != nil)
 }
 
 // The match that a search starts at: the first one at or after the first
@@ -6407,6 +6456,10 @@ mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		index^, total^ = c.long(ctx.plain_find_active + 1), c.long(len(ctx.plain_find))
+		return
+	}
 	find_refresh(ctx)
 	index^, total^ = c.long(ctx.find_active + 1), c.long(len(ctx.find_matches))
 }

@@ -158,3 +158,123 @@ match_from :: proc(matches: []Match, at: Address) -> int {
 	}
 	return low
 }
+
+// Find in one text as it is (the view of the source): the matches are
+// ranges of bytes of the text, in its order, with the rules of the page's
+// search (small and large ASCII letters, `word_start`, no overlap).
+
+// Scans `hay` from `from` and appends the matches. For a text that
+// changed (`text_find_update`): `tail` are the matches of the text of
+// before that start after the change, which are `moved` bytes later
+// now, and the text from `settled` on is the text of before. The scan
+// stops where it reads that text as the scan of before read it (no
+// match of the two scans is over the last bytes that a match can have),
+// and gives the first match of `tail` that is a match still;
+// `len(tail)` for none. With `settled` past the end, it reads all.
+@(private = "file")
+text_scan :: proc(hay, needle: []u8, table: []int, word_start: bool, from, settled: int, tail: [][2]i32, moved: int, out: ^[dynamic][2]i32) -> (kept: int) {
+	n := len(needle)
+	k, last_end := 0, from
+	for i in from ..< len(hay) {
+		if w := i - (n - 1); w >= settled && last_end <= w {
+			for kept < len(tail) && int(tail[kept][1]) + moved <= w {
+				kept += 1
+			}
+			if kept == len(tail) || int(tail[kept][0]) + moved >= w {
+				return
+			}
+		}
+		// (The loop of `find_in`, which is the search of the page: one
+		// procedure for the two made that one slower.)
+		c := fold(hay[i])
+		for k > 0 && c != needle[k] {
+			k = table[k - 1]
+		}
+		if c == needle[k] {
+			k += 1
+		}
+		if k < n {
+			continue
+		}
+		start := i + 1 - n
+		if word_start && start > 0 && word_byte(hay[start - 1]) {
+			k = table[n - 1]
+			continue
+		}
+		append(out, [2]i32{i32(start), i32(i + 1)})
+		k, last_end = 0, i + 1
+	}
+	return len(tail)
+}
+
+// Appends each match of a needle (`find_needle`) in a text.
+text_find :: proc(hay, needle: []u8, word_start: bool, out: ^[dynamic][2]i32) {
+	if len(needle) == 0 || len(hay) < len(needle) {
+		return
+	}
+	table := find_table(needle, context.temp_allocator)
+	text_scan(hay, needle, table, word_start, 0, max(int), nil, 0, out)
+}
+
+// The matches of `text_find` after a change of the text: the bytes from
+// `start` to `end` of the text of before went, and `came` bytes are
+// there now (`hay` is the text after the change). Reads the text around
+// the change only: the matches before it stay, and the ones after it
+// move, from where the scan is the scan of before again.
+text_find_update :: proc(hay, needle: []u8, word_start: bool, matches: ^[dynamic][2]i32, start, end, came: int) {
+	n := len(needle)
+	if n == 0 {
+		return
+	}
+	// The matches that end before the change stay as they are.
+	lo, hi := 0, len(matches)
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if int(matches[mid][1]) <= start {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	// The ones that start after it are later now, when they are
+	// matches still.
+	after := lo
+	for after < len(matches) && int(matches[after][0]) < end {
+		after += 1
+	}
+	moved := came - (end - start)
+	// A match that the change has a byte of starts after these.
+	from := max(lo > 0 ? int(matches[lo - 1][1]) : 0, start - (n - 1))
+	found := make([dynamic][2]i32, context.temp_allocator)
+	if len(hay) >= n {
+		table := find_table(needle, context.temp_allocator)
+		// The text is the text of before, and is read as before, from
+		// the end of the change, and from the end of the last match
+		// that the change had a byte of (the scan of before began
+		// again there). A match at the start of a word reads the byte
+		// before it too.
+		settled := start + came
+		if after > lo {
+			settled = max(settled, int(matches[after - 1][1]) + moved)
+		}
+		settled += int(word_start)
+		after += text_scan(hay, needle, table, word_start, from, settled, matches[after:], moved, &found)
+	} else {
+		after = len(matches)
+	}
+	if moved != 0 {
+		for &m in matches[after:] {
+			m += i32(moved)
+		}
+	}
+	// The found ones take the place of the ones between.
+	gone, added := after - lo, len(found)
+	if added > gone {
+		resize(matches, len(matches) + added - gone)
+		copy(matches[lo + added:], matches[lo + gone:len(matches) - (added - gone)])
+	} else if added < gone {
+		copy(matches[lo + added:], matches[lo + gone:])
+		resize(matches, len(matches) - (gone - added))
+	}
+	copy(matches[lo:], found[:])
+}
