@@ -282,3 +282,18 @@ test_a_mark_and_code :: proc(t: ^testing.T) {
 		teardown(&f)
 	}
 }
+
+// The box of code round raised text and text on the line covers both.
+@(test)
+test_a_box_of_code_round_raised_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "<code><sup>2</sup>x</code> and <code>x</code>\n", 600)
+	defer teardown(&f)
+	decor := decor_of(&f)
+	testing.expect_value(t, len(decor), 2)
+	if len(decor) == 2 {
+		mixed, plain := decor[0], decor[1]
+		testing.expect(t, mixed.y + mixed.h >= plain.y + plain.h - 0.01, "down to the bottom of the plain box")
+		testing.expect(t, mixed.y < plain.y, "up over the raised text")
+	}
+}

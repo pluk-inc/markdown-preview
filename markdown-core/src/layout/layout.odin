@@ -1394,8 +1394,16 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		x1, x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(span.end, line_end) - para.base))
 		// One box for a group, from its first span on the line.
 		if .Code in span.style && !(code_joined(src, first_span + k) && src.spans[first_span + k - 1].end > line_start) {
-			// Round the text, not the full height of the line.
+			// Round the text, not the full height of the line: of all
+			// the spans of the group on it, which can be of other sizes
+			// and raised ("<code><sup>2</sup>x</code>").
 			y, h := code_box_y(l, para, span, baseline)
+			for j := first_span + k + 1; j < len(src.spans) && src.spans[j].start < line_end && code_joined(src, j); j += 1 {
+				jy, jh := code_box_y(l, para, src.spans[j], baseline)
+				bottom := max(y + h, jy + jh)
+				y = min(y, jy)
+				h = bottom - y
+			}
 			// The box covers the backticks round the code that show at
 			// the caret (`code_group`).
 			start, end := code_group(src, first_span + k)
