@@ -65,6 +65,23 @@ METRICS = [
     Metric("find_type_cpu_ms", "A typed character with the matches of Find on the page (CPU ms)"),
     Metric("full_layout_cpu_ms", "All of the document laid out, by frames through it (CPU ms)"),
     Metric("estimate_error_percent", "Estimated page height against the real one (%)", VALUE),
+    Metric("source_switch_ms", "Source: the switch from the page at the top, with its frame (ms)"),
+    Metric("source_scroll_frame_cpu_ms", "Source: scroll frame, mean (CPU ms)"),
+    Metric("source_scroll_p99_frame_cpu_ms", "Source: scroll frame, 99 of 100 are below (CPU ms)"),
+    Metric("source_scroll_longest_frame_cpu_ms", "Source: scroll frame, longest (CPU ms)", VALUE),
+    Metric("source_end_ms", "Source: to the end, layout and first frame there (ms)"),
+    Metric("source_resize_ms", "Source: a new width at the end, layout and frame (ms)"),
+    Metric("source_type_end_cpu_ms", "Source: a typed character, the view at the end (CPU ms)"),
+    Metric("source_type_top_cpu_ms", "Source: a typed character, the view at the top (CPU ms)"),
+    Metric("source_return_cpu_ms", "Source: Return at the caret (CPU ms)"),
+    Metric("source_caret_cpu_ms", "Source: a step of the caret up or down (CPU ms)"),
+    Metric("source_type_state_cpu_ms", "Source: a typed character and the state of the bar (CPU ms)"),
+    Metric("source_find_ms", "Source: Find, a new text in all of the source, with its frame (ms)"),
+    Metric("source_find_matches", "Source: the matches of that text", VALUE),
+    Metric("source_find_step_cpu_ms", "Source: Find, a step to the next match (CPU ms)"),
+    Metric("source_find_type_cpu_ms", "Source: a typed character while the matches show (CPU ms)"),
+    Metric("source_back_ms", "Source: the switch back to the page at the end, with its frame (ms)"),
+    Metric("source_heap_mb", "Source: heap after those (MB)", COUNTED),
     Metric("total_cpu_ms", "CPU for the full run, with what each case makes ready (ms)"),
     Metric("first_frame_heap_mb", "Heap at the first frame (MB)", COUNTED),
     Metric("scrolled_heap_mb", "Heap after the scroll passes (MB)", COUNTED),
@@ -80,6 +97,8 @@ LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-fra
         "-Wl,-U,_mdcore_select_word",
         # Nor one from before Tab in Edit Mode.
         "-Wl,-U,_mdcore_indent",
+        # Nor one from before the view of the source.
+        "-Wl,-U,_mdcore_set_source_mode",
         # Nor one from before the calls that describe the page.
         "-Wl,-U,_mdcore_block_count", "-Wl,-U,_mdcore_blocks", "-Wl,-U,_mdcore_block_text",
         "-Wl,-U,_mdcore_block_inlines", "-Wl,-U,_mdcore_block_frames"]

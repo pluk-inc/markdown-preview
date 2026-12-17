@@ -430,6 +430,19 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 			i += width
 		}
 		p.byte_to_16[len(s)] = units
+		// CoreFoundation takes a byte order mark at the start of the
+		// bytes away, and the string is then one unit shorter than the
+		// map above says (a range of a run is then out of the string).
+		// A word joiner in its place has the same bytes and units, and
+		// no width.
+		if strings.has_prefix(s, "\xef\xbb\xbf") {
+			if cleaned == nil {
+				cleaned = make([]u8, len(s))
+				copy(cleaned, s)
+				bytes = cleaned
+			}
+			copy(cleaned, "\xe2\x81\xa0")
+		}
 	}
 	str := CF.StringCreateWithBytes(nil, raw_data(bytes), CF.Index(len(bytes)), UTF8, false)
 	if str == nil {
@@ -1525,6 +1538,19 @@ line_glyphs :: proc(line: Line, out: ^Glyph_Buffer) {
 // The x of the caret before the character at byte `index`.
 line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), nil))
+}
+
+// The left and the right edge of the text from the byte `from` to the
+// byte `to` of a line, for text of one direction: from the side of
+// `from` that its character starts at, to the side of `to` that the
+// character before it ends at. (Where the direction changes, the two
+// are one place for `line_x_for_index`: a word of Latin letters in a
+// line of Hebrew, with a space on each side, would have no width.)
+line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	second: CG.Float
+	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, from), nil)
+	CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, to), &second)
+	return f32(min(first, second)), f32(max(first, second))
 }
 
 // The two places of a caret before the character at byte `index`: they

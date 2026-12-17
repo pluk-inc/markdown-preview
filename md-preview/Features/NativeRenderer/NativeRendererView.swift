@@ -799,6 +799,50 @@ final class NativeRendererView: NSView {
             updatePageArea()
             updateCaretIndicator()
             noteFormatting()
+            applySourceMode()
+        }
+    }
+
+    // MARK: Source mode
+
+    /// Shows the Markdown source or the page, as the setting says: the
+    /// source shows in Edit mode only, as in the web editor.
+    func applySourceMode() {
+        showsSource = isEditable && appParts?.editorShowsSource == true
+    }
+
+    /// The view shows the Markdown source as plain text, not the page.
+    /// The document and its steps of Undo are the same ones, and the text
+    /// at the top of the view stays there.
+    private var showsSource = false {
+        didSet {
+            guard showsSource != oldValue else { return }
+            // The controls of the host are of the page of before.
+            tableHandles?.hide()
+            discardImagePopover()
+            discardLanguagePopover()
+            endFrontValue(commit: true)
+            let on = showsSource
+            // The text of an input method that is not final was for
+            // the view of before.
+            markedText = nil
+            inputContext?.discardMarkedText()
+            // The core takes the caret and the selection with it: they
+            // are offsets of the same source in the two views.
+            if hasPageToDraw {
+                drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
+            } else {
+                mdcore_set_source_mode(ctx, on)
+            }
+            // A view that had no caret gets one, as at the start of
+            // Edit mode.
+            placeCaretInView()
+            // The bar shows the style at the caret, and the source has
+            // no styles.
+            noteFormatting()
+            updateCaretIndicator()
+            // A search that is on has the matches of the other view now.
+            noteFindCount()
         }
     }
 
@@ -1575,6 +1619,18 @@ final class NativeRendererView: NSView {
         laidOutScale = scale
         laidOutPageWidth = pageWidth
         let size = bounds.size
+        // The new size, then its frame.
+        drawNewPage { [ctx] in
+            mdcore_set_page_width(ctx, pageWidth)
+            mdcore_resize(ctx, size.width, size.height, scale)
+        }
+        if firstCaretWaits { placeCaretInView() }
+    }
+
+    /// Draws the frame of a page that `change` gives another layout (a
+    /// new size, the source in the place of the page), with the frame
+    /// and the scroll view at the same offset.
+    private func drawNewPage(_ change: @escaping () -> Void) {
         // A key scroll in progress goes to an offset of the layout before:
         // it ends where it is. The places that the reader came to a
         // footnote from are heights of that layout too: a click on the
@@ -1585,10 +1641,8 @@ final class NativeRendererView: NSView {
         let topInset = topInset
         let bottomInset = bottomInset
         let viewHeight = scrollView.contentView.bounds.height
-        // The new size, then its frame.
         drawNow { [ctx] in
-            mdcore_set_page_width(ctx, pageWidth)
-            mdcore_resize(ctx, size.width, size.height, scale)
+            change()
             // Not past an end of the new page, where the scroll view
             // cannot go: the frame must be the one that stays.
             var top = 0.0, height = 0.0
@@ -1596,7 +1650,6 @@ final class NativeRendererView: NSView {
             return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight,
                                 bottom: bottomInset)
         }
-        if firstCaretWaits { placeCaretInView() }
     }
 
     /// Draws a frame now and waits for it: the first frame of a document,
@@ -2831,7 +2884,8 @@ final class NativeRendererView: NSView {
     }
 
     /// Find in the native page: the core finds the matches in the text
-    /// that the page shows and gives them their highlight; the view goes
+    /// that the page shows (in the Markdown source, when the view shows
+    /// that) and gives them their highlight; the view goes
     /// to the match that the reader is at when it is not all in view. An
     /// empty query takes the highlights away. The result has no place:
     /// the scroll is done here.
@@ -4984,9 +5038,10 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// All the controls of the bar but the switch to the Markdown
-    /// source, which the native view has no form of.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists, .styling] }
+    /// All the controls of the bar.
+    var formattingControls: FormattingControls {
+        [.heading, .emphasis, .link, .lists, .styling, .sourceMode]
+    }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -5289,7 +5344,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// one step of Undo with the text typed before it; a paste is a step
     /// of its own.
     @discardableResult
-    private func put(_ text: String, typed: Bool = true) -> (start: Int, lead: Int, applied: Bool) {
+    private func put(_ text: String, typed: Bool = true, composing: Bool = false) -> (start: Int, lead: Int, applied: Bool) {
         var text = text
         let marked = markedText
         var start = marked?.start ?? mdcore_caret_offset(ctx)
@@ -5310,6 +5365,11 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
                     // is a step of its own, not a new form of that text.
                     if !typed { mdcore_end_undo_group(ctx) }
                     mdcore_replace_text(ctx, start, end, $0.baseAddress, $0.count)
+                } else if $0.count > 0, composing {
+                    // The first form of the text of an input method goes
+                    // in as it is: a quote mark of a dead key gets no
+                    // pair, because the next form takes its place.
+                    applied = mdcore_insert_marked(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0, typed {
                     applied = mdcore_insert(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0 {
@@ -5372,7 +5432,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let units = text.utf16.count
         selection.location = min(max(selection.location, 0), units)
         selection.length = min(max(selection.length, 0), units - selection.location)
-        let (start, lead, _) = put(text)
+        let (start, lead, _) = put(text, composing: true)
         markedText = text.isEmpty || start < 0 ? nil : (start, text.utf8.count, text, selection, lead)
         didEdit()
     }

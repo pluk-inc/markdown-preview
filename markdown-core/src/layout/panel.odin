@@ -400,7 +400,7 @@ panel_display :: proc(
 			for k in run.first ..< run.end {
 				at := buffer.glyphs.at[k]
 				py := f32(page_pixel(l.origin, baseline - f32(at.y), scale) - origin_y)
-				if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], (placed.x + f32(at.x)) * scale, py, shown.color); ok {
+				if quad, ok := text.glyph_quad(cache, font, buffer.glyphs.id[k], (placed.x + f32(at.x)) * scale, py, shown.color); ok {
 					append(glyphs, quad)
 				}
 			}
