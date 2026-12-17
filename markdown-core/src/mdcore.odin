@@ -5516,6 +5516,15 @@ mdcore_table_markdown :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) 
 		return nil
 	}
 	clear(&ctx.source_out)
+	// A table of raw HTML has no rows of pipes: its own HTML, which is
+	// the same table where it opens.
+	if !document.markdown_table(b) {
+		start := document.block_start(&ctx.doc, block)
+		append(&ctx.source_out, ..ctx.doc.source[start:document.block_lines_end(&ctx.doc, block)])
+		table_definitions(&ctx.doc, &ctx.source_out)
+		length^ = c.long(len(ctx.source_out))
+		return raw_data(ctx.source_out)
+	}
 	document.cells_source(&ctx.doc, block, {rows = {0, rows - 1}, columns = {0, b.columns - 1}}, &ctx.source_out)
 	table_definitions(&ctx.doc, &ctx.source_out)
 	length^ = c.long(len(ctx.source_out))

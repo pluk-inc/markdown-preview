@@ -838,6 +838,27 @@ After.
 	for i in 0 ..< split.count {
 		testing.expect(t, block_at(&split, i).kind != .Table)
 	}
+	// A row with only the cell of a "rowspan" above is a row (the cells
+	// after it stay in their columns); an empty row is none. A tag of a
+	// block in a cell starts a line, also its end tag.
+	rows := parse(`<table>
+<tr><td rowspan="2">A</td><td>B</td></tr>
+<tr></tr>
+<tr><td>C</td><td>D</td></tr>
+<tr></tr>
+<tr><td><p>one</p>two</td><td><div>x</div></td></tr>
+</table>
+`)
+	defer destroy(&rows)
+	r := block_at(&rows, 0)
+	testing.expect_value(t, r.kind, Block_Kind.Table)
+	testing.expect_value(t, r.columns, 2)
+	testing.expect_value(t, len(r.cells), 8)
+	testing.expect_value(t, cell(&rows, 0, 2), "")
+	testing.expect_value(t, cell(&rows, 0, 4), "C")
+	testing.expect_value(t, cell(&rows, 0, 5), "D")
+	testing.expect_value(t, cell(&rows, 0, 6), "one\ntwo")
+	testing.expect_value(t, cell(&rows, 0, 7), "x")
 }
 
 // A picture in a cell of a table of HTML marks the table as one with

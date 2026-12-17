@@ -366,7 +366,9 @@ column. `colspan` and `rowspan` give empty cells after and below the
 cell, so the text stays in its column, but the cells are not joined. A
 `<caption>`, `width` on a cell, and a table in a cell do not show. The
 table has no Row and Column edits: in Edit Mode it is edited as its
-HTML, and a copy of its cells is their text. A table with an empty line in it (Markdown in its cells) is
+HTML, and a copy of its cells is their text; Expand Table opens its
+HTML. A tag of a block in a cell (`<p>`, `</div>`) starts a line, and a
+row with no cells (`<tr></tr>`) is none. A table with an empty line in it (Markdown in its cells) is
 plain tags and text, as before. Each other tag does not show and its
 text stays (`<span>`, `<abbr>`, and for now the lists `<ul>`, `<ol>`,
 `<dl>`: a survey of READMEs found them in about 1 file of 100, so they
