@@ -254,7 +254,7 @@ final class NativeRendererView: NSView {
     /// room has its strip free at all times, also while a short document
     /// shows no bar: the width of the page then does not depend on its
     /// height, so a bar that comes or goes starts no second layout.
-    private var pageWidth: CGFloat {
+    var pageWidth: CGFloat {
         guard scrollView.scrollerStyle == .legacy else { return bounds.width }
         return max(bounds.width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy), 1)
     }
@@ -459,7 +459,8 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
-        // A client of accessibility that asked hears of a new document.
+        // A client of accessibility that asked hears of a new document
+        // (in Edit Mode: `updateCaretIndicator` above).
         accessibility?.noteChanges()
     }
 
@@ -650,7 +651,7 @@ final class NativeRendererView: NSView {
     private var coreStyle: NativeRendererStyle?
 
     private func giveStyleToCore() {
-        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, fillsWidth: fillsWidth)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, width: fillsWidth ? .fillsWidth : .column)
         style.apply(to: ctx)
         coreStyle = style
         // The scroll view paints the page color. The system makes its edge
@@ -704,7 +705,7 @@ final class NativeRendererView: NSView {
     var documentDidLoadRest: (() -> Void)?
 
     /// Gives the core a text, or its first bytes.
-    nonisolated private static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
+    nonisolated static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
         text.withUTF8 { utf8 in
             utf8.withMemoryRebound(to: CChar.self) { mdcore_set_markdown(ctx, $0.baseAddress, end ?? $0.count) }
         }
@@ -800,6 +801,11 @@ final class NativeRendererView: NSView {
             updateCaretIndicator()
             noteFormatting()
             applySourceMode()
+            // The page is another kind of element now (`PageArea`): a
+            // client reads the focus again.
+            if NSWorkspace.shared.isVoiceOverEnabled {
+                NSAccessibility.post(element: page, notification: .focusedUIElementChanged)
+            }
         }
     }
 
@@ -943,9 +949,9 @@ final class NativeRendererView: NSView {
     /// the source of the document, in bytes, and the text itself, which
     /// the system's text input counts in UTF-16 units. The next form of
     /// it, or the final text, takes its place.
-    /// `lead`: the bytes that the core put before the text when it went
-    /// into an empty line (a line break). They go with the text when
-    /// the input method takes all of it back.
+    /// `lead`: the bytes that the core put before the text, if any (the
+    /// first line of code in a fence with no line). They go with the
+    /// text when the input method takes all of it back.
     private var markedText: (start: Int, length: Int, text: String, selection: NSRange, lead: Int)?
     /// The caret that the reader sees: the system's own, which blinks as
     /// the system's settings say. It is on the page, at the place that
@@ -1010,11 +1016,20 @@ final class NativeRendererView: NSView {
     /// value went into the document while the field is open. `typed`:
     /// the value had no quotes when the field got its text, so the text
     /// has no escapes, also after a change gave the value quotes.
-    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool)?
+    /// `adding`: the field is the key of a new entry in an empty row
+    /// below the entry `entry`, whose value is `index`
+    /// (`mdcore_front_adding`); `commits` then counts the fetches whose
+    /// text had the entry (`sourceTextWithFrontKey`).
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool,
+                                 adding: Bool)?
     /// The control that closes the panel of front matter to its first
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// This page shows its front matter closed to its first row: what it
+    /// gave the core last (`mdcore_set_front_closed`). Kept here, as the
+    /// core gives no panel while the source shows.
+    private var frontClosed = false
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
@@ -1273,6 +1288,16 @@ final class NativeRendererView: NSView {
         let sizes = pendingImageSizes
         pendingImageSizes = []
         guard !sizes.isEmpty else { return }
+        Self.give(sizes, to: ctx)
+        // The page has another height, and the text below the images
+        // another place.
+        setNeedsDraw()
+        updatePageArea()
+    }
+    /// Gives the core the sizes of pictures (`nil`: no picture). From any
+    /// thread: the core lays out the blocks of the pictures again.
+    nonisolated static func give(_ sizes: [(address: String, size: NativeImageStore.Size?)],
+                                 to ctx: UnsafeMutableRawPointer?) {
         // The addresses as C strings that live for the call.
         let names = sizes.map { strdup($0.address) }
         defer { names.forEach { free($0) } }
@@ -1282,11 +1307,8 @@ final class NativeRendererView: NSView {
                               pixels_wide: entry.size?.pixelsWide ?? 0)
         }
         mdcore_set_image_sizes(ctx, answers, answers.count)
-        // The page has another height, and the text below the images
-        // another place.
-        setNeedsDraw()
-        updatePageArea()
     }
+
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 
     /// Puts a check box on each task near the visible part of the page.
@@ -1451,6 +1473,38 @@ final class NativeRendererView: NSView {
         return made
     }
 
+    /// The text area of Edit Mode for an accessibility client, made when
+    /// one first asks (`PageArea`).
+    private var sourceAccess: SourceAccessibility?
+
+    fileprivate var sourceAccessibility: SourceAccessibility {
+        if let sourceAccess { return sourceAccess }
+        let made = SourceAccessibility(view: self, page: page, tree: pageAccessibility)
+        sourceAccess = made
+        return made
+    }
+
+    /// Selects a range of the source (UTF-8 bytes) for an accessibility
+    /// client, as a move of the caret does: the page shows the caret.
+    func selectSource(from: Int, to: Int) {
+        guard isEditable, hasCaret else { return }
+        finishLoading()
+        guard mdcore_select_range(ctx, from, to) else { return }
+        caretWasSet()
+        caretDidMove()
+        updateCaretIndicator()
+    }
+
+    // In Edit Mode the view has the keys, and the page is the text area
+    // that a client reads (`PageArea`).
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            found = isEditable ? page : super.accessibilityFocusedUIElement
+        }
+        return found
+    }
+
     /// Lays out the part of the page that has a block and scrolls to the
     /// block, or a cell of it (-1 for all of it), when it does not show:
     /// an accessibility client goes to it.
@@ -1513,7 +1567,8 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        frontClosed = UserDefaults.standard.bool(forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -2039,6 +2094,20 @@ final class NativeRendererView: NSView {
         // Find nothing: the count of the matches is told here.
         noteFindCount()
         documentChangedInReadMode?(markdown)
+    }
+
+    /// What a print of the page needs: the text of the document as the
+    /// reader has it now (with the changes that are not saved), the store
+    /// of its pictures, which has the ones that the page loaded, and
+    /// whether this page shows its front matter closed: another window
+    /// can have changed the setting since this one read it.
+    typealias PaperSource = (markdown: String, images: NativeImageStore, frontClosed: Bool)
+    func paperSource() -> PaperSource {
+        // A value of front matter that the reader typed and did not end
+        // with Return is in the text that prints, and so is the key of a
+        // new entry, as in the text that is saved.
+        commitFrontValue()
+        return (sourceTextWithFrontKey(counts: false), imageStore, frontClosed)
     }
 
     /// All of the text of the document, as the core has it now. Never
@@ -2589,19 +2658,15 @@ final class NativeRendererView: NSView {
         // The heading can be in the part of a large document that is
         // not read yet.
         finishLoading()
-        // The empty fragment is the top of the page, also when a heading
-        // has no letter and no digit, so that its name is empty too.
-        if fragment.isEmpty {
+        switch MarkdownLinkTarget.place(forFragment: fragment, titles: outlineHeadings().map(\.title)) {
+        case .heading(let heading):
+            return scroll(toHeading: heading)
+        case .top:
             scrollToTop()
             return true
+        case nil:
+            return false
         }
-        let titles = outlineHeadings().map(\.title)
-        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-            return scroll(toHeading: heading)
-        }
-        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
-        scrollToTop()
-        return true
     }
 
     /// Scrolls to a heading, counted from 0 in the order of the outline.
@@ -3155,25 +3220,34 @@ private final class PageArea: NSView {
     // (`PageAccessibility`); its own views (the check boxes of tasks, the
     // scroll views of code) are not in it, as their blocks say what they
     // do. The button of the front matter panel is, and the field of a
-    // value that the reader changes in it.
+    // value that the reader changes in it. In Edit Mode the page is a text
+    // area of the source (`SourceAccessibility`).
+    private var source: SourceAccessibility? {
+        guard let owner, owner.isEditable else { return nil }
+        return owner.sourceAccessibility
+    }
     override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRole() -> NSAccessibility.Role? { source != nil ? .textArea : .group }
     override func accessibilityRoleDescription() -> String? {
-        NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+        if source != nil { return NSAccessibility.Role.textArea.description(with: nil) }
+        return NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    private var frontControls: [NSView] {
+        guard let owner else { return [] }
+        return [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
     }
     override func accessibilityChildren() -> [Any]? {
         guard let owner else { return [] }
-        let front: [NSView] = [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
-        return front + owner.pageAccessibility.children
+        return source != nil ? frontControls : frontControls + owner.pageAccessibility.children
     }
     override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
-        owner?.pageAccessibility.rotors ?? []
+        source?.rotors ?? owner?.pageAccessibility.rotors ?? []
     }
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         nonisolated(unsafe) var found: Any?
         MainActor.assumeIsolated {
             // The controls of the front matter, as AppKit finds them.
-            for control in (accessibilityChildren() ?? []).compactMap({ $0 as? NSView }) {
+            for control in frontControls {
                 guard let window = control.window else { continue }
                 let inWindow = window.convertPoint(fromScreen: point)
                 if control.convert(control.bounds, to: nil).contains(inWindow) {
@@ -3181,9 +3255,38 @@ private final class PageArea: NSView {
                     return
                 }
             }
-            found = owner?.pageAccessibility.element(atScreen: point)
+            if source == nil { found = owner?.pageAccessibility.element(atScreen: point) }
         }
         return found ?? self
+    }
+
+    override func isAccessibilityFocused() -> Bool {
+        source != nil && window?.firstResponder === owner
+    }
+    override func accessibilityValue() -> Any? { source?.source ?? super.accessibilityValue() }
+    override func accessibilityNumberOfCharacters() -> Int { source?.length ?? 0 }
+    override func accessibilitySelectedTextRange() -> NSRange { source?.selectedRange ?? NSRange(location: 0, length: 0) }
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) { source?.select(range) }
+    override func accessibilitySelectedText() -> String? {
+        guard let source else { return nil }
+        return source.string(for: source.selectedRange)
+    }
+    override func accessibilityInsertionPointLineNumber() -> Int { source?.insertionLine ?? 0 }
+    override func accessibilityVisibleCharacterRange() -> NSRange { source?.visibleRange ?? NSRange(location: 0, length: 0) }
+    override func accessibilityString(for range: NSRange) -> String? { source?.string(for: range) }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        source?.string(for: range).map { NSAttributedString(string: $0) }
+    }
+    override func accessibilityRange(for index: Int) -> NSRange {
+        source?.range(for: index) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityRange(for point: NSPoint) -> NSRange {
+        source?.range(at: point) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityFrame(for range: NSRange) -> NSRect { source?.frame(for: range) ?? .zero }
+    override func accessibilityLine(for index: Int) -> Int { source?.line(for: index) ?? 0 }
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        source?.range(forLine: line) ?? NSRange(location: NSNotFound, length: 0)
     }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
@@ -3947,9 +4050,12 @@ private final class ImageRingView: NSView {
 /// page, for a text and for a sequence (`FrontTagsView`). The page
 /// gives the view its room as the reader types, and does not draw the
 /// value (`mdcore_front_typing`). The core writes the YAML or the TOML
-/// of the new value (`mdcore_set_front_value`). Return and a click out
-/// of the view keep the value, Escape drops it, and Tab and Shift-Tab go
-/// to the next value and the one before.
+/// of the new value (`mdcore_set_front_value`). A click out of the view
+/// keeps the value, Escape drops it, and Tab and Shift-Tab go to the
+/// next value and the one before. Return keeps the value and adds an
+/// empty row below it, with a field for the key of a new entry: Return
+/// or Tab there writes the entry (`mdcore_add_front_entry`) and opens
+/// its value, and a row with no key goes away.
 ///
 /// In the two modes the item of a sequence below the pointer has the
 /// background of a token, which the page draws (`mdcore_front_point`),
@@ -3996,8 +4102,9 @@ extension NativeRendererView {
         var panel = mdcore_front_panel_place()
         guard mdcore_front_panel(ctx, &panel) else { return }
         endFrontValue(commit: true)
-        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
-        mdcore_set_front_closed(ctx, !panel.closed)
+        frontClosed = !panel.closed
+        UserDefaults.standard.set(frontClosed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         setNeedsDraw()
         updatePageArea()
         followFrontDisclosure()
@@ -4028,20 +4135,26 @@ extension NativeRendererView {
         // the document does not get them between the two, which would
         // show its caret and the marks at it for that time.
         let hadField = frontField != nil
+        // A key of a new entry that the core does not write stays in its
+        // field, as with Return (`keepFrontKey`).
+        if frontKeyIsRefused() {
+            NSSound.beep()
+            return false
+        }
         var value = mdcore_front_value()
         // The entry to open, before the field before keeps its value:
         // that change can make an entry read-only, and the values after
         // it then have another index.
-        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        var entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        // The key of a new entry before it goes in as an entry: the
+        // entries after that one have a number more then.
+        let addedAfter = frontField.flatMap { $0.adding ? $0.entry : nil }
+        let entries = frontEntryCount()
         endFrontValue(commit: true, givesKeysToPage: false)
         // The change of the field before can have made a new layout.
         updatePageArea()
-        var index = index
-        if !mdcore_front_value_of(ctx, index, &value) || value.entry != entry {
-            index = (0..<mdcore_front_value_count(ctx)).first {
-                mdcore_front_value_of(ctx, $0, &value) && value.entry == entry
-            } ?? -1
-        }
+        if let addedAfter, entry > addedAfter, frontEntryCount() == entries + 1 { entry += 1 }
+        let index = frontValueIndex(of: entry, from: index)
         var panel = mdcore_front_panel_place()
         guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
               mdcore_front_panel(ctx, &panel) else {
@@ -4055,20 +4168,14 @@ extension NativeRendererView {
         // field of the system has its text at another place, and the
         // text moves when the field opens. A text is as wide as the page
         // makes it.
-        let field = FrontTagsView(panel: panel, text: value.items ? style.textColor : style.secondaryColor,
-                                  token: style.tokenColor, tokenHover: style.tokenHoverColor,
-                                  width: value.width, plain: !value.items) { [weak self] text in
-            guard let self else { return 0 }
-            return mdcore_front_text_width(self.ctx, text, text.utf8.count)
-        }
+        let field = makeFrontField(panel: panel, style: style, text: value.items ? style.textColor : style.secondaryColor,
+                                   width: value.width, plain: !value.items)
         if value.items {
             field.items = text.isEmpty ? [] : text.components(separatedBy: ", ")
         } else {
             field.text = text
         }
-        field.owner = self
-        page.addSubview(field)
-        frontField = (field, index, value.height, value.entry, 0, !value.quoted)
+        frontField = (field, index, value.height, value.entry, 0, !value.quoted, false)
         field.frame = frontFieldFrame(value, of: field)
         window?.makeFirstResponder(field)
         // The caret after the value, and not all of the value selected.
@@ -4076,6 +4183,128 @@ extension NativeRendererView {
         // The page does not draw the value that the field shows.
         frontValueTyped(opens: true)
         return true
+    }
+
+    /// How many entries the front matter has, as the panel shows them.
+    private func frontEntryCount() -> Int {
+        var panel = mdcore_front_panel_place()
+        return mdcore_front_panel(ctx, &panel) ? panel.entries : 0
+    }
+
+    /// The number of the value of an entry: `index` when it is still that
+    /// value, or -1 for an entry with no value that a reader changes.
+    private func frontValueIndex(of entry: Int, from index: Int) -> Int {
+        var value = mdcore_front_value()
+        if mdcore_front_value_of(ctx, index, &value), value.entry == entry { return index }
+        return (0..<mdcore_front_value_count(ctx)).first {
+            mdcore_front_value_of(ctx, $0, &value) && value.entry == entry
+        } ?? -1
+    }
+
+    /// A field of the page's own over the panel, in the page.
+    private func makeFrontField(panel: mdcore_front_panel_place, style: NativeRendererStyle, text: NSColor,
+                                width: CGFloat, plain: Bool) -> FrontTagsView {
+        let field = FrontTagsView(panel: panel, text: text, token: style.tokenColor, tokenHover: style.tokenHoverColor,
+                                  width: width, plain: plain) { [weak self] text in
+            guard let self else { return 0 }
+            return mdcore_front_text_width(self.ctx, text, text.utf8.count)
+        }
+        field.owner = self
+        page.addSubview(field)
+        return field
+    }
+
+    /// Keeps the value that is open, and opens an empty row below the
+    /// value `index` with a field for the key of a new entry.
+    @discardableResult
+    fileprivate func addFrontEntry(below index: Int) -> Bool {
+        var value = mdcore_front_value()
+        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        let hadField = frontField != nil
+        endFrontValue(commit: true, givesKeysToPage: false)
+        updatePageArea()
+        var panel = mdcore_front_panel_place()
+        var place = mdcore_front_value()
+        guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_panel(ctx, &panel),
+              mdcore_front_adding(ctx, entry, "", 0) else {
+            if hadField { window?.makeFirstResponder(self) }
+            return false
+        }
+        updatePageArea()
+        guard mdcore_front_new_key(ctx, &place) else {
+            if mdcore_front_adding(ctx, -1, nil, 0) { updatePageArea() }
+            if hadField { window?.makeFirstResponder(self) }
+            return false
+        }
+        // The keys are in the color of the text.
+        let field = makeFrontField(panel: panel, style: style, text: style.textColor, width: place.width, plain: true)
+        frontField = (field, frontValueIndex(of: entry, from: index), place.height, entry, 0, true, true)
+        field.frame = frontFieldFrame(place, of: field)
+        window?.makeFirstResponder(field)
+        drawNow()
+        return true
+    }
+
+    /// The key of the new entry is kept: the entry goes into the document
+    /// and its value opens. A key that the core does not write (one that
+    /// the front matter has, or one with a colon) keeps the field open.
+    private func keepFrontKey() {
+        guard let front = frontField, front.adding else { return }
+        let key = front.field.string
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty else {
+            endFrontValue(commit: false, closes: true)
+            return
+        }
+        guard commitFrontKey() else {
+            NSSound.beep()
+            return
+        }
+        endFrontValue(commit: false, givesKeysToPage: false)
+        updatePageArea()
+        let index = frontValueIndex(of: front.entry + 1, from: front.index + 1)
+        if index < 0 || !editFrontValue(index) { window?.makeFirstResponder(self) }
+    }
+
+    /// True when the field of a new entry has a key that the core does
+    /// not write (`mdcore_front_entry_line`): one that the front matter
+    /// has, or one that the parser would not read back.
+    private func frontKeyIsRefused() -> Bool {
+        guard let front = frontField, front.adding else { return false }
+        let key = front.field.string
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        return mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length) < 0
+    }
+
+    /// The key of the field of a new entry goes into the document as an
+    /// entry with no value. False when the core does not write it.
+    private func commitFrontKey() -> Bool {
+        guard let front = frontField, front.adding else { return false }
+        let key = front.field.string
+        guard mdcore_add_front_entry(ctx, front.entry, key, key.utf8.count) else { return false }
+        didEditAwayFromCaret()
+        return true
+    }
+
+    /// The text of the document with the entry of the key that the reader
+    /// types and did not keep yet: the document does not get it, so the
+    /// field stays as it is, and a second fetch has the entry one time.
+    /// `counts`: the text can be saved, so Escape then marks the document
+    /// as changed; not for a print or an export.
+    fileprivate func sourceTextWithFrontKey(counts: Bool = true) -> String {
+        let text = sourceText()
+        guard let front = frontField, front.adding else { return text }
+        let key = front.field.string
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        let at = mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length)
+        var bytes = Array(text.utf8)
+        guard at >= 0, at <= bytes.count, let line else { return text }
+        bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
+        // Escape then drops an entry that the owner has (`endFrontValue`).
+        if counts { frontField?.commits += 1 }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// The frame of the field for a value: the rows of the page's value,
@@ -4095,6 +4324,15 @@ extension NativeRendererView {
     /// frame the value is there two times, or not at all, for a moment.
     fileprivate func frontValueTyped(opens: Bool = false) {
         guard let front = frontField else { return }
+        if front.adding {
+            let key = front.field.string
+            if mdcore_front_adding(ctx, front.entry, key, key.utf8.count) {
+                setNeedsDraw()
+                updatePageArea()
+                followFrontValue()
+            }
+            return
+        }
         let text = front.field.isPlain ? front.field.string : ""
         // The row of a sequence does not get lower when its view opens.
         let height = max(front.rowHeight, front.field.rowsHeight)
@@ -4111,6 +4349,15 @@ extension NativeRendererView {
     fileprivate func followFrontValue() {
         guard let front = frontField else { return }
         var value = mdcore_front_value()
+        if front.adding {
+            guard mdcore_front_new_key(ctx, &value) else {
+                endFrontValue(commit: false)
+                return
+            }
+            let frame = frontFieldFrame(value, of: front.field)
+            if front.field.frame != frame { front.field.frame = frame }
+            return
+        }
         // Also when the index is of another entry now: a change made
         // an entry before this one read-only.
         guard mdcore_front_value_of(ctx, front.index, &value), value.entry == front.entry else {
@@ -4127,7 +4374,9 @@ extension NativeRendererView {
     /// The value of the field goes into the document, when it is another
     /// one. The field stays.
     fileprivate func commitFrontValue() {
-        guard let front = frontField else { return }
+        // The key of a new entry goes into the document when the reader
+        // keeps it, and not while it is typed.
+        guard let front = frontField, !front.adding else { return }
         let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
         if mdcore_set_front_value(ctx, front.index, text, text.utf8.count, front.typed) {
             let commits = front.commits + 1
@@ -4144,7 +4393,18 @@ extension NativeRendererView {
     /// in one turn waits for a drawable.
     fileprivate func endFrontValue(commit: Bool, givesKeysToPage: Bool = true, closes: Bool = false) {
         guard let front = frontField else { return }
-        if commit {
+        if front.adding {
+            if commit {
+                // A key that the core does not write goes with the field
+                // (the keys went to another view): a beep says so.
+                if frontKeyIsRefused() { NSSound.beep() } else { _ = commitFrontKey() }
+            } else if front.commits > 0 {
+                // A fetch gave the owner the text with the entry, which
+                // a save can have written: the document without it is
+                // another text than that one.
+                contentDidChange?()
+            }
+        } else if commit {
             commitFrontValue()
         } else if front.commits > 0 {
             // The owner asked for the text while the field was open
@@ -4162,8 +4422,8 @@ extension NativeRendererView {
         let hadKeys = window?.firstResponder === front.field && !front.field.givesKeysAway
         front.field.owner = nil
         front.field.removeFromSuperview()
-        // The page draws the value again.
-        if mdcore_front_typing(ctx, -1, nil, 0, 0) {
+        // The page draws the value again, or has no new row.
+        if front.adding ? mdcore_front_adding(ctx, -1, nil, 0) : mdcore_front_typing(ctx, -1, nil, 0, 0) {
             if closes { drawNow() } else { setNeedsDraw() }
             updatePageArea()
         }
@@ -4171,12 +4431,28 @@ extension NativeRendererView {
     }
 
     /// The field ends with a key: Tab, Shift-Tab, and the arrows down
-    /// and up go to the value after and before, each other end keeps the
-    /// value and closes. The arrow up in the first value does nothing.
+    /// and up go to the value after and before, Return opens a row for a
+    /// new entry below, each other end keeps the value and closes. The arrow up in the first value does nothing.
     fileprivate func frontFieldEnded(_ movement: NSTextMovement?) {
         guard let front = frontField else { return }
         let hasNext = front.index + 1 < mdcore_front_value_count(ctx)
+        if front.adding {
+            switch movement {
+            case .return, .tab, .down:
+                keepFrontKey()
+            case .backtab, .up:
+                editFrontValue(front.index)
+            case .cancel:
+                endFrontValue(commit: false, closes: true)
+            default:
+                endFrontValue(commit: true, closes: true)
+            }
+            return
+        }
         switch movement {
+        case .return:
+            // Return adds a row for a new entry below the value.
+            addFrontEntry(below: front.index)
         case .tab where hasNext, .down where hasNext:
             editFrontValue(front.index + 1)
         case .backtab where front.index > 0, .up where front.index > 0:
@@ -4813,9 +5089,10 @@ extension NativeRendererView: NSPopoverDelegate {
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         // A value of front matter that the reader typed and did not end
-        // with Return is in the text that is saved.
+        // with Return is in the text that is saved, and so is the key of
+        // a new entry.
         commitFrontValue()
-        completion(sourceText())
+        completion(sourceTextWithFrontKey())
     }
 
     func load(markdown: String, assetBaseURL: URL?) {
@@ -4832,6 +5109,11 @@ extension NativeRendererView: DocumentEditor {
 
     /// The headings of the core in order (`mdcore_outline`).
     func outlineHeadings() -> [MarkdownTOC.RawHeading] {
+        Self.outlineHeadings(of: ctx)
+    }
+
+    /// The headings of the outline of a context of the core.
+    static func outlineHeadings(of ctx: UnsafeMutableRawPointer?) -> [MarkdownTOC.RawHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?
         guard let headings = mdcore_outline(ctx, &count, &titles) else { return [] }
@@ -5083,6 +5365,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// Puts the system's caret where the core's caret is, and shows it
     /// while the view takes the keys.
     fileprivate func updateCaretIndicator() {
+        // Each change of the selection comes here (a drag too).
+        sourceAccess?.noteChanges()
         var x = 0.0, y = 0.0, height = 0.0
         let hasKeys = window?.firstResponder === self && window?.isKeyWindow == true
         let takesKeys = isEditable && hasCaret && hasKeys
@@ -5158,8 +5442,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let end = start + (marked?.length ?? 0)
         markedText = nil
         guard hasCaret, start >= 0 else { return (start, 0, false) }
-        // With all of the text of the input method taken back, the line
-        // break that came with it goes too: the line is empty again.
+        // With all of the text of the input method taken back, what the
+        // core put before it goes too.
         if text.isEmpty { start -= marked?.lead ?? 0 }
         var applied = true
         text.withUTF8 { utf8 in
@@ -5187,8 +5471,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The core put nothing in (a selection that it has no edit for):
         // no text of an input method is in the document.
         guard applied else { return (-1, 0, false) }
-        // The text ends at the caret. In an empty line the core put a
-        // line break before it, so it starts later than `start`.
+        // The text ends at the caret. Where the core put bytes before
+        // it, it starts later than `start`.
         let placed = mdcore_caret_offset(ctx) - text.utf8.count
         return (placed, marked?.lead ?? max(placed - start, 0), true)
     }
@@ -5609,11 +5893,12 @@ extension NativeRendererView {
             NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
             NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
             NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
         ].map { strdup($0) }
         defer { words.forEach { free($0) } }
         var messages = mdcore_figure_messages(
             other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6]
+            limit: words[4], empty: words[5], position: words[6], details: words[7]
         )
         mdcore_set_figure_messages(ctx, &messages)
     }

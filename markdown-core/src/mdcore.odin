@@ -60,6 +60,8 @@ Ctx :: struct {
 	// One call at a time works on the state. The host can call from its
 	// main thread and from a thread that draws.
 	lock:            sync.Mutex,
+	// Goes up with each change of the source (`mdcore_source_revision`).
+	source_changes:  int,
 	// Held for all of a draw, which gives `lock` free before it waits for
 	// the display. A call that the frame in progress cannot live with (a
 	// new size, the end of the view) takes it first.
@@ -79,6 +81,7 @@ Ctx :: struct {
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
 	front_out:       [dynamic]u8, // the text that `mdcore_front_value_of` gave last
+	front_line:      [dynamic]u8, // the line that `mdcore_front_entry_line` gave last
 	// The figures that wait for their pixels, which the core makes
 	// (`mdcore_draw_figures`), in the order that frames showed them.
 	figure_jobs:     [dynamic]Figure_Job,
@@ -117,6 +120,8 @@ Ctx :: struct {
 	figures_stop:    bool,
 	cache:           text.Glyph_Cache,
 	gpu:             renderer.Renderer,
+	// The pages of paper of the last `mdcore_paper_pages`.
+	paper_pages:     []layout.Paper_Page,
 	selection:       document.Selection,
 	// The code that the caret was in when the command of the reader in
 	// progress started (`command`), for the rules at its end.
@@ -879,6 +884,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.front_out)
+	delete(ctx.front_line)
 	delete(ctx.figure_jobs)
 	for parsed in ctx.figure_parsed {
 		svg.close(parsed.drawing)
@@ -900,6 +906,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
 	delete(ctx.describe_text)
@@ -1017,11 +1024,10 @@ mdcore_replace_text :: proc "c" (handle: rawptr, start, end: c.long, utf8: [^]u8
 }
 
 // Text that a reader put in, from a key or from the host: it takes the
-// place of a range of the source. In an empty paragraph it starts a
-// paragraph of its own there (`document.empty_text`). The caller holds
-// `source_lock`, and not the lock of the state: the text that is made
-// here is memory of its own, because a frame uses the working memory
-// of the view at the same time.
+// place of a range of the source. The caller holds `source_lock`, and
+// not the lock of the state: the text that is made here is memory of
+// its own, because a frame uses the working memory of the view at the
+// same time.
 @(private)
 typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	// Not for text that starts with a line break itself (the bytes of a
@@ -1037,13 +1043,6 @@ typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 		return
 	}
 	if len(text) > 0 && start == end && start == ctx.caret && ctx.doc.count > 0 {
-		// Text with no line break at its start, in an empty paragraph.
-		if text[0] != '\n' && text[0] != '\r' && document.empty_of(&ctx.doc, ctx.caret_at) > 0 {
-			own := document.empty_text(&ctx.doc, text)
-			defer delete(own)
-			change_source_held(ctx, own, [2]int{start, end})
-			return
-		}
 		// The first text of code in a fence with no line of code: lines
 		// of that code (`document.code_first_line`), also for text that
 		// starts with a line break, or the closing fence would be at the
@@ -1138,6 +1137,7 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	// are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -3962,6 +3962,136 @@ mdcore_layout_end :: proc "c" (handle: rawptr) {
 
 // See the header.
 @(export)
+mdcore_paper_lay_out :: proc "c" (handle: rawptr) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return false
+	}
+	if layout.lay_out_all(&ctx.page) {
+		layout_changed(ctx)
+	}
+	return !layout.pictures_waiting(&ctx.pictures)
+}
+
+// See the header.
+@(export)
+mdcore_paper_pages :: proc "c" (handle: rawptr) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	delete(ctx.paper_pages)
+	ctx.paper_pages = nil
+	if !ctx.layout_valid {
+		return 0
+	}
+	ctx.paper_pages = layout.paper_pages(&ctx.page)
+	return c.long(len(ctx.paper_pages))
+}
+
+// See the header.
+@(export)
+mdcore_paper_page :: proc "c" (handle: rawptr, page: c.long, top, height: ^f64) -> bool {
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.lock)
+	defer sync.unlock(&ctx.lock)
+	if page < 0 || int(page) >= len(ctx.paper_pages) {
+		return false
+	}
+	p := ctx.paper_pages[page]
+	top^, height^ = p.top, p.bottom - p.top
+	return true
+}
+
+// The steps that draw a page of paper (`layout.paper_page_ops`), and its
+// height. Under `hold`: memory of the call.
+@(private)
+paper_ops :: proc(ctx: ^Ctx, page: c.long) -> (ops: []layout.Paper_Op, height: f32, ok: bool) {
+	if !ctx.layout_valid || page < 0 || int(page) >= len(ctx.paper_pages) {
+		return
+	}
+	p := ctx.paper_pages[page]
+	list := make([dynamic]layout.Paper_Op, context.temp_allocator)
+	layout.paper_page_ops(&ctx.page, p.top, p.bottom, &list)
+	return list[:], f32(p.bottom - p.top), true
+}
+
+// See the header.
+@(export)
+mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if ops, height, ok := paper_ops(ctx, page); ok && cg_context != nil {
+		renderer.paper_draw(ops, cg_context, height)
+	}
+}
+
+// A picture of a page of paper for the host (`mdcore_paper_image`).
+Host_Paper_Image :: struct {
+	address:          [^]u8,
+	length:           c.long,
+	x, y, w, h, radius: f64,
+}
+
+// The steps of one kind of a page of paper, for the host.
+@(private = "file")
+paper_ops_of :: proc(ctx: ^Ctx, page: c.long, $T: typeid) -> []T {
+	ops, _, ok := paper_ops(ctx, page)
+	if !ok {
+		return nil
+	}
+	out := make([dynamic]T, context.temp_allocator)
+	for op in ops {
+		if item, is := op.(T); is {
+			append(&out, item)
+		}
+	}
+	return out[:]
+}
+
+// See the header.
+@(export)
+mdcore_paper_images :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Image, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	images := paper_ops_of(ctx, page, layout.Paper_Image)
+	for image, n in images[:min(len(images), int(capacity))] {
+		out[n] = {raw_data(image.address), c.long(len(image.address)), f64(image.x), f64(image.y), f64(image.w), f64(image.h), f64(image.radius)}
+	}
+	return c.long(len(images))
+}
+
+// A link of a page of paper for the host (`mdcore_paper_link`).
+Host_Paper_Link :: struct {
+	target:     [^]u8,
+	length:     c.long,
+	x, y, w, h: f64,
+}
+
+// See the header.
+@(export)
+mdcore_paper_links :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Link, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	links := paper_ops_of(ctx, page, layout.Paper_Link)
+	for link, n in links[:min(len(links), int(capacity))] {
+		target := ctx.doc.links[link.link].address
+		out[n] = {raw_data(target), c.long(len(target)), f64(link.x), f64(link.y), f64(link.w), f64(link.h)}
+	}
+	return c.long(len(links))
+}
+
+// See the header.
+@(export)
 mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
@@ -4140,6 +4270,10 @@ page_frame :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
 @(private)
 draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	ctx := cast(^Ctx)handle
+	// Paper has no frames (mdcore_paper_lay_out).
+	if !renderer.has_surface(&ctx.gpu) {
+		return
+	}
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
@@ -4228,6 +4362,7 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	// and so are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.
@@ -4295,6 +4430,9 @@ mdcore_wants_figures :: proc "c" (handle: rawptr) -> bool {
 mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
+	if !renderer.has_surface(&ctx.gpu) {
+		return false
+	}
 	sync.lock(&ctx.figure_lock)
 	defer sync.unlock(&ctx.figure_lock)
 	// Made at the first draw: a document with no figure has none.
@@ -4557,6 +4695,10 @@ mdcore_set_image_frame :: proc "c" (handle: rawptr, address: [^]u8, length: c.lo
 @(private)
 set_image_pixels :: proc(ctx: ^Ctx, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long, sharper_stays: bool) {
 	context.temp_allocator = ctx.temp
+	// Paper has no GPU: its host draws the pictures itself.
+	if !renderer.has_surface(&ctx.gpu) {
+		return
+	}
 	// The copy of the pixels to the GPU, before the view's state is
 	// taken: a frame does not wait for it.
 	picture := renderer.picture_make(pixels, int(width), int(height), int(bytes_per_row))
@@ -4967,6 +5109,118 @@ mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, 
 	}
 	edit_away(ctx, with, start, end)
 	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_adding :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	edit := &ctx.page.panel_edit
+	typed := length > 0 ? string(utf8[:length]) : ""
+	if after < 0 {
+		if !edit.adding {
+			return false
+		}
+		edit.adding = false
+		clear(&edit.key)
+	} else {
+		// A closed panel shows its first row only, and no new one.
+		if !ctx.layout_valid || ctx.page.panel_closed || int(after) >= ctx.page.panel.entries {
+			return false
+		}
+		if edit.adding && edit.after == int(after) && string(edit.key[:]) == typed {
+			return false
+		}
+		edit.adding = true
+		edit.after = int(after)
+		ctx.page.panel_hover = 0
+		clear(&edit.key)
+		if length > 0 {
+			append(&edit.key, ..utf8[:length])
+		}
+	}
+	if ctx.layout_valid {
+		layout.panel_remake(&ctx.page)
+		layout_changed(ctx)
+	}
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_new_key :: proc "c" (handle: rawptr, out: ^Host_Front_Value) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	place := ctx.page.panel.new_key
+	if !ctx.layout_valid || !ctx.page.panel_edit.adding || place[2] <= 0 {
+		return false
+	}
+	out^ = {
+		x      = f64(place[0]),
+		y      = ctx.page.origin + f64(place[1]),
+		width  = f64(place[2]),
+		height = f64(place[3]),
+		entry  = -1,
+	}
+	return true
+}
+
+// The line of a new entry with `key` below the entry `after`, and the
+// offset of the source where it goes (`document.front_entry_add`). The
+// caller holds the lock of the source. `with` is memory of the heap.
+@(private)
+front_entry_change :: proc(ctx: ^Ctx, after: c.long, utf8: [^]u8, length: c.long) -> (at: int, with: string, ok: bool) {
+	hold(ctx)
+	panel := &ctx.page.panel
+	hidden := min(ctx.doc.hidden, len(ctx.doc.source))
+	if !ctx.layout_valid || !bytes.equal(panel.source, ctx.doc.source[:hidden]) {
+		return
+	}
+	// The entries of the source as it is now: the panel shows the
+	// first one only when it is closed.
+	entries := document.front_matter(ctx.doc.source, hidden, context.temp_allocator)
+	return document.front_entry_add(ctx.doc.source, entries, int(after), length > 0 ? string(utf8[:length]) : "")
+}
+
+// See the header.
+@(export)
+mdcore_add_front_entry :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	at, with, ok := front_entry_change(ctx, after, utf8, length)
+	if !ok {
+		return false
+	}
+	defer delete(with)
+	edit_away(ctx, with, at, at)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_entry_line :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long, line: ^[^]u8, line_length: ^c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	at, with, ok := front_entry_change(ctx, after, utf8, length)
+	if !ok {
+		return -1
+	}
+	defer delete(with)
+	clear(&ctx.front_line)
+	append(&ctx.front_line, with)
+	line^ = raw_data(ctx.front_line)
+	line_length^ = c.long(len(ctx.front_line))
+	return c.long(at)
 }
 
 // See the header.
@@ -5991,6 +6245,25 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 
 // See the header.
 @(export)
+mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	take_place(ctx)
+	fold_slide_end(ctx)
+	count, changed := layout.heading_tops(&ctx.page, out[:max(int(capacity), 0)])
+	if changed {
+		layout_changed(ctx)
+	}
+	return c.long(count)
+}
+
+// See the header.
+@(export)
 mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definition: ^bool) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
@@ -6719,6 +6992,7 @@ mdcore_svg_close :: proc "c" (handle: rawptr) {
 Host_Messages :: struct {
 	other, unsupported, syntax, semantic, limit, empty: cstring,
 	position:                                          cstring,
+	details:                                           cstring,
 }
 
 // See the header.
@@ -6728,9 +7002,9 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position}
+	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position, words.details}
 	english := extension.MESSAGES
-	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position}
+	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position, english.details}
 	// All of them in one piece of memory: the strings are slices of it.
 	clear(&ctx.words_bytes)
 	ends: [len(given)]int
@@ -6745,6 +7019,7 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx.words = {
 		kinds = {.Other = piece(b, ends[:], 0), .Unsupported = piece(b, ends[:], 1), .Syntax = piece(b, ends[:], 2), .Semantic = piece(b, ends[:], 3), .Limit = piece(b, ends[:], 4), .Empty = piece(b, ends[:], 5)},
 		position = piece(b, ends[:], 6),
+		details = piece(b, ends[:], 7),
 	}
 	// The messages that show have other words: a new layout.
 	take_place(ctx)

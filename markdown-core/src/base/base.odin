@@ -90,7 +90,7 @@ Style :: struct {
 	body_size:       f64, // points
 	line_height:     f64, // multiple of the body size
 	column_width:    f64, // points; 0 = the full width of the view
-	page_padding:    f64, // points, left and right of the column
+	page_padding:    f64, // points, left and right of the column (not on paper), and the unit of the room above and below the blocks
 	column_inset:    f64, // points, left and right inside the column
 	text:            Color,
 	secondary:       Color,
@@ -141,6 +141,13 @@ Style :: struct {
 	// kinds take one of these: `layout.alert_color`). Alpha 0: the core's
 	// own one.
 	alert:           [7]Color,
+	// Paper (print and export): the height of the printable area of a
+	// page, in points; 0 for a view. On paper a table never scrolls
+	// sideways, code wraps, each alert shows open, and no picture or
+	// figure is higher than a page (`layout`, paper.odin).
+	paper:           f64,
+	// Behind text in "<mark>". Alpha 0: the core's own one.
+	highlight:       Color,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

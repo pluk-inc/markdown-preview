@@ -12,22 +12,18 @@ package document
 // `empty_of`, `empty_offset`).
 //
 // Which lines: each line with nothing in it right after the lines of a
-// block, but the last one (the end of a source that ends with a line
-// break is such a line too). That is what an editor of the lines of
-// the source shows: one line for each, and the last one is the one
-// that ends the text before the next block. Text that is typed in such
-// a line must be a paragraph of its own, at that place: it goes in
-// with a line break before it (`empty_text`), so it has an empty line
-// before it, and the lines after it are as they were.
+// block, as an editor of the lines of the source shows them: one line
+// of the page for each, also the one before the next block. The line
+// break that ends the source is the end of its last line, no line of
+// its own. Text typed in such a line goes in that line of the source:
+// right under a paragraph it is a line of that paragraph, as in an
+// editor of lines.
 //
 // Not after each block. A rule has no text, so it has no address for
-// them. Text typed between two blocks of a list makes two lists of it,
-// or takes a block out of its item, so a block has none when the block
-// after it is in a list and does not start one (`in_list`). And the
-// empty lines must come right after the lines of the block, as the
-// parser says where they end (`Block.lines`): ones after raw HTML or
-// after a definition of a link are not counted, and ones in code with
-// no end mark are lines of the code.
+// them. And the empty lines must come right after the lines of the
+// block, as the parser says where they end (`Block.lines`): ones after
+// raw HTML or after a definition of a link are not counted, and ones in
+// code with no end mark are lines of the code.
 
 // The start of the line break that ends at an offset, or the offset.
 break_before :: proc(source: []u8, at: int) -> int {
@@ -79,19 +75,18 @@ blank :: proc(line: []u8) -> bool {
 
 // The empty lines right after the lines of a block: where the first
 // one starts (where the lines of the block end), and how many there
-// are. `whole`: the source ends where `source` ends, so its end is a
-// line when a line break is before it. No lines for a block that has
-// no empty paragraphs; `first` is then where its lines end all the
-// same.
+// are. No lines for a block that has no empty paragraphs; `first` is
+// then where its lines end all the same.
 @(private)
-empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, whole: bool) -> (first, count: int) {
-	whole := whole
-	followed: bool
+empty_lines :: proc(source: []u8, b: ^Block, start, next: int) -> (first, count: int) {
 	// Not past the end of the text: a piece of a source is parsed with
 	// the definitions of footnotes of the rest of the source after it,
 	// and those make blocks. The lines of the last block of the piece
 	// can then reach the line break that stands between the two.
 	first = min(start + int(b.lines), next, len(source))
+	if !takes_empties(b) {
+		return
+	}
 	at := first
 	for at < len(source) {
 		// Only the white space at the start of the line is read: a line
@@ -101,63 +96,45 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, who
 			white_end += 1
 		}
 		if white_end < len(source) && source[white_end] != '\n' && source[white_end] != '\r' {
-			followed = true
 			break
 		}
 		_, after := line_at(source, white_end)
 		count += 1
-		at = after
 		if after == white_end {
 			// Spaces at the end of the source, with no line break.
-			whole = false
 			break
 		}
-	}
-	if !followed && whole && (at == 0 || source[at - 1] == '\n' || source[at - 1] == '\r') {
-		count += 1
-	}
-	if b.kind == .Rule || next_in_list {
-		count = 0
+		at = after
 	}
 	return
 }
 
-// True for a block that goes on a list: one in a list that is not the
-// first block of a list of its own.
+// True for a block that can have empty paragraphs after it: not a rule,
+// which has no text.
 @(private)
-in_list :: proc(b: ^Block) -> bool {
-	// A mark that is being typed at the caret is no list yet: the empty
-	// lines before it stay where the reader typed them.
-	return b.list_depth > 0 && b.spacing != .List_Start && !b.typed
-}
-
-// How many of some empty lines are empty paragraphs: each but the last.
-@(private)
-empties_in :: proc(count: int) -> u16 {
-	return u16(clamp(count - 1, 0, int(max(u16))))
+takes_empties :: proc(b: ^Block) -> bool {
+	return b.kind != .Rule
 }
 
 // Gives each block of a document that was parsed its number of empty
 // paragraphs. The blocks have their offsets from the start of the
-// source still. `end`: where the text of the last block ends;
-// `followed`: a block that is not in this document starts there; and
-// `followed_in_list`: that block goes on a list (`in_list`).
+// source still. `end`: where the text of the last block ends.
 @(private)
-count_empties :: proc(doc: ^Document, end: int, followed, followed_in_list: bool) {
+count_empties :: proc(doc: ^Document, end: int) {
 	before: ^Block
 	for part in doc.parts {
 		for &b in part_blocks(part) {
 			if before != nil {
-				lines, count := empty_lines(doc.source[:end], before, before.source, b.source, in_list(&b), false)
-				before.empties = empties_in(count)
+				lines, count := empty_lines(doc.source[:end], before, before.source, b.source)
+				before.empties = u16(min(count, int(max(u16))))
 				before.end_spaces = end_spaces_of(doc.source[:end], before, before.source, lines)
 			}
 			before = &b
 		}
 	}
 	if before != nil {
-		lines, count := empty_lines(doc.source[:end], before, before.source, end, followed_in_list, !followed)
-		before.empties = empties_in(count)
+		lines, count := empty_lines(doc.source[:end], before, before.source, end)
+		before.empties = u16(min(count, int(max(u16))))
 		before.end_spaces = end_spaces_of(doc.source[:end], before, before.source, lines)
 	}
 }
@@ -219,18 +196,18 @@ end_spaces_line :: proc(source: []u8, b: ^Block, first, lines: int) -> (spaces: 
 	}
 }
 
-// The empty lines after a block of a document (`empty_lines`).
+// Where the lines of a block of a document end, which is where its first
+// empty line starts (`empty_lines`, with no read of those lines).
 @(private)
-block_empty_lines :: proc(doc: ^Document, block: int) -> (first, count: int) {
+block_lines_end :: proc(doc: ^Document, block: int) -> int {
 	_, next := block_source(doc, block)
-	inside := block + 1 < doc.count && in_list(block_at(doc, block + 1))
-	return empty_lines(doc.source, block_at(doc, block), block_start(doc, block), next, inside, true)
+	return min(block_start(doc, block) + int(block_at(doc, block).lines), next, len(doc.source))
 }
 
 // The offset of the source where an empty paragraph of a block starts:
 // `n` from 1. The block has that many.
 empty_offset :: proc(doc: ^Document, block, n: int) -> int {
-	at, _ := block_empty_lines(doc, block)
+	at := block_lines_end(doc, block)
 	for _ in 1 ..< n {
 		_, at = line_at(doc.source, at)
 	}
@@ -253,25 +230,23 @@ empty_at :: proc(doc: ^Document, block, offset: int) -> int {
 	if empties == 0 {
 		return 0
 	}
-	first, _ := block_empty_lines(doc, block)
+	first := block_lines_end(doc, block)
 	if offset < first {
 		return 0
 	}
 	return min(count_lines(doc.source, first, offset) + 1, empties)
 }
 
-// Text that is typed in an empty paragraph, as it goes into the source:
-// with a line break before it. The text then has an empty line before
-// it, so it is a paragraph of its own, and it is at the place of the
-// line that it was typed in: the line before it shows no more (it ends
-// the text before the new paragraph), and the lines after it are as
-// they were. Memory of `allocator`, the caller's to delete.
-empty_text :: proc(doc: ^Document, text: string, allocator := context.allocator) -> string {
-	nl := line_ending(doc.source)
-	out := make([]u8, len(nl) + len(text), allocator)
-	copy(out, nl)
-	copy(out[len(nl):], text)
-	return string(out)
+// How many line breaks at `after`, the end of the lines of a block,
+// make an empty line after it: one, and two where the source ends there
+// with no line break (the line break at the end of a source is no line
+// of its own).
+@(private)
+empty_line_breaks :: proc(source: []u8, after: int) -> int {
+	if after < len(source) || break_before(source, len(source)) < len(source) {
+		return 1
+	}
+	return 2
 }
 
 // The address of an empty paragraph of a block (`Address.empty`); with

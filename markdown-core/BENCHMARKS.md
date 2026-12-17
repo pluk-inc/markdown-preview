@@ -218,6 +218,8 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
+| 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
+| 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -5120,3 +5122,137 @@ stack) are children made when a client asks, only for a block with
 items. The same tool on `long`: the tree made in 10 ms, then 4 ms; the
 children again 50 ms, then 8 ms; role, value, and frame of all 27,136
 elements (4,352 more) 1.8–2.1 s, again mostly the client's calls.
+
+## Paper: a layout with no surface, pages, and a drawing (2026-12-16)
+
+The three pull requests of native print and export in the core (#851 a
+renderer with no surface lays out all of a document for paper, #852
+pages, #853 the drawing of a page into a CoreGraphics context), measured
+once at the top of the stack. Paper code runs only for paper; on the
+view the change is a check of the surface and of folds.
+
+`core.py --base d65b0df5 --documents all`, four runs: no time is marked
+in any document; heap is the same. The instructions of a typed
+character are 1 to 3 % higher in some documents, but they do not follow
+the code: the same case for each pull request alone (`--case type
+--documents prose`) gave +0.8 % for #851, +1.8 % for #852, which adds
+no code to the view, and +1.2 % for #853. That is variation between two
+builds, not work of the change.
+
+`app.py` (native, short and long, 10 launches), the base and the top of
+the stack in turns: the instructions of the app are the same (2,996 and
+3,425 million; the base 3,011 and 3,417), and so is the memory; the
+times are inside the spread of the runs (513 / 499 ms to the drawn
+frame, the base 542 / 501).
+
+Print… of a native page (the host only: the view gives its text
+and its store of pictures to a print, and the core is the same) with
+`app.py`, the base and the change in turns: the same instructions
+(2,996 / 3,398 million, the base 3,011 / 3,411) and memory. The long
+document measured again alone was 503 ms to the drawn frame against the
+base's 502 ms; no difference counts.
+## Raw HTML, the tags of a style (2026-12-16)
+
+`<b>`, `<i>`, `<s>`, `<code>` and their other names give their styles,
+in the text of a paragraph and in a block of HTML.
+
+`core.py --base origin/main --documents long,real` (four runs): no
+difference that counts. Parse: `long` 7.50 to 7.54 ms (+0.1 % of
+instructions), `real` 0.980 to 0.986 ms (+0.2 %).
+
+A first form read the set of styles from the counts of the tags for
+each piece of text (a loop over the styles in `current_style`): that
+was +1.4 % of the instructions of the parse of `long` and `real`, which
+have no such tags. The parser keeps the set beside the counts, so a
+piece of text adds one set, as before.
+
+## Raw HTML, keys, underline, highlight, sub- and superscript (2026-12-16)
+
+`<kbd>`, `<u>`, `<ins>`, `<mark>`, `<sub>`, `<sup>`, and `<small>` give
+styles of their own; `Inline_Set` is 16 bits. A new document of the
+corpus, `html` (300 KB of prose with these tags and `<b>`, `<em>`,
+`<code>` in most paragraphs), is full of them.
+
+`core.py --base origin/feature/native-html-styles --documents all`
+(four runs, a busy Mac). The eleven documents with none of these tags:
+no difference that counts in the instructions of a case. The one marked
+row is the heap of `real` with all of it laid out, 10.4 to 9.93 MB:
+nothing in the change is a reason for less memory there, so read it as
+"no more memory", not as a gain.
+
+`html`: the base shows the new tags as plain text; this change draws
+them (a box and the box under it for each key, a box behind each
+highlight, lines, text of three more sizes), so it does more work:
+
+| `html` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 1.43 | 1.51 | +3.3 % |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 14.2 | 15.9 | +14.0 % |
+| The same in a later view of the process (ms) | 4.54 | 5.65 | +23.3 % |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.159 | 0.204 | +20.7 % |
+| To the end: layout and first frame there (ms) | 12.9 | 16.6 | +28.3 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 0.218 | 0.234 | +4.8 % |
+| A typed character at the end of the text, the view at the end (CPU ms) | 0.322 | 0.388 | +12.5 % |
+| All of the document laid out, by frames through it (CPU ms) | 142 | 208 | +25.7 % |
+| Heap with all of the document laid out (MB) | 10.8 | 11.7 | +7.7 % |
+
+Not profiled yet: how much of this is the cost of what is drawn, and
+how much can go (the room of each key is measured from its glyphs, as
+for inline code, and each size of text is a font of its own).
+
+`app.py` with Release builds of the base and of this change (before the
+last fixes of the review, which only change how the boxes of code are
+grouped and ordered), `--documents short,long,html`, ten launches each:
+no difference that counts. On `html` the first frame is 661 to 639 ms
+(±15 %), the instructions of the app process 3499 to 3517 million
+(+0.5 %), and its memory 60.0 to 60.2 MB: the first view is a small part
+of the work that `core.py` measures to the end of the document.
+
+## Raw HTML, the tags at the caret (2026-12-17)
+
+A tag of a style or of a link in a paragraph shows with its end tag
+while the caret is in the element, as `**` does. The parser looks for
+the end tag in the rest of the block, only for the block of the caret
+and for the block that `block_map` maps.
+
+`core.py --base origin/feature/native-html-new-styles --documents
+short,long,html` (four runs). `short` and `long`: no difference that
+counts. `html` (tags in most paragraphs): one row counts, a typed
+character at a caret that a click put in the view, 1.05 to 1.11 ms
+(instructions +9.9 %). The caret is in a paragraph with tags there:
+the change parses, lays out, and draws the tags that show, which the
+base hid, and looks for the end tag of each start tag before the
+caret. Not profiled yet: how much of it is the search and how much the
+text that shows. Parse with no caret: +0.5 % instructions, no
+difference that counts.
+
+## Raw HTML, `<details>` (2026-12-17)
+
+A `<details>` is a container that folds, with its level in
+`Shape.nest` (three bits a level now, two before), and `nest_depth`
+counts those levels with one count of bits (`details_depth`).
+
+`core.py --base origin/feature/native-html-tags-at-caret --documents
+all`. No time that counts. The instructions count in two rows of
+`long`, the same in a later view (3.93 ms both) and a new width at
+the end (8.32 to 8.28 ms): +1.4 % each, the count of bits in each
+`nest_depth` of the layout. The other rows that the report marks are
+times with the same instructions, which it says to measure again.
+No document of the corpus has a `<details>`.
+
+## Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (2026-12-17)
+
+`<blockquote>` is a second container of raw HTML, and the layout reads
+the bars of a block with `quote_bars` (`quote_depth`, plus the
+`<blockquote>` levels of `Shape.nest` when the block has a level of raw
+HTML).
+
+`core.py --base origin/feature/native-html-details --documents all`.
+No time that counts. The instructions count in two rows of `long`, the
+same in a later view (4.06 to 4.32 ms, ±7 %) and a new width at the end
+(8.09 to 8.07 ms): +2.4 % each. A build whose `quote_bars` was only
+`quote_depth` had +1.3 %, so half of it is the bar count of each block
+of a list (its `nest` is not 0), and `#force_inline` did not change it.
+`Shape` has no free byte for a count of the parser. The other rows that
+the report marks are times with the same instructions. No document of
+the corpus has these tags.

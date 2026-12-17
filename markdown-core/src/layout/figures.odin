@@ -332,11 +332,13 @@ figures_forget :: proc(p: ^Pictures) {
 
 // The height that the view gives a frame at most: the web page has
 // `min(70vh, 720px)`. With no height of the view (a layout that no view
-// shows), only the fixed limit.
+// shows), only the fixed limit. On paper, the height of a page.
 @(private)
 figure_most :: proc(l: ^Layout) -> f32 {
 	most := FIGURE_MOST * zoom_of(l)
-	if l.view_height > 0 {
+	if on_paper(l) {
+		most = min(most, paper_height(l))
+	} else if l.view_height > 0 {
 		most = min(most, FIGURE_VIEW * l.view_height)
 	}
 	return most
@@ -513,7 +515,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 	}
 	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code, false)
 	bottom := l.y + (finished ? pad_y : 0)
-	for &d in l.work.decor[box.decor_first:][:1 + b.quote_depth] {
+	for &d in l.work.decor[box.decor_first:][:1 + document.quote_bars(b)] {
 		d.h = bottom - d.y
 	}
 	if finished {
@@ -539,7 +541,7 @@ shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
 	figure, _ := block_figure(l, &l.doc.parts[part].blocks[para.block])
 	label := figure_message(l, figure.failure)
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // True for the box of a figure: its first decoration is the drawing.

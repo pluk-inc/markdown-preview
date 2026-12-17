@@ -188,3 +188,47 @@ test_a_changed_front_matter_value_keeps_its_form :: proc(t: ^testing.T) {
 		testing.expectf(t, !ok, "%q: an edit", source)
 	}
 }
+
+// A reader adds an entry with a key in the panel: a line of its own
+// after all of the lines of the entry above it, which the parser reads
+// back as an entry with no value that the panel changes.
+@(test)
+test_front_entry_add_writes_a_line_after_the_entry :: proc(t: ^testing.T) {
+	Case :: struct {
+		source:    string,
+		after:     int,
+		key, want: string, // "" for no change
+	}
+	cases := []Case {
+		{"---\ntitle: A\nauthor: B\n---\n", 0, "date", "---\ntitle: A\ndate:\nauthor: B\n---\n"},
+		{"---\ntags:\n  - a\n  - b\nx: 1\n---\n", 0, "new", "---\ntags:\n  - a\n  - b\nnew:\nx: 1\n---\n"},
+		{"---\r\ntitle: A\r\n---\r\n", 0, "k", "---\r\ntitle: A\r\nk:\r\n---\r\n"},
+		{"+++\ntitle = \"A\"\n+++\n", 0, "draft", "+++\ntitle = \"A\"\ndraft = \"\"\n+++\n"},
+		{"---\ntitle: A\n---\n", 0, "title", ""},
+		{"---\n\"title\": A\nx: 1\n---\n", 1, "title", ""},
+		{"+++\n\"title\" = \"A\"\nx = 1\n+++\n", 1, "title", ""},
+		{"---\ntitle: A\n---\n", 0, "a: b", ""},
+		{"---\ntitle: A\n---\n", 0, "- a", ""},
+		{"---\ntitle: A\n---\n", 0, "@name", ""},
+		{"---\ntitle: A\n---\n", 0, "&anchor", ""},
+		{"---\ntitle: A\n---\n", 0, "!tag", ""},
+		{"---\ntitle: A\n---\n", 0, "a #b", ""},
+		{"---\ntitle: A\n---\n", 0, "  ", ""},
+		{"+++\ntitle = \"A\"\n+++\n", 0, "a b", ""},
+	}
+	for c in cases {
+		source := transmute([]u8)c.source
+		hidden, _ := hidden_start(source)
+		entries := front_matter(source, hidden, context.temp_allocator)
+		at, with, ok := front_entry_add(source, entries, c.after, c.key, context.temp_allocator)
+		got := ok ? strings.concatenate({c.source[:at], with, c.source[at:]}, context.temp_allocator) : ""
+		testing.expectf(t, got == c.want, "%q + %q: %q, not %q", c.source, c.key, got, c.want)
+		if !ok {
+			continue
+		}
+		again := transmute([]u8)got
+		hidden, _ = hidden_start(again)
+		read := front_matter(again, hidden, context.temp_allocator)
+		testing.expectf(t, len(read) == len(entries) + 1 && read[c.after + 1].key == strings.trim_space(c.key) && read[c.after + 1].form == .Plain, "%q: the new entry does not read back", got)
+	}
+}

@@ -42,6 +42,9 @@ Panel :: struct {
 	// many entries the front matter has.
 	x, top, line: f32,
 	entries: int,
+	// The room of the field of a key in the row of a new entry
+	// (`Panel_Edit.adding`), y from the top of the page; 0 wide for none.
+	new_key: [4]f32,
 	// A copy of the bytes that the document hides, which the entries are
 	// read from: the source of the document is other memory after each
 	// change of it.
@@ -78,6 +81,13 @@ Panel_Edit :: struct {
 	text:   [dynamic]u8,
 	// For a sequence, how high the field is with its items, in points.
 	height: f32,
+	// A reader adds an entry: an empty row below the entry `after`, with
+	// a field of the host in the column of the keys, which shows `key`.
+	// The panel gives the field its room (`Panel.new_key`), and writes
+	// the entry when the reader keeps the key (`front_entry_add`).
+	adding: bool,
+	after:  int,
+	key:    [dynamic]u8,
 }
 
 @(private)
@@ -106,7 +116,8 @@ Panel_Line :: struct {
 // the first frame of a new process, `BENCHMARKS.md`). The room around
 // it is in points, as in a view of the system, and grows
 // with the zoom of the page (`zoom_of`): 8 between the keys and the
-// values, and a card with 12 of room and corners of 10.
+// values, and a card with 12 of room. Its corners are the ones of the card
+// of a code block (`CODE_RADIUS`), which do not grow with the zoom.
 //
 // The height of a row of one line, in sizes of the text: 20 points for a
 // text of 13, as a row of the system. In whole points (`panel_line`):
@@ -116,7 +127,6 @@ PANEL_LINE :: 20.0 / 13.0
 PANEL_KEYS :: 0.4 // the column of the keys is not wider than this much of the width
 PANEL_GAP :: 8.0 // between the widest key and the values
 PANEL_PAD :: 12.0 // around the rows in the card
-PANEL_RADIUS :: 10.0 // the corners of the card
 PANEL_CONTROL :: 24.0 // the room at the right of the rows for the control that closes the panel
 // An item of a sequence is a token: the shape of the background of inline
 // code (its height, its corners), in a soft blue (`Style.token`),
@@ -156,7 +166,7 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 	}
 	size := panel_size(l)
 	line := panel_line(l)
-	card := l.m.page_pad * TOP_PAD
+	card := page_top(l)
 	zoom := zoom_of(l)
 	y := card + PANEL_PAD * zoom
 	left := l.column_x + PANEL_PAD * zoom
@@ -164,7 +174,7 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 	edit := &l.panel_edit
 	panel.x, panel.top, panel.line, panel.entries = left + room + PANEL_CONTROL * zoom, y, line, len(entries)
 	// The card first: it is below the token of an item.
-	append(&panel.decor, Decor{x = l.column_x, y = card, w = l.column, color = l.style.code_block, radius = PANEL_RADIUS * zoom, edge = l.style.code_border})
+	append(&panel.decor, Decor{x = l.column_x, y = card, w = l.column, color = l.style.code_block, radius = CODE_RADIUS, edge = l.style.code_border})
 	shown := l.panel_closed ? entries[:1] : entries
 	// The keys first: their column is as wide as the widest of them.
 	Key :: struct {
@@ -219,11 +229,24 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 		}
 		append(&panel.rows, Panel_Row{row, bottom - row, entry.lines})
 		y = bottom
+		if edit.adding && edit.after == e && !l.panel_closed {
+			// The row of the new entry: the text of its key has its room
+			// and is not drawn. Its value has none yet.
+			width := PANEL_KEYS * room
+			bottom = panel_text(l, string(edit.key[:]), size, line, l.style.text, left, y, width, true)
+			panel.new_key = {left, y, width, bottom - y}
+			y = bottom
+		}
 	}
 	y += PANEL_PAD * zoom
 	panel.decor[0].h = y - card
 	// The room above the first block comes after the card (`part_start`):
-	// the same room as above the card, and no more.
+	// the same room as above the card, and no more. On paper the margin
+	// is the room above the card, and the card has the page's room below
+	// it here, as on the screen.
+	if on_paper(l) {
+		y += l.m.page_pad * TOP_PAD
+	}
 	panel.height = y
 	return true
 }
@@ -258,7 +281,7 @@ panel_text :: proc(l: ^Layout, label: string, size, line_height: f32, color: bas
 	}
 	panel := &l.panel
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, size)}}
-	shaped := text.paragraph_create(label, runs[:])
+	shaped := shape_text(l, label, runs[:])
 	append(&panel.texts, Panel_Text{shaped, color, line_height, hidden})
 	bottom := y
 	for start := 0; true; {
@@ -287,7 +310,7 @@ panel_line :: proc(l: ^Layout) -> f32 {
 // measure of the same text).
 panel_text_width :: proc(l: ^Layout, label: string) -> f32 {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, panel_size(l))}}
-	shaped := text.paragraph_create(label, runs[:])
+	shaped := shape_text(l, label, runs[:])
 	defer text.paragraph_destroy(shaped)
 	broken := text.paragraph_next_line(shaped, 0, max(f32)) or_else text.Line{}
 	return broken.width
