@@ -957,8 +957,9 @@ html_block_end :: proc(p: ^Parser) {
 		}
 		// A tag that put something in a block (a picture, a line break,
 		// a title with no text) is in it to its end, which can be on a
-		// later line.
-		if run.text_end > token.start {
+		// later line. Not text, whose end is its last word
+		// (`html_block_end`, `.Text`), not the white space after it.
+		if token.kind != .Text && run.text_end > token.start {
 			run.text_end = max(run.text_end, token.end)
 		}
 	}

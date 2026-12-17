@@ -500,6 +500,8 @@ test_details_is_a_container_that_folds :: proc(t: ^testing.T) {
 		// After text on its line, a block cannot start: a plain tag. Also
 		// after text that a later line of the block has.
 		{"<div>\na\nb<details>\n\nbody\n\n</details>\n</div>\n", "0 0: a b|0 0: body|"},
+		// After text on the line before, a container.
+		{"<div>\nText\n<details>\n<summary>S</summary>\n\nBody\n\n</details>\n</div>\n", "0 0: Text|title Details Closed 0 1: S|0 1: Body|"},
 		{"<div>\n<img\nsrc=\"i.png\"><details>\n\nbody\n\n</details>\n</div>\n", "0 0: \uFFFC|0 0: body|"},
 		{"<p>x<img src=\"i.png\"><details>\n<summary>S</summary>\n</details></p>\n\nz\n", "0 0: x\uFFFC|0 0: S|0 0: z|"},
 		{"<div>before<details><summary>T</summary>body</details>after</div>\n", "0 0: before\nT\nbody\nafter|"},
