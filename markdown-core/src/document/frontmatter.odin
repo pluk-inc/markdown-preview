@@ -550,6 +550,65 @@ front_value_edit :: proc(source: []u8, entry: Front_Entry, text: string, allocat
 	return entry.at[0], entry.at[1], strings.to_string(out), true
 }
 
+// The change of the source that adds an entry with `key` and no value
+// below an entry of the front matter, for a reader who adds a row in
+// the panel: "key:" for YAML, `key = ""` for TOML, in a line of its own
+// after all of the lines of `after`, with their indent. False for a key
+// that the front matter has, and for one that the parser does not read
+// back as that key with a value that the panel changes (a colon in a
+// key of YAML, a mark of YAML at its start, a key of TOML that needs
+// quotes): the source with the line is read again. `with` is memory of
+// `allocator`.
+front_entry_add :: proc(source: []u8, entries: []Front_Entry, after: int, key: string, allocator := context.allocator) -> (at: int, with: string, ok: bool) {
+	key := trim_blank(key)
+	if key == "" || after < 0 || after >= len(entries) {
+		return
+	}
+	toml := opening_line(source) == "+++"
+	// A bare key of TOML: this parser reads others too, as TOML does not.
+	for i in 0 ..< len(key) {
+		switch key[i] {
+		case 'a' ..= 'z', 'A' ..= 'Z', '0' ..= '9', '_', '-':
+		case:
+			if toml do return
+		}
+	}
+	for entry in entries {
+		if entry.key == key {
+			return
+		}
+	}
+	lines := entries[after].lines
+	if lines[0] < 0 || lines[1] > len(source) || lines[0] >= lines[1] {
+		return
+	}
+	first := string(source[lines[0]:lines[1]])
+	indent := first[:len(first) - len(strings.trim_left(first, " \t"))]
+	nl := line_ending(source)
+	// The last line of the entry can be the last one of the source.
+	ends := source[lines[1] - 1] == '\n'
+	out := strings.builder_make(allocator)
+	if !ends {
+		strings.write_string(&out, nl)
+	}
+	strings.write_string(&out, indent)
+	strings.write_string(&out, key)
+	strings.write_string(&out, toml ? ` = ""` : ":")
+	if ends {
+		strings.write_string(&out, nl)
+	}
+	with = strings.to_string(out)
+	// The parser reads the new line back as that key, after `after`.
+	again := strings.concatenate({string(source[:lines[1]]), with, string(source[lines[1]:])}, context.temp_allocator)
+	hidden, unclosed := hidden_start(transmute([]u8)again)
+	read := unclosed ? nil : front_matter(transmute([]u8)again, hidden, context.temp_allocator)
+	if len(read) != len(entries) + 1 || read[after + 1].key != key || read[after + 1].form != .Plain {
+		delete(with, allocator)
+		return 0, "", false
+	}
+	return lines[1], with, true
+}
+
 // How long a line of a folded text is at the least before the next
 // one starts.
 @(private)
