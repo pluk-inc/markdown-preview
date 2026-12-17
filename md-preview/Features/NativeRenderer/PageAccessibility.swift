@@ -580,7 +580,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
 
 /// The items that a call of the core writes into a buffer and counts,
 /// with a second call when there are more than the buffer had room for.
-private func coreArray<T>(_ empty: T, count: Int, _ call: (UnsafeMutablePointer<T>, Int) -> Int) -> [T] {
+func coreArray<T>(_ empty: T, count: Int, _ call: (UnsafeMutablePointer<T>, Int) -> Int) -> [T] {
     var items = [T](repeating: empty, count: max(count, 1))
     var found = items.withUnsafeMutableBufferPointer { call($0.baseAddress!, $0.count) }
     if found > items.count {
@@ -600,7 +600,7 @@ private nonisolated struct ElementKey: Hashable {
 }
 
 /// UTF-8 bytes of the core, not ended by a zero byte.
-private nonisolated func utf8String(_ pointer: UnsafePointer<CChar>?, _ length: Int) -> String {
+nonisolated func utf8String(_ pointer: UnsafePointer<CChar>?, _ length: Int) -> String {
     guard let pointer, length > 0 else { return "" }
     return String(decoding: UnsafeRawBufferPointer(start: pointer, count: length), as: UTF8.self)
 }

@@ -102,7 +102,11 @@ enum NativePaperPrint {
         // The save of a PNG ends with the panel: a reader who cancels it
         // while the pictures load gets no file.
         var savesPNG: Task<Void, Never>?
-        defer { savesPNG?.cancel() }
+        var savesBook: Task<Void, Never>?
+        defer {
+            savesPNG?.cancel()
+            savesBook?.cancel()
+        }
         let files = FileExportSource(
             markdown: source.markdown, sourceURL: sourceURL, assetBaseURL: assetBase,
             writePNG: { url, completion in
@@ -115,8 +119,19 @@ enum NativePaperPrint {
                     }
                 }
             },
-            // Not a format of a native page yet.
-            writeEPUB: { _, completion in completion(CancellationError()) })
+            writeEPUB: { url, completion in
+                // Only a file name has an extension to drop.
+                let name = sourceURL?.deletingPathExtension().lastPathComponent ?? window.title
+                let title = name.isEmpty ? NSLocalizedString("Untitled", comment: "Window title when no document is open") : name
+                savesBook = Task { @MainActor in
+                    do {
+                        try await NativePaperEPUB.write(source, assetBase: assetBase, fallbackTitle: title, to: url)
+                        completion(nil)
+                    } catch {
+                        completion(error)
+                    }
+                }
+            })
         let panel = ExportPrintPanel(fileExportSource: files, initialFormat: opensOnPDF ? .pdf : nil,
                                      formats: ExportPanelSetup.nativeFormats)
         func look(_ style: DocumentExportSession.PDFStyle) -> NativeRendererStyle.PaperLook {
@@ -153,15 +168,9 @@ enum NativePaperPrint {
         try Task.checkCancellation()
         let image = try session.image()
         let dpi = 72 * NativePaperSession.Paper.imageScale
-        let png = try await Task.detached {
-            let data = NSMutableData()
-            guard let file = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else {
-                throw await NativePaperSession.imageError
-            }
-            CGImageDestinationAddImage(file, image, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-            guard CGImageDestinationFinalize(file) else { throw await NativePaperSession.imageError }
-            return data as Data
-        }.value
+        guard let png = await Task.detached(operation: { NativePaperSession.encode(image, as: .png, dpi: dpi) }).value else {
+            throw NativePaperSession.imageError
+        }
         try Task.checkCancellation()
         try await Task.detached { try png.write(to: url, options: .atomic) }.value
     }

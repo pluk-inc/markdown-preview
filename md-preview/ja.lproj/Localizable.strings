@@ -354,7 +354,7 @@
 "App links" = "外部アプリへのリンク";
 "Renderer" = "レンダラ";
 "Use the experimental native renderer" = "実験的なネイティブレンダラを使用";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリを抑えます。EPUBのエクスポートにはまだ対応しておらず、編集モードも基本機能のみです。";
+"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリも少なくなります。編集モードでは基本機能のみ利用できます。";
 "Code block language" = "コードブロックの言語";
 "Code" = "コード";
 "Use “%@”" = "「%@」を使用";
