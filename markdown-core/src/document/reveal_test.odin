@@ -80,6 +80,7 @@ test_the_marks_of_the_element_of_an_offset_are_text :: proc(t: ^testing.T) {
 		// over two lines of a quote: no mark of the quote in the tag.
 		{"- <b>x</b>\n", 4, "<b>x</b>", "^^^ ^^^^"},
 		{"> a <a\n> href=\"x\">b</a>\n", 6, "> a <ahref=\"x\">b</a>", "^^  ^^^^^^^^^^^ ^^^^"},
+		{"a <b\n    >c</b>\n", 3, "a <b>c</b>", "  ^^^ ^^^^"},
 		// With no end tag: the tag, for an offset in it.
 		{"a <b>bc d\n", 3, "a <b>bc d", "  ^^^    "},
 		{"a <b>bc d\n", 6, "a bc d", "      "},

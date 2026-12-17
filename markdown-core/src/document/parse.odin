@@ -1158,8 +1158,10 @@ append_mark :: proc(p: ^Parser, from, to, reveal: int) {
 }
 
 // A mark that goes on in a next line (the target of a link, a tag of
-// HTML): its bytes of each line, with no line break and no mark of a
-// quote at the start of the next line, which are no text of the block.
+// HTML): its bytes of each line, with no line break and no marks of the
+// quotes that are open at the start of the next line, which are no text
+// of the block. A ">" after them is a byte of the mark (the end of a tag
+// "<b\n>").
 @(private)
 append_mark_lines :: proc(p: ^Parser, from, to, reveal: int) {
 	from := from
@@ -1172,8 +1174,16 @@ append_mark_lines :: proc(p: ^Parser, from, to, reveal: int) {
 			append_mark(p, from, line, reveal)
 		}
 		from = line
-		for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r' || p.bytes[from] == ' ' || p.bytes[from] == '\t' || p.bytes[from] == '>') {
+		for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r') {
 			from += 1
+		}
+		for quote := 0; from < to; from += 1 {
+			c := p.bytes[from]
+			if c == '>' && quote < p.quote {
+				quote += 1
+			} else if c != ' ' && c != '\t' {
+				break
+			}
 		}
 	}
 }
