@@ -31,36 +31,64 @@ enum NativePaperEPUB {
             writer.write()
             return writer
         }
-        // The pictures load at the same time: web pictures take long.
-        let loads = writer.imageAddresses.map { address in
-            (address, Task { await session.bookPicture(of: address) })
-        }
-        var pictures: [String: BookWriter.Picture] = [:]
-        for (address, load) in loads { pictures[address] = await load.value }
-        try Task.checkCancellation()
-        let (book, images) = writer.package(pictures: pictures, metadata: EPUBExport.metadata(from: source.markdown),
-                                            fallbackTitle: fallbackTitle)
-        guard !book.sections.isEmpty else { throw failure }
-        // The files of the pictures, the archive, and the write take time:
-        // not on the main thread.
-        let failure = failure
-        try await Task(operation: { @concurrent in
-            var book = book
-            book.resources += try await withThrowingTaskGroup(of: EPUBPackage.Resource.self) { group in
-                for image in images {
-                    group.addTask {
-                        guard let data = NativePaperSession.encode(image.image, as: image.type),
-                              let mediaType = image.type.preferredMIMEType
-                        else { throw failure }
-                        return .init(path: image.path, mediaType: mediaType, data: data)
-                    }
-                }
-                return try await group.reduce(into: []) { $0.append($1) }.sorted { $0.path < $1.path }
+        // The pictures load and become files a few at a time: web pictures
+        // take long, and a decoded photograph is large.
+        var files: [String: BookWriter.File] = [:]
+        var loads: [(address: String, load: Task<BookWriter.File?, Never>)] = []
+        for address in writer.imageAddresses {
+            if loads.count == simultaneous {
+                let done = loads.removeFirst()
+                files[done.address] = await done.load.value
+                try Task.checkCancellation()
             }
-            guard let data = try? book.archiveData() else { throw failure }
-            try Task.checkCancellation()
-            try data.write(to: url, options: .atomic)
-        }).value
+            loads.append((address, Task {
+                guard let picture = await session.bookPicture(of: address),
+                      let data = await encoded(picture.image, as: picture.type) else { return nil }
+                return (data, picture.type, picture.width)
+            }))
+        }
+        for done in loads { files[done.address] = await done.load.value }
+        try Task.checkCancellation()
+        let (book, figures) = writer.package(files: files, metadata: EPUBExport.metadata(from: source.markdown),
+                                             fallbackTitle: fallbackTitle)
+        guard !book.sections.isEmpty else { throw failure }
+        try await finish(book, figures: figures, to: url, failure: failure)
+    }
+
+    /// How many pictures load and become files at the same time.
+    nonisolated private static let simultaneous = 4
+
+    /// An image as the bytes of a file, not on the main thread.
+    @concurrent nonisolated private static func encoded(_ image: CGImage, as type: UTType) async -> Data? {
+        NativePaperSession.encode(image, as: type)
+    }
+
+    /// The files of the diagrams (a few at a time), the archive, and the
+    /// write: they take time, so not on the main thread, and in the task
+    /// of the export, so a cancel stops them.
+    @concurrent nonisolated private static func finish(_ book: EPUBPackage, figures: [BookWriter.Figure], to url: URL,
+                                                       failure: Error) async throws {
+        var book = book
+        var files: [EPUBPackage.Resource] = []
+        try await withThrowingTaskGroup(of: EPUBPackage.Resource.self) { group in
+            var next = figures.makeIterator()
+            func start() {
+                guard let figure = next.next() else { return }
+                group.addTask {
+                    guard let data = NativePaperSession.encode(figure.image, as: .png) else { throw failure }
+                    return .init(path: figure.path, mediaType: "image/png", data: data)
+                }
+            }
+            for _ in 0..<simultaneous { start() }
+            while let file = try await group.next() {
+                files.append(file)
+                start()
+            }
+        }
+        book.resources += files.sorted { $0.path < $1.path }
+        guard let data = try? book.archiveData() else { throw failure }
+        try Task.checkCancellation()
+        try data.write(to: url, options: .atomic)
     }
 
     private static var failure: Error {
@@ -73,16 +101,21 @@ enum NativePaperEPUB {
 /// image here and there.
 @MainActor
 private struct BookWriter {
-    typealias Picture = (image: CGImage, type: UTType, width: CGFloat)
+    /// The file of an image: its bytes, their type, and the width of the
+    /// picture on the page, in points.
+    typealias File = (data: Data, type: UTType, width: CGFloat)
+    /// The picture of a diagram that becomes a PNG file after the pass.
+    typealias Figure = (path: String, image: CGImage)
 
     enum Piece {
         case text(String)
-        case image(address: String, alt: String)
+        /// An image, with the size that its tag asks for (`mdcore_inline`).
+        case image(address: String, alt: String, width: Double, height: Double, widthPart: Double)
     }
 
     /// A container of blocks (`mdcore_block_info.nest`).
     enum Container: UInt64 {
-        case quote = 1, item = 2, alert = 3
+        case quote = 1, item = 2, alert = 3, details = 4, htmlQuote = 5
     }
 
     let ctx: UnsafeMutableRawPointer
@@ -107,8 +140,10 @@ private struct BookWriter {
     /// The addresses of the images, in order, once each.
     private(set) var imageAddresses: [String] = []
     private var resources: [EPUBPackage.Resource] = []
-    /// The pictures that become files after the pass.
-    private var images: [(path: String, image: CGImage, type: UTType)] = []
+    /// The pictures of the diagrams, which become files after the pass.
+    private var figures: [Figure] = []
+    /// The text of the section being written since its last image.
+    private var text = ""
     /// The file of each formula by its source: the same formula, the same
     /// file.
     private var formulas: [String: String] = [:]
@@ -156,6 +191,7 @@ private struct BookWriter {
         for (index, info) in infos.enumerated() {
             closeLists(from: open.count, keeping: info)
             if sectionOf[index] >= sections.count {
+                flush()
                 sections.append([])
                 sectionTitles.append("")
             }
@@ -164,18 +200,22 @@ private struct BookWriter {
             closeContainers(of: info)
         }
         closeLists(from: 0, keeping: nil)
+        flush()
     }
 
-    private mutating func emit(_ text: String) {
-        if case .text(let last) = sections[sections.count - 1].last {
-            sections[sections.count - 1][sections[sections.count - 1].count - 1] = .text(last + text)
-        } else {
-            sections[sections.count - 1].append(.text(text))
-        }
+    private mutating func emit(_ part: String) {
+        text += part
+    }
+
+    /// Ends the text of the section being written so far: before an image,
+    /// and at the end of the section.
+    private mutating func flush() {
+        if !text.isEmpty { sections[sections.count - 1].append(.text(text)) }
+        text = ""
     }
 
     private static func container(_ info: mdcore_block_info, _ level: Int) -> Container {
-        level < 32 ? Container(rawValue: (info.nest >> UInt64(2 * level)) & 3) ?? .quote : .quote
+        level < 21 ? Container(rawValue: (info.nest >> UInt64(3 * level)) & 7) ?? .quote : .quote
     }
 
     private static func bit(_ bits: UInt32, _ level: Int) -> Bool {
@@ -220,7 +260,10 @@ private struct BookWriter {
                 }
             case .alert:
                 emit("<div class=\"markdown-alert\">")
-            case .quote:
+            case .details:
+                // A book has no part that folds: all of it shows.
+                emit("<div class=\"details\">")
+            case .quote, .htmlQuote:
                 emit("<blockquote>")
             }
             open.append(kind)
@@ -234,8 +277,8 @@ private struct BookWriter {
             closeLists(from: open.count + 1, keeping: nil)
             switch kind {
             case .item: emit("</li>")
-            case .alert: emit("</div>")
-            case .quote: emit("</blockquote>")
+            case .alert, .details: emit("</div>")
+            case .quote, .htmlQuote: emit("</blockquote>")
             }
         }
     }
@@ -245,6 +288,9 @@ private struct BookWriter {
     }
 
     private mutating func writeBlock(_ index: Int, _ info: mdcore_block_info) {
+        // The box of a task, also of one whose text is a formula alone.
+        let task = info.marker == Int32(MDCORE_MARKER_TASK_OPEN.rawValue) ? "\u{2610} "
+            : info.marker == Int32(MDCORE_MARKER_TASK_DONE.rawValue) ? "\u{2611} " : ""
         switch info.kind {
         case Int32(MDCORE_KIND_HEADING.rawValue):
             let heading = headingOf[index] ?? 0
@@ -261,21 +307,18 @@ private struct BookWriter {
         case Int32(MDCORE_KIND_FIGURE.rawValue):
             // The source of the diagram shows when the core cannot draw it.
             if let picture = figure(index) {
-                let path = add(picture.image, kind: "figure", type: .png)
+                let path = "images/figure-\(resources.count + figures.count + 1).png"
+                figures.append((path, picture.image))
                 emit("<figure><img src=\"\(path)\" alt=\"\" width=\"\(Int(picture.width.rounded()))\"/></figure>")
             } else {
                 emit("<pre><code>\(EPUBPackage.escape(plainText(index)))</code></pre>")
             }
         case Int32(MDCORE_KIND_FORMULA.rawValue):
-            emit("<div class=\"math-display\">")
+            emit("<div class=\"math-display\">\(task)")
             writeText(index, 0)
             emit("</div>")
         default:
-            var prefix = ""
-            switch info.marker {
-            case Int32(MDCORE_MARKER_TASK_OPEN.rawValue): prefix = "\u{2610} "
-            case Int32(MDCORE_MARKER_TASK_DONE.rawValue): prefix = "\u{2611} "
-            case Int32(MDCORE_MARKER_ALERT.rawValue):
+            if info.marker == Int32(MDCORE_MARKER_ALERT.rawValue) {
                 // The title of an alert: its own text, or the name of its kind.
                 emit("<p class=\"markdown-alert-title\">")
                 if plainText(index).isEmpty {
@@ -286,9 +329,8 @@ private struct BookWriter {
                 }
                 emit("</p>")
                 return
-            default: break
             }
-            emit("<p>\(prefix)")
+            emit("<p>\(task)")
             writeText(index, 0)
             emit("</p>")
         }
@@ -322,6 +364,7 @@ private struct BookWriter {
         var kind: Int32
         var from, to, number: Int
         var target, label: String
+        var width, height, widthPart: Double
     }
 
     /// The tags of the styles of a run, in the order they nest in.
@@ -349,7 +392,8 @@ private struct BookWriter {
         let runs = coreArray(mdcore_run(), count: 8) { mdcore_block_runs(ctx, block, cell, $0, $1) }
         let items = coreArray(mdcore_inline(), count: 4) { mdcore_block_inlines(ctx, block, cell, $0, $1) }.map {
             Item(kind: $0.kind, from: $0.from, to: $0.to, number: $0.number,
-                 target: utf8String($0.target, $0.target_len), label: utf8String($0.label, $0.label_len))
+                 target: utf8String($0.target, $0.target_len), label: utf8String($0.label, $0.label_len),
+                 width: $0.width, height: $0.height, widthPart: $0.width_part)
         }
         let link = Int32(MDCORE_INLINE_LINK.rawValue)
         // The tags that are open, from the outer one in; a link by its item.
@@ -412,7 +456,9 @@ private struct BookWriter {
     private mutating func writeObject(_ item: Item, block: Int, cell: Int) {
         if item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue) {
             if !imageAddresses.contains(item.target) { imageAddresses.append(item.target) }
-            sections[sections.count - 1].append(.image(address: item.target, alt: item.label))
+            flush()
+            sections[sections.count - 1].append(.image(address: item.target, alt: item.label, width: item.width,
+                                                       height: item.height, widthPart: item.widthPart))
             return
         }
         guard item.kind == Int32(MDCORE_INLINE_FORMULA.rawValue) else { return }
@@ -426,7 +472,7 @@ private struct BookWriter {
         if let known = formulas[item.label] {
             path = known
         } else {
-            path = "images/math-\(resources.count + images.count + 1).svg"
+            path = "images/math-\(resources.count + figures.count + 1).svg"
             resources.append(.init(path: path, mediaType: "image/svg+xml", data: Data(bytes: svg, count: length)))
             formulas[item.label] = path
         }
@@ -437,34 +483,38 @@ private struct BookWriter {
         String(format: "%.3fem", value)
     }
 
-    /// Keeps a picture that becomes a file after the pass, and gives its path.
-    private mutating func add(_ image: CGImage, kind: String, type: UTType) -> String {
-        let path = "images/\(kind)-\(resources.count + images.count + 1).\(type.preferredFilenameExtension ?? "png")"
-        images.append((path, image, type))
-        return path
-    }
-
     // MARK: - The book
 
-    /// The book, with the pictures of the images, and the pictures that
+    /// The book, with the files of its images, and the diagrams that
     /// still have to become files.
-    func package(pictures: [String: Picture], metadata: EPUBExport.Metadata, fallbackTitle: String)
-        -> (EPUBPackage, [(path: String, image: CGImage, type: UTType)]) {
-        var writer = self
-        var files: [String: (path: String, width: CGFloat)] = [:]
+    func package(files: [String: File], metadata: EPUBExport.Metadata, fallbackTitle: String) -> (EPUBPackage, [Figure]) {
+        var resources = self.resources
+        var paths: [String: String] = [:]
         for address in imageAddresses {
-            guard let picture = pictures[address] else { continue }
-            files[address] = (writer.add(picture.image, kind: "image", type: picture.type), picture.width)
+            guard let file = files[address], let mediaType = file.type.preferredMIMEType else { continue }
+            let path = "images/image-\(resources.count + figures.count + 1).\(file.type.preferredFilenameExtension ?? "png")"
+            resources.append(.init(path: path, mediaType: mediaType, data: file.data))
+            paths[address] = path
         }
         let built = sections.enumerated().map { index, pieces in
             let xhtml = pieces.map { piece in
                 switch piece {
                 case .text(let text):
                     return text
-                case .image(let address, let alt):
+                case .image(let address, let alt, let width, let height, let widthPart):
                     let alt = EPUBPackage.escape(alt)
-                    guard let file = files[address] else { return alt }
-                    return "<img src=\"\(file.path)\" alt=\"\(alt)\" width=\"\(Int(file.width.rounded()))\"/>"
+                    guard let path = paths[address], let file = files[address] else { return alt }
+                    // The size that its tag asks for, or the picture's own.
+                    var size = ""
+                    if widthPart > 0 {
+                        size = " style=\"width: \(String(format: "%.4g", widthPart * 100))%\""
+                    } else if width > 0 || height > 0 {
+                        size = (width > 0 ? " width=\"\(Int(width.rounded()))\"" : "")
+                            + (height > 0 ? " height=\"\(Int(height.rounded()))\"" : "")
+                    } else {
+                        size = " width=\"\(Int(file.width.rounded()))\""
+                    }
+                    return "<img src=\"\(path)\" alt=\"\(alt)\"\(size)/>"
                 }
             }.joined()
             // Formulas are pictures: no section has MathML.
@@ -479,7 +529,7 @@ private struct BookWriter {
         let firstTitle = first.map { titles[$0] } ?? ""
         let book = EPUBPackage(title: metadata.title ?? (firstTitle.isEmpty ? fallbackTitle : firstTitle),
                                authors: metadata.authors, language: metadata.language,
-                               sections: built, headings: navigation, resources: writer.resources)
-        return (book, writer.images)
+                               sections: built, headings: navigation, resources: resources)
+        return (book, figures)
     }
 }
