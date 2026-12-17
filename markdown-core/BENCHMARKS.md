@@ -4758,7 +4758,9 @@ steps in the case `source` of `bench.m`: ten typed characters at a
 caret with the view at the end of the text and ten with the view at
 its top (each with its frame), Return, Undo, ten steps of the caret up
 and down, and the same count of Backspace. The case fails when the
-text or the caret is not what the keys must give.
+length of the text or the offset of the caret is not what the keys must
+give (it does not compare the bytes, nor the place of each step of the
+caret).
 
 `core.py --base feature/native-source-view --documents long,prose10
 --runs 6` (the branch of the part before): no row of the page is
