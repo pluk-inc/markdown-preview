@@ -1385,6 +1385,10 @@ const char *mdcore_selection_reader_copy(void *ctx, long *length);
 // not), a figure whose drawing fails (it is code then). It says when a host makes its tree again; mdcore_layout_revision
 // says when its frames change. Never waits.
 long mdcore_document_revision(void *ctx);
+// Goes up with each change of the source (mdcore_source): an edit, a new
+// text from the host, a task that is checked. Not with the marks at a
+// caret, a fold, or a layout. Never waits.
+long mdcore_source_revision(void *ctx);
 
 // How many blocks the document has.
 long mdcore_block_count(void *ctx);
@@ -1536,6 +1540,34 @@ long mdcore_block_line_starts(void *ctx, long block, long cell, long *out, long 
 // space) in what is laid out: its block, its cell, and its byte. No caret
 // and no selection moves. False for a page with no text there.
 bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, long *byte);
+
+// Edit Mode for a client: the view is a text area of the Markdown
+// source. Offsets are UTF-8 bytes of the source (mdcore_source). None
+// of these lays out; each waits for a frame that is being drawn.
+
+// The selection as a range of the source, in the order of the source:
+// the bytes that a copy in Edit Mode takes (mdcore_selection_source), so
+// bold text that is all selected comes with its "**", and a range that
+// mdcore_select_range set can read back other. A caret is an empty range
+// at it. No side effect. False for no caret.
+bool mdcore_selection_range(void *ctx, long *from, long *to);
+// Selects a range of the source, with the caret at `to`; an empty range
+// puts the caret there. The marks of the source at the caret show, as
+// after a move of the caret. False for no caret (Read mode) and for a
+// range that is not in the source: nothing changes then.
+bool mdcore_select_range(void *ctx, long from, long to);
+// The rectangles of a range of the source, as mdcore_block_range_rects
+// gives them (x in the view, y in document space): one for each line
+// of the text of the range, and the frame of each block or cell that is
+// all in it. A range of text that does not show (marks away from the
+// caret, the line of a fence) gives the place of a caret at the text
+// nearest to it. Only what is laid out. Writes at most `capacity` and
+// returns how many there are.
+long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long capacity);
+// The offset of the source where a caret at a point goes (x in the view,
+// y in document space), in what is laid out. No caret moves. -1 for no
+// text there.
+long mdcore_source_at(void *ctx, double x, double y);
 
 // SVG drawings that the core draws itself: the kind that an export tool
 // writes, with an animation in it (groups, shapes, gradients, masks of

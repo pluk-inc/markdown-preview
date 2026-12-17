@@ -59,6 +59,8 @@ Ctx :: struct {
 	// One call at a time works on the state. The host can call from its
 	// main thread and from a thread that draws.
 	lock:            sync.Mutex,
+	// Goes up with each change of the source (`mdcore_source_revision`).
+	source_changes:  int,
 	// Held for all of a draw, which gives `lock` free before it waits for
 	// the display. A call that the frame in progress cannot live with (a
 	// new size, the end of the view) takes it first.
@@ -1054,6 +1056,7 @@ change_source_held :: proc(ctx: ^Ctx, text: string, range: Maybe([2]int) = nil, 
 	// are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	if !ctx.replaying {
 		if _, given := range.?; given && ctx.history.depth > 0 {
 			start := clamp(edit.start, 0, len(ctx.doc.source))
@@ -3925,6 +3928,7 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	// and so are the press of a click and the word of a double click.
 	ctx.tool_range = nil
 	ctx.press, ctx.unit = nil, nil
+	sync.atomic_add(&ctx.source_changes, 1)
 	// A step of Undo: the one byte of the mark. Also with no caret (in
 	// Read mode): it is a change of the source as each other one, and a
 	// step that is not there would make the later ones wrong.

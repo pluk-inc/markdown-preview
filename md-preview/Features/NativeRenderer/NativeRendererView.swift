@@ -459,7 +459,8 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
-        // A client of accessibility that asked hears of a new document.
+        // A client of accessibility that asked hears of a new document
+        // (in Edit Mode: `updateCaretIndicator` above).
         accessibility?.noteChanges()
     }
 
@@ -799,6 +800,11 @@ final class NativeRendererView: NSView {
             updatePageArea()
             updateCaretIndicator()
             noteFormatting()
+            // The page is another kind of element now (`PageArea`): a
+            // client reads the focus again.
+            if NSWorkspace.shared.isVoiceOverEnabled {
+                NSAccessibility.post(element: page, notification: .focusedUIElementChanged)
+            }
         }
     }
 
@@ -1405,6 +1411,38 @@ final class NativeRendererView: NSView {
         let made = PageAccessibility(view: self, page: page)
         accessibility = made
         return made
+    }
+
+    /// The text area of Edit Mode for an accessibility client, made when
+    /// one first asks (`PageArea`).
+    private var sourceAccess: SourceAccessibility?
+
+    fileprivate var sourceAccessibility: SourceAccessibility {
+        if let sourceAccess { return sourceAccess }
+        let made = SourceAccessibility(view: self, page: page, tree: pageAccessibility)
+        sourceAccess = made
+        return made
+    }
+
+    /// Selects a range of the source (UTF-8 bytes) for an accessibility
+    /// client, as a move of the caret does: the page shows the caret.
+    func selectSource(from: Int, to: Int) {
+        guard isEditable, hasCaret else { return }
+        finishLoading()
+        guard mdcore_select_range(ctx, from, to) else { return }
+        caretWasSet()
+        caretDidMove()
+        updateCaretIndicator()
+    }
+
+    // In Edit Mode the view has the keys, and the page is the text area
+    // that a client reads (`PageArea`).
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            found = isEditable ? page : super.accessibilityFocusedUIElement
+        }
+        return found
     }
 
     /// Lays out the part of the page that has a block and scrolls to the
@@ -3101,25 +3139,34 @@ private final class PageArea: NSView {
     // (`PageAccessibility`); its own views (the check boxes of tasks, the
     // scroll views of code) are not in it, as their blocks say what they
     // do. The button of the front matter panel is, and the field of a
-    // value that the reader changes in it.
+    // value that the reader changes in it. In Edit Mode the page is a text
+    // area of the source (`SourceAccessibility`).
+    private var source: SourceAccessibility? {
+        guard let owner, owner.isEditable else { return nil }
+        return owner.sourceAccessibility
+    }
     override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRole() -> NSAccessibility.Role? { source != nil ? .textArea : .group }
     override func accessibilityRoleDescription() -> String? {
-        NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+        if source != nil { return NSAccessibility.Role.textArea.description(with: nil) }
+        return NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    private var frontControls: [NSView] {
+        guard let owner else { return [] }
+        return [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
     }
     override func accessibilityChildren() -> [Any]? {
         guard let owner else { return [] }
-        let front: [NSView] = [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
-        return front + owner.pageAccessibility.children
+        return source != nil ? frontControls : frontControls + owner.pageAccessibility.children
     }
     override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
-        owner?.pageAccessibility.rotors ?? []
+        source?.rotors ?? owner?.pageAccessibility.rotors ?? []
     }
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         nonisolated(unsafe) var found: Any?
         MainActor.assumeIsolated {
             // The controls of the front matter, as AppKit finds them.
-            for control in (accessibilityChildren() ?? []).compactMap({ $0 as? NSView }) {
+            for control in frontControls {
                 guard let window = control.window else { continue }
                 let inWindow = window.convertPoint(fromScreen: point)
                 if control.convert(control.bounds, to: nil).contains(inWindow) {
@@ -3127,9 +3174,38 @@ private final class PageArea: NSView {
                     return
                 }
             }
-            found = owner?.pageAccessibility.element(atScreen: point)
+            if source == nil { found = owner?.pageAccessibility.element(atScreen: point) }
         }
         return found ?? self
+    }
+
+    override func isAccessibilityFocused() -> Bool {
+        source != nil && window?.firstResponder === owner
+    }
+    override func accessibilityValue() -> Any? { source?.source ?? super.accessibilityValue() }
+    override func accessibilityNumberOfCharacters() -> Int { source?.length ?? 0 }
+    override func accessibilitySelectedTextRange() -> NSRange { source?.selectedRange ?? NSRange(location: 0, length: 0) }
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) { source?.select(range) }
+    override func accessibilitySelectedText() -> String? {
+        guard let source else { return nil }
+        return source.string(for: source.selectedRange)
+    }
+    override func accessibilityInsertionPointLineNumber() -> Int { source?.insertionLine ?? 0 }
+    override func accessibilityVisibleCharacterRange() -> NSRange { source?.visibleRange ?? NSRange(location: 0, length: 0) }
+    override func accessibilityString(for range: NSRange) -> String? { source?.string(for: range) }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        source?.string(for: range).map { NSAttributedString(string: $0) }
+    }
+    override func accessibilityRange(for index: Int) -> NSRange {
+        source?.range(for: index) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityRange(for point: NSPoint) -> NSRange {
+        source?.range(at: point) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityFrame(for range: NSRange) -> NSRect { source?.frame(for: range) ?? .zero }
+    override func accessibilityLine(for index: Int) -> Int { source?.line(for: index) ?? 0 }
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        source?.range(forLine: line) ?? NSRange(location: NSNotFound, length: 0)
     }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
@@ -5028,6 +5104,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// Puts the system's caret where the core's caret is, and shows it
     /// while the view takes the keys.
     fileprivate func updateCaretIndicator() {
+        // Each change of the selection comes here (a drag too).
+        sourceAccess?.noteChanges()
         var x = 0.0, y = 0.0, height = 0.0
         let hasKeys = window?.firstResponder === self && window?.isKeyWindow == true
         let takesKeys = isEditable && hasCaret && hasKeys
