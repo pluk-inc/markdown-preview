@@ -297,6 +297,9 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"> <details open>\n>\n> x\n\ny\n\nz\n",
 		"<details>\n\nb\n\nc\n",
 		"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n\ny\n",
+		// "<blockquote>" across Markdown blocks, "<hr>", and "<pre>".
+		"a\n\n<blockquote>\n\nb\n\n- c\n\n</blockquote>\n\nd\n\ne\n",
+		"a\n\n<hr>\n\nb\n\n<pre lang=\"go\">\nx &lt; 1\n\n  y\n</pre>\n\nc\n\nd\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -556,4 +559,52 @@ test_the_block_before_details_ends_at_its_tag :: proc(t: ^testing.T) {
 	b := block_at(&doc, 0)
 	testing.expect_value(t, string(b.text.bytes[:]), "Text")
 	testing.expect_value(t, b.source + int(b.lines), len("<div>\nText\n"))
+}
+
+// Each block of a source: its kind, its quotes of the source and of raw
+// HTML, the language of code, and its text.
+@(private = "file")
+blocks_shown :: proc(source: string) -> string {
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(&doc, i)
+		append(&out, fmt.tprintf("%v %d %d", b.kind, b.quote_depth, html_quote_depth(b)))
+		if b.language != "" {
+			append(&out, fmt.tprintf(" %s", b.language))
+		}
+		append(&out, fmt.tprintf(": %s|", string(b.text.bytes[:])))
+	}
+	return string(out[:])
+}
+
+// "<blockquote>" is a quote with no marks of the source, to its end tag
+// or to the end of the Markdown container that it is in; "<hr>" alone on
+// its line is a rule; "<pre>" on lines of its own is code, as it is.
+@(test)
+test_blockquote_hr_and_pre :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"<blockquote>\n\nquoted\n\n</blockquote>\n\nafter\n", "Paragraph 0 1: quoted|Paragraph 0 0: after|"},
+		{"<blockquote>\n<p>a</p>\n</blockquote>\nb\n\nc\n", "Paragraph 0 1: a|Paragraph 0 0: b|Paragraph 0 0: c|"},
+		{"> <blockquote>\n>\n> x\n\ny\n", "Paragraph 1 1: x|Paragraph 0 0: y|"},
+		{"<details>\n<summary>S</summary>\n<blockquote>\n\nq\n\n</blockquote>\n</details>\n\nz\n", "Paragraph 0 0: S|Paragraph 0 1: q|Paragraph 0 0: z|"},
+		{"<div>a<blockquote>b</blockquote></div>\n", "Paragraph 0 0: a\nb|"},
+		{"a\n\n<hr>\n\nb\n", "Paragraph 0 0: a|Rule 0 0: |Paragraph 0 0: b|"},
+		{"<div>\nx\n<hr/>\ny\n</div>\n", "Paragraph 0 0: x|Rule 0 0: |Paragraph 0 0: y|"},
+		{"<div>a <hr> b</div>\n", "Paragraph 0 0: a\nb|"},
+		{"<pre>\n  a &lt; b\n\n  c\n</pre>\n\nd\n", "Code 0 0:   a < b\n\n  c|Paragraph 0 0: d|"},
+		{"<pre lang=\"go\">x := 1</pre>\n", "Code 0 0 go: x := 1|"},
+		{"<pre><code class=\"hl language-rust\">fn <b>main</b>()</code></pre>\n", "Code 0 0 rust: fn main()|"},
+		{"<pre>a<br>b</pre>\n", "Code 0 0: a\nb|"},
+		{"<pre lang=\"c&#43;&#43;\">x</pre>\n", "Code 0 0 c++: x|"},
+		{"<pre><code class=\"a\tlanguage-go\">x</code></pre>\n", "Code 0 0 go: x|"},
+		// Next to text: a plain tag.
+		{"<div>a<pre>x</pre></div>\n", "Paragraph 0 0: a\nx|"},
+		{"<pre>x</pre> after\n", "Paragraph 0 0: x\nafter|"},
+	}
+	for c in cases {
+		testing.expectf(t, blocks_shown(c[0]) == c[1], "%q: %q, not %q", c[0], blocks_shown(c[0]), c[1])
+	}
 }

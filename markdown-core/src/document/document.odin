@@ -155,10 +155,14 @@ Nest_Kind :: enum u8 {
 	// page shows as a card. It counts in `quote_depth`, for the marks of
 	// the source.
 	Alert,
-	// A "<details>" of raw HTML: a container that folds as an alert does,
-	// with no card, no room at its sides, and no marks in the source. It
-	// counts in `details_depth`, not in `quote_depth`.
-	Details,
+	// The kinds of raw HTML have the bit of 4 (`HTML_BITS`): they have no
+	// marks in the source, and count in `html_depth`, not in
+	// `quote_depth`.
+	// A "<details>": a container that folds as an alert does, with no
+	// card and no room at its sides.
+	Details     = 4,
+	// A "<blockquote>": a quote, with the bar and the room of one.
+	Html_Quote  = 5,
 }
 
 // How many containers a block knows the kinds of (`Shape.nest`).
@@ -175,20 +179,71 @@ nest_at :: proc(b: ^Block, level: int) -> Nest_Kind {
 
 // How many containers a block is in.
 nest_depth :: proc(b: ^Block) -> int {
-	return b.list_depth + b.quote_depth + details_depth(b)
+	return b.list_depth + b.quote_depth + html_depth(b)
 }
 
-// The bit of each level of `Shape.nest` that only `Nest_Kind.Details`
-// has (4 of 3 bits).
+// The lowest bit of each level of `Shape.nest`.
 @(private)
-DETAILS_BITS :: 0o444444444444444444444
+LEVEL_BITS :: 0o111111111111111111111
 
-// How many "<details>" a block is in (`Nest_Kind.Details`): no count of
-// the source as `quote_depth` is, but the levels of its `nest`. One past
-// `NEST_MOST` is none.
+// The bit of each level of `Shape.nest` that only the kinds of raw HTML
+// have.
+@(private)
+HTML_BITS :: LEVEL_BITS << 2
+
+// True for a kind of raw HTML (`HTML_BITS`).
+nest_is_html :: proc(kind: Nest_Kind) -> bool {
+	return u8(kind) & 4 != 0
+}
+
+// How many containers of raw HTML a block is in: no count of the source
+// as `quote_depth` is, but the levels of its `nest`. One past `NEST_MOST`
+// is none.
+html_depth :: proc(b: ^Block) -> int {
+	#assert(int(Nest_Kind.Details) & 4 != 0 && int(Nest_Kind.Html_Quote) & 4 != 0)
+	return int(intrinsics.count_ones(b.nest & HTML_BITS))
+}
+
+// How many quote bars a block has (records of the layout, with the
+// cards of alerts): one for each quote and alert of the source, and one
+// for each "<blockquote>" of raw HTML; none for a list and a
+// "<details>". A block in no container of raw HTML takes one load.
+quote_bars :: proc(b: ^Block) -> int {
+	return b.quote_depth + (b.nest & HTML_BITS == 0 ? 0 : html_quote_depth(b))
+}
+
+// True for two blocks in as many containers of each kind but lists:
+// quotes of the source, and containers of raw HTML.
+same_containers :: proc(a, b: ^Block) -> bool {
+	return a.quote_depth == b.quote_depth && html_depth(a) == html_depth(b) && html_quote_depth(a) == html_quote_depth(b)
+}
+
+// True for code with no fence of the source: indented code, not the
+// code of a "<pre>" (which shows as its HTML at the caret).
+indented_code :: proc(b: ^Block) -> bool {
+	return b.kind == .Code && !b.fenced && !b.two_shapes
+}
+
+// How many levels of a kind a block knows, with no loop over them.
+nest_count :: proc(b: ^Block, kind: Nest_Kind) -> int {
+	k := u64(kind)
+	match := u64(LEVEL_BITS)
+	for bit in 0 ..< u64(3) {
+		plane := (b.nest >> bit) & LEVEL_BITS
+		match &= (k >> bit) & 1 != 0 ? plane : ~plane
+	}
+	return int(intrinsics.count_ones(match))
+}
+
+// How many "<details>" a block is in (`Nest_Kind.Details`).
 details_depth :: proc(b: ^Block) -> int {
-	#assert(Nest_Kind.Details == Nest_Kind(4) && len(Nest_Kind) == 5)
-	return int(intrinsics.count_ones(b.nest & DETAILS_BITS))
+	return nest_count(b, .Details)
+}
+
+// How many "<blockquote>" of raw HTML a block is in
+// (`Nest_Kind.Html_Quote`).
+html_quote_depth :: proc(b: ^Block) -> int {
+	return nest_count(b, .Html_Quote)
 }
 
 // How many containers start at a block and end at it (`Shape.opens`,
@@ -233,11 +288,13 @@ Shape :: struct {
 	closes:      u8,
 	number:      int, // marker == .Number
 	list_depth:  int,
+	// The quotes of the source (its ">" marks), which the edits read; no
+	// "<blockquote>" of raw HTML. The bars of a block are `quote_bars`.
 	quote_depth: int,
 	columns:     int, // table
 	// The containers that the block is in, from the outer one in: a
-	// kind (`Nest_Kind`) in each 2 bits, the outer one in the lowest
-	// two. `list_depth + quote_depth` of them, up to `NEST_MOST`; a
+	// kind (`Nest_Kind`) in each 3 bits, the outer one in the lowest
+	// three. `nest_depth` of them, up to `NEST_MOST`; a
 	// deeper one is not in here. A list in a quote and a quote in a list
 	// differ in this.
 	nest:        u64,

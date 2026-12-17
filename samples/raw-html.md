@@ -52,3 +52,21 @@ It has the attribute `open`.
 A part with no summary shows "Details".
 
 </details>
+
+## Quotes, rules, and code
+
+<blockquote>
+
+A quote of HTML has the bar of a quote, with **Markdown** in it.
+
+- one
+- two
+
+</blockquote>
+
+<hr>
+
+<pre lang="swift">
+let sum = 1 &lt; 2
+    // The spaces and the line breaks stay.
+</pre>

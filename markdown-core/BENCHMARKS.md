@@ -4811,3 +4811,20 @@ the end (8.32 to 8.28 ms): +1.4 % each, the count of bits in each
 `nest_depth` of the layout. The other rows that the report marks are
 times with the same instructions, which it says to measure again.
 No document of the corpus has a `<details>`.
+
+## Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (2026-12-17)
+
+`<blockquote>` is a second container of raw HTML, and the layout reads
+the bars of a block with `quote_bars` (`quote_depth`, plus the
+`<blockquote>` levels of `Shape.nest` when the block has a level of raw
+HTML).
+
+`core.py --base origin/feature/native-html-details --documents all`.
+No time that counts. The instructions count in two rows of `long`, the
+same in a later view (4.06 to 4.32 ms, ±7 %) and a new width at the end
+(8.09 to 8.07 ms): +2.4 % each. A build whose `quote_bars` was only
+`quote_depth` had +1.3 %, so half of it is the bar count of each block
+of a list (its `nest` is not 0), and `#force_inline` did not change it.
+`Shape` has no free byte for a count of the parser. The other rows that
+the report marks are times with the same instructions. No document of
+the corpus has these tags.

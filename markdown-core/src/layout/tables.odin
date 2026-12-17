@@ -1011,7 +1011,7 @@ FRAME_LINES :: 3
 // How many records the frame of a table is (`table_frame`).
 @(private)
 table_frame_count :: proc(b: ^document.Block) -> int {
-	return FRAME_LINES + (b.columns - 1) + b.quote_depth
+	return FRAME_LINES + (b.columns - 1) + document.quote_bars(b)
 }
 
 // The frame of a table that has records (`table_frame`).

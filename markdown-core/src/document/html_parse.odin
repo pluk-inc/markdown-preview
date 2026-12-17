@@ -24,7 +24,7 @@ import "../base"
 Html_Open :: struct {
 	tag:   Html_Tag,
 	align: Maybe(base.Align),
-	// A "<details>" with no container (`html_details_open`): its end tag
+	// A container tag with no container (`html_container_open`): its end tag
 	// ends none.
 	flat:  bool,
 }
@@ -33,8 +33,8 @@ Html_Open :: struct {
 Html_State :: struct {
 	// The tags that are open, the outer ones first.
 	open:   [dynamic]Html_Open,
-	// The "<details>" whose end tag came in the text of a block: they end
-	// with that block (`html_details_ended`).
+	// The containers whose end tag came in the text of a block: they end
+	// with that block (`html_containers_ended`).
 	ending: int,
 	// The lines of the block of HTML that the parser is in, with a line
 	// break after each, and where each line is in what is parsed: the
@@ -731,10 +731,21 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 			break
 		}
 	}
-	// The first run has the lines of the block of HTML from its start,
-	// as each block has what the parser says; a later one starts at its
-	// own line.
-	later := p.doc.count > run.first
+	later := html_place_block(p, run, line)
+	open_text(p, level > 0 ? .Heading : .Paragraph, level)
+	html_made_block(p, &p.block, later)
+	run.line = line
+	return true
+}
+
+// Where the next block that a block of HTML makes starts: the first one
+// has the lines of the block of HTML from its start, as each block has
+// what the parser says; a later one starts at its own line. True for a
+// later one.
+@(private = "file")
+html_place_block :: proc(p: ^Parser, run: ^Html_Run, line: int) -> (later: bool) {
+	h := &p.html
+	later = p.doc.count > run.first
 	if later {
 		p.at, p.at_known, p.at_depth = line, true, p.open
 	} else if !p.at_known {
@@ -742,13 +753,156 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	}
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
-	open_text(p, level > 0 ? .Heading : .Paragraph, level)
-	p.block.two_shapes = true
+	return
+}
+
+// What a block that a block of HTML made says of it: it has two shapes
+// (it shows as the source of the HTML at the caret), the caret in it is
+// in the block of HTML, and the tags of its own block of HTML are in the
+// lines of the first block; a later one does not have them.
+@(private = "file")
+html_made_block :: proc(p: ^Parser, b: ^Block, later: bool) {
+	b.two_shapes = true
 	html_note_block(p)
-	// The tags of its own block of HTML are in the lines of the first
-	// run; a later run does not have them.
-	p.block.inside = later || html_outer_says(h)
+	b.inside = later || html_outer_says(&p.html)
+}
+
+// One piece of the text of the block of HTML, from `i` to `limit` at the
+// most: an entity as its character, or the text to the next "&" (and
+// with `to_space`, to the next white space). Returns where the next
+// piece starts.
+@(private = "file")
+html_text_piece :: proc(p: ^Parser, s: string, i, limit: int, to_space: bool) -> int {
+	source := p.places != nil ? html_block_source(p, i) : -1
+	if end := html_entity_end(s[:limit], i); end > i {
+		append_entity(p, s[i:end], source)
+		return end
+	}
+	end := i + 1
+	for end < limit && s[end] != '&' && !(to_space && is_html_space(s[end])) {
+		end += 1
+	}
+	append_text(p, s[i:end], source, end - i)
+	return end
+}
+
+// True when only white space is before an offset on its line of the
+// block of HTML.
+@(private = "file")
+html_starts_line :: proc(s: string, at: int) -> bool {
+	for i := at - 1; i >= 0 && s[i] != '\n' && s[i] != '\r'; i -= 1 {
+		if !is_html_space(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// True when only white space is after an offset on its line.
+@(private = "file")
+html_ends_line :: proc(s: string, at: int) -> bool {
+	for i := at; i < len(s) && s[i] != '\n' && s[i] != '\r'; i += 1 {
+		if !is_html_space(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// An "<hr>" alone on its line is a rule (`Block_Kind.Rule`). Next to
+// text it is no block, as each block has lines of its own.
+@(private = "file")
+html_rule :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string) {
+	if run.source || p.in_table || !html_starts_line(s, token.start) || !html_ends_line(s, token.end) {
+		return
+	}
+	line := html_split(p, run, token.start)
+	later := html_place_block(p, run, line)
+	b := start_block(p, .Rule)
+	html_made_block(p, &b, later)
+	add_block(p, b)
 	run.line = line
+}
+
+// A "<pre>" whose start tag starts its line and whose end tag ends its
+// line is a code block (`Block_Kind.Code`): its text as it is, with its
+// spaces and line breaks, its entities as their characters, and no tags
+// (a "<br>" is a line break). The language is the one of `lang`, or of
+// a "<code class="language-x">" in it. The line break right after the
+// start tag is no text of it, as in a browser, and nor is the one before
+// the end tag: it is left out of the source that is read, so no piece
+// of the text maps past the end of the text. Another "<pre>" is a plain tag (false). `at`: where the
+// text of the block of HTML goes on, after the end tag.
+@(private = "file")
+html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^int) -> bool {
+	if run.source || p.in_table || !html_starts_line(s, token.start) {
+		return false
+	}
+	close := html_hidden_end(s, at^, .Pre)
+	close_end := close
+	if close < len(s) {
+		close_end = close + strings.index_byte(s[close:], '>') + 1
+		if close_end <= close || !html_ends_line(s, close_end) {
+			return false
+		}
+	}
+	// A paragraph or a heading ends where the code starts.
+	html_close_text_tags(&p.html)
+	lang, _ := html_attribute(token.attributes, "lang")
+	language := html_value(lang, context.temp_allocator)
+	text_at := at^
+	if text_at < close && s[text_at] == '\r' {
+		text_at += 1
+	}
+	if text_at < close && s[text_at] == '\n' {
+		text_at += 1
+	}
+	// The last line break is the end of the block, not a line of it.
+	text_end := close
+	if text_end > text_at && s[text_end - 1] == '\n' {
+		text_end -= 1
+		if text_end > text_at && s[text_end - 1] == '\r' {
+			text_end -= 1
+		}
+	}
+	line := html_split(p, run, token.start)
+	later := html_place_block(p, run, line)
+	p.block = start_block(p, .Code)
+	html_made_block(p, &p.block, later)
+	p.cur = &p.text
+	inner := s[:text_end]
+	for i := text_at; i < text_end; {
+		t := html_next(inner, &i) or_break
+		switch t.kind {
+		case .Text:
+			for j := t.start; j < t.end; {
+				j = html_text_piece(p, inner, j, t.end, false)
+			}
+		case .Open:
+			#partial switch html_tag(t.name) {
+			case .Br:
+				append_text(p, "\n", line_break = true)
+			case .Code:
+				if class, has := html_attribute(t.attributes, "class"); has && language == "" {
+					names := html_value(class, context.temp_allocator)
+					for name in strings.fields_iterator(&names) {
+						if strings.has_prefix(name, "language-") {
+							language = name[len("language-"):]
+							break
+						}
+					}
+				}
+			}
+		case .Close, .Comment:
+		}
+	}
+	if language != "" {
+		p.block.language = strings.clone(language)
+	}
+	push_block(p)
+	run.line = line
+	run.text_end = close_end
+	at^ = close_end
 	return true
 }
 
@@ -856,19 +1010,8 @@ html_block_end :: proc(p: ^Parser) {
 					break
 				}
 				html_space(p, &run, run.space_end)
-				source := p.places != nil ? html_block_source(p, i) : -1
-				if end := html_entity_end(s[:token.end], i); end > i {
-					append_entity(p, s[i:end], source)
-					i = end
-					continue
-				}
-				end := i + 1
-				for end < token.end && s[end] != '&' && !is_html_space(s[end]) {
-					end += 1
-				}
-				append_text(p, s[i:end], source, end - i)
-				i = end
-				run.text_end = end
+				i = html_text_piece(p, s, i, token.end, true)
+				run.text_end = i
 			}
 		case .Open:
 			switch {
@@ -877,16 +1020,19 @@ html_block_end :: proc(p: ^Parser) {
 					// With no end tag: to the end of this block of HTML.
 					html_hide(p, tag, html_block_source(p, token.end - 1) + 1, h.range[1])
 				}
+			case tag == .Pre && html_pre(p, &run, token, s, &at):
 			case html_is_block(tag):
 				html_run_end(p, &run)
 				// A paragraph or a heading ends where the next block
 				// starts, with no end tag too.
 				html_close_text_tags(h)
-				if !token.closed {
+				if tag == .Hr {
+					html_rule(p, &run, token, s)
+				} else if !token.closed {
 					align := html_align_of(token.attributes)
 					append(&h.open, Html_Open{tag = tag, align = tag == .Center ? base.Align.Center : align})
-					if tag == .Details {
-						html_details_open(p, &run, token, s, at)
+					if kind := html_container(tag); kind != .None {
+						html_container_open(p, &run, token, s, at, kind)
 					}
 				}
 			case run.source:
@@ -923,13 +1069,13 @@ html_block_end :: proc(p: ^Parser) {
 			case html_is_block(tag):
 				html_run_end(p, &run)
 				#partial switch tag {
-				case .Details:
+				case .Details, .Blockquote:
 					// The start tag that it ends, the inner one, says if
 					// it has a container.
 					#reverse for open in h.open {
-						if open.tag == .Details {
+						if open.tag == tag {
 							if !open.flat && !p.in_table {
-								html_details_close(p)
+								html_container_close(p, html_container(tag))
 							}
 							break
 						}
@@ -975,34 +1121,57 @@ html_block_end :: proc(p: ^Parser) {
 	html_close_text_tags(h)
 }
 
-// A "<details>" starts a container (`Nest_Kind.Details`) that folds as
-// an alert does: closed, or open with the attribute `open`. Its first
-// block is its title (`Marker.Alert`, `Alert_Kind.Details`), the text of
-// its "<summary>"; with no "<summary>" after the tag, a title with no
-// text of its own at the line of the tag, which shows the word of the
-// host ("Details"). `next`: the text after the tag in its block of HTML.
-// A "<details>" is a plain tag with no container where a block cannot
-// start at it: in a table, past the containers that a block knows the
-// kinds of (`NEST_MOST`), and after text on its line, as each block has
-// lines of its own (its title would start where that text does).
+// The container of a tag of raw HTML (`HTML_BITS`), or none.
 @(private = "file")
-html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: int) {
+html_container :: proc(tag: Html_Tag) -> Nest_Kind {
+	#partial switch tag {
+	case .Details:
+		return .Details
+	case .Blockquote:
+		return .Html_Quote
+	}
+	return .None
+}
+
+// The text of the block of HTML before an offset ends: the run that is
+// open, and the block that is open, with its lines to the line of the
+// offset (`html_run_text`), not the lines after it.
+@(private = "file")
+html_split :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> int {
+	html_run_end(p, run)
+	line := line_start(p.bytes, max(html_block_source(p, offset), 0))
+	if p.cur != nil {
+		p.block.lines = u32(max(line - p.block.source, 0))
+	}
+	close_text(p)
+	return line
+}
+
+// A "<details>" or a "<blockquote>" starts a container of its kind
+// (`html_container`): the Markdown blocks and the HTML after it are in it
+// to its end tag (`html_container_close`). Not in a table, after text on
+// its line (each block has lines of its own: the new one would start
+// where that text does), and past the containers that a block knows the
+// kinds of (`NEST_MOST`): there it is a plain tag (`Html_Open.flat`).
+// A "<details>" folds as an alert does: closed, or open with the
+// attribute `open`. Its first block is its title (`Marker.Alert`,
+// `Alert_Kind.Details`), the text of its "<summary>"; with no "<summary>"
+// after the tag, a title with no text of its own at the line of the tag,
+// which shows the word of the host ("Details").
+@(private = "file")
+html_container_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: int, kind: Nest_Kind) {
 	if p.in_table || len(p.nest) >= NEST_MOST || html_after_text(p, run, s, token.start) {
 		p.html.open[len(p.html.open) - 1].flat = true
 		return
 	}
-	next := s[at:]
-	html_run_end(p, run)
-	// The block before has the lines to the tag, not the lines of the
-	// "<details>" (`html_run_text`).
-	if p.cur != nil {
-		line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
-		p.block.lines = u32(max(line - p.block.source, 0))
+	html_split(p, run, token.start)
+	nest_push(p, kind)
+	if kind != .Details {
+		return
 	}
-	close_text(p)
-	nest_push(p, .Details)
 	_, open := html_attribute(token.attributes, "open")
 	p.alert = {kind = .Details, fold = open ? .Open : .Closed, waits = true}
+	next := s[at:]
 	at := 0
 	for {
 		t := html_next(next, &at) or_break
@@ -1038,52 +1207,63 @@ html_after_text :: proc(p: ^Parser, run: ^Html_Run, s: string, offset: int) -> b
 	return true
 }
 
-// A "</details>" ends the inner container when it is a "<details>":
-// not one that a Markdown container in it still has open, and none for
-// an end tag with no start.
-// With the text of a block open, it ends with that block: the text
-// after it on its line goes on in the block (`html_details_ended`).
+// An end tag ends the inner container when it is one of its kind: not
+// one that a Markdown container in it still has open, and none for an
+// end tag with no start. With the text of a block open, it ends with
+// that block: the text after it on its line goes on in the block
+// (`html_containers_ended`).
 @(private = "file")
-html_details_close :: proc(p: ^Parser) -> bool {
+html_container_close :: proc(p: ^Parser, kind: Nest_Kind) -> bool {
 	top := len(p.nest) - 1 - p.html.ending
-	if top < 0 || p.nest[top].kind != .Details {
+	if top < 0 || p.nest[top].kind != kind {
 		return false
 	}
 	if p.cur != nil {
 		p.html.ending += 1
 		return true
 	}
-	nest_close(p)
-	pop(&p.nest)
-	p.alert = {}
+	html_container_pop(p)
 	return true
 }
 
-// Ends the "<details>" whose end tag came in the text of the block that
-// was just added (`push_block`).
-@(private)
-html_details_ended :: proc(p: ^Parser) {
-	for ; p.html.ending > 0; p.html.ending -= 1 {
-		nest_close(p)
-		pop(&p.nest)
+// The inner container ends, and with a "<details>" the state of its
+// title.
+@(private = "file")
+html_container_pop :: proc(p: ^Parser) {
+	nest_close(p)
+	if pop(&p.nest).kind == .Details {
 		p.alert = {}
 	}
 }
 
-// Ends each "<details>" that is open in the inner Markdown container:
-// that container ends (and the document, at its end).
+// Ends the containers whose end tag came in the text of the block that
+// was just added (`push_block`).
 @(private)
-html_details_end :: proc(p: ^Parser) {
-	if len(p.nest) == 0 || p.nest[len(p.nest) - 1].kind != .Details {
+html_containers_ended :: proc(p: ^Parser) {
+	for ; p.html.ending > 0; p.html.ending -= 1 {
+		html_container_pop(p)
+	}
+}
+
+// Ends each container of raw HTML that is open in the inner Markdown
+// container: that container ends (and the document, at its end).
+@(private)
+html_containers_end :: proc(p: ^Parser) {
+	if len(p.nest) == 0 || !nest_is_html(p.nest[len(p.nest) - 1].kind) {
 		return
 	}
 	close_text(p)
-	for html_details_close(p) {
+	h := &p.html
+	for len(p.nest) > 0 {
+		top := p.nest[len(p.nest) - 1].kind
+		if !nest_is_html(top) {
+			break
+		}
+		html_container_close(p, top) or_break
 		// Its start tag, and the tags in it, are no longer open: no
 		// `align` of them goes on to the blocks after the container.
-		h := &p.html
 		#reverse for open, i in h.open {
-			if open.tag == .Details && !open.flat {
+			if !open.flat && html_container(open.tag) == top {
 				resize(&h.open, i)
 				break
 			}
