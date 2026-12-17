@@ -63,6 +63,11 @@ font_metrics :: proc(font: base.Font) -> (ascent, descent, x_height: f32) {
 	return f32(CT.FontGetAscent(ct)), f32(CT.FontGetDescent(ct)), f32(CT.FontGetXHeight(ct))
 }
 
+// How high the capital letters of a font are, in points.
+font_cap_height :: proc(font: base.Font) -> f32 {
+	return f32(CT.FontGetCapHeight(ct_font(font)))
+}
+
 font_has_color :: proc(font: base.Font) -> bool {
 	return .ColorGlyphs in CT.FontGetSymbolicTraits(ct_font(font))
 }
