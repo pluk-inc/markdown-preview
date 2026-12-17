@@ -198,6 +198,13 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 delete_back :: proc(doc: ^Document, places: []Place, at: Address) -> (start, end, caret: int, ok: bool) {
 	if n := empty_of(doc, at); n > 0 {
 		start, end = empty_range(doc, at.block, n)
+		// The first empty line of a rule: no text of the rule is before
+		// it to go back to, so the rule goes with the line, also when no
+		// block is before the rule. The caret is where the rule was.
+		if n == 1 && len(block_texts(block_at(doc, at.block))) == 0 {
+			first := block_start(doc, at.block)
+			return first, end, first, true
+		}
 		// The empty paragraph before it, or the end of the text.
 		before := at
 		before.empty -= 1

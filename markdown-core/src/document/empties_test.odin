@@ -236,3 +236,32 @@ test_text_typed_in_an_empty_line_after_a_rule_is_in_that_line :: proc(t: ^testin
 		}
 	}
 }
+
+@(test)
+test_backspace_in_the_first_empty_line_after_a_rule_takes_the_rule_out :: proc(t: ^testing.T) {
+	// With a block before the rule and without one: the rule and the
+	// line go, and the caret is where the rule was. In a second empty
+	// line only that line goes.
+	Case :: struct {
+		source: string,
+		at:     Address,
+		after:  string,
+		caret:  int,
+	}
+	cases := []Case {
+		{"---\n\nz\n", {block = 0, empty = 1}, "z\n", 0},
+		{"ab\n\n---\n\n\ncd\n", {block = 1, empty = 1}, "ab\n\n\ncd\n", 4},
+		{"ab\n\n---\n\n\ncd\n", {block = 1, empty = 2}, "ab\n\n---\n\ncd\n", 8},
+	}
+	for c in cases {
+		doc := parse(c.source)
+		defer destroy(&doc)
+		places := block_map(&doc, c.at.block)
+		defer delete(places)
+		start, end, caret, ok := delete_back(&doc, places[:], c.at)
+		testing.expect(t, ok)
+		apply(&doc, {start, end, ""})
+		testing.expect_value(t, string(doc.source), c.after)
+		testing.expect_value(t, caret, c.caret)
+	}
+}
