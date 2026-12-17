@@ -301,3 +301,46 @@ test_display :: proc(t: ^testing.T) {
 	display(v, &cache, top + 1, top + 5, 0, &glyphs, &buffer)
 	testing.expect_value(t, len(glyphs), 3)
 }
+
+// A point on the text of a row is on it; a point right of its end, or
+// in an empty line, has the nearest offset but is not.
+@(test)
+test_a_point_past_the_text_of_a_row_is_not_on_it :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "hello\n\nend", 600)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, 0, 1000, 0)
+	middle := line_top(v, 0) + f64(v.row) / 2
+	x, _ := caret_spot(v, 2, false)
+	offset, _, inside := offset_hit(v, x, middle)
+	testing.expect_value(t, offset, 2)
+	testing.expect(t, inside)
+	end, _ := caret_spot(v, 5, false)
+	offset, _, inside = offset_hit(v, end + 50, middle)
+	testing.expect_value(t, offset, 5)
+	testing.expect(t, !inside)
+	offset, _, inside = offset_hit(v, x, line_top(v, 1) + f64(v.row) / 2)
+	testing.expect_value(t, offset, 6)
+	testing.expect(t, !inside)
+}
+
+// A selection of all of a long line has a quad for each row between the
+// two heights only, also when the first of them shows in part.
+@(test)
+test_a_selection_has_quads_for_the_rows_that_show :: proc(t: ^testing.T) {
+	f: Fixture
+	long := strings.repeat("word ", 100, context.temp_allocator)
+	setup(&f, strings.concatenate({long, "\nend"}, context.temp_allocator), 400)
+	defer teardown(&f)
+	v := &f.view
+	lay_out(v, 0, 1e6, 0)
+	kept := kept_of(v, 0)
+	testing.expect(t, kept != nil && len(kept.rows) > 5)
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	top := line_top(v, 0)
+	// From the middle of the second row to the end of the fourth one.
+	selection_quads(v, 0, len(long), top + 1.5 * f64(v.row), top + 4 * f64(v.row) - 1, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 3)
+}

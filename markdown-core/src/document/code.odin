@@ -66,14 +66,23 @@ write_code_lead :: proc(out: ^strings.Builder, doc: ^Document, block: int) {
 	start := fence_start(doc, block)
 	end, _ := line_at(doc.source, start)
 	from, _, _ := fence_run(doc.source, start, end)
-	for ch, i in doc.source[start:from] {
+	write_lead(out, doc.source, start, from)
+}
+
+// The marks of the containers of a line, source[from:to], for a new line
+// in the same containers: spaces for the marks of list items (the lines
+// after the first one of an item have its indent), and the ">" of each
+// quote and each tab as they are.
+@(private)
+write_lead :: proc(out: ^strings.Builder, source: []u8, from, to: int) {
+	for ch, i in source[from:to] {
 		strings.write_byte(out, ch == '>' || ch == '\t' ? ch : ' ')
 		// A ">" before the fence or before the mark of a list item gets
 		// a space when it has none: the parser takes the first space
 		// after a ">" for the quote, not for the indent of the item or
 		// of the code. Not before a ">" or a tab, which a space would
 		// move to another column.
-		if next := start + i + 1; ch == '>' && (next >= from || (doc.source[next] != ' ' && doc.source[next] != '\t' && doc.source[next] != '>')) {
+		if next := from + i + 1; ch == '>' && (next >= to || (source[next] != ' ' && source[next] != '\t' && source[next] != '>')) {
 			strings.write_byte(out, ' ')
 		}
 	}

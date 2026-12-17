@@ -44,6 +44,12 @@ test_return_in_the_source_goes_on_with_a_list :: proc(t: ^testing.T) {
 	expect_break(t, "- > - [x] done|\n", "- > - [x] done\n  > - [ ] |\n")
 	expect_break(t, "- > - one\n  > - |\n", "- > - one\n  > |\n")
 	expect_break(t, "- > - > - one|\n", "- > - > - one\n  >   > - |\n")
+	// With no space after a ">": the quote takes one, the item keeps
+	// its two.
+	expect_break(t, "- >- > - one|\n", "- >- > - one\n  >   > - |\n")
+	// An item right in an item.
+	expect_break(t, "- > - - inner|\n", "- > - - inner\n  >   - |\n")
+	expect_break(t, "- - inner|\n", "- - inner\n  - |\n")
 	// Text that starts as a mark does in the quote is text.
 	expect_break(t, "- outer\n  - > +literal|\n", "- outer\n  - > +literal\n  - > |\n")
 	// A rule in a quote: the next line stays in it.

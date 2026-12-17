@@ -103,15 +103,15 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	// quotes.
 	lead := line_lead(source, line, line_end, b.quote_depth)
 	if mark_end, _, found := list_mark_at(source, lead, line_end); found && b.marker != .None && line == block_start(doc, block) {
-		// An item in a quote in an item ("- > - one", at any depth): the
-		// innermost item goes on, in its quotes, under the outer items,
-		// whose marks are spaces in the new line ("  > - ").
-		for b.list_depth > 1 && b.quote_depth > 0 {
+		// An item in an item ("- - one"), or in a quote in an item
+		// ("- > - one"), at any depth: the innermost item goes on, in its
+		// quotes, under the outer items, whose marks are spaces in the
+		// new line ("  > - ").
+		for _ in 1 ..< b.list_depth {
 			inner := mark_end + leading_space(source[mark_end:line_end])
-			if inner >= line_end || source[inner] != '>' {
-				break
+			if b.quote_depth > 0 && inner < line_end && source[inner] == '>' {
+				inner = line_lead(source, inner, line_end, b.quote_depth)
 			}
-			inner = line_lead(source, inner, line_end, b.quote_depth)
 			// A mark has a space after it, or ends the line: "+text" is
 			// text.
 			inner_end, _, inner_found := list_mark_at(source, inner, line_end)
@@ -144,11 +144,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 			return line, line_end, strings.to_string(out), line + strings.builder_len(out)
 		}
 		strings.write_string(&out, nl)
-		// The line up to the mark, as `write_code_lead` writes it: the
-		// marks of outer items are spaces, each ">" and tab stays.
-		for ch in source[line:lead] {
-			strings.write_byte(&out, ch == '>' || ch == '\t' ? ch : ' ')
-		}
+		write_lead(&out, source, line, lead)
 		if !item_mark_at(source, lead, b.marker == .Task_Open || b.marker == .Task_Done, &out) {
 			strings.builder_reset(&out)
 			return carry(&out, nl, nil, offset)

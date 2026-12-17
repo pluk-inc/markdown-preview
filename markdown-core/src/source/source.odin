@@ -600,14 +600,30 @@ reads_left :: proc(line: []u8) -> bool {
 		}
 		r, size := utf8.decode_rune(line[i:])
 		i += size
-		switch r {
-		// The marks of a direction say it, before the range of signs
-		// that they are in: right to left (RLM, RLE, RLO, RLI), left to
-		// right (LRM, LRE, LRO, LRI).
-		case 0x200F, 0x202B, 0x202E, 0x2067:
+		// As the text system finds the direction of a paragraph (the
+		// first character with a direction of its own): LRM has one,
+		// and RLM (ALM is in the range below); the text of an isolate
+		// (LRI, RLI, FSI to its PDI) does not count; a mark of an
+		// embedding or an override (LRE … RLO, PDF) has none, as the
+		// other signs of its range.
+		switch {
+		case r == 0x200F:
 			return true
-		case 0x200E, 0x202A, 0x202D, 0x2066:
+		case r == 0x200E:
 			return false
+		case r >= 0x2066 && r <= 0x2068:
+			for depth := 1; depth > 0 && i < len(line); {
+				inner, inner_size := utf8.decode_rune(line[i:])
+				i += inner_size
+				if inner >= 0x2066 && inner <= 0x2068 {
+					depth += 1
+				} else if inner == 0x2069 {
+					depth -= 1
+				}
+			}
+			continue
+		}
+		switch r {
 		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFF, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
 			return true
 		case 0x00A0 ..= 0x00BF, 0x2000 ..= 0x2BFF, 0x3000 ..= 0x303F, 0xFE00 ..= 0xFE6F, 0xFF00 ..= 0xFF20, 0x1F000 ..= 0x1FAFF:
