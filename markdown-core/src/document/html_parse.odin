@@ -59,6 +59,9 @@ Html_State :: struct {
 	// are two boxes, not one, also in "<code>". A tag of code that adds
 	// nothing ("<code>" in "<kbd>") stays in its box.
 	split:  bool,
+	// The starts of the end tags in what is parsed that show as text at
+	// the caret, as the start tags of theirs did (`html_tag_marks`).
+	shown:  [dynamic]int,
 	// The tag whose text does not show (`html_text_is_hidden`), to its
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
@@ -90,6 +93,7 @@ html_state_destroy :: proc(h: ^Html_State) {
 	delete(h.text)
 	delete(h.lines)
 	delete(h.pending)
+	delete(h.shown)
 }
 
 // Where the lines of a block stand: what the innermost open tag with
@@ -305,6 +309,97 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 @(private)
 html_styles_end :: proc(h: ^Html_State) {
 	h.styles, h.style, h.split = {}, {}, false
+	clear(&h.shown)
+}
+
+// A tag of a style or of a link in the text of a paragraph, at bytes
+// [start, end) of what is parsed, is a mark as the "**" of bold text
+// is: with its end tag, the two marks of a pair for an edit
+// (`note_mark`), and text (`.Mark`) for a caret from the start of the
+// tag to the end of its end tag (`Document.reveal`), the end tag when it
+// comes (`html_end_mark`). Of the source: the parser gives no range of
+// the element, so its own end tag is looked for in the rest of the
+// block, only for the block that the caret is in or that is mapped.
+// Not with no text between the two (an item of a list that is only
+// "<b></b>"): the marks would be the text of a block that a parse with
+// none does not make.
+@(private)
+html_tag_marks :: proc(p: ^Parser, tag: Html_Tag, start, end: int) {
+	if !html_tag_is_mark(tag) {
+		return
+	}
+	reveal, shows := p.reveal.?
+	shows &&= !p.in_html
+	noted := p.pairs != nil && p.doc.count == p.places_block
+	if start < 0 || end <= start || (!noted && !shows) {
+		return
+	}
+	block_end := break_before(p.bytes, clamp(p.block.source + int(p.block.lines), end, len(p.bytes)))
+	if !noted && (reveal < start || reveal > block_end) {
+		return
+	}
+	close, close_end, closed, has_text := html_end_tag(string(p.bytes[end:block_end]), tag, end)
+	to := closed ? close_end : end
+	if noted && closed {
+		append(p.pairs, Pair{start, end, close, close_end, false, start, to, false, false, .Other})
+	}
+	if shows && has_text && reveal >= start && reveal <= to && text_open(p) {
+		append_mark(p, start, end, reveal)
+		if closed {
+			append(&p.html.shown, close)
+		}
+	}
+}
+
+// A tag that is a mark of the text as a mark of Markdown is: one of a
+// style or of a link.
+@(private)
+html_tag_is_mark :: proc(tag: Html_Tag) -> bool {
+	return tag == .A || html_tag_style[tag] != {}
+}
+
+// The end tag at bytes [start, end) of what is parsed shows as text when
+// its start tag did (`html_tag_marks`).
+@(private)
+html_end_mark :: proc(p: ^Parser, start, end: int) {
+	for at, i in p.html.shown {
+		if at == start {
+			unordered_remove(&p.html.shown, i)
+			append_mark(p, start, end, p.reveal.?)
+			return
+		}
+	}
+}
+
+// The end tag of a tag in `s`, the text after the start tag, which is
+// at offset `base`: the first one that no start tag of the same name in
+// `s` before it ends. And whether text that is no white space is before
+// it (to the end of `s` with none).
+@(private)
+html_end_tag :: proc(s: string, tag: Html_Tag, base: int) -> (start, end: int, ok, has_text: bool) {
+	name := html_tag_names[tag]
+	depth, at := 0, 0
+	for at < len(s) {
+		token := html_next(s, &at) or_break
+		if token.kind == .Text {
+			if !has_text {
+				has_text = strings.trim_space(s[token.start:token.end]) != ""
+			}
+			continue
+		}
+		if !same_letters(token.name, name) {
+			continue
+		}
+		if token.kind == .Open && !token.closed {
+			depth += 1
+		} else if token.kind == .Close {
+			if depth == 0 {
+				return base + token.start, base + token.end, true, has_text
+			}
+			depth -= 1
+		}
+	}
+	return
 }
 
 @(private)
@@ -375,7 +470,12 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 			} else {
 				html_style(h, tag, false)
 			}
+			if len(h.shown) > 0 {
+				html_end_mark(p, place(h, source, before, token.start), place(h, source, before, token.end - 1) + 1)
+			}
 		case .Open:
+			// Before the style starts: the mark has none.
+			html_tag_marks(p, tag, place(h, source, before, token.start), place(h, source, before, token.end - 1) + 1)
 			if html_style(h, tag, true) {
 				continue
 			}
@@ -711,7 +811,7 @@ html_block_end :: proc(p: ^Parser) {
 					append_text(p, "\n", line_break = true)
 					run.space = -1
 				}
-			case tag == .A, html_tag_style[tag] != {}:
+			case html_tag_is_mark(tag):
 				// The space before a link or a style is no text of it.
 				if !run.ended {
 					html_space(p, &run, run.space_end)

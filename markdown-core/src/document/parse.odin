@@ -1067,10 +1067,7 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 	}
 	mark = shown
 	if reveal, shows := p.reveal.?; shows && reveal >= mark && reveal <= block_end {
-		p.marking = true
-		append_text(p, string(p.bytes[mark:text]), mark, text - mark)
-		p.marking = false
-		p.doc.reveal = reveal
+		append_mark(p, mark, text, reveal)
 		p.block.mark_shown = true
 	}
 }
@@ -1150,6 +1147,16 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 	return true
 }
 
+// The bytes [from, to) of the source, a mark that shows as text
+// (`.Mark`) for the caret at `reveal` (`Document.reveal`).
+@(private)
+append_mark :: proc(p: ^Parser, from, to, reveal: int) {
+	p.marking = true
+	append_text(p, string(p.bytes[from:to]), from, to - from)
+	p.marking = false
+	p.doc.reveal = reveal
+}
+
 // A mark of a span: it is noted for the block that `block_map` asks
 // for, and it is text when its element has the offset whose marks show
 // (`Document.reveal`).
@@ -1194,10 +1201,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 				line += 1
 			}
 			if line > from {
-				p.marking = true
-				append_text(p, string(p.bytes[from:line]), from, line - from)
-				p.marking = false
-				p.doc.reveal = reveal
+				append_mark(p, from, line, reveal)
 			}
 			from = line
 			for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r' || p.bytes[from] == ' ' || p.bytes[from] == '\t' || p.bytes[from] == '>') {

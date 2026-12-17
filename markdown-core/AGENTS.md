@@ -5192,3 +5192,20 @@ in (Decisions, "Syntax colors"); what is open of them is above
   change of style in a `<mark>` makes no notch. Open: the selection
   stands at the line of the text, not at the raised or lowered glyphs
   (as for the number of a footnote).
+- **2026-12-17** — Raw HTML, the tags at the caret (phase 3 of
+  `native-html-tags-plan.md`, decision D2 of the maintainer: an inline
+  tag shows at the caret as `**` does; a block of HTML keeps its card
+  of source). A tag of a style or `<a>` in a paragraph is a `Pair` of
+  marks with its own end tag (`html_tag_marks`). md4c gives no range of
+  the element for raw HTML, so the end tag is looked for in the rest of
+  the block (`html_end_tag`, with the depth of tags of the same name),
+  only for the block of the caret or the one that `block_map` maps. A
+  caret from the start of the tag to the end of its end tag shows both
+  as `.Mark` text; the end tag shows when it comes (`Html_State.shown`).
+  The start tag's mark goes before the style starts, so a key's split
+  (`Html_State.split`) is for its text and not for the mark. A tag with
+  no text between it and its end tag never shows: an item that is only
+  `<b></b>` has no block, and a mark would make one, which breaks the
+  rule that marks make the blocks that a parse with none makes
+  (`test_marks_make_no_block_for_an_item_with_no_text`). Not done:
+  `<br>` and `<img>` at the caret.

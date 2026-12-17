@@ -334,8 +334,16 @@ code block, and the reader changes it as text. Return there is a line break. The
 no other way to change raw HTML: the popover of a picture is for an
 image of Markdown, not for an `<img>` (a decision of the maintainer:
 raw HTML with no handling, as other editors with a live preview do
-it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`, `<b>`)
-does not show its source yet. The limits: text
+it). In the text of a paragraph of Markdown a tag of a style or a
+link (`<b>`, `<kbd>`, `<a href>`) and its end tag are marks as `**` is:
+they show as their source while the caret is between the start of the
+tag and the end of its end tag, and an edit that takes one of the two
+out keeps the other as text. A tag with no text that shows between it
+and its end tag does not show (an item of a list that is only
+`<b></b>`). The limits: `<br>`, `<img>`, and the tags that do not
+change the text (`<span>`) do not show their source in a paragraph;
+the end tag is looked for in the source of the block, also where the
+parser reads it as no tag (in inline code); text
 of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
 is a heading with two lines); the blocks below move when a block of
 HTML changes to its source, which has other lines; a selection that
