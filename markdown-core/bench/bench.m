@@ -1505,6 +1505,53 @@ static bool case_source(NSData *source) {
     return typed;
 }
 
+// The calls that describe the page to an accessibility client are not in
+// a core from before them: then the case is left out, as for Find.
+#ifdef MDCORE_DESCRIBES
+extern long mdcore_block_count(void *ctx) __attribute__((weak_import));
+extern long mdcore_blocks(void *ctx, long first, mdcore_block_info *out, long capacity) __attribute__((weak_import));
+extern const char *mdcore_block_text(void *ctx, long block, long cell, long *length) __attribute__((weak_import));
+extern long mdcore_block_inlines(void *ctx, long block, long cell, mdcore_inline *out, long capacity) __attribute__((weak_import));
+extern long mdcore_block_frames(void *ctx, long first, mdcore_frame *out, long capacity) __attribute__((weak_import));
+
+// What a full accessibility tree of the page costs, with the view at the
+// end: each block, its text (each cell of a table), and its links and
+// images (document only, no layout); then the frames of all blocks in
+// one walk, estimates where the page has no layout.
+static bool case_describe(NSData *source) {
+    if (mdcore_blocks == NULL) return true;
+    void *ctx = open_view(source);
+    go_to_end(ctx);
+    Span span = span_begin("describe_all_ms");
+    long count = mdcore_block_count(ctx);
+    mdcore_block_info *blocks = calloc((size_t)(count > 0 ? count : 1), sizeof *blocks);
+    mdcore_blocks(ctx, 0, blocks, count);
+    mdcore_inline items[64];
+    for (long block = 0; block < count; block++) {
+        long cells = blocks[block].kind == MDCORE_KIND_TABLE ? blocks[block].columns * blocks[block].rows : 1;
+        for (long cell = 0; cell < cells; cell++) {
+            long length = 0;
+            mdcore_block_text(ctx, block, cell, &length);
+            if (blocks[block].has_items) mdcore_block_inlines(ctx, block, cell, items, 64);
+        }
+    }
+    span_print(span, WALL, 1);
+    mdcore_frame *frames = calloc((size_t)(count > 0 ? count : 1), sizeof *frames);
+    span = span_begin("describe_frames_ms");
+    mdcore_block_frames(ctx, 0, frames, count);
+    span_print(span, WALL, 1);
+    printf("describe_blocks %ld\n", count);
+    free(frames);
+    free(blocks);
+    mdcore_destroy(ctx);
+    return true;
+}
+#else
+static bool case_describe(NSData *source) {
+    return true;
+}
+#endif
+
 static const struct {
     const char *name;
     bool (*run)(NSData *source);
@@ -1512,6 +1559,7 @@ static const struct {
     {"open", case_open},     {"scroll", case_scroll}, {"end", case_end},       {"change", case_change},
     {"type", case_type},     {"select", case_select}, {"find", case_find},     {"layout", case_layout},
     {"source", case_source},
+    {"describe", case_describe},
 };
 enum { CASE_COUNT = sizeof CASES / sizeof CASES[0] };
 

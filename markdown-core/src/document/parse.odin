@@ -42,8 +42,10 @@ Alert_Open :: struct {
 // (`add_block`).
 @(private)
 Nest_Open :: struct {
-	kind:  Nest_Kind,
-	start: int,
+	kind:    Nest_Kind,
+	start:   int,
+	ordered: bool, // an item of a numbered list
+	fresh:   bool, // a list that has no block yet
 }
 
 @(private)
@@ -402,16 +404,20 @@ open_text :: proc(p: ^Parser, kind: Block_Kind, level := 0) {
 // The kinds of the containers that are open, for a block that starts in
 // them (`Shape.nest`).
 @(private)
-nest_bits :: proc(p: ^Parser) -> (nest: u64) {
-	for open, level in p.nest[:min(len(p.nest), NEST_MOST)] {
+nest_bits :: proc(p: ^Parser) -> (nest: u64, ordered, lists: u32) {
+	for &open, level in p.nest[:min(len(p.nest), NEST_MOST)] {
 		nest |= u64(open.kind) << uint(2 * level)
+		ordered |= u32(open.ordered) << uint(level)
+		lists |= u32(open.fresh) << uint(level)
+		open.fresh = false
 	}
 	return
 }
 
 @(private)
-nest_push :: proc(p: ^Parser, kind: Nest_Kind) {
-	append(&p.nest, Nest_Open{kind, p.doc.count})
+// `fresh`: an item that starts a list, not one more item of a run.
+nest_push :: proc(p: ^Parser, kind: Nest_Kind, ordered := false, fresh := true) {
+	append(&p.nest, Nest_Open{kind, p.doc.count, ordered, fresh && kind == .Item})
 }
 
 // The inner container ends (an item of a list ends, and its level stays
@@ -435,7 +441,7 @@ start_block :: proc(p: ^Parser, kind: Block_Kind) -> Block {
 		done = len(p.lists) > 0 && p.lists[len(p.lists) - 1].done,
 		item = len(p.lists) > 0 ? p.lists[len(p.lists) - 1].item : 0,
 	}
-	b.nest = nest_bits(p)
+	b.nest, b.ordered, b.lists = nest_bits(p)
 	end := p.at_end
 	if !p.at_end_known {
 		_, end = line_at(p.bytes, p.at)
@@ -581,7 +587,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		// definition it is the next item of the same run.
 		p.list_start = !(p.note_closed == p.doc.count && p.note_closed_depth == len(p.lists))
 		append(&p.lists, List{})
-		nest_push(p, .Item)
+		nest_push(p, .Item, fresh = p.list_start)
 		p.item_blocks = 0
 		p.item_mark = 0
 		p.item_marker = .Note
@@ -628,7 +634,7 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Ol:
 		p.list_start = len(p.lists) == 0
 		append(&p.lists, List{ordered = true, next = int((cast(^Md_Ol_Detail)detail).start)})
-		nest_push(p, .Item)
+		nest_push(p, .Item, ordered = true)
 	case .Li:
 		// Each item is a container of its own at the level of its list.
 		p.nest[len(p.nest) - 1].start = p.doc.count

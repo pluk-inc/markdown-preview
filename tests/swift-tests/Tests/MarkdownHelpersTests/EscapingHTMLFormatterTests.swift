@@ -128,6 +128,12 @@ final class EscapingHTMLFormatterTests: XCTestCase {
         )
     }
 
+    func testTaskCheckboxSourceSupportsListsThatOpenOnTheSameLine() {
+        XCTAssertEqual(TaskCheckboxSource.settingChecked(true, onLine: 1, in: "- - [ ] A"), "- - [x] A")
+        XCTAssertEqual(TaskCheckboxSource.settingChecked(true, onLine: 1, in: "1. - > * [ ] A"), "1. - > * [x] A")
+        XCTAssertNil(TaskCheckboxSource.settingChecked(true, onLine: 1, in: "- word [ ] A"))
+    }
+
     func testFencedCodeBlockSetsLanguageClassFromFirstInfoWord() {
         let html = EscapingHTMLFormatter.format("""
         ```mermaid some-name
