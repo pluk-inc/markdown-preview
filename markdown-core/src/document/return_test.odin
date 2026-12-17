@@ -1,6 +1,7 @@
 package document
 
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 
@@ -27,6 +28,19 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"Title\n=====\n\nnext\n", {block = 0, byte = 5}, "Title\n=====\n\n\nnext\n", 12, 0},
 		// In the text: the rest is a paragraph of its own.
 		{"abcd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
+		// At the start of the text of a heading: an empty paragraph
+		// before it, and the caret in the heading still. For the first
+		// block and after a rule, a heading with no text before it.
+		{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0},
+		{"ab\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0},
+		{"# Hi\n", {block = 0, byte = 0}, "# \n\n# Hi\n", 6, 0},
+		{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n\n## Hi\n\nz\n", 8, 0},
+		{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n\n# Hi\n", 11, 0},
+		// With a definition of a link between: the empty lines after
+		// it are no empty paragraphs, so a heading with no text too.
+		{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n\n# Hi\n", 19, 0},
+		// In the text of a heading: the mark keeps its space.
+		{"# Hi there\n", {block = 0, byte = 3}, "# Hi\n\nthere\n", 6, 0},
 		// In an empty line: one more.
 		{"ab\n\n\nnext\n", {block = 0, byte = 2, empty = 1}, "ab\n\n\n\nnext\n", 4, 0},
 		// A new line of code, with what the line starts with: in a
@@ -80,9 +94,27 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		// An item with no text that is all of the source.
 		{"- \n", {block = 0}, "", 0, 0},
 	}
-	for c in cases {
-		doc := parse(c.source)
+	// With the caret in a heading, its "# " shows and is in its text
+	// (`reveal`): Return before the text or in that mark is Return at
+	// the start of the text. Not the marks of bold text at its start.
+	shown := []struct {
+		c:      Case,
+		reveal:  int,
+	} {
+		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n\n# Hi\n", 7, 0}, 6},
+		{{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0}, 6},
+		{{"# Hi\n", {block = 0, byte = 2}, "# \n\n# Hi\n", 6, 0}, 2},
+		{{"# Hi\n", {block = 0, byte = 1}, "# \n\n# Hi\n", 6, 0}, 2},
+		{{"## Hi\n", {block = 0, byte = 3}, "## \n\n## Hi\n", 8, 0}, 3},
+		{{"# **b**\n", {block = 0, byte = 2}, "# \n\n# **b**\n", 6, 8}, 2},
+		{{"# Hi there\n", {block = 0, byte = 5}, "# Hi\n\nthere\n", 6, 0}, 5},
+	}
+	check :: proc(t: ^testing.T, c: Case, reveal: Maybe(int)) {
+		doc := parse_owned(slice.clone(transmute([]u8)c.source), reveal)
 		defer destroy(&doc)
+		if reveal != nil {
+			testing.expect(t, block_at(&doc, c.at.block).mark_shown)
+		}
 		places := block_map(&doc, c.at.block)
 		defer delete(places)
 		start, end, text, caret, ok := line_break(&doc, places[:], c.at)
@@ -93,7 +125,7 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		testing.expect_value(t, caret, c.caret)
 		// A document with no block has no address for a caret.
 		if doc.count == 0 {
-			continue
+			return
 		}
 		// The caret is at a place of its own after it: an address that
 		// is that offset again.
@@ -101,6 +133,12 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		back, placed := source_of(&doc, landed)
 		testing.expect(t, placed)
 		testing.expect_value(t, back, c.place > 0 ? c.place : caret)
+	}
+	for c in cases {
+		check(t, c, nil)
+	}
+	for c in shown {
+		check(t, c.c, c.reveal)
 	}
 	// Nothing at the end of an item that has a block of its own after
 	// a list in it: a new item there would take that block.

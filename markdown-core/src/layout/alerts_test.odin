@@ -8,14 +8,14 @@ import "core:testing"
 
 // A layout of a source, with its records checked.
 @(private = "file")
-alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1) {
+alert_layout :: proc(t: ^testing.T, source: string, f: proc(t: ^testing.T, l: ^Layout), zoom: f64 = 1, heading: cstring = "") {
 	doc := document.parse(source)
 	defer document.destroy(&doc)
 	size := f32(15 * zoom)
 	style := base.Style {
 		body_font       = text.font_system(.Regular, size),
 		bold_font       = text.font_system(.Bold, size),
-		heading_font    = text.font_system(.Semibold, size),
+		heading_font    = heading == "" ? text.font_system(.Semibold, size) : text.font_named(heading, size),
 		code_font       = text.font_system(.Mono, size),
 		body_size       = f64(size),
 		line_height     = 1.6,
@@ -107,6 +107,29 @@ test_an_alert_with_a_title_and_code :: proc(t: ^testing.T) {
 		// The card of the code is inside the padding of the alert.
 		testing.expect_value(t, part.decor[code.decor_first].x, l.column_x + ALERT_PAD_X)
 	})
+}
+
+// The icon and the chevron of a title have their middle at the middle of
+// its capital letters as the line is shaped, in the system font and in
+// Palatino, whose letters stand higher in a line.
+@(test)
+test_the_icon_is_at_the_middle_of_the_capitals_of_the_title :: proc(t: ^testing.T) {
+	check :: proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		line := part.lines[part.boxes[0].line_first]
+		cap_height := text.font_cap_height(font(l, .Semibold, alert_title_size(l)))
+		middle := line_baseline(line.top, line.height, line.line.ascent, line.line.descent) - cap_height / 2
+		icons := records_of(l, 0, .Icon)
+		if !testing.expect_value(t, len(icons), 2) {
+			return
+		}
+		for icon in icons {
+			testing.expect(t, abs(icon.y + icon.h / 2 - middle) < 0.01)
+		}
+	}
+	for heading in ([2]cstring{"", "Palatino-Bold"}) {
+		alert_layout(t, "> [!NOTE]+ Look\n> body\n", check, heading = heading)
+	}
 }
 
 // A title of the type that is longer than the room of the card wraps, and

@@ -116,10 +116,18 @@ empty_lines :: proc(source: []u8, b: ^Block, start, next: int, next_in_list, who
 	if !followed && whole && (at == 0 || source[at - 1] == '\n' || source[at - 1] == '\r') {
 		count += 1
 	}
-	if b.kind == .Rule || next_in_list {
+	if !takes_empties(b, next_in_list) {
 		count = 0
 	}
 	return
+}
+
+// True for a block that can have empty paragraphs after it: not a rule,
+// which has no text, and not one whose next block goes on a list
+// (`in_list`), as text typed between the two would split that list.
+@(private)
+takes_empties :: proc(b: ^Block, next_in_list: bool) -> bool {
+	return b.kind != .Rule && !next_in_list
 }
 
 // True for a block that goes on a list: one in a list that is not the

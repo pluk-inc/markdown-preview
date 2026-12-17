@@ -156,8 +156,10 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export as EPUB, and VoiceOver for the source and the
-caret in Edit Mode and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
+export as EPUB, and VoiceOver in Quick Look. In Edit
+Mode VoiceOver reads the page as a text area of the Markdown source,
+with the caret, the selection, and rotors for headings and tables. In
+Read mode it reads the blocks of the page (headings, lists, quotes, alerts
 that it can open and close, code, tables by cell with their header row,
 pictures, formulas, and
 diagrams, tasks that it can check) and the links, footnote numbers, and
