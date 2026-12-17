@@ -26,6 +26,7 @@ import "extension"
 import "history"
 import "layout"
 import "renderer"
+import "source"
 import "svg"
 import "text"
 
@@ -287,6 +288,50 @@ Ctx :: struct {
 	// view or goes out of it, in the frames from a time on
 	// (`fold_frame`).
 	fold_slide:      Maybe(Fold_Slide),
+	// The view shows the source of the document as plain text, not the
+	// page (plain.odin). `plain_valid`: it has its lines at the width
+	// of the view (as `layout_valid` says of the page, which has no
+	// layout meanwhile).
+	plain_on:        bool,
+	plain_valid:     bool,
+	plain:           source.View,
+	// The place of the reader in the source, as `place` is in the page.
+	plain_place:     Maybe(source.Place),
+	// The looks of the Markdown of the pieces of the source near the
+	// view, in the order of the source (plain_colors.odin).
+	plain_pieces:    [dynamic]Plain_Piece,
+	// The caret of the source and the other end of its selection (the
+	// same offset for nothing selected), as offsets of the source; -1
+	// for no caret (plain_edit.odin). The caret of the page (`caret`) is
+	// none while the source shows.
+	plain_caret:     int,
+	plain_anchor:    int,
+	// How many brackets that close a typed bracket put after the caret
+	// (`plain_typed`). None after the caret is set to a place, and
+	// after each other change of the source.
+	plain_closers:   int,
+	// The marks of the block of the caret, for the format commands
+	// (`plain_format_pairs`): made when a command reads them, and kept
+	// until the source changes.
+	plain_pairs:       [dynamic]document.Pair,
+	plain_pairs_block: int,
+	plain_pairs_cover: document.Map_Cover,
+	plain_pairs_valid: bool,
+	// The matches of Find in the source, as ranges of its bytes
+	// (plain_find.odin), and the one that the reader is at (-1 for
+	// none; a list with a match has one).
+	plain_find:        [dynamic][2]i32,
+	plain_find_active: int,
+	// What a double or a triple click selected in the source, for the
+	// drag after it.
+	plain_unit:      Maybe(Plain_Unit),
+}
+
+// A word or a line (with its line break) of the source that a click
+// selected.
+Plain_Unit :: struct {
+	first, last: int,
+	lines:       bool,
 }
 
 // The slide of the body of an alert (`Ctx.fold_slide`). The alert is
@@ -384,7 +429,7 @@ style_release :: proc(style: ^base.Style) {
 @(private)
 show :: proc(ctx: ^Ctx) {
 	height := f64(ctx.height)
-	ctx.shown_y0 = max(ctx.scroll - SHOWN_ABOVE * height, ctx.page.origin)
+	ctx.shown_y0 = max(ctx.scroll - SHOWN_ABOVE * height, ctx.plain_on ? ctx.plain.origin : ctx.page.origin)
 	ctx.shown_y1 = ctx.scroll + SHOWN_BELOW * height
 	// The page below the body of an alert that slides shows right below
 	// its title, however high the body is (`fold_frame`).
@@ -397,7 +442,7 @@ show :: proc(ctx: ^Ctx) {
 	// After new text sizes (a pinch goes through many), room for their
 	// glyphs: the frame before holds no place in the atlas now.
 	text.cache_prepare(&ctx.cache)
-	layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	show_quads(ctx)
 	other_part := ctx.shown_y1 <= ctx.emptied_y0 || ctx.shown_y0 >= ctx.emptied_y1
 	if text.cache_retry_full(&ctx.cache, other_part) {
 		// Glyphs of this display had no room, and the atlas had glyphs
@@ -407,7 +452,14 @@ show :: proc(ctx: ^Ctx) {
 		ctx.emptied_y0, ctx.emptied_y1 = ctx.shown_y0, ctx.shown_y1
 		clear(&ctx.rects)
 		clear(&ctx.glyphs)
-		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+		show_quads(ctx)
+	}
+	if ctx.plain_on {
+		// The source has no pictures.
+		renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], nil)
+		show_selection(ctx)
+		ctx.display_valid = true
+		return
 	}
 	show_pictures(ctx)
 	renderer.set_display(&ctx.gpu, ctx.rects[:], ctx.glyphs[:], ctx.page.shown[:])
@@ -422,6 +474,16 @@ show :: proc(ctx: ^Ctx) {
 	}
 	show_selection(ctx)
 	ctx.display_valid = true
+}
+
+// The quads of the shown part: of the page, or of the source.
+@(private)
+show_quads :: proc(ctx: ^Ctx) {
+	if ctx.plain_on {
+		source.display(&ctx.plain, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.glyphs, &ctx.glyph_buffer)
+	} else {
+		layout.display(&ctx.page, &ctx.cache, ctx.shown_y0, ctx.shown_y1, ctx.origin_px, &ctx.rects, &ctx.glyphs, &ctx.glyph_buffer)
+	}
 }
 
 // A picture of the display list with fewer pixels at the renderer than
@@ -507,6 +569,12 @@ free_gone :: proc(ctx: ^Ctx) {
 @(private)
 keep_window :: proc(ctx: ^Ctx) {
 	height := f64(ctx.height)
+	if ctx.plain_on {
+		if ctx.plain_valid {
+			source.keep(&ctx.plain, ctx.scroll - KEPT_ABOVE * height, ctx.scroll + KEPT_BELOW * height)
+		}
+		return
+	}
 	layout.keep(&ctx.page, ctx.scroll - KEPT_ABOVE * height, ctx.scroll + KEPT_BELOW * height)
 }
 
@@ -587,6 +655,11 @@ front_drag :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 @(private)
 show_selection :: proc(ctx: ^Ctx) {
 	clear(&ctx.selection_quads)
+	if ctx.plain_on {
+		plain_selection_quads(ctx)
+		renderer.set_selection(&ctx.gpu, ctx.selection_quads[:])
+		return
+	}
 	// The matches of Find are under the selection.
 	find_refresh(ctx)
 	layout.find_quads(&ctx.page, ctx.find_matches[:], ctx.find_active, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &ctx.selection_quads)
@@ -737,7 +810,8 @@ layout_changed :: proc(ctx: ^Ctx) {
 left_shown_part :: proc(ctx: ^Ctx) -> bool {
 	height := f64(ctx.height)
 	margin := SHOWN_MARGIN * height
-	return (ctx.shown_y0 > ctx.page.origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
+	origin := ctx.plain_on ? ctx.plain.origin : ctx.page.origin
+	return (ctx.shown_y0 > origin && ctx.scroll - margin < ctx.shown_y0) || ctx.scroll + height + margin > ctx.shown_y1
 }
 
 // Starts the runtime of the core, one time for the process: each call
@@ -757,8 +831,8 @@ mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
 	runtime.default_temp_allocator_init(&ctx.scratch, 64 * 1024, context.allocator)
 	ctx.temp = runtime.default_temp_allocator(&ctx.scratch)
 	ctx.scale = 2
-	ctx.caret = -1
-	ctx.find_active, ctx.find_source, ctx.find_block_at = -1, -1, -1
+	ctx.caret, ctx.plain_caret = -1, -1
+	ctx.find_active, ctx.find_source, ctx.find_block_at, ctx.plain_find_active = -1, -1, -1, -1
 	ctx.style = default_style()
 	ctx.doc.line_breaks = !ctx.style.strict_line_breaks
 	ctx.page.pictures = &ctx.pictures
@@ -798,6 +872,10 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
 	layout.destroy(&ctx.page)
+	plain_end(ctx)
+	delete(ctx.plain_pieces)
+	delete(ctx.plain_pairs)
+	delete(ctx.plain_find)
 	layout.pictures_destroy(&ctx.pictures)
 	layout.zooms_destroy(&ctx.zooms)
 	layout.code_colors_destroy(&ctx.code_colors)
@@ -915,6 +993,7 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	style_release(&ctx.style)
 	ctx.style = fresh
 	ctx.layout_valid = false
+	ctx.plain_valid = false
 }
 
 // Takes a new text of the document. See the header.
@@ -932,6 +1011,11 @@ mdcore_replace_text :: proc "c" (handle: rawptr, start, end: c.long, utf8: [^]u8
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.plain_on {
+		clear(&ctx.gone)
+		plain_replace(ctx, int(start), int(end), length > 0 ? string(utf8[:length]) : "", .Replace)
+		return
+	}
 	command(ctx, .Replace)
 	defer command_end(ctx)
 	typed(ctx, length > 0 ? string(utf8[:length]) : "", int(start), int(end))
@@ -1190,12 +1274,7 @@ edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	// The change ended the selection, as each change does. The text
 	// that was selected is selected again: its other end moved with the
 	// text around it, as the caret did.
-	if anchor >= end {
-		anchor += len(text) - (end - start)
-	} else if anchor > start {
-		anchor = start + len(text)
-	}
-	select_to(ctx, anchor, ctx.caret)
+	select_to(ctx, offset_through(anchor, start, end, len(text) - (end - start)), ctx.caret)
 }
 
 // Selects the text between two offsets of the source, with the caret
@@ -1204,6 +1283,12 @@ edit_away :: proc(ctx: ^Ctx, text: string, start, end: int) {
 select_to :: proc(ctx: ^Ctx, anchor, caret: int) {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	select_held(ctx, anchor, caret)
+}
+
+// `select_to` for a caller that holds the lock of the state too.
+@(private)
+select_held :: proc(ctx: ^Ctx, anchor, caret: int) {
 	ctx.caret = clamp(anchor, 0, len(ctx.doc.source))
 	caret_changed(ctx)
 	from := ctx.caret_at
@@ -1216,27 +1301,108 @@ select_to :: proc(ctx: ^Ctx, anchor, caret: int) {
 	reveal_update(ctx)
 }
 
-// The range of the source that a format command is for: the text that
-// is selected, or the caret. False where no such command is: no caret,
-// an empty paragraph, a selection over two blocks or two cells of a
-// table, and a block whose text is code. The caller holds
+// What a format command of the reader is for, in the view that shows:
+// the page with its caret, or the source with its own
+// (`plain_format_target`). The commands read this and not the caret of a
+// view, so each is written one time for the two.
+@(private)
+Target :: struct {
+	caret:       int,
+	from, to:    int, // the selection, or the caret two times
+	block:       int, // of the caret; 0 in a document with no block
+	// The caret is in an empty paragraph (in the source: at an offset
+	// that is in no block).
+	empty:       bool,
+	// And nothing is selected, or the document has no block: a command
+	// for blocks types its mark there (`format_type`).
+	in_empty:    bool,
+	// A command for a style of text is for the range: it is in one text
+	// of one block, which is no code.
+	range:       bool,
+	// The blocks of a command for blocks; none with `blocks` false.
+	first, last: int,
+	blocks:      bool,
+}
+
+// The target of a command. False with no caret. The caller holds
 // `source_lock`.
 @(private)
-format_range :: proc(ctx: ^Ctx) -> (from, to: int, ok: bool) {
-	if ctx.caret < 0 || ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
+format_target :: proc(ctx: ^Ctx) -> (t: Target, ok: bool) {
+	if ctx.plain_on {
+		return plain_format_target(ctx)
+	}
+	if ctx.caret < 0 {
 		return
 	}
-	b := document.block_at(&ctx.doc, ctx.caret_at.block)
-	if (b.kind != .Paragraph && b.kind != .Heading && b.kind != .Table) || b.card {
+	first, last, selected := document.selection_range(ctx.selection)
+	t.caret = ctx.caret
+	t.from, t.to = format_offsets(ctx)
+	if ctx.doc.count == 0 {
+		t.in_empty = !selected
+		return t, true
+	}
+	t.block = ctx.caret_at.block
+	t.empty = ctx.caret_at.empty > 0
+	// Not with text selected: the selection ends here, in another
+	// block than it starts in, and the command is for its blocks.
+	t.in_empty = t.empty && !selected
+	// No style of text in an empty paragraph, for a selection over two
+	// blocks or two cells of a table, and in a block whose text is code.
+	t.range = !t.empty && format_styles(document.block_at(&ctx.doc, t.block)) && !(selected && (first.block != last.block || first.cell != last.cell))
+	t.first, t.last, t.blocks = format_blocks(ctx, t.from)
+	return t, true
+}
+
+// True for a block whose text takes the styles of text.
+@(private)
+format_styles :: proc(b: ^document.Block) -> bool {
+	return (b.kind == .Paragraph || b.kind == .Heading || b.kind == .Table) && !b.card
+}
+
+// The marks of the block of a target with a range; none with no range.
+// Not memory of the caller.
+@(private)
+format_pairs :: proc(ctx: ^Ctx, t: Target) -> []document.Pair {
+	if !t.range {
+		return nil
+	}
+	return ctx.plain_on ? plain_format_pairs(ctx, t) : ctx.caret_pairs[:]
+}
+
+// For a caret with a range: its word, and "the two marks of a style
+// with nothing in them can go in here": after text of the line (at its
+// start they can be a rule or a fence), which is no mark of the line.
+@(private)
+format_word :: proc(ctx: ^Ctx, t: Target) -> (word: [2]int, after_text: bool) {
+	// The character before the caret, and the word, in the text as the
+	// view shows it.
+	start, end := t.caret - 1, t.caret
+	has := start >= 0
+	first, last: int
+	found: bool
+	if ctx.plain_on {
+		first, last, found = document.word_bytes(ctx.doc.source, t.caret)
+	} else {
+		start, end, has = document.char_before(&ctx.doc, ctx.caret_places[:], ctx.caret_at)
+		first, last, found = document.word_source(&ctx.doc, ctx.caret_places[:], ctx.caret_at)
+	}
+	if found && t.from == t.to {
+		word = {first, last}
+	}
+	if !has || end > t.caret {
 		return
 	}
-	if first, last, active := document.selection_range(ctx.selection); active {
-		if first.block != last.block || first.cell != last.cell {
+	for c in ctx.doc.source[start:t.caret] {
+		if c == '\n' || c == '\r' {
 			return
 		}
 	}
-	from, to = format_offsets(ctx)
-	return from, to, true
+	for pair in format_pairs(ctx, t) {
+		if pair.line && start >= pair.open && start < pair.open_end {
+			return
+		}
+	}
+	return word, true
 }
 
 // Sets a style for the text that is selected or for the word of the
@@ -1258,37 +1424,26 @@ mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
 // `mdcore_format_toggle` for a caller that holds `source_lock`.
 @(private)
 format_toggle :: proc(ctx: ^Ctx, format: document.Format) -> bool {
-	from, to := format_range(ctx) or_return
-	// The two marks with nothing in them only after text of the line:
-	// at its start they can be a rule or a fence. The character before
-	// the caret is on its line, and is no mark of the line.
-	empty := false
-	if start, end, has := document.char_before(&ctx.doc, ctx.caret_places[:], ctx.caret_at); has && end <= ctx.caret {
-		empty = true
-		for c in ctx.doc.source[end:ctx.caret] {
-			empty &&= c != '\n' && c != '\r'
-		}
-		for pair in ctx.caret_pairs {
-			empty &&= !(pair.line && start >= pair.open && start < pair.open_end)
-		}
+	t := format_target(ctx) or_return
+	return format_toggle_at(ctx, t, format)
+}
+
+@(private)
+format_toggle_at :: proc(ctx: ^Ctx, t: Target, format: document.Format) -> bool {
+	if !t.range {
+		return false
 	}
-	// The word of a caret, in the text as the page shows it.
-	word: [2]int
-	if from == to {
-		if first, last, has := document.word_source(&ctx.doc, ctx.caret_places[:], ctx.caret_at); has {
-			word = {first, last}
-		}
-	}
-	edit, from_after, to_after := document.format_edit(ctx.doc.source, ctx.caret_pairs[:], format, from, to, word, empty) or_return
+	word, after_text := format_word(ctx, t)
+	edit, from_after, to_after := document.format_edit(ctx.doc.source, format_pairs(ctx, t), format, t.from, t.to, word, after_text) or_return
 	defer delete(edit.text)
 	// The marks of the edit must be marks in the text as it is then:
 	// next to other marks that are text ("a**" before "__bc__"), a new
 	// mark is text too. Not for the two marks with nothing between
 	// them, which are text until a character is typed in them.
-	if edit.start < edit.end && !document.edit_keeps_blocks(&ctx.doc, ctx.caret_at.block, ctx.caret_at.block, edit, depths = false) {
+	if edit.start < edit.end && !document.edit_keeps_blocks(&ctx.doc, t.block, t.block, edit, depths = false) {
 		return false
 	}
-	format_apply(ctx, edit, from, to, from_after, to_after)
+	format_apply(ctx, t, edit, from_after, to_after)
 	return true
 }
 
@@ -1299,14 +1454,23 @@ format_toggle :: proc(ctx: ^Ctx, format: document.Format) -> bool {
 // a fence that was typed are not for marks that a command put in. The
 // caller holds `source_lock`.
 @(private)
-format_apply :: proc(ctx: ^Ctx, edit: document.Edit, from, to, from_after, to_after: int) {
-	backward := from < to && ctx.caret == from
+format_apply :: proc(ctx: ^Ctx, t: Target, edit: document.Edit, from_after, to_after: int) {
+	from, to := t.from, t.to
+	backward := from < to && t.caret == from
 	anchor := from < to ? (backward ? to : from) : -1
+	anchor_after, caret_after := from_after, to_after
+	if backward {
+		anchor_after, caret_after = to_after, from_after
+	}
+	if ctx.plain_on {
+		plain_apply(ctx, edit, anchor, anchor_after, caret_after)
+		return
+	}
 	history.begin(&ctx.history, .Other, ctx.caret, anchor, ctx.caret_upstream, anchor >= 0 && ctx.selection.all)
 	change_source_held(ctx, edit.text, [2]int{edit.start, edit.end}, to_after)
 	history.end(&ctx.history, ctx.caret, ctx.caret_upstream)
 	if from_after < to_after {
-		select_to(ctx, backward ? to_after : from_after, backward ? from_after : to_after)
+		select_to(ctx, anchor_after, caret_after)
 	}
 }
 
@@ -1318,31 +1482,30 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || level < 0 || level > 6 {
+	if level < 0 || level > 6 {
 		return false
-	}
-	if format_in_empty(ctx) {
-		return format_type(ctx, document.heading_mark(int(level)))
 	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
-	from, to := format_range(ctx) or_return
-	block := ctx.caret_at.block
+	t := format_target(ctx) or_return
+	if t.in_empty {
+		return format_type(ctx, document.heading_mark(int(level)))
+	}
+	block := t.block
+	if !t.range {
+		// A selection of the source past the text of its one block
+		// (with its line break) is for that block.
+		if !ctx.plain_on || !t.blocks || t.first != t.last {
+			return false
+		}
+		block = t.first
+	}
 	lines := document.block_lines(&ctx.doc, block)
 	defer delete(lines)
-	edit, from_after, to_after := document.heading_edit(&ctx.doc, block, lines[:], int(level), from, to) or_return
+	edit, from_after, to_after := document.heading_edit(&ctx.doc, block, lines[:], int(level), t.from, t.to) or_return
 	defer delete(edit.text)
-	format_apply(ctx, edit, from, to, from_after, to_after)
+	format_apply(ctx, t, edit, from_after, to_after)
 	return true
-}
-
-// The caret is in an empty paragraph, or the document has no block: a
-// command for blocks types its mark there (`format_type`). Not with
-// text selected: the selection ends here, in another block than it
-// starts in, and the command is for its blocks.
-format_in_empty :: proc(ctx: ^Ctx) -> bool {
-	_, _, selected := document.selection_range(ctx.selection)
-	return !selected && ctx.caret >= 0 && (ctx.doc.count == 0 || ctx.caret_at.empty > 0)
 }
 
 // The mark of a command for blocks as text that is typed at the caret:
@@ -1352,6 +1515,9 @@ format_type :: proc(ctx: ^Ctx, mark: string) -> bool {
 	if mark == "" {
 		return false
 	}
+	if ctx.plain_on {
+		return plain_type_mark(ctx, mark)
+	}
 	// As a command of the keys: a fence that is typed gets its closing
 	// fence, with the caret in its code (`typed_fence`).
 	command(ctx, .Other)
@@ -1360,13 +1526,11 @@ format_type :: proc(ctx: ^Ctx, mark: string) -> bool {
 	return true
 }
 
-// The blocks of a command for blocks (a list, a quote): the ones that
+// The blocks of a command for blocks of the page (a list, a quote): the ones that
 // the selection has text of, or the block of the caret. Not for a caret
-// in an empty paragraph.
-format_blocks :: proc(ctx: ^Ctx) -> (first, last: int, ok: bool) {
-	if ctx.caret < 0 || ctx.doc.count == 0 {
-		return
-	}
+// in an empty paragraph. `from`: the offset of the start of the
+// selection. For a document with a block and a caret.
+format_blocks :: proc(ctx: ^Ctx, from: int) -> (first, last: int, ok: bool) {
 	if a, b, active := document.selection_range(ctx.selection); active {
 		// From an empty paragraph after a block, or from the end of
 		// its text: no text of that block. To the start of a block:
@@ -1375,7 +1539,7 @@ format_blocks :: proc(ctx: ^Ctx) -> (first, last: int, ok: bool) {
 		first = a.empty > 0 ? a.block + 1 : a.block
 		// From the end of a block to a later one: no text of the
 		// first block.
-		if from, _ := format_offsets(ctx); a.empty == 0 && a.block < b.block && from >= document.content_end(&ctx.doc, a.block) {
+		if a.empty == 0 && a.block < b.block && from >= document.content_end(&ctx.doc, a.block) {
 			first = a.block + 1
 		}
 		last = b.cell == 0 && b.byte == 0 && b.empty == 0 ? b.block - 1 : b.block
@@ -1401,23 +1565,25 @@ mdcore_format_list :: proc "c" (handle: rawptr, style: c.int, toggle: bool) -> b
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || style < 0 || style > c.int(max(document.List_Style)) {
+	if style < 0 || style > c.int(max(document.List_Style)) {
 		return false
 	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
+	t := format_target(ctx) or_return
 	list := document.List_Style(style)
-	if format_in_empty(ctx) {
+	if t.in_empty {
 		return format_type(ctx, document.list_mark(list))
 	}
-	first, last := format_blocks(ctx) or_return
-	if toggle && document.list_style(document.block_at(&ctx.doc, first)) == list {
+	if !t.blocks {
+		return false
+	}
+	if toggle && document.list_style(document.block_at(&ctx.doc, t.first)) == list {
 		list = .None
 	}
-	from, to := format_offsets(ctx)
-	edit, from_after, to_after := document.list_edit(&ctx.doc, first, last, list, from, to) or_return
+	edit, from_after, to_after := document.list_edit(&ctx.doc, t.first, t.last, list, t.from, t.to) or_return
 	defer delete(edit.text)
-	format_apply(ctx, edit, from, to, from_after, to_after)
+	format_apply(ctx, t, edit, from_after, to_after)
 	return true
 }
 
@@ -1427,29 +1593,28 @@ mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 {
-		return false
-	}
 	defer free_all(context.temp_allocator)
-	return format_quote(ctx)
+	t := format_target(ctx) or_return
+	return format_quote(ctx, t)
 }
 
 // `mdcore_format_quote` for a caller that holds `source_lock`. With
 // `on_only`, nothing for blocks that are in a quote.
 @(private)
-format_quote :: proc(ctx: ^Ctx, on_only := false) -> bool {
-	if format_in_empty(ctx) {
+format_quote :: proc(ctx: ^Ctx, t: Target, on_only := false) -> bool {
+	if t.in_empty {
 		return format_type(ctx, "> ")
 	}
-	first, last := format_blocks(ctx) or_return
-	from, to := format_offsets(ctx)
-	on := document.block_at(&ctx.doc, first).quote_depth == 0
+	if !t.blocks {
+		return false
+	}
+	on := document.block_at(&ctx.doc, t.first).quote_depth == 0
 	if on_only && !on {
 		return false
 	}
-	edit, from_after, to_after := document.quote_edit(&ctx.doc, first, last, on, from, to) or_return
+	edit, from_after, to_after := document.quote_edit(&ctx.doc, t.first, t.last, on, t.from, t.to) or_return
 	defer delete(edit.text)
-	format_apply(ctx, edit, from, to, from_after, to_after)
+	format_apply(ctx, t, edit, from_after, to_after)
 	return true
 }
 
@@ -1468,14 +1633,11 @@ Block_Style :: enum c.int {
 // `formats` are the styles of the text there (`caret_formats`). The
 // caller holds `source_lock`.
 @(private)
-block_style :: proc(ctx: ^Ctx, formats: document.Formats) -> Block_Style {
-	if ctx.caret < 0 || ctx.doc.count == 0 || ctx.caret_at.empty > 0 {
+block_style :: proc(ctx: ^Ctx, t: Target, formats: document.Formats) -> Block_Style {
+	if t.empty || !t.blocks {
 		return .None
 	}
-	first, last, has := format_blocks(ctx)
-	if !has {
-		return .None
-	}
+	first, last := t.first, t.last
 	b := document.block_at(&ctx.doc, first)
 	if first == last && b.kind == .Table {
 		return .Table
@@ -1495,9 +1657,8 @@ block_style :: proc(ctx: ^Ctx, formats: document.Formats) -> Block_Style {
 // The styles that all of the text of the selection has, or the text at
 // the caret; none where no style command is (`format_range`).
 @(private)
-caret_formats :: proc(ctx: ^Ctx) -> document.Formats {
-	from, to, ok := format_range(ctx)
-	return ok ? document.formats_at(ctx.caret_pairs[:], from, to) : {}
+caret_formats :: proc(ctx: ^Ctx, t: Target) -> document.Formats {
+	return t.range ? document.formats_at(format_pairs(ctx, t), t.from, t.to) : {}
 }
 
 // Gives the blocks of the selection a style. See the header.
@@ -1507,65 +1668,68 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || style < 0 || style > c.int(max(Block_Style)) || length < 0 {
+	if style < 0 || style > c.int(max(Block_Style)) || length < 0 {
 		return false
 	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
+	t := format_target(ctx) or_return
 	name := length > 0 ? string(language[:length]) : ""
-	empty := format_in_empty(ctx)
-	// The block that an empty paragraph is after; the document can
-	// have none.
-	block := ctx.doc.count == 0 ? 0 : ctx.caret_at.block
 	switch Block_Style(style) {
 	case .None:
-		#partial switch block_style(ctx, caret_formats(ctx)) {
+		#partial switch block_style(ctx, t, caret_formats(ctx, t)) {
 		case .Quote:
-			return format_quote(ctx)
+			return format_quote(ctx, t)
 		case .Code:
-			return format_toggle(ctx, .Code)
+			return format_toggle_at(ctx, t, .Code)
 		case .Plain, .Fenced:
 			// The one block of the selection (`block_style`).
-			code, _ := format_blocks(ctx) or_return
-			from, to := format_offsets(ctx)
-			edit, from_after, to_after := document.uncode_edit(&ctx.doc, code, from, to) or_return
+			edit, from_after, to_after := document.uncode_edit(&ctx.doc, t.first, t.from, t.to) or_return
 			defer delete(edit.text)
-			format_apply(ctx, edit, from, to, from_after, to_after)
+			format_apply(ctx, t, edit, from_after, to_after)
 			return true
 		}
 		return false
 	case .Quote:
-		return format_quote(ctx, true)
+		return format_quote(ctx, t, true)
 	case .Code:
-		return .Code not_in caret_formats(ctx) && format_toggle(ctx, .Code)
+		return .Code not_in caret_formats(ctx, t) && format_toggle_at(ctx, t, .Code)
 	case .Plain, .Fenced:
 		if Block_Style(style) == .Plain {
 			name = ""
 		}
-		if empty {
+		if t.in_empty {
 			// Code with no line, with the caret in it.
 			return document.language_fits(name, '`') && format_type(ctx, strings.concatenate({"```", name}, context.temp_allocator))
 		}
-		first, last := format_blocks(ctx) or_return
-		from, to := format_offsets(ctx)
-		edit, from_after, to_after := document.code_edit(&ctx.doc, first, last, name, from, to) or_return
+		if !t.blocks {
+			return false
+		}
+		edit, from_after, to_after := document.code_edit(&ctx.doc, t.first, t.last, name, t.from, t.to) or_return
 		defer delete(edit.text)
-		format_apply(ctx, edit, from, to, from_after, to_after)
+		format_apply(ctx, t, edit, from_after, to_after)
 		return true
 	case .Table:
-		at := ctx.caret
-		if !empty {
-			_, last := format_blocks(ctx) or_return
-			block = last
-			at = document.content_end(&ctx.doc, last)
+		// The block that an empty paragraph is after; the document can
+		// have none.
+		block, at := t.block, t.caret
+		if !t.in_empty {
+			if !t.blocks {
+				return false
+			}
+			block = t.last
+			at = document.content_end(&ctx.doc, block)
+		} else if ctx.plain_on {
+			// An empty line of the source can have spaces: the table
+			// goes after them.
+			at, _ = document.line_at(ctx.doc.source, at)
 		}
 		edit, from_after, to_after := document.table_edit(&ctx.doc, block, at) or_return
 		defer delete(edit.text)
 		// The text of the first cell is selected: text that is typed
 		// next takes its place.
 		// Undo selects the text of before again.
-		from, to := format_offsets(ctx)
-		format_apply(ctx, edit, from, to, from_after, to_after)
+		format_apply(ctx, t, edit, from_after, to_after)
 		return true
 	}
 	return false
@@ -1583,21 +1747,25 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	clear(&ctx.clipboard)
-	if format_in_empty(ctx) {
-		from^, to^ = c.long(ctx.caret), c.long(ctx.caret)
-		return raw_data(ctx.clipboard)
-	}
-	a, b, ok := format_range(ctx)
-	if !ok {
+	t, has_target := format_target(ctx)
+	if !has_target {
 		return nil
 	}
-	if link, has := document.link_around(ctx.doc.source, ctx.caret_pairs[:], a, b); has && expand {
+	if t.in_empty {
+		from^, to^ = c.long(t.caret), c.long(t.caret)
+		return raw_data(ctx.clipboard)
+	}
+	if !t.range {
+		return nil
+	}
+	a, b := t.from, t.to
+	if link, has := document.link_around(ctx.doc.source, format_pairs(ctx, t), a, b); has && expand {
 		text_from, text_to: int
 		a, b, text_from, text_to = document.link_bounds(ctx.doc.source, link)
 		// As a reader types it: the command puts the backslashes back.
-		document.link_text(&ctx.doc, ctx.caret_at.block, text_from, text_to, true, &ctx.clipboard)
+		document.link_text(&ctx.doc, t.block, text_from, text_to, true, &ctx.clipboard)
 	} else {
-		document.link_text(&ctx.doc, ctx.caret_at.block, a, b, false, &ctx.clipboard)
+		document.link_text(&ctx.doc, t.block, a, b, false, &ctx.clipboard)
 	}
 	from^, to^, length^ = c.long(a), c.long(b), c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
@@ -1609,14 +1777,15 @@ mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || text_length < 0 || target_length < 0 {
+	if text_length < 0 || target_length < 0 {
 		return false
 	}
 	defer free_all(context.temp_allocator)
+	t := format_target(ctx) or_return
 	label, address := string(text[:text_length]), string(target[:target_length])
-	if format_in_empty(ctx) {
+	if t.in_empty {
 		// The range that the host got is the caret here.
-		if int(from) != ctx.caret || int(to) != ctx.caret {
+		if int(from) != t.caret || int(to) != t.caret {
 			return false
 		}
 		link := make([dynamic]u8, context.temp_allocator)
@@ -1625,19 +1794,22 @@ mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long
 	}
 	// The range is of the block of the caret, as mdcore_link_selection
 	// gave it: the text can be another one since then.
-	range_from, range_to := format_range(ctx) or_return
-	block := ctx.caret_at.block
+	if !t.range {
+		return false
+	}
+	range_from, range_to := t.from, t.to
+	block := t.block
 	start, end := document.block_start(&ctx.doc, block), document.content_end(&ctx.doc, block)
 	a, b := int(from), int(to)
 	if a < start || b > end || a > range_from || b < range_to {
 		return false
 	}
 	in_table := document.block_at(&ctx.doc, block).kind == .Table
-	edit, after := document.link_edit(ctx.doc.source, ctx.caret_pairs[:], label, address, a, b, in_table) or_return
+	edit, after := document.link_edit(ctx.doc.source, format_pairs(ctx, t), label, address, a, b, in_table) or_return
 	defer delete(edit.text)
 	// Undo selects what was selected, not all of a link that the
 	// range has.
-	format_apply(ctx, edit, range_from, range_to, after, after)
+	format_apply(ctx, t, edit, after, after)
 	return true
 }
 
@@ -1663,25 +1835,25 @@ mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	if ctx.caret < 0 || ctx.doc.count == 0 {
+	t, has_target := format_target(ctx)
+	if !has_target || ctx.doc.count == 0 {
 		return false
 	}
-	if b := document.block_at(&ctx.doc, ctx.caret_at.block); b.kind == .Heading && ctx.caret_at.empty == 0 {
+	if b := document.block_at(&ctx.doc, t.block); b.kind == .Heading && !t.empty {
 		state.heading = c.int(b.level)
 	}
-	if first, _, ok := format_blocks(ctx); ok {
-		b := document.block_at(&ctx.doc, first)
+	if t.blocks {
+		b := document.block_at(&ctx.doc, t.first)
 		state.list = c.int(document.list_style(b))
 		state.quote = b.quote_depth > 0
 	}
-	from, to, ok := format_range(ctx)
-	formats := ok ? document.formats_at(ctx.caret_pairs[:], from, to) : {}
+	formats := caret_formats(ctx, t)
 	state.formats = c.uint(transmute(u8)formats)
-	state.block = c.int(block_style(ctx, formats))
-	if !ok {
+	state.block = c.int(block_style(ctx, t, formats))
+	if !t.range {
 		return false
 	}
-	_, state.link = document.link_around(ctx.doc.source, ctx.caret_pairs[:], from, to)
+	_, state.link = document.link_around(ctx.doc.source, format_pairs(ctx, t), t.from, t.to)
 	return true
 }
 
@@ -1716,6 +1888,10 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 	// No caret (a task that was set in Read mode), or a view with no
 	// caret now: the caret stays as the change left it.
 	caret := back ? group.caret_before : group.caret_after
+	if ctx.plain_on {
+		plain_replayed(ctx, caret, back ? group.anchor_before : -1, back ? group.upstream_before : group.upstream_after)
+		return
+	}
 	if caret < 0 || ctx.caret < 0 || ctx.doc.count == 0 {
 		return
 	}
@@ -1864,6 +2040,8 @@ change_moved :: proc(ctx: ^Ctx, change: document.Change) {
 commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// From the layout of the text before.
 	take_place(ctx)
+	// `commit` takes the edit out of `pending`.
+	edit, bytes := pending.edit, pending.bytes
 	find_keep(ctx, pending.edit, pending.bytes, pending.first, pending.count, whole = pending.all)
 	change := document.commit(&ctx.doc, pending)
 	change_moved(ctx, change)
@@ -1878,6 +2056,9 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	free_gone(ctx)
 	if change.count == 0 {
 		ctx.selection, ctx.place = {}, {}
+	}
+	if ctx.plain_on {
+		plain_changed(ctx, edit, bytes, change)
 	}
 }
 
@@ -2315,6 +2496,9 @@ mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool
 	// A change after a move of the caret is a step of its own.
 	history.seal(&ctx.history)
 	ctx.caret_off_edge = false
+	if ctx.plain_on {
+		return move >= min(Move) && move <= max(Move) && plain_move(ctx, move, extend)
+	}
 	went := Move.Left
 	if !extend {
 		ctx.select_from = nil
@@ -2612,6 +2796,14 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if ctx.plain_on {
+		if !ctx.plain_valid {
+			return false
+		}
+		offset, upstream := source.offset_at(&ctx.plain, f32(x), y)
+		plain_set_caret(ctx, offset, false, upstream)
+		return true
+	}
 	if _, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && ctx.layout_valid {
 		// The panel of front matter is no text of the document.
 		return false
@@ -2672,6 +2864,9 @@ mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if ctx.plain_on {
+		return plain_caret_in(ctx, top)
+	}
 	if ctx.doc.count == 0 {
 		// As `mdcore_caret_set`.
 		ctx.caret = ctx.doc.hidden
@@ -2743,7 +2938,8 @@ mdcore_caret_clear :: proc "c" (handle: rawptr) {
 			front_rows_end(ctx)
 		}
 	}
-	ctx.caret = -1
+	ctx.caret, ctx.plain_caret = -1, -1
+	plain_active(ctx)
 	ctx.display_valid = false
 	reveal_update(ctx)
 }
@@ -2755,7 +2951,7 @@ mdcore_caret_offset :: proc "c" (handle: rawptr) -> c.long {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	return c.long(ctx.caret)
+	return c.long(ctx.plain_on ? ctx.plain_caret : ctx.caret)
 }
 
 // See the header.
@@ -2797,6 +2993,9 @@ mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		return plain_bar(ctx, ctx.plain_caret, ctx.caret_upstream, x, y, height)
+	}
 	if ctx.caret < 0 || !ctx.layout_valid {
 		return false
 	}
@@ -2825,6 +3024,10 @@ mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		from, _ := plain_selected(ctx) or_return
+		return plain_bar(ctx, from, false, x, y, height)
+	}
 	if !ctx.layout_valid {
 		return false
 	}
@@ -2840,6 +3043,9 @@ mdcore_selection_bounds :: proc "c" (handle: rawptr, x, y, width, height: ^f64) 
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		return plain_selection_bounds(ctx, x, y, width, height)
+	}
 	if !ctx.layout_valid {
 		return false
 	}
@@ -2964,6 +3170,14 @@ mdcore_insert :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool 
 	return insert(cast(^Ctx)handle, utf8, length, .Typing)
 }
 
+// `mdcore_insert` for the text of an input method while the reader makes
+// it. See the header.
+@(export)
+mdcore_insert_marked :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
+	context = runtime.default_context()
+	return insert(cast(^Ctx)handle, utf8, length, .Typing, false)
+}
+
 // `mdcore_insert` for text that the reader did not type: a group of its
 // own for Undo. See the header.
 @(export)
@@ -2973,11 +3187,14 @@ mdcore_paste :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
 }
 
 @(private)
-insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind) -> bool {
+insert :: proc(ctx: ^Ctx, utf8: [^]u8, length: c.long, kind: history.Kind, pairs := true) -> bool {
 	// From the look at the caret to the end of the change: no other
 	// change of the source comes between.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.plain_on {
+		return length > 0 && plain_typed(ctx, string(utf8[:length]), kind, pairs)
+	}
 	if ctx.caret < 0 || length <= 0 {
 		return false
 	}
@@ -3078,7 +3295,13 @@ mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) ->
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
-	first, last, selected := selection_offsets(ctx)
+	first, last: int
+	selected: bool
+	if ctx.plain_on {
+		first, last, selected = plain_selected(ctx)
+	} else {
+		first, last, selected = selection_offsets(ctx)
+	}
 	if !selected {
 		ctx.tool_range = nil
 		from^, to^, length^ = -1, -1, 0
@@ -3099,13 +3322,22 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	range, held := ctx.tool_range.?
-	if ctx.caret < 0 || !held {
+	if (ctx.plain_on ? ctx.plain_caret : ctx.caret) < 0 || !held {
 		return false
 	}
 	// Only a part of the range that the tool got, with the text that the
 	// host read there: a change of that text since then refuses it.
 	if from < c.long(range[0]) || to > c.long(range[1]) || from > to || int(to) > len(ctx.doc.source) || string(ctx.doc.source[from:to]) != string(was[:max(was_length, 0)]) {
 		return false
+	}
+	if ctx.plain_on {
+		// The source as it is: the new text takes the place of the
+		// part, and no mark moves.
+		clear(&ctx.gone)
+		// (No edit for nothing in the place of nothing.)
+		plain_replace(ctx, int(from), int(to), length > 0 ? string(utf8[:length]) : "", .Other) or_return
+		ctx.tool_range = [2]int{range[0], range[1] + int(max(length, 0)) - int(to - from)}
+		return true
 	}
 	// The part is the selection, as for a paste over a selection: the
 	// edit reads the marks of the block of the caret. A refused edit
@@ -3145,6 +3377,10 @@ mdcore_insert_break :: proc "c" (handle: rawptr) {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.plain_on {
+		plain_break(ctx)
+		return
+	}
 	if ctx.caret < 0 {
 		return
 	}
@@ -3279,6 +3515,9 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	// The bytes of the delete before are of that delete only.
 	clear(&ctx.gone)
+	if ctx.plain_on {
+		return move >= min(Move) && move <= max(Move) && plain_delete(ctx, move)
+	}
 	if ctx.caret < 0 || ctx.doc.count == 0 || move < min(Move) || move > max(Move) {
 		return false
 	}
@@ -3499,6 +3738,9 @@ mdcore_delete_lines :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.plain_on {
+		return plain_delete_lines(ctx)
+	}
 	if ctx.caret < 0 || ctx.doc.count == 0 {
 		return false
 	}
@@ -3547,25 +3789,26 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if ctx.caret < 0 || ctx.doc.count == 0 {
-		return false
-	}
 	// The edit is made with working memory of this call.
 	defer free_all(context.temp_allocator)
-	from, to := format_offsets(ctx)
-	// An empty paragraph (also one after a code block, whose offset is
-	// the block's): a tab there would make the text typed after it code.
-	if from == to && ctx.caret_at.empty > 0 && !outdent {
+	t := format_target(ctx) or_return
+	if ctx.plain_on {
+		return plain_indent(ctx, t, outdent)
+	}
+	// Not for a caret in an empty paragraph (also one after a code
+	// block, whose offset is the block's): a tab there would make the
+	// text typed after it code.
+	if ctx.doc.count == 0 || (t.from == t.to && t.empty && !outdent) {
 		return false
 	}
-	edit, from_after, to_after, character := document.tab_edit(&ctx.doc, from, to, outdent, context.temp_allocator) or_return
+	edit, from_after, to_after, character := document.tab_edit(&ctx.doc, t.from, t.to, outdent, context.temp_allocator) or_return
 	if character {
 		// A tab character, as a typed one: in a code block with no line
 		// yet, it goes in a new line of the code. A step of Undo of its
 		// own, as each command of the key.
 		return insert_locked(ctx, "\t", .Other)
 	}
-	format_apply(ctx, edit, from, to, from_after, to_after)
+	format_apply(ctx, t, edit, from_after, to_after)
 	return true
 }
 
@@ -3618,6 +3861,10 @@ mdcore_select_none :: proc "c" (handle: rawptr) {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	ctx.selection = {}
+	if ctx.plain_on && ctx.plain_caret >= 0 {
+		plain_set_caret(ctx, ctx.plain_caret, false, ctx.caret_upstream)
+		return
+	}
 	front_rows_end(ctx)
 	show_selection(ctx)
 	reveal_update(ctx)
@@ -3651,15 +3898,12 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	}
 	ctx.width = f32(width)
 	page_width := layout.page_width(ctx.width, ctx.page_width)
-	if !ctx.layout_valid || page_width != ctx.layout_width {
+	if ctx.plain_on {
+		plain_resize(ctx, page_width, f32(height))
+	} else if !ctx.layout_valid || page_width != ctx.layout_width {
 		take_place(ctx)
 		ctx.layout_width = page_width
-		ctx.page.view_height = figure_view(f32(height), ctx.top_inset)
-		layout.begin(&ctx.page, &ctx.doc, ctx.style, page_width)
-		// The text that the reader was at keeps its height on the page.
-		layout.restore_place(&ctx.page, ctx.place)
-		ctx.layout_valid = true
-		layout_changed(ctx)
+		page_begin(ctx, f32(height))
 	} else {
 		figures_refit(ctx, figure_view(f32(height), ctx.top_inset))
 	}
@@ -3670,6 +3914,20 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
+}
+
+// Starts the layout of the page at the width of the view, with the text
+// that the reader was at (`Ctx.place`) at the height it had.
+@(private)
+page_begin :: proc(ctx: ^Ctx, height: f32) {
+	// Each call that asks the page for a thing finds none while the
+	// source shows, because the page has no layout then.
+	assert(!ctx.plain_on)
+	ctx.page.view_height = figure_view(height, ctx.top_inset)
+	layout.begin(&ctx.page, &ctx.doc, ctx.style, ctx.layout_width)
+	layout.restore_place(&ctx.page, ctx.place)
+	ctx.layout_valid = true
+	layout_changed(ctx)
 }
 
 @(export)
@@ -3695,6 +3953,10 @@ mdcore_layout_end :: proc "c" (handle: rawptr) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		plain_layout_end(ctx)
+		return
+	}
 	if !ctx.layout_valid {
 		return
 	}
@@ -3839,7 +4101,11 @@ mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
-	top^, height^ = ctx.page.origin, ctx.page.content_height
+	if ctx.plain_on {
+		top^, height^ = plain_area(ctx)
+	} else {
+		top^, height^ = ctx.page.origin, ctx.page.content_height
+	}
 	return c.long(ctx.revision)
 }
 
@@ -3905,6 +4171,13 @@ scroll_to :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
 	ctx.scroll = scroll_y
 	keep_window(ctx)
 	height := f64(ctx.height)
+	if ctx.plain_on {
+		if !source.laid_out(&ctx.plain, ctx.scroll - NEEDED_ABOVE * height, ctx.scroll + NEEDED_BELOW * height) &&
+		   source.lay_out(&ctx.plain, ctx.scroll - LAID_ABOVE * height, ctx.scroll + LAID_BELOW * height, anchor_y) {
+			layout_changed(ctx)
+		}
+		return
+	}
 	if !layout.laid_out(&ctx.page, ctx.scroll - NEEDED_ABOVE * height, ctx.scroll + NEEDED_BELOW * height) &&
 	   layout.lay_out(&ctx.page, ctx.scroll - LAID_ABOVE * height, ctx.scroll + LAID_BELOW * height, anchor_y) {
 		layout_changed(ctx)
@@ -3916,10 +4189,14 @@ scroll_to :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
 // calls this first.
 @(private)
 take_place :: proc(ctx: ^Ctx) {
-	if !ctx.layout_valid || !sync.atomic_load(&ctx.place_stale) {
+	if !(ctx.plain_on ? ctx.plain_valid : ctx.layout_valid) || !sync.atomic_load(&ctx.place_stale) {
 		return
 	}
 	sync.atomic_store(&ctx.place_stale, false)
+	if ctx.plain_on {
+		plain_take_place(ctx)
+		return
+	}
 	// Only the line of the place needs its records: the first line of
 	// text at or below the height. That can be some way down (below a
 	// rule, below blank lines of a code block), so the range grows until
@@ -3956,6 +4233,43 @@ mdcore_note_scroll :: proc "c" (handle: rawptr, scroll_y: f64) {
 	}
 }
 
+// What a frame of the page does before it is drawn: the layout of what
+// the view shows, and the quads of it.
+@(private)
+page_frame :: proc(ctx: ^Ctx, scroll_y, anchor_y: f64) {
+	// Before the layout of the frame: the last frame of a slide of
+	// an alert that closes makes its blocks again.
+	if s, slides := ctx.fold_slide.?; slides && fold_time(s) >= 1 {
+		take_place(ctx)
+		fold_slide_end(ctx)
+	}
+	scroll_to(ctx, scroll_y, anchor_y)
+	// The chevron of an alert whose body slides turns with it: a new
+	// display list for each step of the turn.
+	if s, slides := ctx.fold_slide.?; slides && layout.fold_turn(&ctx.page, s.title, fold_open(s)) {
+		ctx.display_valid = false
+	}
+	// A figure whose draw gave no pixels is asked for again now: a
+	// display list that stays would not ask (`show_pictures`).
+	if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
+		ctx.display_valid = false
+	}
+	if !ctx.display_valid || left_shown_part(ctx) {
+		// The time before the display list: the list asks for each
+		// figure in the view whose retry time is before it (it reads
+		// the clock after this), so those wait no more. A figure whose
+		// time comes while the list is made can be asked or not: it
+		// still waits, and gets one more frame.
+		before := time.tick_now()
+		show(ctx)
+		ctx.figure_shown_at = before
+		ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
+	}
+	if ctx.find_bounce || ctx.bounce_shown {
+		bounce_show(ctx)
+	}
+}
+
 // `anchor_y`: the height of the page whose text stays where it is when
 // this frame lays out a part.
 @(private)
@@ -3971,39 +4285,24 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 	frame: renderer.Frame
 	{
 		hold(ctx)
-		if !ctx.layout_valid {
-			return
-		}
-		// Before the layout of the frame: the last frame of a slide of
-		// an alert that closes makes its blocks again.
-		if s, slides := ctx.fold_slide.?; slides && fold_time(s) >= 1 {
-			take_place(ctx)
-			fold_slide_end(ctx)
-		}
-		scroll_to(ctx, scroll_y, anchor_y)
-		// The chevron of an alert whose body slides turns with it: a new
-		// display list for each step of the turn.
-		if s, slides := ctx.fold_slide.?; slides && layout.fold_turn(&ctx.page, s.title, fold_open(s)) {
-			ctx.display_valid = false
-		}
-		// A figure whose draw gave no pixels is asked for again now: a
-		// display list that stays would not ask (`show_pictures`).
-		if ctx.figure_retry && time.tick_diff(ctx.figure_retry_at, time.tick_now()) >= 0 {
-			ctx.display_valid = false
-		}
-		if !ctx.display_valid || left_shown_part(ctx) {
-			// The time before the display list: the list asks for each
-			// figure in the view whose retry time is before it (it reads
-			// the clock after this), so those wait no more. A figure whose
-			// time comes while the list is made can be asked or not: it
-			// still waits, and gets one more frame.
-			before := time.tick_now()
-			show(ctx)
-			ctx.figure_shown_at = before
-			ctx.figure_retry_at, ctx.figure_retry = layout.figures_retry_at(&ctx.pictures, time.tick_now(), before)
-		}
-		if ctx.find_bounce || ctx.bounce_shown {
-			bounce_show(ctx)
+		if ctx.plain_on {
+			if !ctx.plain_valid {
+				return
+			}
+			scroll_to(ctx, scroll_y, anchor_y)
+			if !ctx.display_valid || left_shown_part(ctx) {
+				show(ctx)
+			}
+			// The bounce of a match of Find, as in a frame of the page:
+			// it ends there too.
+			if ctx.find_bounce || ctx.bounce_shown {
+				bounce_show(ctx)
+			}
+		} else {
+			if !ctx.layout_valid {
+				return
+			}
+			page_frame(ctx, scroll_y, anchor_y)
 		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
 		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx), fold_frame(ctx))
@@ -4055,6 +4354,10 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		// A box of the page: the source shows none.
+		return false
+	}
 	mark := -1
 	was: u8
 	if !document.set_task_done(&ctx.doc, int(line), checked, &mark, &was) {
@@ -4965,6 +5268,12 @@ mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
 		if ctx.layout_valid {
 			figures_refit(ctx, figure_view(ctx.height, inset))
 		}
+		if ctx.plain_valid {
+			// The room below the last line is of the view below the
+			// strip, so the page has another height: the host reads it.
+			source.resize(&ctx.plain, ctx.layout_width, plain_past_end(ctx))
+			layout_changed(ctx)
+		}
 	}
 }
 
@@ -5022,6 +5331,10 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge
 	}
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
+	if ctx.plain_on {
+		// The text cursor on the lines, the default one on their numbers.
+		return ctx.plain_valid && f32(x) >= source.text_left(&ctx.plain) ? .Text : .Default
+	}
 	if ctx.layout_valid {
 		y := fold_page_y(ctx, y)
 		// Before the text and the links of the cells: the edge is the
@@ -5897,6 +6210,11 @@ mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
 	}
 	defer sync.unlock(&ctx.lock)
 	context.temp_allocator = ctx.temp
+	if ctx.plain_valid {
+		line, _ := source.line_at(&ctx.plain, y)
+		start, _ := source.line_range(&ctx.plain, line)
+		return c.long(document.heading_before(&ctx.doc, start))
+	}
 	// With no layout the answer is not known, as while a frame works.
 	if !ctx.layout_valid {
 		return -2
@@ -5911,6 +6229,10 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		y^ = plain_heading_top(ctx, int(index)) or_return
+		return true
+	}
 	if !ctx.layout_valid {
 		return false
 	}
@@ -6015,6 +6337,9 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	index^, total^ = 0, 0
 	asked := query[:max(int(length), 0)]
 	needle := document.find_needle(asked, context.temp_allocator)
+	if ctx.plain_on {
+		return plain_find(ctx, asked, needle, word_start, backwards, bounce, index, total, top, height)
+	}
 	// The same text as it was given: one with other large letters is a
 	// new text, which stays at the match that the reader is at.
 	same := string(asked) == string(ctx.find_query) && word_start == ctx.find_word_start
@@ -6031,13 +6356,10 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		if count == 0 {
 			return false
 		}
-		switch {
-		case !had || ctx.find_active < 0:
+		if !had || ctx.find_active < 0 {
 			find_go(ctx, find_first(ctx, backwards))
-		case gone:
-			find_go(ctx, backwards ? (ctx.find_active + count - 1) % count : ctx.find_active)
-		case:
-			find_go(ctx, (ctx.find_active + (backwards ? count - 1 : 1)) % count)
+		} else {
+			find_go(ctx, find_step(ctx.find_active, count, gone, backwards))
 		}
 	} else {
 		// A new text. The reader stays at the match that they are at
@@ -6046,18 +6368,7 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 		// That match, in the text as it is now.
 		find_refresh(ctx)
 		was, had := ctx.find_at, ctx.find_active >= 0
-		delete(ctx.find_needle)
-		delete(ctx.find_query)
-		ctx.find_needle = slice.clone(needle)
-		ctx.find_query = slice.clone(asked)
-		ctx.find_word_start = word_start
-		clear(&ctx.find_matches)
-		if len(needle) == 0 {
-			// The search is over: its list of matches goes, which can
-			// be large (16 bytes for each match).
-			shrink(&ctx.find_matches)
-		}
-		ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
+		find_set(ctx, asked, needle, word_start)
 		document.find_all(&ctx.doc, ctx.find_needle, word_start, &ctx.find_matches)
 		ctx.display_valid = false
 		count := len(ctx.find_matches)
@@ -6117,6 +6428,38 @@ mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_star
 	return true
 }
 
+// A step from the match that the reader is at, of `count` matches, and
+// from the last one to the first. `gone`: a change took the match of
+// the reader out, and they are at the one after it by now, which they
+// did not step to: a step forward stays at it.
+@(private)
+find_step :: proc(active, count: int, gone, backwards: bool) -> int {
+	if gone {
+		return backwards ? (active + count - 1) % count : active
+	}
+	return (active + (backwards ? count - 1 : 1)) % count
+}
+
+// The text that Find looks for is another one: the matches of the page
+// of the text of before go. The caller finds the new ones, of the view
+// that shows; the switch to the other view finds the ones of that view
+// (`mdcore_set_source_mode`).
+@(private)
+find_set :: proc(ctx: ^Ctx, asked, needle: []u8, word_start: bool) {
+	delete(ctx.find_needle)
+	delete(ctx.find_query)
+	ctx.find_needle = slice.clone(needle)
+	ctx.find_query = slice.clone(asked)
+	ctx.find_word_start = word_start
+	clear(&ctx.find_matches)
+	if len(needle) == 0 {
+		// The search is over: its list of matches goes, which can
+		// be large (16 bytes for each match).
+		shrink(&ctx.find_matches)
+	}
+	ctx.find_active, ctx.find_stale, ctx.find_source, ctx.find_gone, ctx.find_unseen = -1, false, -1, false, false
+}
+
 // The bounce of the match that the view went to, as the find indicator of
 // the system has it: the match with its highlight grows to
 // `BOUNCE_SCALE` of its size and comes back, in `BOUNCE_SECONDS`, over a
@@ -6135,14 +6478,22 @@ BOUNCE_SHADOW :: base.Color{0, 0, 0, 51}
 bounce_show :: proc(ctx: ^Ctx) {
 	clear(&ctx.bounce_quads)
 	at := f32(time.duration_seconds(time.tick_since(ctx.find_bounced)) / BOUNCE_SECONDS)
-	if !ctx.find_bounce || at >= 1 || ctx.find_active < 0 || ctx.find_active >= len(ctx.find_matches) || ctx.find_stale {
+	has_match := ctx.find_active >= 0 && ctx.find_active < len(ctx.find_matches) && !ctx.find_stale
+	if ctx.plain_on {
+		has_match = ctx.plain_valid && ctx.plain_find_active >= 0
+	}
+	if !ctx.find_bounce || at >= 1 || !has_match {
 		ctx.find_bounce, ctx.bounce_shown = false, false
 		renderer.set_overlay(&ctx.gpu, nil)
 		return
 	}
 	grown := 1 + (BOUNCE_SCALE - 1) * (at < 0.5 ? at * 2 : (1 - at) * 2)
 	lines := make([dynamic]base.Quad, context.temp_allocator)
-	layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	if ctx.plain_on {
+		source.find_quads(&ctx.plain, ctx.plain_find[ctx.plain_find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	} else {
+		layout.find_quads(&ctx.page, ctx.find_matches[ctx.find_active:][:1], 0, ctx.shown_y0, ctx.shown_y1, ctx.scale, ctx.origin_px, &lines)
+	}
 	margin := BOUNCE_MARGIN * ctx.scale
 	for line in lines {
 		center := line.pos + line.size / 2
@@ -6186,7 +6537,7 @@ mdcore_animates :: proc "c" (handle: rawptr) -> bool {
 	hold(ctx)
 	// Only for a view that draws: with no layout no frame ends the bounce
 	// or the slide.
-	return ctx.layout_valid && (ctx.find_bounce || ctx.bounce_shown || ctx.fold_slide != nil)
+	return (ctx.layout_valid || ctx.plain_valid) && (ctx.find_bounce || ctx.bounce_shown || ctx.fold_slide != nil)
 }
 
 // The match that a search starts at: the first one at or after the first
@@ -6208,6 +6559,10 @@ mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		index^, total^ = c.long(ctx.plain_find_active + 1), c.long(len(ctx.plain_find))
+		return
+	}
 	find_refresh(ctx)
 	index^, total^ = c.long(ctx.find_active + 1), c.long(len(ctx.find_matches))
 }
@@ -6223,6 +6578,10 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if ctx.plain_on {
+		plain_mouse(ctx, x, y, int(phase))
+		return
+	}
 	if phase != 1 {
 		ctx.front_press = nil
 		had_rows := ctx.front_rows != {}
@@ -6397,6 +6756,9 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	history.seal(&ctx.history)
+	if ctx.plain_on {
+		return plain_select_word(ctx, x, y)
+	}
 	if row, in_panel := layout.panel_row_at(&ctx.page, f32(x), y); in_panel && row >= ctx.front_rows[0] && row < ctx.front_rows[1] {
 		// Selected rows of the panel that have the place stay.
 		return true
@@ -6466,6 +6828,10 @@ mdcore_has_selection :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	if ctx.plain_on {
+		_, _, selected := plain_selected(ctx)
+		return selected
+	}
 	_, _, selected := document.selection_range(ctx.selection)
 	return selected || front_rows_selected(ctx)
 }
@@ -6479,6 +6845,19 @@ mdcore_select_all :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
+	if ctx.plain_on {
+		// All of the text, but a byte order mark, which is no text.
+		if ctx.plain_caret >= 0 {
+			plain_select(ctx, document.bom_size(ctx.doc.source), len(ctx.doc.source))
+		}
+		return
+	}
+	select_all_held(ctx)
+}
+
+// Select All of the page. The caller holds the two locks.
+@(private)
+select_all_held :: proc(ctx: ^Ctx) {
 	ctx.selection = document.select_all(&ctx.doc)
 	// Its highlight is made with the next frame (`select_between` makes
 	// it now: for all of a long document that is 0.7 ms more).
@@ -6504,8 +6883,12 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	clear(&ctx.clipboard)
-	layout.selection_text(&ctx.page, &ctx.doc, ctx.style, ctx.selection, &ctx.clipboard)
-	front_rows_copy(ctx)
+	if ctx.plain_on {
+		plain_copy(ctx)
+	} else {
+		layout.selection_text(&ctx.page, &ctx.doc, ctx.style, ctx.selection, &ctx.clipboard)
+		front_rows_copy(ctx)
+	}
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }
@@ -6537,8 +6920,12 @@ source_copy :: proc(ctx: ^Ctx, fill: proc(^document.Document, document.Selection
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
 	clear(&ctx.clipboard)
-	fill(&ctx.doc, ctx.selection, &ctx.clipboard)
-	front_rows_copy(ctx)
+	if ctx.plain_on {
+		plain_copy(ctx)
+	} else {
+		fill(&ctx.doc, ctx.selection, &ctx.clipboard)
+		front_rows_copy(ctx)
+	}
 	length^ = c.long(len(ctx.clipboard))
 	return raw_data(ctx.clipboard)
 }

@@ -4725,6 +4725,343 @@ of that case leave the widths).
 builds, ten launches each: no row marked; instructions -0.1 % and
 +0.0 %, memory -0.1 % and -0.3 %.
 
+## The source view: the display and the switch (2026-12-15)
+
+The Markdown source as plain text (`src/source`), with a new case of
+`bench.m`, `source`: the switch from the page at the top, a scroll
+pass, the jump to the end, new widths there, and the switch back.
+
+`core.py --base origin/main --documents long,cjk --runs 6`: no row of
+the page is marked, and the instructions of each are within 1.3 % of
+`main` (scroll frame, glyphs ready: +0.5 % and +0.6 %; a typed
+character: 0.0 to +0.5 %). Only the CPU of the full run is more, by the
+new case, which `main` does not have.
+
+| | long (1.1 MB) | cjk (293 KB) | prose10 (9.8 MB) |
+| --- | --- | --- | --- |
+| The switch from the page at the top, with its frame (ms) | 8.74 | 98.3 | 7.80 |
+| Scroll frame, mean (CPU ms) | 0.322 | 1.83 | 0.374 |
+| Scroll frame, 99 of 100 are below (CPU ms) | 2.88 | 60.9 | 4.42 |
+| To the end, layout and first frame there (ms) | 7.89 | 18.5 | 7.99 |
+| A new width at the end, layout and frame (ms) | 8.29 | 8.55 | 8.08 |
+| The switch back to the page at the end, with its frame (ms) | 7.80 | 89.4 | 29.2 |
+
+(`prose10` from a run of the case alone, before the last changes of
+the review.) The times of one frame have the wait for the display in
+them (about 8 ms). The numbers of `cjk` are the cost of the pictures of
+glyphs that the process draws for the first time, which the page has
+too: its first view of that document is 104 ms, and its scroll frames
+with new glyphs are 1.82 ms in the mean and 58 ms for 99 of 100.
+
+## The source view: the caret and the keys (2026-12-15)
+
+The caret, the selection, and the edits of the source view, with new
+steps in the case `source` of `bench.m`: ten typed characters at a
+caret with the view at the end of the text and ten with the view at
+its top (each with its frame), Return, Undo, ten steps of the caret up
+and down, and the same count of Backspace. The case fails when the
+length of the text or the offset of the caret is not what the keys must
+give (it does not compare the bytes, nor the place of each step of the
+caret).
+
+`core.py --base feature/native-source-view --documents long,prose10
+--runs 6` (the branch of the part before): no row of the page is
+marked, and each heap is the same. Two rows of the page had a wide
+spread in that run (a step of the caret, +33 % for `prose10`; the copy
+of all of the text, +31 % for `long`): eight more runs of their cases
+(`--case select --case type`) give +0.5 to +1.4 % and +0.7 to +0.8 %,
+and a typed character −0.4 to +0.3 %. The switch back to the page has
+10.9 % more instructions for `long`: the case has a caret in the source
+now, and the switch puts it on the page.
+
+The Mac was busy for these runs (load 9), so the rows are instructions
+(millions), which the load does not change.
+
+| | long (1.1 MB) | prose10 (9.8 MB) |
+| --- | --- | --- |
+| A typed character, the view at the end | 7.26 | 2.54 |
+| A typed character, the view at the top | 18.2 | 4.39 |
+| Return at the caret | 6.79 | 1.08 |
+| A step of the caret up or down | 1.17 | 0.76 |
+| Heap after the scroll, the jump, and the new widths (MB) | 16.3 | 62.0 |
+
+A key in the page at the same two offsets of `long` is 14.2 and 23.4
+million instructions (one run of a copy of the case with those steps):
+the source view does less for a key than the page, and most of its
+work is the parse of the blocks around the edit, which the two share.
+In a quiet run before the review of the code, a typed character in
+`long` was 0.46 ms of CPU at the end and 1.15 ms at the top, and a step
+of the caret 0.09 ms. `long` costs more than `prose10` for a key
+because its blocks around the edit are larger, not because of its
+count of lines.
+
+The heap row is read before the keys: the checks of the case ask the
+core for a copy of all of the source (`mdcore_source`, the copy of
+Select All), and the core keeps those copies, which is 48 MB for
+`prose10` and is no memory of the source view.
+
+## The source view: the looks of the Markdown (2026-12-15)
+
+The source view gives its lines the looks of their Markdown: one parse
+of a piece of the document for its marks, the grammar of the language
+for code in a fence, and fonts and colors for the parts of a line.
+
+`core.py --base feature/native-source-editing --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions (the largest difference of a
+page row is 1.3 %), so the page costs what it did. The rows of the
+source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 50.0, 117 | 59.8, 75.6 | 44.7, 64.2 |
+| Scroll frame, mean | 0.63, 1.17 | 0.74, 0.84 | 0.71, 0.76 |
+| To the end, layout and first frame | 4.93, 12.6 | 6.34, 9.01 | 8.74, 11.9 |
+| A typed character, the view at the end | 7.36, 13.7 | 1.66, 2.03 | 1.26, 1.57 |
+| A typed character, the view at the top | 18.1, 19.5 | 4.32, 4.76 | 3.25, 4.19 |
+| Return at the caret | 6.80, 12.9 | 1.07, 1.33 | 0.98, 1.07 |
+| A step of the caret up or down | 1.12, 1.12 | 1.16, 1.13 | 1.05, 0.83 |
+
+(The "before" numbers are from the percent of the run, so their last
+digit is not exact.) The heap after the case is 16.3 to 16.7 MB for
+`long`, 62.9 to 63.3 MB for `prose10`, and 9.28 to 9.60 MB for `real`.
+
+The new work is the parse of the pieces of the lines that show, one
+time for each piece. `prose10` and `real` are what a document costs: a
+key is 0.3 to 0.9 million instructions more, and the switch 16 to 20
+million more (the times of the run do not show it: the switch is 8 to
+10 ms with its frame for the two builds). `long` is the short document
+128 times, so it has 3,200 definitions of links with 25 names: a piece
+that uses a name is parsed with each definition of that name, 128 of
+them, as the page parses it for a key (a key at the end of the page of
+`long` is 7.65 million instructions). A typed key parses its piece two
+times now, one for the document and one for the marks; a step of the
+caret makes no looks.
+
+The Mac was busy for this run too, so the times have a wide spread and
+the instructions are the numbers to read.
+
+## The source view: the rules of the keys and the format commands (2026-12-15)
+
+The source view has the rules of an editor for Return, Tab, and
+brackets, and the format commands of the bar. Each format command reads
+a target that the view makes from its caret, so the commands of the
+page go through the same code as before with one more record.
+
+`core.py --base feature/native-source-colors --documents
+long,prose10,real --runs 6` (the branch of the part before), two runs:
+no row of the page is marked for its instructions, and the largest
+difference of a page row is 2.5 % in one run and 1.3 % in the other. The
+full run has the same count (+0.3 %, 0.0 %, +0.1 %). The rows of the
+keys in the source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.24 | 1.36, 1.37 |
+| A typed character, the view at the top | 19.5, 19.4 | 4.75, 4.75 | 4.20, 4.20 |
+| Return at the caret | 12.8, 12.8 | 1.32, 1.31 | 1.07, 1.08 |
+| A typed character and the state of the bar | 13.2, 19.1 | 1.72, 1.80 | 1.37, 1.38 |
+
+(The "before" numbers are from the percent of the run.) The last row is
+new with this part: the app asks for the state of the formatting bar
+(`mdcore_format_state`) after each change of the text, and before this
+part the source view had no answer to give. The answer needs the marks
+of the block of the caret, which is one parse of that block (of one row
+in a table), kept until the source changes: a step of the caret in the
+block parses nothing. In `prose10` and `real` that is 0.01 to 0.08
+million instructions for a key. In `long` it is 5.9 million: each
+paragraph there has links by name, and the document has 128 definitions
+of each name (the same cause as for the looks, in the section before).
+The piece of the looks is parsed for the same key, so one parse could
+give the two; that is open.
+
+In `real`, the rows "a new width at the end" and "a step of the caret"
+of the source view differ by 20 to 30 % between runs of one build, and
+"a typed character, the view at the end" did so in the first run: work
+moves between them with the order of the threads, and the count of the
+full run does not change. Read them with the full run.
+
+The app, `app.py` with Release builds of this part and the part
+before it (2026-12-17, after the review fixes), the Mac busy (load 13
+to 28), ten launches each in turns: no row counts. The instructions of
+the app process 6 s after the first frame are 3,688 and 3,699 million
+for `short` (+0.3 %) and 4,807 and 4,799 million for `long` (-0.2 %),
+the drawn first frame 625 and 628 ms, and 632 and 634 ms, and the
+memory the same (65 and 91 MB). The rules of the keys run only for a
+key in the source, which a launch does not have.
+
+## The source view: Find, the rows of an item, and the band of the caret (2026-12-16)
+
+The source view has Find (its own matches, as ranges of bytes), the
+rows of a long item or quote under its text, lines from right to left,
+a band behind the line of the caret, and Writing Tools.
+
+`core.py --base feature/native-source-rules --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions, the three rows of Find on the
+page have the same count (-0.1 %, 0.0 %, 0.0 %), and the full run has
++0.2 %, +0.4 %, +0.3 %. One page row moves between runs and not with
+the code, as in the part before: a step of the caret to the left or to
+the right in `prose10` (1.15 million ±21 %).
+
+The rows of the source view, in millions of instructions (before,
+after; "–" for a row that this part made):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| To the end, layout and first frame there | 12.6, 12.6 | 9.1, 9.2 | 11.9, 11.9 |
+| A new width at the end, layout and frame | 7.0, 7.5 | 14.9, 14.9 | 9.4, 9.5 |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.23 | 1.35, 1.32 |
+| A step of the caret up or down | 1.09, 1.19 | 1.11, 1.20 | 1.03, 1.12 |
+| Find, a new text in all of the source, with its frame | –, 29.6 | –, 229 | –, 13.3 |
+| Find, a step to the next match | –, 0.72 | –, 1.17 | –, 0.96 |
+| A typed character while the matches show | 13.1, 13.2 | 1.72, 1.74 | 1.35, 1.47 |
+
+- A step of the caret is 8 to 9 % more: the band, and the colors of the
+  numbers of two lines, which are changed in the display list as it is
+  and sent again. The first form made the display list again for each
+  step to another line (the glyphs of five views); a review found it
+  before it was measured.
+- A key while the matches show costs what a key costs (+0.02 to +0.12
+  million): the search reads the text around the change only, and
+  stops where it is the search of before again. The page finds all of
+  its matches again after a key (184 million in `prose10`).
+- A new text in 10 MB is 229 million instructions, near the 182 million
+  of the page for the same word (the source has the marks and the
+  addresses of links too). Its time in the table of the run is 50 ms
+  against 18 ms for the page. That is the place of the case in the
+  program and not the code: the same scan three times in a row there
+  took 53, 32, and 22 ms, and 20.5 ms alone in a test. (The two rows
+  do not measure the same work: the row of the source has its frame
+  in it, the one of the page has not, in its time and in its
+  instructions. So neither compares the scans alone; the three scans
+  in a row and the test alone do.)
+
+Three things were found by these runs and taken out, each one a
+regression that a table of times alone did not show:
+
+- One procedure for the step of the two searches (a finding of the
+  review) made the search of the page 13 to 15 % more instructions.
+  The page has its loop as it was, and the source has a copy of it.
+  The same when the search of the source called the procedure of the
+  page: +2 to 3 % for the page, which then was no part of its caller
+  any more.
+- The hang of a row asked the shaped text where the prefix ends: +47 %
+  for the layout at the end of `real`, and +56 % for a key there. A
+  prefix is spaces and marks of one width in the font of code, so the
+  hang is their count times that width; the shaped text is asked only
+  for a prefix with a tab.
+- A guess of the rows of a line that counts the hang read the prefix
+  of each line at each new width: +27 % for that step in `prose10`.
+  The guess is as it was.
+
+## The source view as a whole (2026-12-16)
+
+The five parts above made the source view. This is the page of the
+core with all of them, against the commit of `main` that the first part
+started from, and the source view by itself in the core and in the app.
+
+**The page.** `core.py --base 6d9d8720 --documents long,prose10,real
+--runs 6`: the instructions of each row of the page are in ±1.3 % of
+the base (the parse −0.2 % in the three documents; a scroll frame −0.3
+to +0.2 %; a typed character −0.0 to +1.3 %; a step of the caret −1.0 to
++0.7 %; Find −0.1 to +0.1 %; to the end −0.1 to +0.1 %). The heap at the
+first frame, after the scroll passes, and with all of the document laid
+out is the same (14.4, 16.1, 20.7 MB in `long`; 58.0, 60.5, 92.6 MB in
+`prose10`; 6.44, 8.4, 10.4 MB in `real`). One row is marked: Copy of all
+of the text in `long`, −47 %, a row of 0.7 ms with ±25 to 37 % between
+its runs. The full run has +20.6 %, +2.7 %, +15.9 % instructions: the
+program runs the case of the source view too, which the base does not
+have.
+
+**The source view, in the core** (millions of instructions; the time of
+the same run for a sense of size):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 117 (13.5 ms) | 75.3 (9.1 ms) | 64.2 (9.3 ms) |
+| Scroll frame, mean | 1.15 (0.45 ms) | 0.83 (0.43 ms) | 0.74 (0.37 ms) |
+| To the end, layout and first frame there | 12.7 | 9.27 | 11.8 |
+| A new width at the end, layout and frame | 8.94 | 14.8 | 9.37 |
+| A typed character, the view at the end | 13.4 | 2.24 | 1.34 |
+| A typed character, the view at the top | 19.5 | 4.24 | 4.09 |
+| A typed character and the state of the bar | 19.1 | 1.80 | 1.34 |
+| Return at the caret | 13.0 | 1.42 | 1.22 |
+| A step of the caret up or down | 1.19 | 1.19 | 1.16 |
+| Find, a new text in all of the source | 29.6 | 229 | 13.3 |
+| Find, a step to the next match | 0.72 | 1.16 | 0.96 |
+| A typed character while the matches show | 13.2 | 1.74 | 1.47 |
+| Heap after the new width, before the keys and Find (MB) | 16.6 | 63.2 | 9.53 |
+
+In these three documents only the search of a new text shows the size
+of the document plainly (it reads all of it). Two more steps grow with
+it, by less: a new width guesses the rows of each line (14.8 million at
+9.8 MB against 9.37 at 270 KB), and a typed character moves the start
+of each later line (4.24 against 4.09 million at the top; nothing at
+the end). Do not read the table as flat for a larger file. The heap of
+the row is read before the keys and Find (the checks of those rows ask
+the core for copies of all of the source), and it is below the heap of
+the page with all of the document laid out (20.7, 92.6, 10.4 MB): the
+view keeps the lines near it only. `long` costs more for a key than a
+document ten times its size: it has 3,200 link definitions with 128
+copies of each name, and a piece is parsed with the definitions that it
+uses (section "The looks of the Markdown").
+
+**The source view, in the app.** A Release build of the stack, in the
+background, 40 keys (a letter and Backspace in turns, 150 ms apart) at
+the top of the document in Edit Mode; the CPU and the instructions of
+the process for each key less its idle rate, and its memory footprint
+after the keys:
+
+| | The source view | The page |
+| --- | --- | --- |
+| `real`, a key | 13.1 million (8.8 ms) | 14.9 million (10.1 ms) |
+| `real`, footprint | 89 MB | 80 MB |
+| `prose10`, a key | 48.6 million (19.2 ms) | 63.6 million (34.6 ms) |
+| `prose10`, footprint | 213 MB | 202 MB |
+
+(The times are of the slow cores, which a process in the background
+runs on; read the instructions.) A key in the source view costs 12 to
+24 % less than a key in the page, and the source view adds 9 to 11 MB
+(the lines of the source and the colors of the ones near the view; the
+page keeps what it had, for the switch back). A profile of 60 keys in
+`real` (`sample`, a build with its names): 3.1 ms a key on the main
+thread for the source view against 4.6 ms for the page. The page lays
+out and shapes the paragraph of the key (1.3 ms), which the source view
+does not do. What is left is the same in the two: the refresh of the
+inspector and the outline of all of the document after a key (0.4 to
+0.6 ms; 3 ms at 10 MB), which is in Open work for the page since
+2026-12-15. The core row for the same place is 4.09 of the 13.1
+million (a typed character with the view at the top; the keys of the
+app are a letter and Backspace in turns, and the bar asks for its
+state after each, so the two are near and not the same step).
+
+The web editor is not in the table. Its keys could not be measured
+this way: a key that is sent to the process reaches the web view only
+when it has a caret, and a click in the background does not give it
+one. Its memory for the same step, for the direction only: 255 MB in six
+processes for `real` in Edit Mode, and 1.7 GB for `prose10`, which was
+still at work 45 s after the switch to Edit Mode.
+
+**The launch of the app.** `app.py base.app change.app --renderer
+native --documents short,long`, Release builds of `6d9d8720` and of the
+stack with its review fixes, ten launches each in turns: no row is
+marked. This is the record of `app.py` for the six parts together; the
+parts did not have one each.
+
+| | short | long |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 690 ±15%, 668 ±16% | 768 ±14%, 773 ±11% |
+| The start of the process to the drawn frame (ms) | 549 ±17%, 521 ±18% | 582 ±16%, 570 ±15% |
+| Instructions of the app process 6 s after the frame (millions) | 3419, 3413 (−0.2 %) | 4521, 4515 (−0.1 %) |
+| Memory of the app process then (MB) | 87.2 ±54%, 139 ±34% | 83.0 ±6%, 83.1 ±1% |
+| Highest memory until then (MB) | 158, 158 | 177, 177 |
+
+The memory of `short` 6 s after the frame is one of two values in each
+build (the runs are ±54 % and ±34 % around their medians, and the
+highest memory is the same 158 MB): the medians fell on the two sides,
+and the row is not marked.
+
 ## The page describes itself for accessibility (2026-12-16)
 
 The calls that describe the page to an accessibility client of a host

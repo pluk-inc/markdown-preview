@@ -265,6 +265,11 @@ bool mdcore_paragraph_below(void *ctx);
 // what goes). Does nothing with no caret. False when nothing changed: no
 // caret, no text, or a selection that has no edit.
 bool mdcore_insert(void *ctx, const char *utf8, long length);
+// mdcore_insert for the text of an input method while the reader makes
+// it (marked text): it goes in as it is, with no rule for a bracket or a
+// quote mark, because the next form of the text takes the place of
+// exactly these bytes.
+bool mdcore_insert_marked(void *ctx, const char *utf8, long length);
 // mdcore_insert for text that the reader did not type (a paste, Control-Y):
 // it is one step of Undo of its own, and typed text after it is another.
 bool mdcore_paste(void *ctx, const char *utf8, long length);
@@ -284,7 +289,9 @@ const char *mdcore_selection_part(void *ctx, long *from, long *to, long *length)
 // the source ends it, and so does an edit that changed more than the
 // part (marks that the core moved or took away): the tool's copy of the
 // range would not be the source any more. A refused edit leaves the
-// selection as it was. `was` is the source
+// selection as it was. While the Markdown source shows
+// (mdcore_set_source_mode), the new text takes the place of the bytes
+// of the part as they are, and no mark moves. `was` is the source
 // between the two offsets as the host read it. False, with no change,
 // with no caret, for a part that is not in the range, for a source that
 // has other text there now, and for a part that has no edit.
@@ -578,6 +585,28 @@ void mdcore_resize(void *ctx, double width, double height, double scale);
 // the view (a scroll bar that takes room). 0, the default, is the full
 // width. Call mdcore_resize after it.
 void mdcore_set_page_width(void *ctx, double width);
+
+// Shows the source of the document as plain text, or the page again: each
+// line of the Markdown with its number, in the font of code, and no
+// picture, table, or formula. The Markdown has its looks (bold, italic,
+// the color of links, gray marks, the colors of code in a fence), from
+// the colors of the style. The document, its text, and the steps of
+// Undo are the same ones in the two. The text at the top of the view
+// stays there: the page of the other view has another height and
+// another top (mdcore_page_area). The caret and the selection go with
+// the switch, as offsets of the same source. While the source shows, the
+// calls for the caret, the selection, the mouse, typed text, the delete
+// keys, the copy, Undo, and the format commands (mdcore_format_*,
+// mdcore_format_state) are for the source. The keys have the rules of
+// an editor of text there: mdcore_insert_break goes on with the mark of
+// a list item, the marks of a quote, or the indent of code (and takes
+// the mark of an item with no text away), mdcore_indent makes a level
+// of a list or puts in a tab, and one typed bracket or quote mark
+// (mdcore_insert) gets the one that closes it. Find (mdcore_find) looks
+// in the source then, and a search that is on goes on in the other
+// view after the switch, from the top of that view. A call that asks
+// for a thing of the page (an image, a table, a task) finds none.
+void mdcore_set_source_mode(void *ctx, bool on);
 
 // The core lays out a document where the view is, not from its top. What
 // nobody looked at has a height that is estimated from its text. So the
@@ -1377,7 +1406,9 @@ bool mdcore_note_at(void *ctx, double x, double y, long *number, bool *definitio
 bool mdcore_note_top(void *ctx, long number, long reference, double *y);
 // Find. Looks for a text in the text that the page shows (not in the
 // source: the marks of Markdown are not found, but for the ones that show
-// around the caret of an editor, which are text of the page then), with small and large
+// around the caret of an editor, which are text of the page then), or
+// in the Markdown source as it is while that shows
+// (mdcore_set_source_mode), with small and large
 // ASCII letters as the same letter; `word_start`: only at the start of a
 // word. The matches have a highlight on the page until a call with an
 // empty text. A call with a new text (or another `word_start`) goes to

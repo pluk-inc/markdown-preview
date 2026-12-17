@@ -201,22 +201,11 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 // order of the document (the order of `document.outline`), with its
 // part of the page laid out down to it.
 heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool) {
-	if l.doc == nil || index < 0 {
+	if l.doc == nil {
 		return
 	}
-	seen := 0
-	for part, p in l.doc.parts {
-		for &b, slot in document.part_blocks(part) {
-			if b.kind != .Heading {
-				continue
-			}
-			if seen == index {
-				return block_top(l, l.doc.starts[p] + slot)
-			}
-			seen += 1
-		}
-	}
-	return
+	block := document.heading_block(l.doc, index) or_return
+	return block_top(l, block)
 }
 
 // The tops of all of the headings, in the order of `heading_top`, in one
