@@ -1944,7 +1944,8 @@ extension AppDelegate: NativeRendererAppParts {
     func presentTable(markdown: String, title: String?, of page: NativeRendererView) {
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: page.assetBaseURL,
                                          textZoom: page.textZoom, documentURL: page.documentURL,
-                                         openMarkdownFile: page.markdownFileOpened, relativeTo: page.window)
+                                         openMarkdownFile: page.markdownFileOpened,
+                                         loadsWebImages: page.loadsWebImages, relativeTo: page.window)
     }
 
     func presentDiagram(svg: String, title: String?, of page: NativeRendererView) {
