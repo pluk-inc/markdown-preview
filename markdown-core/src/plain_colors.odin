@@ -246,16 +246,15 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			paint_color(&paint, start, end, PLAIN_TITLE)
 			paint_style(&paint, start, end, source.LOOK_BOLD)
 		case .Rule:
-			// Not the marks of its quotes before it ("> ---", "- > ---"),
-			// which keep their gray: the parser reports no mark of a
-			// quote for a rule. A rule has no ">" of its own.
-			from := start
-			for i in start ..< end {
-				if src[i] == '>' {
-					from = i + 1
+			// With the mark of a list item before it ("- > ---"), but
+			// not the marks of its quotes, which keep their gray: the
+			// parser reports no marks of the line of a rule. A rule has
+			// no ">" of its own.
+			for at in start ..< end {
+				if src[at] != '>' {
+					paint_color(&paint, at, at + 1, PLAIN_TITLE)
 				}
 			}
-			paint_color(&paint, from, end, PLAIN_TITLE)
 		case .Paragraph:
 			// A formula in a fence ("```math") is a paragraph of the
 			// document: its two fence lines are marks, as the ones of
