@@ -112,8 +112,10 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 				break
 			}
 			inner = line_lead(source, inner, line_end, b.quote_depth)
+			// A mark has a space after it, or ends the line: "+text" is
+			// text.
 			inner_end, _, inner_found := list_mark_at(source, inner, line_end)
-			if !inner_found {
+			if !inner_found || (inner_end < line_end && source[inner_end] != ' ' && source[inner_end] != '\t') {
 				break
 			}
 			lead, mark_end = inner, inner_end
