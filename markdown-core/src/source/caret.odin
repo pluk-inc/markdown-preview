@@ -303,11 +303,14 @@ find_quads :: proc(v: ^View, matches: [][2]i32, active: int, y0, y1: f64, scale:
 		if kept == nil {
 			continue
 		}
-		start, end := line_range(v, line)
+		start, _ := line_range(v, line)
+		// The start of the next line: after all of the line break
+		// ("\r\n" too). None after the last line.
+		next := line + 1 < len(v.starts) ? int(v.starts[line + 1]) : -1
 		if len(kept.rows) == 0 {
 			// An empty line: a match of its line break has the width
 			// of a caret at its start.
-			if n := range_after(matches, start); n < len(matches) && int(matches[n][0]) <= start && end < len(v.text) {
+			if n := range_after(matches, start); n < len(matches) && int(matches[n][0]) < next {
 				color := n == active ? v.style.find_active : v.style.find
 				append(out, rect(v.text_x, 2, top + f64(v.row - v.bar) / 2, v.bar, color, scale, origin_y, FIND_RADIUS))
 			}
@@ -328,7 +331,7 @@ find_quads :: proc(v: ^View, matches: [][2]i32, active: int, y0, y1: f64, scale:
 			}
 			// The last row has the line break of the line too: a match of
 			// it alone shows at the end of the row.
-			stop := start + row.end + int(k == len(kept.rows) - 1 && start + row.end < len(v.text))
+			stop := k == len(kept.rows) - 1 && next >= 0 ? next : start + row.end
 			for n := at; n < len(matches) && int(matches[n][0]) < stop; n += 1 {
 				a, b := max(int(matches[n][0]) - start, row.start), min(int(matches[n][1]) - start, row.end)
 				x0, x1 := text.line_x_span(row, a, b)
