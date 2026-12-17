@@ -4,6 +4,7 @@ package document
 
 import "../base"
 import "core:mem"
+import "core:sync"
 
 Inline :: enum u8 {
 	Bold,
@@ -303,12 +304,6 @@ Block :: struct {
 	// (`Address.spaces`). 0 for each other block. Counted with the empty
 	// paragraphs (`count_empties`).
 	end_spaces:  u16,
-	// How many bytes of the source the lines of the block have, from
-	// `source`: to the start of the line after its last one (the
-	// parser says; the closing fence of code and the line under a
-	// heading are lines of the block, the empty lines after it are not).
-	lines:       u32,
-	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
 	// The block has another shape with the caret in it in Edit Mode, so
 	// the blocks are parsed again for a caret that comes to it or goes
 	// (`reveal_block` of the core). It is text of a block of raw HTML
@@ -320,6 +315,18 @@ Block :: struct {
 	// The block is such a block of HTML as its source: each line of it
 	// as it is, in the font of code. Return in it is a line break.
 	html_source: bool,
+	// How many bytes of the source the lines of the block have, from
+	// `source`: to the start of the line after its last one (the
+	// parser says; the closing fence of code and the line under a
+	// heading are lines of the block, the empty lines after it are not).
+	lines:       u32,
+	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
+	// For each level of `nest` (a bit from the outer one): an item of a
+	// numbered list, also when it is a task.
+	ordered:     u32,
+	// For each level of `nest`: the block is the first of a list there
+	// (two lists can follow each other, as `1.` and `2)` do).
+	lists:       u32,
 }
 
 // The limit of the parser for the uses of definitions of links, for a
@@ -507,6 +514,16 @@ Document :: struct {
 	// and not all of the text into new memory.
 	spare:      []u8,
 	spare_same: int,
+	// Goes up with each change of the blocks or of their texts
+	// (`changed`), for a reader of them that keeps what it read (an
+	// accessibility client of a host). Atomic: read with no lock.
+	revision:   int,
+}
+
+// Notes a change of the blocks of a document or of their texts
+// (`Document.revision`).
+changed :: proc(doc: ^Document) {
+	sync.atomic_add(&doc.revision, 1)
 }
 
 // The range of the source that a block has: from the start of its first
@@ -555,6 +572,14 @@ block_at_offset :: proc(doc: ^Document, offset: int) -> int {
 		}
 	}
 	return doc.starts[lo - 1] + first - 1
+}
+
+// `block_at_offset`, and if the offset is in the lines of the block:
+// false for one in the empty lines after it, and before the first block
+// (front matter, a definition of a link at the start).
+block_of_offset :: proc(doc: ^Document, offset: int) -> (block: int, inside: bool) {
+	block = block_at_offset(doc, offset)
+	return block, offset >= block_start(doc, block) && offset <= content_end(doc, block)
 }
 
 // How many lines of the source end between two offsets. A line ends
@@ -741,6 +766,7 @@ set_task_done :: proc(doc: ^Document, line: int, done: bool, mark: ^int = nil, w
 		}
 		b.marker = done ? .Task_Done : .Task_Open
 		b.done = done
+		changed(doc)
 		if mark != nil && doc.source[counted] != (done ? 'x' : ' ') {
 			mark^ = counted
 			if was != nil {

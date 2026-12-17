@@ -34,8 +34,12 @@ line_ending :: proc(source: []u8) -> string {
 // - At the end of each other text, an empty paragraph after the lines
 //   of the block: after the line under a heading, and after the marks
 //   that end bold text, which are after the caret in the source.
+// - At the start of the text of a heading, an empty paragraph before
+//   it, and the caret stays in the heading. For the first block, a
+//   heading of the same level with no text before it.
 // - In the text, the text after the caret is a paragraph of its own:
 //   two line breaks for the spaces and the line break at the caret.
+//   The spaces of the mark before the text ("# ") stay.
 //
 // The text takes the place of the source from `start` to `end`. False
 // where Return does nothing here: in a table (`mdcore_insert_break`
@@ -87,22 +91,61 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 			return done(&out, offset, offset, caret)
 		}
 		line := max(line_start(source, offset), block_begin)
-		// The indent, and as many marks of a quote as the block is in
-		// quotes: a ">" after those is a character of the code.
-		lead, quotes := line, 0
-		for lead < offset && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && quotes < b.quote_depth)) {
-			quotes += int(source[lead] == '>')
-			lead += 1
-		}
+		lead := line_lead(source, line, offset, b.quote_depth)
 		strings.write_string(&out, nl)
 		strings.write_bytes(&out, source[line:lead])
 		return done(&out, offset, offset, offset + len(nl) + lead - line)
 	}
 	if !at_end {
+		// Where the text of the block starts in the source, after the
+		// marks of its first line ("# ", "> ", "- "), as the parser gives
+		// it. Only where it is used: for a heading, and for spaces before
+		// the caret in a paragraph.
+		line, text_start := block_begin, block_begin
+		if b.kind == .Heading || (b.kind == .Paragraph && offset > block_begin && (source[offset - 1] == ' ' || source[offset - 1] == '\t')) {
+			lines := block_lines(doc, at.block)
+			defer delete(lines)
+			if len(lines) > 0 {
+				line, text_start = lines[0].line, lines[0].start
+			}
+		}
+		// At the start of the text of a heading (or in its "#"s that show
+		// at the caret): the heading stays, and the new line is before
+		// it, with the caret at the start of its text still. After a
+		// block that can have empty paragraphs, one more empty line
+		// between the two (two where none is). For the first block, a
+		// heading of the same level with no text, which keeps the space
+		// after its "#"s, so it has a place for the caret. A heading by
+		// the line under it has no mark before its text: as other text.
+		if b.kind == .Heading && offset <= text_start && b.quote_depth == 0 && b.list_depth == 0 {
+			// The empty lines after the block before it must reach the
+			// line of the heading: ones after a definition of a link or
+			// raw HTML between the two are not counted.
+			empty: int
+			after_block := at.block > 0 && takes_empties(block_at(doc, at.block - 1), in_list(b))
+			if after_block {
+				first: int
+				first, empty = block_empty_lines(doc, at.block - 1)
+				after_block = len(strings.trim_space(string(source[min(first, line):line]))) == 0
+			}
+			if after_block || line < text_start {
+				if !after_block {
+					strings.write_bytes(&out, source[line:text_start])
+					strings.write_string(&out, nl)
+				} else if empty == 0 {
+					strings.write_string(&out, nl)
+				}
+				strings.write_string(&out, nl)
+				return done(&out, line, line, text_start + strings.builder_len(out))
+			}
+		}
 		// In the text: the spaces around the caret and one line break
 		// after it go, so the two halves have one empty line between.
+		// Not the spaces before the start of the text, which are of
+		// the mark of the block ("# ", "- "): a mark with no space
+		// after it and no text has no place for the caret.
 		start, end = offset, offset
-		for start > block_begin && (source[start - 1] == ' ' || source[start - 1] == '\t') {
+		for start > text_start && (source[start - 1] == ' ' || source[start - 1] == '\t') {
 			start -= 1
 		}
 		for end < len(source) && (source[end] == ' ' || source[end] == '\t') {
@@ -244,8 +287,14 @@ empty_item :: proc(doc: ^Document, block: int) -> (start, end: int, ok: bool) {
 // that a list item cannot have.
 @(private)
 item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
-	source := doc.source
-	at := block_start(doc, block)
+	b := block_at(doc, block)
+	return item_mark_at(doc.source, block_start(doc, block), b.marker == .Task_Open || b.marker == .Task_Done, out)
+}
+
+// `item_mark` for a mark that is at `at` of the source, after spaces;
+// `task`: the item has a box.
+item_mark_at :: proc(source: []u8, at: int, task: bool, out: ^strings.Builder) -> bool {
+	at := at
 	start := at
 	for at < len(source) && (source[at] == ' ' || source[at] == '\t') {
 		at += 1
@@ -273,8 +322,7 @@ item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
 		return false
 	}
 	strings.write_byte(out, ' ')
-	b := block_at(doc, block)
-	if b.marker == .Task_Open || b.marker == .Task_Done {
+	if task {
 		strings.write_string(out, "[ ] ")
 	}
 	return true
@@ -320,6 +368,18 @@ new_list_mark :: proc(doc: ^Document, block: int) -> (at: int, mark: u8) {
 		return mark_end - 1, '.'
 	}
 	return
+}
+
+// Where the text of a line starts, at `limit` at most: after its indent
+// and as many marks of a quote as `quotes` (the quotes that its block is
+// in): a ">" after those is a character of the text.
+line_lead :: proc(source: []u8, line, limit, quotes: int) -> int {
+	lead, found := line, 0
+	for lead < limit && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && found < quotes)) {
+		found += int(source[lead] == '>')
+		lead += 1
+	}
+	return lead
 }
 
 // The marks of quotes and the spaces at the start of a line, from `at`:

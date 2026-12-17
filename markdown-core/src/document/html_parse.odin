@@ -244,7 +244,7 @@ html_image :: proc(p: ^Parser, token: Html_Token, at, length: int) {
 		target.height, _ = html_length(height)
 	}
 	append(&p.doc.links, target)
-	if p.images != nil && p.doc.count == p.places_block && at >= 0 {
+	if p.images != nil && noted(p) && at >= 0 {
 		append(p.images, Image_Source{start = at, end = at + length, html = true})
 	}
 	append_object(p, at, length, len(p.doc.links))

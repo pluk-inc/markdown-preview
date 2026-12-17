@@ -391,14 +391,7 @@ display_part :: proc(
 			span: ^document.Span
 			raise: f32
 			object := false // the span is the character of an image
-			// The number of a list item has the color of the text of
-			// the item, as the circle of a bullet has (softer in a
-			// quote); text with no span is soft. The title of an alert
-			// with no title of its own has the color of its kind.
-			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-			if para.tint > 0 {
-				color = alert_color(l, document.Alert_Kind(para.tint - 1))
-			}
+			color := plain_line_color(l, para)
 			// Code with colors: the glyphs of a run of the code have the
 			// color of its role, and the text between two runs has the
 			// color of its span, `plain`.
@@ -466,7 +459,7 @@ display_part :: proc(
 					at := buffer.glyphs.at[k]
 					px := (line.x + f32(at.x)) * scale
 					py := at.y == 0 && raise == 0 ? row : f32(page_pixel(part.top, baseline - raise - f32(at.y), scale) - origin_y)
-					if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
+					if quad, ok := text.glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
 						glyphs[count] = quad
 						count += 1
 					}
@@ -483,29 +476,15 @@ display_part :: proc(
 	}
 }
 
-// The quad of a glyph of a font of the cache, with its pen at `px` and
-// the line that it stands on at the whole pixel `py` (device pixels).
-// False for a glyph with no pixels. Inline by force: it is the work of
-// the loop over the glyphs of a frame.
-glyph_quad :: #force_inline proc(cache: ^text.Glyph_Cache, font: u16, id: u16, px, py: f32, color: base.Color) -> (quad: base.Quad, ok: bool) {
-	fx := math.floor(px)
-	bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-	e := text.cache_get(cache, font, id, bin)
-	if e.w == 0 {
-		return
+// The color of the text of a paragraph with no spans to say it. The
+// number of a list item has the color of the text of the item, as the
+// circle of a bullet has (softer in a quote); text with no span is soft.
+// The title of an alert with no title of its own has the color of its
+// kind.
+@(private)
+plain_line_color :: proc(l: ^Layout, para: ^Para) -> base.Color {
+	if para.tint > 0 {
+		return alert_color(l, document.Alert_Kind(para.tint - 1))
 	}
-	return entry_quad(e, fx, py, color), true
-}
-
-// The quad of pixels of the atlas (a glyph, a shape of a formula) with
-// their origin at the whole pixels `fx`, `py`.
-entry_quad :: #force_inline proc(e: text.Glyph_Entry, fx, py: f32, color: base.Color) -> base.Quad {
-	return {
-		pos = {fx + f32(e.left), py - f32(e.top)},
-		size = {f32(e.w), f32(e.h)},
-		uv = {f32(e.x), f32(e.y)},
-		uvsize = {f32(e.w), f32(e.h)},
-		color = color,
-		kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
-	}
+	return para.src == nil && !para.quote ? l.style.text : l.style.secondary
 }

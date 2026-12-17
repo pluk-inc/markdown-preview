@@ -991,20 +991,14 @@ static bool case_scroll(NSData *source) {
     return true;
 }
 
-// To the end of the document, as the End key does: the layout there and
-// the first frame. Then a new width with the reader at the end, as one
-// step of a live resize: the new layout, which keeps the reader's place,
-// and the frame at the same scroll position.
-static bool case_end(NSData *source) {
+// New widths with the reader at a scroll position, as the steps of a
+// live resize: for each the new layout, which keeps the reader's place,
+// and the frame at the same position. Prints the median.
+static void resize_pass(void *ctx, const char *name, double bottom) {
     enum { WIDTHS = 5 };
-    void *ctx = open_view(source);
-    Span span = span_begin("end_frame_ms");
-    double bottom = go_to_end(ctx);
-    span_print(span, WALL, 1);
-
     double took[WIDTHS], counted[WIDTHS];
     for (int width = 0; width < WIDTHS; width++) {
-        span = span_begin("resize_at_end_ms");
+        Span span = span_begin(name);
         mdcore_note_scroll(ctx, bottom);
         mdcore_resize(ctx, VIEW_WIDTH - (width % 2 == 0 ? 40 : 0), VIEW_HEIGHT, VIEW_SCALE);
         draw(ctx, bottom);
@@ -1012,7 +1006,20 @@ static bool case_end(NSData *source) {
         took[width] = cost.wall_ms;
         counted[width] = cost.instructions;
     }
-    print_cost("resize_at_end_ms", median(took, WIDTHS), median(counted, WIDTHS));
+    print_cost(name, median(took, WIDTHS), median(counted, WIDTHS));
+}
+
+// To the end of the document, as the End key does: the layout there and
+// the first frame. Then a new width with the reader at the end, as one
+// step of a live resize: the new layout, which keeps the reader's place,
+// and the frame at the same scroll position.
+static bool case_end(NSData *source) {
+    void *ctx = open_view(source);
+    Span span = span_begin("end_frame_ms");
+    double bottom = go_to_end(ctx);
+    span_print(span, WALL, 1);
+
+    resize_pass(ctx, "resize_at_end_ms", bottom);
     mdcore_destroy(ctx);
     return true;
 }
@@ -1400,12 +1407,204 @@ static const char *find_check(void) {
     return NULL;
 }
 
+// The view of the source is not in a core from before it: as Find.
+extern void mdcore_set_source_mode(void *ctx, bool on) __attribute__((weak_import));
+
+// The Markdown source as plain text: the switch to it from the page at
+// the top of the document (the lines of all of the source, and the first
+// frame), a scroll pass through it, the jump to its end, a new width
+// there, and the switch back to the page with the reader at the end
+// (the layout of the page there, and its frame).
+static bool case_source(NSData *source) {
+    if (mdcore_set_source_mode == NULL) return true;
+    void *ctx = open_view(source);
+    Span span = span_begin("source_switch_ms");
+    mdcore_set_source_mode(ctx, true);
+    draw(ctx, 0);
+    span_print(span, WALL, 1);
+    scroll_pass(ctx, "source_scroll", scroll_end(ctx));
+    span = span_begin("source_end_ms");
+    double bottom = go_to_end(ctx);
+    span_print(span, WALL, 1);
+    resize_pass(ctx, "source_resize_ms", bottom);
+    // Before the keys: their checks ask for copies of all of the source
+    // (`mdcore_source`, the copy of Select All), which the core keeps.
+    printf("source_heap_mb %.2f\n", heap_mb());
+
+    // Keys in the source, as an editor has them: a click puts the caret
+    // in a line of the view, each key goes in at the caret, and then
+    // each is taken out again. First with the view at the end of the
+    // text, then at its top, where each line after the key moves.
+    enum { KEYS = 10 };
+    bool typed = true;
+    const struct {
+        const char *name;
+        double scroll;
+    } places[] = {{"source_type_end_cpu_ms", bottom}, {"source_type_top_cpu_ms", 0}};
+    for (int place = 0; place < 2; place++) {
+        double scroll = places[place].scroll;
+        mdcore_note_scroll(ctx, scroll);
+        draw(ctx, scroll);
+        long length_before = 0;
+        mdcore_source(ctx, &length_before);
+        bool caret = mdcore_caret_set(ctx, VIEW_WIDTH / 2, scroll + VIEW_HEIGHT / 2);
+        // A core from before the source had a caret: nothing to measure.
+        if (!caret) break;
+        long offset = mdcore_caret_offset(ctx);
+        span = span_begin(places[place].name);
+        for (int key = 0; caret && key < KEYS; key++) {
+            mdcore_insert(ctx, "x", 1);
+            draw(ctx, scroll);
+        }
+        span_print(span, CPU, KEYS);
+        long length_typed = 0;
+        mdcore_source(ctx, &length_typed);
+        typed = typed && caret && length_typed == length_before + KEYS && mdcore_caret_offset(ctx) == offset + KEYS;
+        if (place == 0) {
+            // A line break, and a step of Undo for it.
+            span = span_begin("source_return_cpu_ms");
+            mdcore_insert_break(ctx);
+            draw(ctx, scroll);
+            span_print(span, CPU, 1);
+            typed = typed && mdcore_undo(ctx);
+            draw(ctx, scroll);
+            // A key as the app has it: the host asks for the state of
+            // the formatting bar after each change of the text.
+            span = span_begin("source_type_state_cpu_ms");
+            for (int key = 0; key < KEYS; key++) {
+                mdcore_formatting state;
+                mdcore_insert(ctx, "x", 1);
+                mdcore_format_state(ctx, &state);
+                draw(ctx, scroll);
+            }
+            span_print(span, CPU, KEYS);
+            for (int key = 0; key < KEYS; key++) {
+                mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+            }
+            // Find in the source (a core from before it finds nothing):
+            // a new text, steps through its matches, and keys while
+            // the matches show, with the count that the host asks for.
+            if (mdcore_find != NULL && mdcore_find_count != NULL) {
+                long index = 0, total = 0;
+                double top = 0, high = 0;
+                span = span_begin("source_find_ms");
+                mdcore_find(ctx, "the", 3, false, false, false, &index, &total, &top, &high);
+                draw(ctx, scroll);
+                span_print(span, WALL, 1);
+                printf("source_find_matches %ld\n", total);
+                span = span_begin("source_find_step_cpu_ms");
+                for (int step = 0; step < KEYS; step++) {
+                    mdcore_find(ctx, "the", 3, false, step >= KEYS / 2, false, &index, &total, &top, &high);
+                    draw(ctx, scroll);
+                }
+                span_print(span, CPU, KEYS);
+                span = span_begin("source_find_type_cpu_ms");
+                for (int key = 0; key < KEYS; key++) {
+                    mdcore_insert(ctx, "x", 1);
+                    mdcore_find_count(ctx, &index, &total);
+                    draw(ctx, scroll);
+                }
+                span_print(span, CPU, KEYS);
+                for (int key = 0; key < KEYS; key++) {
+                    mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+                }
+                mdcore_find(ctx, "", 0, false, false, false, &index, &total, &top, &high);
+            }
+        }
+        for (int key = 0; caret && key < KEYS; key++) {
+            mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+        }
+        draw(ctx, scroll);
+        long length_after = 0;
+        mdcore_source(ctx, &length_after);
+        typed = typed && length_after == length_before && mdcore_caret_offset(ctx) == offset;
+        if (place == 0) {
+            // The caret through the rows of the view, and back: after the
+            // check, as a step can stop at an end of a short text.
+            span = span_begin("source_caret_cpu_ms");
+            for (int step = 0; step < KEYS; step++) {
+                mdcore_caret_move(ctx, step < KEYS / 2 ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, false);
+                draw(ctx, scroll);
+            }
+            span_print(span, CPU, KEYS);
+        }
+    }
+    // Select All and the copy of it, then no selection.
+    if (mdcore_caret_offset(ctx) >= 0) {
+        mdcore_select_all(ctx);
+        long copied = 0, all = 0;
+        mdcore_selection_source(ctx, &copied);
+        mdcore_source(ctx, &all);
+        typed = typed && copied >= all - 3;
+        mdcore_select_none(ctx);
+    }
+    mdcore_note_scroll(ctx, bottom);
+    draw(ctx, bottom);
+    span = span_begin("source_back_ms");
+    mdcore_note_scroll(ctx, bottom);
+    mdcore_set_source_mode(ctx, false);
+    draw(ctx, bottom);
+    span_print(span, WALL, 1);
+    mdcore_destroy(ctx);
+    if (!typed) fprintf(stderr, "source: the keys did not give the text and the caret that they must\n");
+    return typed;
+}
+
+// The calls that describe the page to an accessibility client are not in
+// a core from before them: then the case is left out, as for Find.
+#ifdef MDCORE_DESCRIBES
+extern long mdcore_block_count(void *ctx) __attribute__((weak_import));
+extern long mdcore_blocks(void *ctx, long first, mdcore_block_info *out, long capacity) __attribute__((weak_import));
+extern const char *mdcore_block_text(void *ctx, long block, long cell, long *length) __attribute__((weak_import));
+extern long mdcore_block_inlines(void *ctx, long block, long cell, mdcore_inline *out, long capacity) __attribute__((weak_import));
+extern long mdcore_block_frames(void *ctx, long first, mdcore_frame *out, long capacity) __attribute__((weak_import));
+
+// What a full accessibility tree of the page costs, with the view at the
+// end: each block, its text (each cell of a table), and its links and
+// images (document only, no layout); then the frames of all blocks in
+// one walk, estimates where the page has no layout.
+static bool case_describe(NSData *source) {
+    if (mdcore_blocks == NULL) return true;
+    void *ctx = open_view(source);
+    go_to_end(ctx);
+    Span span = span_begin("describe_all_ms");
+    long count = mdcore_block_count(ctx);
+    mdcore_block_info *blocks = calloc((size_t)(count > 0 ? count : 1), sizeof *blocks);
+    mdcore_blocks(ctx, 0, blocks, count);
+    mdcore_inline items[64];
+    for (long block = 0; block < count; block++) {
+        long cells = blocks[block].kind == MDCORE_KIND_TABLE ? blocks[block].columns * blocks[block].rows : 1;
+        for (long cell = 0; cell < cells; cell++) {
+            long length = 0;
+            mdcore_block_text(ctx, block, cell, &length);
+            if (blocks[block].has_items) mdcore_block_inlines(ctx, block, cell, items, 64);
+        }
+    }
+    span_print(span, WALL, 1);
+    mdcore_frame *frames = calloc((size_t)(count > 0 ? count : 1), sizeof *frames);
+    span = span_begin("describe_frames_ms");
+    mdcore_block_frames(ctx, 0, frames, count);
+    span_print(span, WALL, 1);
+    printf("describe_blocks %ld\n", count);
+    free(frames);
+    free(blocks);
+    mdcore_destroy(ctx);
+    return true;
+}
+#else
+static bool case_describe(NSData *source) {
+    return true;
+}
+#endif
+
 static const struct {
     const char *name;
     bool (*run)(NSData *source);
 } CASES[] = {
     {"open", case_open},     {"scroll", case_scroll}, {"end", case_end},       {"change", case_change},
     {"type", case_type},     {"select", case_select}, {"find", case_find},     {"layout", case_layout},
+    {"source", case_source},
+    {"describe", case_describe},
 };
 enum { CASE_COUNT = sizeof CASES / sizeof CASES[0] };
 
