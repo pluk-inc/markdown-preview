@@ -51,10 +51,14 @@ enum NativePaperEPUB {
         }
         for done in loads { files[done.address] = await valueUnlessCancelled(done.load) }
         try Task.checkCancellation()
-        let (book, figures) = writer.package(files: files, metadata: EPUBExport.metadata(from: source.markdown),
-                                             fallbackTitle: fallbackTitle)
+        // A diagram whose file cannot be made keeps its source, as one that
+        // cannot be drawn does.
+        let figureFiles = await encoded(writer.figures)
+        try Task.checkCancellation()
+        let book = writer.package(files: files, figureFiles: figureFiles, metadata: EPUBExport.metadata(from: source.markdown),
+                                  fallbackTitle: fallbackTitle)
         guard !book.sections.isEmpty else { throw failure }
-        try await finish(book, figures: figures, to: url, failure: failure)
+        try await finish(book, to: url, failure: failure)
     }
 
     /// The value of a task, or nil as soon as the export is cancelled: a
@@ -82,29 +86,28 @@ enum NativePaperEPUB {
         NativePaperSession.encode(image, as: type)
     }
 
-    /// The files of the diagrams (a few at a time), the archive, and the
-    /// write: they take time, so not on the main thread, and in the task
-    /// of the export, so a cancel stops them.
-    @concurrent nonisolated private static func finish(_ book: EPUBPackage, figures: [BookWriter.Figure], to url: URL,
-                                                       failure: Error) async throws {
-        var book = book
-        var files: [EPUBPackage.Resource] = []
-        try await withThrowingTaskGroup(of: EPUBPackage.Resource.self) { group in
+    /// The PNG files of the diagrams by their paths, a few at a time, not
+    /// on the main thread. None for one that cannot be made.
+    @concurrent nonisolated private static func encoded(_ figures: [BookWriter.Figure]) async -> [String: Data] {
+        await withTaskGroup(of: (String, Data?).self) { group in
             var next = figures.makeIterator()
             func start() {
                 guard let figure = next.next() else { return }
-                group.addTask {
-                    guard let data = NativePaperSession.encode(figure.image, as: .png) else { throw failure }
-                    return .init(path: figure.path, mediaType: "image/png", data: data)
-                }
+                group.addTask { (figure.path, NativePaperSession.encode(figure.image, as: .png)) }
             }
             for _ in 0..<simultaneous { start() }
-            while let file = try await group.next() {
-                files.append(file)
+            var files: [String: Data] = [:]
+            while let (path, data) = await group.next() {
+                files[path] = data
                 start()
             }
+            return files
         }
-        book.resources += files.sorted { $0.path < $1.path }
+    }
+
+    /// The archive and the write: they take time, so not on the main
+    /// thread, and in the task of the export, so a cancel stops them.
+    @concurrent nonisolated private static func finish(_ book: EPUBPackage, to url: URL, failure: Error) async throws {
         guard let data = try? book.archiveData() else { throw failure }
         try Task.checkCancellation()
         try data.write(to: url, options: .atomic)
@@ -153,6 +156,9 @@ private struct BookWriter {
         case text(String)
         /// An image, with the size that its tag asks for (`mdcore_inline`).
         case image(address: String, alt: String, width: Double, height: Double, widthPart: Double)
+        /// A diagram: its file, the width of its picture, and the XHTML of
+        /// its source for when the file cannot be made.
+        case figure(path: String, width: Int, source: String)
     }
 
     /// A container of blocks (`mdcore_block_info.nest`).
@@ -185,7 +191,7 @@ private struct BookWriter {
     private(set) var imageAddresses: [String] = []
     private var resources: [EPUBPackage.Resource] = []
     /// The pictures of the diagrams, which become files after the pass.
-    private var figures: [Figure] = []
+    private(set) var figures: [Figure] = []
     /// The text of the section being written since its last image.
     private var text = ""
     /// The file of each formula by its source: the same formula, the same
@@ -297,7 +303,7 @@ private struct BookWriter {
                         lists.append((level, tag, "</ol></section>"))
                     } else {
                         // Also of a task: its number is kept with its box.
-                        let numbered = innermost && tag == "ol" && info.number > 1
+                        let numbered = innermost && tag == "ol" && info.number != 1
                         emit(numbered ? "<ol start=\"\(info.number)\">" : "<\(tag)>")
                         lists.append((level, tag, "</\(tag)>"))
                     }
@@ -363,7 +369,9 @@ private struct BookWriter {
             if let picture = figure(index) {
                 let path = "images/figure-\(resources.count + figures.count + 1).png"
                 figures.append((path, picture.image))
-                emit("<figure><img src=\"\(path)\" alt=\"\" width=\"\(Int(picture.width.rounded()))\"/></figure>")
+                flush()
+                sections[sections.count - 1].append(.figure(path: path, width: Int(picture.width.rounded()),
+                                                             source: "<pre><code>\(EPUBPackage.escape(plainText(index)))</code></pre>"))
             } else {
                 emit("<pre><code>\(EPUBPackage.escape(plainText(index)))</code></pre>")
             }
@@ -544,10 +552,13 @@ private struct BookWriter {
 
     // MARK: - The book
 
-    /// The book, with the files of its images, and the diagrams that
-    /// still have to become files.
-    func package(files: [String: File], metadata: EPUBExport.Metadata, fallbackTitle: String) -> (EPUBPackage, [Figure]) {
+    /// The book, with the files of its images and of its diagrams.
+    func package(files: [String: File], figureFiles: [String: Data], metadata: EPUBExport.Metadata,
+                 fallbackTitle: String) -> EPUBPackage {
         var resources = self.resources
+        for figure in figures {
+            if let data = figureFiles[figure.path] { resources.append(.init(path: figure.path, mediaType: "image/png", data: data)) }
+        }
         var paths: [String: String] = [:]
         for address in imageAddresses {
             guard let file = files[address], let mediaType = file.type.preferredMIMEType else { continue }
@@ -564,16 +575,23 @@ private struct BookWriter {
                     let alt = EPUBPackage.escape(alt)
                     guard let path = paths[address], let file = files[address] else { return alt }
                     // The size that its tag asks for, or the picture's own.
+                    // The height is a style: the book's style sheet gives
+                    // images an automatic height, which a property of the
+                    // tag does not change.
                     var size = ""
                     if widthPart > 0 {
-                        size = " style=\"width: \(String(format: "%.4g", widthPart * 100))%\""
+                        size = " style=\"width: \(String(format: "%.4g", widthPart * 100))%"
+                            + (height > 0 ? "; height: \(Int(height.rounded()))px" : "") + "\""
                     } else if width > 0 || height > 0 {
                         size = (width > 0 ? " width=\"\(Int(width.rounded()))\"" : "")
-                            + (height > 0 ? " height=\"\(Int(height.rounded()))\"" : "")
+                            + (height > 0 ? " style=\"height: \(Int(height.rounded()))px\"" : "")
                     } else {
                         size = " width=\"\(Int(file.width.rounded()))\""
                     }
                     return "<img src=\"\(path)\" alt=\"\(alt)\"\(size)/>"
+                case .figure(let path, let width, let source):
+                    guard figureFiles[path] != nil else { return source }
+                    return "<figure><img src=\"\(path)\" alt=\"\" width=\"\(width)\"/></figure>"
                 }
             }.joined()
             // Formulas are pictures: no section has MathML.
@@ -586,9 +604,8 @@ private struct BookWriter {
         }
         let first = headingBlocks.firstIndex { infos[$0].level == 1 } ?? (titles.isEmpty ? nil : 0)
         let firstTitle = first.map { titles[$0] } ?? ""
-        let book = EPUBPackage(title: metadata.title ?? (firstTitle.isEmpty ? fallbackTitle : firstTitle),
-                               authors: metadata.authors, language: metadata.language,
-                               sections: built, headings: navigation, resources: resources)
-        return (book, figures)
+        return EPUBPackage(title: metadata.title ?? (firstTitle.isEmpty ? fallbackTitle : firstTitle),
+                           authors: metadata.authors, language: metadata.language,
+                           sections: built, headings: navigation, resources: resources)
     }
 }
