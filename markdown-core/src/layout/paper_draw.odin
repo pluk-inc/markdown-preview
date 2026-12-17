@@ -10,6 +10,7 @@
 // x of the layout. Nothing is put on a whole pixel: paper has none.
 package layout
 
+import "core:unicode/utf8"
 import "../base"
 import "../document"
 import "../extension"
@@ -75,6 +76,15 @@ Paper_Image :: struct {
 	radius:     f32,
 }
 
+// The text of a link on a line: its rectangle (the height of the line)
+// and its number in the links of the document (`Document.links`). Not
+// drawn: a host makes the link of a PDF from it. A link on two lines has
+// a rectangle on each.
+Paper_Link :: struct {
+	x, y, w, h: f32,
+	link:       int,
+}
+
 Paper_Op :: union {
 	Paper_Fill,
 	Paper_Shape,
@@ -82,6 +92,7 @@ Paper_Op :: union {
 	Paper_Text,
 	Paper_Figure,
 	Paper_Image,
+	Paper_Link,
 }
 
 // The pieces of the text of a paragraph of paper where its color can
@@ -282,8 +293,8 @@ paper_card :: proc(l: ^Layout, d: Decor, zoom: f32, out: ^[dynamic]Paper_Op) {
 	append(out, side, fill)
 }
 
-// The text of a box: each line with the colors of its pieces, and the
-// pictures and formulas in it.
+// The text of a box: each line with the colors of its pieces, the
+// pictures and formulas in it, and the rectangles of its links.
 @(private = "file")
 paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number: int, done: bool, dy, from, to: f32, out: ^[dynamic]Paper_Op) {
 	part := &l.parts[p]
@@ -309,6 +320,9 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		// formula is then at its place in the line.
 		text_step := len(out)
 		append(out, Paper_Text{})
+		// The rectangle of the last link of the line: the next span of the
+		// same link (a bold word in it) makes it wider.
+		last_link := -1
 		if para.src == nil {
 			append(&pieces, text.Color_Piece{0, color, 0})
 		} else {
@@ -325,10 +339,28 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 				raise := .Note in span.style ? NOTE_RAISE * para.size : 0
 				if document.is_object(span) {
 					paper_object(l, para, line, span, baseline + dy, plain, out)
+					// A picture in a link (a badge) is a link of its width.
+					if link, linked := span_link(l, span); linked && span.start >= from_byte && span.end <= to_byte {
+						left, right := text.line_char_edges(line.line, span.start - para.base, span.end - para.base)
+						paper_link(out, &last_link, {line.x + left, line.top + dy, right - left, line.height, link})
+					}
 					continue
 				}
 				at := max(span.start, from_byte)
 				end := min(span.end, to_byte)
+				if link, linked := span_link(l, span); linked && at < end {
+					// Each character, as `link_at` finds them: the edges of
+					// a range are of its two ends, and text of the other
+					// direction can be between them. A character next to
+					// the last rectangle of the link makes it wider.
+					bytes := para.src.bytes[:]
+					for char := at; char < end; {
+						_, size := utf8.decode_rune(bytes[char:end])
+						left, right := text.line_char_edges(line.line, char - para.base, char + size - para.base)
+						char += size
+						paper_link(out, &last_link, {line.x + left, line.top + dy, right - left, line.height, link})
+					}
+				}
 				for at < end {
 					// The run of code at `at`, or the text before the next one.
 					for colored && r < len(code_runs) && int(code_runs[r].end) <= at {
@@ -367,6 +399,23 @@ overlaps :: proc(top, height, from, to: f32) -> bool {
 @(private = "file")
 on_page :: proc(top, from, to: f32) -> bool {
 	return top >= from - 0.01 && top < to - 0.01
+}
+
+// Adds the rectangle of a piece of a link: the last rectangle of the same
+// link on its line gets wider when the piece is next to it, on either
+// side (a character of the other direction is at its left).
+@(private = "file")
+paper_link :: proc(out: ^[dynamic]Paper_Op, last: ^int, rect: Paper_Link) {
+	before := last^ >= 0 ? &out[last^].(Paper_Link) : nil
+	if before != nil && before.link == rect.link && before.y == rect.y &&
+	   rect.x <= before.x + before.w + 0.5 && rect.x + rect.w >= before.x - 0.5 {
+		right := max(before.x + before.w, rect.x + rect.w)
+		before.x = min(before.x, rect.x)
+		before.w = right - before.x
+	} else if rect.w > 0 {
+		last^ = len(out)
+		append(out, rect)
+	}
 }
 
 // The picture of an image, or the formula, of a span of a line.

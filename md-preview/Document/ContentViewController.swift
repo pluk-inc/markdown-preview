@@ -646,7 +646,7 @@ final class ContentViewController: NSViewController {
             // The native page prints its own pages of paper, with the
             // text as the reader has it now.
             Task {
-                let didPrint = await NativePaperPrint.run(for: nativeRenderer, from: window)
+                let didPrint = await NativePaperPrint.run(for: nativeRenderer, assetBase: source.assetBaseURL, from: window)
                 completion?(didPrint)
             }
             return
@@ -660,13 +660,13 @@ final class ContentViewController: NSViewController {
         exportSource != nil && (!isShowingNativeRenderer || nativeRenderer != nil)
     }
 
-    /// Export reads the web page, which the native renderer does not load.
-    var hasExportableDocument: Bool {
-        exportSource != nil && !isShowingNativeRenderer
-    }
+    /// Export reads the web page, or the native renderer's paper (PDF
+    /// only), as Print does.
+    var hasExportableDocument: Bool { canPrintDocument }
 
     func exportDocument() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: false, from: window) { return }
         webView.exportDocument(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
@@ -677,12 +677,22 @@ final class ContentViewController: NSViewController {
 
     func exportPDF() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: true, from: window) { return }
         webView.exportPDF(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
             assetBaseURL: source.assetBaseURL,
             from: window
         )
+    }
+
+    /// The export panel of the native page, with only the PDF formats.
+    /// False for a web page.
+    private func exportNative(opensOnPDF: Bool, from window: NSWindow) -> Bool {
+        guard let nativeRenderer else { return false }
+        let assetBase = exportSource?.assetBaseURL
+        Task { await NativePaperPrint.export(nativeRenderer, assetBase: assetBase, opensOnPDF: opensOnPDF, from: window) }
+        return true
     }
 
     func zoomIn() { stepZoom(increasing: true) }
@@ -1260,9 +1270,7 @@ final class ContentViewController: NSViewController {
     /// Where a link of the native page goes, from its target as the
     /// document has it: resolved against the folder of the document.
     private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
+        MarkdownLinkTarget.resolve(href: href, assetBase: exportSource?.assetBaseURL)
     }
 
     /// The menu of a link of the native page: the items of the web page's

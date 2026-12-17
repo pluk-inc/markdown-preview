@@ -10,6 +10,7 @@ final class DocumentExportSession {
     // AppKit stores standard paper sizes in whole points.
     static let a4PaperSize = NSSize(width: 595, height: 842)
     static let serifFontFamily = "\"Liberation Serif\", \"Times New Roman\", \"Noto Serif CJK SC\", \"Source Han Serif SC\", \"Songti SC\", serif"
+    // The native renderer's form of this list: `NativeRendererStyle.PaperLook.serifFaces`.
 
     private struct PaperLayout: Equatable {
         let width: CGFloat
@@ -83,12 +84,7 @@ final class DocumentExportSession {
 
     func preparePDF(style: PDFStyle, using info: NSPrintInfo) async throws -> WKWebView {
         guard !isClosed else { throw CancellationError() }
-        if style == .a4Serif {
-            if info.orientation != .portrait { info.orientation = .portrait }
-            if info.paperSize != Self.a4PaperSize { info.paperSize = Self.a4PaperSize }
-            info.scalingFactor = 1
-            info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = false
-        }
+        if style == .a4Serif { Self.useA4Serif(info) }
         let width = style == .a4Serif
             ? (Self.a4PaperSize.width - 2 * MarkdownHTML.printPageMarginSidePoints) * 96 / 72
             : CGFloat(MarkdownHTML.contentColumnWidth)
@@ -137,6 +133,15 @@ final class DocumentExportSession {
         }
         pdfPreparation = preparation
         return try await preparation.value
+    }
+
+    /// The paper of "PDF Document (A4 Serif)": A4, upright, at its size,
+    /// with no headers and footers.
+    static func useA4Serif(_ info: NSPrintInfo) {
+        if info.orientation != .portrait { info.orientation = .portrait }
+        if info.paperSize != a4PaperSize { info.paperSize = a4PaperSize }
+        info.scalingFactor = 1
+        info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = false
     }
 
     /// WebKit's native scale tiles the unscaled layout horizontally above 100%.

@@ -4043,6 +4043,22 @@ Host_Paper_Image :: struct {
 	x, y, w, h, radius: f64,
 }
 
+// The steps of one kind of a page of paper, for the host.
+@(private = "file")
+paper_ops_of :: proc(ctx: ^Ctx, page: c.long, $T: typeid) -> []T {
+	ops, _, ok := paper_ops(ctx, page)
+	if !ok {
+		return nil
+	}
+	out := make([dynamic]T, context.temp_allocator)
+	for op in ops {
+		if item, is := op.(T); is {
+			append(&out, item)
+		}
+	}
+	return out[:]
+}
+
 // See the header.
 @(export)
 mdcore_paper_images :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Image, capacity: c.long) -> c.long {
@@ -4050,20 +4066,33 @@ mdcore_paper_images :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Pape
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	ops, _, ok := paper_ops(ctx, page)
-	if !ok {
-		return 0
+	images := paper_ops_of(ctx, page, layout.Paper_Image)
+	for image, n in images[:min(len(images), int(capacity))] {
+		out[n] = {raw_data(image.address), c.long(len(image.address)), f64(image.x), f64(image.y), f64(image.w), f64(image.h), f64(image.radius)}
 	}
-	count := 0
-	for op in ops {
-		if image, is_image := op.(layout.Paper_Image); is_image {
-			if count < int(capacity) {
-				out[count] = {raw_data(image.address), c.long(len(image.address)), f64(image.x), f64(image.y), f64(image.w), f64(image.h), f64(image.radius)}
-			}
-			count += 1
-		}
+	return c.long(len(images))
+}
+
+// A link of a page of paper for the host (`mdcore_paper_link`).
+Host_Paper_Link :: struct {
+	target:     [^]u8,
+	length:     c.long,
+	x, y, w, h: f64,
+}
+
+// See the header.
+@(export)
+mdcore_paper_links :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Link, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	links := paper_ops_of(ctx, page, layout.Paper_Link)
+	for link, n in links[:min(len(links), int(capacity))] {
+		target := ctx.doc.links[link.link].address
+		out[n] = {raw_data(target), c.long(len(target)), f64(link.x), f64(link.y), f64(link.w), f64(link.h)}
 	}
-	return c.long(count)
+	return c.long(len(links))
 }
 
 // See the header.
@@ -6216,6 +6245,25 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 	}
 	y^ = top
 	return ok
+}
+
+// See the header.
+@(export)
+mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid {
+		return 0
+	}
+	take_place(ctx)
+	fold_slide_end(ctx)
+	count, changed := layout.heading_tops(&ctx.page, out[:max(int(capacity), 0)])
+	if changed {
+		layout_changed(ctx)
+	}
+	return c.long(count)
 }
 
 // See the header.

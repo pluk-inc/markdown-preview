@@ -394,3 +394,40 @@ test_the_source_of_html_is_in_a_card :: proc(t: ^testing.T) {
 	testing.expect(t, first.x > card.x && first.top > card.y)
 	testing.expect(t, part.lines[box.line_end - 1].top + part.lines[box.line_end - 1].height < card.y + card.h)
 }
+
+// A picture is larger with the zoom of the page, as its text is: the
+// sizes of a picture and of its tag are of a page with no zoom.
+@(test)
+test_a_picture_grows_with_the_zoom :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "![a](a.png) <img src=\"b.png\" width=\"40\">\n", 600)
+	defer teardown(&f)
+	style := f.style
+	style.zoom = 1.5
+	begin(&f.page, &f.doc, style, 600)
+	all(&f.page)
+	sized(t, &f, "a.png", 100, 50)
+	sized(t, &f, "b.png", 80, 20)
+	all(&f.page)
+	block := document.block_at(&f.doc, 0)
+	look := f.page.parts[0].paras[0].look
+	seen := 0
+	for span in block.text.spans {
+		if _, is_formula := document.formula_target(&f.doc, span); !document.is_object(span) || is_formula {
+			continue
+		}
+		_, room, high, _, known := image_box(&f.page, look, span)
+		testing.expect(t, known)
+		target, _ := document.image_target(&f.doc, span)
+		seen += 1
+		switch target.address {
+		case "a.png":
+			testing.expect_value(t, room.width, 150)
+			testing.expect_value(t, high, 75)
+		case "b.png":
+			testing.expect_value(t, room.width, 60)
+			testing.expect_value(t, high, 15)
+		}
+	}
+	testing.expect_value(t, seen, 2)
+}

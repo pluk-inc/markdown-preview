@@ -690,6 +690,21 @@ typedef struct {
 // there are.
 long mdcore_paper_images(void *ctx, long page, mdcore_paper_image *out, long capacity);
 
+// A link on a page of paper: its target as the document has it (as
+// mdcore_link_at gives it: not resolved), valid until the next call that
+// changes the document, and the rectangle of its text on one line (the
+// height of the line), in the user space of mdcore_paper_draw. A link on
+// two lines has a rectangle on each.
+typedef struct {
+    const char *target;
+    long length;
+    double x, y, w, h;
+} mdcore_paper_link;
+
+// The links of a page of paper, for a host that makes a PDF with links:
+// at most `capacity` into `out`; returns how many there are.
+long mdcore_paper_links(void *ctx, long page, mdcore_paper_link *out, long capacity);
+
 // Lays out the last view heights of the document, so its end is at its
 // real height: for a scroll to the end. The text that the view shows now
 // stays where it is.
@@ -1337,6 +1352,11 @@ void mdcore_forget_code_views(void *ctx);
 // lays that part of the page out, so the page can be another height after
 // this (mdcore_page_area). False for no such heading.
 bool mdcore_heading_top(void *ctx, long index, double *y);
+// The heights where all of the headings start, in the same order, in one
+// walk of the document (mdcore_heading_top walks to its heading each
+// time): up to `capacity` of them in `out`. It lays out what is not laid
+// out, as mdcore_heading_top does. Returns the number of headings.
+long mdcore_heading_tops(void *ctx, double *out, long capacity);
 // The last heading that starts at a height of the page or above it, with
 // the same count: for a host that shows in an outline where the reader
 // is. -1 for no heading there. The host asks at each step of a scroll, so

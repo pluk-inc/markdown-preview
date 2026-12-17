@@ -90,7 +90,7 @@ Style :: struct {
 	body_size:       f64, // points
 	line_height:     f64, // multiple of the body size
 	column_width:    f64, // points; 0 = the full width of the view
-	page_padding:    f64, // points, left and right of the column
+	page_padding:    f64, // points, left and right of the column (not on paper), and the unit of the room above and below the blocks
 	column_inset:    f64, // points, left and right inside the column
 	text:            Color,
 	secondary:       Color,

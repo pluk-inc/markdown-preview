@@ -22,6 +22,8 @@ nonisolated struct NativeRendererStyle {
     private let heading: NSFont
     private let code: NSFont
     private var style = mdcore_style()
+    /// The color of the page, which the host paints under the text.
+    let pageColor: CGColor
 
     /// How much of the width of the view the text has.
     enum Width {
@@ -30,38 +32,85 @@ nonisolated struct NativeRendererStyle {
         /// All of the width, with the padding of a page and no margins
         /// (a window of one table).
         case fillsWidth
-        /// All of the width and no padding, for a layout of paper whose
-        /// pages have this height, in points (`mdcore_paper_lay_out`):
-        /// the paper has its margins.
-        case paper(height: CGFloat)
+        /// All of the width, for a layout of paper whose pages have this
+        /// height, in points (`mdcore_paper_lay_out`): the paper has its
+        /// margins at the sides. The padding of the page is the room
+        /// below the panel of front matter, as on the screen. With
+        /// `inset`, the text is as much narrower as the column of the
+        /// window makes it (Settings → Reading → Margins).
+        case paper(height: CGFloat, inset: Bool)
+    }
+
+    /// What the pages of a print or a PDF look like.
+    enum PaperLook: Equatable {
+        /// The page as the window shows it: its appearance and the
+        /// colors of the theme, with the reader's font at the size of a
+        /// page with no zoom (the "PDF Document" of Export).
+        case window(dark: Bool)
+        /// White paper, serif faces (with serif Chinese), and the body at
+        /// the print's default size: "PDF Document (A4 Serif)".
+        case serif
+
+        var appearance: NSAppearance {
+            if case .window(dark: true) = self { return NSAppearance(named: .darkAqua)! }
+            return NSAppearance(named: .aqua)!
+        }
+
+        /// The faces of the serif PDF: the system's faces of the web
+        /// path's list (`DocumentExportSession.serifFontFamily`), a face
+        /// and a family for the characters that it does not have.
+        static let serifFaces: (face: DocumentFontSetting, fallback: String?) = (.timesNewRoman, "Songti SC")
+
+        /// The page of the window has its color on all of the paper that a
+        /// print reaches, margins too; the others are white paper.
+        var fillsPaper: Bool {
+            if case .window = self { return true }
+            return false
+        }
+    }
+
+    /// The style of paper, on pages of `height` points. White paper has
+    /// the light colors of the app, not the theme's: a theme can have
+    /// light text (as the web view's print stylesheet does).
+    @MainActor
+    static func paper(height: CGFloat, look: PaperLook) -> NativeRendererStyle {
+        var pointSize = MarkdownHTML.bodyFontSize
+        var theme = ThemeColorsSetting()
+        var face = DocumentFontSetting.current
+        var fallback: String?
+        switch look {
+        case .window:
+            theme = .current
+        case .serif:
+            pointSize = CGFloat(MarkdownHTML.defaultPrintPointSize)
+            (face, fallback) = PaperLook.serifFaces
+        }
+        return NativeRendererStyle(appearance: look.appearance, zoom: pointSize / MarkdownHTML.bodyFontSize,
+                                   width: .paper(height: height, inset: look.fillsPaper), theme: theme, face: face,
+                                   fallback: fallback)
     }
 
     /// The current reader settings, for a view with the given appearance.
-    /// The style of paper: always light, with the reader's font and the
-    /// body at `pointSize`, on pages of `height` points.
+    /// A theme, a face, and a family for the characters that the face
+    /// does not have, other than the reader's, are for paper.
     @MainActor
-    static func paper(height: CGFloat, pointSize: Int) -> NativeRendererStyle {
-        NativeRendererStyle(appearance: NSAppearance(named: .aqua)!,
-                            zoom: CGFloat(pointSize) / MarkdownHTML.bodyFontSize,
-                            width: .paper(height: height))
-    }
-
-    @MainActor
-    init(appearance: NSAppearance, zoom: CGFloat, width: Width = .column) {
+    init(appearance: NSAppearance, zoom: CGFloat, width: Width = .column,
+         theme: ThemeColorsSetting = .current, face: DocumentFontSetting = .current, fallback: String? = nil) {
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let scheme: ThemeColorScheme = isDark ? .dark : .light
-        // Paper has the light colors of the app, not the theme's: a theme
-        // can have light text, and paper is white (as the web view's
-        // print stylesheet does).
-        let theme: ThemeColorsSetting = if case .paper = width { ThemeColorsSetting() } else { .current }
         let layout = ReaderLayoutSetting.current.effective
-        let face = DocumentFontSetting.current
         let size = MarkdownHTML.bodyFontSize * zoom
 
+        func font(weight: NSFont.Weight) -> NSFont {
+            let font = face.nsFont(size: size, weight: weight)
+            guard let fallback else { return font }
+            let cascade = font.fontDescriptor.addingAttributes([.cascadeList: [NSFontDescriptor(fontAttributes: [.family: fallback])]])
+            return NSFont(descriptor: cascade, size: size) ?? font
+        }
         // "Bold text" in Customize Theme draws the body at weight 600.
-        body = face.nsFont(size: size, weight: layout.boldText ? .semibold : .regular)
-        bold = face.nsFont(size: size, weight: .bold)
-        heading = face.nsFont(size: size, weight: .semibold)
+        body = font(weight: layout.boldText ? .semibold : .regular)
+        bold = font(weight: .bold)
+        heading = font(weight: .semibold)
         code = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
 
         style.body_size = size
@@ -82,11 +131,10 @@ nonisolated struct NativeRendererStyle {
             style.column_width = 0
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
             style.column_inset = 0
-        case .paper(let height):
+        case .paper(let height, let inset):
             style.paper = height
             style.column_width = 0
-            style.page_padding = 0
-            style.column_inset = 0
+            if !inset { style.column_inset = 0 }
         }
         // The zoom makes the column, its padding, and its inset larger
         // with the text, as the page zoom of the web view does: a line
@@ -165,6 +213,8 @@ nonisolated struct NativeRendererStyle {
         let fill = MarkdownHTML.codeBlockFill(text: srgb(textColor), code: srgb(codeBackground),
                                               themeCode: themeCode.map(srgb), page: srgb(page))
         style.code_block = mdcore_color(r: fill.red, g: fill.green, b: fill.blue, a: 255)
+        let pageRGB = srgb(page)
+        pageColor = CGColor(srgbRed: pageRGB.red, green: pageRGB.green, blue: pageRGB.blue, alpha: pageRGB.alpha)
         style.rule = resolved(.separatorColor)
         style.quote_bar = resolved(.quaternaryLabelColor)
         style.selection = resolved(.selectedTextBackgroundColor)

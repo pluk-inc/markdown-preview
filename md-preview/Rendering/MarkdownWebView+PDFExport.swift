@@ -10,7 +10,7 @@ import Cocoa
 import UniformTypeIdentifiers
 import WebKit
 
-private enum DocumentExportFormat: String, CaseIterable {
+enum DocumentExportFormat: String, CaseIterable {
     case pdf
     case a4SerifPDF
     case html
@@ -68,7 +68,7 @@ private enum DocumentExportFormat: String, CaseIterable {
 }
 
 /// Everything the panel needs to write the non-PDF formats itself.
-private struct FileExportSource {
+struct FileExportSource {
     let markdown: String
     let sourceURL: URL?
     let assetBaseURL: URL?
@@ -98,11 +98,12 @@ private final class ExportFormatRowView: NSView {
     var onChange: ((DocumentExportFormat) -> Void)?
     private(set) var selectedFormat: DocumentExportFormat
 
-    private let formats = DocumentExportFormat.allCases
+    private let formats: [DocumentExportFormat]
     private let popup = NSPopUpButton()
 
-    init(width: CGFloat, selectedFormat: DocumentExportFormat) {
+    init(width: CGFloat, selectedFormat: DocumentExportFormat, formats: [DocumentExportFormat]) {
         self.selectedFormat = selectedFormat
+        self.formats = formats
         super.init(frame: NSRect(x: 0, y: 0,
                                  width: width, height: AccessoryRowMetrics.height))
         autoresizingMask = [.width]
@@ -172,6 +173,74 @@ enum PaperPrintSetup {
         panel.addAccessoryController(accessory)
         panel.options.insert(.showsPreview)
         operation.printPanel = panel
+    }
+
+    /// Gives `operation` the print panel with no pane, for a page that
+    /// lays itself out again for each paper of the panel
+    /// (`NativePaperView`). `prepare` lays it out for the paper of the
+    /// print before it prints.
+    static func attachPanel(to operation: NSPrintOperation, prepare: @escaping (NSPrintInfo) async throws -> Void) {
+        let panel = PaperPrintPanel()
+        // The page has the scale of the window's page on the paper.
+        panel.options.remove(.showsScaling)
+        panel.options.insert(.showsPreview)
+        panel.prepare = prepare
+        operation.printPanel = panel
+    }
+}
+
+/// What Export… shows around a view of the document's PDF, for each
+/// renderer: the print panel with the Format row, whose PDF formats the
+/// panel's own pipeline saves.
+@MainActor
+enum ExportPanelSetup {
+    /// The formats of a page that exports only PDF (the native renderer).
+    static let pdfFormats: [DocumentExportFormat] = [.pdf, .a4SerifPDF]
+
+    /// Gives `operation` the panel. `preparePDF` lays the document out
+    /// for a PDF style and the panel's paper, before the preview and the
+    /// save read the view. `style` is the one that the view has now.
+    static func attach(
+        _ panel: ExportPrintPanel,
+        to operation: NSPrintOperation,
+        from window: NSWindow,
+        style: DocumentExportSession.PDFStyle,
+        preparePDF: @escaping (DocumentExportSession.PDFStyle, NSPrintInfo) async throws -> Void
+    ) {
+        // A4 Serif sets its own paper: the preview style gets the one it
+        // had back.
+        var previewInfo = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
+        var activeStyle = style
+        let accessory = PrintSizeAccessoryController(exportFormat: panel.formatForAccessory, formats: panel.formats)
+        accessory.prepareExport = { format, info in
+            let style = format.pdfStyle
+            if activeStyle != style, style == .a4Serif {
+                previewInfo = info.copy() as? NSPrintInfo ?? NSPrintInfo()
+            }
+            if activeStyle != style, style == .preview {
+                info.paperSize = previewInfo.paperSize
+                info.orientation = previewInfo.orientation
+                info.scalingFactor = previewInfo.scalingFactor
+                info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] =
+                    previewInfo.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter]
+            }
+            activeStyle = style
+            try await preparePDF(style, info)
+        }
+        accessory.presentError = { window.presentError($0) }
+        accessory.exportFormatDidChange = { [weak panel] format in
+            panel?.selectExportFormat(format)
+        }
+        panel.addAccessoryController(accessory)
+        panel.prepare = { try await accessory.prepareForPrinting(using: $0) }
+        panel.options.insert(.showsPreview)
+        operation.printPanel = panel
+        // The PDF-services action sets these after the user chooses a URL.
+        // Pre-setting `.save` makes NSPrintOperation bypass NSPrintPanel.
+        operation.printInfo.jobDisposition = .spool
+        operation.printInfo.dictionary().removeObject(
+            forKey: NSPrintInfo.AttributeKey.jobSavingURL.rawValue as NSString
+        )
     }
 }
 
@@ -317,6 +386,7 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
     private var scalePercent = 100
     private var scaleRow: PrintNumberRowView?
     private var exportFormat: DocumentExportFormat?
+    private let exportFormats: [DocumentExportFormat]
     private let showsPrintSize: Bool
     private var printInfoObservers: [NSKeyValueObservation] = []
 
@@ -382,8 +452,9 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
         }
     }
 
-    init(exportFormat: DocumentExportFormat? = nil) {
+    init(exportFormat: DocumentExportFormat? = nil, formats: [DocumentExportFormat] = DocumentExportFormat.allCases) {
         self.exportFormat = exportFormat
+        exportFormats = formats
         showsPrintSize = exportFormat == nil
         super.init(nibName: nil, bundle: nil)
         title = NSLocalizedString("Markdown Preview",
@@ -425,7 +496,8 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
         if let exportFormat {
             let formatRow = ExportFormatRowView(
                 width: 620,
-                selectedFormat: exportFormat
+                selectedFormat: exportFormat,
+                formats: exportFormats
             )
             formatRow.onChange = { [weak self] format in
                 guard let self else { return }
@@ -534,9 +606,12 @@ private final class PaperPrintPanel: NSPrintPanel {
 /// PDF” menu item uses. Pointing the relabelled default button at that same
 /// action gives it the exact native save behaviour without pre-setting a save
 /// disposition (which would make `NSPrintOperation` skip this panel).
-private final class ExportPrintPanel: NSPrintPanel {
+final class ExportPrintPanel: NSPrintPanel {
     var prepare: ((NSPrintInfo) async throws -> Void)?
     private let fileExportSource: FileExportSource?
+    /// The formats of the Format row. The ones that the panel's print
+    /// pipeline does not write need a `fileExportSource`.
+    let formats: [DocumentExportFormat]
     private(set) var selectedFormat: DocumentExportFormat
 
     private weak var parentWindow: NSWindow?
@@ -549,20 +624,21 @@ private final class ExportPrintPanel: NSPrintPanel {
     /// `initialFormat` lets Export as PDF… open on PDF while still offering the
     /// other formats, rather than reopening on whatever was last exported.
     init(fileExportSource: FileExportSource? = nil,
-         initialFormat: DocumentExportFormat? = nil) {
+         initialFormat: DocumentExportFormat? = nil,
+         formats: [DocumentExportFormat] = DocumentExportFormat.allCases) {
         self.fileExportSource = fileExportSource
-        selectedFormat = fileExportSource == nil
-            ? .pdf
-            : (initialFormat ?? DocumentExportFormat.selected)
+        self.formats = formats
+        let first = initialFormat ?? DocumentExportFormat.selected
+        selectedFormat = formats.contains(first) ? first : formats[0]
         super.init()
     }
 
     var formatForAccessory: DocumentExportFormat? {
-        fileExportSource == nil ? nil : selectedFormat
+        formats.count > 1 ? selectedFormat : nil
     }
 
     func selectExportFormat(_ format: DocumentExportFormat) {
-        guard fileExportSource != nil else { return }
+        guard formats.contains(format) else { return }
         selectedFormat = format
         DocumentExportFormat.selected = format
         if let printSheetController {
@@ -1038,37 +1114,14 @@ extension MarkdownWebView {
                     }
                 )
                 let panel = ExportPrintPanel(fileExportSource: source, initialFormat: initialFormat)
-                var previewInfo = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
-                let info = previewInfo.copy() as? NSPrintInfo ?? NSPrintInfo()
-                var activeStyle = panel.selectedFormat.pdfStyle
-                let exportView = try await export.preparePDF(style: activeStyle, using: info)
+                let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
+                let style = panel.selectedFormat.pdfStyle
+                let exportView = try await export.preparePDF(style: style, using: info)
                 let operation = makePrintOperation(for: exportView, from: window, printInfo: info)
-                let accessory = PrintSizeAccessoryController(exportFormat: panel.formatForAccessory)
-                accessory.prepareExport = { [weak operation] format, info in
-                    let style = format.pdfStyle
-                    if activeStyle != style, style == .a4Serif {
-                        previewInfo = info.copy() as? NSPrintInfo ?? NSPrintInfo()
-                    }
-                    if activeStyle != style, style == .preview {
-                        info.paperSize = previewInfo.paperSize
-                        info.orientation = previewInfo.orientation
-                        info.scalingFactor = previewInfo.scalingFactor
-                        info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] =
-                            previewInfo.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter]
-                    }
-                    activeStyle = style
+                ExportPanelSetup.attach(panel, to: operation, from: window, style: style) { [weak operation] style, info in
                     let view = try await export.preparePDF(style: style, using: info)
                     operation?.view?.frame = view.bounds
                 }
-                accessory.presentError = { window.presentError($0) }
-                accessory.exportFormatDidChange = { [weak panel] format in
-                    panel?.selectExportFormat(format)
-                }
-                panel.addAccessoryController(accessory)
-                panel.prepare = { try await accessory.prepareForPrinting(using: $0) }
-                panel.options.insert(.showsPreview)
-                operation.printPanel = panel
-                prepareForPanelDrivenExport(operation)
                 _ = await export.runPrintOperation(operation, from: window)
             } catch {
                 session?.close()
@@ -1105,14 +1158,5 @@ extension MarkdownWebView {
                 completion?(false)
             }
         }
-    }
-
-    private func prepareForPanelDrivenExport(_ operation: NSPrintOperation) {
-        // The PDF-services action sets these after the user chooses a URL.
-        // Pre-setting `.save` makes NSPrintOperation bypass NSPrintPanel.
-        operation.printInfo.jobDisposition = .spool
-        operation.printInfo.dictionary().removeObject(
-            forKey: NSPrintInfo.AttributeKey.jobSavingURL.rawValue as NSString
-        )
     }
 }

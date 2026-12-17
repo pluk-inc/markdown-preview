@@ -166,7 +166,7 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 	}
 	size := panel_size(l)
 	line := panel_line(l)
-	card := l.m.page_pad * TOP_PAD
+	card := page_top(l)
 	zoom := zoom_of(l)
 	y := card + PANEL_PAD * zoom
 	left := l.column_x + PANEL_PAD * zoom
@@ -241,7 +241,12 @@ panel_begin :: proc(l: ^Layout, force := false) -> bool {
 	y += PANEL_PAD * zoom
 	panel.decor[0].h = y - card
 	// The room above the first block comes after the card (`part_start`):
-	// the same room as above the card, and no more.
+	// the same room as above the card, and no more. On paper the margin
+	// is the room above the card, and the card has the page's room below
+	// it here, as on the screen.
+	if on_paper(l) {
+		y += l.m.page_pad * TOP_PAD
+	}
 	panel.height = y
 	return true
 }

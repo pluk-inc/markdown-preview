@@ -9,6 +9,7 @@ import "core:math/rand"
 import "core:os"
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 // The height of the printable area of a page of the tests: a Letter page
 // with the margins of the app's print style.
@@ -625,6 +626,171 @@ test_a_formula_error_at_two_sizes_keeps_its_fonts_on_paper :: proc(t: ^testing.T
 		testing.expect(t, kept, "a font of an error is not kept for the page")
 	}
 	testing.expect(t, sizes >= 2, "the two errors have one font")
+}
+
+// A link on paper has the rectangle of its text, as a point of the view
+// finds it (`link_at`), and a link in two spans (a bold word in it) one.
+@(test)
+test_a_link_on_paper_has_the_rectangle_of_its_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Text with [a **bold** link](https://example.com/a) and [two][r] here.\n\n[r]: other.md#part\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	for op in ops {
+		if link, ok := op.(Paper_Link); ok {
+			append(&links, link)
+		}
+	}
+	if !testing.expect_value(t, len(links), 2) {
+		return
+	}
+	for name, n in ([]string{"a bold link", "two"}) {
+		link := links[n]
+		testing.expect_value(t, link.link, n)
+		// The page of paper starts at the top of the layout.
+		found, on := link_at(&f.page, link.x + link.w / 2, f64(link.y + link.h / 2))
+		testing.expect(t, on && found == n, "the middle of the rectangle is not on its link")
+		_, before := link_at(&f.page, link.x - 6, f64(link.y + link.h / 2))
+		_, after := link_at(&f.page, link.x + link.w + 6, f64(link.y + link.h / 2))
+		testing.expect(t, !before && !after, "the rectangle is not as wide as the text of its link")
+	}
+}
+
+// A link with text of the other direction in it has all of its text in
+// its rectangles: the edges of the ends of a range leave out the part of
+// the other direction.
+@(test)
+test_a_link_of_two_directions_has_all_of_its_text :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Start [abc \u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd](https://example.com) end\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	for op in ops {
+		if link, ok := op.(Paper_Link); ok {
+			append(&links, link)
+		}
+	}
+	b := document.block_at(&f.doc, 0)
+	p, slot := document.locate(&f.doc, 0)
+	part := &f.page.parts[p]
+	line := shaped_line(&f.page, p, part.boxes[slot].line_first)^
+	bytes := b.text.bytes[:]
+	checked := 0
+	for at := line.line.start; at < line.line.end; {
+		_, size := utf8.decode_rune(bytes[at:])
+		lo, hi := text.line_char_edges(line.line, at, at + size)
+		middle := line.x + (lo + hi) / 2
+		if .Link in document.span_at(&b.text, at).style && bytes[at] != ' ' {
+			inside := false
+			for link in links {
+				inside ||= middle >= link.x && middle <= link.x + link.w
+			}
+			testing.expectf(t, inside, "the character at byte %d is in no rectangle of the link", at)
+			checked += 1
+		}
+		at += size
+	}
+	testing.expect(t, checked == 11, "the link does not have its 11 letters")
+}
+
+// The tops of all of the headings in one walk are the tops that each
+// heading has on its own.
+@(test)
+test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "# One\n\nText.\n\n## Two\n\n- list\n\n### Three\n\nMore text.\n\n## Four\n", 504)
+	defer teardown(&f)
+	f.page.style.paper = PAGE
+	lay_out_all(&f.page)
+	tops: [8]f64
+	count, _ := heading_tops(&f.page, tops[:])
+	if !testing.expect_value(t, count, 4) {
+		return
+	}
+	for n in 0 ..< count {
+		top, _, ok := heading_top(&f.page, n)
+		testing.expect(t, ok && top == tops[n], "a heading has another top in the walk of all of them")
+	}
+	short: [2]f64
+	all, _ := heading_tops(&f.page, short[:])
+	testing.expect_value(t, all, 4)
+	testing.expect_value(t, short[1], tops[1])
+}
+
+// Paper has the room of the page between the panel of front matter and
+// the first block, as the screen has it: the paper's margin is the room
+// above the panel only.
+@(test)
+test_paper_has_the_room_below_the_panel_of_the_screen :: proc(t: ^testing.T) {
+	source := "---\ntitle: A\n---\n\n# Heading\n\nText.\n"
+	// The page with the padding of the screen's page, on paper or not.
+	lay_out :: proc(f: ^Fixture, paper: f64) -> (above, below: f64) {
+		style := f.style
+		style.page_padding = 40
+		style.paper = paper
+		begin(&f.page, &f.doc, style, f.page.width)
+		lay_out_all(&f.page)
+		card := f.page.panel.decor[0]
+		part := &f.page.parts[0]
+		first := part.top + f64(part.boxes[0].top)
+		return f64(card.y), first - f64(card.y + card.h)
+	}
+	screen: Fixture
+	setup(&screen, source, 584)
+	defer teardown(&screen)
+	paper: Fixture
+	setup(&paper, source, 504)
+	defer teardown(&paper)
+	screen_above, screen_below := lay_out(&screen, 0)
+	paper_above, paper_below := lay_out(&paper, PAGE)
+	testing.expect(t, screen_above > 0 && screen_below > 0, "the screen has no room around the panel")
+	testing.expect_value(t, paper_below, screen_below)
+	testing.expect_value(t, paper_above, 0)
+	// The column of the paper is all of its width; the screen's is the
+	// page but its padding.
+	testing.expect_value(t, paper.page.column, 504)
+	testing.expect_value(t, screen.page.column, 504)
+}
+
+// A picture in a link (a badge) is a link on paper, as wide as the
+// picture.
+@(test)
+test_a_picture_in_a_link_is_a_link_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Badge [![build](b.svg)](https://example.com) here.\n", 504)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	picture: Maybe(Paper_Fill)
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Link:
+			append(&links, o)
+		case Paper_Fill:
+			if o.in_line && o.w > 0 {
+				picture = o
+			}
+		case Paper_Image:
+			picture = Paper_Fill{x = o.x, y = o.y, w = o.w, h = o.h}
+		}
+	}
+	if !testing.expect_value(t, len(links), 1) {
+		return
+	}
+	box, ok := picture.?
+	testing.expect(t, ok, "the picture has no place on paper")
+	testing.expect_value(t, links[0].link, 0)
+	testing.expect(t, abs(links[0].x - box.x) < 0.5 && abs(links[0].w - box.w) < 0.5, "the link is not as wide as its picture")
 }
 
 // The bar of a fraction and the sign of a root belong to their line: they

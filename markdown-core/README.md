@@ -156,16 +156,20 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-export, and VoiceOver for the source and the caret in Edit Mode
-and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
+export as PNG, HTML, and EPUB, and VoiceOver for the source and the
+caret in Edit Mode and in Quick Look. VoiceOver reads the blocks of the page (headings, lists, quotes, alerts
 that it can open and close, code, tables by cell with their header row,
 pictures, formulas, and
 diagrams, tasks that it can check) and the links, footnote numbers, and
 pictures in a text, with rotors for headings, links, pictures, lists, and
 tables; not yet front matter, or the controls that show when the pointer
-is on a block. Print is native: the core lays out all of the
-document for paper, cuts it into pages, and draws each page into a
-context of CoreGraphics (`mdcore_paper_*` in `include/mdcore.h`).
+is on a block. Print and Export as PDF
+are native: the core lays out all of the document for paper, cuts it
+into pages, and draws each page into a context of CoreGraphics
+(`mdcore_paper_*` in `include/mdcore.h`); a saved PDF of all of the
+pages or a range of them has links that open and an outline of the
+headings (a selection of pages in the panel gets only the title and
+authors).
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are
@@ -286,8 +290,7 @@ pictures folder beside the document, as a pasted picture is), Show in
 Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
 is none) shows as a small box, with no alternative text in it and with
 no new try while the document is open; the double click for the preview
-panel and Show in Finder are for a file, not for a picture of the web; a picture does
-not get larger or smaller with the zoom of the page; a picture of a file
+panel and Show in Finder are for a file, not for a picture of the web; a picture of a file
 that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key
 opens the popover of a picture or the preview panel, only the mouse;
