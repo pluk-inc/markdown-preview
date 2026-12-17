@@ -725,6 +725,41 @@ test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
 	testing.expect_value(t, short[1], tops[1])
 }
 
+// Paper has the room of the page between the panel of front matter and
+// the first block, as the screen has it: the paper's margin is the room
+// above the panel only.
+@(test)
+test_paper_has_the_room_below_the_panel_of_the_screen :: proc(t: ^testing.T) {
+	source := "---\ntitle: A\n---\n\n# Heading\n\nText.\n"
+	// The page with the padding of the screen's page, on paper or not.
+	lay_out :: proc(f: ^Fixture, paper: f64) -> (above, below: f64) {
+		style := f.style
+		style.page_padding = 40
+		style.paper = paper
+		begin(&f.page, &f.doc, style, f.page.width)
+		lay_out_all(&f.page)
+		card := f.page.panel.decor[0]
+		part := &f.page.parts[0]
+		first := part.top + f64(part.boxes[0].top)
+		return f64(card.y), first - f64(card.y + card.h)
+	}
+	screen: Fixture
+	setup(&screen, source, 584)
+	defer teardown(&screen)
+	paper: Fixture
+	setup(&paper, source, 504)
+	defer teardown(&paper)
+	screen_above, screen_below := lay_out(&screen, 0)
+	paper_above, paper_below := lay_out(&paper, PAGE)
+	testing.expect(t, screen_above > 0 && screen_below > 0, "the screen has no room around the panel")
+	testing.expect_value(t, paper_below, screen_below)
+	testing.expect_value(t, paper_above, 0)
+	// The column of the paper is all of its width; the screen's is the
+	// page but its padding.
+	testing.expect_value(t, paper.page.column, 504)
+	testing.expect_value(t, screen.page.column, 504)
+}
+
 // The bar of a fraction and the sign of a root belong to their line: they
 // are drawn with its text, not cut at the cut of the page.
 @(test)

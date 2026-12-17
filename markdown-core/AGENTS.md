@@ -1260,8 +1260,12 @@ steps is the stack that starts with `feature/native-print-surface`.
 - Export as PDF of a native page: the Export panel of the web path
   (`ExportPanelSetup`) with only its two PDF formats. "PDF Document" is
   the page as the window shows it (its appearance, the theme's colors,
-  the body at 15 pt), at the web path's page width (900) and padding,
-  scaled to the width of the paper, with the page's color on all of the
+  the body at 15 pt, the Margins inset), at the web path's page width
+  (900) and side padding, scaled to the width of the paper; the top of
+  a page has the native page's room above its first block. Each room
+  between blocks is the window's: on paper the page padding is only
+  not at the sides, so the room below the panel of front matter is
+  there too (a test checks it). With the page's color on all of the
   paper that a print reaches: the print has no margins, and AppKit
   keeps the printer's edges (18 pt for the panel's PDF), so the session
   lays out in the paper's `imageablePageBounds`. "PDF Document (A4

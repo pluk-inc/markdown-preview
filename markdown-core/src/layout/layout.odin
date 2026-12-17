@@ -438,7 +438,9 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.style = style
 	l.m = base.metrics(style)
 	l.width = width
-	l.column = width - 2 * l.m.page_pad
+	// Paper has its margins at the sides: the padding of the page is
+	// only the room above and below its blocks there (`part_start`).
+	l.column = width - 2 * (on_paper(l) ? 0 : l.m.page_pad)
 	if l.m.column > 0 {
 		l.column = min(l.column, l.m.column)
 	}
@@ -539,10 +541,22 @@ remake_range :: proc(l: ^Layout, first, count: int) {
 // its first block.
 @(private)
 part_start :: proc(l: ^Layout, part: int) -> f32 {
-	return part == 0 ? l.m.page_pad * TOP_PAD : 0
+	return part == 0 ? page_top(l) : 0
 }
 
 TOP_PAD :: 0.6 // the room above the first block, in page paddings
+
+// The room above the panel of front matter, or the first block when there
+// is none: none on paper, whose margin is that room. Below the panel the
+// room is the one of the page, on paper too (`panel_begin`).
+page_top :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad * TOP_PAD
+}
+
+// The room below the last block: none on paper, whose margin is that room.
+page_end :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad
+}
 
 // Gives each part its top from the heights of the parts above it, and
 // the page its height.
@@ -555,15 +569,15 @@ sum_tops :: proc(l: ^Layout) {
 		top += f64(part.height)
 	}
 	if len(l.parts) == 0 {
-		top += f64(l.m.page_pad * TOP_PAD)
+		top += f64(page_top(l))
 		// Below a panel, the line of the caret of a document with no
 		// block is in the page: a panel higher than the view would
 		// leave it below the end of the page, where no scroll goes.
 		if l.panel.height > 0 {
-			top += f64(text_line_height(l, nil) + l.m.page_pad)
+			top += f64(text_line_height(l, nil) + page_end(l))
 		}
 	} else {
-		top += f64(l.m.page_pad)
+		top += f64(page_end(l))
 	}
 	l.content_height = top - l.origin
 }

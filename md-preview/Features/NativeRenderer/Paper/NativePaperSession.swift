@@ -55,7 +55,9 @@ final class NativePaperSession {
                 // paper (the web path fits the page to the paper), and its
                 // padding, or the edge where it is wider.
                 scale = size.width / MarkdownHTML.preferredPageWidth
-                top = max(MarkdownHTML.pagePaddingTop * scale, edges.top)
+                // The room above the first block of the native page (the
+                // core's `TOP_PAD` of its padding).
+                top = max(MarkdownHTML.pagePaddingHorizontal * 0.6 * scale, edges.top)
                 side = max(MarkdownHTML.pagePaddingHorizontal * scale, edges.left, edges.right)
                 bottom = max(MarkdownHTML.pagePaddingBottom * scale, edges.bottom)
                 page = NSSize(width: size.width - edges.left - edges.right, height: size.height - edges.top - edges.bottom)

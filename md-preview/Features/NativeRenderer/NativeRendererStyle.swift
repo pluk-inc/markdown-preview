@@ -32,10 +32,13 @@ nonisolated struct NativeRendererStyle {
         /// All of the width, with the padding of a page and no margins
         /// (a window of one table).
         case fillsWidth
-        /// All of the width and no padding, for a layout of paper whose
-        /// pages have this height, in points (`mdcore_paper_lay_out`):
-        /// the paper has its margins.
-        case paper(height: CGFloat)
+        /// All of the width, for a layout of paper whose pages have this
+        /// height, in points (`mdcore_paper_lay_out`): the paper has its
+        /// margins at the sides. The padding of the page is the room
+        /// below the panel of front matter, as on the screen. With
+        /// `inset`, the text is as much narrower as the column of the
+        /// window makes it (Settings → Reading → Margins).
+        case paper(height: CGFloat, inset: Bool)
     }
 
     /// What the pages of a print or a PDF look like.
@@ -88,7 +91,8 @@ nonisolated struct NativeRendererStyle {
             (face, fallback) = PaperLook.serifFaces
         }
         return NativeRendererStyle(appearance: look.appearance, zoom: pointSize / MarkdownHTML.bodyFontSize,
-                                   width: .paper(height: height), theme: theme, face: face, fallback: fallback)
+                                   width: .paper(height: height, inset: look.fillsPaper), theme: theme, face: face,
+                                   fallback: fallback)
     }
 
     /// The current reader settings, for a view with the given appearance.
@@ -132,11 +136,10 @@ nonisolated struct NativeRendererStyle {
             style.column_width = 0
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
             style.column_inset = 0
-        case .paper(let height):
+        case .paper(let height, let inset):
             style.paper = height
             style.column_width = 0
-            style.page_padding = 0
-            style.column_inset = 0
+            if !inset { style.column_inset = 0 }
         }
         // The zoom makes the column, its padding, and its inset larger
         // with the text, as the page zoom of the web view does: a line
