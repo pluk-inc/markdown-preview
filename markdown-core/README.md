@@ -325,17 +325,22 @@ link, `<br>` is a line break, and an entity (`&nbsp;`) is its
 character. The tags of a style give their text the style that the
 marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
 `<cite>`, `<var>`, and `<dfn>` italic; `<s>`, `<del>`, and `<strike>`
-struck through; `<code>`, `<samp>`, and `<tt>` code. Such a tag with no
+struck through; `<code>`, `<samp>`, and `<tt>` code. Other tags give
+styles that only HTML has: `<u>` and `<ins>` a line under the text,
+`<mark>` a color behind it, `<sub>` and `<sup>` small text below and
+above the line, `<small>` smaller text, and `<kbd>` a key of a
+keyboard (inline code with a heavier bottom edge). Such a tag with no
 end tag styles the rest of its paragraph of Markdown, its cell, or its
 block of HTML (where a browser opens it again in the next paragraph),
-and no block after it. These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+and no block after it. `samples/raw-html.md` has each of these tags.
+These tags, `<img>`, `<a href>`, and `<br>` also work in the text
 of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag
 with no end tag hides only the block that it is in, not the rest of
 the document.
-Each other tag does not show and its text stays (`<kbd>`, `<sub>`,
-`<u>`, `<mark>`, a `<details>`: no style and no closed part yet). Nothing of raw HTML can
+Each other tag does not show and its text stays (`<span>`, `<abbr>`, a
+`<details>`: no closed part yet). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of

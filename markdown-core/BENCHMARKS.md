@@ -5165,3 +5165,45 @@ each piece of text (a loop over the styles in `current_style`): that
 was +1.4 % of the instructions of the parse of `long` and `real`, which
 have no such tags. The parser keeps the set beside the counts, so a
 piece of text adds one set, as before.
+
+## Raw HTML, keys, underline, highlight, sub- and superscript (2026-12-16)
+
+`<kbd>`, `<u>`, `<ins>`, `<mark>`, `<sub>`, `<sup>`, and `<small>` give
+styles of their own; `Inline_Set` is 16 bits. A new document of the
+corpus, `html` (300 KB of prose with these tags and `<b>`, `<em>`,
+`<code>` in most paragraphs), is full of them.
+
+`core.py --base origin/feature/native-html-styles --documents all`
+(four runs, a busy Mac). The eleven documents with none of these tags:
+no difference that counts in the instructions of a case. The one marked
+row is the heap of `real` with all of it laid out, 10.4 to 9.93 MB:
+nothing in the change is a reason for less memory there, so read it as
+"no more memory", not as a gain.
+
+`html`: the base shows the new tags as plain text; this change draws
+them (a box and the box under it for each key, a box behind each
+highlight, lines, text of three more sizes), so it does more work:
+
+| `html` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 1.43 | 1.51 | +3.3 % |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 14.2 | 15.9 | +14.0 % |
+| The same in a later view of the process (ms) | 4.54 | 5.65 | +23.3 % |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.159 | 0.204 | +20.7 % |
+| To the end: layout and first frame there (ms) | 12.9 | 16.6 | +28.3 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 0.218 | 0.234 | +4.8 % |
+| A typed character at the end of the text, the view at the end (CPU ms) | 0.322 | 0.388 | +12.5 % |
+| All of the document laid out, by frames through it (CPU ms) | 142 | 208 | +25.7 % |
+| Heap with all of the document laid out (MB) | 10.8 | 11.7 | +7.7 % |
+
+Not profiled yet: how much of this is the cost of what is drawn, and
+how much can go (the room of each key is measured from its glyphs, as
+for inline code, and each size of text is a font of its own).
+
+`app.py` with Release builds of the base and of this change (before the
+last fixes of the review, which only change how the boxes of code are
+grouped and ordered), `--documents short,long,html`, ten launches each:
+no difference that counts. On `html` the first frame is 661 to 639 ms
+(±15 %), the instructions of the app process 3499 to 3517 million
+(+0.5 %), and its memory 60.0 to 60.2 MB: the first view is a small part
+of the work that `core.py` measures to the end of the document.

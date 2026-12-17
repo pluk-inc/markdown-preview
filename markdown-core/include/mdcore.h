@@ -107,6 +107,9 @@ typedef struct {
     // each alert shows open, and no picture or figure is higher than a
     // page. See mdcore_paper_lay_out.
     double paper;
+    // Behind text in <mark> of raw HTML; the text keeps its color. Alpha
+    // 0 takes the core's own one (the web page's yellow).
+    mdcore_color highlight;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

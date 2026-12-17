@@ -355,7 +355,9 @@ append_text :: proc(p: ^Parser, s: string, source := -1, source_len := 0, line_b
 	// Not for the number of a footnote: two references next to each
 	// other are two numbers, also of the same footnote. And not for the
 	// first text of an image, which starts the span that has the image.
-	if n := len(t.spans); n > 0 && p.note == 0 && image == 0 && t.spans[n - 1].style == style && t.spans[n - 1].link == link && !is_object(t.spans[n - 1]) {
+	split := p.html.split
+	p.html.split = false
+	if n := len(t.spans); n > 0 && p.note == 0 && image == 0 && !split && t.spans[n - 1].style == style && t.spans[n - 1].link == link && !is_object(t.spans[n - 1]) {
 		t.spans[n - 1].end = len(t.bytes)
 		return
 	}

@@ -340,13 +340,6 @@ Cell :: struct {
 	each:            []text.Advance,
 }
 
-// True for a span with a decoration that is placed from its shaped
-// text: the background of code, a line through the text.
-@(private)
-span_decorated :: proc(span: document.Span) -> bool {
-	return span.style & {.Code, .Strike} != {}
-}
-
 // The record of the text of a cell, with no shaped text.
 @(private)
 cell_para :: proc(cell: ^document.Text, look: Text_Look) -> Para {

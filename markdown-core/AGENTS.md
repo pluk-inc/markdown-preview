@@ -31,8 +31,9 @@ links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
-`<img>` with a size, `<a>`, `<br>`, the tags of bold, italic, struck
-text, and code),
+`<img>` with a size, `<a>`, `<br>`, the tags of styles: bold, italic,
+struck text, code, a line under text, a color behind it, text below
+and above the line, small text, and keys),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 diagrams of all the types of the diagram library (a `mermaid` code
 block, drawn by the core from the Odin diagram library), with the
@@ -5867,3 +5868,22 @@ in (Decisions, "Syntax colors"); what is open of them is above
   HTML), and a later run of the same block of HTML keeps them. A tag adds no space and does not
   end a run of text. The new styles (`<u>`, `<mark>`, `<sub>`, `<sup>`,
   `<kbd>`, `<small>`) are the next phase.
+- **2026-12-16** — Raw HTML, the styles that only HTML gives (phase 2
+  of `native-html-tags-plan.md`). `Inline_Set` is 16 bits now (`Span`
+  stays 32 bytes), with `Underline`, `Highlight`, `Sub`, `Super`,
+  `Key`, `Small` from `<u ins>`, `<mark>`, `<sub>`, `<sup>`, `<kbd>`,
+  `<small>`. The maintainer chose the look of a key for `<kbd>` (not
+  the plain monospace of the web page): `<kbd>` gives `Code` and
+  `Key`, so it is a group of inline code (its font, its room, one
+  group in a wrap), and `decorate_line` puts a box of the color of the
+  edge one line lower behind its box. A line under text is a `Decor`
+  as the line through it is; the color behind `<mark>` is a `Fill` as
+  high as the box of inline code, from `mdcore_style.highlight` (the
+  web page's yellow; weaker on a dark page). `<sub>` and `<sup>` have
+  the size of the number of a footnote; `span_raise` gives the
+  display their place, as it did for that number only, and the boxes
+  and lines that `decorate_line` draws for them (and the caret in
+  code) move with them. Touching highlighted spans have one box, so a
+  change of style in a `<mark>` makes no notch. Open: the selection
+  stands at the line of the text, not at the raised or lowered glyphs
+  (as for the number of a footnote).

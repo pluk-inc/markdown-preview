@@ -174,6 +174,28 @@ test_the_tags_of_a_style :: proc(t: ^testing.T) {
 	testing.expect_value(t, table.cells[3].spans[0].style, Inline_Set{})
 }
 
+// The styles that only HTML gives. "<kbd>" is code too: a group of
+// inline code with the look of a key.
+@(test)
+test_the_tags_of_styles_that_only_html_gives :: proc(t: ^testing.T) {
+	expect_styled(t, "<u>a</u> <ins>b</ins> <mark>c</mark>\n", "a{Underline} b{Underline} c{Highlight}|")
+	expect_styled(t, "H<sub>2</sub>O x<sup>2</sup> <small>s</small>\n", "H2{Sub}O x2{Super} s{Small}|")
+	expect_styled(t, "Press <kbd>Cmd</kbd>+<KBD>K</KBD>\n", "Press Cmd{Code, Key}+K{Code, Key}|")
+	expect_styled(t, "<p align=\"center\"><kbd><b>A</b></kbd></p>\n", "A{Bold, Code, Key}|")
+	// Two keys side by side are two spans, each its own box.
+	doc := parse("<kbd>Ctrl</kbd><kbd>C</kbd> and <code>a</code><code>b</code>\n")
+	defer destroy(&doc)
+	testing.expect_value(t, len(block_at(&doc, 0).text.spans), 5)
+	// A tag of code in a key stays in that key.
+	expect_styled(t, "<kbd>A<code>B</code>C</kbd>\n", "ABC{Code, Key}|")
+	// Two keys side by side in code are two keys.
+	doc2 := parse("<code><kbd>A</kbd><kbd>B</kbd></code>\n")
+	defer destroy(&doc2)
+	testing.expect_value(t, len(block_at(&doc2, 0).text.spans), 2)
+	// "<code>" in "<kbd>" stays code when the key ends.
+	expect_styled(t, "<code><kbd>a</kbd>b</code>\n", "a{Code, Key}b{Code}|")
+}
+
 // A tag of a style with no end tag styles its block to the end, and no
 // block after it; an end tag with no start does nothing.
 @(test)

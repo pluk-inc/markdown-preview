@@ -1,0 +1,29 @@
+# Raw HTML
+
+Tags of raw HTML that the native renderer shows. Each other tag does not show, and its text stays.
+
+## Styles that Markdown has too
+
+<b>b</b> and <strong>strong</strong> are bold. <i>i</i>, <em>em</em>, <cite>cite</cite>, <var>var</var>, and <dfn>dfn</dfn> are italic. <s>s</s>, <del>del</del>, and <strike>strike</strike> have a line through them. <code>code</code>, <samp>samp</samp>, and <tt>tt</tt> are code.
+
+## Styles that only HTML has
+
+- Keys: press <kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>K</kbd>, or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Delete</kbd>.
+- A line under text: <u>underlined</u> and <ins>inserted</ins>.
+- A color behind text: <mark>marked text</mark>, also over a line break when the window is narrow: <mark>this marked text goes on for long enough to wrap to the next line of the paragraph</mark>.
+- Below and above the line: H<sub>2</sub>O, E = mc<sup>2</sup>, x<sub>i</sub><sup>n</sup>.
+- Smaller text: normal and <small>small</small>.
+- Together: <b><kbd>Return</kbd></b>, <u><i>underlined italic</i></u>, <mark><b>bold marked</b></mark>, <sup><a href="#raw-html">a raised link</a></sup>.
+
+## In a block of HTML
+
+<p align="center">
+  Press <kbd>Space</kbd> to <mark>preview</mark> a file, H<sub>2</sub>O, <u>under</u>.
+</p>
+
+## In a table
+
+| Key | Action |
+| --- | --- |
+| <kbd>⌘</kbd> <kbd>E</kbd> | Edit Mode |
+| <kbd>⌘</kbd> <kbd>F</kbd> | <mark>Find</mark> |

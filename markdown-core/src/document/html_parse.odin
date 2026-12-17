@@ -54,6 +54,11 @@ Html_State :: struct {
 	// not style the rest of the document.
 	styles: [Html_Tag]u16,
 	style:  Inline_Set,
+	// A tag of code ("<kbd>", "<code>") opened that adds a style to the
+	// open ones: its text is a span of its own, so two keys side by side
+	// are two boxes, not one, also in "<code>". A tag of code that adds
+	// nothing ("<code>" in "<kbd>") stays in its box.
+	split:  bool,
 	// The tag whose text does not show (`html_text_is_hidden`), to its
 	// end tag: also in a later block of HTML, with the Markdown blocks
 	// between the two, which are no blocks of the document.
@@ -271,6 +276,9 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 		return false
 	}
 	count := &h.styles[tag]
+	if open && .Code in html_tag_style[tag] && html_tag_style[tag] - h.style != {} {
+		h.split = true
+	}
 	if open {
 		// (A count stays at its most: a source of more than 65535 such
 		// tags does not end the style.)
@@ -296,7 +304,7 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 // no text open).
 @(private)
 html_styles_end :: proc(h: ^Html_State) {
-	h.styles, h.style = {}, {}
+	h.styles, h.style, h.split = {}, {}, false
 }
 
 @(private)

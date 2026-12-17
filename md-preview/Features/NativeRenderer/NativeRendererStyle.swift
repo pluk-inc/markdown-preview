@@ -258,6 +258,12 @@ nonisolated struct NativeRendererStyle {
         }
         style.find = resolved(rgb(isDark ? 0x6b5a12 : 0xffd84d))
         style.find_active = resolved(rgb(isDark ? 0xb07500 : 0xffbf00))
+        // Text in <mark>: the web page's `mark.md-highlight` (an alpha,
+        // which `rgb` does not give) on a light page, a weaker tint of it
+        // behind the light text of a dark one.
+        var mark = Self.color(hex: 0xffd84d)
+        mark.a = isDark ? 77 : 140
+        style.highlight = mark
     }
 
     /// An opaque color of the core from its sRGB hex number (0xRRGGBB).
