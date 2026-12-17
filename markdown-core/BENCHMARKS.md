@@ -218,6 +218,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
+| 2026-12-17 | a new entry of front matter with Return in a value, and the corners of a code block for the panel (see the section) | 688 / 661 to the drawn frame, 716 / 748 to the committed one for the base; the change 751 / 767 and 778 / 850 (`long` marked, but from the start of the process 615 / 623 against 599 / 610: the time is before the app starts, the Mac had load 11.7) | 69.0 / 91.3 (the base too, ±0.5 %); highest 163 / 185 (the base too) | 543 / 614 (the base 533 / 616); instructions +0.3 % / +0.2 % | 11.6 / 11.5 (the base 11.8 / 11.9; instructions -0.2 % / -0.0 %); the parse 0.117 / 7.39 (the base 0.116 / 7.52; instructions -0.3 % / -0.1 %) | not marked | 0.147 / 0.085 and 0.230 / 0.157 (the base 0.138 / 0.079 and 0.189 / 0.150; instructions within 1.5 %, the Mac had load) | 7.48 / 14.4 (the base too) |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -4783,3 +4784,29 @@ stack) are children made when a client asks, only for a block with
 items. The same tool on `long`: the tree made in 10 ms, then 4 ms; the
 children again 50 ms, then 8 ms; role, value, and frame of all 27,136
 elements (4,352 more) 1.8–2.1 s, again mostly the client's calls.
+
+## A new entry of front matter with Return (2026-12-17)
+
+Return in a value of the panel in native Edit Mode opens an empty row
+for the key of a new entry (`Panel_Edit.adding`), and the core writes
+the entry when the reader keeps the key (`document.front_entry_add`).
+None of it runs before a reader presses Return in the panel: the parse,
+the layout, and the frames of a page are the ones of `main`. The card of
+the panel has the corners of a code block (`CODE_RADIUS`), one number of
+a shape that it had before.
+
+`core.py --base origin/main --documents all`, four runs in turns, the
+Mac busy (load 3.8): for each of the 11 documents the instructions of
+the parse and of the first layout are within ±1 % of `main` (`front`:
+-0.4 % and -0.8 %), and the heap is the same. The times move both ways
+by up to ±10 %, as the instructions do not.
+
+`app.py <base.app> <change.app> --documents short,long,front`, ten
+launches in turns, the Mac busy (load 11.7). The layout of the panel
+changes only while a reader adds a key, so the run has `front` beside
+the two main documents and not all of them. The instructions of the app
+process are +0.3 %, +0.2 %, and -0.1 %, and the memory is the same. The
+launch of `long` is marked (661 to 767 ms to the drawn frame), but the
+time from the start of the process to that frame is 623 to 610 ms: the
+difference is in the `open` command, before the app runs. For `front`
+the launch is 672 to 653 ms.
