@@ -1077,10 +1077,7 @@ line_mark :: proc(p: ^Parser, line, text: int) {
 	}
 	mark = shown
 	if reveal, shows := p.reveal.?; shows && reveal >= mark && reveal <= block_end {
-		p.marking = true
-		append_text(p, string(p.bytes[mark:text]), mark, text - mark)
-		p.marking = false
-		p.doc.reveal = reveal
+		append_mark(p, mark, text, reveal)
 		p.block.mark_shown = true
 	}
 }
@@ -1160,6 +1157,47 @@ typed_mark :: proc(p: ^Parser, line, end: int) -> bool {
 	return true
 }
 
+// The bytes [from, to) of the source, a mark that shows as text
+// (`.Mark`) for the caret at `reveal` (`Document.reveal`).
+@(private)
+append_mark :: proc(p: ^Parser, from, to, reveal: int) {
+	p.marking = true
+	append_text(p, string(p.bytes[from:to]), from, to - from)
+	p.marking = false
+	p.doc.reveal = reveal
+}
+
+// A mark that goes on in a next line (the target of a link, a tag of
+// HTML): its bytes of each line, with no line break and no marks of the
+// quotes that are open at the start of the next line, which are no text
+// of the block. A ">" after them is a byte of the mark (the end of a tag
+// "<b\n>").
+@(private)
+append_mark_lines :: proc(p: ^Parser, from, to, reveal: int) {
+	from := from
+	for from < to {
+		line := from
+		for line < to && p.bytes[line] != '\n' && p.bytes[line] != '\r' {
+			line += 1
+		}
+		if line > from {
+			append_mark(p, from, line, reveal)
+		}
+		from = line
+		for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r') {
+			from += 1
+		}
+		for quote := 0; from < to; from += 1 {
+			c := p.bytes[from]
+			if c == '>' && quote < p.quote {
+				quote += 1
+			} else if c != ' ' && c != '\t' {
+				break
+			}
+		}
+	}
+}
+
 // A mark of a span: it is noted for the block that `block_map` asks
 // for, and it is text when its element has the offset whose marks show
 // (`Document.reveal`).
@@ -1195,25 +1233,7 @@ note_mark :: proc(p: ^Parser, type: Md_Span, opens: bool, autolink := false) {
 				}
 			}
 		}
-		// A mark that goes on in a next line (the target of a link): its
-		// bytes of each line, with no line break and no mark of a quote
-		// at the start of the next line, which are no text of the block.
-		for from < to {
-			line := from
-			for line < to && p.bytes[line] != '\n' && p.bytes[line] != '\r' {
-				line += 1
-			}
-			if line > from {
-				p.marking = true
-				append_text(p, string(p.bytes[from:line]), from, line - from)
-				p.marking = false
-				p.doc.reveal = reveal
-			}
-			from = line
-			for from < to && (p.bytes[from] == '\n' || p.bytes[from] == '\r' || p.bytes[from] == ' ' || p.bytes[from] == '\t' || p.bytes[from] == '>') {
-				from += 1
-			}
-		}
+		append_mark_lines(p, from, to, reveal)
 	}
 	if !noted {
 		return

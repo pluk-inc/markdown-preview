@@ -74,7 +74,7 @@ Html_Tag :: enum u8 {
 	Var,
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 html_tag_names := [Html_Tag]string {
 	.Unknown  = "",
 	.A        = "a",

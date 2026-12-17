@@ -5207,3 +5207,21 @@ no difference that counts. On `html` the first frame is 661 to 639 ms
 (±15 %), the instructions of the app process 3499 to 3517 million
 (+0.5 %), and its memory 60.0 to 60.2 MB: the first view is a small part
 of the work that `core.py` measures to the end of the document.
+
+## Raw HTML, the tags at the caret (2026-12-17)
+
+A tag of a style or of a link in a paragraph shows with its end tag
+while the caret is in the element, as `**` does. The parser looks for
+the end tag in the rest of the block, only for the block of the caret
+and for the block that `block_map` maps.
+
+`core.py --base origin/feature/native-html-new-styles --documents
+short,long,html` (four runs). `short` and `long`: no difference that
+counts. `html` (tags in most paragraphs): one row counts, a typed
+character at a caret that a click put in the view, 1.05 to 1.11 ms
+(instructions +9.9 %). The caret is in a paragraph with tags there:
+the change parses, lays out, and draws the tags that show, which the
+base hid, and looks for the end tag of each start tag before the
+caret. Not profiled yet: how much of it is the search and how much the
+text that shows. Parse with no caret: +0.5 % instructions, no
+difference that counts.
