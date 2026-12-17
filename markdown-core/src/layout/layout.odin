@@ -1954,9 +1954,11 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			l.gap = index > 0 || slot > 0 ? space_above(l, follows_empty, b, heading_size, is_figure) : 0
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
-			// The block right after the title of an alert is near it.
+			// After empty lines, those lines are the space above the card,
+			// as below it. The block right after the title of an alert is
+			// near it.
 			if above, _ := alert_room(l, b, 0, closes); above > 0 {
-				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
+				l.gap = max(l.gap, (index > 0 || slot > 0) && !follows_empty ? l.m.large_block : 0) + above
 			} else if after_title(l, index, slot, b) {
 				_, _, l.gap = alert_pad(l)
 			}

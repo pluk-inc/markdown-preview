@@ -2997,3 +2997,21 @@ test_the_empty_line_after_a_closed_alert_counts_one_time :: proc(t: ^testing.T) 
 	testing.expect(t, block_hidden(&f.page, 1, document.block_at(&f.doc, 1)))
 	testing.expect(t, abs(part.rest - estimate(&f.page, 0, len(part.boxes))) < 0.01)
 }
+
+// An empty line above an alert is the space above its card, as the empty
+// line below it is the space below: no gap of a large block on top.
+@(test)
+test_an_empty_line_above_an_alert_is_its_space :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Intro.\n\n> [!note] Title\n> Text.\n\nAfter.\n", 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 2000, 0)
+	boxes := f.page.parts[0].boxes
+	_, pad, _ := alert_pad(&f.page)
+	line := empty_height(&f.page)
+	card := boxes[1].top - pad
+	// The empty line is in the box of the paragraph above the card.
+	testing.expect_value(t, card, boxes[0].bottom)
+	// Below: the card's padding, then one empty line, then the paragraph.
+	testing.expect_value(t, boxes[3].top - (boxes[2].bottom - line), line)
+}
