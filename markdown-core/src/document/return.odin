@@ -118,12 +118,21 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 		// after its "#"s, so it has a place for the caret. A heading by
 		// the line under it has no mark before its text: as other text.
 		if b.kind == .Heading && offset <= text_start && b.quote_depth == 0 && b.list_depth == 0 {
+			// The empty lines after the block before it must reach the
+			// line of the heading: ones after a definition of a link or
+			// raw HTML between the two are not counted.
+			empty: int
 			after_block := at.block > 0 && takes_empties(block_at(doc, at.block - 1), in_list(b))
+			if after_block {
+				first: int
+				first, empty = block_empty_lines(doc, at.block - 1)
+				after_block = len(strings.trim_space(string(source[min(first, line):line]))) == 0
+			}
 			if after_block || line < text_start {
 				if !after_block {
 					strings.write_bytes(&out, source[line:text_start])
 					strings.write_string(&out, nl)
-				} else if _, empty := block_empty_lines(doc, at.block - 1); empty == 0 {
+				} else if empty == 0 {
 					strings.write_string(&out, nl)
 				}
 				strings.write_string(&out, nl)

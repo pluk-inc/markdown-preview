@@ -36,6 +36,9 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"# Hi\n", {block = 0, byte = 0}, "# \n\n# Hi\n", 6, 0},
 		{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n\n## Hi\n\nz\n", 8, 0},
 		{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n\n# Hi\n", 11, 0},
+		// With a definition of a link between: the empty lines after
+		// it are no empty paragraphs, so a heading with no text too.
+		{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n\n# Hi\n", 19, 0},
 		// In the text of a heading: the mark keeps its space.
 		{"# Hi there\n", {block = 0, byte = 3}, "# Hi\n\nthere\n", 6, 0},
 		// In an empty line: one more.
