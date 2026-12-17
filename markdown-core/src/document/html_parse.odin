@@ -30,6 +30,12 @@ Html_Open :: struct {
 Html_State :: struct {
 	// The tags that are open, the outer ones first.
 	open:   [dynamic]Html_Open,
+	// The "<details>" that are open with no container (`html_details_open`):
+	// their end tags end none.
+	flat:   int,
+	// The "<details>" whose end tag came in the text of a block: they end
+	// with that block (`html_details_ended`).
+	ending: int,
 	// The lines of the block of HTML that the parser is in, with a line
 	// break after each, and where each line is in what is parsed: the
 	// offset in `text`, the offset in the source, and its length.
@@ -907,8 +913,21 @@ html_block_end :: proc(p: ^Parser) {
 			switch {
 			case html_is_block(tag):
 				html_run_end(p, &run)
-				if tag == .Details {
-					html_details_close(p)
+				#partial switch tag {
+				case .Details:
+					switch {
+					case p.in_table:
+					case p.html.flat > 0:
+						p.html.flat -= 1
+					case:
+						html_details_close(p)
+					}
+				case .Summary:
+					// An empty "<summary>" is a title with no text, not
+					// the next block.
+					if p.alert.waits && p.alert.kind == .Details && html_run_text(p, &run, token.start) {
+						html_run_end(p, &run)
+					}
 				}
 				// To the tag that it ends, with the tags in that one;
 				// nothing for an end tag with no start.
@@ -943,8 +962,20 @@ html_block_end :: proc(p: ^Parser) {
 // its "<summary>"; with no "<summary>" after the tag, a title with no
 // text of its own at the line of the tag, which shows the word of the
 // host ("Details"). `next`: the text after the tag in its block of HTML.
+// A "<details>" is a plain tag with no container where a block cannot
+// start at it: in a table, past the containers that a block knows the
+// kinds of (`NEST_MOST`), and after text on its line, as each block has
+// lines of its own (its title would start where that text does).
 @(private = "file")
 html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: string) {
+	if p.in_table {
+		return
+	}
+	line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
+	if len(p.nest) >= NEST_MOST || (p.cur != nil && line <= p.block.source) {
+		p.html.flat += 1
+		return
+	}
 	html_run_end(p, run)
 	close_text(p)
 	nest_push(p, .Details)
@@ -953,7 +984,7 @@ html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: s
 	at := 0
 	for {
 		t := html_next(next, &at) or_break
-		if t.kind == .Text && strings.trim_space(next[t.start:t.end]) == "" {
+		if t.kind == .Comment || (t.kind == .Text && strings.trim_space(next[t.start:t.end]) == "") {
 			continue
 		}
 		if t.kind == .Open && html_tag(t.name) == .Summary {
@@ -969,22 +1000,43 @@ html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, next: s
 // A "</details>" ends the inner container when it is a "<details>":
 // not one that a Markdown container in it still has open, and none for
 // an end tag with no start.
+// With the text of a block open, it ends with that block: the text
+// after it on its line goes on in the block (`html_details_ended`).
 @(private = "file")
 html_details_close :: proc(p: ^Parser) -> bool {
-	if len(p.nest) == 0 || p.nest[len(p.nest) - 1].kind != .Details {
+	top := len(p.nest) - 1 - p.html.ending
+	if top < 0 || p.nest[top].kind != .Details {
 		return false
 	}
-	close_text(p)
+	if p.cur != nil {
+		p.html.ending += 1
+		return true
+	}
 	nest_close(p)
 	pop(&p.nest)
 	p.alert = {}
 	return true
 }
 
+// Ends the "<details>" whose end tag came in the text of the block that
+// was just added (`push_block`).
+@(private)
+html_details_ended :: proc(p: ^Parser) {
+	for ; p.html.ending > 0; p.html.ending -= 1 {
+		nest_close(p)
+		pop(&p.nest)
+		p.alert = {}
+	}
+}
+
 // Ends each "<details>" that is open in the inner Markdown container:
 // that container ends (and the document, at its end).
 @(private)
 html_details_end :: proc(p: ^Parser) {
+	if len(p.nest) == 0 || p.nest[len(p.nest) - 1].kind != .Details {
+		return
+	}
+	close_text(p)
 	for html_details_close(p) {}
 }
 

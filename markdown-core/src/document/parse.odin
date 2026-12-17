@@ -467,6 +467,7 @@ push_block :: proc(p: ^Parser) {
 	add_block(p, p.block)
 	p.block = {}
 	p.cur = nil
+	html_details_ended(p)
 }
 
 // A block that is done goes into the document. Not one that started

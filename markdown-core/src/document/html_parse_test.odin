@@ -3,6 +3,7 @@ package document
 
 import "../base"
 import "core:fmt"
+import "core:strings"
 import "core:testing"
 
 // The blocks of a document as one line for each: its kind (a heading
@@ -295,6 +296,7 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a\n\n<details>\n<summary>S</summary>\n\nb\n\n- c\n\n</details>\n\nd\n\ne\n\nf\n",
 		"> <details open>\n>\n> x\n\ny\n\nz\n",
 		"<details>\n\nb\n\nc\n",
+		"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n\ny\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -488,10 +490,36 @@ test_details_is_a_container_that_folds :: proc(t: ^testing.T) {
 		{"a\n\n</details>\n\nb\n", "0 0: a|0 0: b|"},
 		// Two, one in the other.
 		{"<details>\n<summary>A</summary>\n<details>\n<summary>B</summary>\n\nc\n\n</details>\n</details>\n\nd\n", "title Details Closed 0 1: A|title Details Closed 0 2: B|0 2: c|0 0: d|"},
+		// An empty "<summary>" is the title, and a comment before one
+		// does not hide it.
+		{"<details>\n<summary></summary>\n<p>Body</p>\n</details>\n", "title Details Closed 0 1: |0 1: Body|"},
+		{"<details>\n<!-- c -->\n<summary>Title</summary>\n\nBody\n\n</details>\n", "title Details Closed 0 1: Title|0 1: Body|"},
+		// An end tag after text: the text after it on its line goes on
+		// in that block, which ends the container.
+		{"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n", "title Details Closed 0 1: S|0 1: body\nafter|0 0: z|"},
+		// After text on its line, a block cannot start: a plain tag.
+		{"<div>before<details><summary>T</summary>body</details>after</div>\n", "0 0: before\nT\nbody\nafter|"},
 		// A callout of Markdown with the name is a note.
 		{"> [!details]\n> x\n", "title Note None 1 0: |1 0: x|"},
 	}
 	for c in cases {
 		testing.expectf(t, details_shown(c[0]) == c[1], "%q: %q, not %q", c[0], details_shown(c[0]), c[1])
 	}
+}
+
+// Past the containers that a block knows the kinds of, a "<details>" is a
+// plain tag: the block after the inner ones is in the ones that are open.
+@(test)
+test_details_past_nest_most_are_plain_tags :: proc(t: ^testing.T) {
+	b := strings.builder_make(context.temp_allocator)
+	for _ in 0 ..< NEST_MOST {
+		strings.write_string(&b, "<details open>\n<summary>o</summary>\n\n")
+	}
+	strings.write_string(&b, "<details>\n<summary>deep</summary>\n\nin\n\n</details>\n\ntail\n")
+	doc := parse(strings.to_string(b))
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "tail")
+	testing.expect_value(t, details_depth(last), NEST_MOST)
+	testing.expect_value(t, nest_depth(last), NEST_MOST)
 }
