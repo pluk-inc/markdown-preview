@@ -1328,8 +1328,11 @@ the view, not the page, is the first responder.
   Entering or leaving Edit Mode posts `focusedUIElementChanged` while
   VoiceOver is on, as the page is another kind of element then.
 - Rotors in Edit Mode: headings (by their text) and tables (by their
-  header line), as ranges of the source from `source_start`/`source_end`.
-  Links and pictures have no source range in `mdcore_block_inlines`, so
+  header line), as ranges of the source from `line_start` (the first
+  block's `source_start` is 0, before front matter) to `source_end`. The
+  items are made again when `mdcore_document_revision` changes: raw HTML
+  at the caret is one block with the HTML after it, with no change of
+  the source. A line ends with LF, CR LF, or a CR alone. Links and pictures have no source range in `mdcore_block_inlines`, so
   they have no rotor here yet.
 
 ### Quick Look previews use the native page (2026-12-15)
