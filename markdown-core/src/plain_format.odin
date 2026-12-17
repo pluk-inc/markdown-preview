@@ -140,6 +140,29 @@ plain_type_mark :: proc(ctx: ^Ctx, mark: string) -> bool {
 	return true
 }
 
+// `mdcore_indent` for the source: a level of a list where `tab_edit`
+// makes one. Else Tab is a tab character, at the caret or in the place
+// of the selection, as the source is the text as it is. Not at a caret
+// in a line of no block, and not for a selection in a code block: lines
+// of code that look like items of a list are code. The caller holds
+// `source_lock`.
+@(private)
+plain_indent :: proc(ctx: ^Ctx, t: Target, outdent: bool) -> bool {
+	doc := &ctx.doc
+	lists := doc.count > 0 && !(t.from == t.to && t.empty && !outdent)
+	if lists && t.from != t.to {
+		lists = document.block_at(doc, document.block_at_offset(doc, t.from)).kind != .Code
+	}
+	if lists {
+		edit, from_after, to_after, character, has_edit := document.tab_edit(doc, t.from, t.to, outdent, context.temp_allocator)
+		if has_edit && !character {
+			format_apply(ctx, t, edit, from_after, to_after)
+			return true
+		}
+	}
+	return !outdent && plain_insert(ctx, "\t", .Other)
+}
+
 // `mdcore_insert_break` for the source (`document.source_break`). Text
 // that is selected goes first, in the same step of Undo.
 @(private)

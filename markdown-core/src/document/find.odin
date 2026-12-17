@@ -37,7 +37,7 @@ fold :: #force_inline proc(ch: u8) -> u8 {
 
 // A letter, a digit, or "_": a match at the start of a word has none of
 // these before it.
-@(private = "file")
+@(private)
 word_byte :: proc(ch: u8) -> bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'
 }
