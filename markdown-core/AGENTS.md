@@ -1247,8 +1247,10 @@ steps is the stack that starts with `feature/native-print-surface`.
 - Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
   a `NativePaperSession` has a context with no surface, the text of the
   page (unsaved changes too), and the page's store of pictures. Print
-  gives the page of "PDF Document" (below): the maintainer asked for a
-  print 1:1 with the window, with its line breaks, so the panel has no
+  gives the page of "PDF Document" (below), but always in the light
+  appearance (a dark page costs a printer much ink; the maintainer's
+  choice): the maintainer asked for a print 1:1 with the window, with
+  its line breaks, so the panel has no
   Font Size and no Scale (the window's text size and the paper set
   them), and no pane of its own. With no pane to wait for a layout, the
   page view lays the document out again on the main thread when the

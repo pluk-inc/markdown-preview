@@ -63,10 +63,11 @@ enum NativePaperPrint {
     /// Shows the print panel for the text of a native page, and prints
     /// it: the page as the window shows it, scaled to the paper (the
     /// "PDF Document" of Export), so its lines break where the window's
-    /// do. The panel has no Font Size and Scale for it. True when it
-    /// printed.
+    /// do. The panel has no Font Size and Scale for it. Always in the
+    /// light appearance: a dark page costs a printer much ink (Export
+    /// keeps the window's). True when it printed.
     static func run(for renderer: NativeRendererView, assetBase: URL?, from window: NSWindow) async -> Bool {
-        let look = NativeRendererStyle.PaperLook.window(dark: isDark(renderer))
+        let look = NativeRendererStyle.PaperLook.window(dark: false)
         return await present(renderer, assetBase: assetBase, look: look, from: window) { operation, session, view in
             // The preview asks for the pages when the paper changes, and
             // cannot wait for a layout.
@@ -82,16 +83,13 @@ enum NativePaperPrint {
         }
     }
 
-    private static func isDark(_ renderer: NativeRendererView) -> Bool {
-        renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    }
 
     /// Shows the panel of Export… with the PDF formats, and saves the
     /// PDF that the reader picks. `opensOnPDF`: Export as PDF…, which
     /// opens on "PDF Document" whatever was exported last.
     static func export(_ renderer: NativeRendererView, assetBase: URL?, opensOnPDF: Bool, from window: NSWindow) async {
         let panel = ExportPrintPanel(initialFormat: opensOnPDF ? .pdf : nil, formats: ExportPanelSetup.pdfFormats)
-        let dark = isDark(renderer)
+        let dark = renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         func look(_ style: DocumentExportSession.PDFStyle) -> NativeRendererStyle.PaperLook {
             style == .a4Serif ? .serif : .window(dark: dark)
         }
