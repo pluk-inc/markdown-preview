@@ -87,13 +87,7 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 			return done(&out, offset, offset, caret)
 		}
 		line := max(line_start(source, offset), block_begin)
-		// The indent, and as many marks of a quote as the block is in
-		// quotes: a ">" after those is a character of the code.
-		lead, quotes := line, 0
-		for lead < offset && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && quotes < b.quote_depth)) {
-			quotes += int(source[lead] == '>')
-			lead += 1
-		}
+		lead := line_lead(source, line, offset, b.quote_depth)
 		strings.write_string(&out, nl)
 		strings.write_bytes(&out, source[line:lead])
 		return done(&out, offset, offset, offset + len(nl) + lead - line)
@@ -244,8 +238,14 @@ empty_item :: proc(doc: ^Document, block: int) -> (start, end: int, ok: bool) {
 // that a list item cannot have.
 @(private)
 item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
-	source := doc.source
-	at := block_start(doc, block)
+	b := block_at(doc, block)
+	return item_mark_at(doc.source, block_start(doc, block), b.marker == .Task_Open || b.marker == .Task_Done, out)
+}
+
+// `item_mark` for a mark that is at `at` of the source, after spaces;
+// `task`: the item has a box.
+item_mark_at :: proc(source: []u8, at: int, task: bool, out: ^strings.Builder) -> bool {
+	at := at
 	start := at
 	for at < len(source) && (source[at] == ' ' || source[at] == '\t') {
 		at += 1
@@ -273,8 +273,7 @@ item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
 		return false
 	}
 	strings.write_byte(out, ' ')
-	b := block_at(doc, block)
-	if b.marker == .Task_Open || b.marker == .Task_Done {
+	if task {
 		strings.write_string(out, "[ ] ")
 	}
 	return true
@@ -320,6 +319,18 @@ new_list_mark :: proc(doc: ^Document, block: int) -> (at: int, mark: u8) {
 		return mark_end - 1, '.'
 	}
 	return
+}
+
+// Where the text of a line starts, at `limit` at most: after its indent
+// and as many marks of a quote as `quotes` (the quotes that its block is
+// in): a ">" after those is a character of the text.
+line_lead :: proc(source: []u8, line, limit, quotes: int) -> int {
+	lead, found := line, 0
+	for lead < limit && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && found < quotes)) {
+		found += int(source[lead] == '>')
+		lead += 1
+	}
+	return lead
 }
 
 // The marks of quotes and the spaces at the start of a line, from `at`:

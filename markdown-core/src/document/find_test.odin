@@ -83,3 +83,51 @@ test_find_with_a_needle_that_repeats :: proc(t: ^testing.T) {
 	needle := strings.concatenate({strings.repeat("a", 1000, context.temp_allocator), "b"}, context.temp_allocator)
 	testing.expect_value(t, found(text, needle), "")
 }
+
+// The matches after a change of a text are the ones of a search of all
+// of the new text, for many changes of texts with needles that repeat.
+@(test)
+test_find_in_a_text_after_a_change_is_a_new_search :: proc(t: ^testing.T) {
+	state := u32(12345)
+	next :: proc(state: ^u32, below: int) -> int {
+		state^ = state^ * 1664525 + 1013904223
+		return int(state^ >> 8) % below
+	}
+	needles := []string{"a", "aa", "aba", "abab", "ab ab", "b"}
+	letters := "aabb AB\n"
+	for round in 0 ..< 400 {
+		needle := find_needle(transmute([]u8)needles[round % len(needles)])
+		defer delete(needle)
+		word_start := round % 3 == 0
+		text := make([dynamic]u8)
+		defer delete(text)
+		for _ in 0 ..< 10 + next(&state, 60) {
+			append(&text, letters[next(&state, len(letters))])
+		}
+		matches := make([dynamic][2]i32)
+		defer delete(matches)
+		text_find(text[:], needle, word_start, &matches)
+		for _ in 0 ..< 12 {
+			start := next(&state, len(text) + 1)
+			end := min(start + next(&state, 4), len(text))
+			came := next(&state, 5)
+			remove_range(&text, start, end)
+			for k in 0 ..< came {
+				inject_at(&text, start + k, letters[next(&state, len(letters))])
+			}
+			text_find_update(text[:], needle, word_start, &matches, start, end, came)
+			want := make([dynamic][2]i32)
+			defer delete(want)
+			text_find(text[:], needle, word_start, &want)
+			if !testing.expect_value(t, len(matches), len(want)) {
+				return
+			}
+			for m, i in want {
+				if !testing.expect_value(t, matches[i], m) {
+					return
+				}
+			}
+		}
+		free_all(context.temp_allocator)
+	}
+}

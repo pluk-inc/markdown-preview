@@ -459,7 +459,7 @@ display_part :: proc(
 					at := buffer.glyphs.at[k]
 					px := (line.x + f32(at.x)) * scale
 					py := at.y == 0 && raise == 0 ? row : f32(page_pixel(part.top, baseline - raise - f32(at.y), scale) - origin_y)
-					if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
+					if quad, ok := text.glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
 						glyphs[count] = quad
 						count += 1
 					}
@@ -473,33 +473,6 @@ display_part :: proc(
 				clear(&l.formulas.quads)
 			}
 		}
-	}
-}
-
-// The quad of a glyph of a font of the cache, with its pen at `px` and
-// the line that it stands on at the whole pixel `py` (device pixels).
-// False for a glyph with no pixels. Inline by force: it is the work of
-// the loop over the glyphs of a frame.
-glyph_quad :: #force_inline proc(cache: ^text.Glyph_Cache, font: u16, id: u16, px, py: f32, color: base.Color) -> (quad: base.Quad, ok: bool) {
-	fx := math.floor(px)
-	bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-	e := text.cache_get(cache, font, id, bin)
-	if e.w == 0 {
-		return
-	}
-	return entry_quad(e, fx, py, color), true
-}
-
-// The quad of pixels of the atlas (a glyph, a shape of a formula) with
-// their origin at the whole pixels `fx`, `py`.
-entry_quad :: #force_inline proc(e: text.Glyph_Entry, fx, py: f32, color: base.Color) -> base.Quad {
-	return {
-		pos = {fx + f32(e.left), py - f32(e.top)},
-		size = {f32(e.w), f32(e.h)},
-		uv = {f32(e.x), f32(e.y)},
-		uvsize = {f32(e.w), f32(e.h)},
-		color = color,
-		kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
 	}
 }
 

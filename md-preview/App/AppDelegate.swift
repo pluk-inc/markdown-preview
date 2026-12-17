@@ -1934,6 +1934,8 @@ private extension NSMenu {
 }
 
 extension AppDelegate: NativeRendererAppParts {
+    var editorShowsSource: Bool { EditorSourceModeSetting.current }
+
     func presentTable(markdown: String, title: String?, of page: NativeRendererView) {
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: page.assetBaseURL,
                                          textZoom: page.textZoom, documentURL: page.documentURL,

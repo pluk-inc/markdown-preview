@@ -30,3 +30,21 @@ test_an_object_has_its_room_in_the_line :: proc(t: ^testing.T) {
 	defer line_destroy(first)
 	testing.expect_value(t, first.end, 1)
 }
+
+// A byte order mark at the start of a text is a character of it, with
+// no width: the ranges of the runs are of all of the bytes.
+@(test)
+test_a_byte_order_mark_at_the_start_is_a_character :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	plain := paragraph_create("abc", {{start = 0, end = 3, font = font}})
+	defer paragraph_destroy(plain)
+	s := "\xef\xbb\xbfabc"
+	p := paragraph_create(s, {{start = 0, end = len(s), font = font}})
+	defer paragraph_destroy(p)
+	testing.expect(t, abs(paragraph_natural_width(p) - paragraph_natural_width(plain)) < 0.5)
+	line, ok := paragraph_next_line(p, 0, 1000)
+	defer line_destroy(line)
+	testing.expect(t, ok)
+	testing.expect_value(t, line.end, len(s))
+}
