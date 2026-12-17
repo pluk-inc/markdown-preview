@@ -176,14 +176,15 @@ final class NativePaperSession {
     /// - Parameters:
     ///   - markdown: the text of the document, as the reader has it now.
     ///   - images: the store of the pictures of the document's page.
-    init?(markdown: String, images: NativeImageStore) {
+    ///   - frontClosed: the page shows its front matter closed.
+    init?(markdown: String, images: NativeImageStore, frontClosed: Bool) {
         guard let ctx = mdcore_create(nil) else { return nil }
         self.ctx = ctx
         self.images = images
         self.markdown = markdown
         NativeRendererView.giveFigureMessages(to: ctx)
         // Front matter as the window shows it (the plan's D2).
-        mdcore_set_front_closed(ctx, NativeRendererView.frontMatterClosed)
+        mdcore_set_front_closed(ctx, frontClosed)
     }
 
     /// Lays out the document for a paper and a look, and cuts it into

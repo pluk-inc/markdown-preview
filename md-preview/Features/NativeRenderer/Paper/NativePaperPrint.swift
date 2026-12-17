@@ -98,11 +98,15 @@ enum NativePaperPrint {
                        from window: NSWindow) async {
         let source = renderer.paperSource()
         let dark = renderer.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let image = NativePaperSession.Paper(imageWidth: renderer.bounds.width, dark: dark, zoom: renderer.textZoom)
+        let image = NativePaperSession.Paper(imageWidth: renderer.pageWidth, dark: dark, zoom: renderer.textZoom)
+        // The save of a PNG ends with the panel: a reader who cancels it
+        // while the pictures load gets no file.
+        var savesPNG: Task<Void, Never>?
+        defer { savesPNG?.cancel() }
         let files = FileExportSource(
             markdown: source.markdown, sourceURL: sourceURL, assetBaseURL: assetBase,
             writePNG: { url, completion in
-                Task { @MainActor in
+                savesPNG = Task { @MainActor in
                     do {
                         try await writePNG(of: source, on: image, to: url)
                         completion(nil)
@@ -135,12 +139,16 @@ enum NativePaperPrint {
     /// encoded and written off the main thread.
     private static func writePNG(of source: NativeRendererView.PaperSource, on paper: NativePaperSession.Paper,
                                  to url: URL) async throws {
-        guard let session = NativePaperSession(markdown: source.markdown, images: source.images) else {
+        guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: source.frontClosed) else {
             throw NativePaperSession.imageError
         }
         defer { session.close() }
         try await session.prepare(paper)
+        // The window showed another document while the page got ready:
+        // its pictures are gone, as in `present`.
+        if await source.images.isClosed { throw CancellationError() }
         let image = try session.image()
+        try Task.checkCancellation()
         let dpi = 72 * NativePaperSession.Paper.imageScale
         try await Task.detached {
             guard let file = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
@@ -159,7 +167,7 @@ enum NativePaperPrint {
         _ source: NativeRendererView.PaperSource, assetBase: URL?, look: NativeRendererStyle.PaperLook,
         from window: NSWindow, attach: (NSPrintOperation, NativePaperSession, NativePaperView) -> Void
     ) async -> Bool {
-        guard let session = NativePaperSession(markdown: source.markdown, images: source.images) else { return false }
+        guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: source.frontClosed) else { return false }
         defer { session.close() }
         do {
             let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
