@@ -2,9 +2,10 @@
 //  PageAccessibility.swift
 //  md-preview
 //
-//  What an accessibility client (VoiceOver) reads on the native page: a
-//  tree of elements made from the core's description of the document
-//  (`mdcore_blocks` and the calls after it in `mdcore.h`).
+//  What an accessibility client (VoiceOver) reads on the native page: in
+//  Read mode a tree of elements made from the core's description of the
+//  document (`mdcore_blocks` and the calls after it in `mdcore.h`), in
+//  Edit Mode a text area of the source (`SourceAccessibility`).
 //
 
 import AppKit
@@ -424,10 +425,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     }
 
     /// A rectangle of the page on the screen.
-    fileprivate func screenRect(_ rect: NSRect) -> NSRect {
-        guard let window = page.window else { return .zero }
-        return window.convertToScreen(page.convert(rect, to: nil))
-    }
+    fileprivate func screenRect(_ rect: NSRect) -> NSRect { page.screenRect(rect) }
 
     /// The frame on the screen of a range of the text of a block: nil for
     /// a block with no layout.
@@ -438,10 +436,7 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
     }
 
     /// A point of the screen on the page.
-    fileprivate func pagePoint(fromScreen point: NSPoint) -> NSPoint? {
-        guard let window = page.window else { return nil }
-        return page.convert(window.convertPoint(fromScreen: point), from: nil)
-    }
+    fileprivate func pagePoint(fromScreen point: NSPoint) -> NSPoint? { page.pagePoint(fromScreen: point) }
 
     /// The link or the image in the text of an element at a point of the
     /// page, by its rectangles: the core's place is the caret nearest to
@@ -569,20 +564,18 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
         }
         return nil
     }
+}
 
-    // MARK: Buffers of the core
-
-    /// The items that a call of the core writes into a buffer and counts,
-    /// with a second call when there are more than the buffer had room for.
-    private func coreArray<T>(_ empty: T, count: Int, _ call: (UnsafeMutablePointer<T>, Int) -> Int) -> [T] {
-        var items = [T](repeating: empty, count: max(count, 1))
-        var found = items.withUnsafeMutableBufferPointer { call($0.baseAddress!, $0.count) }
-        if found > items.count {
-            items = [T](repeating: empty, count: found)
-            found = min(items.withUnsafeMutableBufferPointer { call($0.baseAddress!, $0.count) }, found)
-        }
-        return Array(items.prefix(max(found, 0)))
+/// The items that a call of the core writes into a buffer and counts,
+/// with a second call when there are more than the buffer had room for.
+private func coreArray<T>(_ empty: T, count: Int, _ call: (UnsafeMutablePointer<T>, Int) -> Int) -> [T] {
+    var items = [T](repeating: empty, count: max(count, 1))
+    var found = items.withUnsafeMutableBufferPointer { call($0.baseAddress!, $0.count) }
+    if found > items.count {
+        items = [T](repeating: empty, count: found)
+        found = min(items.withUnsafeMutableBufferPointer { call($0.baseAddress!, $0.count) }, found)
     }
+    return Array(items.prefix(max(found, 0)))
 }
 
 /// What an element reads, which stays through an edit elsewhere: its
@@ -1187,5 +1180,307 @@ nonisolated final class LinkElement: InlineElement, @unchecked Sendable {
             }
             return true
         }
+    }
+}
+
+// MARK: - Edit Mode
+
+/// What an accessibility client reads in Edit Mode: the page is a text
+/// area of the Markdown source, marks and all, as in a text editor. Its
+/// offsets are the source's, which stay while the marks at the caret show
+/// and hide (`mdcore_selection_range` and the calls after it). The core
+/// counts UTF-8 bytes, the client UTF-16 units. A line is a line of the
+/// source: a paragraph that wraps on the page is one line.
+@MainActor
+final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDelegate {
+    private unowned let view: NativeRendererView
+    /// The view of the page: the text area, and the space of the core's
+    /// rectangles.
+    private unowned let page: NSView
+    /// The tree of Read mode, for the words of a heading.
+    private unowned let tree: PageAccessibility
+
+    init(view: NativeRendererView, page: NSView, tree: PageAccessibility) {
+        self.view = view
+        self.page = page
+        self.tree = tree
+    }
+
+    private var ctx: UnsafeMutableRawPointer? { view.ctx }
+
+    // MARK: The text
+
+    private var revision = -1
+    private var text = ""
+    /// The first unit of each line, made when a client first asks for a
+    /// line of this text.
+    private var starts: [Int]?
+
+    /// Makes the text again when the source changed: each answer to a
+    /// client starts here. A client that asks gets the notices of changes
+    /// from here on (`noteChanges`).
+    private func refresh() {
+        asked = true
+        view.finishLoadingForAccessibility()
+        // The state that the first notice compares with: the one that
+        // the client read.
+        if posted == nil, !noticeWaits { posted = noticeState() }
+        let now = mdcore_source_revision(ctx)
+        guard now != revision else { return }
+        revision = now
+        var length = 0
+        text = utf8String(mdcore_source(ctx, &length), length)
+        starts = nil
+    }
+
+    var source: String {
+        refresh()
+        return text
+    }
+
+    var length: Int {
+        refresh()
+        return text.utf16.count
+    }
+
+    private func unit(ofByte byte: Int) -> Int {
+        let index = text.utf8.index(text.startIndex, offsetBy: min(max(byte, 0), text.utf8.count))
+        return text.utf16.distance(from: text.startIndex, to: index)
+    }
+
+    private func byte(ofUnit unit: Int) -> Int {
+        let index = text.utf16.index(text.startIndex, offsetBy: min(max(unit, 0), text.utf16.count))
+        return text.utf8.distance(from: text.startIndex, to: index)
+    }
+
+    private func units(_ from: Int, _ to: Int) -> NSRange {
+        let start = unit(ofByte: from)
+        return NSRange(location: start, length: unit(ofByte: to) - start)
+    }
+
+    private func substring(_ range: NSRange) -> String? {
+        Range(range, in: text).map { String(text[$0]) }
+    }
+
+    func string(for range: NSRange) -> String? {
+        refresh()
+        return substring(range)
+    }
+
+    /// The character at a unit: two units for one past the first 65,536,
+    /// more for a letter with marks or an emoji of parts.
+    func range(for index: Int) -> NSRange {
+        refresh()
+        return character(at: index)
+    }
+
+    private func character(at index: Int) -> NSRange {
+        guard index >= 0, index < text.utf16.count else { return NSRange(location: NSNotFound, length: 0) }
+        return NSRange(text.rangeOfComposedCharacterSequence(at: String.Index(utf16Offset: index, in: text)), in: text)
+    }
+
+    // MARK: Lines
+
+    private var lineStarts: [Int] {
+        if let starts { return starts }
+        // A line ends with LF, CR LF, or a CR alone, as the parser reads.
+        var made = [0]
+        var afterReturn = false
+        for (unit, code) in text.utf16.enumerated() {
+            if afterReturn, code != 0x0A { made.append(unit) }
+            afterReturn = code == 0x0D
+            if code == 0x0A { made.append(unit + 1) }
+        }
+        if afterReturn { made.append(text.utf16.count) }
+        starts = made
+        return made
+    }
+
+    func line(for index: Int) -> Int {
+        refresh()
+        return line(ofUnit: index)
+    }
+
+    private func line(ofUnit index: Int) -> Int {
+        let starts = lineStarts
+        var low = 0, high = starts.count - 1
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if starts[middle] <= index { low = middle } else { high = middle - 1 }
+        }
+        return low
+    }
+
+    func range(forLine line: Int) -> NSRange {
+        refresh()
+        return lineRange(line)
+    }
+
+    private func lineRange(_ line: Int) -> NSRange {
+        let starts = lineStarts
+        guard starts.indices.contains(line) else { return NSRange(location: NSNotFound, length: 0) }
+        let end = line + 1 < starts.count ? starts[line + 1] : text.utf16.count
+        return NSRange(location: starts[line], length: end - starts[line])
+    }
+
+    // MARK: The selection
+
+    /// The selection; with no caret, an empty range at the start.
+    var selectedRange: NSRange {
+        refresh()
+        var from = 0, to = 0
+        guard mdcore_selection_range(ctx, &from, &to) else { return NSRange(location: 0, length: 0) }
+        return units(from, to)
+    }
+
+    func select(_ range: NSRange) {
+        refresh()
+        view.selectSource(from: byte(ofUnit: range.location), to: byte(ofUnit: range.location + range.length))
+    }
+
+    var insertionLine: Int {
+        refresh()
+        let caret = mdcore_caret_offset(ctx)
+        return caret < 0 ? 0 : line(ofUnit: unit(ofByte: caret))
+    }
+
+    // MARK: The page
+
+    /// The frame on the screen of a range: the union of its lines.
+    func frame(for range: NSRange) -> NSRect {
+        refresh()
+        let from = byte(ofUnit: range.location), to = byte(ofUnit: range.location + range.length)
+        let rects = coreArray(mdcore_rect(), count: 64) { mdcore_source_rects(ctx, from, to, $0, $1) }.map(\.rect)
+        guard let first = rects.first else { return .zero }
+        return page.screenRect(rects.dropFirst().reduce(first) { $0.union($1) })
+    }
+
+    /// The character at a point of the screen.
+    func range(at point: NSPoint) -> NSRange {
+        refresh()
+        guard let inPage = page.pagePoint(fromScreen: point) else { return NSRange(location: NSNotFound, length: 0) }
+        let byte = mdcore_source_at(ctx, inPage.x, inPage.y)
+        guard byte >= 0 else { return NSRange(location: NSNotFound, length: 0) }
+        let found = character(at: unit(ofByte: byte))
+        return found.location == NSNotFound ? NSRange(location: text.utf16.count, length: 0) : found
+    }
+
+    /// The source from the first text that shows to the last.
+    var visibleRange: NSRange {
+        refresh()
+        let shown = page.visibleRect
+        let from = mdcore_source_at(ctx, shown.minX, shown.minY)
+        let to = mdcore_source_at(ctx, shown.maxX, shown.maxY)
+        guard from >= 0, to >= from else { return NSRange(location: 0, length: 0) }
+        return units(from, to)
+    }
+
+    // MARK: Notices
+
+    private var asked = false
+    private var posted: (revision: Int, from: Int, to: Int)?
+    private var noticeWaits = false
+
+    /// After an edit or a move of the caret: a client that asked hears
+    /// that the text changed, and where the selection is, once in a turn
+    /// of the run loop. Only the core's counts: the text is made again
+    /// when the client asks for it.
+    func noteChanges() {
+        guard asked, !noticeWaits else { return }
+        noticeWaits = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            noticeWaits = false
+            guard view.isEditable else { return }
+            let now = noticeState()
+            if let posted, posted.revision != now.revision {
+                NSAccessibility.post(element: page, notification: .valueChanged)
+            }
+            if posted.map({ $0 != now }) ?? true {
+                NSAccessibility.post(element: page, notification: .selectedTextChanged)
+            }
+            posted = now
+        }
+    }
+
+    /// The core's counts that a notice compares: no copy of the text.
+    private func noticeState() -> (revision: Int, from: Int, to: Int) {
+        var from = 0, to = 0
+        _ = mdcore_selection_range(ctx, &from, &to)
+        return (mdcore_source_revision(ctx), from, to)
+    }
+
+    // MARK: Rotors
+
+    /// Headings and tables by their ranges of the source. A link or an
+    /// image of the text has no range of the source here yet.
+    lazy var rotors: [NSAccessibilityCustomRotor] = [.heading, .table].map {
+        NSAccessibilityCustomRotor(rotorType: $0, itemSearchDelegate: self)
+    }
+
+    /// The blocks of each rotor with their ranges, in the order of the
+    /// source, until the blocks change: also with no change of the source
+    /// (raw HTML at the caret is one block with the HTML after it).
+    private var rotorItems: [NSAccessibilityCustomRotor.RotorType: [(range: NSRange, block: Int)]] = [:]
+    private var rotorRevision = -1
+
+    private func items(of type: NSAccessibilityCustomRotor.RotorType) -> [(range: NSRange, block: Int)] {
+        let revision = mdcore_document_revision(ctx)
+        if revision != rotorRevision {
+            rotorRevision = revision
+            rotorItems = [:]
+        }
+        if let items = rotorItems[type] { return items }
+        let kind = Int(type == .heading ? MDCORE_KIND_HEADING.rawValue : MDCORE_KIND_TABLE.rawValue)
+        let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
+        let items = infos.enumerated().compactMap { block, info in
+            // From its first line: the range of the first block also has
+            // front matter and empty lines before it.
+            Int(info.kind) == kind ? (range: units(info.line_start, info.source_end), block: block) : nil
+        }
+        rotorItems[type] = items
+        return items
+    }
+
+    /// A heading by its words, as Read mode says it; a table by the line
+    /// of its header.
+    private func label(_ type: NSAccessibilityCustomRotor.RotorType, _ item: (range: NSRange, block: Int)) -> String {
+        if type == .heading { return tree.spokenText(of: item.block, cell: 0).string }
+        return substring(lineRange(line(ofUnit: item.range.location)))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    func rotor(
+        _ rotor: NSAccessibilityCustomRotor, resultFor search: NSAccessibilityCustomRotor.SearchParameters
+    ) -> NSAccessibilityCustomRotor.ItemResult? {
+        refresh()
+        let filter = search.filterString.trimmingCharacters(in: .whitespaces)
+        var items = items(of: rotor.type)
+        if !filter.isEmpty {
+            items = items.filter { label(rotor.type, $0).localizedCaseInsensitiveContains(filter) }
+        }
+        // From the item of before, or from the caret.
+        let at = search.currentItem?.targetRange.location ?? selectedRange.location
+        let found = search.searchDirection == .previous
+            ? items.last { $0.range.location < at }
+            : items.first { $0.range.location > at || (search.currentItem == nil && $0.range.location == at) }
+        guard let found else { return nil }
+        let result = NSAccessibilityCustomRotor.ItemResult(targetElement: page)
+        result.targetRange = found.range
+        result.customLabel = label(rotor.type, found)
+        return result
+    }
+}
+
+private extension NSView {
+    /// A rectangle of the view on the screen.
+    func screenRect(_ rect: NSRect) -> NSRect {
+        guard let window else { return .zero }
+        return window.convertToScreen(convert(rect, to: nil))
+    }
+
+    /// A point of the screen in the view.
+    func pagePoint(fromScreen point: NSPoint) -> NSPoint? {
+        guard let window else { return nil }
+        return convert(window.convertPoint(fromScreen: point), from: nil)
     }
 }

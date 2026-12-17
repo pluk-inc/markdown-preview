@@ -66,11 +66,12 @@ app needs on top of them:
   (headings, paragraphs, list items, tasks, alerts, code, table cells) and
   for the links, footnote numbers, and pictures in a text, with their
   frames, so you can find them in the tree and press a task, a link, or an
-  alert that folds. Edit Mode shows the same elements, but the page itself
-  has no text field and no caret (the field of a front matter value that
-  is open is a real one): to type in the page or to put its caret, click
-  and scroll by `x, y` from the screenshot, and pass
-  `x, y` to `type_text` (it refuses to type with no text field in focus).
+  alert that folds. In Edit Mode the page is one text area of the
+  Markdown source instead (`AXTextArea`, focused while the page has the
+  keys): its value is the source, and a set of `AXSelectedTextRange`
+  moves the caret or selects. It has no elements for blocks; to type in
+  the page, click and scroll by `x, y` from the screenshot (the field of
+  a front matter value that is open is a real one).
   There are no elements for the controls that show on hover.
   The driver reports these page actions as `unverifiable`, so confirm each
   one with a new screenshot.

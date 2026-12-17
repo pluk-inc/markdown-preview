@@ -1448,6 +1448,53 @@ The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
   (`swift markdown-core/tests/axdump.swift <pid> [--frames]`). A window
   on another Space is not in `AXWindows`: the tool reads `AXMainWindow`.
 
+Edit Mode (2026-12-17, `SourceAccessibility` in the same file): the page
+view is a text area (`AXTextArea`) of the Markdown source, marks and all,
+and has no tree. The view's `accessibilityFocusedUIElement` gives it, as
+the view, not the page, is the first responder.
+
+- Why the source and not the shown text: the caret and each edit are
+  source offsets already, and the shown text changes under the caret
+  (marks show and hide), so its offsets move while the reader types. A
+  reader who edits Markdown hears the marks, as in a text editor. So the
+  two modes differ for a client on purpose.
+- The calls: `mdcore_selection_range`, `mdcore_select_range`,
+  `mdcore_source_rects`, `mdcore_source_at`, `mdcore_source_revision`.
+  The range that a client reads is the range that a copy in Edit Mode
+  takes (`document.copy_range`, "A copy in Edit Mode"): part of bold
+  text reads with no marks, bold text that is all selected with its
+  "**", Select All as all of the source. So a range that a client sets
+  can read back larger. `selection_offsets` (where text goes) is not
+  used: it puts the "**" before selected bold text in also when only a
+  part is selected. Source text that does not show (a fence line, marks
+  away from the caret) has the rectangle of a caret at the text nearest
+  to it.
+- With the view of the source on (`mdcore_set_source_mode`) the text
+  area is the same one: the four calls use its caret, its selection
+  (raw bytes, no copy rule), and its rows.
+- The text is made again only when `mdcore_source_revision` changes
+  (an edit, a new text, a task), not with `mdcore_document_revision`,
+  which also changes with the marks at the caret and a picture that
+  loads. The notices compare the core's byte offsets and that count, so
+  a key makes no copy of the text when no client reads it.
+- A line is a line of the source, counted in Swift from the source (one
+  pass when a client first asks for a line of a new text, in the UTF-16
+  offsets that the client counts in). A paragraph that wraps is
+  one line: lines of the page would need a layout of every block before
+  the caret to be numbered. Up and Down in a wrapped paragraph then
+  keep the line number; what VoiceOver says for them is not checked.
+- Notices: `valueChanged` after an edit and `selectedTextChanged` after
+  a move, once in a run-loop turn, only after a client read the text.
+  Entering or leaving Edit Mode posts `focusedUIElementChanged` while
+  VoiceOver is on, as the page is another kind of element then.
+- Rotors in Edit Mode: headings (by their text) and tables (by their
+  header line), as ranges of the source from `line_start` (the first
+  block's `source_start` is 0, before front matter) to `source_end`. The
+  items are made again when `mdcore_document_revision` changes: raw HTML
+  at the caret is one block with the HTML after it, with no change of
+  the source. A line ends with LF, CR LF, or a CR alone. Links and pictures have no source range in `mdcore_block_inlines`, so
+  they have no rotor here yet.
+
 ### Quick Look previews use the native page (2026-12-15)
 
 With the renderer setting on native, the Quick Look extension shows a
@@ -3595,12 +3642,13 @@ The menu of the right button (2026-12-05):
 
 VoiceOver: the core describes the page, and Read mode has a tree of
 elements for its blocks (Decisions, "The page describes itself for
-accessibility"). Open: front matter (the core has no call for its keys
-and values yet); the view as a text area of
-the source in Edit Mode, custom actions for the controls that show on
-hover, and the same in Quick Look. Each needs a check by a person with
-VoiceOver. Not in the core yet: the Edit Mode calls (selection range,
-rectangles and lines of the source).
+accessibility"), and in Edit Mode the page is a text area of the
+source. Open: front matter (the core has no call for its keys and
+values yet), rotors of links and pictures in Edit Mode (they need source
+ranges of the items of a text), `NSTextInputClient` on the source
+offsets (it gives an input method only the text that is not final),
+custom actions for the controls that show on hover, and the same in
+Quick Look. Each needs a check by a person with VoiceOver.
 
 Next features after that, in the order that seems best (not agreed with
 the maintainer): print and export (alerts are in). Code colors are
@@ -5768,3 +5816,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — Export as PDF of a native page, its two styles, and
   links, an outline, and details in a saved PDF (`mdcore_paper_links`;
   Decisions, "Export as PDF of a native page").
+- **2026-12-17** — VoiceOver in Edit Mode: the page is a text area of
+  the Markdown source, with the caret and the selection (a client can
+  set them), lines, the rectangles of a range, the text at a point,
+  notices of edits and moves, and rotors of headings and tables.

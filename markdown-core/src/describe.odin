@@ -9,7 +9,9 @@ import "base:runtime"
 import "core:c"
 import "core:sync"
 import "document"
+import "history"
 import "layout"
+import "source"
 
 // See the header: `mdcore_block_info`, field by field.
 Host_Block :: struct {
@@ -30,12 +32,13 @@ Host_Block :: struct {
 	columns, rows:        c.long,
 	source_start:         c.long,
 	source_end:           c.long,
+	line_start:           c.long,
 	text_len:             c.long,
 	name_len:             c.long,
 	name:                 [HOST_NAME_MOST]u8,
 }
 
-#assert(size_of(Host_Block) == 200)
+#assert(size_of(Host_Block) == 208)
 
 // See the header: `mdcore_inline`.
 Host_Inline :: struct {
@@ -65,6 +68,13 @@ mdcore_document_revision :: proc "c" (handle: rawptr) -> c.long {
 	ctx := cast(^Ctx)handle
 	// Two counts that only go up: their sum goes up with each one.
 	return c.long(sync.atomic_load(&ctx.doc.revision) + sync.atomic_load(&ctx.page.shape_changes))
+}
+
+// See the header. No lock.
+@(export)
+mdcore_source_revision :: proc "c" (handle: rawptr) -> c.long {
+	ctx := cast(^Ctx)handle
+	return c.long(sync.atomic_load(&ctx.source_changes))
 }
 
 // See the header.
@@ -103,6 +113,7 @@ mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, ca
 				next = doc.parts[p + 1].source + doc.parts[p + 1].blocks[0].source
 			}
 			out[block - int(first)] = host_block(ctx, block, part, &blocks[slot], start, next)
+			out[block - int(first)].line_start = c.long(part.source + blocks[slot].source)
 			block += 1
 		}
 	}
@@ -285,10 +296,7 @@ mdcore_block_range_rects :: proc "c" (handle: rawptr, block, cell, from, to: c.l
 	}
 	rects := make([dynamic]layout.Page_Rect, context.temp_allocator)
 	layout.range_rects(&ctx.page, int(block), int(cell), int(from), int(to), &rects)
-	for r, i in rects[:min(len(rects), max(int(capacity), 0))] {
-		out[i] = {r.x, r.y, r.width, r.height}
-	}
-	return c.long(len(rects))
+	return rects_out(rects[:], out, capacity)
 }
 
 // See the header.
@@ -322,4 +330,217 @@ mdcore_place_at :: proc "c" (handle: rawptr, x, y: f64, block, cell, byte: ^c.lo
 	at := layout.hit_test(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
 	block^, cell^, byte^ = c.long(at.block), c.long(at.cell), c.long(at.byte)
 	return true
+}
+
+// The calls of Edit Mode. An editor is a text area of the source for a
+// client: offsets are bytes of the source, and the caret is the end of
+// the selection.
+
+// The address of the text at an offset of the source: with the map of
+// the caret when the offset is in it, or with one made for its block
+// (of the row, in a table). The caller holds `source_lock`; the
+// document has a block.
+@(private = "file")
+source_address :: proc(ctx: ^Ctx, offset: int) -> document.Address {
+	block := document.block_at_offset(&ctx.doc, offset)
+	if ctx.caret >= 0 && block == ctx.caret_at.block && document.map_has_offset(ctx.caret_cover, offset) {
+		return document.address_for(&ctx.doc, ctx.caret_places[:], block, offset)
+	}
+	return document.address_of(&ctx.doc, offset)
+}
+
+// See the header.
+@(export)
+mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if ctx.plain_on {
+		// The view of the source: its selection is bytes of the source.
+		if ctx.plain_caret < 0 {
+			return false
+		}
+		first, last, selected := plain_selected(ctx)
+		if !selected {
+			first, last = ctx.plain_caret, ctx.plain_caret
+		}
+		from^, to^ = c.long(first), c.long(last)
+		return true
+	}
+	if ctx.caret < 0 {
+		return false
+	}
+	// The bytes that a copy takes (`document.copy_range`): a client hears
+	// the source of the text that shows as selected, with the marks of an
+	// element or a block that is all in it.
+	first, last := ctx.caret, ctx.caret
+	if start, end, selected := document.selection_range(ctx.selection); selected {
+		if from, to, copied := document.copy_range(&ctx.doc, start, end); copied {
+			first, last = from, to
+		}
+	}
+	from^, to^ = c.long(first), c.long(last)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	// `select_to` holds the view.
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if from < 0 || to < from || int(to) > len(ctx.doc.source) {
+		return false
+	}
+	if ctx.plain_on {
+		if ctx.plain_caret < 0 {
+			return false
+		}
+		hold(ctx)
+		history.seal(&ctx.history)
+		plain_select(ctx, int(from), int(to))
+		return true
+	}
+	if ctx.caret < 0 || ctx.doc.count == 0 {
+		return false
+	}
+	// A move of the caret: typing after it is a step of Undo of its own.
+	history.seal(&ctx.history)
+	select_to(ctx, int(from), int(to))
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_Rect, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	size := len(ctx.doc.source)
+	if from < 0 || to < from || int(to) > size {
+		return 0
+	}
+	if ctx.plain_on {
+		// The view of the source: one rectangle, from the first row of the
+		// range to its last.
+		if !ctx.plain_valid {
+			return 0
+		}
+		if capacity > 0 {
+			x, y, width, height: f64
+			plain_range_bounds(ctx, int(from), int(to), &x, &y, &width, &height)
+			out[0] = {x, y, width, height}
+		}
+		return 1
+	}
+	if !ctx.layout_valid || ctx.doc.count == 0 {
+		return 0
+	}
+	a := source_address(ctx, int(from))
+	b := from == to ? a : source_address(ctx, int(to))
+	rects := make([dynamic]layout.Page_Rect, context.temp_allocator)
+	add :: proc(rects: ^[dynamic]layout.Page_Rect, f: layout.Block_Frame) {
+		if f.height > 0 {
+			append(rects, layout.Page_Rect{f.x, f.y, f.width, f.height})
+		}
+	}
+	frame :: proc(ctx: ^Ctx, block, cell: int, rects: ^[dynamic]layout.Page_Rect) {
+		if f, ok := layout.block_frame(&ctx.page, block, cell); ok {
+			add(rects, f)
+		}
+	}
+	// The bar of a caret at an address, with its empty paragraph or the
+	// spaces after a text that it is in.
+	caret :: proc(ctx: ^Ctx, at: document.Address, rects: ^[dynamic]layout.Page_Rect) {
+		if x, y, height, ok := layout.caret_bar_y(&ctx.page, at, false); ok {
+			append(rects, layout.Page_Rect{f64(x), y, 0, f64(height)})
+		}
+	}
+	if from == to {
+		caret(ctx, a, &rects)
+	} else if a.block == b.block && a.cell == b.cell {
+		layout.range_rects(&ctx.page, a.block, a.cell, a.byte, b.byte, &rects)
+	} else {
+		// The text of `a` to the end of its block or cell, each block and
+		// cell after it whole, and the text of `b` from its start. An end
+		// with no text of the range (the start of a line of a table is
+		// at the end of the row above it) gives no place of a caret.
+		if text := document.text_at(&ctx.doc, a); text != nil && a.byte < len(text.bytes) {
+			layout.range_rects(&ctx.page, a.block, a.cell, a.byte, len(text.bytes), &rects)
+		}
+		for cell in a.cell + 1 ..< (a.block == b.block ? b.cell : len(document.block_texts(document.block_at(&ctx.doc, a.block)))) {
+			frame(ctx, a.block, cell, &rects)
+		}
+		if b.block > a.block + 1 {
+			// One walk of the page for the blocks between.
+			frames := make([]layout.Block_Frame, b.block - a.block - 1, context.temp_allocator)
+			for f in frames[:layout.block_frames(&ctx.page, a.block + 1, frames)] {
+				add(&rects, f)
+			}
+		}
+		if b.block > a.block {
+			for cell in 0 ..< b.cell {
+				frame(ctx, b.block, cell, &rects)
+			}
+		}
+		if b.byte > 0 {
+			layout.range_rects(&ctx.page, b.block, b.cell, 0, b.byte, &rects)
+		}
+	}
+	// Text that does not show (marks away from the caret, a fence line):
+	// the place of a caret at the text nearest to it.
+	if len(rects) == 0 {
+		caret(ctx, b, &rects)
+	}
+	return rects_out(rects[:], out, capacity)
+}
+
+// See the header.
+@(export)
+mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if ctx.plain_on {
+		if !ctx.plain_valid {
+			return -1
+		}
+		offset, _ := source.offset_at(&ctx.plain, f32(x), y)
+		return c.long(offset)
+	}
+	if !ctx.layout_valid || ctx.doc.count == 0 {
+		return -1
+	}
+	at, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
+	if !hit {
+		return -1
+	}
+	stop, found := stop_from(ctx, at, true)
+	if !found {
+		return -1
+	}
+	defer stop_delete(stop)
+	return c.long(stop.offset)
+}
+
+// Writes at most `capacity` rectangles for the host and gives how many
+// there are.
+@(private = "file")
+rects_out :: proc(rects: []layout.Page_Rect, out: [^]Host_Rect, capacity: c.long) -> c.long {
+	for r, i in rects[:min(len(rects), max(int(capacity), 0))] {
+		out[i] = {r.x, r.y, r.width, r.height}
+	}
+	return c.long(len(rects))
 }
