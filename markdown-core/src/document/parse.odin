@@ -155,6 +155,9 @@ Parser :: struct {
 	// And where the parts of the source of each of its images are
 	// (`Image_Source`). Nil for a parse that does not ask.
 	images:       ^[dynamic]Image_Source,
+	// And the ranges of its raw HTML: the lines of a block of it, and
+	// each tag in a text. Nil for a parse that does not ask.
+	html_ranges:  ^[dynamic][2]int,
 	pairs_open:   [dynamic]int,
 	mark:         [2]int,
 	mark_at:      int,
@@ -210,7 +213,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false)
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false, html_ranges: ^[dynamic][2]int = nil) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -243,6 +246,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 		pairs        = pairs,
 		lines        = lines,
 		images       = images,
+		html_ranges  = html_ranges,
 		reveal       = reveal,
 		bytes        = bytes,
 		found        = found,
@@ -893,6 +897,10 @@ on_block_offset :: proc "c" (type: Md_Block, beg, end: c.uint, userdata: rawptr)
 	// before it, but the ones of its text that shows (`html_block_end`).
 	if type == .Html {
 		p.html.range = {int(beg), int(end)}
+		if p.html_ranges != nil {
+			context = p.ctx
+			append(p.html_ranges, [2]int{int(beg), int(end)})
+		}
 		return
 	}
 	if !p.at_known {
@@ -1576,6 +1584,17 @@ text_open :: proc(p: ^Parser) -> bool {
 	return true
 }
 
+// True for bytes that are only spaces, tabs, and line breaks.
+@(private)
+only_space :: proc(bytes: []u8) -> bool {
+	for ch in bytes {
+		if ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' {
+			return false
+		}
+	}
+	return true
+}
+
 @(private)
 on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr) -> c.int {
 	p := cast(^Parser)userdata
@@ -1591,6 +1610,17 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	broke := p.html.broke
 	p.html.broke = false
 	if type == .Html {
+		if p.html_ranges != nil && noted(p) {
+			if at := source_offset(p, text); at >= 0 {
+				// The lines of one tag come one by one: with only white
+				// space between, they are one range for the grammar.
+				if n := len(p.html_ranges); n > 0 && p.html_ranges[n - 1][1] <= at && only_space(p.bytes[p.html_ranges[n - 1][1]:at]) {
+					p.html_ranges[n - 1][1] = at + len(s)
+				} else {
+					append(p.html_ranges, [2]int{at, at + len(s)})
+				}
+			}
+		}
 		html_inline(p, text, s)
 		return 0
 	}

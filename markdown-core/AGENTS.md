@@ -257,10 +257,12 @@ These came from the maintainer. Do not undo one without asking.
   not agree with the page. One parse of a piece (a block of no list
   and no quote, or all of a list or a quote: `piece_range`) notes the
   marks of all of its blocks (`Parser.note_all`): the pairs of the
-  styles, the marks of the lines, the images. The glue makes one look
+  styles, the marks of the lines, the images, the ranges of raw HTML
+  (`Parser.html_ranges`; the lines of a block of it, and each tag in a
+  text). The glue makes one look
   for each byte from them, from the kinds of the blocks, and from the
   grammar of the language of a fence (`extension.colors_of`; YAML for
-  front matter), and keeps the result as spans by the place of the
+  front matter; HTML for raw HTML), and keeps the result as spans by the place of the
   piece in the source (`ctx.plain_pieces`). The package `source` still
   knows no Markdown: it asks its owner for the spans of a line
   (`View.spans_of`) when it shapes the line, gives the parts their
@@ -2871,11 +2873,15 @@ Design, before the features that need it:
   open parts: the address and the title in the second mark of a link
   are split at the first space, from the bytes (the parser knows the
   two ranges and does not give them yet), so "(<a b> "t")" is wrong;
-  a definition of a link, an escape, an entity, and raw HTML have no
-  look; code in a fence that is in a list or a quote has no colors of
+  a definition of a link, an escape, and an entity have no look; raw
+  HTML in a list or a quote takes the marks of those at the start of
+  its later lines into its grammar (they are not gray), and a tag in a
+  text that goes over two lines there is two ranges, so its second line
+  has no colors of a tag (the grammar must read the tag without the
+  marks, and its runs go back to the offsets of the source); code in a fence that is in a list or a quote has no colors of
   its language (its lines start with the marks of those); the line under the
   names of the columns of a table is gray only out of a list and a
-  quote, and the bars of the cells are not marks; a typed key parses
+  quote; a typed key parses
   its piece two times (the document could note the marks in the parse
   that it does for the change); a document with many definitions of
   one name (the document `long` of the benchmark: 3,200) parses each
@@ -5775,6 +5781,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-16** — The source view, its seventh part: the colors of
+  the kinds of Markdown text, as a source editor of Markdown shows them
+  (the user's reference): a heading and its marks, a rule, and the
+  mark of a list item in the color of a keyword; bold text with its
+  marks in the color of a preprocessor word, italic text in the color
+  of a function; code in a line in the color of a string; a link in the
+  color of links, its address with its brackets in the color of a URL;
+  raw HTML in the colors of the HTML grammar; the bars of a table gray.
+  The colors are the ones of the roles of code, so they follow the
+  theme in light and dark (`src/plain_colors.odin`).
 - **2026-12-16** — The source view, a review of the stack found: a
   line that starts with a byte order mark stopped the program when the
   source view shaped it (CoreFoundation drops the mark from the start
