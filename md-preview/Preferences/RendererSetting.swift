@@ -55,7 +55,10 @@ enum RendererSetting: String {
     /// change of the fallback does not move a reader. Call at launch after
     /// `moveToSharedSettings()`, before the first read of `current`.
     static func chooseForNewInstall(hasUsedAppBefore: Bool) {
-        guard store.string(forKey: defaultsKey) == nil else { return }
+        // The stored value only: a launch argument is in `store` too, and
+        // is for this launch alone.
+        let domain = AppearanceMode.sharedSuiteName ?? Bundle.main.bundleIdentifier ?? ""
+        guard store.persistentDomain(forName: domain)?[defaultsKey] == nil else { return }
         let startsNative = !hasUsedAppBefore && MTLCreateSystemDefaultDevice() != nil
         store.set((startsNative ? native : web).rawValue, forKey: defaultsKey)
     }

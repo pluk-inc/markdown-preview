@@ -49,6 +49,16 @@ nonisolated enum BundleIdentifierMigration {
         return oldPrefix + identifier.dropFirst(currentPrefix.count)
     }
 
+    /// True while the settings of the old id did not move yet: its
+    /// container is there, but macOS kept this app out of it so far.
+    /// A new install has no old container and is marked done at once.
+    static var isWaitingForSettings: Bool {
+        let defaults = UserDefaults.standard
+        return Bundle.main.bundleIdentifier.flatMap(oldIdentifier(for:)) != nil
+            && !defaults.bool(forKey: doneKey)
+            && defaults.object(forKey: attemptsKey) == nil
+    }
+
     /// Call first in `main`, before anything reads a setting.
     static func runIfNeeded() {
         let defaults = UserDefaults.standard

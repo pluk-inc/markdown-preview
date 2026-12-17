@@ -433,6 +433,10 @@ final class ContentViewController: NSViewController {
         }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
         nativeRenderer?.documentURL = exportSource?.sourceURL
+        // A received share loads no pictures of the web, as on the web
+        // page (`remoteContentBlocker`): the sender's server would learn
+        // who opened the link, and when.
+        nativeRenderer?.loadsWebImages = !ShareLinkOpener.isReceivedCopy(exportSource?.sourceURL)
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.

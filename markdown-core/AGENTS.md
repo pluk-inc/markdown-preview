@@ -14,7 +14,8 @@ timeline; do not rewrite its history.
 Replace the web view as the reader's renderer with a renderer that draws in
 the app process: text on screen with the window, less memory, and one core
 that can later build for other platforms and the web. A new install
-starts with the native renderer; an install that used the app before
+starts with the native renderer (the web view on a Mac with no Metal
+device); an install that used the app before
 keeps the web view until the native renderer has every feature. Features
 move over one at a time.
 
