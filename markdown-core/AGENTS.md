@@ -1543,6 +1543,22 @@ steps is the stack that starts with `feature/native-print-surface`.
   Read mode and paper differ for alerts: a closed alert on paper would
   hide its text with no way to open it (the maintainer can still
   decide that paper keeps the reader's folds).
+- A table on paper gets column widths of its own (`paper_table`,
+  2026-12-17), as the web path's `ExportTableLayout`: a column gets at
+  least the width of its widest word, so no word breaks, and the rest
+  of the room goes to the columns for what they need more. When the
+  widest words do not fit (16 to 40 columns), the table is laid out at
+  those widths and then made smaller as one piece to the width of the
+  room (`paper_table_scale`): its records in the layout, so pages and
+  the boxes after it have its smaller height, and the steps of its
+  lines when they are drawn (`Box.scale`; a `text.Line` keeps the
+  size it was shaped at, and the drawer draws it smaller). The text
+  around it keeps its size. A word wider than the room alone (an
+  address) breaks in its cell, and the table keeps the size of its
+  text. The widest word of a cell of plain words comes from the
+  numbers of its bytes, at the breaks of `text.widths_break`; of each
+  other cell, from the text system's breaks
+  (`text.paragraph_least_width`), which shapes it.
 - Paper is laid out from the top to the end (`lay_out_all`,
   `mdcore_paper_lay_out`), the one place where the full document is:
   each page needs its final heights. A host does it off the main
@@ -2195,9 +2211,8 @@ glyph atlas. Later passes over the same text have none.
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
 - Export of a native page as EPUB is not there yet: the Export panel
-  of a native page has the PDF formats, PNG, and HTML. A table too
-  wide for the page is not made smaller yet (the web path's
-  `ExportTableLayout`). A footnote's number is no link in a PDF. A
+  of a native page has the PDF formats, PNG, and HTML. A footnote's
+  number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
   prints a pixel at 0.75 point (a CSS pixel).
 
@@ -5835,3 +5850,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
   the Markdown source, with the caret and the selection (a client can
   set them), lines, the rectangles of a range, the text at a point,
   notices of edits and moves, and rotors of headings and tables.
+- **2026-12-17** — A table too wide for the paper at the widths of its
+  widest words is made smaller as one piece, and no word of a table
+  breaks on paper but one wider than the page (Decisions, "A table on
+  paper").

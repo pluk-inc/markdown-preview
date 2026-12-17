@@ -241,6 +241,25 @@ Box :: struct {
 	// A table: its rows that are laid out (`Row`). None for each other
 	// block.
 	row_first, row_end:      i32,
+	// A table on paper whose columns do not fit at their least widths:
+	// how much smaller its records are than the layout made them
+	// (`paper_table`). 0 for each other block.
+	scale:                   f32,
+}
+
+// How large the records of a box are drawn: 1 but for a table that
+// paper makes smaller (`Box.scale`).
+@(private)
+box_scale :: proc(box: Box) -> f32 {
+	return box.scale > 0 ? box.scale : 1
+}
+
+// The first line of the cells of a table: the lines before it are of
+// what stands beside the table (the number of its list item), which
+// keeps its size when paper makes the table smaller.
+@(private)
+table_first_line :: proc(rows: []Row, box: Box) -> int {
+	return box.row_end > box.row_first ? int(rows[box.row_first].line) : box.line_end
 }
 
 // A row of a table that is laid out (`place_table`): its top, from the
