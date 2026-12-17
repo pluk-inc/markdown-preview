@@ -7,6 +7,8 @@ package document
 // show, and Return makes paragraphs.
 
 import "core:strings"
+import "core:unicode"
+import "core:unicode/utf8"
 
 // What Return puts into the source at an offset, where, and where the
 // caret is after it:
@@ -89,7 +91,13 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		return carry(&out, nl, source[line:line_lead(source, line, offset, b.quote_depth)], offset)
 	}
 	if b.kind != .Paragraph && b.kind != .Heading {
-		return carry(&out, nl, nil, offset)
+		// A rule or a table in a quote: the next line stays in the
+		// quote, with the marks of its line.
+		lead: []u8
+		if b.quote_depth > 0 {
+			lead = source[line:min(line_lead(source, line, line_end, b.quote_depth), offset)]
+		}
+		return carry(&out, nl, lead, offset)
 	}
 	// What the line starts with: its indent and the marks of its
 	// quotes.
@@ -202,8 +210,10 @@ pair_typed :: proc(source: []u8, from, to: int, char: u8, closers: int) -> (key:
 		}
 	}
 	if close == char && from > 0 {
-		before := source[from - 1]
-		if before == char || before >= 0x80 || word_byte(before) {
+		// (A letter or a digit of each script; not a dash or other
+		// punctuation.)
+		before, _ := utf8.decode_last_rune(source[:from])
+		if before == rune(char) || before == '_' || unicode.is_letter(before) || unicode.is_digit(before) {
 			return .None, close
 		}
 	}

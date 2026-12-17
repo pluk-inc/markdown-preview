@@ -1486,12 +1486,18 @@ mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
 	if t.in_empty {
 		return format_type(ctx, document.heading_mark(int(level)))
 	}
+	block := t.block
 	if !t.range {
-		return false
+		// A selection of the source past the text of its one block
+		// (with its line break) is for that block.
+		if !ctx.plain_on || !t.blocks || t.first != t.last {
+			return false
+		}
+		block = t.first
 	}
-	lines := document.block_lines(&ctx.doc, t.block)
+	lines := document.block_lines(&ctx.doc, block)
 	defer delete(lines)
-	edit, from_after, to_after := document.heading_edit(&ctx.doc, t.block, lines[:], int(level), t.from, t.to) or_return
+	edit, from_after, to_after := document.heading_edit(&ctx.doc, block, lines[:], int(level), t.from, t.to) or_return
 	defer delete(edit.text)
 	format_apply(ctx, t, edit, from_after, to_after)
 	return true

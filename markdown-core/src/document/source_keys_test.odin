@@ -38,6 +38,9 @@ test_return_in_the_source_goes_on_with_a_list :: proc(t: ^testing.T) {
 	expect_break(t, "- > one|\n", "- > one\n- > |\n")
 	// (The mark of the item with more than one space after it.)
 	expect_break(t, "-  > one|\n", "-  > one\n- > |\n")
+	// A rule in a quote: the next line stays in it.
+	expect_break(t, "> ---|\n", "> ---\n> |\n")
+	expect_break(t, "---|\n", "---\n|\n")
 	// In the marks after the mark of the item: a line break.
 	expect_break(t, "- |> one\n", "- \n|> one\n")
 	expect_break(t, "- |[x] done\n", "- \n|[x] done\n")
@@ -97,6 +100,9 @@ test_typed_brackets_get_the_one_that_closes_them :: proc(t: ^testing.T) {
 	testing.expect_value(t, key("say |", '"'), Pair_Key.Pair)
 	testing.expect_value(t, key("don|", '\''), Pair_Key.None)
 	testing.expect_value(t, key("``|", '`'), Pair_Key.None)
+	// After a dash of another script a pair; in a word of one, none.
+	testing.expect_value(t, key("Hello—|", '"'), Pair_Key.Pair)
+	testing.expect_value(t, key("café|", '\''), Pair_Key.None)
 	// Over a bracket that a pair put there, and only then.
 	testing.expect_value(t, key("(|)", ')', 1), Pair_Key.Skip)
 	testing.expect_value(t, key("(|)", ')', 0), Pair_Key.None)
