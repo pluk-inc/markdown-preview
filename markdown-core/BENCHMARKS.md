@@ -4920,7 +4920,10 @@ after; "–" for a row that this part made):
   addresses of links too). Its time in the table of the run is 50 ms
   against 18 ms for the page. That is the place of the case in the
   program and not the code: the same scan three times in a row there
-  took 53, 32, and 22 ms, and 20.5 ms alone in a test.
+  took 53, 32, and 22 ms, and 20.5 ms alone in a test. (The two rows
+  do not measure the same work: the time of the source has its frame
+  in it, the one of the page has not. The instructions compare the
+  scans.)
 
 Three things were found by these runs and taken out, each one a
 regression that a table of times alone did not show:
