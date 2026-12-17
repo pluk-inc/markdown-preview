@@ -701,6 +701,7 @@ destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
 	delete(l.panel_edit.text)
+	delete(l.panel_edit.key)
 	for steps in l.icons {
 		delete(steps)
 	}
