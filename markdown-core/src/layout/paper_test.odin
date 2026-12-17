@@ -760,6 +760,39 @@ test_paper_has_the_room_below_the_panel_of_the_screen :: proc(t: ^testing.T) {
 	testing.expect_value(t, screen.page.column, 504)
 }
 
+// A picture in a link (a badge) is a link on paper, as wide as the
+// picture.
+@(test)
+test_a_picture_in_a_link_is_a_link_on_paper :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Badge [![build](b.svg)](https://example.com) here.\n", 504)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	paper_page_ops(&f.page, 0, PAGE, &ops)
+	links := make([dynamic]Paper_Link, context.temp_allocator)
+	picture: Maybe(Paper_Fill)
+	for op in ops {
+		#partial switch o in op {
+		case Paper_Link:
+			append(&links, o)
+		case Paper_Fill:
+			if o.in_line && o.w > 0 {
+				picture = o
+			}
+		case Paper_Image:
+			picture = Paper_Fill{x = o.x, y = o.y, w = o.w, h = o.h}
+		}
+	}
+	if !testing.expect_value(t, len(links), 1) {
+		return
+	}
+	box, ok := picture.?
+	testing.expect(t, ok, "the picture has no place on paper")
+	testing.expect_value(t, links[0].link, 0)
+	testing.expect(t, abs(links[0].x - box.x) < 0.5 && abs(links[0].w - box.w) < 0.5, "the link is not as wide as its picture")
+}
+
 // The bar of a fraction and the sign of a root belong to their line: they
 // are drawn with its text, not cut at the cut of the page.
 @(test)

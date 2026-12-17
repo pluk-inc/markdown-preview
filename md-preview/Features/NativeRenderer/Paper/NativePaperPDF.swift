@@ -61,10 +61,16 @@ enum NativePaperPDF {
         let additions = Additions(paper: paper, first: first, headings: first == nil ? [] : session.headings(),
                                   links: links, details: details, assetBase: assetBase)
         await Task.detached(priority: .userInitiated) {
-            guard let data = rewrite(url, with: additions) else { return }
+            guard let saved = try? Data(contentsOf: url),
+                  let data = rewrite(url, with: additions) else { return }
             // Not atomic: the sandbox lets the app write the file that the
-            // reader chose, not a file beside it.
-            try? data.write(to: url)
+            // reader chose, not a file beside it. A write that fails puts
+            // back the PDF that the print saved, so no part of a file stays.
+            do {
+                try data.write(to: url)
+            } catch {
+                try? saved.write(to: url)
+            }
         }.value
     }
 
