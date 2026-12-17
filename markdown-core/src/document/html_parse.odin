@@ -917,9 +917,14 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 			}
 		case .Open:
 			tag := html_tag(t.name)
-			if html_text_is_hidden(tag) {
-				// Its text does not show: on at its end tag.
+			if html_text_is_hidden(tag) && !t.closed {
+				// Its text does not show: on at its end tag. With none
+				// in the code, also not in the blocks after it, to its
+				// end tag (`html_hide`), as in the other text of HTML.
 				i = html_hidden_end(inner, i, tag)
+				if i >= len(inner) {
+					html_hide(p, tag, html_block_source(p, t.end - 1) + 1, p.html.range[1])
+				}
 				continue
 			}
 			#partial switch tag {
@@ -1143,10 +1148,10 @@ html_block_end :: proc(p: ^Parser) {
 				// ends a "<blockquote>" that is open in the "<div>").
 				#reverse for open, i in h.open {
 					if open.tag == tag {
-						if !p.in_table {
-							html_containers_close(p, h.open[i:])
-						}
-						resize(&h.open, i)
+						// A container that a Markdown container in it keeps
+						// open keeps its start tag, for a later end tag.
+						keep := p.in_table ? 0 : html_containers_close(p, h.open[i:])
+						resize(&h.open, keep > 0 ? i + keep : i)
 						break
 					}
 				}
@@ -1283,19 +1288,32 @@ html_container_close :: proc(p: ^Parser, kind: Nest_Kind) -> bool {
 
 // Ends the containers of some start tags that go from `h.open` (the
 // ones that are no plain tags), from the inner one out: not past a
-// Markdown container that is open in them.
+// Markdown container that is open in them. Returns how many of the
+// start tags stay: to the last one whose container stays open, 0 when
+// all of them end.
 @(private = "file")
-html_containers_close :: proc(p: ^Parser, opens: []Html_Open) {
+html_containers_close :: proc(p: ^Parser, opens: []Html_Open) -> (keep: int) {
 	n := 0
 	for open in opens {
 		n += int(!open.flat && html_container(open.tag) != .None)
 	}
-	for _ in 0 ..< n {
+	for ; n > 0; n -= 1 {
 		top := len(p.nest) - 1 - p.html.ending
 		if top < 0 || !nest_is_html(p.nest[top].kind) || !html_container_close(p, p.nest[top].kind) {
 			break
 		}
 	}
+	// The start tag of the n-th container from the outer one.
+	for open, i in opens {
+		if n == 0 {
+			break
+		}
+		if !open.flat && html_container(open.tag) != .None {
+			n -= 1
+			keep = i + 1
+		}
+	}
+	return
 }
 
 // The inner container ends, and with a "<details>" the state of its

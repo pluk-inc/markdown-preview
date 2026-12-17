@@ -687,3 +687,20 @@ test_an_end_tag_ends_the_containers_in_it :: proc(t: ^testing.T) {
 	testing.expect_value(t, html_depth(last), 0)
 	testing.expect_value(t, details_depth(block_at(&doc, doc.count - 2)), 1)
 }
+
+// A self-closed tag whose text does not show hides nothing in a "<pre>";
+// one whose end tag is in a later block of HTML hides to that end tag.
+// An end tag that a Markdown container stops keeps its start tag: a
+// later end tag ends the container.
+@(test)
+test_pre_hidden_text_and_kept_containers :: proc(t: ^testing.T) {
+	shown := blocks_shown("<div>\n<pre>\n<script />kept\n</pre>\n</div>\n")
+	testing.expectf(t, strings.contains(shown, "kept"), "%q", shown)
+	shown = blocks_shown("<div>\n<pre>\n<script>\n\nhidden\n\n</script>\nkept\n</pre>\n</div>\n")
+	testing.expectf(t, !strings.contains(shown, "hidden") && strings.contains(shown, "kept"), "%q", shown)
+	doc := parse("<blockquote>\n\n> </blockquote>\n> x\n\nafter\n\n</blockquote>\n\nlast\n")
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "last")
+	testing.expect_value(t, html_depth(last), 0)
+}
