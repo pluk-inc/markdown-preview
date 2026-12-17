@@ -1427,14 +1427,85 @@ static bool case_source(NSData *source) {
     double bottom = go_to_end(ctx);
     span_print(span, WALL, 1);
     resize_pass(ctx, "source_resize_ms", bottom);
+    // Before the keys: their checks ask for copies of all of the source
+    // (`mdcore_source`, the copy of Select All), which the core keeps.
     printf("source_heap_mb %.2f\n", heap_mb());
+
+    // Keys in the source, as an editor has them: a click puts the caret
+    // in a line of the view, each key goes in at the caret, and then
+    // each is taken out again. First with the view at the end of the
+    // text, then at its top, where each line after the key moves.
+    enum { KEYS = 10 };
+    bool typed = true;
+    const struct {
+        const char *name;
+        double scroll;
+    } places[] = {{"source_type_end_cpu_ms", bottom}, {"source_type_top_cpu_ms", 0}};
+    for (int place = 0; place < 2; place++) {
+        double scroll = places[place].scroll;
+        mdcore_note_scroll(ctx, scroll);
+        draw(ctx, scroll);
+        long length_before = 0;
+        mdcore_source(ctx, &length_before);
+        bool caret = mdcore_caret_set(ctx, VIEW_WIDTH / 2, scroll + VIEW_HEIGHT / 2);
+        // A core from before the source had a caret: nothing to measure.
+        if (!caret) break;
+        long offset = mdcore_caret_offset(ctx);
+        span = span_begin(places[place].name);
+        for (int key = 0; caret && key < KEYS; key++) {
+            mdcore_insert(ctx, "x", 1);
+            draw(ctx, scroll);
+        }
+        span_print(span, CPU, KEYS);
+        long length_typed = 0;
+        mdcore_source(ctx, &length_typed);
+        typed = typed && caret && length_typed == length_before + KEYS && mdcore_caret_offset(ctx) == offset + KEYS;
+        if (place == 0) {
+            // A line break, and a step of Undo for it.
+            span = span_begin("source_return_cpu_ms");
+            mdcore_insert_break(ctx);
+            draw(ctx, scroll);
+            span_print(span, CPU, 1);
+            typed = typed && mdcore_undo(ctx);
+            draw(ctx, scroll);
+        }
+        for (int key = 0; caret && key < KEYS; key++) {
+            mdcore_delete(ctx, MDCORE_MOVE_LEFT);
+        }
+        draw(ctx, scroll);
+        long length_after = 0;
+        mdcore_source(ctx, &length_after);
+        typed = typed && length_after == length_before && mdcore_caret_offset(ctx) == offset;
+        if (place == 0) {
+            // The caret through the rows of the view, and back: after the
+            // check, as a step can stop at an end of a short text.
+            span = span_begin("source_caret_cpu_ms");
+            for (int step = 0; step < KEYS; step++) {
+                mdcore_caret_move(ctx, step < KEYS / 2 ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, false);
+                draw(ctx, scroll);
+            }
+            span_print(span, CPU, KEYS);
+        }
+    }
+    // Select All and the copy of it, then no selection.
+    if (mdcore_caret_offset(ctx) >= 0) {
+        mdcore_select_all(ctx);
+        long copied = 0, all = 0;
+        mdcore_selection_source(ctx, &copied);
+        mdcore_source(ctx, &all);
+        typed = typed && copied >= all - 3;
+        mdcore_select_none(ctx);
+    }
+    mdcore_note_scroll(ctx, bottom);
+    draw(ctx, bottom);
     span = span_begin("source_back_ms");
     mdcore_note_scroll(ctx, bottom);
     mdcore_set_source_mode(ctx, false);
     draw(ctx, bottom);
     span_print(span, WALL, 1);
     mdcore_destroy(ctx);
-    return true;
+    if (!typed) fprintf(stderr, "source: the keys did not give the text and the caret that they must\n");
+    return typed;
 }
 
 // The calls that describe the page to an accessibility client are not in

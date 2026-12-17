@@ -5,14 +5,14 @@ import "../text"
 import "core:strings"
 import "core:testing"
 
-@(private = "file")
+@(private)
 Fixture :: struct {
 	view:  View,
 	style: Style,
 	bytes: []u8,
 }
 
-@(private = "file")
+@(private)
 setup :: proc(f: ^Fixture, source: string, width: f32) {
 	f.style = Style {
 		face   = text.font_system(.Mono, 15),
@@ -25,7 +25,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32) {
 	begin(&f.view, f.bytes, f.style, width, 100)
 }
 
-@(private = "file")
+@(private)
 teardown :: proc(f: ^Fixture) {
 	destroy(&f.view)
 	delete(f.bytes)

@@ -1,0 +1,238 @@
+package source
+
+import "../base"
+import "../text"
+
+// A caret is at an offset of the text. The end of a row that goes on in
+// the next row is the same offset as the start of that one: `upstream`
+// says that the caret shows at the end of the first of the two.
+
+// The rows of a line: the kept ones, or ones that are shaped for the
+// call, which the caller lets go (`rows_end`) when `own` has them.
+@(private)
+rows_of :: proc(v: ^View, line: int) -> (rows: []text.Line, own: Kept) {
+	if kept := kept_of(v, line); kept != nil {
+		return kept.rows, {}
+	}
+	own = shape_rows(v, line)
+	return own.rows, own
+}
+
+@(private)
+rows_end :: proc(own: Kept) {
+	if own.para != nil {
+		kept_destroy(own)
+	}
+}
+
+// The row of a line that a caret at a byte of the line is in.
+@(private)
+row_with :: proc(rows: []text.Line, byte: int, upstream: bool) -> (index: int) {
+	for row, i in rows {
+		if row.start > byte {
+			break
+		}
+		index = i
+	}
+	if upstream && index > 0 && rows[index].start == byte {
+		index -= 1
+	}
+	return
+}
+
+// The line and the byte in it of an offset: one in the line break of a
+// line is at the end of the line.
+@(private)
+in_line :: proc(v: ^View, offset: int) -> (line, start, byte: int) {
+	line = line_of(v, clamp(offset, 0, len(v.text)))
+	end: int
+	start, end = line_range(v, line)
+	return line, start, clamp(offset - start, 0, end - start)
+}
+
+// Gives a line the count of rows of its shaped text, when it has none
+// that is kept: a caret that comes to a line far from the view has its
+// row there. The text at the height `anchor` stays at that height.
+// True when the line got another count.
+measure :: proc(v: ^View, offset: int, anchor: f64) -> bool {
+	line, _, _ := in_line(v, offset)
+	if kept_of(v, line) != nil {
+		return false
+	}
+	place := take_place(v, anchor)
+	own := shape_rows(v, line)
+	before := v.rows[line]
+	set_rows(v, line, len(own.rows))
+	kept_destroy(own)
+	restore_place(v, place)
+	return v.rows[line] != before
+}
+
+// Where the caret at an offset shows: its x in the view, and the top of
+// its row on the page.
+caret_spot :: proc(v: ^View, offset: int, upstream: bool) -> (x: f32, top: f64) {
+	line, _, byte := in_line(v, offset)
+	rows, own := rows_of(v, line)
+	defer rows_end(own)
+	x, top = v.text_x, line_top(v, line)
+	if len(rows) > 0 {
+		index := row_with(rows, byte, upstream)
+		x += text.line_x_for_index(rows[index], byte)
+		top += f64(index) * f64(v.row)
+	}
+	return
+}
+
+// The bar of the caret at an offset: as high as the text, in the middle
+// of the height of its row.
+caret_bar :: proc(v: ^View, offset: int, upstream: bool) -> (x: f32, top: f64, height: f32) {
+	x, top = caret_spot(v, offset, upstream)
+	return x, top + f64(v.row - v.bar) / 2, v.bar
+}
+
+// The offset of the caret that is nearest to a point (x in the view, y
+// on the page).
+offset_at :: proc(v: ^View, x: f32, y: f64) -> (offset: int, upstream: bool) {
+	line, top := line_at(v, y)
+	return offset_in(v, line, int((y - top) / f64(v.row)), x)
+}
+
+// The offset of the caret nearest to an x, in a row of a line (the last
+// row for a number past it).
+@(private)
+offset_in :: proc(v: ^View, line, row: int, x: f32) -> (offset: int, upstream: bool) {
+	start, _ := line_range(v, line)
+	rows, own := rows_of(v, line)
+	defer rows_end(own)
+	if len(rows) == 0 {
+		return start, false
+	}
+	index := clamp(row, 0, len(rows) - 1)
+	byte := text.line_index_for_x(rows[index], x - v.text_x)
+	return start + byte, index < len(rows) - 1 && byte == rows[index].end && byte > rows[index].start
+}
+
+// The offset one row above a caret or below it, at the x `goal`. False
+// in the first row of the text for up, and in the last one for down.
+row_step :: proc(v: ^View, offset: int, upstream, down: bool, goal: f32) -> (to: int, to_upstream: bool, ok: bool) {
+	line, _, byte := in_line(v, offset)
+	index, count: int
+	{
+		rows, own := rows_of(v, line)
+		defer rows_end(own)
+		index, count = row_with(rows, byte, upstream), len(rows)
+	}
+	switch {
+	case down && index + 1 < count:
+		index += 1
+	case down:
+		if line + 1 >= len(v.starts) {
+			return offset, upstream, false
+		}
+		line, index = line + 1, 0
+	case index > 0:
+		index -= 1
+	case:
+		if line == 0 {
+			return offset, upstream, false
+		}
+		line, index = line - 1, max(int)
+	}
+	to, to_upstream = offset_in(v, line, index, goal)
+	return to, to_upstream, true
+}
+
+// The two ends of the row that a caret is in, as offsets of the text.
+// `wraps`: the row goes on in the next one, so a caret at its end is
+// upstream.
+row_range :: proc(v: ^View, offset: int, upstream: bool) -> (first, last: int, wraps: bool) {
+	line, start, byte := in_line(v, offset)
+	rows, own := rows_of(v, line)
+	defer rows_end(own)
+	if len(rows) == 0 {
+		return start, start, false
+	}
+	index := row_with(rows, byte, upstream)
+	return start + rows[index].start, start + rows[index].end, index < len(rows) - 1
+}
+
+// Where the text of the lines starts, in the view: the numbers of the
+// lines are left of it.
+text_left :: proc(v: ^View) -> f32 {
+	return v.text_x - TEXT_LEFT * v.style.zoom
+}
+
+// The quad of a rectangle of the page.
+@(private)
+rect :: proc(x, width: f32, top: f64, height: f32, color: base.Color, scale: f32, origin_y: f64) -> base.Quad {
+	x0, x1 := f32(pixel(f64(x), scale)), f32(pixel(f64(x + width), scale))
+	y0, y1 := pixel(top, scale), pixel(top + f64(height), scale)
+	return {pos = {x0, f32(y0 - origin_y)}, size = {max(x1 - x0, 1), f32(max(y1 - y0, 1))}, color = color, kind = .Rect}
+}
+
+// The quad of the caret at an offset, when its line has its shaped
+// text (as each line that shows has) and its row is between the heights
+// y0 and y1 of the page: one point wide at least, and two device
+// pixels.
+caret_quad :: proc(v: ^View, offset: int, upstream: bool, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	if line, _, _ := in_line(v, offset); kept_of(v, line) == nil {
+		return
+	}
+	x, top, height := caret_bar(v, offset, upstream)
+	if top + f64(height) < y0 || top > y1 {
+		return
+	}
+	append(out, rect(x - 0.5, max(1, 2 / scale), top, height, v.style.text, scale, origin_y))
+}
+
+// The quads behind the text from the offset `from` to the offset `to`,
+// for the rows between the heights y0 and y1 of the page that have
+// their shaped text. A line break that is selected shows as the width
+// of one character after the end of its line.
+selection_quads :: proc(v: ^View, from, to: int, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	if from >= to {
+		return
+	}
+	walk := walk_from(v, y0)
+	for line, top in walk_next(&walk, y1) {
+		walk_step(&walk)
+		start, end := line_range(v, line)
+		kept := kept_of(v, line)
+		if kept == nil || to < start || from > end {
+			continue
+		}
+		if len(kept.rows) == 0 {
+			// An empty line: only its line break can be selected.
+			if from <= start && to > end {
+				append(out, rect(v.text_x, v.cell, top, v.row, v.style.selection, scale, origin_y))
+			}
+			continue
+		}
+		for row, k in kept.rows {
+			a, b := max(from - start, row.start), min(to - start, row.end)
+			row_top := top + f64(k) * f64(v.row)
+			if a > b || row_top + f64(v.row) < y0 || row_top > y1 {
+				continue
+			}
+			x0, x1 := text.line_x_for_index(row, a), text.line_x_for_index(row, b)
+			if a == row.start {
+				x0 = min(x0, 0)
+			}
+			x0, x1 = min(x0, x1), max(x0, x1)
+			if k == len(kept.rows) - 1 && to > end {
+				x1 += v.cell
+			}
+			if x1 > x0 {
+				append(out, rect(v.text_x + x0, x1 - x0, row_top, v.row, v.style.selection, scale, origin_y))
+			}
+		}
+	}
+}
+
+// The line of an offset with its line break, as offsets of the text.
+line_span :: proc(v: ^View, offset: int) -> (first, last: int) {
+	line := line_of(v, clamp(offset, 0, len(v.text)))
+	first = int(v.starts[line])
+	last = line + 1 < len(v.starts) ? int(v.starts[line + 1]) : len(v.text)
+	return
+}

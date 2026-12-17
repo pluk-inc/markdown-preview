@@ -4752,6 +4752,53 @@ glyphs that the process draws for the first time, which the page has
 too: its first view of that document is 104 ms, and its scroll frames
 with new glyphs are 1.82 ms in the mean and 58 ms for 99 of 100.
 
+## The source view: the caret and the keys (2026-12-15)
+
+The caret, the selection, and the edits of the source view, with new
+steps in the case `source` of `bench.m`: ten typed characters at a
+caret with the view at the end of the text and ten with the view at
+its top (each with its frame), Return, Undo, ten steps of the caret up
+and down, and the same count of Backspace. The case fails when the
+length of the text or the offset of the caret is not what the keys must
+give (it does not compare the bytes, nor the place of each step of the
+caret).
+
+`core.py --base feature/native-source-view --documents long,prose10
+--runs 6` (the branch of the part before): no row of the page is
+marked, and each heap is the same. Two rows of the page had a wide
+spread in that run (a step of the caret, +33 % for `prose10`; the copy
+of all of the text, +31 % for `long`): eight more runs of their cases
+(`--case select --case type`) give +0.5 to +1.4 % and +0.7 to +0.8 %,
+and a typed character −0.4 to +0.3 %. The switch back to the page has
+10.9 % more instructions for `long`: the case has a caret in the source
+now, and the switch puts it on the page.
+
+The Mac was busy for these runs (load 9), so the rows are instructions
+(millions), which the load does not change.
+
+| | long (1.1 MB) | prose10 (9.8 MB) |
+| --- | --- | --- |
+| A typed character, the view at the end | 7.26 | 2.54 |
+| A typed character, the view at the top | 18.2 | 4.39 |
+| Return at the caret | 6.79 | 1.08 |
+| A step of the caret up or down | 1.17 | 0.76 |
+| Heap after the scroll, the jump, and the new widths (MB) | 16.3 | 62.0 |
+
+A key in the page at the same two offsets of `long` is 14.2 and 23.4
+million instructions (one run of a copy of the case with those steps):
+the source view does less for a key than the page, and most of its
+work is the parse of the blocks around the edit, which the two share.
+In a quiet run before the review of the code, a typed character in
+`long` was 0.46 ms of CPU at the end and 1.15 ms at the top, and a step
+of the caret 0.09 ms. `long` costs more than `prose10` for a key
+because its blocks around the edit are larger, not because of its
+count of lines.
+
+The heap row is read before the keys: the checks of the case ask the
+core for a copy of all of the source (`mdcore_source`, the copy of
+Select All), and the core keeps those copies, which is 48 MB for
+`prose10` and is no memory of the source view.
+
 ## The page describes itself for accessibility (2026-12-16)
 
 The calls that describe the page to an accessibility client of a host

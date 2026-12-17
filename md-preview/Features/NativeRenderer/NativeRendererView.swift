@@ -805,9 +805,9 @@ final class NativeRendererView: NSView {
 
     // MARK: Source mode
 
-    /// The view of the Markdown source is not complete (it has no caret
-    /// yet), so it is there only when the app is launched with
-    /// `-MarkdownPreview.nativeSourceView YES`.
+    /// The view of the Markdown source is not complete (it has no format
+    /// commands and no Find yet), so it is there only when the app is
+    /// launched with `-MarkdownPreview.nativeSourceView YES`.
     static let hasSourceView = UserDefaults.standard.bool(forKey: "MarkdownPreview.nativeSourceView")
 
     /// Shows the Markdown source or the page, as the setting says: the
@@ -828,17 +828,22 @@ final class NativeRendererView: NSView {
             discardLanguagePopover()
             endFrontValue(commit: true)
             let on = showsSource
-            // The source has no caret yet: the keys scroll there, and
-            // the page has a caret again when it comes back.
-            if on { clearCaret() }
+            // The text of an input method that is not final was for
+            // the view of before.
+            markedText = nil
+            inputContext?.discardMarkedText()
+            // The core takes the caret and the selection with it: they
+            // are offsets of the same source in the two views.
             if hasPageToDraw {
                 drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
             } else {
                 mdcore_set_source_mode(ctx, on)
             }
-            if !on { placeCaretInView() }
+            // A view that had no caret gets one, as at the start of
+            // Edit mode.
+            placeCaretInView()
             // The bar shows the style at the caret, and the source has
-            // no caret.
+            // no styles.
             noteFormatting()
             updateCaretIndicator()
         }
@@ -5075,7 +5080,8 @@ extension NativeRendererView: FormattingEditor {
     }
 
     func canExec(_ command: String) -> Bool {
-        Self.formatCommand(command) != nil
+        // The source has no format commands yet.
+        !showsSource && Self.formatCommand(command) != nil
     }
 
     func exec(_ command: String) {
