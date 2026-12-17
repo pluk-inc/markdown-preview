@@ -279,11 +279,13 @@ test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: p
 	// A block with no text has a place when its line ends with the
 	// space after its mark. A list item that is only its mark has its
 	// place after the mark: text there is a mark that is being typed.
+	// So does a heading that is only its "#"s, or the caret could not
+	// get back to its line.
 	items := parse("- \n- x\n\n-\n\n#\n")
 	defer destroy(&items)
 	testing.expect_value(t, put_at(&items, {block = 0}), 2)
 	testing.expect_value(t, put_at(&items, {block = 2}), 9)
-	testing.expect_value(t, put_at(&items, {block = 3}), -1)
+	testing.expect_value(t, put_at(&items, {block = 3}), 12)
 }
 
 @(test)

@@ -28,17 +28,11 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"Title\n=====\n\nnext\n", {block = 0, byte = 5}, "Title\n=====\n\n\nnext\n", 12, 0},
 		// In the text: the rest is a paragraph of its own.
 		{"abcd\n", {block = 0, byte = 2}, "ab\n\ncd\n", 4, 0},
-		// At the start of the text of a heading: an empty paragraph
-		// before it, and the caret in the heading still. For the first
-		// block and after a rule, a heading with no text before it.
-		{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0},
-		{"ab\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0},
-		{"# Hi\n", {block = 0, byte = 0}, "# \n\n# Hi\n", 6, 0},
-		{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n\n## Hi\n\nz\n", 8, 0},
-		{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n\n# Hi\n", 11, 0},
-		// With a definition of a link between: the empty lines after
-		// it are no empty paragraphs, so a heading with no text too.
-		{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n\n# Hi\n", 19, 0},
+		// At the start of the text of a heading: its mark stays as a
+		// heading with no text, which keeps its space, and the text is a
+		// paragraph after it.
+		{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n# \n\nHi\n", 8, 0},
+		{"# Hi\n", {block = 0, byte = 0}, "# \n\nHi\n", 4, 0},
 		// In the text of a heading: the mark keeps its space.
 		{"# Hi there\n", {block = 0, byte = 3}, "# Hi\n\nthere\n", 6, 0},
 		// In an empty line: one more.
@@ -95,18 +89,27 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{"- \n", {block = 0}, "", 0, 0},
 	}
 	// With the caret in a heading, its "# " shows and is in its text
-	// (`reveal`): Return before the text or in that mark is Return at
-	// the start of the text. Not the marks of bold text at its start.
+	// (`reveal`). Before the text, in that mark: an empty paragraph
+	// before the heading, and the caret in the heading still. For the
+	// first block, after a rule, and with a definition of a link
+	// between (the empty lines after it are no empty paragraphs), a
+	// heading with no text before it. After the mark, at the start of
+	// the text (also before the marks of bold text): the split.
 	shown := []struct {
 		c:      Case,
-		reveal:  int,
+		reveal: int,
 	} {
-		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n\n# Hi\n", 7, 0}, 6},
 		{{"ab\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0}, 6},
-		{{"# Hi\n", {block = 0, byte = 2}, "# \n\n# Hi\n", 6, 0}, 2},
+		{{"ab\n# Hi\n", {block = 1, byte = 0}, "ab\n\n\n# Hi\n", 7, 0}, 5},
+		{{"# Hi\n", {block = 0, byte = 0}, "# \n\n# Hi\n", 6, 0}, 2},
 		{{"# Hi\n", {block = 0, byte = 1}, "# \n\n# Hi\n", 6, 0}, 2},
-		{{"## Hi\n", {block = 0, byte = 3}, "## \n\n## Hi\n", 8, 0}, 3},
-		{{"# **b**\n", {block = 0, byte = 2}, "# \n\n# **b**\n", 6, 8}, 2},
+		{{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n\n## Hi\n\nz\n", 8, 0}, 3},
+		{{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n\n# Hi\n", 11, 0}, 7},
+		{{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n\n# Hi\n", 19, 0}, 15},
+		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n# \n\nHi\n", 8, 0}, 6},
+		{{"# Hi\n", {block = 0, byte = 2}, "# \n\nHi\n", 4, 0}, 2},
+		{{"## Hi\n", {block = 0, byte = 3}, "## \n\nHi\n", 5, 0}, 3},
+		{{"# **b**\n", {block = 0, byte = 2}, "# \n\n**b**\n", 4, 6}, 2},
 		{{"# Hi there\n", {block = 0, byte = 5}, "# Hi\n\nthere\n", 6, 0}, 5},
 	}
 	check :: proc(t: ^testing.T, c: Case, reveal: Maybe(int)) {

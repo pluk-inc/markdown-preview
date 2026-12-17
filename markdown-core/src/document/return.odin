@@ -34,12 +34,15 @@ line_ending :: proc(source: []u8) -> string {
 // - At the end of each other text, an empty paragraph after the lines
 //   of the block: after the line under a heading, and after the marks
 //   that end bold text, which are after the caret in the source.
-// - At the start of the text of a heading, an empty paragraph before
-//   it, and the caret stays in the heading. For the first block, a
-//   heading of the same level with no text before it.
+// - Before the text of a heading, in its "#"s that show at the caret:
+//   an empty paragraph before it, and the caret stays in the heading.
+//   For the first block, a heading of the same level with no text
+//   before it.
 // - In the text, the text after the caret is a paragraph of its own:
 //   two line breaks for the spaces and the line break at the caret.
-//   The spaces of the mark before the text ("# ") stay.
+//   The spaces of the mark before the text ("# ") stay, so at the
+//   start of the text of a heading its mark stays as a heading with no
+//   text, which has a place for the caret.
 //
 // The text takes the place of the source from `start` to `end`. False
 // where Return does nothing here: in a table (`mdcore_insert_break`
@@ -109,15 +112,16 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 				line, text_start = lines[0].line, lines[0].start
 			}
 		}
-		// At the start of the text of a heading (or in its "#"s that show
-		// at the caret): the heading stays, and the new line is before
-		// it, with the caret at the start of its text still. After a
+		// Before the text of a heading, in its "#"s that show at the
+		// caret: the heading stays, and the new line is before it, with
+		// the caret at the start of its text still. After a
 		// block that can have empty paragraphs, one more empty line
 		// between the two (two where none is). For the first block, a
 		// heading of the same level with no text, which keeps the space
-		// after its "#"s, so it has a place for the caret. A heading by
-		// the line under it has no mark before its text: as other text.
-		if b.kind == .Heading && offset <= text_start && b.quote_depth == 0 && b.list_depth == 0 {
+		// after its "#"s, so it has a place for the caret. At the start
+		// of its text, after the mark, it is as other text, and so is a
+		// heading by the line under it, which has no mark.
+		if b.kind == .Heading && offset < text_start && b.quote_depth == 0 && b.list_depth == 0 {
 			// The empty lines after the block before it must reach the
 			// line of the heading: ones after a definition of a link or
 			// raw HTML between the two are not counted.
@@ -128,16 +132,14 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 				first, empty = block_empty_lines(doc, at.block - 1)
 				after_block = len(strings.trim_space(string(source[min(first, line):line]))) == 0
 			}
-			if after_block || line < text_start {
-				if !after_block {
-					strings.write_bytes(&out, source[line:text_start])
-					strings.write_string(&out, nl)
-				} else if empty == 0 {
-					strings.write_string(&out, nl)
-				}
+			if !after_block {
+				strings.write_bytes(&out, source[line:text_start])
 				strings.write_string(&out, nl)
-				return done(&out, line, line, text_start + strings.builder_len(out))
+			} else if empty == 0 {
+				strings.write_string(&out, nl)
 			}
+			strings.write_string(&out, nl)
+			return done(&out, line, line, text_start + strings.builder_len(out))
 		}
 		// In the text: the spaces around the caret and one line break
 		// after it go, so the two halves have one empty line between.

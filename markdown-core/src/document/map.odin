@@ -630,8 +630,8 @@ place_made :: proc(places: []Place, source: []u8, content: int) {
 // ends at the address gets the new text too). A table cell with no text
 // has its place between its two pipes (`cell_source`). False when the
 // address has no place: a table cell that the line of its row does not
-// have, a block with no text and no space after its mark, code in a
-// fence with no line break after the fence.
+// have, a block other than a heading with no text and no space after
+// its mark, code in a fence with no line break after the fence.
 place_of :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int, ok: bool) {
 	// An empty paragraph after the text: its line of the source.
 	if n := empty_of(doc, at); n > 0 {
@@ -712,6 +712,12 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		// the mark, where text that is typed makes it a mark that is
 		// being typed (`typed_mark`).
 		if bare_mark_line(doc.source, start, end) {
+			return end, true
+		}
+		// A heading that is only its "#"s: after them, as the place of
+		// "# ". With no place, the caret could not get back to the line
+		// once it left it (Backspace after "# " makes such a heading).
+		if b.kind == .Heading && end > start {
 			return end, true
 		}
 		return
