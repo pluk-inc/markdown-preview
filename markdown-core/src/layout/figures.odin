@@ -1035,13 +1035,24 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 // The markup of the figure of a block (its SVG, with the colors of the
 // look), for a window of its own. Empty for a block with no figure.
 figure_markup :: proc(l: ^Layout, block: int) -> string {
+	markup, _, _, _ := figure_drawing(l, block)
+	return markup
+}
+
+// The drawing of the figure of a block, and its size in points as the
+// page shows it at no zoom. False for a block with no figure, and for
+// a figure that is not drawn yet.
+figure_drawing :: proc(l: ^Layout, block: int) -> (markup: string, width, height: f32, ok: bool) {
 	if l.doc == nil || l.pictures == nil || block < 0 || block >= l.doc.count {
-		return ""
+		return
 	}
 	b := document.block_at(l.doc, block)
 	if b.figure == 0 {
-		return ""
+		return
 	}
 	record, has := l.pictures.by_address[figure_key(b)]
-	return has && record.state == .Sized ? record.svg : ""
+	if !has || record.state != .Sized || record.svg == "" {
+		return
+	}
+	return record.svg, record.width, record.height, true
 }

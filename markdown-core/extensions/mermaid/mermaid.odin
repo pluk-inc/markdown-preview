@@ -203,16 +203,16 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 		fmt.sbprintf(b, "--diagram-%s:", tone.name)
 		switch tone.percent {
 		case -1:
-			css_color(b, look.link)
+			base.css_color(b, look.link)
 		case 0:
-			css_color(b, look.background)
+			base.css_color(b, look.background)
 		case 100:
-			css_color(b, look.text)
+			base.css_color(b, look.text)
 		case:
 			strings.write_string(b, "color-mix(in srgb, ")
-			css_color(b, look.text)
+			base.css_color(b, look.text)
 			fmt.sbprintf(b, " %d%%, ", tone.percent)
-			css_color(b, look.background)
+			base.css_color(b, look.background)
 			strings.write_byte(b, ')')
 		}
 		strings.write_byte(b, ';')
@@ -220,12 +220,12 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 	for c, i in look.chart {
 		if c.a == 0 do continue
 		fmt.sbprintf(b, "--diagram-series-%d:", i + 1)
-		css_color(b, c)
+		base.css_color(b, c)
 		strings.write_byte(b, ';')
 	}
 	if look.critical.a != 0 {
 		strings.write_string(b, "--diagram-critical:")
-		css_color(b, look.critical)
+		base.css_color(b, look.critical)
 		strings.write_byte(b, ';')
 	}
 	// The other values of the web page: corners between those of inline
@@ -240,16 +240,6 @@ variables :: proc(b: ^strings.Builder, look: ^extension.Look) {
 		strings.write_string(b, "--diagram-font-mono:")
 		family(b, look.mono_family, "monospace")
 		strings.write_byte(b, ';')
-	}
-}
-
-// A color as CSS writes it: "#rrggbb", or "rgba(...)" with an alpha.
-@(private = "file")
-css_color :: proc(b: ^strings.Builder, c: base.Color) {
-	if c.a == 255 {
-		fmt.sbprintf(b, "#%02x%02x%02x", c.r, c.g, c.b)
-	} else {
-		fmt.sbprintf(b, "rgba(%d,%d,%d,%.6f)", c.r, c.g, c.b, f64(c.a) / 255)
 	}
 }
 

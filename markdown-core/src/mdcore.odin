@@ -7181,6 +7181,58 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	return out_bytes(ctx, length)
 }
 
+// See the header.
+@(export)
+mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	markup, w, h, ok := layout.figure_drawing(&ctx.page, int(block))
+	if !ok {
+		return false
+	}
+	width^, height^ = f64(w), f64(h)
+	return cg == nil || renderer.figure_draw(cg, {markup, 0, 0, w, h})
+}
+
+// See the header.
+@(export)
+mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width, height, depth: ^f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	defer free_all(context.temp_allocator)
+	clear(&ctx.source_out)
+	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
+	if t == nil {
+		return out_bytes(ctx, length)
+	}
+	for span in t.spans {
+		if span.start != int(from) {
+			continue
+		}
+		target, is_formula := document.formula_target(&ctx.doc, span)
+		ops := make([dynamic]layout.Paper_Op, context.temp_allocator)
+		if !is_formula {
+			break
+		}
+		w, h, d, ok := layout.formula_picture(&ctx.page, target, &ops)
+		if !ok {
+			break
+		}
+		em := f32(layout.PICTURE_EM)
+		// Into the memory of the output, which keeps its room.
+		out := strings.Builder{ctx.source_out}
+		renderer.ops_svg(ops[:], w * em, (h + d) * em, &out)
+		ctx.source_out = out.buf
+		width^, height^, depth^ = f64(w), f64(h), f64(d)
+		break
+	}
+	return out_bytes(ctx, length)
+}
+
 // The bytes of `source_out` for the host, with their length; null for
 // none.
 @(private)

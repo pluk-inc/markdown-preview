@@ -898,6 +898,27 @@ bool mdcore_figure_reset(void *ctx, long block);
 const char *mdcore_figure_source(void *ctx, long block, long *length);
 const char *mdcore_figure_markup(void *ctx, long block, long *length);
 
+// The figure of a block as a picture, for a file (a book): its size in
+// points as the page shows it at no zoom, with the colors of the look
+// of the renderer (a book wants a light one: a renderer for paper). With
+// a CGContextRef (`cg`), whose y goes down from the top left, it also
+// draws the figure there at that size; a host scales the context for
+// more pixels. False for a block with no figure, for a figure that is
+// not drawn yet, and for one that the core cannot draw.
+bool mdcore_figure_picture(void *ctx, long block, void *cg, double *width, double *height);
+
+// A formula of a text as a file of SVG, for a book: the outlines of its
+// glyphs, its rules and its shapes, with no text and no font, in the text
+// color of the look where the formula gives none. It is the formula that
+// starts at the byte `from` of the text of a block or a cell (as
+// mdcore_block_inlines gives it). Its size in em of the text around it:
+// `height` above the line that the text stands on, `depth` below. Not
+// ended by a zero byte; valid until the next call of this or of
+// mdcore_figure_markup. Null for no formula there and for one with an
+// error.
+const char *mdcore_formula_svg(void *ctx, long block, long cell, long from,
+                               double *width, double *height, double *depth, long *length);
+
 // The size of the picture of an address.
 typedef struct {
     const char *address;   // as mdcore_image_wanted gave it
@@ -1640,6 +1661,42 @@ typedef struct {
 // `capacity` and returns how many there are. The strings are good until
 // the next call of this.
 long mdcore_block_inlines(void *ctx, long block, long cell, mdcore_inline *out, long capacity);
+
+// The styles of the text of a block or a cell: a run for each span of
+// it, in order, that covers all of the text (mdcore_block_text). Two
+// runs next to each other can have the same style (a link ends between
+// them). What a link, an image, a formula, or a note names is in
+// mdcore_block_inlines, at the same bytes.
+typedef enum {
+    MDCORE_RUN_BOLD = 1,
+    MDCORE_RUN_ITALIC = 2,
+    MDCORE_RUN_CODE = 4,
+    MDCORE_RUN_STRUCK = 8,
+    MDCORE_RUN_LINK = 16,    // in a link
+    MDCORE_RUN_NOTE = 32,    // the number of a footnote
+    MDCORE_RUN_OBJECT = 64,  // an image or a formula (U+FFFC)
+    // The styles that only raw HTML gives: <u>/<ins>, <mark>, <sub>,
+    // <sup>, <kbd> (with MDCORE_RUN_CODE), <small>.
+    MDCORE_RUN_UNDERLINE = 128,
+    MDCORE_RUN_HIGHLIGHT = 256,
+    MDCORE_RUN_SUB = 512,
+    MDCORE_RUN_SUPER = 1024,
+    MDCORE_RUN_KEY = 2048,
+    MDCORE_RUN_SMALL = 4096,
+} mdcore_run_style;
+
+typedef struct {
+    long from, to;  // its bytes of the text
+    int style;      // mdcore_run_style bits
+} mdcore_run;
+
+// Writes at most `capacity` and returns how many there are.
+long mdcore_block_runs(void *ctx, long block, long cell, mdcore_run *out, long capacity);
+
+// The alignment of each column of a table, from the line under its
+// header: 0 none (left), 1 center, 2 right. Writes at most `capacity` and
+// returns how many columns there are; 0 for a block that is no table.
+long mdcore_table_aligns(void *ctx, long block, int *out, long capacity);
 
 typedef struct {
     double x, y, width, height; // x in the view, y in document space

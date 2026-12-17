@@ -6,6 +6,7 @@
 package text
 
 import "../base"
+import "base:runtime"
 import "core:bytes"
 import "core:math"
 import "core:strings"
@@ -1772,4 +1773,50 @@ paper_set_color :: proc(cg: CG.ContextRef, c: base.Color) {
 	CG.ContextSetFillColorWithColor(cg, color)
 	CG.ContextSetStrokeColorWithColor(cg, color)
 	CG.ColorRelease(color)
+}
+
+// The outline of a glyph as the steps of an SVG path ("M1 2L3 4Z"), its
+// pen at (x, y) with y going down (the outline of a font goes up). For
+// a picture of a formula in a file: no font is in the file, so a reader
+// shows the glyph as the core does. Nothing for a glyph with no outline
+// (a space).
+glyph_svg_path :: proc(font: base.Font, glyph: u16, x, y: f32, out: ^strings.Builder) {
+	path := CT.FontCreatePathForGlyph(CT.FontRef(rawptr(font)), CG.Glyph(glyph), nil)
+	if path == nil {
+		return
+	}
+	defer CG.PathRelease(path)
+	Walk :: struct {
+		out:  ^strings.Builder,
+		x, y: f64,
+	}
+	walk := Walk{out, f64(x), f64(y)}
+	CG.PathApply(path, &walk, proc "c" (info: rawptr, element: ^CG.PathElement) {
+		context = runtime.default_context()
+		w := (^Walk)(info)
+		points := ([^]CG.Point)(element.points)
+		count := 0
+		switch element.type {
+		case .MoveToPoint:
+			count = 1
+			strings.write_byte(w.out, 'M')
+		case .AddLineToPoint:
+			count = 1
+			strings.write_byte(w.out, 'L')
+		case .AddQuadCurveToPoint:
+			count = 2
+			strings.write_byte(w.out, 'Q')
+		case .AddCurveToPoint:
+			count = 3
+			strings.write_byte(w.out, 'C')
+		case .CloseSubpath:
+			strings.write_byte(w.out, 'Z')
+		}
+		for p in points[:count] {
+			base.write_number(w.out, w.x + f64(p.x))
+			strings.write_byte(w.out, ' ')
+			base.write_number(w.out, w.y - f64(p.y))
+			strings.write_byte(w.out, ' ')
+		}
+	})
 }

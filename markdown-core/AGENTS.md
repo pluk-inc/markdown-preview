@@ -1661,6 +1661,36 @@ steps is the stack that starts with `feature/native-print-surface`.
   or a From–To range get all of it; a selection of pages in the panel
   gets the title and authors only.
 
+### A book (EPUB) of a native page (2026-12-17)
+
+The web path makes a book from a hidden web page: its DOM is the XHTML,
+its pictures are captured from the page, and its formulas are KaTeX's
+MathML. The native path has no web page (refused for native work), and
+RaTeX gives no MathML. The maintainer's choice (decision D4 of the plan
+of print and export):
+
+- The host writes the XHTML from the calls that describe the page
+  (`describe.odin`): the blocks and their containers, the text of each
+  block and cell, its runs (`mdcore_block_runs`: a run for each span,
+  with bits for the styles, a link, the number of a footnote, and an
+  object), what a link, a picture, a formula, or a note names
+  (`mdcore_block_inlines`), and the alignment of the columns of a
+  table (`mdcore_table_aligns`). Not a writer of XHTML in the core:
+  the host has the package of a book, the book's details from the front
+  matter, the pictures (it loads them), and the rule that finds the
+  place of a fragment of an address.
+- A formula is a picture of SVG (`mdcore_formula_svg`): the ops that
+  paper draws for it (`layout.formula_picture`, the same
+  `formula_ops`), which `renderer.ops_svg` writes with the outlines of
+  the glyphs (`text.glyph_svg_path`). No text and no font is in the
+  file, so a reader shows the formula as the page does. Its size is in
+  em of the text around it, so it grows with the reader's text.
+- A diagram is a picture of pixels (`mdcore_figure_picture`): the
+  drawing of paper (`renderer.figure_draw`) into a context of the host,
+  at the size of the page and with the colors of the look of the
+  renderer, a light one for paper. Its text is in the pixels: readers
+  do not draw the text of an SVG that has no font in it alike.
+
 ## Rules for the code
 
 - Platform code goes only in `text/*_darwin.odin`,
@@ -5977,3 +6007,7 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `indented_code` keeps it out of the edits of indented code. A caret
   walk failure on `<div>` with two `<p>` (Select All, delete) is on main
   too, not from this.
+- **2026-12-17** — The core gives a host what a book (EPUB) of a native
+  page needs: the styled runs of a text, the alignment of the columns of
+  a table, a formula as SVG, and a diagram as a drawing in a context
+  (Decisions, "A book (EPUB) of a native page").

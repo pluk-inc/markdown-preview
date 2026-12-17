@@ -508,7 +508,12 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 		return
 	}
 	em := formula_em(l, look, record)
-	box := baseline - record.height * em
+	formula_ops(l, record, x, baseline - record.height * em, em, color, out)
+}
+
+// The ops of a formula with a layout whose box has its top left corner
+// at (x, box), at `em` points to the em of the formula.
+formula_ops :: proc(l: ^Layout, record: ^Formula_Record, x, box, em: f32, color: base.Color, out: ^[dynamic]Paper_Op) {
 	for r in record.rects {
 		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = formula_tint(r.color, color), in_line = true})
 	}
