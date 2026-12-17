@@ -22,6 +22,7 @@ markdown-core/
     text/          fonts, line breaking, glyph bitmaps, the glyph cache
     formula/       the layout of math formulas, from pkg/ratex
     layout/        places of blocks and lines, the display list, the selection
+    source/        the Markdown source as lines of plain text, for the source view
     renderer/      draws the display list on the GPU
   extensions/      plug-ins that the core knows only through the contract:
     mermaid/       diagrams of `mermaid` code blocks, from pkg/diagram
@@ -155,7 +156,22 @@ shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-print, export, and VoiceOver.
+export as EPUB, and VoiceOver in Quick Look. In Edit
+Mode VoiceOver reads the page as a text area of the Markdown source,
+with the caret, the selection, and rotors for headings and tables. In
+Read mode it reads the blocks of the page (headings, lists, quotes, alerts
+that it can open and close, code, tables by cell with their header row,
+pictures, formulas, and
+diagrams, tasks that it can check) and the links, footnote numbers, and
+pictures in a text, with rotors for headings, links, pictures, lists, and
+tables; not yet front matter, or the controls that show when the pointer
+is on a block. Print and Export as PDF
+are native: the core lays out all of the document for paper, cuts it
+into pages, and draws each page into a context of CoreGraphics
+(`mdcore_paper_*` in `include/mdcore.h`); a saved PDF of all of the
+pages or a range of them has links that open and an outline of the
+headings (a selection of pages in the panel gets only the title and
+authors).
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are
@@ -228,8 +244,9 @@ press on one closes the open menu and opens its own. The places come
 from `mdcore_table_cell_near`, which does not wait for a frame and
 finds the row only near the left edge of the table: the row of a table
 of many rows is a walk of its rows, which is not for each move of the
-pointer. Not yet: the controls in Read mode, and the control of a row
-of a table whose left edge is scrolled out of the view.
+pointer. Read mode has no edits of a table, by a decision: not the
+controls, and not the Row and Column menus. Not yet: the control of a
+row of a table whose left edge is scrolled out of the view.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
@@ -275,8 +292,7 @@ pictures folder beside the document, as a pasted picture is), Show in
 Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
 is none) shows as a small box, with no alternative text in it and with
 no new try while the document is open; the double click for the preview
-panel and Show in Finder are for a file, not for a picture of the web; a picture does
-not get larger or smaller with the zoom of the page; a picture of a file
+panel and Show in Finder are for a file, not for a picture of the web; a picture of a file
 that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key
 opens the popover of a picture or the preview panel, only the mouse;
@@ -489,8 +505,18 @@ their lines with their marks are the lines of the code), gives code
 in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
-quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. A picture that is pasted, or dragged to
+quote or in a list. The bar has the switch to the Markdown source, as
+the bar of the web editor has: the source view shows the lines of the
+source with their numbers, and has a caret, a selection, typed text,
+the delete keys, copy and paste, Undo, the looks of its Markdown
+(bold, italic, links, gray marks, the colors of code in a fence), the
+format commands of the bar, the rules of an editor for its keys
+(Return goes on with a list or a quote, Tab makes a level of a list,
+a bracket and a fence get the one that closes them), Find in the
+source as it is (the marks of Markdown are found there), Writing
+Tools, a band behind the line of the caret, the rows of a long item or
+quote under its text, and a line of Hebrew or Arabic from the right
+edge. A picture that is pasted, or dragged to
 the page from another app, goes into the document at the caret (for a
 drag, where the pointer lets it go): the pixels of the pasteboard are
 saved as a PNG in the pictures folder beside the document, as the web

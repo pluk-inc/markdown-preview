@@ -63,6 +63,11 @@ font_metrics :: proc(font: base.Font) -> (ascent, descent, x_height: f32) {
 	return f32(CT.FontGetAscent(ct)), f32(CT.FontGetDescent(ct)), f32(CT.FontGetXHeight(ct))
 }
 
+// How high the capital letters of a font are, in points.
+font_cap_height :: proc(font: base.Font) -> f32 {
+	return f32(CT.FontGetCapHeight(ct_font(font)))
+}
+
 font_has_color :: proc(font: base.Font) -> bool {
 	return .ColorGlyphs in CT.FontGetSymbolicTraits(ct_font(font))
 }
@@ -390,7 +395,13 @@ last_char_start :: proc(s: string, start, end: int) -> int {
 
 // Makes a paragraph from UTF-8 text and the fonts of its parts. Bytes that
 // are not valid UTF-8 show as "?".
-paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
+// `paper`: the text is for paper (`paper_draw_line`), which draws it in
+// the fill color of the context. `pieces`: byte offsets, in order, where
+// its text gets another color. Each piece between two of them is a run of
+// its own in the shaped lines (an attribute that differs from the one of
+// the piece before), so a drawer that draws whole runs can give each its
+// color: a part of a run drawn by itself has wrong text in a PDF.
+paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int = nil) -> ^Paragraph {
 	p := new(Paragraph)
 	p.len = len(s)
 	ascii := true
@@ -424,6 +435,19 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 			i += width
 		}
 		p.byte_to_16[len(s)] = units
+		// CoreFoundation takes a byte order mark at the start of the
+		// bytes away, and the string is then one unit shorter than the
+		// map above says (a range of a run is then out of the string).
+		// A word joiner in its place has the same bytes and units, and
+		// no width.
+		if strings.has_prefix(s, "\xef\xbb\xbf") {
+			if cleaned == nil {
+				cleaned = make([]u8, len(s))
+				copy(cleaned, s)
+				bytes = cleaned
+			}
+			copy(cleaned, "\xe2\x81\xa0")
+		}
 	}
 	str := CF.StringCreateWithBytes(nil, raw_data(bytes), CF.Index(len(bytes)), UTF8, false)
 	if str == nil {
@@ -513,8 +537,43 @@ paragraph_create :: proc(s: string, runs: []Run) -> ^Paragraph {
 			CF.Release(CF.TypeRef(rawptr(delegate)))
 		}
 	}
+	if paper {
+		set_paper(p, pieces)
+	}
 	return p
 }
+
+// A paragraph of paper (`paragraph_create`): its text takes the fill
+// color of the context when it is drawn (a run with no color of its own
+// is drawn black), and its pieces have an attribute that is 0 and 1 by
+// turns (false and true), so two pieces next to each other differ.
+@(private = "file")
+set_paper :: proc(p: ^Paragraph, pieces: []int) {
+	CF.AttributedStringSetAttribute(p.astr, CF.Range{0, CF.Index(p.len16)}, CT.kForegroundColorFromContextAttributeName, CF.TypeRef(CF.kBooleanTrue))
+	if len(pieces) == 0 {
+		return
+	}
+	key := PIECE_KEY
+	name := CF.StringCreateWithBytes(nil, raw_data(key), CF.Index(len(key)), UTF8, false)
+	defer CF.Release(CF.TypeRef(name))
+	values := [2]CF.BooleanRef{CF.kBooleanFalse, CF.kBooleanTrue}
+	start: CF.Index
+	turn := 0
+	for at in pieces {
+		end := to_16(p, at)
+		if end <= start {
+			continue
+		}
+		CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CF.StringRef(name), CF.TypeRef(values[turn]))
+		start, turn = end, 1 - turn
+	}
+	if end := CF.Index(p.len16); end > start {
+		CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CF.StringRef(name), CF.TypeRef(values[turn]))
+	}
+}
+
+@(private = "file")
+PIECE_KEY :: "MDCorePiece"
 
 paragraph_destroy :: proc(p: ^Paragraph) {
 	if p == nil {
@@ -540,6 +599,31 @@ paragraph_natural_width :: proc(p: ^Paragraph) -> f32 {
 	line := CT.TypesetterCreateLine(typesetter(p), CF.Range{0, CF.Index(p.len16)})
 	defer CF.Release(CF.TypeRef(line))
 	return f32(CT.LineGetTypographicBounds(line, nil, nil, nil))
+}
+
+// The least width that the paragraph's lines can have with no word cut:
+// the width of its widest piece between two places where a line can
+// break (the rules of the system, which knows the breaks of each
+// script), with no space at its end. A table on paper that cannot give
+// a column this width is made smaller as a whole (`layout.paper_table`).
+paragraph_least_width :: proc(p: ^Paragraph) -> f32 {
+	if p.len == 0 {
+		return 0
+	}
+	all := CF.Range{0, CF.Index(p.len16)}
+	pieces := CF.StringTokenizerCreate(nil, CF.AttributedStringGetString(CF.AttributedStringRef(p.astr)), all, CF.kStringTokenizerUnitLineBreak, nil)
+	if pieces == nil {
+		return paragraph_natural_width(p)
+	}
+	defer CF.Release(CF.TypeRef(pieces))
+	least: f64
+	for CF.StringTokenizerAdvanceToNextToken(pieces) != CF.StringTokenizerTokenType_None {
+		piece := CF.StringTokenizerGetCurrentTokenRange(pieces)
+		line := CT.TypesetterCreateLine(typesetter(p), piece)
+		least = max(least, CT.LineGetTypographicBounds(line, nil, nil, nil) - CT.LineGetTrailingWhitespaceWidth(line))
+		CF.Release(CF.TypeRef(line))
+	}
+	return f32(least)
 }
 
 // ---- Widths with no shaping -------------------------------------------------
@@ -1486,6 +1570,19 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), nil))
 }
 
+// The left and the right edge of the text from the byte `from` to the
+// byte `to` of a line, for text of one direction: from the side of
+// `from` that its character starts at, to the side of `to` that the
+// character before it ends at. (Where the direction changes, the two
+// are one place for `line_x_for_index`: a word of Latin letters in a
+// line of Hebrew, with a space on each side, would have no width.)
+line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	second: CG.Float
+	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, from), nil)
+	CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, to), &second)
+	return f32(min(first, second)), f32(max(first, second))
+}
+
 // The two places of a caret before the character at byte `index`: they
 // are one place in text of one direction, and two where the direction of
 // the text changes (the end of the run before it, and the start of the
@@ -1599,4 +1696,80 @@ rasterize :: proc(r: ^Rasterizer, font: base.Font, glyph: u16, bin: u8, is_color
 			top = int(y1),
 		},
 		true
+}
+
+// ---- Paper ------------------------------------------------------------------
+
+// Draws a line into a context of CoreGraphics whose y goes down (a page
+// of paper, `renderer.paper_draw`), its left at `x` and the line it
+// stands on at `baseline`. Each run in the color of its piece (the piece
+// of the byte where the run starts), and up by its `raise`. A run is drawn
+// whole: a part of a run drawn by itself gives wrong text in a PDF, so
+// the paragraphs of paper have a run for each piece (`paragraph_create`).
+paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Color_Piece) {
+	if line.handle == nil || len(pieces) == 0 {
+		return
+	}
+	cg := CG.ContextRef(ctx)
+	// The glyphs stand up in a context whose y goes down.
+	CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, -1, 0, 0})
+	runs := CT.LineGetGlyphRuns(line.handle)
+	piece := 0
+	// The color of the context is set for the first run that is drawn:
+	// the line can start with an object, whose run is not drawn.
+	last: Maybe(base.Color)
+	for r in 0 ..< CF.ArrayGetCount(runs) {
+		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
+		// An object (a formula, a picture) has no glyph of its own: its
+		// drawing is a step of its own. Its run would put the character
+		// of an object in the text of a PDF.
+		if CF.DictionaryGetValue(CT.RunGetAttributes(run), rawptr(CT.kRunDelegateAttributeName)) != nil {
+			continue
+		}
+		at := to_byte(line.para, CT.RunGetStringRange(run).location)
+		// The pieces are in the order of the text, and so are the runs
+		// but for text of the other direction.
+		if at < pieces[piece].start {
+			piece = 0
+		}
+		for piece + 1 < len(pieces) && pieces[piece + 1].start <= at {
+			piece += 1
+		}
+		p := pieces[piece]
+		if p.color != last {
+			paper_set_color(cg, p.color)
+			last = p.color
+		}
+		CG.ContextSetTextPosition(cg, f64(x), f64(baseline - p.raise))
+		CT.RunDraw(run, cg, CF.Range{0, 0})
+	}
+}
+
+// Draws one glyph of `font` into a context of CoreGraphics whose y goes
+// down, on the line at (`x`, `baseline`): the glyphs of a formula. It
+// stands up by a flip of the CTM, not by the text matrix: PDFKit finds
+// no text in a glyph drawn so. The text matrix and the text position are
+// no part of the state that is saved: the ones of a line before
+// (`paper_draw_line`) would flip the glyph and move its text in a PDF.
+paper_draw_glyph :: proc(font: base.Font, glyph: u16, ctx: rawptr, x, baseline: f32, color: base.Color) {
+	cg := CG.ContextRef(ctx)
+	paper_set_color(cg, color)
+	CG.ContextSaveGState(cg)
+	defer CG.ContextRestoreGState(cg)
+	CG.ContextSetTextMatrix(cg, CG.AffineTransform{1, 0, 0, 1, 0, 0})
+	CG.ContextSetTextPosition(cg, 0, 0)
+	CG.ContextTranslateCTM(cg, f64(x), f64(baseline))
+	CG.ContextScaleCTM(cg, 1, -1)
+	id := CG.Glyph(glyph)
+	at := CG.Point{}
+	CT.FontDrawGlyphs(CT.FontRef(rawptr(font)), &id, &at, 1, cg)
+}
+
+// The fill and the line color of a context of paper (sRGB, as the colors
+// of the style).
+paper_set_color :: proc(cg: CG.ContextRef, c: base.Color) {
+	color := CG.ColorCreateSRGB(f64(c.r) / 255, f64(c.g) / 255, f64(c.b) / 255, f64(c.a) / 255)
+	CG.ContextSetFillColorWithColor(cg, color)
+	CG.ContextSetStrokeColorWithColor(cg, color)
+	CG.ColorRelease(color)
 }

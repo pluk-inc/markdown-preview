@@ -63,6 +63,25 @@ rasterize_shape :: proc(steps: []base.Step, size: f32, fill: bool, from, most_wi
 	CG.ContextScaleCTM(cg, f64(size), -f64(size))
 	CG.ContextSetGrayFillColor(cg, 1, 1)
 	CG.ContextSetGrayStrokeColor(cg, 1, 1)
+	steps_path(cg, steps)
+	if fill {
+		CG.ContextFillPath(cg)
+	} else {
+		CG.ContextSetLineWidth(cg, f64(line / size))
+		CG.ContextStrokePath(cg)
+	}
+	return Bitmap{pixels = raw_data(pixels), stride = w, w = w, h = h, left = left, top = -top}, true
+}
+
+@(private)
+shape_free :: proc(bitmap: Bitmap) {
+	delete(bitmap.pixels[:bitmap.w * bitmap.h])
+}
+
+// The steps of a shape as the path of a context of CoreGraphics, in the
+// units of the steps (a context of the screen's pixels of a shape, and
+// one of paper).
+steps_path :: proc(cg: CG.ContextRef, steps: []base.Step) {
 	CG.ContextBeginPath(cg)
 	for step in steps {
 		switch step.op {
@@ -78,16 +97,4 @@ rasterize_shape :: proc(steps: []base.Step, size: f32, fill: bool, from, most_wi
 			CG.ContextClosePath(cg)
 		}
 	}
-	if fill {
-		CG.ContextFillPath(cg)
-	} else {
-		CG.ContextSetLineWidth(cg, f64(line / size))
-		CG.ContextStrokePath(cg)
-	}
-	return Bitmap{pixels = raw_data(pixels), stride = w, w = w, h = h, left = left, top = -top}, true
-}
-
-@(private)
-shape_free :: proc(bitmap: Bitmap) {
-	delete(bitmap.pixels[:bitmap.w * bitmap.h])
 }

@@ -559,16 +559,7 @@ Edit_Parse :: struct {
 
 @(private = "file")
 edit_parse :: proc(doc: ^Document, first, last: int, edit: Edit) -> (p: Edit_Parse, ok: bool) {
-	from := max(first - 1, 0)
-	for from > 0 && !starts_piece(doc, from) {
-		from -= 1
-	}
-	to := min(last + 2, doc.count)
-	for to < doc.count && !starts_piece(doc, to) {
-		to += 1
-	}
-	start := from == 0 ? 0 : block_start(doc, from)
-	end := to < doc.count ? block_start(doc, to) : len(doc.source)
+	from, to, start, end := piece_range(doc, max(first - 1, 0), min(last + 2, doc.count))
 	if edit.start < start || edit.end > end {
 		return
 	}

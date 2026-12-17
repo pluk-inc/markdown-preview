@@ -1,5 +1,6 @@
 package layout
 
+import "core:sync"
 import "../base"
 import "../document"
 import "../extension"
@@ -176,6 +177,8 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 		if result == .Failed {
 			record.state, record.failure = .Message, made.failure
 		}
+		// A reader of the page hears code now, not a picture.
+		sync.atomic_add(&l.shape_changes, 1)
 		return
 	}
 	record.state, record.width, record.height = .Sized, made.width, made.height
@@ -329,11 +332,13 @@ figures_forget :: proc(p: ^Pictures) {
 
 // The height that the view gives a frame at most: the web page has
 // `min(70vh, 720px)`. With no height of the view (a layout that no view
-// shows), only the fixed limit.
+// shows), only the fixed limit. On paper, the height of a page.
 @(private)
 figure_most :: proc(l: ^Layout) -> f32 {
 	most := FIGURE_MOST * zoom_of(l)
-	if l.view_height > 0 {
+	if on_paper(l) {
+		most = min(most, paper_height(l))
+	} else if l.view_height > 0 {
 		most = min(most, FIGURE_VIEW * l.view_height)
 	}
 	return most
@@ -536,7 +541,7 @@ shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
 	figure, _ := block_figure(l, &l.doc.parts[part].blocks[para.block])
 	label := figure_message(l, figure.failure)
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // True for the box of a figure: its first decoration is the drawing.

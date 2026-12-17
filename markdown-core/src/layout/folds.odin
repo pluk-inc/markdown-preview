@@ -2,6 +2,7 @@ package layout
 
 import "../document"
 import "core:math"
+import "core:sync"
 
 // Alerts that fold.
 //
@@ -63,7 +64,7 @@ folds :: proc(b: ^document.Block) -> bool {
 // True for the title block of an alert that is closed now.
 alert_closed :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
 	fold := fold_of(b)
-	if l.unfolded || fold == .None {
+	if all_open(l) || fold == .None {
 		return false
 	}
 	if open, set := l.folds[block]; set {
@@ -132,7 +133,7 @@ alert_last :: proc(l: ^Layout, title: int, b: ^document.Block) -> int {
 // level of its containers on, the outer one first.
 @(private)
 hiding_title :: proc(l: ^Layout, block: int, b: ^document.Block, from: int) -> (title, level: int, ok: bool) {
-	if !in_fold(b) || l.unfolded {
+	if !in_fold(b) || all_open(l) {
 		return
 	}
 	for at in from ..< min(document.nest_depth(b), document.NEST_MOST) {
@@ -229,7 +230,7 @@ folds_moved :: proc(l: ^Layout, change: document.Change) {
 // open. True when a block was laid out again.
 @(private)
 folds_spread :: proc(l: ^Layout, change: document.Change) -> (changed: bool) {
-	if l.unfolded {
+	if all_open(l) {
 		return
 	}
 	// The outer quote or alert of a block.
@@ -281,6 +282,7 @@ fold_keep :: proc(l: ^Layout, title: int, open: bool) {
 	} else {
 		l.folds[title] = open
 	}
+	sync.atomic_add(&l.shape_changes, 1)
 	fold_remake(l, title)
 }
 
@@ -289,7 +291,7 @@ fold_keep :: proc(l: ^Layout, title: int, open: bool) {
 // with no fold mark.
 fold_toggle :: proc(l: ^Layout, title: int) -> bool {
 	b := document.block_at(l.doc, title)
-	if l.unfolded || !folds(b) {
+	if all_open(l) || !folds(b) {
 		return false
 	}
 	fold_keep(l, title, alert_closed(l, title, b))
@@ -389,6 +391,14 @@ fold_reveal :: proc(l: ^Layout, block: int) -> (changed: bool) {
 	return
 }
 
+// True when each alert shows open: in an editor (`Layout.unfolded`), and
+// on paper, which has no way to open one. Not a state of its own for
+// paper: the same layout back on a view shows the alerts as before.
+@(private)
+all_open :: proc(l: ^Layout) -> bool {
+	return l.unfolded || on_paper(l)
+}
+
 // Shows each alert open, or as its mark and the reader say: for an
 // editor, whose text is all there to change. True when a block changed.
 folds_show_all :: proc(l: ^Layout, all: bool) -> (changed: bool) {
@@ -421,6 +431,7 @@ folds_show_all :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 		fold_remake(l, title)
 	}
 	if len(closed) > 0 {
+		sync.atomic_add(&l.shape_changes, 1)
 		sum_tops(l)
 	}
 	return len(closed) > 0
@@ -431,7 +442,7 @@ folds_show_all :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 // it. The title is its line in the card, from edge to edge of its text
 // room. No layout: the pointer asks for each move.
 fold_at :: proc(l: ^Layout, x: f32, y: f64) -> (title: int, ok: bool) {
-	if l.doc == nil || l.unfolded {
+	if l.doc == nil || all_open(l) {
 		return
 	}
 	p := first_part_below(l, y)
