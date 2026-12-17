@@ -3285,9 +3285,14 @@ The order of the next steps, from the review of the second step:
     the next line of that paragraph (it shows as a line of its own,
     because a line break of the source shows as one unless the strict
     line breaks setting is on), after an empty line it is a paragraph
-    of its own. A block has none after a rule (no text, so no address),
-    after raw HTML or a definition of a link (their lines are of no
-    block), and in code with no end mark (the lines are code).
+    of its own. A rule has them too (2026-12-17): it has no text, so
+    only its empty paragraphs have addresses (`{block, empty = n}`,
+    cell 0, byte 0), and a step goes from the line above it to its
+    first empty line (`text_beside`). Backspace in its first empty line
+    takes the rule out with the line, as no place of the rule is there
+    to join it to. A block has none after raw HTML or a definition of a
+    link (their lines are of no block), and in code with no end mark
+    (the lines are code).
   - **The page shows them**, in Read mode and in Edit Mode the same
     (Decisions): the box of a block has a line of body text at its
     bottom for each (`layout.empty_height`), and those lines are the
@@ -3496,16 +3501,14 @@ The order of the next steps, from the review of the second step:
   (`empties_selected`, 2026-12-17, as Obsidian). The pointer is not
   the text pointer over an empty paragraph. They are places of their
   own in `Address` now (`empty`, `spaces`), so this is for the
-  selection work. A rule has no empty paragraphs (no text, so no
-  address): the empty lines after a rule are no places yet, and
-  neither are the lines with only ">" in a quote.
+  selection work. The lines with only ">" in a quote are no places
+  yet.
 - Not as the web preview for empty lines: the web preview gives lines
   with nothing in them no room, and this renderer shows each as a line,
   in Read mode too (Decisions). So the space between two blocks here is
   a line, and a document with more empty lines is longer.
-- Not as the web editor for empty lines: none shows after a rule, and
-  after raw HTML or a definition of a link (see above for the reason of
-  each).
+- Not as the web editor for empty lines: none shows after raw HTML or
+  a definition of a link (see above for the reason).
 - Not done for Return: in a table; in a quote the
   new paragraph is after the quote and not in it, and a quote that
   goes on below is cut in two; in the text, the rest can become

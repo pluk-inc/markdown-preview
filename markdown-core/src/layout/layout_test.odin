@@ -3015,3 +3015,44 @@ test_an_empty_line_above_an_alert_is_its_space :: proc(t: ^testing.T) {
 	// Below: the card's padding, then one empty line, then the paragraph.
 	testing.expect_value(t, boxes[3].top - (boxes[2].bottom - line), line)
 }
+
+// The empty lines after a rule are lines of the page, as after other
+// blocks: an empty line above and below a rule is the same space on its
+// two sides, and the caret goes down and up through each line below it,
+// where a click puts it too.
+@(test)
+test_the_empty_lines_after_a_rule_are_lines_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "ab\n\n---\n\n\ncd\n", 400)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	boxes := f.page.parts[0].boxes
+	line := empty_height(&f.page)
+	testing.expect_value(t, int(document.block_at(&f.doc, 1).empties), 2)
+	// Above: the empty line of "ab", and the rule right below it. Below:
+	// the rule's two empty lines, and "cd" right below them.
+	testing.expect_value(t, boxes[1].top, boxes[0].bottom)
+	testing.expect_value(t, boxes[2].top - (boxes[1].top + 1), 2 * line)
+	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 1, empty = 1}, {block = 1, empty = 2}, {block = 2, byte = 2}}
+	x, _, _, _ := caret_y(&f.page, path[0], false)
+	for at, i in path {
+		cx, y, height, ok := caret_y(&f.page, at, false)
+		testing.expect(t, ok)
+		hit, _, found := caret_hit(&f.page, cx + 1, y + f64(height) / 2)
+		testing.expect(t, found)
+		testing.expect_value(t, hit, at)
+		if i + 1 < len(path) {
+			next, _, moved := caret_line_step(&f.page, at, false, x, true)
+			testing.expect(t, moved)
+			testing.expect_value(t, [2]int{next.block, document.empty_of(f.page.doc, next)}, [2]int{path[i + 1].block, path[i + 1].empty})
+		}
+	}
+	at := path[len(path) - 1]
+	for i := len(path) - 2; i >= 0; i -= 1 {
+		next, _, moved := caret_line_step(&f.page, at, false, x, false)
+		testing.expect(t, moved)
+		testing.expect_value(t, caret_top(t, &f, next), caret_top(t, &f, path[i]))
+		at = next
+	}
+}

@@ -2461,15 +2461,16 @@ move_from :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, move: Move, g
 		first, last := document.caret_ends(&ctx.doc) or_return
 		next, ok = move == .Document_Start ? first : last, true
 	case .Paragraph_Start, .Paragraph_End:
+		// An empty paragraph is a paragraph with one place (also one of
+		// a rule, which has no text).
+		if document.empty_of(&ctx.doc, at) > 0 {
+			return at, false, true
+		}
 		src := document.text_at(&ctx.doc, at)
 		if src == nil {
 			return
 		}
 		next, ok = at, true
-		// An empty paragraph is a paragraph with one place.
-		if document.empty_of(&ctx.doc, at) > 0 {
-			return
-		}
 		next.byte, next.spaces = document.paragraph_end(src.bytes[:], at.byte, move == .Paragraph_End), 0
 		if move == .Paragraph_End {
 			next = document.with_end_spaces(&ctx.doc, next)

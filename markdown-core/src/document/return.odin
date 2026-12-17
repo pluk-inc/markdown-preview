@@ -125,7 +125,7 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 		// start of its text, after the mark, it is as other text, and so
 		// is a heading by the line under it, which has no mark.
 		if b.kind == .Heading && offset < text_start && b.quote_depth == 0 && b.list_depth == 0 {
-			after_block := at.block > 0 && takes_empties(block_at(doc, at.block - 1))
+			after_block := at.block > 0
 			if after_block {
 				first := block_lines_end(doc, at.block - 1)
 				after_block = len(strings.trim_space(string(source[min(first, line):line]))) == 0

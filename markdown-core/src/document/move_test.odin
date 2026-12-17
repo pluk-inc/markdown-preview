@@ -38,12 +38,12 @@ test_a_step_of_a_word_stops_at_its_end_and_at_its_start :: proc(t: ^testing.T) {
 
 @(test)
 test_a_step_at_the_end_of_a_text_goes_to_the_text_beside_it :: proc(t: ^testing.T) {
-	// A paragraph, a rule (no text, and no empty line after it), a table
-	// of two columns, a paragraph; each empty line after a text is a
-	// place too.
+	// A paragraph, a rule, a table of two columns, a paragraph; each
+	// empty line after a block is a place too, also after the rule,
+	// which has no text and no place of its own.
 	doc := parse("ab\n\n---\n\n| c | d |\n| - | - |\n| e |  |\n\nz\n")
 	defer destroy(&doc)
-	path := []Address{{block = 0}, {block = 0, byte = 1}, {block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 2}, {block = 2, byte = 1}, {block = 2, cell = 1}, {block = 2, cell = 1, byte = 1}, {block = 2, cell = 2}, {block = 2, cell = 2, byte = 1}, {block = 2, cell = 3}, {block = 2, cell = 3, empty = 1}, {block = 3}, {block = 3, byte = 1}}
+	path := []Address{{block = 0}, {block = 0, byte = 1}, {block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 1, empty = 1}, {block = 2}, {block = 2, byte = 1}, {block = 2, cell = 1}, {block = 2, cell = 1, byte = 1}, {block = 2, cell = 2}, {block = 2, cell = 2, byte = 1}, {block = 2, cell = 3}, {block = 2, cell = 3, empty = 1}, {block = 3}, {block = 3, byte = 1}}
 	for at, i in path[:len(path) - 1] {
 		next, ok := step(&doc, at, .Character, true)
 		testing.expect(t, ok)
@@ -59,6 +59,9 @@ test_a_step_at_the_end_of_a_text_goes_to_the_text_beside_it :: proc(t: ^testing.
 	// start.
 	word, found := step(&doc, {block = 0, byte = 2, empty = 1}, .Word, true)
 	testing.expect(t, found)
+	testing.expect_value(t, word, Address{block = 1, empty = 1})
+	word, found = step(&doc, {block = 1, empty = 1}, .Word, true)
+	testing.expect(t, found)
 	testing.expect_value(t, word, Address{block = 2, byte = 1})
 	word, found = step(&doc, {block = 3}, .Word, false)
 	testing.expect(t, found)
@@ -67,6 +70,9 @@ test_a_step_at_the_end_of_a_text_goes_to_the_text_beside_it :: proc(t: ^testing.
 	testing.expect(t, found)
 	testing.expect_value(t, word, Address{block = 2, cell = 3})
 	word, found = step(&doc, {block = 2}, .Word, false)
+	testing.expect(t, found)
+	testing.expect_value(t, word, Address{block = 1, empty = 1})
+	word, found = step(&doc, {block = 1, empty = 1}, .Word, false)
 	testing.expect(t, found)
 	testing.expect_value(t, word, Address{block = 0, byte = 2, empty = 1})
 	_, ok := step(&doc, {block = 3, byte = 1}, .Character, true)

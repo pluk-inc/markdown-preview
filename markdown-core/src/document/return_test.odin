@@ -94,10 +94,10 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 	}
 	// With the caret in a heading, its "# " shows and is in its text
 	// (`reveal`). Before the text, in that mark: an empty line before
-	// the heading, and the caret in the heading still. For the first
-	// block, after a rule, and with a definition of a link between (the
-	// empty lines after it are no empty lines of a block), a heading
-	// with no text before it. After the mark, at the start of the text
+	// the heading, and the caret in the heading still (after a rule
+	// too, as after text). For the first block, and with a definition
+	// of a link between (the empty lines after it are no empty lines of
+	// a block), a heading with no text before it. After the mark, at the start of the text
 	// (also before the marks of bold text): the split.
 	shown := []struct {
 		c:      Case,
@@ -108,7 +108,7 @@ test_return_puts_in_what_the_block_of_the_caret_needs :: proc(t: ^testing.T) {
 		{{"# Hi\n", {block = 0, byte = 0}, "# \n# Hi\n", 5, 0}, 2},
 		{{"# Hi\n", {block = 0, byte = 1}, "# \n# Hi\n", 5, 0}, 2},
 		{{"## Hi\n\nz\n", {block = 0, byte = 0}, "## \n## Hi\n\nz\n", 7, 0}, 3},
-		{{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n# \n# Hi\n", 10, 0}, 7},
+		{{"---\n\n# Hi\n", {block = 1, byte = 0}, "---\n\n\n# Hi\n", 8, 0}, 7},
 		{{"ab\n\n[r]: /u\n\n# Hi\n", {block = 1, byte = 0}, "ab\n\n[r]: /u\n\n# \n# Hi\n", 18, 0}, 15},
 		{{"ab\n\n# Hi\n", {block = 1, byte = 2}, "ab\n\n# \nHi\n", 7, 0}, 6},
 		{{"# Hi\n", {block = 0, byte = 2}, "# \nHi\n", 3, 0}, 2},

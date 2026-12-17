@@ -25,9 +25,9 @@ test_each_empty_line_after_a_block_is_a_line_of_the_page :: proc(t: ^testing.T) 
 		{"ab\n  \n\t\n \nnext\n", {3, 0}, {3, 6, 8}},
 		// After each kind of block with text.
 		{"# T\n\n\n- a\n\n\n> q\n\n\n```\nc\n```\n\n\n| a |\n| - |\n\n\n    i\n\n\nz\n", {2, 2, 2, 2, 2, 2, 0}, {4, 5, 10, 11, 16, 17, 28, 29, 42, 43, 50, 51}},
-		// Not after a rule, which has no text. Between the blocks of a
+		// After a rule too, which has no text. Between the blocks of a
 		// list too.
-		{"---\n\n\nz\n", {0, 0}, {}},
+		{"---\n\n\nz\n", {2, 0}, {4, 5}},
 		{"- a\n\n\n- b\n\n\nz\n", {2, 2, 0}, {4, 5, 10, 11}},
 		{"- a\n\n\n  more\n", {2, 0}, {4, 5}},
 		{"- a\n  - b\n\n\n  - c\n", {0, 2, 0}, {10, 11}},
@@ -175,4 +175,64 @@ test_a_change_of_the_empty_lines_after_a_block_is_a_change_of_that_block :: proc
 	check := parse("ab\n\nnext\n")
 	defer destroy(&check)
 	testing.expect(t, layout_equal(block_at(&doc, 0), block_at(&check, 0), nil, nil))
+}
+
+@(test)
+test_the_empty_lines_after_a_rule_are_places_of_the_caret :: proc(t: ^testing.T) {
+	// "ab", an empty line, a rule, two empty lines, "z". The rule has
+	// no text and no place of its own: a step goes from the empty line
+	// above it to the first one below it.
+	doc := parse("ab\n\n---\n\n\nz\n")
+	defer destroy(&doc)
+	testing.expect_value(t, block_at(&doc, 1).kind, Block_Kind.Rule)
+	testing.expect_value(t, int(block_at(&doc, 1).empties), 2)
+	path := []Address{{block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 1, empty = 1}, {block = 1, empty = 2}, {block = 2}}
+	for at, i in path[:len(path) - 1] {
+		next, ok := step(&doc, at, .Character, true)
+		testing.expect(t, ok)
+		testing.expect_value(t, next, path[i + 1])
+		back, back_ok := step(&doc, path[i + 1], .Character, false)
+		testing.expect(t, back_ok)
+		testing.expect_value(t, back, at)
+	}
+	// An offset in an empty line after the rule is that line, and the
+	// line has its offset.
+	testing.expect_value(t, address_of(&doc, 8), Address{block = 1, empty = 1})
+	testing.expect_value(t, address_of(&doc, 9), Address{block = 1, empty = 2})
+	at, ok := source_of(&doc, {block = 1, empty = 2})
+	testing.expect(t, ok)
+	testing.expect_value(t, at, 9)
+	// A document that ends with a rule and an empty line ends in it.
+	ends := parse("---\n\n")
+	defer destroy(&ends)
+	_, last, _ := caret_ends(&ends)
+	testing.expect_value(t, last, Address{block = 0, empty = 1})
+}
+
+@(test)
+test_text_typed_in_an_empty_line_after_a_rule_is_in_that_line :: proc(t: ^testing.T) {
+	// Right under the rule it is a paragraph of its own; right over a
+	// paragraph it is a line of that paragraph, as after other blocks.
+	Case :: struct {
+		source: string,
+		n:      int,
+		after:  string,
+		kinds:  []Block_Kind,
+	}
+	cases := []Case {
+		{"---\n\n\nz\n", 1, "---\nx\n\nz\n", {.Rule, .Paragraph, .Paragraph}},
+		{"---\n\n\nz\n", 2, "---\n\nx\nz\n", {.Rule, .Paragraph}},
+		{"ab\n\n---\n\n", 1, "ab\n\n---\nx\n", {.Paragraph, .Rule, .Paragraph}},
+	}
+	for c in cases {
+		doc := parse(c.source)
+		defer destroy(&doc)
+		offset := empty_offset(&doc, 1 if c.source[0] == 'a' else 0, c.n)
+		apply(&doc, {offset, offset, "x"})
+		testing.expect_value(t, string(doc.source[:]), c.after)
+		testing.expect_value(t, doc.count, len(c.kinds))
+		for kind, i in c.kinds[:min(len(c.kinds), doc.count)] {
+			testing.expect_value(t, block_at(&doc, i).kind, kind)
+		}
+	}
 }

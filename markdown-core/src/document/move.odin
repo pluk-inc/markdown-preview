@@ -148,12 +148,21 @@ paragraph_end :: proc(text: []u8, at: int, end: bool) -> int {
 
 // The start of the text after the text of an address, or the end of the
 // text before it: the next cell of a table, or a text of the next block
-// that has one. False at the two ends of the document.
+// that has one. A block with no text (a rule) has its empty paragraphs
+// as its places: the first one forward, the last one back. False at the
+// two ends of the document.
 text_beside :: proc(doc: ^Document, at: Address, forward: bool) -> (next: Address, ok: bool) {
 	step := forward ? 1 : -1
 	block, cell := at.block, at.cell + step
 	for block >= 0 && block < doc.count {
-		texts := block_texts(block_at(doc, block))
+		b := block_at(doc, block)
+		texts := block_texts(b)
+		if len(texts) == 0 && b.empties > 0 && (block != at.block || (forward && at.cell < 0)) {
+			if forward {
+				return empty_address(doc, block, 1)
+			}
+			return block_end(doc, block)
+		}
 		if cell >= 0 && cell < len(texts) {
 			if forward {
 				return {block = block, cell = cell}, true
@@ -220,6 +229,17 @@ step :: proc(doc: ^Document, at: Address, how: Step, forward: bool) -> (next: Ad
 		}
 		// From here, a place in the text.
 		at.empty, at.spaces = 0, 0
+	}
+	// An empty paragraph of a block with no text (a rule): to the one
+	// beside it, and past the first or the last one to the text beside.
+	if text == nil && at.empty > 0 {
+		n := empty_of(doc, at)
+		if forward && n < int(block_at(doc, at.block).empties) {
+			return empty_address(doc, at.block, n + 1)
+		}
+		if !forward && n > 1 {
+			return empty_address(doc, at.block, n - 1)
+		}
 	}
 	if text == nil || (forward ? at.byte >= len(text.bytes) : at.byte <= 0) {
 		next = text_beside(doc, at, forward) or_return
