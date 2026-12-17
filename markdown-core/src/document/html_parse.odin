@@ -1145,8 +1145,9 @@ html_table :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at:
 	line := html_split(p, run, token.start)
 	run.space = -1
 	t := Html_Table {
-		rows    = make([dynamic]Html_Row, context.temp_allocator),
-		down    = make([dynamic]int, context.temp_allocator),
+		rows     = make([dynamic]Html_Row, context.temp_allocator),
+		down     = make([dynamic]int, context.temp_allocator),
+		reserved = make([dynamic]int, context.temp_allocator),
 	}
 	p.in_table = true
 	inner := s[:close]
@@ -1187,7 +1188,15 @@ html_table :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at:
 				html_cell_start(p, &t, token)
 				run.space = -1
 			case:
-				if p.cur != &p.cell || html_style(&p.html, tag, true) || html_picture(&p.html, tag, token) {
+				if p.cur != &p.cell {
+					break
+				}
+				// The space before a link or a style is no text of it.
+				if html_tag_is_mark(tag) {
+					html_cell_line(p, &t)
+					html_space(p, run, run.space_end)
+				}
+				if html_style(&p.html, tag, true) || html_picture(&p.html, tag, token) {
 					break
 				}
 				from, last := html_block_source(p, token.start), html_block_source(p, token.end - 1)
@@ -1298,8 +1307,11 @@ html_table :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at:
 Html_Table :: struct {
 	rows:    [dynamic]Html_Row,
 	// For each column: how many rows below a cell of `rowspan` still
-	// have an empty cell there.
-	down:    [dynamic]int,
+	// have an empty cell there, and the columns where that is more than
+	// 0 (some of them 0 already, until a row ends): the end of a row
+	// looks at these only, not at all columns.
+	down:     [dynamic]int,
+	reserved: [dynamic]int,
 	// The last row is open: a cell after it is in it, not in a new row.
 	row_open: bool,
 	// The cells made so far, empty ones too, and that they are as many
@@ -1360,6 +1372,9 @@ html_cell_start :: proc(p: ^Parser, t: ^Html_Table, token: Html_Token) {
 	for c in column ..< column + span {
 		if c > column && !html_cell_add(p, t, row, Html_Cell{from = -1, to = -1}) {
 			break
+		}
+		if t.down[c] == 0 && down > 0 {
+			append(&t.reserved, c)
 		}
 		t.down[c] = max(t.down[c], down)
 	}
@@ -1429,13 +1444,18 @@ html_row_end :: proc(p: ^Parser, t: ^Html_Table) {
 	}
 	t.row_open = false
 	row := &t.rows[len(t.rows) - 1]
-	last := -1
-	for c in len(row) ..< len(t.down) {
-		if t.down[c] > 0 {
+	last, kept := -1, 0
+	for c in t.reserved {
+		if c >= len(row) && t.down[c] > 0 {
 			t.down[c] -= 1
-			last = c
+			last = max(last, c)
+		}
+		if t.down[c] > 0 {
+			t.reserved[kept] = c
+			kept += 1
 		}
 	}
+	resize(&t.reserved, kept)
 	for len(row) <= last && html_cell_add(p, t, row, Html_Cell{from = -1, to = -1}) {
 	}
 	if len(row) == 0 {

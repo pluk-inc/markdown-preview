@@ -863,6 +863,16 @@ After.
 	testing.expect_value(t, cell(&rows, 0, 5), "D")
 	testing.expect_value(t, cell(&rows, 0, 6), "one\ntwo")
 	testing.expect_value(t, cell(&rows, 0, 7), "x")
+	// The space before a style in a cell is not in the style.
+	space := parse("<table>\n<tr><td>a <code>b</code> c</td></tr>\n</table>\n")
+	defer destroy(&space)
+	sc := block_at(&space, 0).cells[0]
+	testing.expect_value(t, string(sc.bytes[:]), "a b c")
+	for span in sc.spans {
+		if .Code in span.style {
+			testing.expect_value(t, string(sc.bytes[span.start:span.end]), "b")
+		}
+	}
 	// The end of the table is read as a tag: not in a comment or a value.
 	tags := parse(`<table>
 <tr><td title="</table>"><!-- <table> -->A</td></tr>
