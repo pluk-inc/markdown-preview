@@ -2700,7 +2700,11 @@ Design, before the features that need it:
   the shaped paragraph); the selection of the page across text of two
   directions has no width where a match has one now
   (`text.line_x_span` is used by the matches of the two views and by
-  the selection and the strike line of the source); a key while the
+  the selection and the strike line of the source); a selection or a
+  match that ends in the middle of a run of the other direction is one
+  rectangle between its two ends in the two views, so it can cover
+  letters that are not in it (a rectangle for each visual run is the
+  full answer); a key while the
   matches show moves each match after it (8 bytes each: a search for
   one letter in 10 MB is a million of them); the prefix of a line is
   read from its bytes in `source` (`hang_prefix`), with the rule of
@@ -2710,8 +2714,16 @@ Design, before the features that need it:
   the hang, so a long item has a row more than its guess now and then
   (a guess with the hang read the prefix of each line of the document
   at each new width: +27 % of the instructions of that step in 10 MB).
-  Next: (6) the numbers and the documents of the source view as a
-  whole.
+  (6) The numbers of the source view as a whole are in
+  `BENCHMARKS.md` (2026-12-16): the page as on `main` (±1.3 % of the
+  instructions, the same heap), a key in the app 12 to 24 % below a
+  key in the page, 9 to 11 MB more memory. Open from those numbers: a
+  key in the app is about three times its cost in the core (13.1
+  against 4.09 million instructions at the top of `real`; the two
+  steps are near, not the same); the host does the rest, a part of it
+  the refresh of the inspector and the outline of all of the document,
+  the same open part as for the page. The cost of a key in the web
+  editor was not measured (a key in the background does not reach it).
   Known gaps of the display: a tab has the width that the text system
   gives it, not four characters; a very long line (a picture as
   base64) is shaped whole, where only its rows in the view are needed;
@@ -5553,6 +5565,19 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-16** — The source view, a review of the stack found: a
+  line that starts with a byte order mark stopped the program when the
+  source view shaped it (CoreFoundation drops the mark from the start
+  of the bytes; `text.paragraph_create` puts a word joiner in its
+  place). No test or check had a document with the mark: a check of
+  the source view needs one. Also: the caret of the source stays after
+  the mark; a caret in front matter comes back to the page at its
+  first block; the text of an input method goes in with
+  `mdcore_insert_marked` (no bracket pair for a quote mark of a dead
+  key).
+- **2026-12-16** — The source view, its sixth part: the numbers of the
+  view as a whole against `main`, in the core and in the app
+  (`BENCHMARKS.md`, "The source view as a whole"). No code.
 - **2026-12-16** — The source view, its fifth part: Find
   (`src/plain_find.odin`, `document.text_find`), the rows of an item or
   a quote under its text, lines from right to left, the band of the
