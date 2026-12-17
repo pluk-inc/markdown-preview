@@ -962,6 +962,12 @@ bool mdcore_front_new_key(void *ctx, mdcore_front_value *out);
 // colon in a key of YAML, a key of TOML that needs quotes), and when
 // the front matter changed since the last layout.
 bool mdcore_add_front_entry(void *ctx, long after, const char *utf8, long length);
+// The same entry as mdcore_add_front_entry, with no change: the line
+// that it writes (not ended by a zero byte, valid until the next call of
+// this function for the same renderer) and the offset of the source
+// where it goes, for a host that gives the text of the document with a
+// key that the reader did not keep yet. -1 when it writes none.
+long mdcore_front_entry_line(void *ctx, long after, const char *utf8, long length, const char **line, long *line_length);
 
 // Gives the image whose source starts at an offset of the text another
 // alternative text, another address, or the two; a length below 0

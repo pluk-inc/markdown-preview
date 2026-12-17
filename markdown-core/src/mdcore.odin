@@ -78,6 +78,7 @@ Ctx :: struct {
 	pictures:        layout.Pictures,
 	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
 	front_out:       [dynamic]u8, // the text that `mdcore_front_value_of` gave last
+	front_line:      [dynamic]u8, // the line that `mdcore_front_entry_line` gave last
 	// The figures that wait for their pixels, which the core makes
 	// (`mdcore_draw_figures`), in the order that frames showed them.
 	figure_jobs:     [dynamic]Figure_Job,
@@ -801,6 +802,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.words_bytes)
 	delete(ctx.address_out)
 	delete(ctx.front_out)
+	delete(ctx.front_line)
 	delete(ctx.figure_jobs)
 	for parsed in ctx.figure_parsed {
 		svg.close(parsed.drawing)
@@ -4724,6 +4726,23 @@ mdcore_front_new_key :: proc "c" (handle: rawptr, out: ^Host_Front_Value) -> boo
 	return true
 }
 
+// The line of a new entry with `key` below the entry `after`, and the
+// offset of the source where it goes (`document.front_entry_add`). The
+// caller holds the lock of the source. `with` is memory of the heap.
+@(private)
+front_entry_change :: proc(ctx: ^Ctx, after: c.long, utf8: [^]u8, length: c.long) -> (at: int, with: string, ok: bool) {
+	hold(ctx)
+	panel := &ctx.page.panel
+	hidden := min(ctx.doc.hidden, len(ctx.doc.source))
+	if !ctx.layout_valid || !bytes.equal(panel.source, ctx.doc.source[:hidden]) {
+		return
+	}
+	// The entries of the source as it is now: the panel shows the
+	// first one only when it is closed.
+	entries := document.front_matter(ctx.doc.source, hidden, context.temp_allocator)
+	return document.front_entry_add(ctx.doc.source, entries, int(after), length > 0 ? string(utf8[:length]) : "")
+}
+
 // See the header.
 @(export)
 mdcore_add_front_entry :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long) -> bool {
@@ -4732,27 +4751,33 @@ mdcore_add_front_entry :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, 
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	at: int
-	with: string
-	{
-		hold(ctx)
-		panel := &ctx.page.panel
-		hidden := min(ctx.doc.hidden, len(ctx.doc.source))
-		if !ctx.layout_valid || !bytes.equal(panel.source, ctx.doc.source[:hidden]) {
-			return false
-		}
-		// The entries of the source as it is now: the panel shows the
-		// first one only when it is closed.
-		entries := document.front_matter(ctx.doc.source, hidden, context.temp_allocator)
-		ok: bool
-		at, with, ok = document.front_entry_add(ctx.doc.source, entries, int(after), length > 0 ? string(utf8[:length]) : "")
-		if !ok {
-			return false
-		}
+	at, with, ok := front_entry_change(ctx, after, utf8, length)
+	if !ok {
+		return false
 	}
 	defer delete(with)
 	edit_away(ctx, with, at, at)
 	return true
+}
+
+// See the header.
+@(export)
+mdcore_front_entry_line :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long, line: ^[^]u8, line_length: ^c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	at, with, ok := front_entry_change(ctx, after, utf8, length)
+	if !ok {
+		return -1
+	}
+	defer delete(with)
+	clear(&ctx.front_line)
+	append(&ctx.front_line, with)
+	line^ = raw_data(ctx.front_line)
+	line_length^ = c.long(len(ctx.front_line))
+	return c.long(at)
 }
 
 // See the header.

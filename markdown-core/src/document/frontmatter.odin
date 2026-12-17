@@ -573,6 +573,11 @@ front_entry_add :: proc(source: []u8, entries: []Front_Entry, after: int, key: s
 			if toml do return
 		}
 	}
+	// A key of YAML that another reader takes for something else: this
+	// parser reads it as a key all the same.
+	if !toml && yaml_needs_quotes(key, false) {
+		return
+	}
 	for entry in entries {
 		if entry.key == key {
 			return

@@ -4104,6 +4104,22 @@ extension NativeRendererView {
         return true
     }
 
+    /// The text of the document with the entry of the key that the reader
+    /// types and did not keep yet: the document does not get it, so the
+    /// field stays as it is, and a second fetch has the entry one time.
+    fileprivate func sourceTextWithFrontKey() -> String {
+        let text = sourceText()
+        guard let front = frontField, front.adding else { return text }
+        let key = front.field.string
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        let at = mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length)
+        var bytes = Array(text.utf8)
+        guard at >= 0, at <= bytes.count, let line else { return text }
+        bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
     /// The frame of the field for a value: the rows of the page's value,
     /// from the same point, at whole pixels as the page draws them.
     private func frontFieldFrame(_ value: mdcore_front_value, of field: FrontTagsView) -> NSRect {
@@ -4877,9 +4893,10 @@ extension NativeRendererView: NSPopoverDelegate {
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         // A value of front matter that the reader typed and did not end
-        // with Return is in the text that is saved.
+        // with Return is in the text that is saved, and so is the key of
+        // a new entry.
         commitFrontValue()
-        completion(sourceText())
+        completion(sourceTextWithFrontKey())
     }
 
     func load(markdown: String, assetBaseURL: URL?) {
