@@ -324,7 +324,9 @@ points, or the width as a part of the text: `50%`). In a `<picture>`,
 a `<source>` for `prefers-color-scheme: dark` is the picture of a dark
 page and the `<img>` the one of a light page, as GitHub shows a logo
 with light letters (a source for a light page works the other way; a
-source for another media query is none). `<a href>` is a
+source for another media query, also one with more conditions, is
+none; so is a source with an empty line between it and its `<img>`).
+`<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
 character. The tags of a style give their text the style that the
 marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,

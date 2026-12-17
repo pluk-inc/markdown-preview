@@ -77,6 +77,40 @@ test_a_line_is_as_high_as_its_picture :: proc(t: ^testing.T) {
 	testing.expect(t, !picture_set(&f.pictures, "a.png", .Sized, 300, 200, 300))
 }
 
+// A "<picture>" with a source for a dark page asks for that picture on a
+// dark page and for the "<img>" on a light one; an image with no dark
+// picture asks for its own on both.
+@(test)
+test_a_dark_page_asks_for_the_dark_picture :: proc(t: ^testing.T) {
+	SOURCE :: `<picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png"></picture>
+
+![a](plain.png)
+`
+	for dark in ([]bool{false, true}) {
+		f: Fixture
+		f.doc = document.parse(SOURCE)
+		f.style = base.Style {
+			body_font    = text.font_system(.Regular, 15),
+			bold_font    = text.font_system(.Bold, 15),
+			heading_font = text.font_system(.Semibold, 15),
+			code_font    = text.font_system(.Mono, 15),
+			body_size    = 15,
+			line_height  = 1.6,
+			page_padding = 40,
+			dark         = dark,
+		}
+		f.page.pictures = &f.pictures
+		begin(&f.page, &f.doc, f.style, 600)
+		all(&f.page)
+		testing.expect_value(t, len(f.pictures.wanted), 2)
+		if len(f.pictures.wanted) == 2 {
+			testing.expect_value(t, f.pictures.wanted[0].address, dark ? "dark.png" : "light.png")
+			testing.expect_value(t, f.pictures.wanted[1].address, "plain.png")
+		}
+		teardown(&f)
+	}
+}
+
 // A picture that is wider than the text is as wide as the text, with
 // its proportions.
 @(test)
