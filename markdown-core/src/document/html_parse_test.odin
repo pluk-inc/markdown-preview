@@ -545,3 +545,15 @@ test_details_that_a_quote_ends_give_no_align_after_it :: proc(t: ^testing.T) {
 		testing.expect_value(t, block_at(&doc, i).align, base.Align{})
 	}
 }
+
+// The block before a "<details>" has its lines to the tag, not the lines
+// of the "<details>": a copy of it has none of them.
+@(test)
+test_the_block_before_details_ends_at_its_tag :: proc(t: ^testing.T) {
+	source := "<div>\nText\n<details>\n<summary>S</summary>\n\nBody\n\n</details>\n</div>\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, string(b.text.bytes[:]), "Text")
+	testing.expect_value(t, b.source + int(b.lines), len("<div>\nText\n"))
+}

@@ -993,6 +993,12 @@ html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: stri
 	}
 	next := s[at:]
 	html_run_end(p, run)
+	// The block before has the lines to the tag, not the lines of the
+	// "<details>" (`html_run_text`).
+	if p.cur != nil {
+		line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
+		p.block.lines = u32(max(line - p.block.source, 0))
+	}
 	close_text(p)
 	nest_push(p, .Details)
 	_, open := html_attribute(token.attributes, "open")
