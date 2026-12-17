@@ -1,10 +1,15 @@
 package mdcore
 
-// The looks of the Markdown in the view of the source: what the source
-// mode of the web editor shows. A heading and bold text are bold, italic
-// text is italic, struck text has its line, a link has the color of
-// links, the marks are gray, the code of a fence has the colors of its
-// language, and front matter the colors of YAML.
+// The looks of the Markdown in the view of the source, as a source
+// editor for Markdown shows it. Each kind of text has a color of a role
+// of code, so the colors follow the theme: a heading with its "#"s, a
+// rule, and the mark of a list item the keyword color; bold and italic
+// text with their marks colors of their own; code in a line, the
+// address and the title of a link the string and URL colors; raw HTML
+// the colors of the HTML grammar. A heading and bold text are bold too,
+// italic text is italic, and struck text has its line. The other marks
+// (of a quote, the bars of a table) are gray, the code of a fence has
+// the colors of its language, and front matter the colors of YAML.
 //
 // The marks are the ones of the parser, not of a second reading of the
 // bytes: one parse of a piece of the document (a block of no list and no
