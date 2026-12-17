@@ -1690,6 +1690,13 @@ of print and export):
   at the size of the page and with the colors of the look of the
   renderer, a light one for paper. Its text is in the pixels: readers
   do not draw the text of an SVG that has no font in it alike.
+  Its size is the one the page shows it at (`figure_place`): a drawing
+  wider than the column is the width of the column.
+- An image of raw HTML gives the size that its tag asks for
+  (`mdcore_inline.width`, `height`, `width_part`), so each use of the
+  same picture keeps its own size.
+- Open: a glyph with no outline (a color emoji in `\text{}`) has an
+  empty path in the SVG of a formula, so the book shows no emoji there.
 
 ## Rules for the code
 

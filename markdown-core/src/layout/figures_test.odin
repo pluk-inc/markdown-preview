@@ -1404,3 +1404,27 @@ test_a_figure_that_failed_shows_as_code :: proc(t: ^testing.T) {
 	testing.expect(t, !figure_shows(&f.page, document.block_at(&f.doc, 1)))
 	testing.expect(t, !figure_shows(&f.page, document.block_at(&f.doc, 2)))
 }
+
+// The drawing of a figure for a picture of its own (a book,
+// `figure_drawing`) has the size the page shows it at: its own size, or
+// the width of the text for a drawing wider than it. A block that is not
+// a figure gives none.
+@(test)
+test_a_figure_drawing_has_the_size_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n\n```figure-test\n2000 400\n```\n\ntext\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	markup, width, height, ok := figure_drawing(&f.page, 0)
+	testing.expect(t, ok && markup != "")
+	testing.expect_value(t, width, 200)
+	testing.expect_value(t, height, 100)
+	_, drawing, _ := figure_of(&f, 1)
+	markup, width, height, ok = figure_drawing(&f.page, 1)
+	testing.expect(t, ok && markup != "")
+	testing.expect_value(t, width, drawing.w)
+	testing.expect_value(t, height, drawing.h)
+	testing.expect(t, width < 600 && abs(height - width / 5) < 0.5)
+	_, _, _, ok = figure_drawing(&f.page, 2)
+	testing.expect(t, !ok)
+}
