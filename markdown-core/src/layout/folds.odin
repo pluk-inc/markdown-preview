@@ -2,6 +2,7 @@ package layout
 
 import "../document"
 import "core:math"
+import "core:sync"
 
 // Alerts that fold.
 //
@@ -274,6 +275,7 @@ fold_keep :: proc(l: ^Layout, title: int, open: bool) {
 	} else {
 		l.folds[title] = open
 	}
+	sync.atomic_add(&l.shape_changes, 1)
 	fold_remake(l, title)
 }
 
@@ -422,6 +424,7 @@ folds_show_all :: proc(l: ^Layout, all: bool) -> (changed: bool) {
 		fold_remake(l, title)
 	}
 	if len(closed) > 0 {
+		sync.atomic_add(&l.shape_changes, 1)
 		sum_tops(l)
 	}
 	return len(closed) > 0

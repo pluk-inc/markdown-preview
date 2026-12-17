@@ -199,6 +199,10 @@ Ctx :: struct {
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
+	// What the calls that describe the page gave last (describe.odin):
+	// each has its own, so one does not end what another gave.
+	describe_text:   [dynamic]u8,
+	describe_items:  [dynamic]u8,
 	// Held for all of a change of the source of the document, before
 	// `lock`. A frame does not take it.
 	source_lock:     sync.Mutex,
@@ -823,6 +827,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
+	delete(ctx.describe_text)
+	delete(ctx.describe_items)
 	delete(ctx.caret_places)
 	delete(ctx.caret_pairs)
 	delete(ctx.gone)
@@ -3887,7 +3893,7 @@ take_place :: proc(ctx: ^Ctx) {
 	// text at or below the height. That can be some way down (below a
 	// rule, below blank lines of a code block), so the range grows until
 	// it has one, or until the end of the page.
-	at := transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
+	at := view_y(ctx)
 	for reach := f64(1);; reach *= 8 {
 		if layout.lay_out(&ctx.page, at, at + reach, at) {
 			layout_changed(ctx)
@@ -3898,6 +3904,14 @@ take_place :: proc(ctx: ^Ctx) {
 			break
 		}
 	}
+}
+
+// The height of the page that the reader's view shows first, below the
+// strip that the host covers, from the scroll position that the host
+// said last.
+@(private)
+view_y :: proc(ctx: ^Ctx) -> f64 {
+	return transmute(f64)sync.atomic_load(&ctx.host_scroll) + ctx.top_inset
 }
 
 // See the header. No wait for the state of the view: the host calls this
@@ -4941,12 +4955,12 @@ Host_Code_Block :: struct {
 	wrapped:             bool,
 	fenced:              bool,
 	language_length:     c.long,
-	language:            [HOST_LANGUAGE_MOST]u8,
+	language:            [HOST_NAME_MOST]u8,
 }
 
 // The most bytes of the language of a code block that
 // `mdcore_code_block_at` gives: a longer one is cut.
-HOST_LANGUAGE_MOST :: 64
+HOST_NAME_MOST :: 64
 
 // The number of a code block for the host, and back: its part and its
 // start in the part.
@@ -4987,13 +5001,8 @@ mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Blo
 		fenced  = found.fenced,
 	}
 	// A copy, in the memory of the host: the document can be another
-	// one right after this call. A word that is cut ends with a whole
-	// character.
-	size := min(len(found.language), HOST_LANGUAGE_MOST)
-	for size > 0 && size < len(found.language) && found.language[size] & 0xc0 == 0x80 {
-		size -= 1
-	}
-	out.language_length = c.long(copy(out.language[:], found.language[:size]))
+	// one right after this call.
+	out.language_length = c.long(copy_name(out.language[:], found.language))
 	return 1
 }
 
@@ -5219,6 +5228,21 @@ mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool 
 
 // See the header.
 @(export)
+mdcore_block_reveal_cell :: proc "c" (handle: rawptr, block, cell, from, to: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || layout.cell_reveal(&ctx.page, int(block), int(cell), int(from), int(to)) == 0 {
+		return false
+	}
+	// As a scroll of the table (`mdcore_code_scroll_to`): no new layout.
+	ctx.display_valid = false
+	return true
+}
+
+// See the header.
+@(export)
 mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) -> bool {
 	context = runtime.default_context()
 	ctx := cast(^Ctx)handle
@@ -5247,13 +5271,13 @@ Table_Edge_Shown :: struct {
 
 // The edge of a column of a table for the host (`mdcore_table_edge`).
 Host_Table_Edge :: struct {
-	id, column: c.long,
-	width:      f64,
+	id, column:         c.long,
+	width, least, most: f64,
 }
 
 @(private)
 host_table_edge :: proc(edge: layout.Table_Edge) -> Host_Table_Edge {
-	return {code_id(edge.key), c.long(edge.column), f64(edge.width)}
+	return {code_id(edge.key), c.long(edge.column), f64(edge.width), f64(edge.least), f64(edge.most)}
 }
 
 // See the header.
@@ -5428,15 +5452,12 @@ mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: docume
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
+	if ctx.caret < 0 {
+		return false
+	}
 	block := keyed_block_number(ctx, id, .Table) or_return
 	start, end, text, to_row, to_column := document.table_op_edit(&ctx.doc, block, op, int(row), int(column)) or_return
 	defer delete(text)
-	// A view with no caret (Read mode) changes its text as with the
-	// language of a code block: no caret comes, and the page stays.
-	if ctx.caret < 0 {
-		edit_away(ctx, text, start, end)
-		return true
-	}
 	command(ctx, .Other)
 	defer command_end(ctx)
 	change_source_held(ctx, text, [2]int{start, end}, start)
@@ -5485,6 +5506,29 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 	if !on_title {
 		return false
 	}
+	fold_toggle_title(ctx, title, slide)
+	return true
+}
+
+// See the header.
+@(export)
+mdcore_fold_toggle_block :: proc "c" (handle: rawptr, block: c.long, slide: bool) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || block < 0 || int(block) >= ctx.doc.count || ctx.page.unfolded ||
+	   !layout.folds(document.block_at(&ctx.doc, int(block))) {
+		return false
+	}
+	fold_toggle_title(ctx, int(block), slide)
+	return true
+}
+
+// Opens or closes the alert of a title block that folds, as a click on
+// its title does.
+@(private)
+fold_toggle_title :: proc(ctx: ^Ctx, title: int, slide: bool) {
 	// The alert gets another height: the text that the reader is at
 	// stays where it is.
 	take_place(ctx)
@@ -5524,7 +5568,6 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 	}
 	layout.restore_place(&ctx.page, ctx.place)
 	layout_changed(ctx)
-	return true
 }
 
 // See the header.
@@ -6456,15 +6499,15 @@ host_figure :: proc(ctx: ^Ctx, block: int, lay: bool, out: ^Host_Figure) -> bool
 	return true
 }
 
-// The records of the block of a figure, with the reader's place kept
-// when its part gets its real height.
+// The records of the block of a figure, with the text at the reader's
+// view kept where it is when its part gets its real height.
 @(private)
 figure_lay_out :: proc(ctx: ^Ctx, block: int) {
 	if block < 0 || block >= ctx.doc.count {
 		return
 	}
 	take_place(ctx)
-	if layout.lay_out_block(&ctx.page, block) {
+	if layout.lay_out_block(&ctx.page, block, view_y(ctx)) {
 		layout_changed(ctx)
 	}
 }
