@@ -704,3 +704,19 @@ test_pre_hidden_text_and_kept_containers :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(last.text.bytes[:]), "last")
 	testing.expect_value(t, html_depth(last), 0)
 }
+
+// A "<summary>" after an empty line is still the title of its
+// "<details>"; with no "<summary>" the title is the word of the host.
+@(test)
+test_details_summary_after_an_empty_line :: proc(t: ^testing.T) {
+	doc := parse("<details>\n\n<summary>Title</summary>\n\nBody\n\n</details>\n")
+	defer destroy(&doc)
+	first := block_at(&doc, 0)
+	testing.expect_value(t, first.marker, Marker.Alert)
+	testing.expect_value(t, string(first.text.bytes[:]), "Title")
+	doc2 := parse("<details>\n\nBody\n\n</details>\n")
+	defer destroy(&doc2)
+	testing.expect_value(t, block_at(&doc2, 0).marker, Marker.Alert)
+	testing.expect_value(t, len(block_at(&doc2, 0).text.bytes), 0)
+	testing.expect_value(t, string(block_at(&doc2, 1).text.bytes[:]), "Body")
+}

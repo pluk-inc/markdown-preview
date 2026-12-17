@@ -1585,9 +1585,10 @@ typedef struct {
                     // give the item another number
     long line;      // MDCORE_MARKER_TASK_OPEN and _DONE: the source line of its "[ ]", from 1, as
                     // mdcore_set_task_checked takes it
-    // The containers that the block is in, from the outer one in: 2 bits
-    // for each (1 quote, 2 list item, 3 alert), the outer one in the lowest
-    // two; `depth` of them (up to 32 in `nest`). `opens`: how many of them,
+    // The containers that the block is in, from the outer one in: 3 bits
+    // for each (1 quote, 2 list item, 3 alert, 4 <details>, 5 <blockquote>
+    // of raw HTML), the outer one in the lowest three; `depth` of them (up
+    // to 21 in `nest`). `opens`: how many of them,
     // from the inner one out, start at this block; `closes`: end at it.
     unsigned long long nest;
     long depth, opens, closes;

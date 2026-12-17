@@ -1274,7 +1274,14 @@ caret_code_box :: proc(l: ^Layout, para: ^Para, at: int, baseline: f32) -> (top,
 		if is_code_span(span) {
 			start, end := code_group(src, i)
 			if start < at && at < end {
-				top, height = code_box_y(l, para, span, baseline)
+				// The size and the raise of the code before the caret: a
+				// group can join code of other sizes ("<sup>" in a key).
+				// The span of the group for the backticks that show.
+				box := span
+				if j := document.span_index(src, at - 1); j < len(src.spans) && is_code_span(src.spans[j]) && src.spans[j].start >= start && src.spans[j].end <= end {
+					box = src.spans[j]
+				}
+				top, height = code_box_y(l, para, box, baseline)
 				return top, height, true
 			}
 		}

@@ -312,7 +312,9 @@ html_style :: proc(h: ^Html_State, tag: Html_Tag, open: bool) -> bool {
 	if open {
 		// (A count stays at its most: a source of more than 65535 such
 		// tags does not end the style.)
-		count^ = min(count^ + 1, max(u16))
+		if count^ < max(u16) {
+			count^ += 1
+		}
 	} else if count^ > 0 {
 		count^ -= 1
 	} else {
@@ -448,6 +450,11 @@ html_tag_ends :: proc(p: ^Parser, start, to: int) -> ^Html_End {
 				}
 			case .Open:
 				tag := html_tag(token.name)
+				// Text that does not show is no text of a tag around it.
+				if html_text_is_hidden(tag) && !token.closed {
+					at = html_hidden_end(s, at, tag)
+					continue
+				}
 				if html_tag_is_mark(tag) && !token.closed {
 					append(&h.ends, Html_End{open = start + token.start, close = -1, close_end = -1, text = texts})
 					append(&before, last[tag])
@@ -1233,6 +1240,7 @@ html_container_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: st
 	p.alert = {kind = .Details, fold = open ? .Open : .Closed, waits = true}
 	next := s[at:]
 	at := 0
+	ended := true
 	for {
 		t := html_next(next, &at) or_break
 		if t.kind == .Comment || (t.kind == .Text && strings.trim_space(next[t.start:t.end]) == "") {
@@ -1241,11 +1249,33 @@ html_container_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: st
 		if t.kind == .Open && html_tag(t.name) == .Summary {
 			return
 		}
+		ended = false
 		break
+	}
+	// The block of HTML ends after the tag (an empty line before its
+	// "<summary>"): the source after it says if a "<summary>" comes.
+	if ended && html_summary_next(p.bytes, p.html.range[1]) {
+		return
 	}
 	if html_run_text(p, run, token.start) {
 		html_run_end(p, run)
 	}
+}
+
+// True when the next text of the source from an offset, past white
+// space and the marks of quotes, is a "<summary>" tag.
+@(private = "file")
+html_summary_next :: proc(source: []u8, from: int) -> bool {
+	i := from
+	for i < len(source) && (is_html_space(source[i]) || source[i] == '>') {
+		i += 1
+	}
+	TAG :: "<summary"
+	if i + len(TAG) >= len(source) || !same_letters(string(source[i:i + len(TAG)]), TAG) {
+		return false
+	}
+	after := source[i + len(TAG)]
+	return after == '>' || after == '/' || is_html_space(after)
 }
 
 // True when the text of the block that is open is on the line of an
