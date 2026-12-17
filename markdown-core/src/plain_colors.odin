@@ -217,7 +217,7 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		return plain_front_make(src, front), true
 	}
 	if doc.count == 0 {
-		return
+		return plain_blockless_make(src, doc, front)
 	}
 	marks := document.piece_marks(doc, document.block_at_offset(doc, offset))
 	defer document.piece_marks_destroy(&marks)
@@ -374,6 +374,26 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		}
 		paint_color(&paint, image.start, image.end, PLAIN_LINK)
 		paint_target(&paint, src, image.label_end, image.end)
+	}
+	piece.spans = paint_spans(&paint)
+	return piece, true
+}
+
+// The looks of a document with no block: only the raw HTML that the
+// page hides has some (the colors of its grammar), after front matter.
+@(private)
+plain_blockless_make :: proc(src: []u8, doc: ^document.Document, front: int) -> (piece: Plain_Piece, made: bool) {
+	html: [dynamic][2]int
+	defer delete(html)
+	document.html_of_blockless(doc, &html)
+	if len(html) == 0 || front >= len(src) {
+		return
+	}
+	piece.start, piece.end = front, len(src)
+	paint := Paint{make([]source.Look, piece.end - piece.start), piece.start}
+	defer delete(paint.looks)
+	for range in html {
+		paint_code(&paint, src, max(range[0], front), min(range[1], piece.end), "html")
 	}
 	piece.spans = paint_spans(&paint)
 	return piece, true

@@ -105,3 +105,19 @@ test_piece_marks_join_the_lines_of_a_tag :: proc(t: ^testing.T) {
 		testing.expect_value(t, source[marks.html[0][0]:marks.html[0][1]], "<span\n title=\"hello\">")
 	}
 }
+
+// A document with only HTML that the page hides has no block, and the
+// ranges of that HTML for the source.
+@(test)
+test_html_of_a_document_with_no_block :: proc(t: ^testing.T) {
+	doc := parse("<!-- note -->\n")
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 0)
+	html: [dynamic][2]int
+	defer delete(html)
+	html_of_blockless(&doc, &html)
+	testing.expect_value(t, len(html), 1)
+	if len(html) == 1 {
+		testing.expect_value(t, string(doc.source[html[0][0]:html[0][1]]), "<!-- note -->\n")
+	}
+}

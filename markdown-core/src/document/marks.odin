@@ -28,6 +28,14 @@ piece_marks_destroy :: proc(marks: ^Piece_Marks) {
 	marks^ = {}
 }
 
+// The ranges of raw HTML of a document with no block, as offsets of
+// the source: the page hides that HTML (comments, "<script>"), and the
+// source shows it. One parse of all of the source.
+html_of_blockless :: proc(doc: ^Document, html: ^[dynamic][2]int) {
+	fresh := parse_piece(doc.source, 0, len(doc.source), doc.line_breaks, at_start = true, note_all = true, html_ranges = html)
+	destroy(&fresh)
+}
+
 // The marks of the piece that a block is in. When the parse of the piece
 // does not give the blocks that the document has (the limit of the
 // parser for the uses of definitions, see `block_parse`), there are no
