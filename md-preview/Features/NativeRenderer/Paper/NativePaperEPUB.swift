@@ -10,13 +10,15 @@
 
 import AppKit
 import MDCore
+import Synchronization
 import UniformTypeIdentifiers
 
 @MainActor
 enum NativePaperEPUB {
     /// Writes a book of the document of `source` to `url`. `fallbackTitle`
     /// names the book when its front matter and its headings do not.
-    static func write(_ source: NativeRendererView.PaperSource, fallbackTitle: String, to url: URL) async throws {
+    static func write(_ source: NativeRendererView.PaperSource, assetBase: URL?, fallbackTitle: String,
+                      to url: URL) async throws {
         // The front matter names the book (`EPUBExport.metadata`); its
         // panel is no part of the text.
         guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: true) else {
@@ -27,7 +29,7 @@ enum NativePaperEPUB {
         // the colors of the look.
         try await session.prepare(printInfo: NSPrintInfo(), look: .serif)
         let writer = try session.withCore { ctx in
-            var writer = BookWriter(ctx: ctx, figure: session.figurePicture(of:))
+            var writer = BookWriter(ctx: ctx, assetBase: assetBase, figure: session.figurePicture(of:))
             writer.write()
             return writer
         }
@@ -38,7 +40,7 @@ enum NativePaperEPUB {
         for address in writer.imageAddresses {
             if loads.count == simultaneous {
                 let done = loads.removeFirst()
-                files[done.address] = await done.load.value
+                files[done.address] = await valueUnlessCancelled(done.load)
                 try Task.checkCancellation()
             }
             loads.append((address, Task {
@@ -47,12 +49,29 @@ enum NativePaperEPUB {
                 return (data, picture.type, picture.width)
             }))
         }
-        for done in loads { files[done.address] = await done.load.value }
+        for done in loads { files[done.address] = await valueUnlessCancelled(done.load) }
         try Task.checkCancellation()
         let (book, figures) = writer.package(files: files, metadata: EPUBExport.metadata(from: source.markdown),
                                              fallbackTitle: fallbackTitle)
         guard !book.sections.isEmpty else { throw failure }
         try await finish(book, figures: figures, to: url, failure: failure)
+    }
+
+    /// The value of a task, or nil as soon as the export is cancelled: a
+    /// web picture that is slow to end does not hold a cancelled export.
+    /// The load itself goes on in the store of pictures, which the page
+    /// shares.
+    private static func valueUnlessCancelled<Value: Sendable>(_ task: Task<Value?, Never>) async -> Value? {
+        let first = FirstValue<Value>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                first.wait(continuation)
+                Task { first.give(await task.value) }
+            }
+        } onCancel: {
+            task.cancel()
+            first.give(nil)
+        }
     }
 
     /// How many pictures load and become files at the same time.
@@ -96,6 +115,29 @@ enum NativePaperEPUB {
     }
 }
 
+/// The first of the values given, to the one that waits for it, once.
+private nonisolated final class FirstValue<Value: Sendable>: Sendable {
+    private let state = Mutex<(waiting: CheckedContinuation<Value?, Never>?, given: Value??)>((nil, nil))
+
+    func wait(_ continuation: CheckedContinuation<Value?, Never>) {
+        let given = state.withLock { state -> Value?? in
+            if state.given == nil { state.waiting = continuation }
+            return state.given
+        }
+        if let given { continuation.resume(returning: given) }
+    }
+
+    func give(_ value: Value?) {
+        let waiting = state.withLock { state -> CheckedContinuation<Value?, Never>? in
+            guard state.given == nil else { return nil }
+            state.given = .some(value)
+            defer { state.waiting = nil }
+            return state.waiting
+        }
+        waiting?.resume(returning: value)
+    }
+}
+
 /// The XHTML of a book from the blocks of a core context, in one pass.
 /// The pictures of images load after it, so a section is text with an
 /// image here and there.
@@ -119,6 +161,8 @@ private struct BookWriter {
     }
 
     let ctx: UnsafeMutableRawPointer
+    /// The folder of the document, for a link to a file in it (`PaperLink`).
+    let assetBase: URL?
     /// Draws the figure (diagram) of a block.
     let figure: (Int) -> (image: CGImage, width: CGFloat)?
     let infos: [mdcore_block_info]
@@ -153,8 +197,9 @@ private struct BookWriter {
     private var open: [Container] = []
     private var lists: [(level: Int, tag: String, close: String)] = []
 
-    init(ctx: UnsafeMutableRawPointer, figure: @escaping (Int) -> (image: CGImage, width: CGFloat)?) {
+    init(ctx: UnsafeMutableRawPointer, assetBase: URL?, figure: @escaping (Int) -> (image: CGImage, width: CGFloat)?) {
         self.ctx = ctx
+        self.assetBase = assetBase
         self.figure = figure
         let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
         self.infos = infos
@@ -291,11 +336,16 @@ private struct BookWriter {
         // The box of a task, also of one whose text is a formula alone.
         let task = info.marker == Int32(MDCORE_MARKER_TASK_OPEN.rawValue) ? "\u{2610} "
             : info.marker == Int32(MDCORE_MARKER_TASK_DONE.rawValue) ? "\u{2611} " : ""
+        // A block that has no line of text of its own for the box (code,
+        // a table, a diagram, a rule) has it on a line above it.
+        let ownLine: Set<Int32> = [Int32(MDCORE_KIND_CODE.rawValue), Int32(MDCORE_KIND_RULE.rawValue),
+                                   Int32(MDCORE_KIND_TABLE.rawValue), Int32(MDCORE_KIND_FIGURE.rawValue)]
+        if !task.isEmpty, ownLine.contains(info.kind) { emit("<p>\(task)</p>") }
         switch info.kind {
         case Int32(MDCORE_KIND_HEADING.rawValue):
             let heading = headingOf[index] ?? 0
             if sectionTitles[sections.count - 1].isEmpty { sectionTitles[sections.count - 1] = titles[heading] }
-            emit("<h\(info.level) id=\"h-\(heading)\">")
+            emit("<h\(info.level) id=\"h-\(heading)\">\(task)")
             writeText(index, 0)
             emit("</h\(info.level)>")
         case Int32(MDCORE_KIND_CODE.rawValue):
@@ -423,8 +473,13 @@ private struct BookWriter {
                 let href = noteSections[note.number].map { " href=\"\(here($0))#fn-\(note.number)\"" } ?? ""
                 emit("<sup><a\(href)>\(note.number)</a></sup>")
             } else {
-                let text = String(decoding: bytes[run.from..<min(run.to, bytes.count)], as: UTF8.self)
-                emit(EPUBPackage.escape(text).replacingOccurrences(of: "\n", with: "<br/>"))
+                var text = EPUBPackage.escape(String(decoding: bytes[run.from..<min(run.to, bytes.count)], as: UTF8.self))
+                // Code keeps each of its spaces: a reader joins spaces that
+                // follow each other.
+                if run.style & Int32(MDCORE_RUN_CODE.rawValue) != 0 {
+                    text = text.replacingOccurrences(of: "  ", with: " \u{A0}")
+                }
+                emit(text.replacingOccurrences(of: "\n", with: "<br/>"))
             }
         }
         for tag in tags.reversed() { emit("</\(tag.name)>") }
@@ -438,7 +493,7 @@ private struct BookWriter {
     /// The attribute of a link (`PaperLink`): an address, or a place of
     /// the book.
     private func href(_ target: String) -> String {
-        switch PaperLink.resolve(target, titles: titles, assetBase: nil) {
+        switch PaperLink.resolve(target, titles: titles, assetBase: assetBase) {
         case .address(let address):
             return " href=\"\(EPUBPackage.escape(address.absoluteString))\""
         case .heading(let heading):

@@ -125,7 +125,7 @@ enum NativePaperPrint {
                 let title = name.isEmpty ? NSLocalizedString("Untitled", comment: "Window title when no document is open") : name
                 savesBook = Task { @MainActor in
                     do {
-                        try await NativePaperEPUB.write(source, fallbackTitle: title, to: url)
+                        try await NativePaperEPUB.write(source, assetBase: assetBase, fallbackTitle: title, to: url)
                         completion(nil)
                     } catch {
                         completion(error)
