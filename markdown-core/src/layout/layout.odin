@@ -1274,7 +1274,14 @@ caret_code_box :: proc(l: ^Layout, para: ^Para, at: int, baseline: f32) -> (top,
 		if is_code_span(span) {
 			start, end := code_group(src, i)
 			if start < at && at < end {
-				top, height = code_box_y(l, para, span, baseline)
+				// The size and the raise of the code before the caret: a
+				// group can join code of other sizes ("<sup>" in a key).
+				// The span of the group for the backticks that show.
+				box := span
+				if j := document.span_index(src, at - 1); j < len(src.spans) && is_code_span(src.spans[j]) && src.spans[j].start >= start && src.spans[j].end <= end {
+					box = src.spans[j]
+				}
+				top, height = code_box_y(l, para, box, baseline)
 				return top, height, true
 			}
 		}
@@ -1813,7 +1820,7 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // (`document.NEST_MOST`), the levels are lists and then quotes.
 nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 	left = list_x(l, b)
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	quotes := 0
@@ -1824,7 +1831,7 @@ nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 			left += pad
 			right += pad
 			quotes += 1
-		case .Quote:
+		case .Quote, .Html_Quote:
 			left += l.m.quote_indent
 			quotes += 1
 		}
@@ -1835,13 +1842,13 @@ nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 // True for a block in a quote, whose text has the soft color of quotes;
 // not for one only in alerts, which have the color of text.
 quoted :: proc(b: ^document.Block) -> bool {
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return false
 	}
 	quotes := 0
 	for level in 0 ..< document.nest_depth(b) {
 		switch level_kind(b, level, quotes) {
-		case .Quote:
+		case .Quote, .Html_Quote:
 			return true
 		case .Alert:
 			quotes += 1
@@ -1882,7 +1889,7 @@ after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
 QUOTE_BAR_RADIUS :: 1.5
 
 // The records of the containers of a block, one for each of its quotes
-// and alerts (`quote_depth`; code, a table, and a figure grow that many):
+// and alerts (`document.quote_bars`; code, a table, and a figure grow that many):
 // the bar at the left of a quote, the slice of the card of an alert. Each
 // stands where its container starts inside the containers around it
 // (`Shape.nest`), so a list in a quote has the bar of the quote at the
@@ -1897,7 +1904,7 @@ QUOTE_BAR_RADIUS :: 1.5
 // level is a quote until the block has a record for each.
 @(private)
 push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes: int) {
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	depth := document.nest_depth(b)
@@ -1942,11 +1949,11 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 
 // The kind of a container of a block at a level: past the ones that the
 // block knows the kinds of, a quote while it has fewer `records` (bars
-// and cards) than its `quote_depth`.
+// and cards) than its `document.quote_bars`.
 @(private)
 level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kind {
 	if level >= document.NEST_MOST {
-		return records < b.quote_depth ? .Quote : .Item
+		return records < document.quote_bars(b) ? .Quote : .Item
 	}
 	return document.nest_at(b, level)
 }
@@ -1995,7 +2002,7 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 // the block, at the bottom of the box for one that goes on.
 @(private)
 set_container_bottoms :: proc(l: ^Layout, decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	depth := document.nest_depth(b)
@@ -2224,7 +2231,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), pad, pad, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
 			bottom := l.y + pad
-			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
+			for &d in work.decor[box.decor_first:][:1 + document.quote_bars(b)] {
 				d.h = bottom - d.y
 			}
 			if finished {

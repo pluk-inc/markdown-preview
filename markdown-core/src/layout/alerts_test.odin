@@ -434,3 +434,26 @@ test_details_fold_as_a_browser_shows_them :: proc(t: ^testing.T) {
 		testing.expect(t, part.boxes[0].line_end > part.boxes[0].line_first)
 	})
 }
+
+// A "<blockquote>" has the bar, the room, and the color of a quote, also
+// for code in it (its records: `document.quote_bars`), with no ">" in the
+// source.
+@(test)
+test_an_html_quote_looks_as_a_quote :: proc(t: ^testing.T) {
+	alert_layout(t, "<blockquote>\n\nquoted\n\n<pre>\ncode\n</pre>\n\n</blockquote>\n\nafter\n", proc(t: ^testing.T, l: ^Layout) {
+		part := &l.parts[0]
+		if !testing.expect_value(t, len(part.boxes), 3) {
+			return
+		}
+		b := document.block_at(l.doc, 0)
+		testing.expect_value(t, b.quote_depth, 0)
+		testing.expect_value(t, document.quote_bars(b), 1)
+		testing.expect(t, quoted(b))
+		testing.expect_value(t, len(records_of(l, 0, .Bar)), 1)
+		testing.expect_value(t, len(records_of(l, 1, .Bar)), 1)
+		testing.expect_value(t, document.block_at(l.doc, 1).kind, document.Block_Kind.Code)
+		left, _ := nest_x(l, b)
+		testing.expect_value(t, left, l.m.quote_indent)
+		testing.expect_value(t, len(records_of(l, 2, .Bar)), 0)
+	})
+}

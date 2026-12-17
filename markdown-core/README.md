@@ -343,7 +343,13 @@ A `<details>` is a part that folds, as a browser shows it: a chevron
 before the text of its `<summary>` ("Details" with none), closed until
 a click unless the tag has `open`, with the HTML and the Markdown
 blocks after it to its end tag (or to the end of the quote, list, or
-document that it is in). In Edit Mode each one is open.
+document that it is in). In Edit Mode each one is open. A
+`<blockquote>` is a quote, with the bar and the room of a quote of
+Markdown, to its end tag (or to the end of the container that it is
+in). An `<hr>` alone on its line is a rule. A `<pre>` that starts its
+line and whose end tag ends its line is a code block: its text as it
+is, with the language of `lang` or of a `<code class="language-x">` in
+it. Next to text on its line, each of these tags is a plain tag.
 Each other tag does not show and its text stays (`<span>`,
 `<abbr>`). Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link

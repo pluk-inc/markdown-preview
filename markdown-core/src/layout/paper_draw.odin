@@ -353,7 +353,8 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 					break
 				}
 				plain := span_color(l, para, span.style, done)
-				raise := .Note in span.style ? NOTE_RAISE * para.size : 0
+				// As `display`: "<sup>" above the line, "<sub>" below it.
+				raise := span_raise(span.style, para.size)
 				if document.is_object(span) {
 					paper_object(l, para, line, span, baseline + dy, plain, out)
 					// A picture in a link (a badge) is a link of its width.

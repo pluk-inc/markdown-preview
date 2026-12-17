@@ -146,17 +146,17 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             let start = Int(info.source_start)
             for level in open.count..<depth {
                 let made: PageElement
-                switch level < 32 ? (info.nest >> UInt64(2 * level)) & 3 : 1 {
+                switch Self.nestKind(info.nest, level) {
                 case 2:
                     // An item goes into the list right before it at its
                     // level, when one of the same kind is there and the
                     // block before is in an item at this level (no rule
                     // between them).
-                    let ordered = level < 32 && (info.ordered >> UInt32(level)) & 1 == 1
+                    let ordered = level < Self.nestMost && (info.ordered >> UInt32(level)) & 1 == 1
                     let before = open.isEmpty ? roots.last : open.last?.kids.last
-                    let inItem = last.map { Int($0.depth) > level && ($0.nest >> UInt64(2 * level)) & 3 == 2 } ?? false
+                    let inItem = last.map { Int($0.depth) > level && Self.nestKind($0.nest, level) == 2 } ?? false
                     let list: PageElement
-                    let starts = level < 32 && (info.lists >> UInt32(level)) & 1 == 1
+                    let starts = level < Self.nestMost && (info.lists >> UInt32(level)) & 1 == 1
                     if !starts, inItem, let before, before.role == .list, before.ordered == ordered {
                         list = before
                     } else {
@@ -166,9 +166,10 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
                     }
                     made = element(Key(kind: .item, start: start, extra: level), .group, block: index)
                     list.append(made)
-                case 3:
-                    // Named by its title, which is its first block and has
-                    // no element of its own.
+                case 3, 4:
+                    // An alert, or a "<details>" of raw HTML: named by its
+                    // title, which is its first block and has no element of
+                    // its own.
                     let folds = info.fold != Int32(MDCORE_FOLD_NONE.rawValue)
                     made = element(Key(kind: .alert, start: start, extra: level), .group, block: index,
                                    as: folds ? FoldElement.self : PageElement.self)
@@ -205,6 +206,17 @@ final class PageAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchDel
             }
         }
         top = roots
+    }
+
+    /// The levels of containers that `mdcore_block_info.nest` has
+    /// (`NEST_MOST` of the core): a deeper one reads as a quote.
+    private static let nestMost = 21
+
+    /// The kind of the container of a block at a level, as
+    /// `mdcore_block_info.nest` has it (3 bits a level): 1 quote, 2 list
+    /// item, 3 alert, 4 `<details>`, 5 `<blockquote>`.
+    private static func nestKind(_ nest: UInt64, _ level: Int) -> UInt64 {
+        level < nestMost ? (nest >> UInt64(3 * level)) & 7 : 1
     }
 
     /// The element of one block, or nil for one that says nothing.

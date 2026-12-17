@@ -297,6 +297,11 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"> <details open>\n>\n> x\n\ny\n\nz\n",
 		"<details>\n\nb\n\nc\n",
 		"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n\ny\n",
+		// "<blockquote>" across Markdown blocks, "<hr>", and "<pre>".
+		"a\n\n<blockquote>\n\nb\n\n- c\n\n</blockquote>\n\nd\n\ne\n",
+		"a\n\n<hr>\n\nb\n\n<pre lang=\"go\">\nx &lt; 1\n\n  y\n</pre>\n\nc\n\nd\n",
+		"> <pre>\n> abc\n> def\n> </pre>\n\nz\n",
+		"<div>\n<pre>x</pre>\n<p>y</p>\n</div>\n\nz\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -556,4 +561,162 @@ test_the_block_before_details_ends_at_its_tag :: proc(t: ^testing.T) {
 	b := block_at(&doc, 0)
 	testing.expect_value(t, string(b.text.bytes[:]), "Text")
 	testing.expect_value(t, b.source + int(b.lines), len("<div>\nText\n"))
+}
+
+// Each block of a source: its kind, its quotes of the source and of raw
+// HTML, the language of code, and its text.
+@(private = "file")
+blocks_shown :: proc(source: string) -> string {
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(&doc, i)
+		append(&out, fmt.tprintf("%v %d %d", b.kind, b.quote_depth, html_quote_depth(b)))
+		if b.language != "" {
+			append(&out, fmt.tprintf(" %s", b.language))
+		}
+		append(&out, fmt.tprintf(": %s|", string(b.text.bytes[:])))
+	}
+	return string(out[:])
+}
+
+// "<blockquote>" is a quote with no marks of the source, to its end tag
+// or to the end of the Markdown container that it is in; "<hr>" alone on
+// its line is a rule; "<pre>" on lines of its own is code, as it is.
+@(test)
+test_blockquote_hr_and_pre :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"<blockquote>\n\nquoted\n\n</blockquote>\n\nafter\n", "Paragraph 0 1: quoted|Paragraph 0 0: after|"},
+		{"<blockquote>\n<p>a</p>\n</blockquote>\nb\n\nc\n", "Paragraph 0 1: a|Paragraph 0 0: b|Paragraph 0 0: c|"},
+		{"> <blockquote>\n>\n> x\n\ny\n", "Paragraph 1 1: x|Paragraph 0 0: y|"},
+		{"<details>\n<summary>S</summary>\n<blockquote>\n\nq\n\n</blockquote>\n</details>\n\nz\n", "Paragraph 0 0: S|Paragraph 0 1: q|Paragraph 0 0: z|"},
+		{"<div>a<blockquote>b</blockquote></div>\n", "Paragraph 0 0: a\nb|"},
+		{"a\n\n<hr>\n\nb\n", "Paragraph 0 0: a|Rule 0 0: |Paragraph 0 0: b|"},
+		{"<div>\nx\n<hr/>\ny\n</div>\n", "Paragraph 0 0: x|Rule 0 0: |Paragraph 0 0: y|"},
+		{"<div>a <hr> b</div>\n", "Paragraph 0 0: a\nb|"},
+		{"<pre>\n  a &lt; b\n\n  c\n</pre>\n\nd\n", "Code 0 0:   a < b\n\n  c|Paragraph 0 0: d|"},
+		{"<pre lang=\"go\">x := 1</pre>\n", "Code 0 0 go: x := 1|"},
+		{"<pre><code class=\"hl language-rust\">fn <b>main</b>()</code></pre>\n", "Code 0 0 rust: fn main()|"},
+		{"<pre>a<br>b</pre>\n", "Code 0 0: a\nb|"},
+		// The words after a rule on their line are one paragraph.
+		{"<div>\na\n<hr>\nb c\n</div>\n", "Paragraph 0 0: a|Rule 0 0: |Paragraph 0 0: b c|"},
+		// An end tag of an outer container ends the ones in it too.
+		{"<blockquote>\n<details open>\n<summary>S</summary>\n\nq\n\n</blockquote>\n\nafter\n", "Paragraph 0 1: S|Paragraph 0 1: q|Paragraph 0 0: after|"},
+		// Text that does not show stays hidden in a "<pre>".
+		{"<div>\n<pre>\n<script>hidden</script>\nkept\n</pre>\n</div>\n", "Code 0 0: \nkept|"},
+		// "</div>" ends a container open in it; "</details>" then ends its own.
+		{"<details open>\n<summary>S</summary>\n<div>\n<blockquote>\n\nx\n\n</div>\n\ny\n\n</details>\n\nz\n", "Paragraph 0 0: S|Paragraph 0 1: x|Paragraph 0 0: y|Paragraph 0 0: z|"},
+		// A plain "<pre>" (text after its end tag), then many more.
+		{"<div>\n<pre>\n<pre>\nx</pre> y\n</div>\n", "Paragraph 0 0: x\ny|"},
+		{"<pre lang=\"c&#43;&#43;\">x</pre>\n", "Code 0 0 c++: x|"},
+		{"<pre><code class=\"a\tlanguage-go\">x</code></pre>\n", "Code 0 0 go: x|"},
+		// Next to text: a plain tag.
+		{"<div>a<pre>x</pre></div>\n", "Paragraph 0 0: a\nx|"},
+		{"<pre>x</pre> after\n", "Paragraph 0 0: x\nafter|"},
+	}
+	for c in cases {
+		testing.expectf(t, blocks_shown(c[0]) == c[1], "%q: %q, not %q", c[0], blocks_shown(c[0]), c[1])
+	}
+}
+
+// A rule or code of a block of HTML has its lines to the end of its tag,
+// not to the end of the block of HTML: a copy of it has no more.
+@(test)
+test_html_rule_and_code_end_at_their_tags :: proc(t: ^testing.T) {
+	cases := [][3]string {
+		{"<div>\n<pre>x</pre>\n<p>y</p>\n</div>\n", "Code", "<div>\n<pre>x</pre>\n"},
+		{"<div>\nx\n<hr>\n<p>y</p>\n</div>\n", "Rule", "<hr>\n"},
+	}
+	for c in cases {
+		doc := parse(c[0])
+		defer destroy(&doc)
+		found := false
+		for i in 0 ..< doc.count {
+			b := block_at(&doc, i)
+			if fmt.tprint(b.kind) != c[1] {
+				continue
+			}
+			found = true
+			lines := c[0][b.source:][:int(b.lines)]
+			testing.expectf(t, lines == c[2], "%q: %q, not %q", c[0], lines, c[2])
+		}
+		testing.expectf(t, found, "%q: no %s", c[0], c[1])
+	}
+}
+
+// A line break of a "<pre>" maps from the end of its line to the text of
+// the next line, in a quote and with CRLF: an offset of the source at
+// the start of a line is the start of that line in the text.
+@(test)
+test_pre_line_breaks_map_to_their_bytes :: proc(t: ^testing.T) {
+	sources := []string{"<pre>abc\ndef</pre>\n", "> <pre>abc\n> def</pre>\n", "<pre>abc\r\ndef</pre>\r\n"}
+	for source in sources {
+		doc := parse(source)
+		defer destroy(&doc)
+		block := -1
+		for i in 0 ..< doc.count {
+			if block_at(&doc, i).kind == .Code {
+				block = i
+			}
+		}
+		if !testing.expectf(t, block >= 0, "%q: no code", source) {
+			continue
+		}
+		places := block_map(&doc, block)
+		defer delete(places)
+		d := strings.index(source, "def")
+		testing.expectf(t, address_in(places[:], block, d).byte == 4, "%q: %v", source, address_in(places[:], block, d))
+		// The start of the second line in the text is where its text
+		// starts in the source.
+		offset, ok := text_place(&doc, places[:], {block = block, byte = 4})
+		testing.expectf(t, ok && offset == d, "%q: %d, not %d", source, offset, d)
+	}
+}
+
+// An end tag that drops the start tag of a container ends it: the
+// "<details>" around it then ends with its own end tag, and the block
+// after it is in no container of raw HTML.
+@(test)
+test_an_end_tag_ends_the_containers_in_it :: proc(t: ^testing.T) {
+	doc := parse("<details open>\n<summary>S</summary>\n<div>\n<blockquote>\n\nx\n\n</div>\n\ny\n\n</details>\n\nz\n")
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "z")
+	testing.expect_value(t, html_depth(last), 0)
+	testing.expect_value(t, details_depth(block_at(&doc, doc.count - 2)), 1)
+}
+
+// A self-closed tag whose text does not show hides nothing in a "<pre>";
+// one whose end tag is in a later block of HTML hides to that end tag.
+// An end tag that a Markdown container stops keeps its start tag: a
+// later end tag ends the container.
+@(test)
+test_pre_hidden_text_and_kept_containers :: proc(t: ^testing.T) {
+	shown := blocks_shown("<div>\n<pre>\n<script />kept\n</pre>\n</div>\n")
+	testing.expectf(t, strings.contains(shown, "kept"), "%q", shown)
+	shown = blocks_shown("<div>\n<pre>\n<script>\n\nhidden\n\n</script>\nkept\n</pre>\n</div>\n")
+	testing.expectf(t, !strings.contains(shown, "hidden") && strings.contains(shown, "kept"), "%q", shown)
+	doc := parse("<blockquote>\n\n> </blockquote>\n> x\n\nafter\n\n</blockquote>\n\nlast\n")
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "last")
+	testing.expect_value(t, html_depth(last), 0)
+}
+
+// A "<summary>" after an empty line is still the title of its
+// "<details>"; with no "<summary>" the title is the word of the host.
+@(test)
+test_details_summary_after_an_empty_line :: proc(t: ^testing.T) {
+	doc := parse("<details>\n\n<summary>Title</summary>\n\nBody\n\n</details>\n")
+	defer destroy(&doc)
+	first := block_at(&doc, 0)
+	testing.expect_value(t, first.marker, Marker.Alert)
+	testing.expect_value(t, string(first.text.bytes[:]), "Title")
+	doc2 := parse("<details>\n\nBody\n\n</details>\n")
+	defer destroy(&doc2)
+	testing.expect_value(t, block_at(&doc2, 0).marker, Marker.Alert)
+	testing.expect_value(t, len(block_at(&doc2, 0).text.bytes), 0)
+	testing.expect_value(t, string(block_at(&doc2, 1).text.bytes[:]), "Body")
 }

@@ -5923,6 +5923,28 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `details_depth` counts the levels in `Shape.nest` (bit 2 of a level is
   only `Details`; `Shape` had no byte for a count), and `nest_depth`
   adds it. It ends at its end tag, at the end of the Markdown container
-  it opened in (`html_details_end` in `leave_block`), or at the end of
+  it opened in (`html_containers_end` in `leave_block`), or at the end of
   the document. A parse of a piece does not start in one
   (`starts_piece` reads `nest_depth`).
+- **2026-12-17** — Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (phase
+  5 of `native-html-tags-plan.md`). `<blockquote>` is the second
+  container of raw HTML (`Nest_Kind.Html_Quote`, 5): the code of
+  `<details>` became one for both (`html_container_open`, `_close`,
+  `html_containers_end`; an end tag closes only the inner container of
+  its kind). Bit 2 of a level of `Shape.nest` is the bit of raw HTML
+  (`HTML_BITS`, `nest_is_html`), so `html_depth` is one count of bits.
+  Like `<details>` it has no marks and does NOT count in `quote_depth`;
+  the bars of a block are `quote_bars` (`quote_depth` plus the
+  `<blockquote>` levels, one load for a block with no raw HTML), which
+  the layout reads for the indent, the bars, and the record slices. The
+  edit checks compare containers with `same_containers`. `<hr>` alone on
+  its line is a `Rule`. `<pre>` that starts its line, with an end tag
+  that ends its line, is a `Code` block with `two_shapes` (its HTML at
+  the caret): the text as it is, entities decoded, tags dropped, `<br>`
+  a line break, `lang` or `class="language-x"` the language. Its last
+  line break is left out of the source that is read, not popped after:
+  a popped byte left the place of the piece one byte past the text, and
+  the caret walk found it (a Shift step out of the block and back).
+  `indented_code` keeps it out of the edits of indented code. A caret
+  walk failure on `<div>` with two `<p>` (Select All, delete) is on main
+  too, not from this.

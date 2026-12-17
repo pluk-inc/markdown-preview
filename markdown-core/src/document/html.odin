@@ -37,6 +37,7 @@ Html_Tag :: enum u8 {
 	Unknown,
 	A,
 	B,
+	Blockquote,
 	Br,
 	Center,
 	Cite,
@@ -52,12 +53,14 @@ Html_Tag :: enum u8 {
 	H4,
 	H5,
 	H6,
+	Hr,
 	I,
 	Img,
 	Ins,
 	Kbd,
 	Mark,
 	P,
+	Pre,
 	S,
 	Samp,
 	Script,
@@ -81,6 +84,7 @@ html_tag_names := [Html_Tag]string {
 	.Unknown  = "",
 	.A        = "a",
 	.B        = "b",
+	.Blockquote = "blockquote",
 	.Br       = "br",
 	.Center   = "center",
 	.Cite     = "cite",
@@ -96,12 +100,14 @@ html_tag_names := [Html_Tag]string {
 	.H4       = "h4",
 	.H5       = "h5",
 	.H6       = "h6",
+	.Hr       = "hr",
 	.I        = "i",
 	.Img      = "img",
 	.Ins      = "ins",
 	.Kbd      = "kbd",
 	.Mark     = "mark",
 	.P        = "p",
+	.Pre      = "pre",
 	.S        = "s",
 	.Samp     = "samp",
 	.Script   = "script",
@@ -171,7 +177,7 @@ html_tag_starts :: proc(s: string) -> bool {
 // starts and where one ends.
 html_is_block :: proc(tag: Html_Tag) -> bool {
 	#partial switch tag {
-	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6, .Details, .Summary:
+	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6, .Details, .Summary, .Blockquote, .Hr, .Pre:
 		return true
 	}
 	return false
