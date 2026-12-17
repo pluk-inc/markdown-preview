@@ -1,0 +1,485 @@
+//
+//  NativePaperEPUB.swift
+//  md-preview
+//
+//  A book (EPUB) of a native page, written from the blocks of the core:
+//  no web page. Formulas are SVG pictures of their outlines, diagrams
+//  PNG pictures, as the core draws them (markdown-core/AGENTS.md,
+//  Decisions, "A book (EPUB) of a native page").
+//
+
+import AppKit
+import MDCore
+import UniformTypeIdentifiers
+
+@MainActor
+enum NativePaperEPUB {
+    /// Writes a book of the document of `source` to `url`. `fallbackTitle`
+    /// names the book when its front matter and its headings do not.
+    static func write(_ source: NativeRendererView.PaperSource, fallbackTitle: String, to url: URL) async throws {
+        // The front matter names the book (`EPUBExport.metadata`); its
+        // panel is no part of the text.
+        guard let session = NativePaperSession(markdown: source.markdown, images: source.images, frontClosed: true) else {
+            throw failure
+        }
+        defer { session.close() }
+        // A light look: books have their own page, and the diagrams take
+        // the colors of the look.
+        try await session.prepare(printInfo: NSPrintInfo(), look: .serif)
+        let writer = try session.withCore { ctx in
+            var writer = BookWriter(ctx: ctx, figure: session.figurePicture(of:))
+            writer.write()
+            return writer
+        }
+        // The pictures load at the same time: web pictures take long.
+        let loads = writer.imageAddresses.map { address in
+            (address, Task { await session.bookPicture(of: address) })
+        }
+        var pictures: [String: BookWriter.Picture] = [:]
+        for (address, load) in loads { pictures[address] = await load.value }
+        try Task.checkCancellation()
+        let (book, images) = writer.package(pictures: pictures, metadata: EPUBExport.metadata(from: source.markdown),
+                                            fallbackTitle: fallbackTitle)
+        guard !book.sections.isEmpty else { throw failure }
+        // The files of the pictures, the archive, and the write take time:
+        // not on the main thread.
+        let failure = failure
+        try await Task(operation: { @concurrent in
+            var book = book
+            book.resources += try await withThrowingTaskGroup(of: EPUBPackage.Resource.self) { group in
+                for image in images {
+                    group.addTask {
+                        guard let data = NativePaperSession.encode(image.image, as: image.type),
+                              let mediaType = image.type.preferredMIMEType
+                        else { throw failure }
+                        return .init(path: image.path, mediaType: mediaType, data: data)
+                    }
+                }
+                return try await group.reduce(into: []) { $0.append($1) }.sorted { $0.path < $1.path }
+            }
+            guard let data = try? book.archiveData() else { throw failure }
+            try Task.checkCancellation()
+            try data.write(to: url, options: .atomic)
+        }).value
+    }
+
+    private static var failure: Error {
+        DocumentExportSession.exportError("The document could not be prepared for export.")
+    }
+}
+
+/// The XHTML of a book from the blocks of a core context, in one pass.
+/// The pictures of images load after it, so a section is text with an
+/// image here and there.
+@MainActor
+private struct BookWriter {
+    typealias Picture = (image: CGImage, type: UTType, width: CGFloat)
+
+    enum Piece {
+        case text(String)
+        case image(address: String, alt: String)
+    }
+
+    /// A container of blocks (`mdcore_block_info.nest`).
+    enum Container: UInt64 {
+        case quote = 1, item = 2, alert = 3
+    }
+
+    let ctx: UnsafeMutableRawPointer
+    /// Draws the figure (diagram) of a block.
+    let figure: (Int) -> (image: CGImage, width: CGFloat)?
+    let infos: [mdcore_block_info]
+    /// The titles of the headings, as in the outline of the window, and
+    /// the place of each heading in them by its block.
+    let titles: [String]
+    let headingBlocks: [Int]
+    let headingOf: [Int: Int]
+    /// The section of each block, and of the text of each footnote by its
+    /// number. A heading at the top of the page of the first level that
+    /// has more than one starts a section, as in the web path
+    /// (EPUBExport).
+    let sectionOf: [Int]
+    let noteSections: [Int: Int]
+
+    private(set) var sections: [[Piece]] = [[]]
+    /// The title of each section: its first heading.
+    private(set) var sectionTitles: [String] = [""]
+    /// The addresses of the images, in order, once each.
+    private(set) var imageAddresses: [String] = []
+    private var resources: [EPUBPackage.Resource] = []
+    /// The pictures that become files after the pass.
+    private var images: [(path: String, image: CGImage, type: UTType)] = []
+    /// The file of each formula by its source: the same formula, the same
+    /// file.
+    private var formulas: [String: String] = [:]
+
+    /// The containers that are open, from the outer one in, and the lists
+    /// that are open, by their level.
+    private var open: [Container] = []
+    private var lists: [(level: Int, tag: String, close: String)] = []
+
+    init(ctx: UnsafeMutableRawPointer, figure: @escaping (Int) -> (image: CGImage, width: CGFloat)?) {
+        self.ctx = ctx
+        self.figure = figure
+        let infos = coreArray(mdcore_block_info(), count: mdcore_block_count(ctx)) { mdcore_blocks(ctx, 0, $0, $1) }
+        self.infos = infos
+        let outline = NativeRendererView.outlineHeadings(of: ctx)
+        let headings = infos.indices.filter { infos[$0].kind == Int32(MDCORE_KIND_HEADING.rawValue) }
+        headingBlocks = headings
+        titles = headings.indices.map { $0 < outline.count ? outline[$0].title : "" }
+        headingOf = Dictionary(uniqueKeysWithValues: headings.enumerated().map { ($1, $0) })
+        let top = headings.filter { infos[$0].depth == 0 }.map { Int(infos[$0].level) }
+        let splitLevel = (1...6).first { level in top.filter { $0 == level }.count > 1 } ?? 0
+        var section = 0, started = false
+        var sectionOf: [Int] = []
+        var noteSections: [Int: Int] = [:]
+        for info in infos {
+            // Anything before the first heading opens the first section.
+            if info.kind == Int32(MDCORE_KIND_HEADING.rawValue), info.depth == 0, Int(info.level) <= splitLevel {
+                if started { section += 1 }
+                started = true
+            }
+            sectionOf.append(section)
+            if info.marker == Int32(MDCORE_MARKER_NOTE.rawValue) { noteSections[Int(info.number)] = section }
+        }
+        self.sectionOf = sectionOf
+        self.noteSections = noteSections
+    }
+
+    static func file(_ section: Int) -> String {
+        "section-" + String(format: "%03d", section + 1) + ".xhtml"
+    }
+
+    // MARK: - Blocks
+
+    mutating func write() {
+        for (index, info) in infos.enumerated() {
+            closeLists(from: open.count, keeping: info)
+            if sectionOf[index] >= sections.count {
+                sections.append([])
+                sectionTitles.append("")
+            }
+            openContainers(of: info)
+            writeBlock(index, info)
+            closeContainers(of: info)
+        }
+        closeLists(from: 0, keeping: nil)
+    }
+
+    private mutating func emit(_ text: String) {
+        if case .text(let last) = sections[sections.count - 1].last {
+            sections[sections.count - 1][sections[sections.count - 1].count - 1] = .text(last + text)
+        } else {
+            sections[sections.count - 1].append(.text(text))
+        }
+    }
+
+    private static func container(_ info: mdcore_block_info, _ level: Int) -> Container {
+        level < 32 ? Container(rawValue: (info.nest >> UInt64(2 * level)) & 3) ?? .quote : .quote
+    }
+
+    private static func bit(_ bits: UInt32, _ level: Int) -> Bool {
+        level < 32 && bits & (1 << UInt32(level)) != 0
+    }
+
+    /// Ends the lists from a level in, but a list that `info` goes on
+    /// with: a list stays open after its item ends, for its next item.
+    private mutating func closeLists(from level: Int, keeping info: mdcore_block_info?) {
+        while let list = lists.last, list.level >= level {
+            if let info, list.level < info.depth, Self.container(info, list.level) == .item,
+               !Self.bit(info.lists, list.level), list.tag == (Self.bit(info.ordered, list.level) ? "ol" : "ul") {
+                break
+            }
+            emit(list.close)
+            lists.removeLast()
+        }
+    }
+
+    private mutating func openContainers(of info: mdcore_block_info) {
+        for level in open.count..<Int(info.depth) {
+            let kind = Self.container(info, level)
+            let innermost = level == info.depth - 1
+            switch kind {
+            case .item:
+                let note = innermost && info.marker == Int32(MDCORE_MARKER_NOTE.rawValue)
+                if lists.last?.level != level {
+                    let tag = Self.bit(info.ordered, level) ? "ol" : "ul"
+                    if note {
+                        emit("<section class=\"footnotes\"><ol>")
+                        lists.append((level, tag, "</ol></section>"))
+                    } else {
+                        let numbered = innermost && info.marker == Int32(MDCORE_MARKER_NUMBER.rawValue) && info.number != 1
+                        emit(numbered ? "<ol start=\"\(info.number)\">" : "<\(tag)>")
+                        lists.append((level, tag, "</\(tag)>"))
+                    }
+                }
+                if note {
+                    emit("<li id=\"fn-\(info.number)\" value=\"\(info.number)\">")
+                } else {
+                    emit(innermost && Self.isTask(info) ? "<li class=\"task-list-item\">" : "<li>")
+                }
+            case .alert:
+                emit("<div class=\"markdown-alert\">")
+            case .quote:
+                emit("<blockquote>")
+            }
+            open.append(kind)
+        }
+    }
+
+    private mutating func closeContainers(of info: mdcore_block_info) {
+        for _ in 0..<min(Int(info.closes), open.count) {
+            let kind = open.removeLast()
+            // The lists in the container end with it.
+            closeLists(from: open.count + 1, keeping: nil)
+            switch kind {
+            case .item: emit("</li>")
+            case .alert: emit("</div>")
+            case .quote: emit("</blockquote>")
+            }
+        }
+    }
+
+    private static func isTask(_ info: mdcore_block_info) -> Bool {
+        info.marker == Int32(MDCORE_MARKER_TASK_OPEN.rawValue) || info.marker == Int32(MDCORE_MARKER_TASK_DONE.rawValue)
+    }
+
+    private mutating func writeBlock(_ index: Int, _ info: mdcore_block_info) {
+        switch info.kind {
+        case Int32(MDCORE_KIND_HEADING.rawValue):
+            let heading = headingOf[index] ?? 0
+            if sectionTitles[sections.count - 1].isEmpty { sectionTitles[sections.count - 1] = titles[heading] }
+            emit("<h\(info.level) id=\"h-\(heading)\">")
+            writeText(index, 0)
+            emit("</h\(info.level)>")
+        case Int32(MDCORE_KIND_CODE.rawValue):
+            emit("<pre><code>\(EPUBPackage.escape(plainText(index)))</code></pre>")
+        case Int32(MDCORE_KIND_RULE.rawValue):
+            emit("<hr/>")
+        case Int32(MDCORE_KIND_TABLE.rawValue):
+            writeTable(index, info)
+        case Int32(MDCORE_KIND_FIGURE.rawValue):
+            // The source of the diagram shows when the core cannot draw it.
+            if let picture = figure(index) {
+                let path = add(picture.image, kind: "figure", type: .png)
+                emit("<figure><img src=\"\(path)\" alt=\"\" width=\"\(Int(picture.width.rounded()))\"/></figure>")
+            } else {
+                emit("<pre><code>\(EPUBPackage.escape(plainText(index)))</code></pre>")
+            }
+        case Int32(MDCORE_KIND_FORMULA.rawValue):
+            emit("<div class=\"math-display\">")
+            writeText(index, 0)
+            emit("</div>")
+        default:
+            var prefix = ""
+            switch info.marker {
+            case Int32(MDCORE_MARKER_TASK_OPEN.rawValue): prefix = "\u{2610} "
+            case Int32(MDCORE_MARKER_TASK_DONE.rawValue): prefix = "\u{2611} "
+            case Int32(MDCORE_MARKER_ALERT.rawValue):
+                // The title of an alert: its own text, or the name of its kind.
+                emit("<p class=\"markdown-alert-title\">")
+                if plainText(index).isEmpty {
+                    let name = withUnsafeBytes(of: info.name) { Data($0.prefix(info.name_len)) }
+                    emit(EPUBPackage.escape(String(decoding: name, as: UTF8.self)))
+                } else {
+                    writeText(index, 0)
+                }
+                emit("</p>")
+                return
+            default: break
+            }
+            emit("<p>\(prefix)")
+            writeText(index, 0)
+            emit("</p>")
+        }
+    }
+
+    private mutating func writeTable(_ index: Int, _ info: mdcore_block_info) {
+        let columns = Int(info.columns)
+        guard columns > 0 else { return }
+        let aligns = coreArray(Int32(0), count: columns) { mdcore_table_aligns(ctx, index, $0, $1) }
+        // As many columns as the web path (EPUBExport) sets smaller text for.
+        emit(columns >= 6 ? "<table class=\"md-many-columns\">" : "<table>")
+        for row in 0..<Int(info.rows) {
+            let tag = row == 0 ? "th" : "td"
+            emit(row == 0 ? "<thead><tr>" : (row == 1 ? "<tbody><tr>" : "<tr>"))
+            for column in 0..<columns {
+                let align = column < aligns.count ? aligns[column] : 0
+                let style = align == 1 ? " style=\"text-align: center\"" : (align == 2 ? " style=\"text-align: right\"" : "")
+                emit("<\(tag)\(style)>")
+                writeText(index, row * columns + column)
+                emit("</\(tag)>")
+            }
+            emit(row == 0 ? "</tr></thead>" : "</tr>")
+        }
+        emit(info.rows > 1 ? "</tbody></table>" : "</table>")
+    }
+
+    // MARK: - Text
+
+    /// An item of a text: a link, a picture, a formula, a note.
+    private struct Item {
+        var kind: Int32
+        var from, to, number: Int
+        var target, label: String
+    }
+
+    /// The tags of the styles of a run, in the order they nest in.
+    /// A key (`<kbd>`) has the bit of code too: it is no `<code>`.
+    private static let styleTags: [(bit: Int32, name: String)] = [
+        (Int32(MDCORE_RUN_BOLD.rawValue), "strong"), (Int32(MDCORE_RUN_ITALIC.rawValue), "em"),
+        (Int32(MDCORE_RUN_STRUCK.rawValue), "del"), (Int32(MDCORE_RUN_UNDERLINE.rawValue), "u"),
+        (Int32(MDCORE_RUN_HIGHLIGHT.rawValue), "mark"), (Int32(MDCORE_RUN_SMALL.rawValue), "small"),
+        (Int32(MDCORE_RUN_SUB.rawValue), "sub"), (Int32(MDCORE_RUN_SUPER.rawValue), "sup"),
+        (Int32(MDCORE_RUN_KEY.rawValue), "kbd"), (Int32(MDCORE_RUN_CODE.rawValue), "code"),
+    ]
+
+    private func plainText(_ block: Int) -> String {
+        var length = 0
+        return utf8String(mdcore_block_text(ctx, block, 0, &length), length)
+    }
+
+    /// Writes the text of a block or a cell: its styles as tags, a link
+    /// around its text, and pictures for its images and formulas.
+    private mutating func writeText(_ block: Int, _ cell: Int) {
+        var length = 0
+        guard let pointer = mdcore_block_text(ctx, block, cell, &length), length > 0 else { return }
+        // A copy: the formulas of the text call the core again.
+        let bytes = Array(UnsafeRawBufferPointer(start: pointer, count: length))
+        let runs = coreArray(mdcore_run(), count: 8) { mdcore_block_runs(ctx, block, cell, $0, $1) }
+        let items = coreArray(mdcore_inline(), count: 4) { mdcore_block_inlines(ctx, block, cell, $0, $1) }.map {
+            Item(kind: $0.kind, from: $0.from, to: $0.to, number: $0.number,
+                 target: utf8String($0.target, $0.target_len), label: utf8String($0.label, $0.label_len))
+        }
+        let link = Int32(MDCORE_INLINE_LINK.rawValue)
+        // The tags that are open, from the outer one in; a link by its item.
+        var tags: [(name: String, link: Int)] = []
+        for run in runs where run.to > run.from {
+            var wanted: [(name: String, link: Int)] = []
+            if run.style & Int32(MDCORE_RUN_LINK.rawValue) != 0,
+               let item = items.firstIndex(where: { $0.kind == link && $0.from <= run.from && run.from < $0.to }) {
+                wanted.append(("a", item))
+            }
+            let isKey = run.style & Int32(MDCORE_RUN_KEY.rawValue) != 0
+            for tag in Self.styleTags where run.style & tag.bit != 0 && !(isKey && tag.name == "code") {
+                wanted.append((tag.name, -1))
+            }
+            var keep = 0
+            while keep < tags.count, keep < wanted.count, tags[keep] == wanted[keep] { keep += 1 }
+            for tag in tags[keep...].reversed() { emit("</\(tag.name)>") }
+            for tag in wanted[keep...] {
+                emit(tag.name == "a" ? "<a\(href(items[tag.link].target))>" : "<\(tag.name)>")
+            }
+            tags = wanted
+            if run.style & Int32(MDCORE_RUN_OBJECT.rawValue) != 0,
+               let item = items.first(where: { $0.from == run.from && $0.kind != link }) {
+                writeObject(item, block: block, cell: cell)
+            } else if run.style & Int32(MDCORE_RUN_NOTE.rawValue) != 0,
+                      let note = items.first(where: { $0.from == run.from && $0.kind == Int32(MDCORE_INLINE_NOTE.rawValue) }) {
+                let href = noteSections[note.number].map { " href=\"\(here($0))#fn-\(note.number)\"" } ?? ""
+                emit("<sup><a\(href)>\(note.number)</a></sup>")
+            } else {
+                let text = String(decoding: bytes[run.from..<min(run.to, bytes.count)], as: UTF8.self)
+                emit(EPUBPackage.escape(text).replacingOccurrences(of: "\n", with: "<br/>"))
+            }
+        }
+        for tag in tags.reversed() { emit("</\(tag.name)>") }
+    }
+
+    /// The file of a section in a link: none for the section being written.
+    private func here(_ section: Int) -> String {
+        section == sections.count - 1 ? "" : Self.file(section)
+    }
+
+    /// The attribute of a link (`PaperLink`): an address, or a place of
+    /// the book.
+    private func href(_ target: String) -> String {
+        switch PaperLink.resolve(target, titles: titles, assetBase: nil) {
+        case .address(let address):
+            return " href=\"\(EPUBPackage.escape(address.absoluteString))\""
+        case .heading(let heading):
+            guard heading < headingBlocks.count else { return "" }
+            return " href=\"\(here(sectionOf[headingBlocks[heading]]))#h-\(heading)\""
+        case .top:
+            return " href=\"\(Self.file(0))\""
+        case nil:
+            return ""
+        }
+    }
+
+    /// The picture of an image (it loads after the pass), or of a formula,
+    /// an SVG of the core.
+    private mutating func writeObject(_ item: Item, block: Int, cell: Int) {
+        if item.kind == Int32(MDCORE_INLINE_IMAGE.rawValue) {
+            if !imageAddresses.contains(item.target) { imageAddresses.append(item.target) }
+            sections[sections.count - 1].append(.image(address: item.target, alt: item.label))
+            return
+        }
+        guard item.kind == Int32(MDCORE_INLINE_FORMULA.rawValue) else { return }
+        var width = 0.0, height = 0.0, depth = 0.0, length = 0
+        guard let svg = mdcore_formula_svg(ctx, block, cell, item.from, &width, &height, &depth, &length), length > 0 else {
+            // A formula with an error shows its source, as on the page.
+            emit("<code>\(EPUBPackage.escape(item.label))</code>")
+            return
+        }
+        let path: String
+        if let known = formulas[item.label] {
+            path = known
+        } else {
+            path = "images/math-\(resources.count + images.count + 1).svg"
+            resources.append(.init(path: path, mediaType: "image/svg+xml", data: Data(bytes: svg, count: length)))
+            formulas[item.label] = path
+        }
+        emit("<img class=\"math\" src=\"\(path)\" alt=\"\(EPUBPackage.escape(item.label))\" style=\"height: \(Self.em(height + depth)); vertical-align: -\(Self.em(depth))\"/>")
+    }
+
+    private static func em(_ value: Double) -> String {
+        String(format: "%.3fem", value)
+    }
+
+    /// Keeps a picture that becomes a file after the pass, and gives its path.
+    private mutating func add(_ image: CGImage, kind: String, type: UTType) -> String {
+        let path = "images/\(kind)-\(resources.count + images.count + 1).\(type.preferredFilenameExtension ?? "png")"
+        images.append((path, image, type))
+        return path
+    }
+
+    // MARK: - The book
+
+    /// The book, with the pictures of the images, and the pictures that
+    /// still have to become files.
+    func package(pictures: [String: Picture], metadata: EPUBExport.Metadata, fallbackTitle: String)
+        -> (EPUBPackage, [(path: String, image: CGImage, type: UTType)]) {
+        var writer = self
+        var files: [String: (path: String, width: CGFloat)] = [:]
+        for address in imageAddresses {
+            guard let picture = pictures[address] else { continue }
+            files[address] = (writer.add(picture.image, kind: "image", type: picture.type), picture.width)
+        }
+        let built = sections.enumerated().map { index, pieces in
+            let xhtml = pieces.map { piece in
+                switch piece {
+                case .text(let text):
+                    return text
+                case .image(let address, let alt):
+                    let alt = EPUBPackage.escape(alt)
+                    guard let file = files[address] else { return alt }
+                    return "<img src=\"\(file.path)\" alt=\"\(alt)\" width=\"\(Int(file.width.rounded()))\"/>"
+                }
+            }.joined()
+            // Formulas are pictures: no section has MathML.
+            return EPUBPackage.Section(fileName: Self.file(index), title: sectionTitles[index],
+                                       xhtml: "<article class=\"markdown-body\">\(xhtml)</article>")
+        }
+        let navigation = headingBlocks.enumerated().compactMap { heading, block -> EPUBPackage.Heading? in
+            guard !titles[heading].isEmpty else { return nil }
+            return .init(level: Int(infos[block].level), title: titles[heading], href: Self.file(sectionOf[block]) + "#h-\(heading)")
+        }
+        let first = headingBlocks.firstIndex { infos[$0].level == 1 } ?? (titles.isEmpty ? nil : 0)
+        let firstTitle = first.map { titles[$0] } ?? ""
+        let book = EPUBPackage(title: metadata.title ?? (firstTitle.isEmpty ? fallbackTitle : firstTitle),
+                               authors: metadata.authors, language: metadata.language,
+                               sections: built, headings: navigation, resources: writer.resources)
+        return (book, writer.images)
+    }
+}

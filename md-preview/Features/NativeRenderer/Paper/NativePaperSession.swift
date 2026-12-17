@@ -8,6 +8,7 @@
 
 import AppKit
 import MDCore
+import UniformTypeIdentifiers
 
 /// One document laid out for paper by a core context with no surface
 /// (`mdcore_create(NULL)`). It lays out all of the document at the width
@@ -490,6 +491,71 @@ final class NativePaperSession {
                 cg.restoreGState()
             }
         }
+    }
+
+    // MARK: - A book
+
+    /// Runs `body` with the core context of the last layout, for a book
+    /// that reads the blocks of the document (`NativePaperEPUB`).
+    func withCore<T>(_ body: (UnsafeMutableRawPointer) throws -> T) throws -> T {
+        guard !isClosed, laidOut != nil, !laysOut else { throw CancellationError() }
+        return try body(ctx)
+    }
+
+    /// The figure (diagram) of a block as a picture for a book, at twice
+    /// its size on the page, on white; and that size in points. Nil for a
+    /// block with no figure that the core drew.
+    func figurePicture(of block: Int) -> (image: CGImage, width: CGFloat)? {
+        var width = 0.0, height = 0.0
+        guard !isClosed, mdcore_figure_picture(ctx, block, nil, &width, &height), width > 0, height > 0 else { return nil }
+        let scale = Self.bookPixels
+        let pixelsWide = Int((width * scale).rounded(.up)), pixelsHigh = Int((height * scale).rounded(.up))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let cg = CGContext(data: nil, width: pixelsWide, height: pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        cg.setFillColor(.white)
+        cg.fill(CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh))
+        // The core draws with y going down.
+        cg.translateBy(x: 0, y: CGFloat(pixelsHigh))
+        cg.scaleBy(x: scale, y: -scale)
+        guard mdcore_figure_picture(ctx, block, Unmanaged.passUnretained(cg).toOpaque(), &width, &height),
+              let image = cg.makeImage() else { return nil }
+        return (image, width)
+    }
+
+    /// The picture of an address for a book: as many pixels as its file
+    /// has (twice its size for a drawing), but no more than a book needs;
+    /// JPEG for a photograph, PNG for each other one. Its width is its
+    /// width on the page, in points. Nil for a picture that the layout did
+    /// not get.
+    func bookPicture(of address: String) async -> (image: CGImage, type: UTType, width: CGFloat)? {
+        guard !isClosed, let size = natural[address], size.width > 0, size.height > 0 else { return nil }
+        let wide = size.pixelsWide > 0 ? Double(size.pixelsWide) : size.width * Self.bookPixels
+        let high = wide * size.height / size.width
+        let fit = min(1, Self.bookLongestPixels / max(wide, high))
+        let width = max(1, Int((wide * fit).rounded())), height = max(1, Int((high * fit).rounded()))
+        guard let image = await images.pixels(of: address, width: width, height: height)?.cgImage else { return nil }
+        // As the web path decides (EPUBExport): by the name of the file.
+        let isPhoto = address.range(of: #"\.jpe?g($|[?#])"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return (image, isPhoto ? .jpeg : .png, size.width)
+    }
+
+    /// Pixels of a picture of a book for each point.
+    private static let bookPixels: CGFloat = 2
+    /// The longest edge of a picture of a book, in pixels.
+    private static let bookLongestPixels = 4096.0
+
+    /// An image as the bytes of a file of a type, with the DPI of its
+    /// pixels when it has one. Takes time: not on the main thread.
+    nonisolated static func encode(_ image: CGImage, as type: UTType, dpi: CGFloat? = nil) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
+        var options: [CFString: Any] = [:]
+        if let dpi { options[kCGImagePropertyDPIWidth] = dpi; options[kCGImagePropertyDPIHeight] = dpi }
+        if type == .jpeg { options[kCGImageDestinationLossyCompressionQuality] = 0.85 }
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     /// Ends the session: its work stops and its core context goes.

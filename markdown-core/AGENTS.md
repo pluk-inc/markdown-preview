@@ -1697,6 +1697,14 @@ of print and export):
   same picture keeps its own size.
 - Open: a glyph with no outline (a color emoji in `\text{}`) has an
   empty path in the SVG of a formula, so the book shows no emoji there.
+- The app's writer (`NativePaperEPUB.swift`) lays the document out in
+  a paper session of its own, with the front matter closed (its keys
+  name the book; its panel is no part of the text), and writes all of
+  it in one pass. It splits sections and finds the places of links as
+  the web path does: a link goes through `PaperLink`, the rule of the
+  PDF, so the two exports open the same addresses. Images load after
+  the pass, four at a time, and each becomes a file off the main thread
+  right after it loads. The book is packed with the web path's `EPUBPackage`.
 
 ## Rules for the code
 
@@ -2250,9 +2258,7 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page as EPUB is not there yet: the Export panel
-  of a native page has the PDF formats, PNG, and HTML. A footnote's
-  number is no link in a PDF. A
+- A footnote's number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
   prints a pixel at 0.75 point (a CSS pixel).
 
@@ -6018,3 +6024,6 @@ in (Decisions, "Syntax colors"); what is open of them is above
   page needs: the styled runs of a text, the alignment of the columns of
   a table, a formula as SVG, and a diagram as a drawing in a context
   (Decisions, "A book (EPUB) of a native page").
+- **2026-12-17** — A native page exports as an EPUB book: the app writes
+  its XHTML from those calls, with no web page. Formulas are SVG
+  pictures, diagrams PNG pictures; the book passes `epubcheck`.
