@@ -4750,3 +4750,64 @@ them (about 8 ms). The numbers of `cjk` are the cost of the pictures of
 glyphs that the process draws for the first time, which the page has
 too: its first view of that document is 104 ms, and its scroll frames
 with new glyphs are 1.82 ms in the mean and 58 ms for 99 of 100.
+
+## The page describes itself for accessibility (2026-12-16)
+
+The calls that describe the page to an accessibility client of a host
+(`mdcore_blocks`, `mdcore_block_text`, `mdcore_block_inlines`,
+`mdcore_block_frames`). A new case of `bench.m`, `describe`, with the
+view at the end of the document: each block, the text of each block and
+each cell, and the items of each text that has some; then the frames of
+all blocks in one call, with no layout (an estimate where the page has
+none). `core.py --base origin/main --documents short,long,real`, four
+runs in turns, the Mac busy (load 9.8), so read the instructions:
+
+| Document | Blocks | Blocks, texts, and items | Frames of all blocks |
+| --- | --- | --- | --- |
+| `short` (9 KB) | 120 | 0.021 ms, 0.18 M | 0.003 ms, 0.07 M |
+| `real` (270 KB) | 1,231 | 0.23 ms, 1.6 M | 0.036 ms, 0.34 M |
+| `long` (1.1 MB) | 15,360 | 2.5 ms, 24 M | 0.43 ms, 4.1 M |
+
+A first form asked the frame of each block with its own call, which
+adds the estimates of the blocks of its part before it: 5.1 ms and
+107 M instructions for `long`. The call for many blocks walks each part
+one time.
+
+With no accessibility client nothing of this runs. In the same
+sitting, the instructions of each other case are within ±0.4 % of
+`main`, but for two cases that this change does not touch and whose
+counts move from run to run: Select All (-10 %, 0.055 M) and the copy of
+all of the text of `long` (+93 % ±25 %). The total of each run is
+marked (+2.2 % to +4.0 %): it has the new case in it.
+
+## VoiceOver's tree of the page in Read mode (2026-12-16)
+
+The elements that the app makes from the calls above
+(`PageAccessibility.swift`), measured from a client that reads them
+through `AXUIElement` (a test program in the scratchpad, as
+`markdown-core/tests/axdump.swift` reads them), the Debug app with
+`long` (1.1 MB, 15,360 blocks), three runs:
+
+| Step | Time |
+| --- | --- |
+| First children of the page: the tree made (11,136 top elements) | 12 ms, then 3 ms (no change, no new tree) |
+| The children again | 54 ms, then 7–8 ms |
+| Role, value, and frame of all 22,784 elements | 1.46–1.55 s |
+
+The last row is mostly the client's calls between processes: a sample
+of the app in that time shows it waiting. A first form copied the list
+of top elements for each item to find its list (14.7 s for the tree),
+then made a string key for each element and read all frames again for
+each element when the core wrote fewer than asked (21 ms, and 4.7 s for
+the walk).
+
+With no client nothing is made. A new layout with a tree (each key in
+Edit Mode after a client asked) only posts one notice in a turn of the
+run loop while VoiceOver is on; the tree is made again when the client
+asks.
+
+The links, footnote numbers, and pictures in a text (the next PR of the
+stack) are children made when a client asks, only for a block with
+items. The same tool on `long`: the tree made in 10 ms, then 4 ms; the
+children again 50 ms, then 8 ms; role, value, and frame of all 27,136
+elements (4,352 more) 1.8–2.1 s, again mostly the client's calls.

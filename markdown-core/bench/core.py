@@ -57,6 +57,9 @@ METRICS = [
     Metric("select_all_ms", "Select All (ms)"),
     Metric("copy_all_ms", "Copy of all of the text (ms)"),
     Metric("find_ms", "Find: a search for a common word in all of the text (ms)"),
+    Metric("describe_all_ms", "Accessibility: each block, its text, and its links (ms)"),
+    Metric("describe_frames_ms", "Accessibility: the frames of all blocks, no layout (ms)"),
+    Metric("describe_blocks", "Accessibility: blocks", VALUE),
     Metric("find_matches", "Find: the matches of that word", VALUE),
     Metric("find_step_ms", "Find: a step to the next match (ms)"),
     Metric("find_type_cpu_ms", "A typed character with the matches of Find on the page (CPU ms)"),
@@ -86,7 +89,10 @@ LINK = ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Foundation", "-fra
         # Nor one from before Tab in Edit Mode.
         "-Wl,-U,_mdcore_indent",
         # Nor one from before the view of the source.
-        "-Wl,-U,_mdcore_set_source_mode"]
+        "-Wl,-U,_mdcore_set_source_mode",
+        # Nor one from before the calls that describe the page.
+        "-Wl,-U,_mdcore_block_count", "-Wl,-U,_mdcore_blocks", "-Wl,-U,_mdcore_block_text",
+        "-Wl,-U,_mdcore_block_inlines", "-Wl,-U,_mdcore_block_frames"]
 
 
 def recipe() -> str:

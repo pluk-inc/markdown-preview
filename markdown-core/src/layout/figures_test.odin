@@ -1389,3 +1389,16 @@ test_the_code_of_a_message_is_plain_and_a_figure_as_code_has_colors :: proc(t: ^
 		testing.expect_value(t, shown[3], base.Color{0, 0, 200, 255})
 	}
 }
+
+// A figure shows as a drawing until its drawing failed: one with an error
+// in its text (a message above its code) and one that the extension does
+// not draw (code) are code for a reader who does not see the page.
+@(test)
+test_a_figure_that_failed_shows_as_code :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "```figure-test\n200 100\n```\n\n```figure-test\nerror\n```\n\n```figure-test\nnot drawn here\n```\n", 600)
+	defer teardown(&f)
+	testing.expect(t, figure_shows(&f.page, document.block_at(&f.doc, 0)))
+	testing.expect(t, !figure_shows(&f.page, document.block_at(&f.doc, 1)))
+	testing.expect(t, !figure_shows(&f.page, document.block_at(&f.doc, 2)))
+}

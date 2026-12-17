@@ -704,9 +704,11 @@ nonisolated enum MarkdownHighlightSource {
 
 nonisolated enum TaskCheckboxSource {
     private static let markerRegex: NSRegularExpression = {
+        // The markers of all of the containers that open on the line come
+        // before the box: "- - [ ] A" is a task of an inner list.
         // swiftlint:disable:next force_try
         try! NSRegularExpression(
-            pattern: #"^(\s*(?:>\s*)*(?:[-+*]|\d+[.)])\s+\[)([ xX])(\])"#
+            pattern: #"^(\s*(?:>\s*)*(?:(?:[-+*]|\d+[.)])\s+(?:>\s*)*)+\[)([ xX])(\])"#
         )
     }()
 
