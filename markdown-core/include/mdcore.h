@@ -1138,6 +1138,15 @@ long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolli
 // next frame is another. A caret in a code block moves its block for
 // itself, as far as it must to show.
 bool mdcore_code_scroll_to(void *ctx, long id, double to);
+// Moves a table that is wider than the text sideways, as little as it
+// takes for a cell (mdcore_block_text's number) to show in the width of
+// the text, as a caret in it does: for a reader with no caret there (an
+// accessibility client). With `from` 0 or more, it shows the bytes `from`
+// to `to` of the cell's text in place of the whole cell (a link in a
+// cell wider than the text); -1 for the cell. The row of the cell must
+// be laid out (mdcore_block_lay_out). True when the table moved; the
+// host shows its new `scroll_x` (mdcore_scrolling_codes).
+bool mdcore_block_reveal_cell(void *ctx, long block, long cell, long from, long to);
 // The edge of a column of a table at a point of the view: in a row of
 // the table, at most 5 points from the right edge of one of its
 // columns. The reader gives the column another width with a drag of it.
@@ -1213,9 +1222,9 @@ long mdcore_table_cell_near(void *ctx, double x, double y, double row_band, mdco
 // a row (`column` below 0), as a drag over them does, in a view with a
 // caret. True when the table has the column or the row.
 bool mdcore_table_select(void *ctx, long id, long row, long column);
-// Makes the edit, as one step of Undo. In a view with a caret, the caret
+// Makes the edit, as one step of Undo, in a view with a caret. The caret
 // goes to the new row or column, to the one that moved, or to where the
-// one that went was; a view with no caret (Read mode) gets no caret. An edit of columns writes each line of the table
+// one that went was. An edit of columns writes each line of the table
 // again, with one space at each side of each cell. True when the source
 // changed.
 bool mdcore_table_op(void *ctx, long id, long row, long column, mdcore_table_op_kind op);
@@ -1259,6 +1268,10 @@ long mdcore_heading_at(void *ctx, double y);
 // is false there. Find opens a closed alert that its match is in.
 // mdcore_pointer_shape gives the arrow over such a title.
 bool mdcore_fold_toggle(void *ctx, double x, double y, bool slide);
+// The same for the title block of an alert (mdcore_blocks): for a host
+// that has no point, such as an accessibility client. False for a block
+// that is no title of an alert that folds, and in an editor.
+bool mdcore_fold_toggle_block(void *ctx, long block, bool slide);
 // True for a point of the page on the title of an alert that
 // mdcore_fold_toggle opens and closes: a press there is one on a
 // control, which selects no word with its second click.
@@ -1371,6 +1384,184 @@ const char *mdcore_selection_source(void *ctx, long *length);
 // text (with no byte order mark). The pointer is valid until the next
 // call of this, mdcore_selection_source, or mdcore_selection_text.
 const char *mdcore_selection_reader_copy(void *ctx, long *length);
+
+// The page for a reader who does not see it. These calls describe the
+// blocks of the document, their texts, and where they are, so a host can
+// make an accessibility tree (VoiceOver on Apple systems) or test the page
+// with no pixels. They know no platform. Offsets are UTF-8 bytes of the
+// text of a block or a cell (not of the source); y is in document space.
+// A text is addressed as a caret is: a block and a cell, which is 0 for a
+// block that is no table, and counts the cells of a table from 0, row by
+// row, the header row first.
+//
+// While the rest of a large document that opens in two steps is parsed,
+// these calls describe the part that is there; the revision goes up when
+// the rest comes. No call here lays out but mdcore_block_lay_out, and
+// none moves the caret or the selection. A block number is no identity:
+// it changes when a block is added above it. Pointers are good until the
+// next call of the same function.
+
+// Says that this header has these calls, for a program that is also
+// built with a core from before them (bench/bench.m).
+#define MDCORE_DESCRIBES 1
+
+// Goes up with each change of what mdcore_blocks says: an edit, a parse,
+// a task that is checked, the marks that show at a caret, another setting
+// of line breaks, an alert that opens or closes (its blocks are hidden or
+// not), a figure whose drawing fails (it is code then). It says when a host makes its tree again; mdcore_layout_revision
+// says when its frames change. Never waits.
+long mdcore_document_revision(void *ctx);
+
+// How many blocks the document has.
+long mdcore_block_count(void *ctx);
+
+typedef enum {
+    MDCORE_KIND_PARAGRAPH = 0,
+    MDCORE_KIND_HEADING = 1,
+    MDCORE_KIND_CODE = 2,
+    MDCORE_KIND_RULE = 3,
+    MDCORE_KIND_TABLE = 4,
+    MDCORE_KIND_FIGURE = 5,  // a diagram: a code block that the core draws (one whose drawing failed is code)
+    MDCORE_KIND_FORMULA = 6, // a paragraph that is one formula ("$$…$$", a fenced block of math)
+} mdcore_kind;
+
+typedef enum {
+    MDCORE_MARKER_NONE = 0,
+    MDCORE_MARKER_BULLET = 1,
+    MDCORE_MARKER_NUMBER = 2,
+    MDCORE_MARKER_TASK_OPEN = 3,
+    MDCORE_MARKER_TASK_DONE = 4,
+    MDCORE_MARKER_NOTE = 5,  // the first block of the text of a footnote; `number` is its number
+    MDCORE_MARKER_ALERT = 6, // the title of an alert; `alert_kind` and `fold` say more
+} mdcore_marker;
+
+typedef enum {
+    MDCORE_FOLD_NONE = 0,   // the alert does not fold
+    MDCORE_FOLD_CLOSED = 1,
+    MDCORE_FOLD_OPEN = 2,
+} mdcore_fold;
+
+typedef struct {
+    int kind;       // mdcore_kind
+    int marker;     // mdcore_marker: the mark of the list item that the block is the first block of
+    int level;      // a heading: 1 to 6
+    // The title of an alert: its kind, from 0: note, tip, important,
+    // warning, caution, abstract, info, todo, success, question, failure,
+    // danger, bug, example, quote. And its fold (mdcore_fold) as the view
+    // shows it, also after the reader opened or closed it.
+    int alert_kind;
+    int fold;
+    unsigned int ordered; // a bit for each level of nest, from the outer one: an item of a numbered
+                          // list there (also a task)
+    unsigned int lists;   // a bit for each level of nest: the block is the first one of a list there
+    bool hidden;    // in the body of a closed alert: the page does not show it
+    bool has_items; // its text or a cell has a link, an image, a formula, or a note (mdcore_block_inlines)
+    long number;    // MDCORE_MARKER_NUMBER: the number of the item; MDCORE_MARKER_NOTE: of the footnote
+    long item;      // the list item that the block stands directly in, a number from 1 that the
+                    // blocks of one item share; 0 for none. Only for one revision: an edit can
+                    // give the item another number
+    long line;      // MDCORE_MARKER_TASK_OPEN and _DONE: the source line of its "[ ]", from 1, as
+                    // mdcore_set_task_checked takes it
+    // The containers that the block is in, from the outer one in: 2 bits
+    // for each (1 quote, 2 list item, 3 alert), the outer one in the lowest
+    // two; `depth` of them (up to 32 in `nest`). `opens`: how many of them,
+    // from the inner one out, start at this block; `closes`: end at it.
+    unsigned long long nest;
+    long depth, opens, closes;
+    long columns, rows; // a table, with its header row
+    long source_start, source_end; // the range of the source that the block has
+    long text_len;      // bytes of its text (mdcore_block_text with cell 0); 0 for a table
+    // The name that the page shows for the block: the language of a code
+    // block or a figure; the title of an alert (its own, or the type of
+    // its tag, "Note"). Cut at 64 bytes, at a whole character.
+    long name_len;
+    char name[64];
+} mdcore_block_info;
+
+// The blocks from `first` on, at most `capacity` of them, in their order.
+// Returns how many it wrote. It reads the document only, so a host can
+// ask for all blocks of a large document.
+long mdcore_blocks(void *ctx, long first, mdcore_block_info *out, long capacity);
+
+// The text of a block or of a cell of a table, UTF-8, not ended by a
+// zero byte: the text that the page shows, with no Markdown marks. An
+// image and a formula are each one character, U+FFFC, where
+// mdcore_block_inlines says what they are; a reference to a footnote is
+// its number. Code has its lines with no fences. NULL for a rule and for
+// no such block or cell.
+const char *mdcore_block_text(void *ctx, long block, long cell, long *length);
+
+typedef enum {
+    MDCORE_INLINE_LINK = 0,    // the run of its text; `number` is the same for each part of one link
+    MDCORE_INLINE_IMAGE = 1,   // `target` its address, `label` its alternative text
+    MDCORE_INLINE_FORMULA = 2, // `target` its LaTeX, `label` its source with the "$"
+    MDCORE_INLINE_NOTE = 3,    // a reference to a footnote: `number` is the number (mdcore_note_text)
+} mdcore_inline_kind;
+
+typedef struct {
+    int kind;       // mdcore_inline_kind
+    long from, to;  // its bytes of the text (mdcore_block_text)
+    long number;
+    const char *target; // UTF-8, not ended by a zero byte, not resolved ("other.md#part")
+    long target_len;
+    const char *label;
+    long label_len;
+} mdcore_inline;
+
+// The links, images, formulas, and references to footnotes of the text
+// of a block or a cell, in their order.
+// An image in a link is an item of its own as well. Writes at most
+// `capacity` and returns how many there are. The strings are good until
+// the next call of this.
+long mdcore_block_inlines(void *ctx, long block, long cell, mdcore_inline *out, long capacity);
+
+typedef struct {
+    double x, y, width, height; // x in the view, y in document space
+} mdcore_rect;
+
+typedef struct {
+    double x, y, width, height; // x in the view, y in document space
+    // False when the block has no layout yet: the rectangle is then from
+    // the estimated height of its part of the page, a hint until
+    // mdcore_block_lay_out (or a scroll) gives it its place.
+    bool exact;
+} mdcore_frame;
+
+// Where the blocks from `first` on are, at most `capacity` of them, in
+// one walk of the page: for a host that needs many (a tree of all of the
+// blocks). It never lays out. A block in a closed alert has no height.
+// Returns how many it wrote.
+long mdcore_block_frames(void *ctx, long first, mdcore_frame *out, long capacity);
+
+// Where one block is (`cell` -1), or a cell of a table (a cell whose row
+// has no layout yet gives the frame of its table, not exact). It never
+// lays out. False for no such block or cell.
+bool mdcore_block_frame(void *ctx, long block, long cell, mdcore_frame *out);
+
+// Lays out the part of the page that has a block, so mdcore_block_frame
+// is exact for it, and keeps the text at the reader's view where it is:
+// the page can be another height after this (mdcore_page_area), but the
+// scroll offset shows the same text. It opens no closed alert. False for
+// no such block.
+bool mdcore_block_lay_out(void *ctx, long block);
+
+// The rectangles of a range of the text of a block or a cell (`from`
+// before `to`), one for each line that the
+// range is on, for a host that shows where words are. An empty range
+// gives the place of a caret there, with no width. Only a block with a
+// layout has them (mdcore_block_lay_out). Writes at most `capacity` and
+// returns how many there are.
+long mdcore_block_range_rects(void *ctx, long block, long cell, long from, long to, mdcore_rect *out, long capacity);
+// The first byte of each line of the text of a block or a cell, as the
+// page breaks it (after a line break of the text, and where it wraps),
+// in their order. None for a block with no layout. Writes at most
+// `capacity` and returns how many there are.
+long mdcore_block_line_starts(void *ctx, long block, long cell, long *out, long capacity);
+
+// The text nearest to a point of the page (x in the view, y in document
+// space) in what is laid out: its block, its cell, and its byte. No caret
+// and no selection moves. False for a page with no text there.
+bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, long *byte);
 
 // SVG drawings that the core draws itself: the kind that an export tool
 // writes, with an animation in it (groups, shapes, gradients, masks of

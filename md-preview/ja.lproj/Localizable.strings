@@ -416,6 +416,8 @@
 "Discord Community" = "Discord コミュニティ";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "閉じる";
+"Enter Full Screen" = "フルスクリーンにする";
+"Exit Full Screen" = "フルスクリーンを終了";
 "Support Markdown Preview" = "Markdown Previewを応援する";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Previewは無料のオープンソースです。コーヒー1杯の支援が、この状態を続ける力になります。";
 "Bold Text" = "太字";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "この画像の代わりに表示する画像を選択してください。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "この画像を保存するため、この Markdown ファイルを含むフォルダを選択してください。";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "引用";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "数式";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "図";

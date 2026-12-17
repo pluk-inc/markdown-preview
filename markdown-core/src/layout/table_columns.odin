@@ -229,15 +229,64 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 	if !placed {
 		return
 	}
+	return table_reveal_span(l, p, slot, b, now, most, x, x)
+}
+
+// Moves a table that is wider than the text sideways, as little as it
+// takes for a span of the page (`from` to `to`, x as the page has it now)
+// to show in the width of the text: its left edge when it is wider.
+// Returns how far the table moved.
+@(private)
+table_reveal_span :: proc(l: ^Layout, p, slot: int, b: ^document.Block, now, most, from, to: f32) -> (moved: f32) {
 	pad_x, _ := cell_pad(l)
-	to := now
-	if left, right := l.column_x + pad_x, l.column_x + l.column - pad_x; x < left {
-		to = now + x - left
-	} else if x > right {
-		to = now + x - right
+	left, right := l.column_x + pad_x, l.column_x + l.column - pad_x
+	x := now
+	if to > right {
+		x = now + to - right
 	}
-	to = clamp(to, 0, most)
-	return table_move(l, {p, b.source}, slot, to) ? to - now : 0
+	if from - (x - now) < left {
+		x = now + from - left
+	}
+	x = clamp(x, 0, most)
+	return table_move(l, {p, b.source}, slot, x) ? x - now : 0
+}
+
+// Moves the table of a cell sideways, as little as it takes for the cell
+// to show, or a range of its text (bytes `from` to `to`) when `from` is 0
+// or more: for a reader who goes to the cell or to a link in it with no
+// caret (an accessibility client). Its row must be laid out. Returns how
+// far the table moved.
+cell_reveal :: proc(l: ^Layout, block, cell: int, from := -1, to := -1) -> (moved: f32) {
+	if l.doc == nil || block < 0 || block >= l.doc.count {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	if slot >= len(l.parts[p].boxes) {
+		return
+	}
+	b, _, most, framed := table_wide(l, p, slot)
+	now := l.parts[p].boxes[slot].code_x
+	if !framed || (most <= 0 && now == 0) {
+		return
+	}
+	if from >= 0 {
+		// A range on more than one line shows from its left edge.
+		rects := make([dynamic]Page_Rect, context.temp_allocator)
+		range_rects(l, block, cell, from, to, &rects)
+		if len(rects) == 0 {
+			return
+		}
+		left, right := rects[0].x, rects[0].x + rects[0].width
+		for r in rects[1:] {
+			left, right = min(left, r.x), max(right, r.x + r.width)
+		}
+		return table_reveal_span(l, p, slot, b, now, most, f32(left), f32(right))
+	}
+	frame, laid := block_frame(l, block, cell)
+	if !laid {
+		return
+	}
+	return table_reveal_span(l, p, slot, b, now, most, f32(frame.x), f32(frame.x + frame.width))
 }
 
 // The cell of a table that a point of the page is in: the table, and

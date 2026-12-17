@@ -1,5 +1,6 @@
 package layout
 
+import "../document"
 import "../text"
 
 // Looks at all records of a layout and says what is wrong with them, or
@@ -64,7 +65,7 @@ check :: proc(l: ^Layout) -> string {
 				return "the rows of a box do not come after the ones of the box before it"
 			}
 			b := &l.doc.parts[p].blocks[slot]
-			if box.row_end > box.row_first && (b.kind != .Table || int(box.row_end - box.row_first) > table_rows(b)) {
+			if box.row_end > box.row_first && (b.kind != .Table || int(box.row_end - box.row_first) > document.table_rows(b)) {
 				return "a block has more rows than its table"
 			}
 			// Each row of a table starts below the one before it, and its
