@@ -7190,6 +7190,10 @@ mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, wi
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
+	// The places of the figures are of the last layout.
+	if !ctx.layout_valid {
+		return false
+	}
 	markup, w, h, ok := layout.figure_drawing(&ctx.page, int(block))
 	if !ok {
 		return false
