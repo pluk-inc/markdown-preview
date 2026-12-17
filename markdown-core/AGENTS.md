@@ -233,9 +233,15 @@ These came from the maintainer. Do not undo one without asking.
   selection ends them (`front_rows_end`), `front_drag` makes them, and a
   copy has their lines of the source before the text
   (`Front_Entry.lines`, `panel_rows_source`). Open: a key that changes
-  selected rows, and a part of a value in Read mode. The panel is a
-  card with the fill of a code
-  block, in the font of code: the keys in a column, the values beside
+  selected rows, and a part of a value in Read mode. A reader adds an
+  entry (2026-12-17, the maintainer's choice): Return in a value opens
+  an empty row below it with a field of the host for the key
+  (`Panel_Edit.adding`, `mdcore_front_adding`, `mdcore_front_new_key`),
+  and Return or Tab writes "key:" or `key = ""` in a line of its own
+  (`document.front_entry_add`, `mdcore_add_front_entry`); a key that the
+  front matter has, or one that the parser would not read back, is
+  refused. The panel is a card with the fill and the corners of a code
+  block (`CODE_RADIUS`), in the font of code: the keys in a column, the values beside
   them, and each item of a sequence on a token (`Style.token`; the one
   below the pointer is darker, `panel_point`). A reader closes it to its
   first row (`Layout.panel_closed`; the host keeps that in its
