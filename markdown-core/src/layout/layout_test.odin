@@ -2975,3 +2975,25 @@ test_a_selection_marks_the_empty_lines_that_it_goes_over :: proc(t: ^testing.T) 
 	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
 	testing.expect_value(t, len(quads), 5)
 }
+
+// The empty line after a closed alert is laid out with the hidden block:
+// it goes out of the estimate of the rest of the part, so a layout that
+// stops in a long code block after it counts it one time.
+@(test)
+test_the_empty_line_after_a_closed_alert_counts_one_time :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "> [!faq]- Why?\n> Because.\n\n```\n")
+	for i in 0 ..< 4000 {
+		strings.write_string(&b, "a line of code\n")
+	}
+	strings.write_string(&b, "```\n\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 200, 0)
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block && len(part.boxes) == 3)
+	testing.expect(t, block_hidden(&f.page, 1, document.block_at(&f.doc, 1)))
+	testing.expect(t, abs(part.rest - estimate(&f.page, 0, len(part.boxes))) < 0.01)
+}

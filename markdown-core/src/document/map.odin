@@ -708,12 +708,13 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		// With no place, the caret could not get back to the line once
 		// it left it (Backspace after "# " makes such a heading). In a
 		// quote the block can start at a line of only ">" before that
-		// line, so the line is the first one with a "#" after its marks.
+		// line, so the line is the first one with a "#" after the marks
+		// of its quotes and list items ("> - 1. #").
 		if b.kind == .Heading {
 			for at := start; at < min(start + int(b.lines), len(doc.source)); {
 				end, next := line_at(doc.source, at)
 				mark := at
-				for mark < end && (doc.source[mark] == '>' || doc.source[mark] == ' ' || doc.source[mark] == '\t') {
+				for mark < end && strings.index_byte(">-*+.)0123456789 \t", doc.source[mark]) >= 0 {
 					mark += 1
 				}
 				if mark < end && doc.source[mark] == '#' {

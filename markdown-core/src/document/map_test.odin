@@ -292,6 +292,12 @@ test_text_with_no_room_in_the_source_has_no_place_and_an_empty_cell_has_one :: p
 	defer destroy(&quoted)
 	testing.expect_value(t, block_at(&quoted, 0).kind, Block_Kind.Heading)
 	testing.expect_value(t, put_at(&quoted, {block = 0}), 5)
+	// A heading that is a list item: after the marks of the item too.
+	listed := parse("- # \n1. #\n")
+	defer destroy(&listed)
+	testing.expect_value(t, block_at(&listed, 0).kind, Block_Kind.Heading)
+	testing.expect_value(t, put_at(&listed, {block = 0}), 4)
+	testing.expect_value(t, put_at(&listed, {block = 1}), 9)
 }
 
 @(test)

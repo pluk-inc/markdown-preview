@@ -1919,8 +1919,11 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		// are lines after the alert (a line with nothing in it ends a
 		// quote), so they show below its card, as each empty line does.
 		if !l.in_block && block_hidden(l, block, b) {
+			// Its estimate (`estimate_block`) goes out of the rest of the
+			// part, as for a block that shows.
 			top := l.y
 			l.y += f32(b.empties) * empty_height(l)
+			open_part(l).rest -= l.y - top
 			append(&work.boxes, Box{top = top, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows)), after_empty = after_empty(l, block)})
 			show_work(l)
 			continue
