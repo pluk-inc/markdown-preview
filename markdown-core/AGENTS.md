@@ -6060,14 +6060,20 @@ in (Decisions, "Syntax colors"); what is open of them is above
   `<source>` in a `<picture>` with `media="(prefers-color-scheme: dark)"`
   gives the image a second address (`Target.dark`, the first one of its
   `srcset`); one for a light page is the address, and the `<img>` is
-  then the dark one. A source for another media query is none, the
-  first source of a look wins (as in a browser), and an `<img>` or
-  `</picture>` ends the sources (`Html_State.picture`). The parse does
-  not know the look of the page: the layout does
-  (`layout.image_address`, a page whose text is light is dark), so a
-  change of the look asks the host for the other picture and the
-  document is not parsed again. The image popover keeps the address
-  of the `<img>`, which is the one it edits. Not done: an `<img>` with
+  then the dark one. Only a whole `(prefers-color-scheme: dark)` or
+  `light` query counts (entities read first); a source with another
+  or a longer query is none, the first source of a look wins (as in a
+  browser), and an `<img>` or `</picture>` ends the sources
+  (`Html_State.picture`). A source counts only in an open `<picture>`
+  and in the block of its `<img>`: the state ends with each block, so
+  a parse of a part of the document gives what a full parse gives. The
+  parse does not know the look of the page: the host says it
+  (`mdcore_style.dark`, from the same look as the theme colors), and
+  `layout.image_address` picks the address, so a change of the look
+  asks the host for the other picture and the document is not parsed
+  again. The image popover and `mdcore_image_at` give the address of
+  the picture that shows; the popover does not edit an HTML image.
+  Not done: an `<img>` with
   `#gh-dark-mode-only` or `#gh-light-mode-only` (two images, one
   hidden on each look).
 - **2026-12-17** — Raw HTML, `<table>` (phase 7 of
