@@ -3,6 +3,7 @@ package document
 
 import "../base"
 import "core:fmt"
+import "core:strings"
 import "core:testing"
 
 // The blocks of a document as one line for each: its kind (a heading
@@ -290,6 +291,12 @@ test_an_edit_in_a_tag_of_html :: proc(t: ^testing.T) {
 		"a <script>\n\nb\n\nc\n\nd\n\ne\n\n</scrip>\n\nz\n\ny\n",
 		"a\n\nb\n\nc\n\nd\n\ne\n\n</script>\n\nz\n",
 		"a <b>b</b> c <i>d\n\n<p><code>e</code> f</p>\n\n<s>g</s>\n",
+		// A "<details>" across Markdown blocks, one in a quote, and one
+		// with no end tag.
+		"a\n\n<details>\n<summary>S</summary>\n\nb\n\n- c\n\n</details>\n\nd\n\ne\n\nf\n",
+		"> <details open>\n>\n> x\n\ny\n\nz\n",
+		"<details>\n\nb\n\nc\n",
+		"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n\ny\n",
 	}
 	for source in sources {
 		// A typed character, a typed "<", and a byte that goes out.
@@ -444,4 +451,109 @@ base_center :: proc() -> base.Align {
 @(private = "file")
 text_of :: proc(t: ^Text) -> string {
 	return string(t.bytes[:])
+}
+
+// Each block of a source with its marker, its depth of quotes, and the
+// kind and the fold of the alert of a title: "title Details Closed 1: S".
+@(private = "file")
+details_shown :: proc(source: string) -> string {
+	doc := parse(source)
+	defer destroy(&doc)
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	for i in 0 ..< doc.count {
+		b := block_at(&doc, i)
+		if b.marker == .Alert {
+			kind, fold := alert_of(b)
+			append(&out, fmt.tprintf("title %v %v ", kind, fold))
+		}
+		append(&out, fmt.tprintf("%d %d: %s|", b.quote_depth, details_depth(b), string(b.text.bytes[:])))
+	}
+	return string(out[:])
+}
+
+// A "<details>" is a container that folds: its "<summary>" is the title,
+// closed with no `open`, with Markdown blocks or HTML in it, to its end
+// tag, the end of the Markdown container it is in, or the end of the
+// document. It has no ">" of the source: it is in `details_depth`, not in `quote_depth`.
+@(test)
+test_details_is_a_container_that_folds :: proc(t: ^testing.T) {
+	cases := [][2]string {
+		{"<details>\n<summary>Title</summary>\n\nBody text\n\n</details>\n\nAfter\n", "title Details Closed 0 1: Title|0 1: Body text|0 0: After|"},
+		{"<details open>\n<summary>T</summary>\n<p>a</p>\n</details>\n", "title Details Open 0 1: T|0 1: a|"},
+		// No "<summary>": a title with no text, which shows a word.
+		{"<details>\n\nBody\n\n</details>\n", "title Details Closed 0 1: |0 1: Body|"},
+		// In a quote: it ends with the quote.
+		{"> <details>\n> <summary>S</summary>\n>\n> in\n\nout\n", "title Details Closed 1 1: S|1 1: in|0 0: out|"},
+		// No end tag, and an end tag with no start.
+		{"<details>\n<summary>S</summary>\n\nx\n", "title Details Closed 0 1: S|0 1: x|"},
+		{"a\n\n</details>\n\nb\n", "0 0: a|0 0: b|"},
+		// Two, one in the other.
+		{"<details>\n<summary>A</summary>\n<details>\n<summary>B</summary>\n\nc\n\n</details>\n</details>\n\nd\n", "title Details Closed 0 1: A|title Details Closed 0 2: B|0 2: c|0 0: d|"},
+		// An empty "<summary>" is the title, and a comment before one
+		// does not hide it.
+		{"<details>\n<summary></summary>\n<p>Body</p>\n</details>\n", "title Details Closed 0 1: |0 1: Body|"},
+		{"<details>\n<!-- c -->\n<summary>Title</summary>\n\nBody\n\n</details>\n", "title Details Closed 0 1: Title|0 1: Body|"},
+		// An end tag after text: the text after it on its line goes on
+		// in that block, which ends the container.
+		{"<details>\n<summary>S</summary>\nbody</details>after\n\nz\n", "title Details Closed 0 1: S|0 1: body\nafter|0 0: z|"},
+		// After text on its line, a block cannot start: a plain tag. Also
+		// after text that a later line of the block has.
+		{"<div>\na\nb<details>\n\nbody\n\n</details>\n</div>\n", "0 0: a b|0 0: body|"},
+		// After text on the line before, a container.
+		{"<div>\nText\n<details>\n<summary>S</summary>\n\nBody\n\n</details>\n</div>\n", "0 0: Text|title Details Closed 0 1: S|0 1: Body|"},
+		{"<div>\n<img\nsrc=\"i.png\"><details>\n\nbody\n\n</details>\n</div>\n", "0 0: \uFFFC|0 0: body|"},
+		{"<p>x<img src=\"i.png\"><details>\n<summary>S</summary>\n</details></p>\n\nz\n", "0 0: x\uFFFC|0 0: S|0 0: z|"},
+		{"<div>before<details><summary>T</summary>body</details>after</div>\n", "0 0: before\nT\nbody\nafter|"},
+		// The end tag of a "<details>" in one with no container ends
+		// that one, and the end tag of the outer one ends none.
+		{"before<details>\n<details>\n<summary>N</summary>\n\nin\n\n</details>\n\nafter\n\n</details>\n\nlast\n", "0 0: before|title Details Closed 0 1: N|0 1: in|0 0: after|0 0: last|"},
+		// A callout of Markdown with the name is a note.
+		{"> [!details]\n> x\n", "title Note None 1 0: |1 0: x|"},
+	}
+	for c in cases {
+		testing.expectf(t, details_shown(c[0]) == c[1], "%q: %q, not %q", c[0], details_shown(c[0]), c[1])
+	}
+}
+
+// Past the containers that a block knows the kinds of, a "<details>" is a
+// plain tag: the block after the inner ones is in the ones that are open.
+@(test)
+test_details_past_nest_most_are_plain_tags :: proc(t: ^testing.T) {
+	b := strings.builder_make(context.temp_allocator)
+	for _ in 0 ..< NEST_MOST {
+		strings.write_string(&b, "<details open>\n<summary>o</summary>\n\n")
+	}
+	strings.write_string(&b, "<details>\n<summary>deep</summary>\n\nin\n\n</details>\n\ntail\n")
+	doc := parse(strings.to_string(b))
+	defer destroy(&doc)
+	last := block_at(&doc, doc.count - 1)
+	testing.expect_value(t, string(last.text.bytes[:]), "tail")
+	testing.expect_value(t, details_depth(last), NEST_MOST)
+	testing.expect_value(t, nest_depth(last), NEST_MOST)
+}
+
+// A "<details>" that its Markdown container ends is no longer open in the
+// HTML: its `align` does not go on to the blocks after the container.
+@(test)
+test_details_that_a_quote_ends_give_no_align_after_it :: proc(t: ^testing.T) {
+	doc := parse("> <details align=\"center\">\n> <summary>S</summary>\n>\n> in\n\nout\n\n<div>\n\nlast\n\n</div>\n")
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 4)
+	testing.expect_value(t, block_at(&doc, 1).align, base.Align.Center)
+	for i in 2 ..< doc.count {
+		testing.expect_value(t, block_at(&doc, i).align, base.Align{})
+	}
+}
+
+// The block before a "<details>" has its lines to the tag, not the lines
+// of the "<details>": a copy of it has none of them.
+@(test)
+test_the_block_before_details_ends_at_its_tag :: proc(t: ^testing.T) {
+	source := "<div>\nText\n<details>\n<summary>S</summary>\n\nBody\n\n</details>\n</div>\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, string(b.text.bytes[:]), "Text")
+	testing.expect_value(t, b.source + int(b.lines), len("<div>\nText\n"))
 }

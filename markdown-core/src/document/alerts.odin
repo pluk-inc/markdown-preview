@@ -22,6 +22,10 @@ Alert_Kind :: enum u8 {
 	Bug,
 	Example,
 	Quote,
+	// A "<details>" of raw HTML, no kind of a callout: it has no name of
+	// a tag ("[!details]" is a note) and the web renderer has no such
+	// kind.
+	Details,
 }
 
 // A fold mark after the tag of a callout: "-" closes it, "+" opens it.
@@ -36,7 +40,7 @@ Fold :: enum u8 {
 // no kind and no other name of one looks like a note, as in Obsidian.
 alert_kind :: proc(type: string) -> Alert_Kind {
 	for name, kind in ALERT_NAMES {
-		if strings.equal_fold(name, type) {
+		if name != "" && strings.equal_fold(name, type) {
 			return kind
 		}
 	}
@@ -85,6 +89,7 @@ ALERT_NAMES := [Alert_Kind]string {
 	.Bug       = "bug",
 	.Example   = "example",
 	.Quote     = "quote",
+	.Details   = "",
 }
 
 // The kind and the fold of an alert in the number of its title block

@@ -1245,7 +1245,8 @@ These came from the maintainer. Do not undo one without asking.
 - **A block knows its containers, from the outer one in** (2026-12-07,
   with the maintainer's word, before alerts). The quotes and the items
   of lists that a block is in are in its shape: their kinds in order
-  (`Shape.nest`, two bits for each level, 32 levels), how many of the
+  (`Shape.nest`, three bits for each level, 21 levels, since
+  `<details>` on 2026-12-17; two bits and 32 before), how many of the
   inner ones start at it (`opens`), and how many end at it (`closes`).
   The parser sets them (`nest_push`, `nest_close`, `add_block`). Not a
   list of containers in the document with a number in each block, which
@@ -5904,3 +5905,24 @@ in (Decisions, "Syntax colors"); what is open of them is above
   rule that marks make the blocks that a parse with none makes
   (`test_marks_make_no_block_for_an_item_with_no_text`). Not done:
   `<br>` and `<img>` at the caret.
+- **2026-12-17** — Raw HTML, `<details>` (phase 4 of
+  `native-html-tags-plan.md`, decision D3 of the maintainer: the look of
+  a browser). A `<details>` is a container of its own kind
+  (`Nest_Kind.Details`) whose first block is its title, a paragraph with
+  `Marker.Alert` and `Alert_Kind.Details`: the text of its `<summary>`,
+  or with none the word of the host (`mdcore_figure_messages.details`,
+  "Details"). So it folds with the code of alerts (`layout/folds.odin`),
+  closed unless the tag has `open`, and open in an editor. It has no
+  card, no bar, no room, and no record (`push_containers`); the chevron
+  is at the left of the summary, in the look of the text of the page.
+  It has no marks in the source, so it does NOT count in `quote_depth`,
+  which stays the count of ">" that the code of edits reads: a first
+  version counted it there and took it out again for the marks, and the
+  review found six places that read the marks and were missed (the
+  parse of one row of a table, Code Block, list marks...).
+  `details_depth` counts the levels in `Shape.nest` (bit 2 of a level is
+  only `Details`; `Shape` had no byte for a count), and `nest_depth`
+  adds it. It ends at its end tag, at the end of the Markdown container
+  it opened in (`html_details_end` in `leave_block`), or at the end of
+  the document. A parse of a piece does not start in one
+  (`starts_piece` reads `nest_depth`).

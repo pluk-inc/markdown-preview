@@ -30,20 +30,44 @@ alert_title_look :: proc(l: ^Layout, limit: f32 = 0) -> Text_Look {
 // The title of an alert that folds has a chevron after its last line,
 // which points down while the alert is open and right while it is
 // closed, as the web page has it (`summary.markdown-alert-title::after`).
+// The title of a "<details>" is a "<summary>" as a browser shows it: the
+// text of the page after the chevron, at the left of its first line.
 // Returns the y below it.
 @(private)
 place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int, x, y, width: f32) -> f32 {
 	kind, fold := document.alert_of(b)
-	l.work.paras[para].tint = u8(kind) + 1
+	details := kind == .Details
+	if !details {
+		l.work.paras[para].tint = u8(kind) + 1
+	}
 	lines := len(l.work.lines)
-	bottom := place_para(l, para, x + alert_icon_room(l), y, alert_title_room(l, b, width))
+	bottom := place_para(l, para, x + alert_title_x(l, b), y, alert_title_room(l, b, width))
 	if fold != .None && len(l.work.lines) > lines {
-		last := l.work.lines[len(l.work.lines) - 1]
 		size := alert_title_size(l)
+		line := details ? l.work.lines[lines] : l.work.lines[len(l.work.lines) - 1]
+		chevron_x := details ? x : line.x + line.line.width + alert_chevron_room(l) - size
 		icon := alert_closed(l, block, b) ? ICON_CLOSED : ICON_OPEN
-		append(&l.work.decor, Decor{x = last.x + last.line.width + alert_chevron_room(l) - size, y = alert_title_middle(l, last.top, last.height) - size / 2, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
+		y := details ? line.top + (line.height - size) / 2 : alert_title_middle(l, line.top, line.height) - size / 2
+		append(&l.work.decor, Decor{x = chevron_x, y = y, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
 	}
 	return bottom
+}
+
+// True for the title of an alert in the small look of titles
+// (`alert_title_look`); not the title of a "<details>", which has the
+// look of the text of the page.
+alert_small_title :: proc(b: ^document.Block) -> bool {
+	if b == nil || b.marker != .Alert {
+		return false
+	}
+	kind, _ := document.alert_of(b)
+	return kind != .Details
+}
+
+// How far the text of the title of an alert is from the left of its
+// block: after its icon, or after the chevron of a "<details>".
+alert_title_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
+	return alert_small_title(b) ? alert_icon_room(l) : alert_chevron_room(l)
 }
 
 // The middle of the capital letters of the title of an alert in its line
@@ -59,6 +83,9 @@ alert_title_middle :: proc(l: ^Layout, top, height: f32) -> f32 {
 // The room of the text of the title of an alert in the room of its
 // block: after its icon, and before its chevron when it folds.
 alert_title_room :: proc(l: ^Layout, b: ^document.Block, width: f32) -> f32 {
+	if kind, _ := document.alert_of(b); kind == .Details {
+		return max(width - alert_chevron_room(l), ROOM_LEAST)
+	}
 	return max(width - alert_icon_room(l) - (folds(b) ? alert_chevron_room(l) : 0), ROOM_LEAST)
 }
 
@@ -108,6 +135,8 @@ alert_color :: proc(l: ^Layout, kind: document.Alert_Kind) -> base.Color {
 		index = 6
 	case .Quote:
 		return l.style.secondary
+	case .Details:
+		return l.style.text
 	}
 	c := l.style.alert[index]
 	return c.a != 0 ? c : ALERT_COLORS[index]
@@ -131,6 +160,8 @@ ALERT_ICONS := [document.Alert_Kind]string {
 	.Danger = "M9.504.43a1.516 1.516 0 0 1 2.437 1.713L10.415 5.5h2.123c1.57 0 2.346 1.909 1.22 3.004l-7.34 7.142a1.249 1.249 0 0 1-.871.354h-.302a1.25 1.25 0 0 1-1.157-1.723L5.633 10.5H3.462c-1.57 0-2.346-1.909-1.22-3.004L9.503.429Zm1.047 1.074L3.286 8.571A.25.25 0 0 0 3.462 9H6.75a.75.75 0 0 1 .694 1.034l-1.713 4.188 6.982-6.793A.25.25 0 0 0 12.538 7H9.25a.75.75 0 0 1-.683-1.06l2.008-4.418.003-.006a.036.036 0 0 0-.004-.009l-.006-.006-.008-.001c-.003 0-.006.002-.009.004Z",
 	.Bug = "M4.72.22a.75.75 0 0 1 1.06 0l1 .999a3.488 3.488 0 0 1 2.441 0l.999-1a.748.748 0 0 1 1.265.332.75.75 0 0 1-.205.729l-.775.776c.616.63.995 1.493.995 2.444v.327c0 .1-.009.197-.025.292.408.14.764.392 1.029.722l1.968-.787a.75.75 0 0 1 .556 1.392L13 7.258V9h2.25a.75.75 0 0 1 0 1.5H13v.5c0 .409-.049.806-.141 1.186l2.17.868a.75.75 0 0 1-.557 1.392l-2.184-.873A4.997 4.997 0 0 1 8 16a4.997 4.997 0 0 1-4.288-2.427l-2.183.873a.75.75 0 0 1-.558-1.392l2.17-.868A5.036 5.036 0 0 1 3 11v-.5H.75a.75.75 0 0 1 0-1.5H3V7.258L.971 6.446a.75.75 0 0 1 .558-1.392l1.967.787c.265-.33.62-.583 1.03-.722a1.677 1.677 0 0 1-.026-.292V4.5c0-.951.38-1.814.995-2.444L4.72 1.28a.75.75 0 0 1 0-1.06Zm.53 6.28a.75.75 0 0 0-.75.75V11a3.5 3.5 0 1 0 7 0V7.25a.75.75 0 0 0-.75-.75ZM6.173 5h3.654A.172.172 0 0 0 10 4.827V4.5a2 2 0 1 0-4 0v.327c0 .096.077.173.173.173Z",
 	.Example = "M5.75 2.5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5ZM2 14a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm1-6a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM2 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
+	// A "<details>" has no icon of its kind, only its chevron.
+	.Details = "",
 	.Quote = "M1.75 2.5h10.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1 0-1.5Zm4 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5ZM2.5 7.75v6a.75.75 0 0 1-1.5 0v-6a.75.75 0 0 1 1.5 0Z",
 }
 
@@ -190,6 +221,16 @@ alert_icon :: proc(l: ^Layout, icon: Icon) -> []base.Step {
 	}
 	l.icons[icon] = steps
 	return steps
+}
+
+// The title that a title block with no text shows (`document.alert_title`):
+// for a "<details>" with no "<summary>", the word of the host, as a
+// browser shows one.
+alert_default_title :: proc(l: ^Layout, block: int, b: ^document.Block) -> string {
+	if kind, _ := document.alert_of(b); kind == .Details {
+		return (l.words != nil ? l.words : &DEFAULT_WORDS).details
+	}
+	return document.alert_title(l.doc, block)
 }
 
 // The icon of the title of an alert at the start of its line: as high as

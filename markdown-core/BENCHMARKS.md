@@ -5225,3 +5225,17 @@ base hid, and looks for the end tag of each start tag before the
 caret. Not profiled yet: how much of it is the search and how much the
 text that shows. Parse with no caret: +0.5 % instructions, no
 difference that counts.
+
+## Raw HTML, `<details>` (2026-12-17)
+
+A `<details>` is a container that folds, with its level in
+`Shape.nest` (three bits a level now, two before), and `nest_depth`
+counts those levels with one count of bits (`details_depth`).
+
+`core.py --base origin/feature/native-html-tags-at-caret --documents
+all`. No time that counts. The instructions count in two rows of
+`long`, the same in a later view (3.93 ms both) and a new width at
+the end (8.32 to 8.28 ms): +1.4 % each, the count of bits in each
+`nest_depth` of the layout. The other rows that the report marks are
+times with the same instructions, which it says to measure again.
+No document of the corpus has a `<details>`.

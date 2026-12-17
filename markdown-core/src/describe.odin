@@ -155,7 +155,7 @@ host_block :: proc(ctx: ^Ctx, block: int, part: ^document.Part, b: ^document.Blo
 		}
 		h.alert_kind, h.fold = c.int(alert), c.int(fold)
 		// The title that the page shows: its own, or its type.
-		title := len(b.text.bytes) > 0 ? string(b.text.bytes) : document.alert_title(&ctx.doc, block)
+		title := len(b.text.bytes) > 0 ? string(b.text.bytes) : layout.alert_default_title(&ctx.page, block, b)
 		h.name_len = c.long(copy_name(h.name[:], title))
 	}
 	if ctx.layout_valid {

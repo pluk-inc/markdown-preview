@@ -42,6 +42,7 @@ Html_Tag :: enum u8 {
 	Cite,
 	Code,
 	Del,
+	Details,
 	Dfn,
 	Div,
 	Em,
@@ -65,6 +66,7 @@ Html_Tag :: enum u8 {
 	Strong,
 	Style,
 	Sub,
+	Summary,
 	Sup,
 	Template,
 	Textarea,
@@ -84,6 +86,7 @@ html_tag_names := [Html_Tag]string {
 	.Cite     = "cite",
 	.Code     = "code",
 	.Del      = "del",
+	.Details  = "details",
 	.Dfn      = "dfn",
 	.Div      = "div",
 	.Em       = "em",
@@ -107,6 +110,7 @@ html_tag_names := [Html_Tag]string {
 	.Strong   = "strong",
 	.Style    = "style",
 	.Sub      = "sub",
+	.Summary  = "summary",
 	.Sup      = "sup",
 	.Template = "template",
 	.Textarea = "textarea",
@@ -167,7 +171,7 @@ html_tag_starts :: proc(s: string) -> bool {
 // starts and where one ends.
 html_is_block :: proc(tag: Html_Tag) -> bool {
 	#partial switch tag {
-	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6:
+	case .P, .Div, .Center, .H1, .H2, .H3, .H4, .H5, .H6, .Details, .Summary:
 		return true
 	}
 	return false

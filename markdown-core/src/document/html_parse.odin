@@ -24,12 +24,18 @@ import "../base"
 Html_Open :: struct {
 	tag:   Html_Tag,
 	align: Maybe(base.Align),
+	// A "<details>" with no container (`html_details_open`): its end tag
+	// ends none.
+	flat:  bool,
 }
 
 @(private)
 Html_State :: struct {
 	// The tags that are open, the outer ones first.
 	open:   [dynamic]Html_Open,
+	// The "<details>" whose end tag came in the text of a block: they end
+	// with that block (`html_details_ended`).
+	ending: int,
 	// The lines of the block of HTML that the parser is in, with a line
 	// break after each, and where each line is in what is parsed: the
 	// offset in `text`, the offset in the source, and its length.
@@ -641,6 +647,11 @@ Html_Run :: struct {
 	ended:       bool,
 	// The line of the source that the open run started at.
 	line:        int,
+	// Where the last text that the block of HTML put in a block ends, in
+	// its text; -1 for none. And how far after it the text is known to
+	// have no line break (`html_after_text`).
+	text_end:    int,
+	no_break:    int,
 	// The block of HTML shows as its source (the caret is in it): its
 	// tags are read for what they say of the blocks after it, and no
 	// text of it is made.
@@ -687,6 +698,8 @@ html_run_text :: proc(p: ^Parser, run: ^Html_Run, offset: int) -> bool {
 	if run.source {
 		return false
 	}
+	// What comes at the offset goes in the block that is open.
+	run.text_end = max(run.text_end, offset + 1)
 	if p.cur != nil && !run.ended {
 		return true
 	}
@@ -760,6 +773,11 @@ html_source_block :: proc(p: ^Parser, reveal: int) {
 	}
 	p.at_end, p.at_end_known = h.range[1], true
 	p.first_line, p.line_waits = false, false
+	// The source is no title of a "<details>" (an editor shows each
+	// one open).
+	if p.alert.kind == .Details {
+		p.alert.waits = false
+	}
 	open_text(p, .Paragraph)
 	p.block.two_shapes, p.block.html_source = true, true
 	p.block.card = true
@@ -802,8 +820,9 @@ html_block_end :: proc(p: ^Parser) {
 	h := &p.html
 	s := string(h.text[:])
 	run := Html_Run {
-		first = p.doc.count,
-		space = -1,
+		first    = p.doc.count,
+		space    = -1,
+		text_end = -1,
 	}
 	// With the caret in the block of HTML (in Edit Mode, where marks
 	// show at the caret), it shows as its source.
@@ -849,6 +868,7 @@ html_block_end :: proc(p: ^Parser) {
 				}
 				append_text(p, s[i:end], source, end - i)
 				i = end
+				run.text_end = end
 			}
 		case .Open:
 			switch {
@@ -864,7 +884,10 @@ html_block_end :: proc(p: ^Parser) {
 				html_close_text_tags(h)
 				if !token.closed {
 					align := html_align_of(token.attributes)
-					append(&h.open, Html_Open{tag, tag == .Center ? base.Align.Center : align})
+					append(&h.open, Html_Open{tag = tag, align = tag == .Center ? base.Align.Center : align})
+					if tag == .Details {
+						html_details_open(p, &run, token, s, at)
+					}
 				}
 			case run.source:
 				// Only the tags that say something of later blocks.
@@ -899,6 +922,25 @@ html_block_end :: proc(p: ^Parser) {
 			switch {
 			case html_is_block(tag):
 				html_run_end(p, &run)
+				#partial switch tag {
+				case .Details:
+					// The start tag that it ends, the inner one, says if
+					// it has a container.
+					#reverse for open in h.open {
+						if open.tag == .Details {
+							if !open.flat && !p.in_table {
+								html_details_close(p)
+							}
+							break
+						}
+					}
+				case .Summary:
+					// An empty "<summary>" is a title with no text, not
+					// the next block.
+					if p.alert.waits && p.alert.kind == .Details && html_run_text(p, &run, token.start) {
+						html_run_end(p, &run)
+					}
+				}
 				// To the tag that it ends, with the tags in that one;
 				// nothing for an end tag with no start.
 				#reverse for open, i in h.open {
@@ -913,6 +955,13 @@ html_block_end :: proc(p: ^Parser) {
 				html_style(h, tag, false)
 			}
 		}
+		// A tag that put something in a block (a picture, a line break,
+		// a title with no text) is in it to its end, which can be on a
+		// later line. Not text, whose end is its last word
+		// (`html_block_end`, `.Text`), not the white space after it.
+		if token.kind != .Text && run.text_end > token.start {
+			run.text_end = max(run.text_end, token.end)
+		}
 	}
 	html_run_end(p, &run)
 	html_link_close(p)
@@ -924,6 +973,122 @@ html_block_end :: proc(p: ^Parser) {
 	// A paragraph and a heading do not go on after their block of HTML:
 	// the Markdown after it is other blocks.
 	html_close_text_tags(h)
+}
+
+// A "<details>" starts a container (`Nest_Kind.Details`) that folds as
+// an alert does: closed, or open with the attribute `open`. Its first
+// block is its title (`Marker.Alert`, `Alert_Kind.Details`), the text of
+// its "<summary>"; with no "<summary>" after the tag, a title with no
+// text of its own at the line of the tag, which shows the word of the
+// host ("Details"). `next`: the text after the tag in its block of HTML.
+// A "<details>" is a plain tag with no container where a block cannot
+// start at it: in a table, past the containers that a block knows the
+// kinds of (`NEST_MOST`), and after text on its line, as each block has
+// lines of its own (its title would start where that text does).
+@(private = "file")
+html_details_open :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: int) {
+	if p.in_table || len(p.nest) >= NEST_MOST || html_after_text(p, run, s, token.start) {
+		p.html.open[len(p.html.open) - 1].flat = true
+		return
+	}
+	next := s[at:]
+	html_run_end(p, run)
+	// The block before has the lines to the tag, not the lines of the
+	// "<details>" (`html_run_text`).
+	if p.cur != nil {
+		line := line_start(p.bytes, max(html_block_source(p, token.start), 0))
+		p.block.lines = u32(max(line - p.block.source, 0))
+	}
+	close_text(p)
+	nest_push(p, .Details)
+	_, open := html_attribute(token.attributes, "open")
+	p.alert = {kind = .Details, fold = open ? .Open : .Closed, waits = true}
+	at := 0
+	for {
+		t := html_next(next, &at) or_break
+		if t.kind == .Comment || (t.kind == .Text && strings.trim_space(next[t.start:t.end]) == "") {
+			continue
+		}
+		if t.kind == .Open && html_tag(t.name) == .Summary {
+			return
+		}
+		break
+	}
+	if html_run_text(p, run, token.start) {
+		html_run_end(p, run)
+	}
+}
+
+// True when the text of the block that is open is on the line of an
+// offset of the text of the block of HTML: no line break between the
+// two. What was looked at is not looked at again (`Html_Run.no_break`),
+// so many tags on one long line take one pass over it.
+@(private = "file")
+html_after_text :: proc(p: ^Parser, run: ^Html_Run, s: string, offset: int) -> bool {
+	if p.cur == nil || run.text_end < 0 {
+		return false
+	}
+	from := max(run.text_end, run.no_break)
+	for i in from ..< offset {
+		if s[i] == '\n' || s[i] == '\r' {
+			return false
+		}
+	}
+	run.no_break = offset
+	return true
+}
+
+// A "</details>" ends the inner container when it is a "<details>":
+// not one that a Markdown container in it still has open, and none for
+// an end tag with no start.
+// With the text of a block open, it ends with that block: the text
+// after it on its line goes on in the block (`html_details_ended`).
+@(private = "file")
+html_details_close :: proc(p: ^Parser) -> bool {
+	top := len(p.nest) - 1 - p.html.ending
+	if top < 0 || p.nest[top].kind != .Details {
+		return false
+	}
+	if p.cur != nil {
+		p.html.ending += 1
+		return true
+	}
+	nest_close(p)
+	pop(&p.nest)
+	p.alert = {}
+	return true
+}
+
+// Ends the "<details>" whose end tag came in the text of the block that
+// was just added (`push_block`).
+@(private)
+html_details_ended :: proc(p: ^Parser) {
+	for ; p.html.ending > 0; p.html.ending -= 1 {
+		nest_close(p)
+		pop(&p.nest)
+		p.alert = {}
+	}
+}
+
+// Ends each "<details>" that is open in the inner Markdown container:
+// that container ends (and the document, at its end).
+@(private)
+html_details_end :: proc(p: ^Parser) {
+	if len(p.nest) == 0 || p.nest[len(p.nest) - 1].kind != .Details {
+		return
+	}
+	close_text(p)
+	for html_details_close(p) {
+		// Its start tag, and the tags in it, are no longer open: no
+		// `align` of them goes on to the blocks after the container.
+		h := &p.html
+		#reverse for open, i in h.open {
+			if open.tag == .Details && !open.flat {
+				resize(&h.open, i)
+				break
+			}
+		}
+	}
 }
 
 // Ends the tags of a paragraph and of a heading that are open at the
