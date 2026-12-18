@@ -354,7 +354,7 @@
 "App links" = "外部アプリへのリンク";
 "Renderer" = "レンダラ";
 "Use the classic renderer" = "クラシックレンダラを使用";
-"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "以前のバージョンのレンダラです。完全な編集モードを備えていますが、ドキュメントを開く速度が遅く、より多くのメモリを使用します。";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "クラシックレンダラはWebビューを使用します。新しいレンダラで何かが正常に動作しない場合は、有効にしてください。新しいレンダラが完成したら削除されます。";
 "Code block language" = "コードブロックの言語";
 "Code" = "コード";
 "Use “%@”" = "「%@」を使用";

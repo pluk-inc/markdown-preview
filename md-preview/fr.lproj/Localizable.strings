@@ -354,7 +354,7 @@
 "App links" = "Liens vers des apps";
 "Renderer" = "Moteur de rendu";
 "Use the classic renderer" = "Utiliser le moteur de rendu classique";
-"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "Le moteur de rendu des versions précédentes. Il offre le mode Édition complet, mais ouvre les documents plus lentement et consomme davantage de mémoire.";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "Le moteur de rendu classique utilise une vue web. Activez-le si quelque chose ne fonctionne pas dans le nouveau moteur de rendu. Il sera supprimé lorsque le nouveau moteur de rendu sera terminé.";
 "Code block language" = "Langage du bloc de code";
 "Code" = "Code";
 "Use “%@”" = "Utiliser « %@ »";
