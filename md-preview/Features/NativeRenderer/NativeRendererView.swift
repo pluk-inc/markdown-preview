@@ -6063,13 +6063,19 @@ extension NativeRendererView {
     /// Copies the text of a diagram, with no white space at its end, as
     /// the web page copies it.
     private func copyFigureSource(_ block: Int) {
+        guard let text = figureSource(block) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The text of a diagram, with no white space at its end. `nil` for
+    /// a block with none.
+    private func figureSource(_ block: Int) -> String? {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
-        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return }
-        let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
     #if DEBUG
@@ -6106,14 +6112,15 @@ extension NativeRendererView {
     #endif
 
     /// The diagram in a window of its own, the one of the web page
-    /// (`NativeRendererAppParts.presentDiagram`), with the title of the heading above it.
+    /// (`NativeRendererAppParts.presentDiagram`), with the title of the heading above it
+    /// and the text of the diagram for the Share and Copy of that window.
     private func openFigureInWindow(_ block: Int, top: CGFloat) {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
         guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        appParts?.presentDiagram(svg: svg, title: sectionTitle(atTop: top), of: self)
+        appParts?.presentDiagram(svg: svg, source: figureSource(block) ?? "", title: sectionTitle(atTop: top), of: self)
     }
 }
 

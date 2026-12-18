@@ -27,6 +27,7 @@ protocol NativeRendererAppParts {
     /// The editor shows the Markdown source, not the page (View > Show
     /// Markdown Source).
     var editorShowsSource: Bool { get }
-    /// Opens a diagram of `page` alone in a window, from its SVG.
-    func presentDiagram(svg: String, title: String?, of page: NativeRendererView)
+    /// Opens a diagram of `page` alone in a window, from its SVG. `source`
+    /// is the text of the diagram, for Share and Copy there.
+    func presentDiagram(svg: String, source: String, title: String?, of page: NativeRendererView)
 }

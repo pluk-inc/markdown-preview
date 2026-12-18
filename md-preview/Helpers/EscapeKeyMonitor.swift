@@ -8,7 +8,9 @@
 //  ever sees the keystroke — a local key monitor does.
 //
 //  Sheets and windows do not need this: they are key, so overriding
-//  `cancelOperation(_:)` is the right mechanism there.
+//  `cancelOperation(_:)` is the right mechanism there. The exception is a
+//  window whose first responder takes the keys itself (the native page, a
+//  web view): `PreviewPanelWindow` uses the monitor.
 //
 
 import Cocoa
