@@ -230,6 +230,14 @@ indented_code :: proc(b: ^Block) -> bool {
 	return b.kind == .Code && !b.fenced && !b.two_shapes
 }
 
+// A table of Markdown, with a row on each line of pipes: not a table of
+// raw HTML (`html_table`), which is edited as its HTML and whose cells
+// have no pipes. The edits and the copies that write rows of pipes are
+// for this one only.
+markdown_table :: proc(b: ^Block) -> bool {
+	return b.kind == .Table && !b.two_shapes
+}
+
 // How many levels of a kind a block knows, with no loop over them.
 nest_count :: proc(b: ^Block, kind: Nest_Kind) -> int {
 	k := u64(kind)

@@ -701,15 +701,7 @@ html_inline :: proc(p: ^Parser, text: [^]u8, piece: string) {
 			#partial switch tag {
 			case .Br:
 				if text_open(p) {
-					// The tag is the source of the break: an offset after
-					// it is on the new line (the caret after a Return in a
-					// cell of a table).
-					start, last := place(h, source, before, token.start), place(h, source, before, token.end - 1)
-					if start >= 0 && last >= start {
-						append_text(p, "\n", start, last + 1 - start, line_break = true, whole = true)
-					} else {
-						append_text(p, "\n", line_break = true)
-					}
+					html_break(p, place(h, source, before, token.start), place(h, source, before, token.end - 1))
 					h.broke = true
 				}
 			case .A:
@@ -797,6 +789,8 @@ Html_Run :: struct {
 	// before it finds the same one, with no second search. -1: none yet.
 	pre_from:    int,
 	pre_close:   int,
+	// An offset with no "</table>" after it (`html_table`), -1 for none.
+	table_none:  int,
 	// The block of HTML shows as its source (the caret is in it): its
 	// tags are read for what they say of the blocks after it, and no
 	// text of it is made.
@@ -1095,6 +1089,442 @@ html_pre :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^
 	return true
 }
 
+// A "<table>" whose start tag starts its line and whose end tag ends its
+// line, in the same block of HTML, is a table (`Block_Kind.Table`), as
+// the web page shows it: a row for each "<tr>", a cell for each "<td>"
+// or "<th>", and the first row the header (the table of the document
+// has one). A cell has the text, the styles, the links, the pictures,
+// and the line breaks of its tags; a tag of a block in it ("<p>",
+// "<div>") starts a line. `align` on a cell aligns its column (the
+// first cell of the column that has one). `colspan` and `rowspan` give
+// empty cells after the cell and below it, so the text stays in its
+// column; the cells are not joined. Text out of the cells (a
+// "<caption>") does not show. The edge of a cell is the source between
+// its tags, for a click in it; the table is edited as its HTML, never
+// as Markdown (`two_shapes`, `markdown_table`). A table in a cell, or
+// an end tag in a later block of HTML (an empty line in the table),
+// leaves the tags plain (false).
+@(private = "file")
+html_table :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at: ^int) -> bool {
+	if run.source || p.in_table || !html_starts_line(s, token.start) {
+		return false
+	}
+	// Its "</table>", read as tags are (not in a comment, a value, or
+	// the text of a "<script>"); a "<table>" before it is a table in a
+	// cell. With no "</table>" after an offset, none of the "<table>"
+	// tags after it has one (`Html_Run.table_none`), so a block of many
+	// is read one time.
+	if run.table_none >= 0 && at^ >= run.table_none {
+		return false
+	}
+	close, close_end := -1, -1
+	for i := at^; i < len(s); {
+		tag_token := html_next(s, &i) or_break
+		if tag_token.kind != .Open && tag_token.kind != .Close {
+			continue
+		}
+		tag := html_tag(tag_token.name)
+		if tag_token.kind == .Open && html_text_is_hidden(tag) && !tag_token.closed {
+			i = html_hidden_end(s, i, tag)
+		} else if tag == .Table {
+			if tag_token.kind == .Open {
+				return false
+			}
+			close, close_end = tag_token.start, tag_token.end
+			break
+		}
+	}
+	if close < 0 {
+		run.table_none = at^
+		return false
+	}
+	if !html_ends_line(s, close_end) {
+		return false
+	}
+	html_close_text_tags(&p.html)
+	line := html_split(p, run, token.start)
+	run.space = -1
+	t := Html_Table {
+		rows     = make([dynamic]Html_Row, context.temp_allocator),
+		down     = make([dynamic]int, context.temp_allocator),
+		reserved = make([dynamic]int, context.temp_allocator),
+	}
+	p.in_table = true
+	inner := s[:close]
+	for i := at^; i < close; {
+		token := html_next(inner, &i) or_break
+		switch token.kind {
+		case .Comment:
+		case .Text:
+			if p.cur != &p.cell {
+				continue
+			}
+			for j := token.start; j < token.end; {
+				if is_html_space(inner[j]) {
+					if run.space < 0 {
+						run.space = j
+					}
+					j += 1
+					run.space_end = j
+					continue
+				}
+				html_cell_line(p, &t)
+				html_space(p, run, run.space_end)
+				j = html_text_piece(p, inner, j, token.end, true)
+			}
+		case .Open:
+			tag := html_tag(token.name)
+			if html_text_is_hidden(tag) && !token.closed {
+				i = html_hidden_end(inner, i, tag)
+				continue
+			}
+			#partial switch tag {
+			case .Tr:
+				html_cell_end(p, &t, token.start)
+				html_row_end(p, &t)
+				html_row_start(p, &t)
+			case .Td, .Th:
+				html_cell_end(p, &t, token.start)
+				html_cell_start(p, &t, token)
+				run.space = -1
+			case:
+				if p.cur != &p.cell {
+					break
+				}
+				// The space before a link or a style is no text of it.
+				if html_tag_is_mark(tag) {
+					html_cell_line(p, &t)
+					html_space(p, run, run.space_end)
+				}
+				if html_style(&p.html, tag, true) || html_picture(&p.html, tag, token) {
+					break
+				}
+				from, last := html_block_source(p, token.start), html_block_source(p, token.end - 1)
+				if tag == .A {
+					html_cell_line(p, &t)
+					html_space(p, run, run.space_end)
+					html_link_open(p, token)
+				} else if tag == .Img {
+					html_cell_line(p, &t)
+					html_space(p, run, run.space_end)
+					html_image(p, token, from, last + 1 - from)
+				} else if tag == .Br {
+					t.line = nil
+					html_break(p, from, last)
+					run.space = -1
+				} else if html_is_block(tag) {
+					html_block_line(p, &t, run, from, last)
+				}
+			}
+		case .Close:
+			tag := html_tag(token.name)
+			#partial switch tag {
+			case .Td, .Th, .Thead, .Tbody, .Tfoot:
+				html_cell_end(p, &t, token.start)
+			case .Tr:
+				html_cell_end(p, &t, token.start)
+				html_row_end(p, &t)
+			case .A:
+				html_link_close(p)
+			case:
+				if html_is_block(tag) && p.cur == &p.cell {
+					html_block_line(p, &t, run, html_block_source(p, token.start), html_block_source(p, token.end - 1))
+				} else if !html_style(&p.html, tag, false) {
+					html_picture(&p.html, tag, token)
+				}
+			}
+		}
+	}
+	html_cell_end(p, &t, close)
+	html_row_end(p, &t)
+	run.space = -1
+	p.in_table = false
+	// A picture in a cell marks the table that the parser has open
+	// (`append_object`): this one.
+	defer p.table.pictured = false
+	if t.columns == 0 {
+		return false
+	}
+	later := html_place_block(p, run, line)
+	b := start_block(p, .Table)
+	html_made_block(p, &b, later)
+	b.columns = t.columns
+	b.pictured = p.table.pictured
+	// The rows that are in the limit of cells (`max_cells`), the ones
+	// that the table keeps.
+	kept := min(len(t.rows), p.max_cells / t.columns)
+	cells := make([dynamic]Text, 0, t.columns * kept)
+	edges := make([dynamic]Cell_Edge, 0, t.columns * kept)
+	aligns := make([]base.Align, t.columns)
+	known := make([]bool, t.columns, context.temp_allocator)
+	if kept < len(t.rows) || t.full {
+		p.doc.cells_cut = true
+	}
+	// The text of the rows that are cut, and its places: from the first
+	// of them on, the places are of no cell.
+	for &row in t.rows[kept:] {
+		for &cell in row {
+			if cell.from >= 0 && p.places != nil {
+				resize(p.places, min(len(p.places), cell.places[0]))
+			}
+			text_destroy(&cell.text)
+		}
+	}
+	for row in t.rows[:kept] {
+		for column in 0 ..< t.columns {
+			cell := column < len(row) ? row[column] : Html_Cell{from = -1, to = -1}
+			if cell.from >= b.source && cell.to >= cell.from {
+				append(&edges, Cell_Edge{u32(cell.from - b.source), u32(cell.to - b.source)})
+			} else {
+				// A cell with no source of its own: a place at the end of
+				// the one before it.
+				end := len(edges) > 0 ? edges[len(edges) - 1][1] : 0
+				append(&edges, Cell_Edge{MISSING | end, end})
+			}
+			// The pieces of its text are of this cell of the table.
+			if p.places != nil {
+				for &place in p.places^[cell.places[0]:cell.places[1]] {
+					place.cell = len(cells)
+				}
+			}
+			append(&cells, cell.text)
+			if align, has := cell.align.?; has && !known[column] {
+				aligns[column], known[column] = align, true
+			}
+		}
+	}
+	b.cells, b.aligns, b.edges = cells[:], aligns, edges[:]
+	p.doc.cells_most = max(p.doc.cells_most, len(b.cells))
+	html_block_ends(p, &b, close_end)
+	add_block(p, b)
+	run.line = line
+	run.text_end = close_end
+	at^ = close_end
+	return true
+}
+
+@(private = "file")
+Html_Table :: struct {
+	rows:    [dynamic]Html_Row,
+	// For each column: how many rows below a cell of `rowspan` still
+	// have an empty cell there, and the columns where that is more than
+	// 0 (some of them 0 already, until a row ends): the end of a row
+	// looks at these only, not at all columns.
+	down:     [dynamic]int,
+	reserved: [dynamic]int,
+	// The last row is open: a cell after it is in it, not in a new row.
+	row_open: bool,
+	// The cells made so far, empty ones too, and that they are as many
+	// as a table can have (`max_cells`): the cells after that are cut
+	// (their text is read and dropped), with no memory for them.
+	made:     int,
+	full:     bool,
+	// A tag of a block came in the text of the cell (its source): the
+	// next text of the cell starts on a new line (`html_cell_line`).
+	line:     Maybe([2]int),
+	// The most cells of a row, and the cell that is open in the last row
+	// (-1 for a cell that is cut, whose places start at `cut_places`).
+	columns:    int,
+	cell:       int,
+	cut_places: int,
+}
+
+@(private = "file")
+Html_Row :: [dynamic]Html_Cell
+
+@(private = "file")
+Html_Cell :: struct {
+	text:     Text,
+	align:    Maybe(base.Align),
+	// The source between its start tag and the tag that ends it, -1
+	// for none.
+	from, to: int,
+	// Its pieces in `Parser.places`.
+	places:   [2]int,
+}
+
+// A "<td>" or a "<th>": its cell, with the empty cells of its `colspan`
+// after it and of its `rowspan` below it.
+@(private = "file")
+html_cell_start :: proc(p: ^Parser, t: ^Html_Table, token: Html_Token) {
+	if !t.row_open {
+		html_row_start(p, t)
+	}
+	t.line = nil
+	t.cell = -1
+	t.cut_places = p.places != nil ? len(p.places) : 0
+	p.cur = &p.cell
+	if !t.row_open {
+		return
+	}
+	row := &t.rows[len(t.rows) - 1]
+	// The cells that a "rowspan" above covers come first.
+	html_cells_down(p, t, row)
+	first := p.places != nil ? len(p.places) : 0
+	if !html_cell_add(p, t, row, Html_Cell{from = html_block_source(p, token.end), to = -1, align = html_align_of(token.attributes), places = {first, first}}) {
+		return
+	}
+	column, span, down := len(row) - 1, html_count(token, "colspan"), html_count(token, "rowspan") - 1
+	t.cell = column
+	for len(t.down) < column + span {
+		append(&t.down, 0)
+	}
+	for c in column ..< column + span {
+		if c > column && !html_cell_add(p, t, row, Html_Cell{from = -1, to = -1}) {
+			break
+		}
+		if t.down[c] == 0 && down > 0 {
+			append(&t.reserved, c)
+		}
+		t.down[c] = max(t.down[c], down)
+	}
+}
+
+// A new row, if the table can have more cells.
+@(private = "file")
+html_row_start :: proc(p: ^Parser, t: ^Html_Table) {
+	if !t.full {
+		append(&t.rows, make(Html_Row, context.temp_allocator))
+		t.row_open = true
+	}
+}
+
+// A cell at the end of a row, false when the table has as many cells as
+// it can have.
+@(private = "file")
+html_cell_add :: proc(p: ^Parser, t: ^Html_Table, row: ^Html_Row, cell: Html_Cell) -> bool {
+	if t.made >= p.max_cells {
+		t.full = true
+		return false
+	}
+	append(row, cell)
+	t.made += 1
+	return true
+}
+
+// The end of the cell that is open: its text, and the end of its source.
+@(private = "file")
+html_cell_end :: proc(p: ^Parser, t: ^Html_Table, end: int) {
+	if p.cur != &p.cell {
+		return
+	}
+	p.cur = nil
+	html_link_close(p)
+	html_styles_end(&p.html)
+	html_picture_clear(&p.html)
+	if t.cell < 0 {
+		// A cell that is cut: no text, and no places.
+		cut := text_make(&p.cell)
+		text_destroy(&cut)
+		if p.places != nil {
+			resize(p.places, t.cut_places)
+		}
+		return
+	}
+	row := &t.rows[len(t.rows) - 1]
+	cell := &row[t.cell]
+	cell.text = text_make(&p.cell)
+	cell.places[1] = p.places != nil ? len(p.places) : 0
+	if to := html_block_source(p, end); to >= cell.from {
+		cell.to = to
+	}
+	html_cells_down(p, t, row)
+	t.columns = max(t.columns, len(row))
+}
+
+// The end of a row ("</tr>", or a "<tr>" or the end of the table after
+// it): the cells of a "rowspan" above it that no cell of the row came
+// to are in it too, so a row with only such cells is a row. A row with
+// no cells at all ("<tr></tr>") is none, as a browser shows it with no
+// height.
+@(private = "file")
+html_row_end :: proc(p: ^Parser, t: ^Html_Table) {
+	if !t.row_open {
+		return
+	}
+	t.row_open = false
+	row := &t.rows[len(t.rows) - 1]
+	last, kept := -1, 0
+	for c in t.reserved {
+		if c >= len(row) && t.down[c] > 0 {
+			t.down[c] -= 1
+			last = max(last, c)
+		}
+		if t.down[c] > 0 {
+			t.reserved[kept] = c
+			kept += 1
+		}
+	}
+	resize(&t.reserved, kept)
+	for len(row) <= last && html_cell_add(p, t, row, Html_Cell{from = -1, to = -1}) {
+	}
+	if len(row) == 0 {
+		pop(&t.rows)
+	}
+	t.columns = max(t.columns, len(row))
+}
+
+// A start or an end tag of a block in a cell ("<p>", "</div>"): the text
+// after it is on a new line, with the tag as the source of the break.
+@(private = "file")
+html_block_line :: proc(p: ^Parser, t: ^Html_Table, run: ^Html_Run, from, last: int) {
+	if t.line == nil {
+		t.line = [2]int{from, last}
+	}
+	run.space = -1
+}
+
+// Before text or an object of a cell: the line break of a tag of a block
+// before it, if the cell has text before the tag and that text does not
+// end its line already. So "<p>one</p>two" is two lines and "<p>one</p>"
+// is one, with no empty line at its end.
+@(private = "file")
+html_cell_line :: proc(p: ^Parser, t: ^Html_Table) {
+	tag, has := t.line.?
+	if !has {
+		return
+	}
+	t.line = nil
+	if n := len(p.cell.bytes); n > 0 && p.cell.bytes[n - 1] != '\n' {
+		html_break(p, tag[0], tag[1])
+	}
+}
+
+// The empty cells of a row where a cell above it has a "rowspan".
+@(private = "file")
+html_cells_down :: proc(p: ^Parser, t: ^Html_Table, row: ^Html_Row) {
+	for len(row) < len(t.down) && t.down[len(row)] > 0 {
+		t.down[len(row)] -= 1
+		if !html_cell_add(p, t, row, Html_Cell{from = -1, to = -1}) {
+			break
+		}
+	}
+}
+
+// The line break of a "<br>" whose first and last bytes are at `from`
+// and `last` of the source (-1 for none): the tag is the source of the
+// break, so an offset after it is on the new line (the caret after a
+// Return in a cell of a table).
+@(private = "file")
+html_break :: proc(p: ^Parser, from, last: int) {
+	if from >= 0 && last >= from {
+		append_text(p, "\n", from, last + 1 - from, line_break = true, whole = true)
+	} else {
+		append_text(p, "\n", line_break = true)
+	}
+}
+
+// The number of a "colspan" or a "rowspan": 1 to 100, 1 for none.
+@(private = "file")
+html_count :: proc(token: Html_Token, name: string) -> int {
+	value, has := html_attribute(token.attributes, name)
+	if !has {
+		return 1
+	}
+	n, ok := strconv.parse_int(strings.trim_space(value), 10)
+	return ok ? clamp(n, 1, 100) : 1
+}
+
 // The bytes of the source of a line break of the text of the block of
 // HTML: from the end of its line (a "\r" of CRLF too) to the start of
 // the text of the next line (after the marks of a quote).
@@ -1183,6 +1613,7 @@ html_block_end :: proc(p: ^Parser) {
 		text_end  = -1,
 		pre_from  = -1,
 		pre_close = -1,
+		table_none = -1,
 	}
 	// With the caret in the block of HTML (in Edit Mode, where marks
 	// show at the caret), it shows as its source.
@@ -1228,6 +1659,7 @@ html_block_end :: proc(p: ^Parser) {
 					html_hide(p, tag, html_block_source(p, token.end - 1) + 1, h.range[1])
 				}
 			case tag == .Pre && html_pre(p, &run, token, s, &at):
+			case tag == .Table && html_table(p, &run, token, s, &at):
 			case html_is_block(tag):
 				html_run_end(p, &run)
 				// A paragraph or a heading ends where the next block

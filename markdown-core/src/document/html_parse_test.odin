@@ -785,3 +785,151 @@ test_picture_sources_for_a_dark_page :: proc(t: ^testing.T) {
 	testing.expect_value(t, image(&other, last).address, "near.png")
 	testing.expect_value(t, image(&other, last).dark, "")
 }
+
+// A "<table>" of raw HTML is a table: a row for each "<tr>", the first
+// row the header, the text, styles, links, and pictures of its cells,
+// the alignment of `align`, and empty cells for `colspan` and
+// `rowspan`. It has no table edits.
+@(test)
+test_html_table :: proc(t: ^testing.T) {
+	cell :: proc(doc: ^Document, block, i: int) -> string {
+		return string(block_at(doc, block).cells[i].bytes[:])
+	}
+	doc := parse(`Before.
+
+<table>
+  <tr>
+    <th>Name</th>
+    <th align="right">Count</th>
+  </tr>
+  <tr>
+    <td><b>Apples</b>
+      and pears</td>
+    <td>12</td>
+  </tr>
+  <tr><td colspan="2">Both<br>lines</td></tr>
+  <tr><td rowspan="2">Tall</td><td>a</td></tr>
+  <tr><td>b</td></tr>
+</table>
+
+After.
+`)
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 3)
+	b := block_at(&doc, 1)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect_value(t, b.columns, 2)
+	testing.expect_value(t, len(b.cells), 10)
+	testing.expect_value(t, b.aligns[1], base.Align.Right)
+	testing.expect_value(t, cell(&doc, 1, 0), "Name")
+	testing.expect_value(t, cell(&doc, 1, 2), "Apples and pears")
+	testing.expect(t, .Bold in b.cells[2].spans[0].style)
+	testing.expect_value(t, cell(&doc, 1, 3), "12")
+	testing.expect_value(t, cell(&doc, 1, 4), "Both\nlines")
+	testing.expect_value(t, cell(&doc, 1, 5), "")
+	testing.expect_value(t, cell(&doc, 1, 6), "Tall")
+	testing.expect_value(t, cell(&doc, 1, 7), "a")
+	testing.expect_value(t, cell(&doc, 1, 8), "")
+	testing.expect_value(t, cell(&doc, 1, 9), "b")
+	testing.expect(t, b.two_shapes)
+	testing.expect(t, !b.pictured)
+	testing.expect(t, !table_op_allowed(b, .Row_Below, 1, 0))
+	testing.expect_value(t, string(block_at(&doc, 2).text.bytes[:]), "After.")
+	// A table with an empty line in it is two blocks of HTML: its tags
+	// stay plain.
+	split := parse("<table>\n<tr><td>a</td>\n\n<td>b</td></tr>\n</table>\n")
+	defer destroy(&split)
+	for i in 0 ..< split.count {
+		testing.expect(t, block_at(&split, i).kind != .Table)
+	}
+	// A row with only the cell of a "rowspan" above is a row (the cells
+	// after it stay in their columns); an empty row is none. A tag of a
+	// block in a cell starts a line, also its end tag.
+	rows := parse(`<table>
+<tr><td rowspan="2">A</td><td>B</td></tr>
+<tr></tr>
+<tr><td>C</td><td>D</td></tr>
+<tr></tr>
+<tr><td><p>one</p>two</td><td><div>x</div></td></tr>
+</table>
+`)
+	defer destroy(&rows)
+	r := block_at(&rows, 0)
+	testing.expect_value(t, r.kind, Block_Kind.Table)
+	testing.expect_value(t, r.columns, 2)
+	testing.expect_value(t, len(r.cells), 8)
+	testing.expect_value(t, cell(&rows, 0, 2), "")
+	testing.expect_value(t, cell(&rows, 0, 4), "C")
+	testing.expect_value(t, cell(&rows, 0, 5), "D")
+	testing.expect_value(t, cell(&rows, 0, 6), "one\ntwo")
+	testing.expect_value(t, cell(&rows, 0, 7), "x")
+	// The space before a style in a cell is not in the style.
+	space := parse("<table>\n<tr><td>a <code>b</code> c</td></tr>\n</table>\n")
+	defer destroy(&space)
+	sc := block_at(&space, 0).cells[0]
+	testing.expect_value(t, string(sc.bytes[:]), "a b c")
+	for span in sc.spans {
+		if .Code in span.style {
+			testing.expect_value(t, string(sc.bytes[span.start:span.end]), "b")
+		}
+	}
+	// The end of the table is read as a tag: not in a comment or a value.
+	tags := parse(`<table>
+<tr><td title="</table>"><!-- <table> -->A</td></tr>
+<!-- </table>
+-->
+<tr><td>B</td></tr>
+</table>
+`)
+	defer destroy(&tags)
+	testing.expect_value(t, tags.count, 1)
+	g := block_at(&tags, 0)
+	testing.expect_value(t, g.kind, Block_Kind.Table)
+	testing.expect_value(t, len(g.cells), 2)
+	testing.expect_value(t, cell(&tags, 0, 0), "A")
+	testing.expect_value(t, cell(&tags, 0, 1), "B")
+	// A "<script>" in a cell that ends after the table: no table, and the
+	// text after the table stays hidden.
+	script := parse("<table>\n<tr><td><script>hidden</td></tr>\n</table>\n\nAFTER\n\n</script>\n")
+	defer destroy(&script)
+	for i in 0 ..< script.count {
+		testing.expect(t, block_at(&script, i).kind != .Table)
+		testing.expect(t, !strings.contains(string(block_at(&script, i).text.bytes[:]), "AFTER"))
+	}
+}
+
+// A table with more cells than a table can have keeps its first rows,
+// with no memory for the cells after them, also for large spans.
+@(test)
+test_html_table_cell_limit :: proc(t: ^testing.T) {
+	wide := strings.builder_make()
+	defer strings.builder_destroy(&wide)
+	strings.write_string(&wide, "<table>\n<tr>")
+	for _ in 0 ..< 2000 {
+		strings.write_string(&wide, `<td colspan="100">A</td>`)
+	}
+	strings.write_string(&wide, "</tr>\n<tr><td>B</td></tr>\n")
+	for _ in 0 ..< 200 {
+		strings.write_string(&wide, `<tr><td colspan="100" rowspan="100">C</td></tr>` + "\n")
+	}
+	strings.write_string(&wide, "</table>\n")
+	doc := parse(strings.to_string(wide))
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect(t, doc.cells_cut)
+	testing.expect(t, len(b.cells) > 0)
+	testing.expect(t, len(b.cells) <= MIN_TABLE_CELLS + len(doc.source))
+	testing.expect_value(t, string(b.cells[0].bytes[:]), "A")
+}
+
+// A picture in a cell of a table of HTML marks the table as one with
+// pictures, so its rows get the height of the picture when it loads.
+@(test)
+test_html_table_with_a_picture :: proc(t: ^testing.T) {
+	doc := parse("<table>\n<tr><td><img src=\"a.png\" width=\"64\"><br>Name</td></tr>\n</table>\n")
+	defer destroy(&doc)
+	b := block_at(&doc, 0)
+	testing.expect_value(t, b.kind, Block_Kind.Table)
+	testing.expect(t, b.pictured)
+}

@@ -186,7 +186,6 @@ end_spaces_line :: proc(source: []u8, b: ^Block, first, lines: int) -> (spaces: 
 
 // Where the lines of a block of a document end, which is where its first
 // empty line starts (`empty_lines`, with no read of those lines).
-@(private)
 block_lines_end :: proc(doc: ^Document, block: int) -> int {
 	_, next := block_source(doc, block)
 	return min(block_start(doc, block) + int(block_at(doc, block).lines), next, len(doc.source))
