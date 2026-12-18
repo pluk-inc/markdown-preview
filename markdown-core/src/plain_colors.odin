@@ -472,26 +472,31 @@ paint_target :: proc(p: ^Paint, src: []u8, from, to: int) {
 		return
 	}
 	inner, inner_end := from + 2, to - 1
+	// Spaces, tabs, and line breaks of each kind (a CRLF source too).
+	white :: proc(ch: u8) -> bool {
+		return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+	}
 	switch src[from + 1] {
 	case '(':
 		// (The address can have spaces before it.)
-		for inner < inner_end && (src[inner] == ' ' || src[inner] == '\t' || src[inner] == '\n') {
+		for inner < inner_end && white(src[inner]) {
 			inner += 1
 		}
 		title := inner
 		if title < inner_end && src[title] == '<' {
-			// An address in "<" and ">" can have spaces in it.
-			for title < inner_end && src[title] != '>' && src[title] != '\n' {
-				title += 1
+			// An address in "<" and ">" can have spaces in it, and an
+			// escaped ">" ("\>") that does not end it.
+			for title < inner_end && src[title] != '>' && src[title] != '\n' && src[title] != '\r' {
+				title += src[title] == '\\' && title + 1 < inner_end ? 2 : 1
 			}
 			title = min(title + 1, inner_end)
 		} else {
-			for title < inner_end && src[title] != ' ' && src[title] != '\t' && src[title] != '\n' {
+			for title < inner_end && !white(src[title]) {
 				title += 1
 			}
 		}
 		paint_color(p, from + 1, title, PLAIN_URL)
-		for title < inner_end && (src[title] == ' ' || src[title] == '\t' || src[title] == '\n') {
+		for title < inner_end && white(src[title]) {
 			title += 1
 		}
 		paint_color(p, title, inner_end, PLAIN_LITERAL)

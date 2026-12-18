@@ -600,6 +600,29 @@ reads_left :: proc(line: []u8) -> bool {
 		}
 		r, size := utf8.decode_rune(line[i:])
 		i += size
+		// As the text system finds the direction of a paragraph (the
+		// first character with a direction of its own): LRM has one,
+		// and RLM (ALM is in the range below); the text of an isolate
+		// (LRI, RLI, FSI to its PDI) does not count; a mark of an
+		// embedding or an override (LRE … RLO, PDF) has none, as the
+		// other signs of its range.
+		switch {
+		case r == 0x200F:
+			return true
+		case r == 0x200E:
+			return false
+		case r >= 0x2066 && r <= 0x2068:
+			for depth := 1; depth > 0 && i < len(line); {
+				inner, inner_size := utf8.decode_rune(line[i:])
+				i += inner_size
+				if inner >= 0x2066 && inner <= 0x2068 {
+					depth += 1
+				} else if inner == 0x2069 {
+					depth -= 1
+				}
+			}
+			continue
+		}
 		switch r {
 		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFF, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
 			return true
@@ -901,7 +924,13 @@ display :: proc(v: ^View, cache: ^text.Glyph_Cache, y0, y1: f64, origin_y: f64, 
 			}
 		}
 		append(&v.numbers, Number{i32(line), i32(number_first), i32(len(glyphs) - number_first)})
-		for row, k in kept.rows {
+		if len(kept.rows) == 0 {
+			continue
+		}
+		// The rows of the line in the range only: a long line has many.
+		k0, k1 := rows_in(v, len(kept.rows), top, y0, y1)
+		for k in k0 ..= k1 {
+			row := kept.rows[k]
 			row_top := top + f64(k) * f64(v.row)
 			if row_top + f64(v.row) < y0 || row_top > y1 {
 				continue

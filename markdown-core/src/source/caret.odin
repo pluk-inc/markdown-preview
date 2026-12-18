@@ -108,24 +108,33 @@ caret_bar :: proc(v: ^View, offset: int, upstream: bool) -> (x: f32, top: f64, h
 // The offset of the caret that is nearest to a point (x in the view, y
 // on the page).
 offset_at :: proc(v: ^View, x: f32, y: f64) -> (offset: int, upstream: bool) {
+	offset, upstream, _ = offset_hit(v, x, y)
+	return
+}
+
+// `offset_at`, and whether the point is on the text of its row: not
+// left or right of it, and not in an empty line.
+offset_hit :: proc(v: ^View, x: f32, y: f64) -> (offset: int, upstream, inside: bool) {
 	line, top := line_at(v, y)
 	return offset_in(v, line, int((y - top) / f64(v.row)), x)
 }
 
 // The offset of the caret nearest to an x, in a row of a line (the last
-// row for a number past it).
+// row for a number past it), and whether the x is on the text of the row.
 @(private)
-offset_in :: proc(v: ^View, line, row: int, x: f32) -> (offset: int, upstream: bool) {
+offset_in :: proc(v: ^View, line, row: int, x: f32) -> (offset: int, upstream, inside: bool) {
 	start, _ := line_range(v, line)
 	kept, own := rows_of(v, line)
 	defer rows_end(kept, own)
 	rows := kept.rows
 	if len(rows) == 0 {
-		return start, false
+		return start, false, false
 	}
 	index := clamp(row, 0, len(rows) - 1)
-	byte := text.line_index_for_x(rows[index], x - v.text_x - row_x(v, &kept, index))
-	return start + byte, index < len(rows) - 1 && byte == rows[index].end && byte > rows[index].start
+	local := x - v.text_x - row_x(v, &kept, index)
+	byte := text.line_index_for_x(rows[index], local)
+	left, right := text.line_x_span(rows[index], rows[index].start, rows[index].end)
+	return start + byte, index < len(rows) - 1 && byte == rows[index].end && byte > rows[index].start, local >= min(left, right) && local <= max(left, right)
 }
 
 // The offset one row above a caret or below it, at the x `goal`. False
@@ -154,7 +163,7 @@ row_step :: proc(v: ^View, offset: int, upstream, down: bool, goal: f32) -> (to:
 		}
 		line, index = line - 1, max(int)
 	}
-	to, to_upstream = offset_in(v, line, index, goal)
+	to, to_upstream, _ = offset_in(v, line, index, goal)
 	return to, to_upstream, true
 }
 
@@ -203,6 +212,14 @@ caret_quad :: proc(v: ^View, offset: int, upstream: bool, y0, y1: f64, scale: f3
 	append(out, rect(x - 0.5, max(1, 2 / scale), top, height, v.style.text, scale, origin_y))
 }
 
+// The first and the last of the `count` rows (one at least) of a line at
+// the height `top` that are between the heights y0 and y1 of the page.
+rows_in :: proc(v: ^View, count: int, top, y0, y1: f64) -> (k0, k1: int) {
+	k0 = clamp(int((y0 - top) / f64(v.row)), 0, count - 1)
+	k1 = clamp(int((y1 - top) / f64(v.row)), 0, count - 1)
+	return
+}
+
 // The quads behind the text from the offset `from` to the offset `to`,
 // for the rows between the heights y0 and y1 of the page that have
 // their shaped text. A line break that is selected shows as the width
@@ -226,7 +243,10 @@ selection_quads :: proc(v: ^View, from, to: int, y0, y1: f64, scale: f32, origin
 			}
 			continue
 		}
-		for row, k in kept.rows {
+		// The rows of the line in the range only: a long line has many.
+		k0, k1 := rows_in(v, len(kept.rows), top, y0, y1)
+		for k in k0 ..= k1 {
+			row := kept.rows[k]
 			a, b := max(from - start, row.start), min(to - start, row.end)
 			row_top := top + f64(k) * f64(v.row)
 			if a > b || row_top + f64(v.row) < y0 || row_top > y1 {
@@ -319,8 +339,7 @@ find_quads :: proc(v: ^View, matches: [][2]i32, active: int, y0, y1: f64, scale:
 			continue
 		}
 		// The rows of the line in the range.
-		k0 := clamp(int((y0 - top) / f64(v.row)), 0, len(kept.rows) - 1)
-		k1 := clamp(int((y1 - top) / f64(v.row)), 0, len(kept.rows) - 1)
+		k0, k1 := rows_in(v, len(kept.rows), top, y0, y1)
 		if at < 0 || k0 > 0 {
 			at = range_after(matches, start + kept.rows[k0].start)
 		}
