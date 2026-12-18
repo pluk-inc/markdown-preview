@@ -6071,8 +6071,8 @@ in (Decisions, "Syntax colors"); what is open of them is above
   (`mdcore_style.dark`, from the same look as the theme colors), and
   `layout.image_address` picks the address, so a change of the look
   asks the host for the other picture and the document is not parsed
-  again. The image popover and `mdcore_image_at` give the address of
-  the picture that shows; the popover does not edit an HTML image.
+  again. `mdcore_image_at` gives the address of the picture that
+  shows; an HTML image has no image popover (`editsImage` is false).
   Not done: an `<img>` with
   `#gh-dark-mode-only` or `#gh-light-mode-only` (two images, one
   hidden on each look).
