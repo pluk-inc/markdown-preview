@@ -354,7 +354,7 @@
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
 "Use the classic renderer" = "使用經典算繪引擎";
-"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "舊版本使用的算繪引擎。支援完整的編輯模式，但開啟文件的速度較慢，且會佔用較多記憶體。";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "經典算繪引擎使用網頁檢視。如果新的算繪引擎有功能無法正常運作，請開啟此選項。新的算繪引擎完成後，經典算繪引擎將會移除。";
 "Code block language" = "程式碼區塊語言";
 "Code" = "程式碼";
 "Use “%@”" = "使用「%@」";

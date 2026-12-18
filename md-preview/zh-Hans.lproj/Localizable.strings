@@ -354,7 +354,7 @@
 "App links" = "应用链接";
 "Renderer" = "渲染器";
 "Use the classic renderer" = "使用经典渲染器";
-"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "早期版本的渲染器。它支持完整的编辑模式，但打开文档较慢，且占用更多内存。";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "经典渲染器使用网页视图（Web View）。如果新渲染器中有功能无法正常使用，可以开启此选项。待新渲染器完善后，经典渲染器将被移除。";
 "Code block language" = "代码块语言";
 "Code" = "代码";
 "Use “%@”" = "使用“%@”";

@@ -354,7 +354,7 @@
 "App links" = "پیوندهای برنامه";
 "Renderer" = "رندرگر";
 "Use the classic renderer" = "استفاده از رندرگر کلاسیک";
-"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "رندرگر نسخه‌های پیشین. حالت ویرایش کامل را دارد، اما اسناد را کندتر باز می‌کند و حافظهٔ بیشتری مصرف می‌کند.";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "رندرگر کلاسیک از یک نمای وب استفاده می‌کند. اگر چیزی در رندرگر جدید کار نمی‌کند، آن را روشن کنید. وقتی رندرگر جدید کامل شود، حذف خواهد شد.";
 "Code block language" = "زبان بلوک کد";
 "Code" = "کد";
 "Use “%@”" = "استفاده از «%@»";
