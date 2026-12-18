@@ -1283,7 +1283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func tabWindow(forShortcut number: Int) -> NSWindow? {
-        guard let windows = NSApp.mainWindow?.tabGroup?.windows,
+        // While the window of one table or diagram is the main window,
+        // the tabs are those of the document in front.
+        let main = NSApp.mainWindow is PreviewPanelWindow ? activeDocumentWindowController?.window : NSApp.mainWindow
+        guard let windows = main?.tabGroup?.windows,
               windows.count > 1 else { return nil }
         if number == 9 { return windows.last }
         return windows.indices.contains(number - 1) ? windows[number - 1] : nil
