@@ -122,7 +122,7 @@ cd markdown-preview
 open markdown-preview.xcodeproj
 ```
 
-The build needs the [Odin](https://odin-lang.org) compiler for the native renderer in [`markdown-core/`](markdown-core/README.md). A new install starts with that renderer (the web view on a Mac with no Metal device); an install that used the app before keeps the web view. Switch to the web view with Settings → Advanced → **Use the classic renderer**. The setting is also for Quick Look previews: with it on, a preview is drawn by the native renderer.
+The build needs the [Odin](https://odin-lang.org) compiler for the native renderer in [`markdown-core/`](markdown-core/README.md). A new install starts with that renderer (the web view on a Mac with no Metal device); an install that used the app before keeps the web view. Switch to the web view with Settings → Advanced → **Use the classic renderer**. The setting is also for Quick Look previews: with it off, a preview is drawn by the native renderer.
 
 Build and run the `markdown-preview` scheme. Swift Package Manager will resolve [Sparkle](https://github.com/sparkle-project/Sparkle), [Sentry](https://github.com/getsentry/sentry-cocoa), and [swift-markdown](https://github.com/swiftlang/swift-markdown) on first build.
 
@@ -140,7 +140,7 @@ The PostHog project token is injected from the gitignored `Secrets.xcconfig`. Co
 
 ### Share links
 
-Share as Link encrypts the document on your Mac (AES-256-GCM) before it is uploaded to `md-preview.app`, which runs on Cloudflare. The key is only in the part of the link after `#`, which browsers never send to a server, so the server stores only encrypted bytes and cannot read the document, its title, or its images. Anyone who has the full link can read the document until it expires after 7 days or you stop sharing it. The server does see who connects (IP address), how large each share is, and when it was made and when it expires, and it keeps no account. The web viewer is a page that `md-preview.app` serves, so you trust that page as you trust any web-based encrypted paste service: a changed viewer page could read the documents it opens. A shared document can have images from the web: in the app, a received share loads none of them, so their servers do not learn that you opened it.
+Share as Link encrypts the document on your Mac (AES-256-GCM) before it is uploaded to `md-preview.app`, which runs on Cloudflare. The key is only in the part of the link after `#`, which browsers never send to a server, so the server stores only encrypted bytes and cannot read the document, its title, or its images. Anyone who has the full link can read the document until it expires after 7 days or you stop sharing it. The server does see who connects (IP address), how large each share is, and when it was made and when it expires, and it keeps no account. The web viewer is a page that `md-preview.app` serves, so you trust that page as you trust any web-based encrypted paste service: a changed viewer page could read the documents it opens. A shared document can have images from the web: in the app, the native renderer loads them, as it does for each document. The classic renderer loads none of them for a received share, so their servers do not learn that you opened it.
 
 ## Project layout
 
