@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "بازنشانی مجوزهای پیوند برنامه";
 "App links" = "پیوندهای برنامه";
 "Renderer" = "رندرگر";
-"Use the experimental native renderer" = "استفاده از رندرگر بومی آزمایشی";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "اسناد را سریع‌تر باز می‌کند و حافظهٔ کمتری مصرف می‌کند. هنوز EPUB صادر نمی‌کند و حالت ویرایش آن فقط امکانات اولیه را دارد.";
+"Use the classic renderer" = "استفاده از رندرگر کلاسیک";
+"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "رندرگر نسخه‌های پیشین. EPUB صادر می‌کند و حالت ویرایش کامل را دارد، اما اسناد را کندتر باز می‌کند و حافظهٔ بیشتری مصرف می‌کند.";
 "Code block language" = "زبان بلوک کد";
 "Code" = "کد";
 "Use “%@”" = "استفاده از «%@»";

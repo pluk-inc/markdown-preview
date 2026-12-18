@@ -354,8 +354,8 @@
 "Reset App Link Approvals" = "Wyzeruj zgody na otwieranie łączy aplikacji";
 "App links" = "Łącza aplikacji";
 "Renderer" = "Silnik renderowania";
-"Use the experimental native renderer" = "Używaj eksperymentalnego natywnego silnika renderowania";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "Otwiera dokumenty szybciej i zużywa mniej pamięci. Nie obsługuje jeszcze eksportu do formatu EPUB, a jego tryb edycji oferuje tylko podstawowe funkcje.";
+"Use the classic renderer" = "Używaj klasycznego silnika renderowania";
+"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "Silnik renderowania z wcześniejszych wersji. Obsługuje eksport do formatu EPUB i pełny tryb edycji, ale otwiera dokumenty wolniej i zużywa więcej pamięci.";
 "Code block language" = "Język bloku kodu";
 "Code" = "Kod";
 "Use “%@”" = "Użyj „%@”";

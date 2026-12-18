@@ -24,7 +24,7 @@ move over one at a time.
 | | |
 | --- | --- |
 | Where | `markdown-core/` (the core), `md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
-| How a reader gets it | Settings → Advanced → "Use the experimental native renderer" (`RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a new install stores `native` (`web` with no Metal device); an install that used the app before gets `web` (`RendererSetting.chooseForNewInstall`). |
+| How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a new install stores `native` (`web` with no Metal device); an install that used the app before gets `web` (`RendererSetting.chooseForNewInstall`). |
 | For one launch | `--args -MarkdownPreview.renderer native` |
 | First pull request | #665 |
 

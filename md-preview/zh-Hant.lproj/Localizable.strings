@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "重置 App 連結授權";
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
-"Use the experimental native renderer" = "使用實驗性原生算繪引擎";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "開啟文件更快，記憶體用量也更少。目前尚不支援匯出 EPUB，編輯模式也僅提供基本功能。";
+"Use the classic renderer" = "使用經典算繪引擎";
+"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "舊版本使用的算繪引擎。支援匯出 EPUB，並提供完整的編輯模式，但開啟文件的速度較慢，也會佔用較多記憶體。";
 "Code block language" = "程式碼區塊語言";
 "Code" = "程式碼";
 "Use “%@”" = "使用「%@」";

@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "Reset App Link Approvals";
 "App links" = "App links";
 "Renderer" = "Renderer";
-"Use the experimental native renderer" = "Use the experimental native renderer";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics.";
+"Use the classic renderer" = "Use the classic renderer";
+"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory.";
 "Code block language" = "Code block language";
 "Code" = "Code";
 "Use “%@”" = "Use “%@”";

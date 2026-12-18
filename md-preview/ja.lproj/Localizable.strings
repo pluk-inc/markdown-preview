@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "リンクの許可をリセット";
 "App links" = "外部アプリへのリンク";
 "Renderer" = "レンダラ";
-"Use the experimental native renderer" = "実験的なネイティブレンダラを使用";
-"Opens documents faster and uses less memory. It does not export EPUB yet, and its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリを抑えます。EPUBのエクスポートにはまだ対応しておらず、編集モードも基本機能のみです。";
+"Use the classic renderer" = "クラシックレンダラを使用";
+"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "以前のバージョンのレンダラです。EPUB をエクスポートでき、完全な編集モードを利用できますが、文書を開く速度が遅くなり、より多くのメモリを使用します。";
 "Code block language" = "コードブロックの言語";
 "Code" = "コード";
 "Use “%@”" = "「%@」を使用";
