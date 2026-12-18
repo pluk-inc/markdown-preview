@@ -320,7 +320,13 @@ block of HTML shows as paragraphs and headings (`<p>`, `<div>`,
 center, right), also for the Markdown blocks in a `<div>` or a
 `<center>` that goes on after an empty line. `<img>` is a picture as
 an image of Markdown is, with the `width` and `height` of its tag (in
-points, or the width as a part of the text: `50%`), `<a href>` is a
+points, or the width as a part of the text: `50%`). In a `<picture>`,
+a `<source>` for `prefers-color-scheme: dark` is the picture of a dark
+page and the `<img>` the one of a light page, as GitHub shows a logo
+with light letters (a source for a light page works the other way; a
+source for another media query, also one with more conditions, is
+none; so is a source with an empty line between it and its `<img>`).
+`<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
 character. The tags of a style give their text the style that the
 marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
@@ -351,7 +357,9 @@ line and whose end tag ends its line is a code block: its text as it
 is, with the language of `lang` or of a `<code class="language-x">` in
 it. Next to text on its line, each of these tags is a plain tag.
 Each other tag does not show and its text stays (`<span>`,
-`<abbr>`). Nothing of raw HTML can
+`<abbr>`, and for now the lists `<ul>`, `<ol>`, `<dl>`: a survey of
+READMEs found them in about 1 file of 100, so they wait). An `<img>`
+with `#gh-dark-mode-only` shows on both looks. Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of

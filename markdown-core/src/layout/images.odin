@@ -183,6 +183,12 @@ picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
 	append(&p.wanted, Wanted{p.addresses[record.id - 1], pixels})
 }
 
+// The address of the picture that the page shows for an image: on a
+// dark page the dark one of a "<picture>", if it has one.
+image_address :: proc(l: ^Layout, target: document.Target) -> string {
+	return l.style.dark && target.dark != "" ? target.dark : target.address
+}
+
 // The picture of the image of a span. An address that the layout meets
 // for the first time goes to the list for the host. Nil with no
 // pictures, and for a span with no image.
@@ -194,7 +200,7 @@ image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	if l.pictures == nil || !has || target.math != .None {
 		return nil
 	}
-	record, fresh := picture_record(l.pictures, target.address)
+	record, fresh := picture_record(l.pictures, image_address(l, target))
 	if fresh {
 		picture_want(l.pictures, record)
 	}
@@ -209,7 +215,7 @@ image_known :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	if l.pictures == nil || !has {
 		return nil
 	}
-	record, _ := &l.pictures.by_address[target.address]
+	record, _ := &l.pictures.by_address[image_address(l, target)]
 	return record
 }
 
@@ -253,7 +259,7 @@ block_picture_changed :: proc(l: ^Layout, b: ^document.Block) -> bool {
 	for &t in document.block_texts(b) {
 		for span in t.spans {
 			if target, has := document.image_target(l.doc, span); has && document.is_object(span) {
-				if record, known := l.pictures.by_address[target.address]; known && record.changed {
+				if record, known := l.pictures.by_address[image_address(l, target)]; known && record.changed {
 					return true
 				}
 			}

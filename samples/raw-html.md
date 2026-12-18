@@ -70,3 +70,16 @@ A quote of HTML has the bar of a quote, with **Markdown** in it.
 let sum = 1 &lt; 2
     // The spaces and the line breaks stay.
 </pre>
+
+## A picture for a dark page
+
+A `<picture>` with a `<source>` for `prefers-color-scheme: dark` shows that
+picture on a dark page and the `<img>` on a light page, as GitHub shows a
+logo with light letters:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/page-dark-1f2328">
+    <img src="https://img.shields.io/badge/page-light-f6f8fa" alt="The look of the page">
+  </picture>
+</p>

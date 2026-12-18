@@ -148,6 +148,8 @@ Style :: struct {
 	paper:           f64,
 	// Behind text in "<mark>". Alpha 0: the core's own one.
 	highlight:       Color,
+	// The dark look of the page (`prefers-color-scheme: dark`).
+	dark:            bool,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

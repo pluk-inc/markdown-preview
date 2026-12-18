@@ -591,6 +591,8 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Hr, .H, .Code, .Html, .P, .Table, .Footnote_Def:
 		close_text(p)
 		html_styles_end(&p.html)
+		// A "<source>" is of an "<img>" in its own block only.
+		html_picture_clear(&p.html)
 	}
 	#partial switch type {
 	case .Quote, .Admonition, .Ul, .Ol, .Li, .Footnote_Def:

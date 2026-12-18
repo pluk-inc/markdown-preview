@@ -4810,7 +4810,10 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	// Copies: the document can have other links after the next change.
 	// One piece of memory for the three texts.
 	clear(&ctx.address_out)
-	append(&ctx.address_out, target.address)
+	// The picture that the page shows (the dark one of a "<picture>" on
+	// a dark page); the popover of an "<img>" does not edit it.
+	shown := layout.image_address(&ctx.page, target)
+	append(&ctx.address_out, shown)
 	append(&ctx.address_out, target.alt)
 	append(&ctx.address_out, ..ctx.doc.source[start:end])
 	if len(ctx.address_out) == 0 {
@@ -4825,10 +4828,10 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 		source_start   = c.long(start),
 		source_end     = c.long(end),
 		address        = bytes,
-		address_length = c.long(len(target.address)),
-		alt            = bytes[len(target.address):],
+		address_length = c.long(len(shown)),
+		alt            = bytes[len(shown):],
 		alt_length     = c.long(len(target.alt)),
-		source         = bytes[len(target.address) + len(target.alt):],
+		source         = bytes[len(shown) + len(target.alt):],
 		has_address    = has_address,
 		html           = parts.html,
 	}

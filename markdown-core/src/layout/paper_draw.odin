@@ -486,7 +486,7 @@ paper_object :: proc(l: ^Layout, para: ^Para, line: Line, span: document.Span, b
 		return
 	}
 	target, _ := document.image_target(l.doc, span)
-	append(out, Paper_Image{target.address, x, baseline - room.ascent, room.width, high, radius})
+	append(out, Paper_Image{image_address(l, target), x, baseline - room.ascent, room.width, high, radius})
 }
 
 // A formula whose room starts at `x` on a line that stands at `baseline`
