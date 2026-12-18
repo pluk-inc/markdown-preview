@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "Réinitialiser les autorisations des liens";
 "App links" = "Liens vers des apps";
 "Renderer" = "Moteur de rendu";
-"Use the experimental native renderer" = "Utiliser le moteur de rendu natif expérimental";
-"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "Ouvre les documents plus rapidement et consomme moins de mémoire. Son mode Édition ne propose que les fonctions de base.";
+"Use the classic renderer" = "Utiliser le moteur de rendu classique";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "Le moteur de rendu des versions précédentes. Il offre le mode Édition complet, mais ouvre les documents plus lentement et consomme davantage de mémoire.";
 "Code block language" = "Langage du bloc de code";
 "Code" = "Code";
 "Use “%@”" = "Utiliser « %@ »";

@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "重置 App 連結授權";
 "App links" = "App 連結";
 "Renderer" = "算繪引擎";
-"Use the experimental native renderer" = "使用實驗性原生算繪引擎";
-"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "開啟文件更快速，並且更省記憶體。其編輯模式僅提供基本功能。";
+"Use the classic renderer" = "使用經典算繪引擎";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "舊版本使用的算繪引擎。支援完整的編輯模式，但開啟文件的速度較慢，且會佔用較多記憶體。";
 "Code block language" = "程式碼區塊語言";
 "Code" = "程式碼";
 "Use “%@”" = "使用「%@」";

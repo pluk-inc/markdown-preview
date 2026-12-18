@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "リンクの許可をリセット";
 "App links" = "外部アプリへのリンク";
 "Renderer" = "レンダラ";
-"Use the experimental native renderer" = "実験的なネイティブレンダラを使用";
-"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリも少なくなります。編集モードでは基本機能のみ利用できます。";
+"Use the classic renderer" = "クラシックレンダラを使用";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "以前のバージョンのレンダラです。完全な編集モードを備えていますが、ドキュメントを開く速度が遅く、より多くのメモリを使用します。";
 "Code block language" = "コードブロックの言語";
 "Code" = "コード";
 "Use “%@”" = "「%@」を使用";

@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "重置应用链接授权";
 "App links" = "应用链接";
 "Renderer" = "渲染器";
-"Use the experimental native renderer" = "使用实验性原生渲染器";
-"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "打开文档更快，占用内存更少。其编辑模式仅提供基本功能。";
+"Use the classic renderer" = "使用经典渲染器";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "早期版本的渲染器。它支持完整的编辑模式，但打开文档较慢，且占用更多内存。";
 "Code block language" = "代码块语言";
 "Code" = "代码";
 "Use “%@”" = "使用“%@”";

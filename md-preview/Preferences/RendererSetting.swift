@@ -4,11 +4,12 @@
 //
 
 import Foundation
+import Metal
 
 /// Which renderer draws a document in Read mode, and a Quick Look preview.
-/// The web view is the default and has every feature. The native renderer
-/// is experimental: it is faster to open, and it gets the web view's
-/// features one at a time.
+/// The native renderer is faster to open; the web view has every feature.
+/// The first renderer of an install depends on whether it used the app
+/// before (`chooseForNewInstall`); the reader can switch in Settings.
 enum RendererSetting: String {
     case web
     case native
@@ -45,6 +46,22 @@ enum RendererSetting: String {
     /// The settings that the app shares with its Quick Look extension,
     /// which draws a preview with the renderer of the app.
     private static var store: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
+
+    /// Stores the first renderer of an install that has no choice yet:
+    /// native for a new install, the web view for one that used the app
+    /// before or for a Mac with no Metal device, where the native page
+    /// cannot draw. Stored, not read from the fallback of `current`, so the
+    /// Quick Look extension draws with the same renderer, and so a later
+    /// change of the fallback does not move a reader. Call at launch after
+    /// `moveToSharedSettings()`, before the first read of `current`.
+    static func chooseForNewInstall(hasUsedAppBefore: Bool) {
+        // The stored value only: a launch argument is in `store` too, and
+        // is for this launch alone.
+        let domain = AppearanceMode.sharedSuiteName ?? Bundle.main.bundleIdentifier ?? ""
+        guard store.persistentDomain(forName: domain)?[defaultsKey] == nil else { return }
+        let startsNative = !hasUsedAppBefore && MTLCreateSystemDefaultDevice() != nil
+        store.set((startsNative ? native : web).rawValue, forKey: defaultsKey)
+    }
 
     /// Up to 0.0.77 the choice was in the app's own settings, which the
     /// extension cannot read: the app moves it at its launch.

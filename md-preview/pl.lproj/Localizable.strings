@@ -354,8 +354,8 @@
 "Reset App Link Approvals" = "Wyzeruj zgody na otwieranie łączy aplikacji";
 "App links" = "Łącza aplikacji";
 "Renderer" = "Silnik renderowania";
-"Use the experimental native renderer" = "Używaj eksperymentalnego natywnego silnika renderowania";
-"Opens documents faster and uses less memory. Its Edit Mode has only the basics." = "Szybciej otwiera dokumenty i zużywa mniej pamięci. Jego tryb edycji oferuje tylko podstawowe funkcje.";
+"Use the classic renderer" = "Używaj klasycznego silnika renderowania";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "Silnik renderowania z wcześniejszych wersji. Zawiera pełny tryb edycji, ale otwiera dokumenty wolniej i zużywa więcej pamięci.";
 "Code block language" = "Język bloku kodu";
 "Code" = "Kod";
 "Use “%@”" = "Użyj „%@”";
