@@ -408,6 +408,19 @@ final class NativeRendererView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
+    /// Lets the overlay scroll bars show at the next scroll, for a page
+    /// that is taller than the view now. After each scroll of the view,
+    /// also one by the app (a new `topInset`), the system counts the bars
+    /// as shown for 0.5 s; on a page with nothing to scroll none shows.
+    /// A scroll by the reader that starts in that time then shows no bar
+    /// until it ends. A new style makes the state of the bars again. The
+    /// bars of the other style show at all times.
+    private func resetOverlayScrollers() {
+        guard scrollView.scrollerStyle == .overlay else { return }
+        scrollView.scrollerStyle = .legacy
+        scrollView.scrollerStyle = .overlay
+    }
+
     /// Gives the scroll view's page the range that the page has in the
     /// core: its top and its height. The two change when the core lays
     /// out a part whose height was estimated. The top is not 0 then; the
@@ -429,10 +442,12 @@ final class NativeRendererView: NSView {
         let moved = revision != layoutRevision || frameChanged
         layoutRevision = revision
         if frameChanged {
+            let couldScroll = page.frame.height > visible
             page.frame = frame
             // A height in the page area is a height of the core's page,
             // for the check boxes and the pointer.
             page.setBoundsOrigin(frame.origin)
+            if !couldScroll, frame.height > visible { resetOverlayScrollers() }
         }
         if moved {
             // A new layout can have met images whose pictures it does
@@ -949,9 +964,9 @@ final class NativeRendererView: NSView {
     /// the source of the document, in bytes, and the text itself, which
     /// the system's text input counts in UTF-16 units. The next form of
     /// it, or the final text, takes its place.
-    /// `lead`: the bytes that the core put before the text when it went
-    /// into an empty line (a line break). They go with the text when
-    /// the input method takes all of it back.
+    /// `lead`: the bytes that the core put before the text, if any (the
+    /// first line of code in a fence with no line). They go with the
+    /// text when the input method takes all of it back.
     private var markedText: (start: Int, length: Int, text: String, selection: NSRange, lead: Int)?
     /// The caret that the reader sees: the system's own, which blinks as
     /// the system's settings say. It is on the page, at the place that
@@ -5442,8 +5457,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let end = start + (marked?.length ?? 0)
         markedText = nil
         guard hasCaret, start >= 0 else { return (start, 0, false) }
-        // With all of the text of the input method taken back, the line
-        // break that came with it goes too: the line is empty again.
+        // With all of the text of the input method taken back, what the
+        // core put before it goes too.
         if text.isEmpty { start -= marked?.lead ?? 0 }
         var applied = true
         text.withUTF8 { utf8 in
@@ -5471,8 +5486,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The core put nothing in (a selection that it has no edit for):
         // no text of an input method is in the document.
         guard applied else { return (-1, 0, false) }
-        // The text ends at the caret. In an empty line the core put a
-        // line break before it, so it starts later than `start`.
+        // The text ends at the caret. Where the core put bytes before
+        // it, it starts later than `start`.
         let placed = mdcore_caret_offset(ctx) - text.utf8.count
         return (placed, marked?.lead ?? max(placed - start, 0), true)
     }
@@ -5893,11 +5908,12 @@ extension NativeRendererView {
             NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
             NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
             NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
         ].map { strdup($0) }
         defer { words.forEach { free($0) } }
         var messages = mdcore_figure_messages(
             other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6]
+            limit: words[4], empty: words[5], position: words[6], details: words[7]
         )
         mdcore_set_figure_messages(ctx, &messages)
     }

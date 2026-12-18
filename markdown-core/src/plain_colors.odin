@@ -1,10 +1,15 @@
 package mdcore
 
-// The looks of the Markdown in the view of the source: what the source
-// mode of the web editor shows. A heading and bold text are bold, italic
-// text is italic, struck text has its line, a link has the color of
-// links, the marks are gray, the code of a fence has the colors of its
-// language, and front matter the colors of YAML.
+// The looks of the Markdown in the view of the source, as a source
+// editor for Markdown shows it. Each kind of text has a color of a role
+// of code, so the colors follow the theme: a heading with its "#"s, a
+// rule, and the mark of a list item the keyword color; bold and italic
+// text with their marks colors of their own; code in a line, the
+// address and the title of a link the string and URL colors; raw HTML
+// the colors of the HTML grammar. A heading and bold text are bold too,
+// italic text is italic, and struck text has its line. The other marks
+// (of a quote, the bars of a table) are gray, the code of a fence has
+// the colors of its language, and front matter the colors of YAML.
 //
 // The marks are the ones of the parser, not of a second reading of the
 // bytes: one parse of a piece of the document (a block of no list and no
@@ -22,6 +27,23 @@ import "source"
 PLAIN_SECONDARY :: 1 // the marks, and the text of a quote
 PLAIN_LINK :: 2
 PLAIN_CODE :: 2 // and after it a color for each role of code but `Plain`
+
+// The kinds of Markdown text have colors of the roles of code, so they
+// follow the theme: a heading (with its marks, and a rule), bold text
+// and italic text (with their marks), code in a line, the address of a
+// link, and the mark of a list item.
+@(private)
+PLAIN_TITLE :: PLAIN_CODE + int(extension.Role.Keyword)
+@(private)
+PLAIN_STRONG :: PLAIN_CODE + int(extension.Role.Preprocessor)
+@(private)
+PLAIN_EMPHASIS :: PLAIN_CODE + int(extension.Role.Function)
+@(private)
+PLAIN_LITERAL :: PLAIN_CODE + int(extension.Role.String)
+@(private)
+PLAIN_URL :: PLAIN_CODE + int(extension.Role.Url)
+@(private)
+PLAIN_LABEL :: PLAIN_CODE + int(extension.Role.Type) // a name: of a language, a reference
 
 // The looks of a piece of the source: the spans are bytes of the piece.
 Plain_Piece :: struct {
@@ -200,7 +222,7 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		return plain_front_make(src, front), true
 	}
 	if doc.count == 0 {
-		return
+		return plain_blockless_make(src, doc, front)
 	}
 	marks := document.piece_marks(doc, document.block_at_offset(doc, offset))
 	defer document.piece_marks_destroy(&marks)
@@ -221,9 +243,18 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		}
 		switch b.kind {
 		case .Heading:
+			paint_color(&paint, start, end, PLAIN_TITLE)
 			paint_style(&paint, start, end, source.LOOK_BOLD)
 		case .Rule:
-			paint_mark(&paint, start, end)
+			// With the mark of a list item before it ("- > ---"), but
+			// not the marks of its quotes, which keep their gray: the
+			// parser reports no marks of the line of a rule. A rule has
+			// no ">" of its own.
+			for at in start ..< end {
+				if src[at] != '>' {
+					paint_color(&paint, at, at + 1, PLAIN_TITLE)
+				}
+			}
 		case .Paragraph:
 			// A formula in a fence ("```math") is a paragraph of the
 			// document: its two fence lines are marks, as the ones of
@@ -241,6 +272,18 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 				paint_mark(&paint, last, last_end)
 			}
 		case .Table:
+			// The bars around the cells are marks: the bytes just out of
+			// the cells as the parser splits the lines (`Block.edges`).
+			for edge in b.edges {
+				if document.edge_missing(edge) {
+					continue
+				}
+				for at in ([2]int{start + int(edge[0]) - 1, start + int(edge[1])}) {
+					if at >= start && at < end && src[at] == '|' {
+						paint_mark(&paint, at, at + 1)
+					}
+				}
+			}
 			// The line under the names of the columns. (In a list or
 			// a quote the block can start a line before its text.)
 			if b.list_depth > 0 || b.quote_depth > 0 {
@@ -259,7 +302,7 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			fence_end, code := document.line_at(src, fence)
 			paint_mark(&paint, fence, fence_end)
 			if word, word_end, _, has := document.language_range(doc, block); has {
-				paint_color(&paint, word, word_end, PLAIN_CODE + int(extension.Role.Type))
+				paint_color(&paint, word, word_end, PLAIN_LABEL)
 			}
 			code_end := end
 			if close, close_end, closed := document.code_close(doc, block); closed {
@@ -273,28 +316,40 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 			}
 		}
 	}
-	// The styles of the texts: an outer one before the ones in it.
+	// The styles of the texts, with their marks: an outer one before the
+	// ones in it.
 	for pair in marks.pairs {
 		if pair.line || pair.close < 0 {
 			continue
 		}
 		if pair.whole {
 			// A reference to a footnote.
-			paint_color(&paint, pair.from, pair.to, PLAIN_CODE + int(extension.Role.Type))
+			paint_color(&paint, pair.from, pair.to, PLAIN_LABEL)
 			continue
 		}
 		#partial switch pair.style {
 		case .Bold:
+			paint_color(&paint, pair.open, pair.close_end, PLAIN_STRONG)
 			paint_style(&paint, pair.open_end, pair.close, source.LOOK_BOLD)
 		case .Italic:
+			paint_color(&paint, pair.open, pair.close_end, PLAIN_EMPHASIS)
 			paint_style(&paint, pair.open_end, pair.close, source.LOOK_ITALIC)
 		case .Strike:
 			paint_style(&paint, pair.open_end, pair.close, source.LOOK_STRIKE)
+		case .Code:
+			paint_color(&paint, pair.open, pair.close_end, PLAIN_LITERAL)
 		case .Link:
-			paint_color(&paint, pair.open_end, pair.close, PLAIN_LINK)
+			paint_color(&paint, pair.open, pair.close_end, PLAIN_LINK)
 		}
 	}
-	// The marks of the lines: of a quote, of a list item, of a heading.
+	// Raw HTML: the colors of its grammar, also in styled text. (Over
+	// the blocks: the lines of a block of it go with the block before
+	// them.)
+	for range in marks.html {
+		paint_code(&paint, src, max(range[0], piece.start), min(range[1], piece.end), "html")
+	}
+	// The marks of the lines are gray (of a quote); the mark of a list
+	// item and of a heading gets its color with the pairs below.
 	for line in marks.lines {
 		paint_mark(&paint, line.line, line.start)
 	}
@@ -302,21 +357,61 @@ plain_piece_make :: proc(ctx: ^Ctx, offset: int) -> (piece: Plain_Piece, made: b
 		if pair.whole {
 			continue
 		}
-		paint_mark(&paint, pair.open, pair.open_end)
-		if pair.line || pair.close < 0 {
+		if pair.line {
+			// The mark of a heading or of a list item; the marks of a
+			// quote in it stay gray.
+			for at in pair.open ..< pair.open_end {
+				if src[at] != '>' {
+					paint_color(&paint, at, at + 1, PLAIN_TITLE)
+				}
+			}
 			continue
 		}
-		paint_mark(&paint, pair.close, pair.close_end)
-		paint_target(&paint, src, pair.close, pair.close_end)
+		// The marks of bold and italic text, of code, and of a link have
+		// the color of their text; the others are gray.
+		#partial switch pair.style {
+		case .Bold, .Italic, .Code, .Link:
+		case:
+			paint_mark(&paint, pair.open, pair.open_end)
+			if pair.close >= 0 {
+				paint_mark(&paint, pair.close, pair.close_end)
+			}
+		}
+		if pair.close >= 0 {
+			paint_target(&paint, src, pair.close, pair.close_end)
+		}
 	}
 	for image in marks.images {
 		if image.html {
 			continue
 		}
-		paint_mark(&paint, image.start, image.label_start)
-		paint_color(&paint, image.label_start, image.label_end, PLAIN_LINK)
-		paint_mark(&paint, image.label_end, image.end)
+		paint_color(&paint, image.start, image.end, PLAIN_LINK)
 		paint_target(&paint, src, image.label_end, image.end)
+	}
+	piece.spans = paint_spans(&paint)
+	return piece, true
+}
+
+// The looks of a document with no block: only the raw HTML that the
+// page hides has some (the colors of its grammar), after front matter.
+@(private)
+plain_blockless_make :: proc(src: []u8, doc: ^document.Document, front: int) -> (piece: Plain_Piece, made: bool) {
+	html: [dynamic][2]int
+	defer delete(html)
+	if front >= len(src) {
+		return
+	}
+	document.html_of_blockless(doc, &html)
+	// A piece also with no HTML (only definitions of links): it has no
+	// looks, and the next lines do not parse all of the source again.
+	piece.start, piece.end = front, len(src)
+	if len(html) == 0 {
+		return piece, true
+	}
+	paint := Paint{make([]source.Look, piece.end - piece.start), piece.start}
+	defer delete(paint.looks)
+	for range in html {
+		paint_code(&paint, src, max(range[0], front), min(range[1], piece.end), "html")
 	}
 	piece.spans = paint_spans(&paint)
 	return piece, true
@@ -368,40 +463,46 @@ fence_closes :: proc(src: []u8, line: int, char: u8, run: int) -> bool {
 }
 
 // The second mark of a link or an image, `from` to `to`, has its target
-// in it: "](address "title")", or "][name]". The address has the color
-// of links, the title the color of a string, the name the color of a
-// label.
+// in it: "](address "title")", or "][name]". The address and its
+// brackets have the color of a URL, the title the color of a string,
+// the name the color of a label.
 @(private)
 paint_target :: proc(p: ^Paint, src: []u8, from, to: int) {
 	if from + 2 >= to || to > len(src) || src[from] != ']' {
 		return
 	}
 	inner, inner_end := from + 2, to - 1
+	// Spaces, tabs, and line breaks of each kind (a CRLF source too).
+	white :: proc(ch: u8) -> bool {
+		return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+	}
 	switch src[from + 1] {
 	case '(':
 		// (The address can have spaces before it.)
-		for inner < inner_end && (src[inner] == ' ' || src[inner] == '\t' || src[inner] == '\n') {
+		for inner < inner_end && white(src[inner]) {
 			inner += 1
 		}
 		title := inner
 		if title < inner_end && src[title] == '<' {
-			// An address in "<" and ">" can have spaces in it.
-			for title < inner_end && src[title] != '>' && src[title] != '\n' {
-				title += 1
+			// An address in "<" and ">" can have spaces in it, and an
+			// escaped ">" ("\>") that does not end it.
+			for title < inner_end && src[title] != '>' && src[title] != '\n' && src[title] != '\r' {
+				title += src[title] == '\\' && title + 1 < inner_end ? 2 : 1
 			}
 			title = min(title + 1, inner_end)
 		} else {
-			for title < inner_end && src[title] != ' ' && src[title] != '\t' && src[title] != '\n' {
+			for title < inner_end && !white(src[title]) {
 				title += 1
 			}
 		}
-		paint_color(p, inner, title, PLAIN_LINK)
-		for title < inner_end && (src[title] == ' ' || src[title] == '\t' || src[title] == '\n') {
+		paint_color(p, from + 1, title, PLAIN_URL)
+		for title < inner_end && white(src[title]) {
 			title += 1
 		}
-		paint_color(p, title, inner_end, PLAIN_CODE + int(extension.Role.String))
+		paint_color(p, title, inner_end, PLAIN_LITERAL)
+		paint_color(p, inner_end, to, PLAIN_URL)
 	case '[':
-		paint_color(p, inner, inner_end, PLAIN_CODE + int(extension.Role.Type))
+		paint_color(p, inner, inner_end, PLAIN_LABEL)
 	}
 }
 

@@ -630,8 +630,8 @@ place_made :: proc(places: []Place, source: []u8, content: int) {
 // ends at the address gets the new text too). A table cell with no text
 // has its place between its two pipes (`cell_source`). False when the
 // address has no place: a table cell that the line of its row does not
-// have, a block with no text and no space after its mark, code in a
-// fence with no line break after the fence.
+// have, a block other than a heading with no text and no space after
+// its mark, code in a fence with no line break after the fence.
 place_of :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int, ok: bool) {
 	// An empty paragraph after the text: its line of the source.
 	if n := empty_of(doc, at); n > 0 {
@@ -702,6 +702,22 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		// first line ("- ", "# ").
 		if b.kind == .Rule || b.kind == .Code {
 			return
+		}
+		// A heading with no text: where its text would start, after the
+		// marks of its line, as the parser gives it (`block_lines`): the
+		// place of "# ", and of a heading that is only its "#"s. With no
+		// place, the caret could not get back to the line once it left
+		// it (Backspace after "# " makes such a heading). The line of
+		// its "#"s is not always the first line of the block (a quote
+		// that starts with a line of only ">"), and the marks before them
+		// are of quotes, list items, and footnotes.
+		if b.kind == .Heading {
+			lines := block_lines(doc, at.block)
+			defer delete(lines)
+			if len(lines) == 0 {
+				return
+			}
+			return lines[0].start, true
 		}
 		line := strings.index_any(string(doc.source[start:]), "\r\n")
 		end := line < 0 ? len(doc.source) : start + line

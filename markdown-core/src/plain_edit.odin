@@ -185,15 +185,21 @@ plain_move :: proc(ctx: ^Ctx, move: Move, extend: bool) -> bool {
 }
 
 // `mdcore_caret_set_in` for the source: the start of the first row that
-// is all at the height `top` or below it.
+// is all at the height `top` or below it, and above `bottom`.
 @(private)
-plain_caret_in :: proc(ctx: ^Ctx, top: f64) -> bool {
+plain_caret_in :: proc(ctx: ^Ctx, top, bottom: f64) -> bool {
 	if !ctx.plain_valid {
 		return false
 	}
 	v := &ctx.plain
 	_, line_top := source.line_at(v, top)
-	whole := math.ceil(max((top - line_top) / f64(v.row), 0))
+	rows := max((top - line_top) / f64(v.row), 0)
+	whole := math.ceil(rows)
+	// A range lower than a row: the row at its top, which it shows part
+	// of, and not the next one, which is below it.
+	if line_top + (whole + 1) * f64(v.row) > bottom {
+		whole = math.floor(rows)
+	}
 	offset, _ := source.offset_at(v, 0, line_top + (whole + 0.5) * f64(v.row))
 	plain_set_caret(ctx, offset, false)
 	return true
@@ -266,11 +272,14 @@ plain_select_word :: proc(ctx: ^Ctx, x, y: f64) -> bool {
 	if !ctx.plain_valid {
 		return false
 	}
-	offset, upstream := source.offset_at(&ctx.plain, f32(x), y)
+	offset, upstream, inside := source.offset_hit(&ctx.plain, f32(x), y)
 	if from, to, selected := plain_selected(ctx); selected && offset >= from && offset <= to {
 		return true
 	}
-	if first, last, word, _ := plain_word(ctx, offset); word {
+	// A word at the point, not only near it: a point after the end of
+	// its row (or before its start) has the nearest offset there, which
+	// is at a word, but no word is under it.
+	if first, last, word, _ := plain_word(ctx, offset); word && inside {
 		plain_select(ctx, first, last)
 		return true
 	}
@@ -291,7 +300,9 @@ plain_apply :: proc(ctx: ^Ctx, edit: document.Edit, anchor, anchor_after, caret_
 	history.end(&ctx.history, caret_after)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	plain_select(ctx, anchor_after, caret_after)
+	if caret_after >= 0 {
+		plain_select(ctx, anchor_after, caret_after)
+	}
 }
 
 // A selection from `anchor` to the caret is all of the source (after a
@@ -320,7 +331,9 @@ plain_replace :: proc(ctx: ^Ctx, from, to: int, text: string, kind: history.Kind
 		anchor = ctx.plain_anchor
 	}
 	append(&ctx.gone, ..ctx.doc.source[from:to])
-	caret := from + len(text)
+	// A replace of a range, as the host asks it, puts no caret in a view
+	// that has none.
+	caret := ctx.plain_caret < 0 ? -1 : from + len(text)
 	plain_apply(ctx, {from, to, text}, anchor, caret, caret, anchor >= 0 ? .Other : kind)
 	return true
 }

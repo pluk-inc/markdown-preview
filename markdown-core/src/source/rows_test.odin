@@ -44,6 +44,13 @@ test_the_direction_of_a_line :: proc(t: ^testing.T) {
 	testing.expect(t, !reads_left(transmute([]u8)string("- text")))
 	testing.expect(t, reads_left(transmute([]u8)string("- שלום text")))
 	testing.expect(t, reads_left(transmute([]u8)string("# مرحبا")))
+	// A mark of a direction at the start of a line says it; a mark of an
+	// embedding does not, and the text of an isolate does not count.
+	testing.expect(t, reads_left(transmute([]u8)string("\u200Fabc")))
+	testing.expect(t, !reads_left(transmute([]u8)string("\u200Eשלום")))
+	testing.expect(t, !reads_left(transmute([]u8)string("\u202Babc\u202C")))
+	testing.expect(t, reads_left(transmute([]u8)string("\u202Aשלום\u202C")))
+	testing.expect(t, reads_left(transmute([]u8)string("\u2066abc\u2069 שלום")))
 	testing.expect(t, !reads_left(transmute([]u8)string("a שלום")))
 	testing.expect(t, !reads_left(transmute([]u8)string("中文")))
 	testing.expect(t, !reads_left(transmute([]u8)string("123 -- ")))

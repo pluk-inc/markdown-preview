@@ -200,6 +200,7 @@ Ctx :: struct {
 	// sideways (`layout.code_reveal`); 0 for no move.
 	caret_shift:     f32,
 	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
+	svg_out:         [dynamic]u8, // the SVG of a formula (`mdcore_formula_svg`): its own, so no other call ends it
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
 	outline_titles:  [dynamic]u8,
@@ -906,6 +907,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.svg_out)
 	delete(ctx.paper_pages)
 	delete(ctx.outline)
 	delete(ctx.outline_titles)
@@ -1024,11 +1026,10 @@ mdcore_replace_text :: proc "c" (handle: rawptr, start, end: c.long, utf8: [^]u8
 }
 
 // Text that a reader put in, from a key or from the host: it takes the
-// place of a range of the source. In an empty paragraph it starts a
-// paragraph of its own there (`document.empty_text`). The caller holds
-// `source_lock`, and not the lock of the state: the text that is made
-// here is memory of its own, because a frame uses the working memory
-// of the view at the same time.
+// place of a range of the source. The caller holds `source_lock`, and
+// not the lock of the state: the text that is made here is memory of
+// its own, because a frame uses the working memory of the view at the
+// same time.
 @(private)
 typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 	// Not for text that starts with a line break itself (the bytes of a
@@ -1044,13 +1045,6 @@ typed :: proc(ctx: ^Ctx, text: string, start, end: int) {
 		return
 	}
 	if len(text) > 0 && start == end && start == ctx.caret && ctx.doc.count > 0 {
-		// Text with no line break at its start, in an empty paragraph.
-		if text[0] != '\n' && text[0] != '\r' && document.empty_of(&ctx.doc, ctx.caret_at) > 0 {
-			own := document.empty_text(&ctx.doc, text)
-			defer delete(own)
-			change_source_held(ctx, own, [2]int{start, end})
-			return
-		}
 		// The first text of code in a fence with no line of code: lines
 		// of that code (`document.code_first_line`), also for text that
 		// starts with a line break, or the closing fence would be at the
@@ -2469,15 +2463,16 @@ move_from :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, move: Move, g
 		first, last := document.caret_ends(&ctx.doc) or_return
 		next, ok = move == .Document_Start ? first : last, true
 	case .Paragraph_Start, .Paragraph_End:
+		// An empty paragraph is a paragraph with one place (also one of
+		// a rule, which has no text).
+		if document.empty_of(&ctx.doc, at) > 0 {
+			return at, false, true
+		}
 		src := document.text_at(&ctx.doc, at)
 		if src == nil {
 			return
 		}
 		next, ok = at, true
-		// An empty paragraph is a paragraph with one place.
-		if document.empty_of(&ctx.doc, at) > 0 {
-			return
-		}
 		next.byte, next.spaces = document.paragraph_end(src.bytes[:], at.byte, move == .Paragraph_End), 0
 		if move == .Paragraph_End {
 			next = document.with_end_spaces(&ctx.doc, next)
@@ -2868,7 +2863,7 @@ mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
 	hold(ctx)
 	history.seal(&ctx.history)
 	if ctx.plain_on {
-		return plain_caret_in(ctx, top)
+		return plain_caret_in(ctx, top, bottom)
 	}
 	if ctx.doc.count == 0 {
 		// As `mdcore_caret_set`.
@@ -3540,20 +3535,26 @@ mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
 	}
 	move := move
 	at := ctx.caret_at
-	text := document.text_at(&ctx.doc, at)
-	if text != nil {
-		// At an end of a text, a word or the rest of a paragraph is the
-		// line break only: the text beside it stays.
-		empty := document.empty_of(&ctx.doc, at) > 0
+	// In an empty paragraph (also one of a rule, which has no text), and
+	// at an end of a text, a word or the rest of a paragraph is the line
+	// break only: the text beside it stays.
+	if document.empty_of(&ctx.doc, at) > 0 {
+		#partial switch move {
+		case .Word_Left, .Paragraph_Start:
+			move = .Left
+		case .Word_Right, .Paragraph_End:
+			move = .Right
+		}
+	} else if text := document.text_at(&ctx.doc, at); text != nil {
 		#partial switch move {
 		case .Word_Left:
-			move = at.byte <= 0 || empty ? .Left : move
+			move = at.byte <= 0 ? .Left : move
 		case .Word_Right:
 			move = at.byte >= len(text.bytes) ? .Right : move
 		case .Paragraph_End:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
+			move = document.paragraph_end(text.bytes[:], at.byte, true) == at.byte ? .Right : move
 		case .Paragraph_Start:
-			move = empty || document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
+			move = document.paragraph_end(text.bytes[:], at.byte, false) == at.byte ? .Left : move
 		}
 	}
 	if move == .Left {
@@ -7000,6 +7001,7 @@ mdcore_svg_close :: proc "c" (handle: rawptr) {
 Host_Messages :: struct {
 	other, unsupported, syntax, semantic, limit, empty: cstring,
 	position:                                          cstring,
+	details:                                           cstring,
 }
 
 // See the header.
@@ -7009,9 +7011,9 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position}
+	given := [?]cstring{words.other, words.unsupported, words.syntax, words.semantic, words.limit, words.empty, words.position, words.details}
 	english := extension.MESSAGES
-	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position}
+	fallback := [?]string{english.kinds[.Other], english.kinds[.Unsupported], english.kinds[.Syntax], english.kinds[.Semantic], english.kinds[.Limit], english.kinds[.Empty], english.position, english.details}
 	// All of them in one piece of memory: the strings are slices of it.
 	clear(&ctx.words_bytes)
 	ends: [len(given)]int
@@ -7026,6 +7028,7 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 	ctx.words = {
 		kinds = {.Other = piece(b, ends[:], 0), .Unsupported = piece(b, ends[:], 1), .Syntax = piece(b, ends[:], 2), .Semantic = piece(b, ends[:], 3), .Limit = piece(b, ends[:], 4), .Empty = piece(b, ends[:], 5)},
 		position = piece(b, ends[:], 6),
+		details = piece(b, ends[:], 7),
 	}
 	// The messages that show have other words: a new layout.
 	take_place(ctx)
@@ -7165,7 +7168,7 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
 		}
 	}
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
 // See the header.
@@ -7177,16 +7180,72 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	hold(ctx)
 	clear(&ctx.source_out)
 	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
-	return out_bytes(ctx, length)
+	return out_bytes(&ctx.source_out, length)
 }
 
-// The bytes of `source_out` for the host, with their length; null for
+// See the header.
+@(export)
+mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, width, height: ^f64) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	// The places of the figures are of the last layout.
+	if !ctx.layout_valid {
+		return false
+	}
+	markup, w, h, ok := layout.figure_drawing(&ctx.page, int(block))
+	if !ok {
+		return false
+	}
+	width^, height^ = f64(w), f64(h)
+	return cg == nil || renderer.figure_draw(cg, {markup, 0, 0, w, h})
+}
+
+// See the header.
+@(export)
+mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width, height, depth: ^f64, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	defer free_all(context.temp_allocator)
+	clear(&ctx.svg_out)
+	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
+	if t == nil {
+		return out_bytes(&ctx.svg_out, length)
+	}
+	for span in t.spans {
+		if span.start != int(from) {
+			continue
+		}
+		target, is_formula := document.formula_target(&ctx.doc, span)
+		ops := make([dynamic]layout.Paper_Op, context.temp_allocator)
+		if !is_formula {
+			break
+		}
+		w, h, d, ok := layout.formula_picture(&ctx.page, target, &ops)
+		if !ok {
+			break
+		}
+		em := f32(layout.PICTURE_EM)
+		// Into the memory of the output, which keeps its room.
+		out := strings.Builder{ctx.svg_out}
+		renderer.ops_svg(ops[:], w * em, (h + d) * em, &out)
+		ctx.svg_out = out.buf
+		width^, height^, depth^ = f64(w), f64(h), f64(d)
+		break
+	}
+	return out_bytes(&ctx.svg_out, length)
+}
+
+// The bytes of an output for the host, with their length; null for
 // none.
 @(private)
-out_bytes :: proc(ctx: ^Ctx, length: ^c.long) -> [^]u8 {
-	length^ = c.long(len(ctx.source_out))
-	if len(ctx.source_out) == 0 {
+out_bytes :: proc(out: ^[dynamic]u8, length: ^c.long) -> [^]u8 {
+	length^ = c.long(len(out))
+	if len(out) == 0 {
 		return nil
 	}
-	return raw_data(ctx.source_out)
+	return raw_data(out^)
 }

@@ -354,7 +354,7 @@
 "App links" = "پیوندهای برنامه";
 "Renderer" = "رندرگر";
 "Use the classic renderer" = "استفاده از رندرگر کلاسیک";
-"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "رندرگر نسخه‌های پیشین. EPUB صادر می‌کند و حالت ویرایش کامل را دارد، اما اسناد را کندتر باز می‌کند و حافظهٔ بیشتری مصرف می‌کند.";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "رندرگر نسخه‌های پیشین. حالت ویرایش کامل را دارد، اما اسناد را کندتر باز می‌کند و حافظهٔ بیشتری مصرف می‌کند.";
 "Code block language" = "زبان بلوک کد";
 "Code" = "کد";
 "Use “%@”" = "استفاده از «%@»";

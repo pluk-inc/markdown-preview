@@ -335,14 +335,13 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 	if b.inside && block > 0 {
 		return false
 	}
-	if b.list_depth == 0 && b.quote_depth == 0 {
+	if nest_depth(b) == 0 {
 		return true
 	}
 	if block == 0 || starts_note(b) {
 		return true
 	}
-	before := block_at(doc, block - 1)
-	return before.list_depth == 0 && before.quote_depth == 0
+	return nest_depth(block_at(doc, block - 1)) == 0
 }
 
 // True for the first block of the definition of a footnote that is in
@@ -625,7 +624,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	had := piece_notes(doc, start, old_end)
 	found: Found_Notes
 	defer found_destroy(&found)
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), doc.line_breaks, end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), doc.line_breaks, end = lead + len(piece), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
 	fresh := &p.fresh
 	// A tag whose text does not show came with the edit: its end tag
 	// can be after the piece.

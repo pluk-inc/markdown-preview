@@ -133,11 +133,11 @@ alert_last :: proc(l: ^Layout, title: int, b: ^document.Block) -> int {
 // level of its containers on, the outer one first.
 @(private)
 hiding_title :: proc(l: ^Layout, block: int, b: ^document.Block, from: int) -> (title, level: int, ok: bool) {
-	if b.quote_depth == 0 || all_open(l) {
+	if !in_fold(b) || all_open(l) {
 		return
 	}
 	for at in from ..< min(document.nest_depth(b), document.NEST_MOST) {
-		if document.nest_at(b, at) != .Alert {
+		if kind := document.nest_at(b, at); kind != .Alert && kind != .Details {
 			continue
 		}
 		if first, closed := container_first(l, block, b, at); closed && first != block {
@@ -145,6 +145,13 @@ hiding_title :: proc(l: ^Layout, block: int, b: ^document.Block, from: int) -> (
 		}
 	}
 	return
+}
+
+// True for a block in a container that can fold: a quote, an alert, or
+// a "<details>".
+@(private)
+in_fold :: proc(b: ^document.Block) -> bool {
+	return b.quote_depth > 0 || document.details_depth(b) > 0
 }
 
 // True for a block that does not show: it is in the body of an alert
@@ -159,7 +166,7 @@ block_hidden :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
 // the alert and that the title is in, as that block does not show.
 @(private)
 shown_closes :: proc(l: ^Layout, block: int, b: ^document.Block) -> int {
-	if b.quote_depth == 0 || !alert_closed(l, block, b) {
+	if !in_fold(b) || !alert_closed(l, block, b) {
 		return document.nest_closes(b)
 	}
 	return closed_closes(l, block, b)
@@ -228,7 +235,7 @@ folds_spread :: proc(l: ^Layout, change: document.Change) -> (changed: bool) {
 	}
 	// The outer quote or alert of a block.
 	quote_level :: proc(b: ^document.Block) -> (level: int, ok: bool) {
-		if b.quote_depth == 0 {
+		if !in_fold(b) {
 			return
 		}
 		for at in 0 ..< min(document.nest_depth(b), document.NEST_MOST) {
@@ -357,9 +364,12 @@ fold_body :: proc(l: ^Layout, title: int) -> (top, bottom: f64, ok: bool) {
 	if slot >= len(l.parts[p].boxes) || end >= len(l.parts[q].boxes) {
 		return
 	}
+	// Not the empty lines of the last block, at the bottom of its box:
+	// they are after the alert, and show when it is closed too.
 	_, pad := alert_room(l, b, 0, closes_to(l, b, last))
+	empties := f32(document.block_at(l.doc, last).empties) * empty_height(l)
 	top = l.parts[p].top + f64(l.parts[p].boxes[slot].bottom)
-	bottom = l.parts[q].top + f64(l.parts[q].boxes[end].bottom - pad)
+	bottom = l.parts[q].top + f64(l.parts[q].boxes[end].bottom - empties - pad)
 	return top, bottom, bottom > top
 }
 

@@ -38,10 +38,12 @@ test_a_step_of_a_word_stops_at_its_end_and_at_its_start :: proc(t: ^testing.T) {
 
 @(test)
 test_a_step_at_the_end_of_a_text_goes_to_the_text_beside_it :: proc(t: ^testing.T) {
-	// A paragraph, a rule (no text), a table of two columns, a paragraph.
+	// A paragraph, a rule, a table of two columns, a paragraph; each
+	// empty line after a block is a place too, also after the rule,
+	// which has no text and no place of its own.
 	doc := parse("ab\n\n---\n\n| c | d |\n| - | - |\n| e |  |\n\nz\n")
 	defer destroy(&doc)
-	path := []Address{{block = 0}, {block = 0, byte = 1}, {block = 0, byte = 2}, {block = 2}, {block = 2, byte = 1}, {block = 2, cell = 1}, {block = 2, cell = 1, byte = 1}, {block = 2, cell = 2}, {block = 2, cell = 2, byte = 1}, {block = 2, cell = 3}, {block = 3}, {block = 3, byte = 1}}
+	path := []Address{{block = 0}, {block = 0, byte = 1}, {block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 1, empty = 1}, {block = 2}, {block = 2, byte = 1}, {block = 2, cell = 1}, {block = 2, cell = 1, byte = 1}, {block = 2, cell = 2}, {block = 2, cell = 2, byte = 1}, {block = 2, cell = 3}, {block = 2, cell = 3, empty = 1}, {block = 3}, {block = 3, byte = 1}}
 	for at, i in path[:len(path) - 1] {
 		next, ok := step(&doc, at, .Character, true)
 		testing.expect(t, ok)
@@ -50,18 +52,29 @@ test_a_step_at_the_end_of_a_text_goes_to_the_text_beside_it :: proc(t: ^testing.
 		testing.expect(t, back_ok)
 		testing.expect_value(t, back, at)
 	}
-	// The step of a word from the end of a text is to the end of the
-	// first word of the next text, and back to the start of the last
-	// word of the text before: of a cell with no text, its start.
-	word, found := step(&doc, {block = 0, byte = 2}, .Word, true)
+	// The step of a word from the last empty line after a text is to
+	// the end of the first word of the next text, and back from a text
+	// to the empty line before it; from that line back to the start of
+	// the last word of the text before: of a cell with no text, its
+	// start.
+	word, found := step(&doc, {block = 0, byte = 2, empty = 1}, .Word, true)
+	testing.expect(t, found)
+	testing.expect_value(t, word, Address{block = 1, empty = 1})
+	word, found = step(&doc, {block = 1, empty = 1}, .Word, true)
 	testing.expect(t, found)
 	testing.expect_value(t, word, Address{block = 2, byte = 1})
 	word, found = step(&doc, {block = 3}, .Word, false)
 	testing.expect(t, found)
+	testing.expect_value(t, word, Address{block = 2, cell = 3, empty = 1})
+	word, found = step(&doc, {block = 2, cell = 3, empty = 1}, .Word, false)
+	testing.expect(t, found)
 	testing.expect_value(t, word, Address{block = 2, cell = 3})
 	word, found = step(&doc, {block = 2}, .Word, false)
 	testing.expect(t, found)
-	testing.expect_value(t, word, Address{block = 0})
+	testing.expect_value(t, word, Address{block = 1, empty = 1})
+	word, found = step(&doc, {block = 1, empty = 1}, .Word, false)
+	testing.expect(t, found)
+	testing.expect_value(t, word, Address{block = 0, byte = 2, empty = 1})
 	_, ok := step(&doc, {block = 3, byte = 1}, .Character, true)
 	testing.expect(t, !ok)
 	_, ok = step(&doc, {block = 0}, .Character, false)
@@ -97,7 +110,7 @@ test_the_ends_of_a_document_for_a_caret_are_of_each_text :: proc(t: ^testing.T) 
 	first, last, ok := caret_ends(&doc)
 	testing.expect(t, ok)
 	testing.expect_value(t, first, Address{block = 0})
-	testing.expect_value(t, last, Address{block = 2})
+	testing.expect_value(t, last, Address{block = 2, empty = 1})
 	rule := parse("---\n")
 	defer destroy(&rule)
 	_, _, ok = caret_ends(&rule)
@@ -134,11 +147,11 @@ test_a_step_of_a_word_reads_a_long_line_one_time :: proc(t: ^testing.T) {
 
 @(test)
 test_a_step_goes_through_the_spaces_at_the_end_of_a_text :: proc(t: ^testing.T) {
-	// "ab", two spaces that its text has not, two empty paragraphs, "z".
+	// "ab", two spaces that its text has not, three empty lines, "z".
 	doc := parse("ab  \n\n\n\nz\n")
 	defer destroy(&doc)
 	testing.expect_value(t, block_at(&doc, 0).end_spaces, 2)
-	path := []Address{{block = 0, byte = 1}, {block = 0, byte = 2}, {block = 0, byte = 2, spaces = 1}, {block = 0, byte = 2, spaces = 2}, {block = 0, byte = 2, empty = 1}, {block = 0, byte = 2, empty = 2}, {block = 1}}
+	path := []Address{{block = 0, byte = 1}, {block = 0, byte = 2}, {block = 0, byte = 2, spaces = 1}, {block = 0, byte = 2, spaces = 2}, {block = 0, byte = 2, empty = 1}, {block = 0, byte = 2, empty = 2}, {block = 0, byte = 2, empty = 3}, {block = 1}}
 	for at, i in path[:len(path) - 1] {
 		next, ok := step(&doc, at, .Character, true)
 		testing.expect(t, ok)

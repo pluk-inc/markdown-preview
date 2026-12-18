@@ -66,14 +66,23 @@ write_code_lead :: proc(out: ^strings.Builder, doc: ^Document, block: int) {
 	start := fence_start(doc, block)
 	end, _ := line_at(doc.source, start)
 	from, _, _ := fence_run(doc.source, start, end)
-	for ch, i in doc.source[start:from] {
+	write_lead(out, doc.source, start, from)
+}
+
+// The marks of the containers of a line, source[from:to], for a new line
+// in the same containers: spaces for the marks of list items (the lines
+// after the first one of an item have its indent), and the ">" of each
+// quote and each tab as they are.
+@(private)
+write_lead :: proc(out: ^strings.Builder, source: []u8, from, to: int) {
+	for ch, i in source[from:to] {
 		strings.write_byte(out, ch == '>' || ch == '\t' ? ch : ' ')
 		// A ">" before the fence or before the mark of a list item gets
 		// a space when it has none: the parser takes the first space
 		// after a ">" for the quote, not for the indent of the item or
 		// of the code. Not before a ">" or a tab, which a space would
 		// move to another column.
-		if next := start + i + 1; ch == '>' && (next >= from || (doc.source[next] != ' ' && doc.source[next] != '\t' && doc.source[next] != '>')) {
+		if next := from + i + 1; ch == '>' && (next >= to || (source[next] != ' ' && source[next] != '\t' && source[next] != '>')) {
 			strings.write_byte(out, ' ')
 		}
 	}
@@ -156,10 +165,9 @@ code_first_line :: proc(doc: ^Document, at: Address, offset: int, text: string, 
 // the code, which is its two fences then (and an empty line between
 // them), from the fence to the end of its last line, and the caret is
 // at the start of that range. The marks of its containers before the
-// fence stay, so a list item or a quote is there with no text. With no
-// such marks and an empty line before it, the line of the fence goes
-// too. False for each
-// other block, and for a caret at another place.
+// fence stay, so a list item or a quote is there with no text, and the
+// line of a fence with no marks is an empty line. False for each other
+// block, and for a caret at another place.
 code_delete :: proc(doc: ^Document, at: Address, offset: int) -> (start, end: int, ok: bool) {
 	if at.empty != 0 {
 		return
@@ -172,19 +180,6 @@ code_delete :: proc(doc: ^Document, at: Address, offset: int) -> (start, end: in
 	first_end, _ := line_at(doc.source, first)
 	start, _, _ = fence_run(doc.source, first, first_end)
 	end = break_before(doc.source, min(block_start(doc, at.block) + int(block_at(doc, at.block).lines), len(doc.source)))
-	// A fence at the start of its line, after another line: the line
-	// break before it goes too. A fence that is typed in an empty
-	// paragraph is on a line of its own after that one
-	// (`empty_text`), so the source is then as it was before the fence,
-	// with the caret in that empty paragraph again.
-	// Only after an empty line: after a line with text (or the closing
-	// fence of other code) that line break ends that line, and the caret
-	// would be in it.
-	if start == first && first > 0 {
-		if before := break_before(doc.source, first); before == 0 || doc.source[before - 1] == '\n' || doc.source[before - 1] == '\r' {
-			start = before
-		}
-	}
 	return start, max(end, first_end), true
 }
 
@@ -318,9 +313,9 @@ code_exit :: proc(doc: ^Document, address: Address, offset: int, allocator := co
 	}
 	b := block_at(doc, address.block)
 	if address.block + 1 < doc.count {
-		// Not between two blocks of the list or of the quote that the
-		// code is in: an empty paragraph there makes two of it.
-		if next := block_at(doc, address.block + 1); (b.list_depth > 0 && in_list(next)) || (b.quote_depth > 0 && next.quote_depth > 0) {
+		// Not between two blocks of the quote that the code is in: an
+		// empty line there makes two quotes of it.
+		if next := block_at(doc, address.block + 1); b.quote_depth > 0 && next.quote_depth > 0 {
 			return
 		}
 	}
@@ -337,10 +332,10 @@ paragraph_after :: proc(doc: ^Document, block: int, allocator := context.allocat
 		caret = empty_offset(doc, block, 1)
 		return caret, "", caret
 	}
-	after, empty := block_empty_lines(doc, block)
+	after := block_lines_end(doc, block)
 	nl := line_ending(doc.source)
 	at = break_before(doc.source, after)
-	return at, strings.concatenate({nl, empty == 0 ? nl : ""}, allocator), at + len(nl)
+	return at, strings.repeat(nl, empty_line_breaks(doc.source, after), allocator), at + len(nl)
 }
 
 // What a move of the caret down puts into the source when the caret is

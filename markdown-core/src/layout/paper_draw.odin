@@ -353,7 +353,8 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 					break
 				}
 				plain := span_color(l, para, span.style, done)
-				raise := .Note in span.style ? NOTE_RAISE * para.size : 0
+				// As `display`: "<sup>" above the line, "<sub>" below it.
+				raise := span_raise(span.style, para.size)
 				if document.is_object(span) {
 					paper_object(l, para, line, span, baseline + dy, plain, out)
 					// A picture in a link (a badge) is a link of its width.
@@ -507,7 +508,12 @@ paper_formula :: proc(l: ^Layout, look: Text_Look, target: document.Target, x, b
 		return
 	}
 	em := formula_em(l, look, record)
-	box := baseline - record.height * em
+	formula_ops(l, record, x, baseline - record.height * em, em, color, out)
+}
+
+// The ops of a formula with a layout whose box has its top left corner
+// at (x, box), at `em` points to the em of the formula.
+formula_ops :: proc(l: ^Layout, record: ^Formula_Record, x, box, em: f32, color: base.Color, out: ^[dynamic]Paper_Op) {
 	for r in record.rects {
 		append(out, Paper_Fill{x = x + r.x * em, y = box + r.y * em, w = r.w * em, h = r.h * em, color = formula_tint(r.color, color), in_line = true})
 	}

@@ -354,7 +354,7 @@
 "App links" = "App-Links";
 "Renderer" = "Renderer";
 "Use the classic renderer" = "Klassischen Renderer verwenden";
-"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "Der Renderer früherer Versionen. Er exportiert EPUB und bietet den vollständigen Bearbeitungsmodus, öffnet Dokumente aber langsamer und benötigt mehr Arbeitsspeicher.";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "Der Renderer früherer Versionen. Er bietet den vollständigen Bearbeitungsmodus, öffnet Dokumente aber langsamer und benötigt mehr Arbeitsspeicher.";
 "Code block language" = "Sprache des Codeblocks";
 "Code" = "Code";
 "Use “%@”" = "„%@“ verwenden";

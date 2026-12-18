@@ -38,12 +38,29 @@ test_return_in_the_source_goes_on_with_a_list :: proc(t: ^testing.T) {
 	expect_break(t, "- > one|\n", "- > one\n- > |\n")
 	// (The mark of the item with more than one space after it.)
 	expect_break(t, "-  > one|\n", "-  > one\n- > |\n")
+	// An item in a quote in an item: the inner item goes on, under the
+	// outer one; with no text, its mark goes.
+	expect_break(t, "- > - one|\n", "- > - one\n  > - |\n")
+	expect_break(t, "- > - [x] done|\n", "- > - [x] done\n  > - [ ] |\n")
+	expect_break(t, "- > - one\n  > - |\n", "- > - one\n  > |\n")
+	expect_break(t, "- > - > - one|\n", "- > - > - one\n  >   > - |\n")
+	// With no space after a ">": the quote takes one, the item keeps
+	// its two.
+	expect_break(t, "- >- > - one|\n", "- >- > - one\n  >   > - |\n")
+	// An item right in an item.
+	expect_break(t, "- > - - inner|\n", "- > - - inner\n  >   - |\n")
+	expect_break(t, "- - inner|\n", "- - inner\n  - |\n")
+	// Text that starts as a mark does in the quote is text.
+	expect_break(t, "- outer\n  - > +literal|\n", "- outer\n  - > +literal\n  - > |\n")
 	// A rule in a quote: the next line stays in it.
 	expect_break(t, "> ---|\n", "> ---\n> |\n")
 	expect_break(t, "---|\n", "---\n|\n")
 	// In the marks after the mark of the item: a line break.
 	expect_break(t, "- |> one\n", "- \n|> one\n")
 	expect_break(t, "- |[x] done\n", "- \n|[x] done\n")
+	// Right after the mark, before its space: a line break too.
+	expect_break(t, "-| [x] done\n", "-\n| [x] done\n")
+	expect_break(t, "-| one\n", "-\n| one\n")
 	// Before the marks of an empty line of a quote: a line break.
 	expect_break(t, "> text\n|> \n", "> text\n\n|> \n")
 	// Before the mark, and in text that is no item: a line break.

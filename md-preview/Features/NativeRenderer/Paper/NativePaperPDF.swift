@@ -141,28 +141,18 @@ enum NativePaperPDF {
     nonisolated private static func name(of heading: Int) -> String { "heading-\(heading)" }
     nonisolated private static let topName = "top"
 
-    /// A link on a link of the text: an address of the web (or mail)
-    /// opens; a heading of the document, or its top, is a place of the
-    /// PDF. A link to a file has none: the file is not in the PDF.
+    /// A link on a link of the text (`PaperLink`): an address opens; a
+    /// heading of the document, or its top, is a place of the PDF.
     nonisolated private static func addLink(to target: String, in pdf: CGContext, rect: CGRect, titles: [String],
                                             placed: Set<Int>, hasTop: Bool, assetBase: URL?) {
-        switch MarkdownLinkTarget.resolve(href: target, assetBase: assetBase) {
-        case .external(let address):
-            // Only an address that the app opens with no question (the
-            // web, mail): a PDF cannot ask, and it must not carry a
-            // `file:` or `javascript:` link that the app blocks.
-            guard ExternalLinkPolicy.decision(for: address, defaults: nil) == .open else { return }
+        switch PaperLink.resolve(target, titles: titles, assetBase: assetBase) {
+        case .address(let address):
             pdf.setURL(address as CFURL, for: rect)
-        case .fragment(let fragment):
-            switch MarkdownLinkTarget.place(forFragment: fragment, titles: titles) {
-            case .heading(let heading) where placed.contains(heading):
-                pdf.setDestination(name(of: heading) as CFString, for: rect)
-            case .top where hasTop:
-                pdf.setDestination(topName as CFString, for: rect)
-            default:
-                break
-            }
-        case .markdownFile, .file, nil:
+        case .heading(let heading) where placed.contains(heading):
+            pdf.setDestination(name(of: heading) as CFString, for: rect)
+        case .top where hasTop:
+            pdf.setDestination(topName as CFString, for: rect)
+        default:
             break
         }
     }

@@ -49,6 +49,7 @@ Host_Inline :: struct {
 	target_len: c.long,
 	label:      [^]u8,
 	label_len:  c.long,
+	width, height, width_part: f64,
 }
 
 // See the header: `mdcore_frame`.
@@ -155,7 +156,7 @@ host_block :: proc(ctx: ^Ctx, block: int, part: ^document.Part, b: ^document.Blo
 		}
 		h.alert_kind, h.fold = c.int(alert), c.int(fold)
 		// The title that the page shows: its own, or its type.
-		title := len(b.text.bytes) > 0 ? string(b.text.bytes) : document.alert_title(&ctx.doc, block)
+		title := len(b.text.bytes) > 0 ? string(b.text.bytes) : layout.alert_default_title(&ctx.page, block, b)
 		h.name_len = c.long(copy_name(h.name[:], title))
 	}
 	if ctx.layout_valid {
@@ -229,9 +230,81 @@ mdcore_block_inlines :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]H
 		append(&ctx.describe_items, item.target)
 		label := raw_data(ctx.describe_items)[len(ctx.describe_items):]
 		append(&ctx.describe_items, item.label)
-		out[i] = {c.int(item.kind), c.long(item.from), c.long(item.to), c.long(item.number), target, c.long(len(item.target)), label, c.long(len(item.label))}
+		out[i] = {
+			c.int(item.kind), c.long(item.from), c.long(item.to), c.long(item.number), target, c.long(len(item.target)), label, c.long(len(item.label)),
+			f64(item.width), f64(item.height), f64(item.width_part),
+		}
 	}
 	return c.long(len(found))
+}
+
+// See the header: `mdcore_run`.
+Host_Run :: struct {
+	from, to: c.long,
+	style:    c.int,
+}
+
+// See the header.
+@(export)
+mdcore_block_runs :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]Host_Run, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
+	if t == nil {
+		return 0
+	}
+	for span, i in t.spans[:min(len(t.spans), max(int(capacity), 0))] {
+		out[i] = {c.long(span.start), c.long(span.end), host_style(span)}
+	}
+	return c.long(len(t.spans))
+}
+
+// The bits of `mdcore_run.style`.
+@(private = "file")
+host_style :: proc(span: document.Span) -> (bits: c.int) {
+	@(static, rodata)
+	BITS := [document.Inline]c.int {
+		.Bold      = 1,
+		.Italic    = 2,
+		.Code      = 4,
+		.Strike    = 8,
+		.Link      = 16,
+		.Note      = 32,
+		.Mark      = 0,
+		.Underline = 128,
+		.Highlight = 256,
+		.Sub       = 512,
+		.Super     = 1024,
+		.Key       = 2048,
+		.Small     = 4096,
+	}
+	for style in span.style {
+		bits |= BITS[style]
+	}
+	if document.is_object(span) {
+		bits |= 64
+	}
+	return
+}
+
+// See the header.
+@(export)
+mdcore_table_aligns :: proc "c" (handle: rawptr, block: c.long, out: [^]c.int, capacity: c.long) -> c.long {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	hold(ctx)
+	if block < 0 || int(block) >= ctx.doc.count {
+		return 0
+	}
+	b := document.block_at(&ctx.doc, int(block))
+	if b.kind != .Table {
+		return 0
+	}
+	for align, i in b.aligns[:min(len(b.aligns), max(int(capacity), 0))] {
+		out[i] = c.int(align)
+	}
+	return c.long(len(b.aligns))
 }
 
 // See the header.

@@ -71,6 +71,9 @@ Inline_Item :: struct {
 	// An image: its alternative text; a formula: all of its source with
 	// the "$" (what a reader copies).
 	label:    string,
+	// An image of raw HTML: the size that its tag asks for
+	// (`Target.width`, `height`, `width_part`).
+	width, height, width_part: f32,
 }
 
 // Appends the items of a text, in their order.
@@ -93,7 +96,11 @@ inline_items :: proc(doc: ^Document, t: ^Text, out: ^[dynamic]Inline_Item) {
 			}
 		}
 		if target, ok := image_target(doc, span); ok {
-			append(out, Inline_Item{kind = target.math != .None ? .Formula : .Image, from = span.start, to = span.end, target = target.address, label = target.alt})
+			append(out, Inline_Item {
+				kind = target.math != .None ? .Formula : .Image, from = span.start, to = span.end,
+				target = target.address, label = target.alt,
+				width = target.width, height = target.height, width_part = target.width_part,
+			})
 		}
 	}
 }

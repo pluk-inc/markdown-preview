@@ -902,10 +902,11 @@ test_a_dense_table_is_smaller_on_paper :: proc(t: ^testing.T) {
 	testing.expect(t, right_of(part, table) <= edge + 0.5, "in the column")
 	// Each cell is one word on one line: 30 columns of 3 rows.
 	testing.expect_value(t, table.line_end - table.line_first, 90)
-	// The frame ends at the bottom of the box, and the text after it
-	// starts below that, with the size of the text before.
+	// The frame ends at the bottom of the box (above its empty line), and
+	// the text after it starts below that, with the size of the text
+	// before.
 	frame := part.decor[table.decor_first + FRAME_AROUND]
-	testing.expect(t, abs(frame.y + frame.h - table.bottom) < 1, "the box ends with its frame")
+	testing.expect(t, abs(frame.y + frame.h - (table.top + text_height(&f.page, 1, table))) < 1, "the box ends with its frame")
 	testing.expect(t, after.top >= table.bottom)
 	testing.expect_value(t, part.lines[after.line_first].height, part.lines[before.line_first].height)
 	// Its text is drawn smaller, by the scale of the table.

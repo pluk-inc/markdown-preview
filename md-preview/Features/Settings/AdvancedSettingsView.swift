@@ -20,7 +20,7 @@ struct AdvancedSettingsView: View {
                     Toggle(L("Use the classic renderer"), isOn: Binding(
                         get: { !model.usesNativeRenderer },
                         set: { model.usesNativeRenderer = !$0 }))
-                    SettingsCaption(L("The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory."))
+                    SettingsCaption(L("The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory."))
                 }
             }
             .settingsGroupGap()

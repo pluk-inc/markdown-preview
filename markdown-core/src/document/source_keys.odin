@@ -103,10 +103,28 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 	// quotes.
 	lead := line_lead(source, line, line_end, b.quote_depth)
 	if mark_end, _, found := list_mark_at(source, lead, line_end); found && b.marker != .None && line == block_start(doc, block) {
+		// An item in an item ("- - one"), or in a quote in an item
+		// ("- > - one"), at any depth: the innermost item goes on, in its
+		// quotes, under the outer items, whose marks are spaces in the
+		// new line ("  > - ").
+		for _ in 1 ..< b.list_depth {
+			inner := mark_end + leading_space(source[mark_end:line_end])
+			if b.quote_depth > 0 && inner < line_end && source[inner] == '>' {
+				inner = line_lead(source, inner, line_end, b.quote_depth)
+			}
+			// A mark has a space after it, or ends the line: "+text" is
+			// text.
+			inner_end, _, inner_found := list_mark_at(source, inner, line_end)
+			if !inner_found || (inner_end < line_end && source[inner_end] != ' ' && source[inner_end] != '\t') {
+				break
+			}
+			lead, mark_end = inner, inner_end
+		}
 		// The first line of a list item. Before its mark: a line
 		// before the item. In the marks after it (a task box, the
-		// marks of a quote in the item): a line break there, not a
-		// new item with the marks on both sides.
+		// marks of a quote in the item), and right after the mark: a
+		// line break there, not a new item with the marks on both
+		// sides.
 		after := mark_end + leading_space(source[mark_end:line_end])
 		prefix_end := after
 		if b.marker == .Task_Open || b.marker == .Task_Done {
@@ -117,7 +135,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 		if b.quote_depth > 0 && prefix_end < line_end && source[prefix_end] == '>' {
 			prefix_end = line_lead(source, prefix_end, line_end, b.quote_depth)
 		}
-		if offset < mark_end || (offset > mark_end && offset < prefix_end && len(b.text.bytes) > 0) {
+		if offset < mark_end || (offset >= mark_end && offset < prefix_end && len(b.text.bytes) > 0) {
 			return carry(&out, nl, nil, offset)
 		}
 		if len(b.text.bytes) == 0 {
@@ -126,7 +144,7 @@ source_break :: proc(doc: ^Document, offset: int, allocator := context.allocator
 			return line, line_end, strings.to_string(out), line + strings.builder_len(out)
 		}
 		strings.write_string(&out, nl)
-		strings.write_bytes(&out, source[line:lead])
+		write_lead(&out, source, line, lead)
 		if !item_mark_at(source, lead, b.marker == .Task_Open || b.marker == .Task_Done, &out) {
 			strings.builder_reset(&out)
 			return carry(&out, nl, nil, offset)

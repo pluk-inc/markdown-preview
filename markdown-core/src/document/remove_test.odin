@@ -70,6 +70,9 @@ test_text_goes_out_and_the_styles_of_the_rest_stay :: proc(t: ^testing.T) {
 		{"`a` `b`\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "`ab`\n"},
 		{"**a** **b** c\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "**ab** c\n"},
 		{"**a** _b_\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 2}, "", "**a**_b_\n"},
+		// A tag of a style in the text is a mark as "**" is.
+		{"x <b>bc</b> d\n", {block = 0, cell = 0, byte = 2}, {block = 0, cell = 0, byte = 4}, "", "x  d\n"},
+		{"x <kbd>bc</kbd> d\n", {block = 0, cell = 0, byte = 1}, {block = 0, cell = 0, byte = 3}, "", "x<kbd>c</kbd> d\n"},
 		// The "<" and ">" of an address are not kept as marks.
 		{"x <https://e.com> y\n", {block = 0, cell = 0, byte = 0}, {block = 0, cell = 0, byte = 6}, "", "s://e.com> y\n"},
 		// A definition of a link in the range stays, before the block.
@@ -92,14 +95,13 @@ test_text_goes_out_and_the_styles_of_the_rest_stay :: proc(t: ^testing.T) {
 		{"Head\n====\n\ntext\n\n\n\nz\n", {block = 0, cell = 0, byte = 0}, {block = 1, byte = 4, empty = 2}, "", "\n\nz\n"},
 		// From an empty paragraph after a heading with a line under it:
 		// no second line under the text that comes there.
-		{"Sub\n===\n\n\n\nend\n", {block = 0, byte = 3, empty = 1}, {block = 1, byte = 1}, "", "Sub\n===\n\nnd\n"},
+		{"Sub\n===\n\n\n\nend\n", {block = 0, byte = 3, empty = 1}, {block = 1, byte = 1}, "", "Sub\n===\nnd\n"},
 		// The line under a heading comes after the first line of what
 		// joins it; the next lines of a quote stay a quote.
 		{"Head\n----\n> q\n> r\n", {block = 0, byte = 4}, {block = 1, byte = 0}, "", "Headq\n----\n> r\n"},
-		// All of the text of a paragraph: its line is an empty line,
-		// and the empty line before it goes, so no line more shows.
-		{"ab\n\ncd\n", {block = 1, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 2}, "", "ab\n\n"},
-		{"ab\n\ncd ef\n\nz\n", {block = 1, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 5}, "", "ab\n\n\nz\n"},
+		// All of the text of a paragraph: its line is an empty line.
+		{"ab\n\ncd\n", {block = 1, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 2}, "", "ab\n\n\n"},
+		{"ab\n\ncd ef\n\nz\n", {block = 1, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 5}, "", "ab\n\n\n\nz\n"},
 		{"ab\n\ncd\n", {block = 1, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 2}, "X", "ab\n\nX\n"},
 		{"x\n\nab\n\n[d]: /u\n\ncd\n\n[z][d]\n", {block = 1, cell = 0, byte = 0}, {block = 2, cell = 0, byte = 2}, "", "x\n\n[d]: /u\n\n\n\n[z][d]\n"},
 		// All of the cells of a table, also with a cell with no text.
@@ -118,11 +120,12 @@ test_text_goes_out_and_the_styles_of_the_rest_stay :: proc(t: ^testing.T) {
 		{"ab\n\n```\ncd\n```\n\nz\n", {block = 0, cell = 0, byte = 0}, {block = 1, cell = 0, byte = 2}, "X", "X\n\nz\n"},
 		{"| a | b |\n|-|-|\n| c | d |\n", {block = 0, cell = 0, byte = 0}, {block = 0, cell = 1, byte = 1}, "", "refused"},
 		{"| ab | b |\n|-|-|\n| c | d |\n", {block = 0, cell = 0, byte = 0}, {block = 0, cell = 0, byte = 1}, "", "| b | b |\n|-|-|\n| c | d |\n"},
-		// An empty paragraph: the text after it comes to its line.
-		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 2}, {block = 1, cell = 0, byte = 0}, "", "ab\n\n\ncd\n"},
-		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 1}, {block = 1, cell = 0, byte = 0}, "", "ab\n\ncd\n"},
+		// An empty line: the text after it comes to its line, right
+		// under the paragraph before it, as a line of that paragraph.
+		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 2}, {block = 1, cell = 0, byte = 0}, "", "ab\n\ncd\n"},
+		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 1}, {block = 1, cell = 0, byte = 0}, "", "ab\ncd\n"},
 		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 1}, {block = 0, byte = 2, empty = 2}, "", "ab\n\n\ncd\n"},
-		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 1}, {block = 1, cell = 0, byte = 1}, "X", "ab\n\nXd\n"},
+		{"ab\n\n\n\ncd\n", {block = 0, byte = 2, empty = 1}, {block = 1, cell = 0, byte = 1}, "X", "ab\nXd\n"},
 	}
 	for c in cases {
 		testing.expectf(t, replaced(c.source, c.from, c.to, c.text) == c.after, "%q from %v to %v with %q: %q, not %q", c.source, c.from, c.to, c.text, replaced(c.source, c.from, c.to, c.text), c.after)
@@ -376,9 +379,8 @@ test_the_bytes_that_go_come_back_as_the_text_of_before :: proc(t: ^testing.T) {
 		// Text that is the text of a definition goes; the definition
 		// stays.
 		{"x `[d]: /u` y\n\n[d]: /u\n\ncd\n", {block = 0, byte = 2}, {block = 1, byte = 1}, "`[d]: /u` y\n\n\n\nc"},
-		// All of the text of a paragraph: the empty line that goes
-		// with it too.
-		{"ab\n\ncd\n", {block = 1, byte = 0}, {block = 1, byte = 2}, "\ncd"},
+		// All of the text of a paragraph: its line stays.
+		{"ab\n\ncd\n", {block = 1, byte = 0}, {block = 1, byte = 2}, "cd"},
 	}
 	for c in cases {
 		doc := parse(c.source)

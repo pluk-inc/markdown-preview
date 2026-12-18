@@ -354,7 +354,7 @@
 "App links" = "App links";
 "Renderer" = "Renderer";
 "Use the classic renderer" = "Use the classic renderer";
-"The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory." = "The renderer of earlier versions. It exports EPUB and has the full Edit Mode, but opens documents more slowly and uses more memory.";
+"The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory." = "The renderer of earlier versions. It has the full Edit Mode, but opens documents more slowly and uses more memory.";
 "Code block language" = "Code block language";
 "Code" = "Code";
 "Use “%@”" = "Use “%@”";

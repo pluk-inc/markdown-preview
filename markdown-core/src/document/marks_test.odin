@@ -66,3 +66,58 @@ test_piece_marks_are_of_all_blocks_of_the_piece :: proc(t: ^testing.T) {
 	}
 	piece_marks_destroy(&marks)
 }
+
+// The ranges of raw HTML of a piece: the lines of a block of it (which go
+// with the block before them), and each tag in a text.
+@(test)
+test_piece_marks_have_the_ranges_of_raw_html :: proc(t: ^testing.T) {
+	source := "text\n\n<p align=\"center\">\n  <img src=\"a.png\">\n</p>\n\nmore <kbd>K</kbd> end\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	texts := make([dynamic]string)
+	defer delete(texts)
+	for block in 0 ..< doc.count {
+		marks := piece_marks(&doc, block)
+		for range in marks.html {
+			append(&texts, source[range[0]:range[1]])
+		}
+		piece_marks_destroy(&marks)
+	}
+	testing.expect_value(t, len(texts), 3)
+	if len(texts) == 3 {
+		testing.expect_value(t, texts[0], "<p align=\"center\">\n  <img src=\"a.png\">\n</p>\n")
+		testing.expect_value(t, texts[1], "<kbd>")
+		testing.expect_value(t, texts[2], "</kbd>")
+	}
+}
+
+// A tag over two lines is one range of raw HTML: the grammar reads it
+// as one tag.
+@(test)
+test_piece_marks_join_the_lines_of_a_tag :: proc(t: ^testing.T) {
+	source := "text <span\n title=\"hello\">x</span>\n"
+	doc := parse(source)
+	defer destroy(&doc)
+	marks := piece_marks(&doc, 0)
+	defer piece_marks_destroy(&marks)
+	testing.expect_value(t, len(marks.html), 2)
+	if len(marks.html) == 2 {
+		testing.expect_value(t, source[marks.html[0][0]:marks.html[0][1]], "<span\n title=\"hello\">")
+	}
+}
+
+// A document with only HTML that the page hides has no block, and the
+// ranges of that HTML for the source.
+@(test)
+test_html_of_a_document_with_no_block :: proc(t: ^testing.T) {
+	doc := parse("<!-- note -->\n")
+	defer destroy(&doc)
+	testing.expect_value(t, doc.count, 0)
+	html: [dynamic][2]int
+	defer delete(html)
+	html_of_blockless(&doc, &html)
+	testing.expect_value(t, len(html), 1)
+	if len(html) == 1 {
+		testing.expect_value(t, string(doc.source[html[0][0]:html[0][1]]), "<!-- note -->\n")
+	}
+}

@@ -146,6 +146,8 @@ Style :: struct {
 	// sideways, code wraps, each alert shows open, and no picture or
 	// figure is higher than a page (`layout`, paper.odin).
 	paper:           f64,
+	// Behind text in "<mark>". Alpha 0: the core's own one.
+	highlight:       Color,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

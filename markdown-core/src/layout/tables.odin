@@ -340,13 +340,6 @@ Cell :: struct {
 	each:            []text.Advance,
 }
 
-// True for a span with a decoration that is placed from its shaped
-// text: the background of code, a line through the text.
-@(private)
-span_decorated :: proc(span: document.Span) -> bool {
-	return span.style & {.Code, .Strike} != {}
-}
-
 // The record of the text of a cell, with no shaped text.
 @(private)
 cell_para :: proc(cell: ^document.Text, look: Text_Look) -> Para {
@@ -1028,7 +1021,7 @@ FRAME_LINES :: 3
 // How many records the frame of a table is (`table_frame`).
 @(private)
 table_frame_count :: proc(b: ^document.Block) -> int {
-	return FRAME_LINES + (b.columns - 1) + b.quote_depth
+	return FRAME_LINES + (b.columns - 1) + document.quote_bars(b)
 }
 
 // The frame of a table that has records (`table_frame`).

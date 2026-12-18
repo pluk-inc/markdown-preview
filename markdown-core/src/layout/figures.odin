@@ -515,7 +515,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 	}
 	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code, false)
 	bottom := l.y + (finished ? pad_y : 0)
-	for &d in l.work.decor[box.decor_first:][:1 + b.quote_depth] {
+	for &d in l.work.decor[box.decor_first:][:1 + document.quote_bars(b)] {
 		d.h = bottom - d.y
 	}
 	if finished {
@@ -1033,7 +1033,8 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 }
 
 // The markup of the figure of a block (its SVG, with the colors of the
-// look), for a window of its own. Empty for a block with no figure.
+// look), for a window of its own. Empty for a block with no figure, and
+// for a figure that is not drawn yet.
 figure_markup :: proc(l: ^Layout, block: int) -> string {
 	if l.doc == nil || l.pictures == nil || block < 0 || block >= l.doc.count {
 		return ""
@@ -1043,5 +1044,19 @@ figure_markup :: proc(l: ^Layout, block: int) -> string {
 		return ""
 	}
 	record, has := l.pictures.by_address[figure_key(b)]
-	return has && record.state == .Sized ? record.svg : ""
+	return record.svg if has && record.state == .Sized else ""
+}
+
+// The drawing of the figure of a block, and its size in points as the
+// laid out page shows it: a drawing higher than the page (a long
+// sequence) is fitted, as there, not its own size. False for a block
+// with no figure, for a figure that is not drawn yet, and for a block
+// that is not laid out.
+figure_drawing :: proc(l: ^Layout, block: int) -> (markup: string, width, height: f32, ok: bool) {
+	markup = figure_markup(l, block)
+	if markup == "" {
+		return
+	}
+	_, drawing := figure_place(l, block, false) or_return
+	return markup, f32(drawing[2]), f32(drawing[3]), true
 }

@@ -401,6 +401,7 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			}
 			block := l.doc.starts[p] + first + n
 			b := &l.doc.parts[p].blocks[first + n]
+			empties_selected(l, block, b, from, to, y0, y1, scale, origin_y, out)
 			if is_figure(part, box) {
 				figure_selected(l, part, box, b, block, from, to, scale, origin_y, out)
 				continue
@@ -435,6 +436,38 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 		}
 	}
 }
+
+// The empty lines of a block that the selection goes over: each has a
+// narrow mark at its start, where its caret is, as high as its line, so
+// the reader sees that the line break is selected. A line is selected
+// from its caret place on: a selection that ends in an empty line, where
+// its caret is, does not mark that line. Only the lines between y0 and
+// y1 (points).
+@(private)
+empties_selected :: proc(l: ^Layout, block: int, b: ^document.Block, from, to: document.Address, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	for n in 1 ..= int(b.empties) {
+		at := document.empty_address(l.doc, block, n) or_break
+		if document.before(at, from) {
+			continue
+		}
+		if !document.before(at, to) {
+			break
+		}
+		x, top, height, _, _, p := caret_spot(l, at, false) or_break
+		y := l.parts[p].top + f64(top)
+		if y + f64(height) < y0 {
+			continue
+		}
+		if y > y1 {
+			break
+		}
+		append(out, rect_quad(x, top, EMPTY_MARK * l.m.body, height, l.style.selection, 0, scale, l.parts[p].top, origin_y))
+	}
+}
+
+// The width of the mark of a selected empty line, in body sizes: about
+// the width of a space.
+EMPTY_MARK :: 0.25
 
 // How round the corners of the box of selected cells are, in points. A
 // corner of the box at a corner of the table goes round the frame of the
@@ -790,7 +823,8 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 // and that part. A byte where a line of a paragraph ends and the next
 // one starts has two places: the start of the second line, and with
 // `upstream` the end of the first one. False when the block has no
-// records (`lay_out_block` makes them) or no text (a rule).
+// records (`lay_out_block` makes them), and for a rule but in its empty
+// paragraphs: it has no text.
 caret_place :: proc(l: ^Layout, at: document.Address, upstream := false) -> (x, top, height: f32, part_index: int, ok: bool) {
 	x, top, height, _, _, part_index, ok = caret_spot(l, at, upstream)
 	return
@@ -806,8 +840,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	p, slot := document.locate(l.doc, at.block)
 	part := &l.parts[p]
 	b := &l.doc.parts[p].blocks[slot]
+	// No text: only an empty paragraph of a rule has a place.
 	src := document.text_at(l.doc, at)
-	if slot >= len(part.boxes) || src == nil {
+	if slot >= len(part.boxes) || (src == nil && document.empty_of(l.doc, at) == 0) {
 		return
 	}
 	// A long code block can have its first lines only, and a table of
@@ -851,7 +886,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		// Text with no line: an empty paragraph, or the empty lines at
 		// the start of a code block. At the start of the block.
 		left, _ := nest_x(l, b)
-		x = l.column_x + left + (b.marker == .Alert ? alert_icon_room(l) : 0)
+		x = l.column_x + left + (b.marker == .Alert ? alert_title_x(l, b) : 0)
 		top = box.top
 		// A heading with no text keeps the line of its level
 		// (`place_para`), so the caret does not move when the first
@@ -1109,7 +1144,7 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 	if b != nil && b.kind == .Code {
 		return font(l, .Mono, l.m.code_size)
 	}
-	if b != nil && b.marker == .Alert {
+	if alert_small_title(b) {
 		return span_font(l, {}, alert_title_size(l), true)
 	}
 	heading := b != nil && b.kind == .Heading
@@ -1120,7 +1155,7 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 // body text for no block.
 @(private)
 text_line_height :: proc(l: ^Layout, b: ^document.Block) -> f32 {
-	if b != nil && b.marker == .Alert {
+	if alert_small_title(b) {
 		return alert_title_line(l)
 	}
 	if b != nil && b.kind == .Heading {

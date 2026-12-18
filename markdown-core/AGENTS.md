@@ -33,7 +33,9 @@ links that open, lists with nesting, task lists with check boxes
 that a click checks and saves, quotes, code blocks, tables, rules, emoji,
 images from files of the folder of the document,
 raw HTML in its first form (paragraphs and headings with `align`,
-`<img>` with a size, `<a>`, `<br>`),
+`<img>` with a size, `<a>`, `<br>`, the tags of styles: bold, italic,
+struck text, code, a line under text, a color behind it, text below
+and above the line, small text, and keys),
 formulas of math (`$…$`, `$$…$$`, a fenced block of `math`),
 diagrams of all the types of the diagram library (a `mermaid` code
 block, drawn by the core from the Odin diagram library), with the
@@ -257,10 +259,12 @@ These came from the maintainer. Do not undo one without asking.
   not agree with the page. One parse of a piece (a block of no list
   and no quote, or all of a list or a quote: `piece_range`) notes the
   marks of all of its blocks (`Parser.note_all`): the pairs of the
-  styles, the marks of the lines, the images. The glue makes one look
+  styles, the marks of the lines, the images, the ranges of raw HTML
+  (`Parser.html_ranges`; the lines of a block of it, and each tag in a
+  text). The glue makes one look
   for each byte from them, from the kinds of the blocks, and from the
   grammar of the language of a fence (`extension.colors_of`; YAML for
-  front matter), and keeps the result as spans by the place of the
+  front matter; HTML for raw HTML), and keeps the result as spans by the place of the
   piece in the source (`ctx.plain_pieces`). The package `source` still
   knows no Markdown: it asks its owner for the spans of a line
   (`View.spans_of`) when it shapes the line, gives the parts their
@@ -1245,7 +1249,8 @@ These came from the maintainer. Do not undo one without asking.
 - **A block knows its containers, from the outer one in** (2026-12-07,
   with the maintainer's word, before alerts). The quotes and the items
   of lists that a block is in are in its shape: their kinds in order
-  (`Shape.nest`, two bits for each level, 32 levels), how many of the
+  (`Shape.nest`, three bits for each level, 21 levels, since
+  `<details>` on 2026-12-17; two bits and 32 before), how many of the
   inner ones start at it (`opens`), and how many end at it (`closes`).
   The parser sets them (`nest_push`, `nest_close`, `add_block`). Not a
   list of containers in the document with a number in each block, which
@@ -1659,6 +1664,51 @@ steps is the stack that starts with `feature/native-print-surface`.
   as a name that no page has, and drops the outline. All of the pages
   or a From–To range get all of it; a selection of pages in the panel
   gets the title and authors only.
+
+### A book (EPUB) of a native page (2026-12-17)
+
+The web path makes a book from a hidden web page: its DOM is the XHTML,
+its pictures are captured from the page, and its formulas are KaTeX's
+MathML. The native path has no web page (refused for native work), and
+RaTeX gives no MathML. The maintainer's choice (decision D4 of the plan
+of print and export):
+
+- The host writes the XHTML from the calls that describe the page
+  (`describe.odin`): the blocks and their containers, the text of each
+  block and cell, its runs (`mdcore_block_runs`: a run for each span,
+  with bits for the styles, a link, the number of a footnote, and an
+  object), what a link, a picture, a formula, or a note names
+  (`mdcore_block_inlines`), and the alignment of the columns of a
+  table (`mdcore_table_aligns`). Not a writer of XHTML in the core:
+  the host has the package of a book, the book's details from the front
+  matter, the pictures (it loads them), and the rule that finds the
+  place of a fragment of an address.
+- A formula is a picture of SVG (`mdcore_formula_svg`): the ops that
+  paper draws for it (`layout.formula_picture`, the same
+  `formula_ops`), which `renderer.ops_svg` writes with the outlines of
+  the glyphs (`text.glyph_svg_path`). No text and no font is in the
+  file, so a reader shows the formula as the page does. Its size is in
+  em of the text around it, so it grows with the reader's text.
+- A diagram is a picture of pixels (`mdcore_figure_picture`): the
+  drawing of paper (`renderer.figure_draw`) into a context of the host,
+  at the size of the page and with the colors of the look of the
+  renderer, a light one for paper. Its text is in the pixels: readers
+  do not draw the text of an SVG that has no font in it alike.
+  Its size is the one the page shows it at (`figure_place`): a drawing
+  wider than the column is the width of the column.
+- An image of raw HTML gives the size that its tag asks for
+  (`mdcore_inline.width`, `height`, `width_part`), so each use of the
+  same picture keeps its own size.
+- Open: a glyph with no outline (a color emoji in `\text{}`) has an
+  empty path in the SVG of a formula, so the book shows no emoji there.
+- The app's writer (`NativePaperEPUB.swift`) lays the document out in
+  a paper session of its own, with the front matter closed (its keys
+  name the book; its panel is no part of the text), and writes all of
+  it in one pass. It splits sections and finds the places of links as
+  the web path does: a link goes through `PaperLink`, the rule of the
+  PDF, so the two exports open the same addresses. Images load after
+  the pass, four at a time, and each becomes a file off the main thread
+  right after it loads. The book is packed with the web path's `EPUBPackage`.
 
 ## Rules for the code
 
@@ -2212,9 +2262,7 @@ glyph atlas. Later passes over the same text have none.
 
 - Paper does not draw the tints of the lines of a diff in code blocks
   yet (`paper_page_ops`).
-- Export of a native page as EPUB is not there yet: the Export panel
-  of a native page has the PDF formats, PNG, and HTML. A footnote's
-  number is no link in a PDF. A
+- A footnote's number is no link in a PDF. A
   picture prints at a point for each pixel, as on screen; the web path
   prints a pixel at 0.75 point (a CSS pixel).
 
@@ -2827,11 +2875,15 @@ Design, before the features that need it:
   open parts: the address and the title in the second mark of a link
   are split at the first space, from the bytes (the parser knows the
   two ranges and does not give them yet), so "(<a b> "t")" is wrong;
-  a definition of a link, an escape, an entity, and raw HTML have no
-  look; code in a fence that is in a list or a quote has no colors of
+  a definition of a link, an escape, and an entity have no look; raw
+  HTML in a list or a quote takes the marks of those at the start of
+  its later lines into its grammar (they are not gray), and a tag in a
+  text that goes over two lines there is two ranges, so its second line
+  has no colors of a tag (the grammar must read the tag without the
+  marks, and its runs go back to the offsets of the source); code in a fence that is in a list or a quote has no colors of
   its language (its lines start with the marks of those); the line under the
   names of the columns of a table is gray only out of a list and a
-  quote, and the bars of the cells are not marks; a typed key parses
+  quote; a typed key parses
   its piece two times (the document could note the marks in the parse
   that it does for the change); a document with many definitions of
   one name (the document `long` of the benchmark: 3,200) parses each
@@ -3266,9 +3318,12 @@ The order of the next steps, from the review of the second step:
   stayed at the end of the text before it until a character came.
   - **An empty paragraph** (`document/empties.odin`) is a line of the
     source with nothing in it right after the lines of a block: each
-    such line but the last one, as the web editor shows them (the
-    maintainer chose that, 2026-11-25; a first form had only the lines
-    where typed text is a paragraph by itself). Each block has their
+    such line, also the one before the next block, as an editor of the
+    lines of the source shows them (the maintainer chose that on
+    2026-12-17, in place of "each but the last" of 2026-11-25, after
+    the caret skipped the one empty line between a heading and a
+    paragraph). The line break at the end of the source is no line.
+    Each block has their
     number (`Shape.empties`, so a change of the empty lines after a
     block is a change of that block for a layout), and each is an
     address of the text of its block: the end of its last text, with
@@ -3276,18 +3331,34 @@ The order of the next steps, from the review of the second step:
     (`Address.empty`; `empty_address`, `empty_of`, `empty_offset`).
     `place_of`, `address_for`, `step`, and the caret places of the
     layout know them, so a caret and the keys that move it need no
-    other kind of place. Text that is typed in one goes in with a line
-    break before it (`empty_text`, in `mdcore.typed`): it is then a
-    paragraph of its own, at the place of the line that it was typed
-    in. A block has none where text typed there breaks what is around
-    it: a rule (no text, so no address), a block before one that goes
-    on a list, lines after raw HTML or a definition of a link, code
-    with no end mark.
+    other kind of place. Text that is typed in one goes in that line of
+    the source, as in an editor of lines: right under a paragraph it is
+    the next line of that paragraph (it shows as a line of its own,
+    because a line break of the source shows as one unless the strict
+    line breaks setting is on), after an empty line it is a paragraph
+    of its own. A rule has them too (2026-12-17): it has no text, so
+    only its empty paragraphs have addresses (`{block, empty = n}`,
+    cell 0, byte 0), and a step goes from the line above it to its
+    first empty line (`text_beside`). Backspace in its first empty line
+    takes the rule out with the line, as no place of the rule is there
+    to join it to. A block has none after raw HTML or a definition of a
+    link (their lines are of no block), and in code with no end mark
+    (the lines are code).
   - **The page shows them**, in Read mode and in Edit Mode the same
-    (Decisions): the box of a block has a line at its bottom for each
-    (`layout.empty_height`), and all below is lower. A first form
-    showed them only in Edit Mode, with a switch; the maintainer saw
-    the page change between the two modes and said no.
+    (Decisions): the box of a block has a line of body text at its
+    bottom for each (`layout.empty_height`), and those lines are the
+    space above the next block, which then has no space of its own
+    (`layout.space_above`); only blocks with no empty line between keep
+    the space between two blocks. So the space above a block is of the
+    block before it, and a change that gives that block empty lines or
+    takes all of them away lays out the next block again
+    (`layout.remake_after`). The empty lines after the last block of a
+    closed alert show below its card: a line with nothing in it ends a
+    quote, so they are lines after the alert, and the body that a fold
+    hides and shows (`fold_body`) ends above them. A first form showed
+    them only in Edit
+    Mode, with a switch; the maintainer saw the page change between the
+    two modes and said no.
   - **Return** (`document.line_break`, `mdcore_insert_break`) is of the
     block and not of the byte of the caret: in fenced code a line
     break; at the end of the text of a list item a new item of its
@@ -3296,15 +3367,16 @@ The order of the next steps, from the review of the second step:
     of the block (after the line under a heading, after the marks that
     end bold text); in an empty line one more; in an item with no
     text, that item becomes an empty line, so Return two times ends a
-    list; in the text, the spaces and the line break at the caret
-    become the one empty line between the two halves. The line breaks
-    are of the kind that the source has.
-  - **A delete** (`document.delete_back`) takes out an empty line, an
-    item with no text, and with the only character of a paragraph the
-    empty line before it, so the line of that paragraph stays as an
-    empty line. Return and then a delete, and a typed character and
-    then a delete, give the source of before: the two are tested as
-    pairs.
+    list; in the text, the spaces at the caret become one line break,
+    so the rest is the next line (of the same paragraph, in a
+    paragraph; under a heading, a paragraph). One line break each time,
+    as an editor of lines; two only where the source ends with no line
+    break. The line breaks are of the kind that the source has.
+  - **A delete** (`document.delete_back`) takes out an empty line and
+    an item with no text; with all of the text of a paragraph, the line
+    of that paragraph stays as an empty line. Return and then a delete,
+    and a typed character and then a delete, give the source of before:
+    the two are tested as pairs.
 - Done: a caret after a space at the end of a text. Markdown leaves the
   spaces at the end of a paragraph out of its text, so the caret did
   not move for a space until a character came after it, and a delete
@@ -3473,27 +3545,22 @@ The order of the next steps, from the review of the second step:
   a review finding. The parser knows: the closing fence and the line
   under a heading are lines of the block, the blank lines after code by
   its indent are not, an item with no text has the line of its mark.
-- The host knows that text in an empty line gets a line break before
-  it (`NativeRendererView.put`, the `lead` of the text of an input
-  method), to take it back with text that an input method takes back.
-  The core could say where the text starts.
-- A selection over empty paragraphs or over the spaces at the end of a
-  text draws nothing on them and a copy leaves them out (`text_between`
-  and `selected_part` read bytes of the text), and the pointer is not
+- A selection over the spaces at the end of a text draws nothing on
+  them, and a copy leaves out those spaces and the empty paragraphs
+  (`text_between` and `selected_part` read bytes of the text). Over an
+  empty paragraph a selection draws a narrow mark at its caret place
+  (`empties_selected`, 2026-12-17, as Obsidian). The pointer is not
   the text pointer over an empty paragraph. They are places of their
   own in `Address` now (`empty`, `spaces`), so this is for the
-  selection work. A rule has no empty paragraphs (no text, so no
-  address).
+  selection work. The lines with only ">" in a quote are no places
+  yet.
 - Not as the web preview for empty lines: the web preview gives lines
-  with nothing in them no room, and this renderer shows each but the
-  last as a line, in Read mode too (Decisions). So a document with
-  more than one empty line between two blocks is longer here.
-- Not as the web editor for empty lines: none shows before a block
-  that goes on a list, after a rule, and after raw HTML or a definition
-  of a link (see above for the reason of each).
-- Not done for Return: in a table; at the end of a text whose next
-  block goes on a list (an item with more blocks, a block before a
-  nested item of another kind): nothing happens there; in a quote the
+  with nothing in them no room, and this renderer shows each as a line,
+  in Read mode too (Decisions). So the space between two blocks here is
+  a line, and a document with more empty lines is longer.
+- Not as the web editor for empty lines: none shows after raw HTML or
+  a definition of a link (see above for the reason).
+- Not done for Return: in a table; in a quote the
   new paragraph is after the quote and not in it, and a quote that
   goes on below is cut in two; in the text, the rest can become
   another kind of block when it starts with a mark ("a - b" cut before
@@ -5716,6 +5783,16 @@ in (Decisions, "Syntax colors"); what is open of them is above
   opens). The window of an expanded table has no edits (its owner does
   not save).
   Taken out again on 2026-12-16 (below).
+- **2026-12-16** — The source view, its seventh part: the colors of
+  the kinds of Markdown text, as a source editor of Markdown shows them
+  (the user's reference): a heading and its marks, a rule, and the
+  mark of a list item in the color of a keyword; bold text with its
+  marks in the color of a preprocessor word, italic text in the color
+  of a function; code in a line in the color of a string; a link in the
+  color of links, its address with its brackets in the color of a URL;
+  raw HTML in the colors of the HTML grammar; the bars of a table gray.
+  The colors are the ones of the roles of code, so they follow the
+  theme in light and dark (`src/plain_colors.odin`).
 - **2026-12-16** — The source view, a review of the stack found: a
   line that starts with a byte order mark stopped the program when the
   source view shaped it (CoreFoundation drops the mark from the start
@@ -5845,6 +5922,20 @@ in (Decisions, "Syntax colors"); what is open of them is above
 - **2026-12-16** — Export as PDF of a native page, its two styles, and
   links, an outline, and details in a saved PDF (`mdcore_paper_links`;
   Decisions, "Export as PDF of a native page").
+- **2026-12-17** — Each empty line is a line of the page. The
+  maintainer tried Return between "#" and the text of a heading, and Up
+  and Down then skipped the one empty line between the empty heading
+  and its text, which the view of the source showed. The maintainer
+  chose, in place of "each but the last" (2026-11-25), the model of an
+  editor of lines (as Obsidian): each empty line of the source is a
+  line of the page and a place for the caret, in Read mode and Edit
+  Mode the same, and the space between two blocks is that line; text
+  typed in the line right under a paragraph is the next line of that
+  paragraph. Return puts in one line break, so Return at the start of
+  the text of a heading leaves "# " and the text on the next line, as
+  Obsidian does. A heading that is only its "#"s has a place for the
+  caret after them. Checked in the app with keys: Return in the
+  heading, then Up and Down through each line, with typed text in each.
 - **2026-12-17** — Export of a native page as PNG and HTML, and paper
   shows the front matter closed when the window does (Decisions,
   "Export as PNG and HTML of a native page").
@@ -5856,3 +5947,101 @@ in (Decisions, "Syntax colors"); what is open of them is above
   widest words is made smaller as one piece, and no word of a table
   breaks on paper but one wider than the page (Decisions, "A table on
   paper").
+- **2026-12-16** — Raw HTML, the tags of a style (the plan of
+  2026-12-16, phase 1 of `native-html-tags-plan.md`, step 2 of the
+  plan of 2026-11-30). `<b strong>`, `<i em cite var dfn>`,
+  `<s del strike>`, and `<code samp tt>` give the styles that exist,
+  through one procedure (`html_style`) for a tag in the text of a
+  paragraph and in a block of HTML. Their counts are in `Html_State`
+  (apart from the counts of Markdown, which the parser balances), and
+  `current_style` adds the styles with a count; they end with the text
+  or cell (`push_block`, the end of a cell, the end of a block of
+  HTML), and a later run of the same block of HTML keeps them. A tag adds no space and does not
+  end a run of text. The new styles (`<u>`, `<mark>`, `<sub>`, `<sup>`,
+  `<kbd>`, `<small>`) are the next phase.
+- **2026-12-16** — Raw HTML, the styles that only HTML gives (phase 2
+  of `native-html-tags-plan.md`). `Inline_Set` is 16 bits now (`Span`
+  stays 32 bytes), with `Underline`, `Highlight`, `Sub`, `Super`,
+  `Key`, `Small` from `<u ins>`, `<mark>`, `<sub>`, `<sup>`, `<kbd>`,
+  `<small>`. The maintainer chose the look of a key for `<kbd>` (not
+  the plain monospace of the web page): `<kbd>` gives `Code` and
+  `Key`, so it is a group of inline code (its font, its room, one
+  group in a wrap), and `decorate_line` puts a box of the color of the
+  edge one line lower behind its box. A line under text is a `Decor`
+  as the line through it is; the color behind `<mark>` is a `Fill` as
+  high as the box of inline code, from `mdcore_style.highlight` (the
+  web page's yellow; weaker on a dark page). `<sub>` and `<sup>` have
+  the size of the number of a footnote; `span_raise` gives the
+  display their place, as it did for that number only, and the boxes
+  and lines that `decorate_line` draws for them (and the caret in
+  code) move with them. Touching highlighted spans have one box, so a
+  change of style in a `<mark>` makes no notch. Open: the selection
+  stands at the line of the text, not at the raised or lowered glyphs
+  (as for the number of a footnote).
+- **2026-12-17** — Raw HTML, the tags at the caret (phase 3 of
+  `native-html-tags-plan.md`, decision D2 of the maintainer: an inline
+  tag shows at the caret as `**` does; a block of HTML keeps its card
+  of source). A tag of a style or `<a>` in a paragraph is a `Pair` of
+  marks with its own end tag (`html_tag_marks`). md4c gives no range of
+  the element for raw HTML, so the end tag is looked for in the rest of
+  the block (`html_end_tag`, with the depth of tags of the same name),
+  only for the block of the caret or the one that `block_map` maps. A
+  caret from the start of the tag to the end of its end tag shows both
+  as `.Mark` text; the end tag shows when it comes (`Html_State.shown`).
+  The start tag's mark goes before the style starts, so a key's split
+  (`Html_State.split`) is for its text and not for the mark. A tag with
+  no text between it and its end tag never shows: an item that is only
+  `<b></b>` has no block, and a mark would make one, which breaks the
+  rule that marks make the blocks that a parse with none makes
+  (`test_marks_make_no_block_for_an_item_with_no_text`). Not done:
+  `<br>` and `<img>` at the caret.
+- **2026-12-17** — Raw HTML, `<details>` (phase 4 of
+  `native-html-tags-plan.md`, decision D3 of the maintainer: the look of
+  a browser). A `<details>` is a container of its own kind
+  (`Nest_Kind.Details`) whose first block is its title, a paragraph with
+  `Marker.Alert` and `Alert_Kind.Details`: the text of its `<summary>`,
+  or with none the word of the host (`mdcore_figure_messages.details`,
+  "Details"). So it folds with the code of alerts (`layout/folds.odin`),
+  closed unless the tag has `open`, and open in an editor. It has no
+  card, no bar, no room, and no record (`push_containers`); the chevron
+  is at the left of the summary, in the look of the text of the page.
+  It has no marks in the source, so it does NOT count in `quote_depth`,
+  which stays the count of ">" that the code of edits reads: a first
+  version counted it there and took it out again for the marks, and the
+  review found six places that read the marks and were missed (the
+  parse of one row of a table, Code Block, list marks...).
+  `details_depth` counts the levels in `Shape.nest` (bit 2 of a level is
+  only `Details`; `Shape` had no byte for a count), and `nest_depth`
+  adds it. It ends at its end tag, at the end of the Markdown container
+  it opened in (`html_containers_end` in `leave_block`), or at the end of
+  the document. A parse of a piece does not start in one
+  (`starts_piece` reads `nest_depth`).
+- **2026-12-17** — Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (phase
+  5 of `native-html-tags-plan.md`). `<blockquote>` is the second
+  container of raw HTML (`Nest_Kind.Html_Quote`, 5): the code of
+  `<details>` became one for both (`html_container_open`, `_close`,
+  `html_containers_end`; an end tag closes only the inner container of
+  its kind). Bit 2 of a level of `Shape.nest` is the bit of raw HTML
+  (`HTML_BITS`, `nest_is_html`), so `html_depth` is one count of bits.
+  Like `<details>` it has no marks and does NOT count in `quote_depth`;
+  the bars of a block are `quote_bars` (`quote_depth` plus the
+  `<blockquote>` levels, one load for a block with no raw HTML), which
+  the layout reads for the indent, the bars, and the record slices. The
+  edit checks compare containers with `same_containers`. `<hr>` alone on
+  its line is a `Rule`. `<pre>` that starts its line, with an end tag
+  that ends its line, is a `Code` block with `two_shapes` (its HTML at
+  the caret): the text as it is, entities decoded, tags dropped, `<br>`
+  a line break, `lang` or `class="language-x"` the language. Its last
+  line break is left out of the source that is read, not popped after:
+  a popped byte left the place of the piece one byte past the text, and
+  the caret walk found it (a Shift step out of the block and back).
+  `indented_code` keeps it out of the edits of indented code. A caret
+  walk failure on `<div>` with two `<p>` (Select All, delete) is on main
+  too, not from this.
+- **2026-12-17** — The core gives a host what a book (EPUB) of a native
+  page needs: the styled runs of a text, the alignment of the columns of
+  a table, a formula as SVG, and a diagram as a drawing in a context
+  (Decisions, "A book (EPUB) of a native page").
+- **2026-12-17** — A native page exports as an EPUB book: the app writes
+  its XHTML from those calls, with no web page. Formulas are SVG
+  pictures, diagrams PNG pictures; the book passes `epubcheck`.
