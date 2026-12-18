@@ -1423,6 +1423,8 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertTrue(hudPayload.svg.contains(#"viewBox="0 0 400 200""#), hudPayload.svg)
         // Nearest preceding heading, not the document title.
         XCTAssertEqual(hudPayload.sectionTitle, "1. System overview")
+        // The diagram's text, for the Share and Copy buttons of the window.
+        XCTAssertEqual(hudPayload.source, "flowchart LR\n    A --> B")
         // Clone should not carry pan/zoom transform styles from the surface.
         XCTAssertFalse(hudPayload.svg.contains("transform:"), hudPayload.svg)
         // The popup has no page stylesheet: Pele's variable wiring stays and
@@ -2239,6 +2241,7 @@ final class MarkdownHTMLRenderTests: XCTestCase {
                 return JSON.stringify({
                     kind: String(msg.kind || ''),
                     svg: String(msg.svg || ''),
+                    source: String(msg.source || ''),
                     sectionTitle: String(msg.sectionTitle || '')
                 });
             })()
@@ -3360,5 +3363,6 @@ private struct MermaidHUDMetrics: Decodable {
 private struct MermaidPopupMessage: Decodable {
     let kind: String
     let svg: String
+    let source: String
     let sectionTitle: String
 }

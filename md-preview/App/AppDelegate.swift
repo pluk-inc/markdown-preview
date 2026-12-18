@@ -887,6 +887,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if let controller = NSApp.mainWindow?.windowController as? DocumentWindowController {
             return controller
         }
+        // The window of one table or diagram is key and main with no
+        // document: the document in front of the others is the active one.
+        if let controller = NSApp.orderedWindows.lazy
+            .compactMap({ $0.windowController as? DocumentWindowController }).first {
+            return controller
+        }
         return NSDocumentController.shared.documents
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
@@ -1277,7 +1283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func tabWindow(forShortcut number: Int) -> NSWindow? {
-        guard let windows = NSApp.mainWindow?.tabGroup?.windows,
+        // While the window of one table or diagram is the main window,
+        // the tabs are those of the document in front.
+        let main = NSApp.mainWindow is PreviewPanelWindow ? activeDocumentWindowController?.window : NSApp.mainWindow
+        guard let windows = main?.tabGroup?.windows,
               windows.count > 1 else { return nil }
         if number == 9 { return windows.last }
         return windows.indices.contains(number - 1) ? windows[number - 1] : nil
@@ -1947,7 +1956,7 @@ extension AppDelegate: NativeRendererAppParts {
                                          openMarkdownFile: page.markdownFileOpened, relativeTo: page.window)
     }
 
-    func presentDiagram(svg: String, title: String?, of page: NativeRendererView) {
-        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: page.window)
+    func presentDiagram(svg: String, source: String, title: String?, of page: NativeRendererView) {
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, source: source, sectionTitle: title), relativeTo: page.window)
     }
 }

@@ -6133,4 +6133,35 @@ in (Decisions, "Syntax colors"); what is open of them is above
   step goes from one block that shows its source to the next one (two
   tables with no text between them): two blocks change their height
   and the check knows only the sum (`page_moved`).
-
+- **2026-12-18** — The window of a diagram (Open in Window) has the
+  look of the system's Quick Look panel, as the window of an expanded
+  table has since #867 (the maintainer asked for the same UI). The
+  window is shared code now (`PreviewPanelWindow` in
+  `md-preview/Helpers/PreviewPanelFrame.swift`, moved out of
+  `NativeTableWindow.swift`): it makes the frame around a content view,
+  shows its title in the strip, closes on Escape while it is the key
+  window, and tells the Full Screen button its state. The diagram stays
+  a web view in the card, with its zoom and its drag
+  (`MermaidDiagramPopup`). Share and Copy give the text of the diagram,
+  which the page gives with its SVG
+  (`NativeRendererAppParts.presentDiagram(svg:source:…)`; the web page
+  sends `source` in its `mermaidPopup` message). The window goes to
+  full screen as the table window does. For that it is
+  `.fullScreenPrimary`, no longer an auxiliary panel: it does not show
+  over a document that is in full screen, and it does not come to the
+  active Space when a second diagram opens from another one
+  (`.moveToActiveSpace` is gone; the Space changes, as for the table
+  window). The window and its web view go with the close, as the table
+  window's do, so a window closed in full screen does not come back in
+  full screen. The old panel was never the main window; this window is,
+  so the menu commands of a document (Find, the sidebar, Edit Mode) now
+  go to the document in front (`activeDocumentWindowController` in
+  `AppDelegate`), which corrects the table window too. Checked in a
+  Debug build from the native page
+  (`-MarkdownPreview.debugFigureControls "4,popup"` on
+  `samples/mermaid-heavy.md`): the look, Copy, a drag that moves the
+  drawing and not the window, Escape; and the table window still opens,
+  shows its title, and closes on Escape. Not checked on screen: the
+  window from the web page (a test reads `source` in its message), full
+  screen, a second diagram opened while the window shows, and the menu
+  commands with two documents open.
