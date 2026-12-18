@@ -2,7 +2,7 @@
 
 ## [0.0.78] – 2026-12-18 – More for the new renderer
 
-Markdown Preview 0.0.78 brings much more to the new renderer: printing and export, refined tables, more HTML, Quick Look, VoiceOver, and a colored source view. To try it, turn off “Use the classic renderer” in Settings → Advanced.
+Markdown Preview 0.0.78 brings much more to the new renderer: printing and export, refined tables, more HTML, Quick Look, VoiceOver, and a colored source view.
 
 ### Highlights
 
