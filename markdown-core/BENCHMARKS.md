@@ -5256,3 +5256,99 @@ of a list (its `nest` is not 0), and `#force_inline` did not change it.
 `Shape` has no free byte for a count of the parser. The other rows that
 the report marks are times with the same instructions. No document of
 the corpus has these tags.
+
+## The clock of the render loop (2026-12-19)
+
+No code changed. The question: is the display link of a view
+(`NSView.displayLink`, a `CADisplayLink`) a better clock for the render
+loop than the `CVDisplayLink` that it has. A framework for apps in Rust
+made that change (zed-industries/zed#67486), and on 2026-11-23 the
+display link of a view fired only 64 times a second here (`AGENTS.md`,
+Numbers). All of it on an M3 Pro with the built-in 120 Hz display and
+macOS 27.2.1; the Mac had 27.0.1 on 2026-11-23. The programs and the
+test build are not in the repository.
+
+**A bare Metal layer.** A window that is not the key window, with a
+Metal layer of three drawables and a frame of one clear color for each
+call of the clock, runs of 10 to 20 s (2026-12-18). The times of the
+frames on the screen are the `presentedTime` of the drawables.
+
+| Clock | Calls a second | Frames on the screen a second | Gaps of the screen over 20 ms | Wait in `nextDrawable`: median (ms) |
+| --- | --- | --- | --- | --- |
+| `CVDisplayLink`, frames on its thread | 120.0 | 120.0 | 0 | 0.17, 0.17, 0.18 |
+| `NSView.displayLink` on the main run loop, frames in its call | 119.9 to 120.0 | 120.0 | 0 | 0.13, 1.31, 1.35 |
+| The same, frames on a queue | 120.0 | 120.0 | 0 | 8.11 |
+| `NSView.displayLink` on the run loop of a thread of its own, frames there | 120.0 | 120.0 | 0 | 1.75, 8.07 |
+| `NSView.displayLink`, no frame drawn | 120.0 | none | none | none |
+
+So the display link of a view has the full rate on this system. The
+pauses of 50 to 67 ms of "Drawable waits in a fast scroll" (16 to 17
+in 10 s on this display then) did not come with any clock; the
+ColorSync processes, at 40 to 60 % of a core then, used none now.
+
+**The app.** A Debug build with the clock of `NativeRenderLoop` as a
+launch argument: `CVDisplayLink` (as it is), the display link of the
+view on the main run loop with the frames on the main thread, and the
+same link on the run loop of a thread of its own with the frames
+there. The Metal layer was a subclass that notes the wait of each
+`nextDrawable` and the `presentedTime` of each drawable, and the loop
+noted each request for a frame and each call of the clock. The scroll:
+16 flings of 90 scroll wheel events, steps of 110 points that slow
+down, posted to the system (`CGEvent`, the HID event tap) from another
+process, 125 a second, with the pointer on the window; the document
+`real` of the corpus (277 KB) in a window of 1100 by 820 points that
+shows over the other windows and is not the key window. Two runs for
+each clock, in turns.
+
+| | `CVDisplayLink` | View link, main thread | View link, thread of its own |
+| --- | --- | --- | --- |
+| A request for a frame to that frame on the screen: median (ms) | 6.74, 6.69 | 15.00, 14.91 | 15.04, 14.98 |
+| The same: 90 % (ms) | 14.78, 14.67 | 15.32, 15.27 | 15.28, 15.20 |
+| The same: 99 % (ms) | 23.40, 23.38 | 31.83, 31.53 | 31.72, 31.54 |
+| Frames on the screen a second, in the flings | 103.2, 103.0 | 102.9, 103.8 | 102.3, 103.9 |
+| Calls of the clock with no frame wanted | 249, 256 | 273, 258 | 127, 260 |
+| Waits in `nextDrawable` over 12 ms | 0, 0 | 1, 0 | 0, 0 |
+| Requests in the first quarter of a refresh | 97 %, 97 % | 79 %, 86 % | 98 %, 97 % |
+| Calls of the clock: quarter of a refresh | third | first | first |
+
+A quarter of a refresh counts from the time a frame came to the
+screen. The events were posted at a rate that is not the one of the
+display, and the requests still came in the first quarter: the system
+gives the app the scroll events at the start of a refresh. The display
+link of a view calls in that quarter too, before the event is handled,
+so the frame for the event waits for the next call; `CVDisplayLink`
+calls 4 to 6 ms into the refresh, after it, and its frame is on the
+screen at the next refresh. That is the 8.3 ms between the two. The
+frames a second are the same: the calls with no frame wanted are
+refreshes with no event, as many for each clock. The first run of the
+third column noted only 6.3 s of its scroll (the others 15 s).
+
+**Keys.** In the same build, 30 typed characters 0.3 s apart (through
+`insertText`, in a window that is not the key window), after the
+scroll of a first set of runs. A key does not wait for the clock
+("The frame for a key does not wait for the refresh"), and the clocks
+are the same: the key to the end of the draw of its frame 2.8 to 3.4
+ms (median), and to that frame on the screen 24.8 ms (median; 29.0 at
+90 %) in each of 18 runs. The first key of each run showed about 340
+ms to the screen, in each clock; not looked at, and it can be the
+measure (a frame that goes with the window's transaction reports no
+time).
+
+**A driver that misleads.** The first runs scrolled with a timer on
+the main thread of the app, 120 steps a second. Its steps came in the
+third quarter of a refresh in most runs, the time of the call of
+`CVDisplayLink`: the call came before the step about one time in five,
+and `CVDisplayLink` showed 91 to 107 frames a second where the view
+links showed 112 to 115 (in the one run with the steps in the second
+quarter, 114). No event of the system comes at that time, so those
+runs say nothing of a scroll of a reader.
+
+Not measured: a trackpad under a hand, a Release build, the display
+link of a view on a system before macOS 27.2.1, an external display
+that sleeps and wakes (zed-industries/zed#67878: the display link of a
+view can stop for good there, and that framework makes a new one when
+the window shows again), and a base M4 or M5
+Mac, where that framework had waits of 33 ms in `nextDrawable` with
+`CVDisplayLink` (zed-industries/zed#65472; its frames were drawn on
+the main thread after a call on the link's thread, and the native
+renderer draws on the link's thread).
