@@ -119,10 +119,11 @@ final class PreviewPanelWindow: NSWindow {
         guard !isVisible, !isMiniaturized, let source else {
             if !isVisible { animationBehavior = .default }
             // A window that still waits for its content has another item
-            // now: it grows from that one.
-            if waitingSource != nil, let source {
+            // now: it grows from that one, or shows with no move when
+            // that one has no place.
+            if waitingSource != nil {
                 waitingSource = source
-                zoom.prepareToOpen(from: source)
+                if let source { zoom.prepareToOpen(from: source) } else { zoom.cancel() }
             }
             makeKeyAndOrderFront(nil)
             return

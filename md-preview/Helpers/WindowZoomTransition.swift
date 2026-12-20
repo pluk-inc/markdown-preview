@@ -27,6 +27,10 @@ final class WindowZoomTransition: NSObject {
     private var direction = Direction.open
     private var source = NSRect.zero
     private var startTime: CFTimeInterval?
+    /// Where the window is on the way from `source` (0) to its frame (1).
+    private var part: CGFloat = 1
+    /// Where a close starts: at the frame, or where it stopped an opening.
+    private var closeStart: (part: CGFloat, alpha: CGFloat) = (1, 1)
     private var completion: (() -> Void)?
     /// How many moves started: a late end of an old one does nothing.
     private var runs = 0
@@ -78,6 +82,8 @@ final class WindowZoomTransition: NSObject {
             completion?()
             return
         }
+        // A close that stops an opening goes back from where the window is.
+        closeStart = direction == .close && isRunning && self.direction == .open ? (part, window.alphaValue) : (1, 1)
         stop()
         self.direction = direction
         self.source = source
@@ -130,9 +136,9 @@ final class WindowZoomTransition: NSObject {
             // Fast, then slow to the end.
             show(window, at: 1 - pow(1 - time, 4))
         case .close:
-            window.alphaValue = min(1, (1 - time) / (1 - Timing.fadeOutStart))
+            window.alphaValue = closeStart.alpha * min(1, (1 - time) / (1 - Timing.fadeOutStart))
             // Slow, fast, slow.
-            show(window, at: 1 - time * time * (3 - 2 * time))
+            show(window, at: closeStart.part * (1 - time * time * (3 - 2 * time)))
         }
         if time >= 1 { finish() }
     }
@@ -150,6 +156,7 @@ final class WindowZoomTransition: NSObject {
     /// (1). On `source` it has its own shape, as large as fits in it, in
     /// the middle of it.
     private func show(_ window: NSWindow, at part: CGFloat) {
+        self.part = part
         guard let calls = Self.calls, window.windowNumber > 0,
               let screenTop = NSScreen.screens.first?.frame.maxY else { return }
         let frame = window.frame
