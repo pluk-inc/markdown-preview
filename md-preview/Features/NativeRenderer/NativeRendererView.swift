@@ -2236,10 +2236,10 @@ final class NativeRendererView: NSView {
     }
 
     /// Puts the source of a table on the pasteboard, as Copy of the
-    /// window of a table does.
-    func copyTable(_ id: Int) {
-        guard let markdown = tableMarkdown(id) else { return }
-        putOnPasteboard(markdown)
+    /// window of a table does. False for a table that is not there now.
+    func copyTable(_ id: Int) -> Bool {
+        guard let markdown = tableMarkdown(id) else { return false }
+        return putOnPasteboard(markdown)
     }
 
     /// A table alone as a Markdown table, with the source of each cell

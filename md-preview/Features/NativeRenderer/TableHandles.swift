@@ -69,8 +69,8 @@ final class TableHandles {
         columnControl.onPress = { [weak self] in self?.openMenu(column: true) }
         rowControl.onPress = { [weak self] in self?.openMenu(column: false) }
         pillControl.onCopy = { [weak self] in
-            guard let self, let cell = self.pill?.cell else { return }
-            self.host?.copyTable(cell.id)
+            guard let self, let cell = self.pill?.cell else { return false }
+            return self.host?.copyTable(cell.id) == true
         }
         pillControl.onExpand = { [weak self] in
             guard let self, let cell = self.pill?.cell else { return }
@@ -121,6 +121,8 @@ final class TableHandles {
     /// coordinates), or takes it away: in a host that opens no table in
     /// a window, and where it does not fit.
     private func placePill(_ cell: mdcore_table_cell?, on table: NSRect = .zero) {
+        // A check mark belongs to the table it copied.
+        if cell?.id != pill?.cell.id { pillControl.resetCopy() }
         pill = nil
         guard let cell, let host, host.canExpandTables else { return pillControl.isHidden = true }
         pillControl.place(on: table, visible: host.tableControlsArea)
@@ -416,14 +418,18 @@ private final class PillControl: TableControl {
     /// which is on the top edge of the table.
     private static let gap: CGFloat = 8
 
-    var onCopy: (() -> Void)?
+    /// True for a table that is on the pasteboard now.
+    var onCopy: (() -> Bool)?
     var onExpand: (() -> Void)?
+    /// Takes the check mark of Copy away.
+    private(set) var resetCopy: () -> Void = {}
     private var pill: NSView?
 
     init() {
         super.init(size: .zero, surface: nil)
-        let pill = BlockGlassHUD.tablePill(copy: { [weak self] in self?.onCopy?() },
-                                           expand: { [weak self] in self?.onExpand?() })
+        let (pill, resetCopy) = BlockGlassHUD.tablePill(copy: { [weak self] in self?.onCopy?() == true },
+                                                       expand: { [weak self] in self?.onExpand?() })
+        self.resetCopy = resetCopy
         setFrameSize(pill.fittingSize)
         addSubview(pill)
         NSLayoutConstraint.activate([

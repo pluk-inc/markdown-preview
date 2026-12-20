@@ -241,8 +241,11 @@ final class BlockGlassHUD: NSView {
     /// The pill of a table of the native page (`TableHandles`): Copy and
     /// Expand Table, on the surface and with the buttons of the pills of a
     /// block, a little smaller than those: it is above its table, in the
-    /// room between two blocks.
-    static func tablePill(copy: @escaping () -> Void, expand: @escaping () -> Void) -> NSView {
+    /// room between two blocks. `copy` says if the table is on the
+    /// pasteboard now: only then the check mark shows. `resetCopy` takes
+    /// the check mark away, for a pill that goes to another table.
+    static func tablePill(copy: @escaping () -> Bool,
+                          expand: @escaping () -> Void) -> (view: NSView, resetCopy: () -> Void) {
         let side: CGFloat = 22
         let copyButton = HUDButton(act: "copy", style: .fixed(side), height: side)
         let expandButton = HUDButton(act: "expand", style: .fixed(side), height: side)
@@ -255,11 +258,11 @@ final class BlockGlassHUD: NSView {
         expandButton.setSymbol("arrow.down.left.and.arrow.up.right", pointSize: 11,
                                label: NSLocalizedString("Expand Table", comment: "Open a table in full screen"))
         copyButton.onPress = { [weak copyButton] _ in
-            copy()
-            copyButton?.showCopy(icons, copied: true)
+            if copy() { copyButton?.showCopy(icons, copied: true) }
         }
         expandButton.onPress = { _ in expand() }
-        return pill(of: [copyButton, expandButton], side: side, inset: 3)
+        return (pill(of: [copyButton, expandButton], side: side, inset: 3),
+                { [weak copyButton] in copyButton?.showCopy(icons) })
     }
 
     /// One pill with its buttons: glass on macOS 26, and before it a

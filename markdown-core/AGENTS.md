@@ -6217,7 +6217,9 @@ in (Decisions, "Syntax colors"); what is open of them is above
   pasteboard as a Markdown table (`mdcore_table_markdown`, as Copy of
   the window of a table; a table of HTML as its HTML) and shows a check
   mark for a moment (`HUDButton.showCopy`, which the pills of a block
-  use too). The pill
+  use too): only for a table that is on the pasteboard, and not on the
+  pill of another table. The pill of a table narrower than it, at the
+  left edge of the view, has its left edge at that edge. The pill
   stays at the top of the view, over the table, on a table that goes
   past it, while it fits above the bottom of the table, and goes with
   its table at a scroll by a conversion, with no call of the core
