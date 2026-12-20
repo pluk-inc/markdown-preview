@@ -82,11 +82,13 @@ final class WindowZoomTransition: NSObject {
             completion?()
             return
         }
-        // A close that stops an opening goes back from where the window is.
-        closeStart = direction == .close && isRunning && self.direction == .open ? (part, window.alphaValue) : (1, 1)
+        // A close that stops an opening goes back from where the window
+        // is, the way it came: to the `source` of the opening.
+        let stopsOpening = direction == .close && isRunning && self.direction == .open
+        closeStart = stopsOpening ? (part, window.alphaValue) : (1, 1)
         stop()
         self.direction = direction
-        self.source = source
+        if !stopsOpening { self.source = source }
         self.completion = completion
         startTime = nil
         isRunning = true

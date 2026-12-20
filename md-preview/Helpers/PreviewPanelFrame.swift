@@ -31,6 +31,8 @@ final class PreviewPanelWindow: NSWindow {
     /// rectangle at `reveal`.
     private var waitingSource: NSRect?
     private var isClosing = false
+    /// How many waits for content started: the end of an old one does nothing.
+    private var waits = 0
     /// A window that waits for its content shows after this time at the
     /// latest, with what it has.
     private static let longestWait: TimeInterval = 0.5
@@ -123,7 +125,12 @@ final class PreviewPanelWindow: NSWindow {
             // that one has no place.
             if waitingSource != nil {
                 waitingSource = source
-                if let source { zoom.prepareToOpen(from: source) } else { zoom.cancel() }
+                if let source {
+                    zoom.prepareToOpen(from: source)
+                    startWait()
+                } else {
+                    zoom.cancel()
+                }
             }
             makeKeyAndOrderFront(nil)
             return
@@ -134,7 +141,18 @@ final class PreviewPanelWindow: NSWindow {
         makeKeyAndOrderFront(nil)
         guard waitsForContent else { return zoom.run(.open, source: source) }
         waitingSource = source
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { [weak self] in self?.reveal() }
+        startWait()
+    }
+
+    /// The window shows `longestWait` from now when its content is not
+    /// ready by then. The wait of an item before this one ends nothing.
+    private func startWait() {
+        waits += 1
+        let wait = waits
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { [weak self] in
+            guard let self, self.waits == wait else { return }
+            self.reveal()
+        }
     }
 
     /// The content of a window that waited for it is ready.
