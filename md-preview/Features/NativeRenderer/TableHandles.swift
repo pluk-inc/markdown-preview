@@ -76,7 +76,7 @@ final class TableHandles {
             guard let self, let cell = self.pill?.cell else { return }
             // The table opens in a window, and the pill of the page goes.
             self.placePill(nil)
-            self.host?.expandTable(cell.id, top: cell.frame_y)
+            self.host?.expandTable(at: cell)
         }
         columnControl.setAccessibilityLabel(NSLocalizedString("Column", comment: "Table context menu submenu"))
         rowControl.setAccessibilityLabel(NSLocalizedString("Row", comment: "Table context menu submenu"))

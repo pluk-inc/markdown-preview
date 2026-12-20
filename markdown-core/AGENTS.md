@@ -6250,3 +6250,120 @@ in (Decisions, "Syntax colors"); what is open of them is above
   frame), the pointer on its way from the table to the pill, a press
   of the mouse on a button, Copy (it writes the pasteboard of the
   maintainer), and macOS 15.
+- **2026-12-19** — The background of the table window and the diagram
+  window (`PreviewPanelWindow`) is the glass alone, as in the system's
+  Quick Look panel (the maintainer saw that it was not the same). The
+  cause, read from the panel's views on macOS 27.2: the panel's material
+  view (`QLPreviewBackgroundView`, a subclass of `NSPopoverFrame`) has
+  no layers of a material, and ours drew the window-background material
+  under the glass, which made the glass pale when the window was active
+  and opaque gray when it was not. `ClearEffectView` is a material view
+  with an empty `updateLayer()`, where AppKit makes those layers: it
+  still gives the window its corners (`maskImage`) and the strip its
+  vibrant style. This is public API, but it depends on where AppKit
+  makes the layers; if a later system makes them in another place, the
+  window gets the look of before. Without a material view as the
+  content view (the glass alone, or the glass with the frame as its
+  `contentView`), the shadow of the window gets square corners. In full
+  screen there is only black behind the window, and the glass goes dark
+  gray under the dark text of the strip, so a material shows behind the
+  glass there (`fullScreenMaterial`), from the start of the move to full
+  screen. Also: the round buttons did not show on a dark appearance.
+  `Bundle.image(forResource:)` gives the black image of the panel on
+  each appearance, and "plus lighter" adds nothing with black; the
+  image is white there now. Checked with a test program that compiles
+  `PreviewPanelFrame.swift` and shows the window and the real panel on
+  the same colored backdrop: light and dark, active and not active, a
+  dark backdrop, full screen and back. In a Debug build, Expand Table
+  opens the window with the table. Not checked: macOS 26, the look
+  before macOS 26 (no change in its code), and the diagram window.
+- **2026-12-20** — The room above the table in the table window is the
+  room at its sides (the maintainer saw that the two were not the same:
+  40 points at the left, 24 above). The page of a document has 0.6 of
+  the page padding above its first block (`TOP_PAD`), and the table
+  window used that page. A new style field, `page_top`
+  (`mdcore_style`, `base.Style`), gives the layout another room above
+  the first block; 0 is the layout's own one, so the page of a document
+  does not change. The style of the table window (`.fillsWidth`) sets it
+  to the page padding, and the zoom scales it. The layout uses the whole
+  points of it (`page_top`), as `column_x` does for the left edge of the
+  column: with the page padding at a zoom of 0.97 (38.8 points) the two
+  rooms differed by one pixel before that. The room below the last
+  block is the page padding, as before. Test:
+  `test_the_room_above_the_first_block`. Checked in a Debug build on
+  macOS 27.2 at a zoom of 0.97: 38 points from the card to the table at
+  the left and above.
+- **2026-12-20** — In the table window the scroller of a table that
+  scrolls sideways is at the bottom of the window (the maintainer asked
+  for it; it was 20 points below the table, with empty room below it).
+  Host only: with `fillsWidth`, the scroll view of the table
+  (`updateCodeScrollers`) goes down to the end of the page, which is as
+  high as the view at least (`updatePageArea`), and the kept range of
+  the scroll views has that end, so a window of another height places
+  it again. A sideways scroll in the room below the table moves the
+  table too. In the page of a document the scroller stays below its
+  table (Decisions, "A table that is too wide scrolls sideways"). A
+  table that is higher than the window has the scroller at the end of
+  the page, so it shows when the reader is at the end; a scroller that
+  stays at the bottom of the window during a scroll up and down is not
+  done. Checked in a Debug build on macOS 27.2, light appearance: a
+  table that fits (windows of 520 and 600 points), and a window of 350
+  points with the page at its end. The window was behind other windows,
+  where the view draws no frame for a scroll, so the place of the
+  scroller was read from the screenshot and the place of the page from
+  Accessibility.
+- **2026-12-20** — The window of a diagram keeps its frame (the
+  maintainer saw that it opened wide each time). Each
+  `MermaidDiagramPopup.present` set the 16:9 frame of 90 % of the screen
+  again, in the middle of the screen, also for a window that showed.
+  That frame is now only the first one (`firstFrame`): a new window
+  takes the frame that the reader left the last one with
+  (`setFrameAutosaveName`, "MermaidDiagramWindow", which also gives the
+  window the saved frame), as the window of a table does, and a window
+  that shows keeps its frame for the next diagram. Checked in a Debug
+  build with `-MarkdownPreview.debugFigureControls "4,popup"`: the
+  first frame with no saved one, a new frame after a quit and a launch,
+  and after a close and a new diagram in the same process. Not checked:
+  a saved frame of a display that is no longer there, and a window
+  closed in full screen.
+- **2026-12-20** — The window of a table and the window of a diagram
+  grow from their block in the page when they open and go back to it
+  when they close, as the system's Quick Look panel does from a picture
+  (the maintainer saw that the windows came up in their place with the
+  system's small move, and the panel from the picture). The page gives
+  the window a closure for where the block is on the screen at the time
+  of the call (`screenFrameSource`, through
+  `NativeRendererAppParts.presentTable` and `presentDiagram`): the part
+  of the frame of the block that shows below the toolbar, from the frame
+  that the page had at the open; `nil` when none of it shows, the page
+  is on another Space, or it shows another file, and the window then
+  opens and closes with no move. `PreviewPanelWindow.present` and its
+  `close` run the move (`WindowZoomTransition`). The window server
+  scales the whole window, with its shadow and its glass, and the frame
+  of the window never changes, so the saved frame and the layout of the
+  table do not change during the move. AppKit has no call for that: the
+  move uses `CGSSetWindowTransform` and `CGSMainConnectionID`, calls of
+  the system that are not in its headers, looked up by name (`dlsym`);
+  with none, and with Reduce Motion, the windows open as before. The
+  times and the curves are from a recording of the panel: 0.2 s to open,
+  fast first; 0.17 s to close. The window keeps its shape: on the block
+  it is as large as fits in the part that shows. The window of a diagram
+  waits for the web view to draw the diagram (0.5 s at most) and grows
+  with it. A window that shows gets the next table or diagram with no
+  move, and goes back to that one. The windows of the web page have no
+  such place and open as before. Also: the round Close and Full Screen
+  buttons act on their own window; with no target, a press from an
+  accessibility client in an app that was not active closed the main
+  window. The place that the window goes back to is from the layout
+  at the open, as the one of a picture for the system's panel: after a
+  new layout of the same file (an edit above the block, another width)
+  it is where the block was; `mdcore_layout_revision` is no check for
+  that, because it also goes up when a part gets its real height. A
+  move ends before the system moves the window to full screen or to the
+  Dock, and a window on its way out does not go there. Checked in a
+  Debug build on macOS 27.2 with a capture of the
+  app's windows at 120 frames per second (ScreenCaptureKit, one app):
+  Expand Table from the menu of the right button and Close, and the
+  window of a diagram (`-MarkdownPreview.debugFigureControls "4,popup"`)
+  open and close. Not checked: macOS 26 and before, two displays, a
+  close in full screen (it has no move by the code), and Reduce Motion.

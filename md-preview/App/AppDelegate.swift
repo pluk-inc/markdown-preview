@@ -1950,13 +1950,14 @@ private extension NSMenu {
 extension AppDelegate: NativeRendererAppParts {
     var editorShowsSource: Bool { EditorSourceModeSetting.current }
 
-    func presentTable(markdown: String, title: String?, of page: NativeRendererView) {
+    func presentTable(markdown: String, title: String?, of page: NativeRendererView, sourceFrame: @escaping () -> NSRect?) {
         NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: page.assetBaseURL,
                                          textZoom: page.textZoom, documentURL: page.documentURL,
-                                         openMarkdownFile: page.markdownFileOpened, relativeTo: page.window)
+                                         openMarkdownFile: page.markdownFileOpened, relativeTo: page.window, sourceFrame: sourceFrame)
     }
 
-    func presentDiagram(svg: String, source: String, title: String?, of page: NativeRendererView) {
-        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, source: source, sectionTitle: title), relativeTo: page.window)
+    func presentDiagram(svg: String, source: String, title: String?, of page: NativeRendererView, sourceFrame: @escaping () -> NSRect?) {
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, source: source, sectionTitle: title), relativeTo: page.window,
+                                           sourceFrame: sourceFrame)
     }
 }

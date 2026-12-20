@@ -2,10 +2,13 @@
 //  MermaidDiagramPopup.swift
 //  md-preview
 //
-//  One diagram alone in a window with a stable 16:9 viewport. The window
-//  has the look of the system's Quick Look panel (`PreviewPanelWindow`), as
-//  the window of an expanded table, and Escape closes it (in full screen,
-//  Escape leaves full screen first). The diagram is fit
+//  One diagram alone in a window. The window has the look of the system's
+//  Quick Look panel (`PreviewPanelWindow`), as the window of an expanded
+//  table, and Escape closes it (in full screen, Escape leaves full screen
+//  first). It opens with the frame that the reader left it with; the first
+//  one is a 16:9 viewport in the middle of the screen, whatever the diagram
+//  is. From the native page it grows from the diagram there when it opens,
+//  and goes back to it when it closes. The diagram is fit
 //  only when larger than the viewport; smaller diagrams keep their natural
 //  size. Mouse-wheel zoom and pointer dragging navigate the diagram
 //  independently of the window size. Space restores the initial diagram scale
@@ -86,32 +89,21 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
         let sectionTitle: String?
     }
 
-    func present(_ request: Request, relativeTo parentWindow: NSWindow?) {
+    /// `sourceFrame` gives where the diagram is on the screen
+    /// (`PreviewPanelWindow.sourceFrame`).
+    func present(_ request: Request, relativeTo parentWindow: NSWindow?, sourceFrame: (() -> NSRect?)? = nil) {
         guard MermaidPopupSizing.canPresent(svgHTML: request.svgHTML) else { return }
 
-        let window = ensureWindow()
+        // A window that shows keeps its frame for the next diagram.
+        let window = ensureWindow(on: parentWindow?.screen ?? NSScreen.main)
         webView?.alphaValue = 0
-        // A window in full screen keeps its frame.
-        if !window.styleMask.contains(.fullScreen) {
-            let screen = parentWindow?.screen ?? NSScreen.main
-            let visible = screen?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
-            let size = PreviewPanelWindow.size(forCard: MermaidPopupSizing.preferredContentSize(screen: visible))
-            // Center on the hosting screen's visible frame, not on the document
-            // window. The document can be offset or partially off-screen.
-            var origin = window.frame.origin
-            if let screen {
-                let visibleFrame = screen.visibleFrame
-                origin = clampedOrigin(NSPoint(x: visibleFrame.midX - size.width / 2,
-                                               y: visibleFrame.midY - size.height / 2),
-                                       size: size, screen: screen)
-            }
-            window.setFrame(NSRect(origin: origin, size: size), display: false)
-        }
 
         window.title = Self.title(for: request.sectionTitle)
         window.text = request.source
         load(svgHTML: request.svgHTML)
-        window.makeKeyAndOrderFront(nil)
+        window.sourceFrame = sourceFrame
+        // A new window grows from the diagram when the web view has drawn it.
+        window.present(waitsForContent: true)
         window.makeFirstResponder(webView)
         NSApp.activate()
     }
@@ -128,7 +120,23 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
         )
     }
 
-    private func ensureWindow() -> PreviewPanelWindow {
+    private static let frameName = "MermaidDiagramWindow"
+
+    /// The frame of a window that the reader never moved or resized: the
+    /// 16:9 viewport in the middle of the visible part of `screen`, not on
+    /// the document window, which can be partly off the screen.
+    private func firstFrame(on screen: NSScreen?) -> NSRect {
+        let visible = screen?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
+        let size = PreviewPanelWindow.size(forCard: MermaidPopupSizing.preferredContentSize(screen: visible))
+        guard let screen else { return NSRect(origin: .zero, size: size) }
+        let visibleFrame = screen.visibleFrame
+        let origin = clampedOrigin(NSPoint(x: visibleFrame.midX - size.width / 2,
+                                           y: visibleFrame.midY - size.height / 2),
+                                   size: size, screen: screen)
+        return NSRect(origin: origin, size: size)
+    }
+
+    private func ensureWindow(on screen: NSScreen?) -> PreviewPanelWindow {
         if let window { return window }
 
         let config = WKWebViewConfiguration()
@@ -138,11 +146,12 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
         // popup canvas, so macOS does not turn them into page scrolling.
         webView.setValue(false, forKey: "drawsBackground")
         webView.allowsMagnification = false
-        let window = PreviewPanelWindow(
-            contentRect: NSRect(origin: .zero, size: PreviewPanelWindow.size(forCard: MermaidPopupSizing.initialContentSize)),
-            content: webView)
+        let window = PreviewPanelWindow(contentRect: firstFrame(on: screen), content: webView)
         window.minSize = PreviewPanelWindow.size(
             forCard: NSSize(width: MermaidPopupSizing.minimumWidth, height: MermaidPopupSizing.minimumHeight))
+        // The frame that the reader left the window with, and each later
+        // one is kept, as for the window of a table.
+        window.setFrameAutosaveName(Self.frameName)
         window.delegate = self
 
         self.window = window
@@ -153,6 +162,10 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
     // The window and its web view go with the close, as the window of a
     // table: the next diagram opens in a new one, not in full screen, and
     // the heavy SVG document goes with the web view.
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        self.window?.fullScreenFailed()
+    }
+
     func windowWillClose(_ notification: Notification) {
         pendingNavigation = nil
         window = nil
@@ -313,6 +326,7 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
                 guard navigation === self.pendingNavigation else { return }
                 self.pendingNavigation = nil
                 webView.alphaValue = 1
+                self.window?.reveal()
             } catch {
                 guard let self, navigation === self.pendingNavigation else { return }
                 self.pendingNavigation = nil

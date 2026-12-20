@@ -678,6 +678,31 @@ test_a_long_document_has_its_records_in_parts :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_the_room_above_the_first_block :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, SOURCE, 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.m.page_pad * TOP_PAD)
+	height := f.page.content_height
+	// A host gives the room of the sides of the page: the page is that
+	// much higher, and nothing else changes.
+	f.style.page_top = f.style.page_padding
+	begin(&f.page, &f.doc, f.style, 600)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.m.page_pad)
+	testing.expect_value(t, f.page.content_height, height + f64(f.page.m.page_pad * (1 - TOP_PAD)))
+	// At a zoom that gives a part of a point, the room above is still
+	// the room at the left of the column.
+	f.style.page_padding, f.style.page_top = 38.8, 38.8
+	begin(&f.page, &f.doc, f.style, 600)
+	step(&f.page, 1e30)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.column_x)
+	testing.expect_value(t, f.page.column_x, 38)
+}
+
+@(test)
 test_small_steps_give_the_same_parts :: proc(t: ^testing.T) {
 	source := long_source(30)
 	defer delete(source)

@@ -150,6 +150,9 @@ Style :: struct {
 	highlight:       Color,
 	// The dark look of the page (`prefers-color-scheme: dark`).
 	dark:            bool,
+	// The room above the first block of the page, in points; 0 for the
+	// layout's own one (`layout.page_top`).
+	page_top:        f64,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

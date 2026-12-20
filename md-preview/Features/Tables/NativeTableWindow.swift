@@ -6,8 +6,9 @@ import AppKit
 /// stay as they are. The window has the look of the system's Quick Look
 /// panel (`PreviewPanelWindow`): the reader makes it full screen, minimizes
 /// it, or resizes it, and Escape closes it (in full screen, Escape leaves
-/// full screen first). It opens at the text size of
-/// the view it came from; a zoom in it does not change the saved text size.
+/// full screen first). It grows from the table in the page when it opens
+/// and goes back to it when it closes. It opens at the text size of the
+/// view it came from; a zoom in it does not change the saved text size.
 @MainActor
 final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     static let shared = NativeTableWindow()
@@ -17,9 +18,11 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
     private var openedZoom: CGFloat = 1
 
     /// `documentURL` and `openMarkdownFile` are of the page that the table
-    /// came from: a link of the table goes where it goes there.
+    /// came from: a link of the table goes where it goes there. `sourceFrame`
+    /// gives where the table is on the screen (`PreviewPanelWindow.sourceFrame`).
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
-                 documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Bool)?, relativeTo parent: NSWindow?) {
+                 documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Bool)?, relativeTo parent: NSWindow?,
+                 sourceFrame: (() -> NSRect?)? = nil) {
         guard !markdown.isEmpty else { return }
         let window: PreviewPanelWindow
         let renderer: NativeRendererView
@@ -58,7 +61,8 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         // change of them, as the table window of the web page.
         if renderer.textZoom != textZoom { renderer.textZoom = textZoom } else { renderer.applyStyle() }
         renderer.open(markdown, keepsScroll: false)
-        window.makeKeyAndOrderFront(nil)
+        window.sourceFrame = sourceFrame
+        window.present()
         window.makeFirstResponder(renderer)
         NSApp.activate()
     }
@@ -105,6 +109,10 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
             return abs((renderer?.textZoom ?? openedZoom) - openedZoom) > 0.001
         }
         return true
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        tableWindow?.fullScreenFailed()
     }
 
     func windowWillClose(_ notification: Notification) {

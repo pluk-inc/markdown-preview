@@ -19,6 +19,22 @@ final class PreviewPanelWindow: NSWindow {
         didSet { panelFrame?.title = title }
     }
 
+    /// Where the item that the window shows is on the screen now, or `nil`
+    /// when none of it shows. The window grows from there when it opens
+    /// and goes back to it when it closes, as the system's panel does
+    /// (`WindowZoomTransition`). With none, it opens as a new window of
+    /// the system does, and closes with no move.
+    var sourceFrame: (() -> NSRect?)?
+
+    private lazy var zoom = WindowZoomTransition(window: self)
+    /// The window is on the screen and not seen: it grows from this
+    /// rectangle at `reveal`.
+    private var waitingSource: NSRect?
+    private var isClosing = false
+    /// A window that waits for its content shows after this time at the
+    /// latest, with what it has.
+    private static let longestWait: TimeInterval = 0.5
+
     /// The size of the window whose card has `size`.
     static func size(forCard size: NSSize) -> NSSize {
         PreviewPanelFrame.windowSize(forCard: size)
@@ -47,7 +63,8 @@ final class PreviewPanelWindow: NSWindow {
         let (root, frame) = PreviewPanelFrame.make(content: content)
         contentView = root
         panelFrame = frame
-        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+        for name in [NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
+                     NSWindow.didExitFullScreenNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(fullScreenChanged(_:)), name: name, object: self)
         }
     }
@@ -77,12 +94,103 @@ final class PreviewPanelWindow: NSWindow {
         escapeMonitor.stop()
     }
 
+    // The frame changes at the start of the move to full screen, so that
+    // its background does not change with a jump at the end of it.
     @objc private func fullScreenChanged(_ notification: Notification) {
-        panelFrame?.isFullScreen = styleMask.contains(.fullScreen)
+        panelFrame?.isFullScreen = notification.name == NSWindow.willEnterFullScreenNotification
+            || styleMask.contains(.fullScreen)
     }
 
     override func performClose(_ sender: Any?) {
         if delegate?.windowShouldClose?(self) ?? true { close() }
+    }
+
+    /// Shows the window and gives it the keys. A window that was not on
+    /// the screen grows from its item (`sourceFrame`): at once, or with
+    /// `waitsForContent` at `reveal`, so that it grows with its content
+    /// in it.
+    func present(waitsForContent: Bool = false) {
+        // A window that was on its way out stays.
+        if isClosing {
+            isClosing = false
+            zoom.cancel()
+        }
+        let source = WindowZoomTransition.isAvailable ? sourceFrame?() : nil
+        guard !isVisible, !isMiniaturized, let source else {
+            if !isVisible { animationBehavior = .default }
+            // A window that still waits for its content has another item
+            // now: it grows from that one.
+            if waitingSource != nil, let source {
+                waitingSource = source
+                zoom.prepareToOpen(from: source)
+            }
+            makeKeyAndOrderFront(nil)
+            return
+        }
+        // Not the system's own move of a new window together with this one.
+        animationBehavior = .none
+        zoom.prepareToOpen(from: source)
+        makeKeyAndOrderFront(nil)
+        guard waitsForContent else { return zoom.run(.open, source: source) }
+        waitingSource = source
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { [weak self] in self?.reveal() }
+    }
+
+    /// The content of a window that waited for it is ready.
+    func reveal() {
+        guard let source = waitingSource else { return }
+        waitingSource = nil
+        zoom.run(.open, source: source)
+    }
+
+    override func close() {
+        guard !isClosing else { return }
+        let waited = waitingSource != nil
+        waitingSource = nil
+        guard !waited, isVisible, !styleMask.contains(.fullScreen), WindowZoomTransition.isAvailable,
+              let source = sourceFrame?() else {
+            // The window goes first: it never shows at its full size here.
+            let moved = waited || zoom.isRunning
+            super.close()
+            if moved { zoom.cancel() }
+            return
+        }
+        isClosing = true
+        zoom.run(.close, source: source) { [weak self] in self?.finishClose() }
+    }
+
+    private func finishClose() {
+        isClosing = false
+        super.close()
+        zoom.reset()
+    }
+
+    // The system moves the window itself to full screen and to the Dock:
+    // not together with a move of this window, and not for one that is on
+    // its way out.
+    override func toggleFullScreen(_ sender: Any?) {
+        if endMoveForSystem() { super.toggleFullScreen(sender) }
+    }
+
+    override func miniaturize(_ sender: Any?) {
+        if endMoveForSystem() { super.miniaturize(sender) }
+    }
+
+    /// False for a window that closes. A window that waits or grows is at
+    /// its frame after this.
+    private func endMoveForSystem() -> Bool {
+        guard !isClosing else { return false }
+        if waitingSource != nil || zoom.isRunning {
+            waitingSource = nil
+            zoom.cancel()
+        }
+        return true
+    }
+
+    /// The system did not move the window to full screen (the delegate's
+    /// `windowDidFailToEnterFullScreen`): the frame has its look of before.
+    func fullScreenFailed() {
+        panelFrame?.isFullScreen = styleMask.contains(.fullScreen)
     }
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -93,7 +201,8 @@ final class PreviewPanelWindow: NSWindow {
 
 /// The look of the system's Quick Look panel around a view, made of
 /// the parts that the panel itself uses (read from its views on macOS 26):
-/// a glass background with corners of 20 pt; a strip at the top with a
+/// a glass background with corners of 20 pt and no material behind it, so
+/// that what is behind the window shows through; a strip at the top with a
 /// round Close and Full Screen button (12 pt, drawn "plus darker" on the
 /// glass), the title in bold, and push buttons for Share and Copy; the
 /// view in a card 5 pt in from the edges.
@@ -106,16 +215,22 @@ private final class PreviewPanelFrame: NSView {
         set { titleField.stringValue = newValue }
     }
 
-    /// The Full Screen button says what a press on it does now.
+    /// The Full Screen button says what a press on it does now. In full
+    /// screen there is only black behind the window, which makes the glass
+    /// dark under the dark text of the strip: a material is behind it there.
     var isFullScreen = false {
-        didSet { fullScreenButton?.setAccessibilityLabel(Self.fullScreenLabel(isFullScreen)) }
+        didSet {
+            fullScreenButton?.setAccessibilityLabel(Self.fullScreenLabel(isFullScreen))
+            fullScreenMaterial?.isHidden = !isFullScreen
+        }
     }
 
     private let titleField = PassThroughLabel(labelWithString: "")
     private weak var fullScreenButton: NSButton?
+    private weak var fullScreenMaterial: NSView?
     private var frameBeforeFill: NSRect?
     private let card = NSView()
-    private var circleButtons: [NSButton] = []
+    private var circleButtons: [(button: NSButton, image: NSImage)] = []
 
     fileprivate enum Metrics {
         static let cornerRadius: CGFloat = 20
@@ -155,10 +270,10 @@ private final class PreviewPanelFrame: NSView {
         card.addSubview(content)
 
         let close = circleButton("close", symbol: "xmark.circle.fill", label: NSLocalizedString("Close", comment: "Window of one table or diagram: Close button"),
-                                 action: #selector(NSWindow.performClose(_:)))
+                                 action: #selector(closeWindow(_:)))
         let fullScreen = circleButton("fullscreen", symbol: "arrow.up.left.and.arrow.down.right.circle.fill",
                                       label: Self.fullScreenLabel(false),
-                                      action: #selector(NSWindow.toggleFullScreen(_:)))
+                                      action: #selector(toggleFullScreenOfWindow(_:)))
         fullScreenButton = fullScreen
         titleField.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         titleField.textColor = .labelColor
@@ -210,28 +325,38 @@ private final class PreviewPanelFrame: NSView {
     /// The frame and the view to put in the window, as the views of the
     /// panel: a material view (which draws the images and the text of the
     /// strip in the vibrant style), with the glass in it, and the frame over
-    /// the glass. Before macOS 26, the material view itself is the
-    /// background, with the same corners.
+    /// the glass. The material view of the panel draws no material (its
+    /// `QLPreviewBackgroundView` has no layers of one), and so does this
+    /// one: the glass alone is the background. Before macOS 26, the
+    /// material view itself is the background, with the same corners.
     static func make(content: NSView) -> (root: NSView, frame: PreviewPanelFrame) {
         let frame = PreviewPanelFrame(content: content)
-        let root = NSVisualEffectView()
+        let root: NSVisualEffectView
+        var views: [NSView] = [frame]
+        if #available(macOS 26.0, *) {
+            root = ClearEffectView()
+            // The panel's material: 0 is the one that follows the
+            // appearance (`appearanceBased`, deprecated by name only).
+            let material = NSVisualEffectView.Material(rawValue: 0) ?? .windowBackground
+            root.material = material
+            let fullScreenMaterial = NSVisualEffectView()
+            fullScreenMaterial.material = material
+            fullScreenMaterial.blendingMode = .behindWindow
+            fullScreenMaterial.isHidden = true
+            frame.fullScreenMaterial = fullScreenMaterial
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = Metrics.cornerRadius
+            views.insert(contentsOf: [fullScreenMaterial, glass], at: 0)
+        } else {
+            root = NSVisualEffectView()
+            root.material = .hudWindow
+        }
         root.blendingMode = .behindWindow
         root.state = .followsWindowActiveState
         // The material view fills the window, which is square: the mask
         // gives it the corners of the glass, and the window's shadow
         // follows them.
         root.maskImage = roundedMask
-        var views: [NSView] = [frame]
-        if #available(macOS 26.0, *) {
-            // The panel's material: 0 is the one that follows the
-            // appearance (`appearanceBased`, deprecated by name only).
-            root.material = NSVisualEffectView.Material(rawValue: 0) ?? .windowBackground
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = Metrics.cornerRadius
-            views.insert(glass, at: 0)
-        } else {
-            root.material = .hudWindow
-        }
         for view in views {
             view.frame = root.bounds
             view.autoresizingMask = [.width, .height]
@@ -248,7 +373,7 @@ private final class PreviewPanelFrame: NSView {
             ?? NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
                 .withSymbolConfiguration(.init(pointSize: Metrics.fallbackSymbolSize, weight: .bold))
             ?? NSImage()
-        let button = CircleButton(image: image, target: nil, action: action)
+        let button = CircleButton(image: image, target: self, action: action)
         button.isBordered = false
         button.imageScaling = .scaleProportionallyUpOrDown
         // The panel puts the image on the glass "plus darker" (light on a
@@ -260,7 +385,7 @@ private final class PreviewPanelFrame: NSView {
             button.widthAnchor.constraint(equalToConstant: Metrics.circleSize),
             button.heightAnchor.constraint(equalToConstant: Metrics.circleSize),
         ])
-        circleButtons.append(button)
+        circleButtons.append((button, image))
         return button
     }
 
@@ -273,8 +398,19 @@ private final class PreviewPanelFrame: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        for button in circleButtons {
+        for (button, image) in circleButtons {
             button.layer?.compositingFilter = dark ? "plusL" : "plusD"
+            // The image is black, and "plus lighter" adds nothing with black.
+            button.image = dark ? Self.white(image) : image
+        }
+    }
+
+    private static func white(_ image: NSImage) -> NSImage {
+        NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            NSColor.white.set()
+            rect.fill(using: .sourceIn)
+            return true
         }
     }
 
@@ -323,6 +459,12 @@ private final class PreviewPanelFrame: NSView {
         }
     }
 
+    // The round buttons are for the window that they are in. An action
+    // with no target goes to the key window, and a press with no click
+    // (an accessibility client) does not make this window the key window.
+    @objc private func closeWindow(_ sender: Any?) { window?.performClose(sender) }
+    @objc private func toggleFullScreenOfWindow(_ sender: Any?) { window?.toggleFullScreen(sender) }
+
     @objc private func share(_ sender: NSButton) {
         guard !text.isEmpty else { return }
         NSSharingServicePicker(items: [text]).show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
@@ -334,6 +476,13 @@ private final class PreviewPanelFrame: NSView {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
+}
+
+/// A material view that draws no material: it gives the window its
+/// corners (`maskImage`) and its views the vibrant style, and no more.
+private final class ClearEffectView: NSVisualEffectView {
+    // The material view makes the layers of its material here.
+    override func updateLayer() {}
 }
 
 /// A button of the strip: a press on it is for the button, not a start of
