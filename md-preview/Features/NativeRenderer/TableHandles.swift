@@ -405,7 +405,9 @@ private class TableControl: NSView {
 /// The pill of a table: Copy and Expand Table, on the surface and with
 /// the buttons of the pills of a code block (`BlockGlassHUD.tablePill`).
 /// It is above the table, out of it, with its right edge at the right
-/// edge of the table, or of the view for a table that goes past it. On a
+/// edge of the table, or of the view for a table that goes past it (a
+/// table narrower than the pill, at the left edge of the view: with its
+/// left edge at that edge). On a
 /// table that goes past the top of the view, it stays at the top of the
 /// view, over the table, while it fits above the bottom of the table.
 private final class PillControl: TableControl {
@@ -443,13 +445,16 @@ private final class PillControl: TableControl {
         let gap = Self.gap
         let right = min(table.maxX, visible.maxX - gap)
         let top = max(table.minY - gap - frame.height, visible.minY + gap)
-        setFrameOrigin(NSPoint(x: (right - frame.width).rounded(), y: top.rounded()))
+        // The pill of a narrow table at the left edge of the view goes
+        // past the right edge of the table, not out of the view.
+        let left = max(right - frame.width, visible.minX)
+        setFrameOrigin(NSPoint(x: left.rounded(), y: top.rounded()))
         isHidden = top + frame.height + gap > table.maxY || !visible.contains(frame)
     }
 
     /// True for a pointer that keeps the pill of a table and can be out
     /// of the table: one on the pill (the pill of a narrow table goes
-    /// past its left edge), or in the room between the top of the pill
+    /// past an edge of it), or in the room between the top of the pill
     /// and the top of the table, which the pointer goes through from the
     /// table to the pill.
     func holds(_ point: NSPoint, above table: NSRect) -> Bool {
