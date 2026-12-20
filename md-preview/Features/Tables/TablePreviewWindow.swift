@@ -4,7 +4,8 @@ import WebKit
 /// A read-only snapshot of one table, using the regular sanitized renderer and
 /// link/asset policies. The source document and its editing state stay intact.
 /// It opens as an ordinary window: the reader decides whether to make it
-/// fullscreen, minimize it, or resize it, and Escape closes it. It opens at
+/// fullscreen, minimize it, or resize it, and Escape closes it (in
+/// fullscreen, Escape leaves fullscreen first). It opens at
 /// the text size of the view it came from; zooming it does not change the
 /// saved text size.
 @MainActor
@@ -94,7 +95,13 @@ final class TablePreviewWindow: NSObject, NSWindowDelegate, NSMenuItemValidation
                 guard let self, let tableWindow, event.window === tableWindow,
                       event.keyCode == 53, modifiers.isEmpty
                 else { return event }
-                tableWindow.close()
+                // In fullscreen Escape leaves it: the window stays, and the
+                // next Escape closes it.
+                if tableWindow.styleMask.contains(.fullScreen) {
+                    tableWindow.toggleFullScreen(nil)
+                } else {
+                    tableWindow.close()
+                }
                 return nil
             }
         }

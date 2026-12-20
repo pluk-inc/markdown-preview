@@ -4,7 +4,7 @@ import AppKit
 /// of a document alone (a table, a diagram). It has no title bar of the
 /// system: the frame (`PreviewPanelFrame`) is all of its look. It still
 /// takes the keys and closes with File > Close, as the panel does, and
-/// Escape closes it.
+/// Escape closes it (in full screen, Escape leaves full screen first).
 final class PreviewPanelWindow: NSWindow {
     private var panelFrame: PreviewPanelFrame?
     private let escapeMonitor = EscapeKeyMonitor()
@@ -65,7 +65,9 @@ final class PreviewPanelWindow: NSWindow {
             // The key window, and not the window of the event: a key that
             // comes to the process with no window goes to the key window too.
             guard let self, self.isKeyWindow, modifiers.isEmpty else { return false }
-            self.close()
+            // In full screen Escape leaves it, as in the panel of the
+            // system: the window stays, and the next Escape closes it.
+            if self.styleMask.contains(.fullScreen) { self.toggleFullScreen(nil) } else { self.close() }
             return true
         }
     }

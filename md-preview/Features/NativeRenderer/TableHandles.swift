@@ -1,12 +1,14 @@
 import AppKit
 import MDCore
 
-/// The controls of a table of the native page. In each mode, Expand
-/// Table at the top right corner opens the table alone in a window. The
+/// The controls of a table of the native page. In each mode, a pill
+/// above the top right corner of the table has Copy (the table as
+/// Markdown) and Expand Table (the table alone in a window), and shows
+/// while the pointer is on the table. The
 /// controls on the edges open the menu of a column (on the top edge, over
 /// the column) and of a row (on the left edge, beside the row), in Edit
-/// Mode only: Read mode has no edits of a table. A control shows only
-/// while the pointer is near its edge or its corner. A press on an edge
+/// Mode only: Read mode has no edits of a table. A control of an edge
+/// shows only while the pointer is near its edge. A press on an edge
 /// selects the column or the row in the page and opens its menu. While a
 /// menu is open, a second pair of controls
 /// follows the pointer, so a press on another column or row opens that
@@ -49,14 +51,14 @@ final class TableHandles {
     /// open: the pair of the open menu stays where it is.
     private let hoverColumnControl = HandleControl(vertical: false)
     private let hoverRowControl = HandleControl(vertical: true)
-    private let expandControl = ExpandControl()
+    private let pillControl = PillControl()
     private let controls: [TableControl]
     private var hoverTarget: Target?
     private var target: Target?
 
     init(host: NativeRendererView, above sibling: NSView) {
         self.host = host
-        controls = [columnControl, rowControl, hoverColumnControl, hoverRowControl, expandControl]
+        controls = [columnControl, rowControl, hoverColumnControl, hoverRowControl, pillControl]
         var below = sibling
         for control in controls {
             control.isHidden = true
@@ -66,8 +68,14 @@ final class TableHandles {
         }
         columnControl.onPress = { [weak self] in self?.openMenu(column: true) }
         rowControl.onPress = { [weak self] in self?.openMenu(column: false) }
-        expandControl.onPress = { [weak self] in
-            guard let self, let cell = self.target?.cell else { return }
+        pillControl.onCopy = { [weak self] in
+            guard let self, let cell = self.pill?.cell else { return false }
+            return self.host?.copyTable(cell.id) == true
+        }
+        pillControl.onExpand = { [weak self] in
+            guard let self, let cell = self.pill?.cell else { return }
+            // The table opens in a window, and the pill of the page goes.
+            self.placePill(nil)
             self.host?.expandTable(cell.id, top: cell.frame_y)
         }
         columnControl.setAccessibilityLabel(NSLocalizedString("Column", comment: "Table context menu submenu"))
@@ -79,7 +87,12 @@ final class TableHandles {
     /// into the table from the edge of the control. While a menu is
     /// open, the controls are the ones of the second pair.
     func probe(at pointer: NSPoint) -> NSSize {
-        if open == nil, expandControl.reaches(pointer) { return NSSize(width: -ExpandControl.reach, height: ExpandControl.reach) }
+        // The pill is above its table, and a pointer there is on no
+        // table: the look goes into the table whose pill shows.
+        if open == nil, let table = pill?.table, pillControl.holds(pointer, above: table) {
+            let x = min(max(pointer.x, table.minX + 1), table.maxX - 1)
+            return NSSize(width: x - pointer.x, height: max(pointer.y, table.minY + 1) - pointer.y)
+        }
         let pair = open == nil ? (columnControl, rowControl) : (hoverColumnControl, hoverRowControl)
         if pair.0.reaches(pointer) { return NSSize(width: 0, height: Self.reach) }
         if pair.1.reaches(pointer) { return NSSize(width: Self.reach, height: 0) }
@@ -99,14 +112,39 @@ final class TableHandles {
         return true
     }
 
-    /// True for a pointer on Expand Table of the table of before, with the
-    /// places of now: the control stays for the same table. A look into
-    /// the table from the control can miss it, for a table with only a
-    /// little of it below the top of the view.
-    func holdsExpand(at pointer: NSPoint) -> Bool {
-        guard open == nil, current, target != nil, expandControl.reaches(pointer) else { return false }
-        target?.pointer = pointer
-        return true
+    /// The table whose pill shows, with its frame in the host's
+    /// coordinates: a pointer in the room above it, on its way to the
+    /// pill, keeps the pill (`probe`). nil while no pill shows.
+    private var pill: (cell: mdcore_table_cell, table: NSRect)?
+
+    /// Puts the pill on a table (`table` is its frame in the host's
+    /// coordinates), or takes it away: in a host that opens no table in
+    /// a window, and where it does not fit.
+    private func placePill(_ cell: mdcore_table_cell?, on table: NSRect = .zero) {
+        // A check mark belongs to the table it copied.
+        if cell?.id != pill?.cell.id { pillControl.resetCopy() }
+        pill = nil
+        guard let cell, let host, host.canExpandTables else { return pillControl.isHidden = true }
+        pillControl.place(on: table, visible: host.tableControlsArea)
+        if !pillControl.isHidden { pill = (cell, table) }
+    }
+
+    /// The page scrolled under the controls. The ones on the edges go,
+    /// and come back with the next look at the pointer. The pill goes
+    /// with its table (a conversion, no call of the core), and stays at
+    /// the top of the view on a table that goes past it: the look at the
+    /// pointer can be late while a frame has the core, and the pill would
+    /// go and come back during a scroll.
+    func scrolled() {
+        guard open == nil, !waits else { return }
+        target = nil
+        // The pill stays as it is while it shows: a pill that goes and
+        // comes back loses the fill of the button under the pointer.
+        for control in controls where control !== pillControl { control.isHidden = true }
+        // Not in a window that is not in front: no look at the pointer
+        // follows there, which takes the pill away again.
+        guard let cell = pill?.cell, let host, host.window?.isKeyWindow == true else { return placePill(nil) }
+        placePill(cell, on: host.tableFrame(of: cell))
     }
 
     /// False after a new layout, until the core gave the places again.
@@ -129,13 +167,13 @@ final class TableHandles {
         current = true
         guard let new else { return hide() }
         place(columnControl, rowControl, for: new)
-        guard let visible = host?.tableControlsArea else { return }
-        expandControl.place(on: new.tableFrame, pointer: new.pointer, visible: visible)
-        if host?.canExpandTables == false { expandControl.isHidden = true }
-        // The pointer on Expand Table is not for the edges under it.
-        if expandControl.reaches(new.pointer) {
-            columnControl.isHidden = true
-            rowControl.isHidden = true
+        placePill(new.cell, on: new.tableFrame)
+        // The pointer on the pill is not for the edges under it, and one
+        // above the table, on its way to the pill, is only for an edge
+        // control that it is on.
+        let onPill = pillControl.reaches(new.pointer), above = new.pointer.y < new.tableFrame.minY
+        for control in [columnControl, rowControl] where onPill || (above && !control.reaches(new.pointer)) {
+            control.isHidden = true
         }
     }
 
@@ -151,6 +189,7 @@ final class TableHandles {
     func hide() {
         guard open == nil, !waits else { return }
         target = nil
+        pill = nil
         controls.forEach { $0.isHidden = true }
     }
 
@@ -315,9 +354,9 @@ final class TableHandles {
     }
 }
 
-/// A small control on an edge or a corner of a table, on the surface of
-/// the page's pills (glass on macOS 26, a material before it), or a glass
-/// button of the system itself.
+/// A small control on an edge of a table or above it, on the surface of
+/// the page's pills (glass on macOS 26, a material before it), or with a
+/// pill of its own.
 private class TableControl: NSView {
     /// How far out of a control a point still is on it.
     static let slack: CGFloat = 4
@@ -365,111 +404,81 @@ private class TableControl: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
 
-/// Expand Table: a small round control with the symbol of Expand, with its
-/// middle on the top right corner of the table. On a table that goes past
-/// the top of the view, the corner is the top right of the part that
-/// shows. With glass, a glass button of the system, which shows the
-/// system's response to a press; before it, the surface of the pills,
-/// darker while pressed. The pointer on it changes nothing, as on the
-/// controls on the edges.
-private final class ExpandControl: TableControl {
-    static let size: CGFloat = 18
-    /// How far a point on the control can be from the corner: the host
-    /// looks that far into the table for the table of the pointer.
-    static let reach = size / 2 + slack + 1
-    /// How near the corner, in the table, the pointer is for the control.
-    private static let near: CGFloat = 28
+/// The pill of a table: Copy and Expand Table, on the surface and with
+/// the buttons of the pills of a code block (`BlockGlassHUD.tablePill`).
+/// It is above the table, out of it, with its right edge at the right
+/// edge of the table, or of the view for a table that goes past it (a
+/// table narrower than the pill, at the left edge of the view: with its
+/// left edge at that edge). On a
+/// table that goes past the top of the view, it stays at the top of the
+/// view, over the table, while it fits above the bottom of the table.
+private final class PillControl: TableControl {
+    /// The room between the pill and the table below it, and between the
+    /// pill and the edges of the view: clear of the control of a column,
+    /// which is on the top edge of the table.
+    private static let gap: CGFloat = 8
 
-    var onPress: (() -> Void)?
-    private var button: NSButton?
-    private let pressFill = NSView()
-    private var isPressed = false { didSet { updateFill() } }
+    /// True for a table that is on the pasteboard now.
+    var onCopy: (() -> Bool)?
+    var onExpand: (() -> Void)?
+    /// Takes the check mark of Copy away.
+    private(set) var resetCopy: () -> Void = {}
+    private var pill: NSView?
 
     init() {
-        let glass: Bool
-        if #available(macOS 26.0, *) { glass = BlockGlassHUD.usesGlass } else { glass = false }
-        super.init(size: NSSize(width: Self.size, height: Self.size), surface: glass ? nil : Self.size / 2)
-        let title = NSLocalizedString("Expand Table", comment: "Open a table in full screen")
-        let image = NSImage(systemSymbolName: "arrow.up.left.and.arrow.down.right", accessibilityDescription: title)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8.5, weight: .semibold))
-        toolTip = title
-        if #available(macOS 26.0, *), glass, let image {
-            let button = NSButton(image: image, target: self, action: #selector(pressButton))
-            button.bezelStyle = .glass
-            button.borderShape = .circle
-            button.controlSize = .mini
-            fill(with: button)
-            self.button = button
-        } else {
-            pressFill.wantsLayer = true
-            pressFill.layer?.cornerRadius = Self.size / 2
-            let symbol = NSImageView()
-            symbol.image = image
-            symbol.contentTintColor = .labelColor
-            fill(with: pressFill)
-            fill(with: symbol)
-            setAccessibilityElement(true)
-            setAccessibilityRole(.button)
-            setAccessibilityLabel(title)
-            updateFill()
-        }
+        super.init(size: .zero, surface: nil)
+        let (pill, resetCopy) = BlockGlassHUD.tablePill(copy: { [weak self] in self?.onCopy?() == true },
+                                                       expand: { [weak self] in self?.onExpand?() })
+        self.resetCopy = resetCopy
+        setFrameSize(pill.fittingSize)
+        addSubview(pill)
+        NSLayoutConstraint.activate([
+            pill.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pill.trailingAnchor.constraint(equalTo: trailingAnchor),
+            pill.topAnchor.constraint(equalTo: topAnchor),
+            pill.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        self.pill = pill
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Puts the control on the corner of a table (`table`, in the view
-    /// above). It shows for a pointer near the corner or on the control,
-    /// and only in `visible`.
-    func place(on table: NSRect, pointer: NSPoint, visible: NSRect) {
-        let half = Self.size / 2, margin: CGFloat = 2
-        let corner = NSPoint(x: min(table.maxX, visible.maxX - half - margin),
-                             y: min(max(table.minY, visible.minY + half + margin), table.maxY))
-        center(on: corner)
-        let near = pointer.x >= corner.x - Self.near && pointer.y <= corner.y + Self.near
-        isHidden = !(near || reaches(pointer)) || !visible.contains(frame)
+    /// Puts the pill above a table (`table`, in the view above), or at
+    /// the top of `visible` for a table that goes past it. It shows only
+    /// in `visible`, and only while all of it is above the bottom of the
+    /// table.
+    func place(on table: NSRect, visible: NSRect) {
+        let gap = Self.gap
+        let right = min(table.maxX, visible.maxX - gap)
+        let top = max(table.minY - gap - frame.height, visible.minY + gap)
+        // The pill of a narrow table at the left edge of the view goes
+        // past the right edge of the table, not out of the view.
+        let left = max(right - frame.width, visible.minX)
+        setFrameOrigin(NSPoint(x: left.rounded(), y: top.rounded()))
+        isHidden = top + frame.height + gap > table.maxY || !visible.contains(frame)
     }
 
-    /// The glass button takes the press itself.
+    /// True for a pointer that keeps the pill of a table and can be out
+    /// of the table: one on the pill (the pill of a narrow table goes
+    /// past an edge of it), or in the room between the top of the pill
+    /// and the top of the table, which the pointer goes through from the
+    /// table to the pill.
+    func holds(_ point: NSPoint, above table: NSRect) -> Bool {
+        if reaches(point) { return true }
+        return !isHidden && point.y < table.minY && point.y >= frame.minY - Self.slack
+            && point.x >= min(table.minX, frame.minX) - Self.slack && point.x <= max(table.maxX, frame.maxX) + Self.slack
+    }
+
+    /// A button takes the press itself; the rim of the pill takes it
+    /// from the page.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let control = super.hitTest(point) else { return nil }
-        return button ?? control
+        return pill?.hitTest(convert(point, from: superview)) ?? control
     }
 
-    override func accessibilityPerformPress() -> Bool { press(); return true }
-    override func mouseDown(with event: NSEvent) { isPressed = true }
-
-    override func mouseDragged(with event: NSEvent) {
-        isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
-        isPressed = false
-        if inside { press() }
-    }
-
-    override func viewDidHide() {
-        super.viewDidHide()
-        isPressed = false
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateFill()
-    }
-
-    @objc private func pressButton() { press() }
-
-    private func press() {
-        isHidden = true
-        onPress?()
-    }
-
-    private func updateFill() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            pressFill.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(isPressed ? 0.16 : 0).cgColor
-        }
-    }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
 }
 
 /// A small control with three dots on an edge of a table. A press opens

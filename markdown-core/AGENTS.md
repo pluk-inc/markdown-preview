@@ -6205,3 +6205,48 @@ in (Decisions, "Syntax colors"); what is open of them is above
   the link's thread; the native renderer draws on the link's thread,
   and no such Mac was measured. Numbers: `BENCHMARKS.md`, "The clock of
   the render loop".
+- **2026-12-20** — The pill of a table: Copy and Expand Table (the
+  maintainer asked for the look of the buttons of a code block, in
+  place of the small control of 2026-12-14 that showed only near the
+  corner, then for the place above the table and for Copy). It is the
+  surface and the buttons of `BlockGlassHUD` (`BlockGlassHUD.tablePill`),
+  in `PillControl` of `TableHandles`: above the table, out of it, with
+  its right edge at the right edge of the table (of the view, for a
+  table that goes past it), while the pointer is on the table, with the
+  fill of a pill button under the pointer. Copy puts the table on the
+  pasteboard as a Markdown table (`mdcore_table_markdown`, as Copy of
+  the window of a table; a table of HTML as its HTML) and shows a check
+  mark for a moment (`HUDButton.showCopy`, which the pills of a block
+  use too): only for a table that is on the pasteboard, and not on the
+  pill of another table. The pill of a table narrower than it, at the
+  left edge of the view, has its left edge at that edge. The pill
+  stays at the top of the view, over the table, on a table that goes
+  past it, while it fits above the bottom of the table, and goes with
+  its table at a scroll by a conversion, with no call of the core
+  (`TableHandles.scrolled`): the look at the pointer can be late while
+  a frame has the core. It is not hidden and shown again there: a
+  button that hides loses the fill under the pointer. A pointer in the
+  room above the table, on its way to the pill, keeps the pill, and so
+  does one on a pill that is wider than its table: the look goes into
+  the table whose pill shows (`TableHandles.pill`, `PillControl.holds`,
+  `probe`). In Edit Mode a pointer in that room is only for an edge
+  control that it is on. The controls of a table now go when the
+  pointer leaves the page and when the window is no more the key one
+  (no look at the pointer follows there): the pill shows for the whole
+  table, so it stayed for a pointer that left the view from a table. The pill
+  is a little smaller than the pills of a block (28 points high with
+  buttons of 22, for 32 and 24: the maintainer asked for it). The room
+  above a table is still less: the pill is a little over the end of a
+  line of text above the table that reaches it. A first form
+  of the same day had Expand Table alone, beside the top right corner;
+  the maintainer saw it and chose the top. A view that cannot expand
+  (Quick Look, the window of a table) has no pill, so no Copy. No core
+  code changed. Checked in a window that is not in front with a launch
+  argument of Debug builds (`-MarkdownPreview.debugTableControls
+  "x,y[,scroll]"`: the controls for a pointer at that point of the
+  view): the place above a narrow table and above a wide one, and
+  Expand Table by its press of accessibility. Not checked there: the
+  page under the pill after a scroll (such a window draws no new
+  frame), the pointer on its way from the table to the pill, a press
+  of the mouse on a button, Copy (it writes the pasteboard of the
+  maintainer), and macOS 15.
