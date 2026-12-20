@@ -279,9 +279,10 @@ final class NativeRendererView: NSView {
         // The pills go with their block (a conversion, no call of the
         // core), and then another place of the page is under the pointer.
         followPills()
-        // The controls of a table are at the place of before: they go,
-        // and the look at the pointer that follows shows them again.
-        tableHandles?.hide()
+        // The controls on the edges of a table are at the place of
+        // before: they go, and the look at the pointer that follows shows
+        // them again. The pill of the table goes with its table.
+        tableHandles?.scrolled()
         noteScrolling()
         updatePointerShape()
         updateTaskCheckBoxes()
@@ -1059,8 +1060,8 @@ final class NativeRendererView: NSView {
     /// has no button for a window of its own there.
     private var appParts: NativeRendererAppParts? { NSApp.delegate as? NativeRendererAppParts }
 
-    /// A table opens in a window of its own: the page has Expand Table,
-    /// and the host has such windows.
+    /// A table opens in a window of its own: the page has the pill of a
+    /// table (Copy and Expand Table), and the host has such windows.
     var canExpandTables: Bool { expandsTables && appParts != nil }
 
     /// Loads a picture of the web: all of it, or its first bytes. A host
@@ -1647,7 +1648,10 @@ final class NativeRendererView: NSView {
         noteFindCount()
         if firstPart != nil { loadRest(of: text) }
         #if DEBUG
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.debugFigureControls()
+            self?.debugTableControls()
+        }
         #endif
     }
 
@@ -1892,14 +1896,21 @@ final class NativeRendererView: NSView {
         hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
-    // MARK: - The controls on the edges of a table
+    // MARK: - The controls of a table
 
     /// Made for the first table that the pointer is on.
     private var tableHandles: TableHandles?
 
-    /// Where the controls of a table can show: not over the toolbar.
+    /// Where the controls of a table can show: not over the toolbar, and
+    /// not over a scroll bar that takes room.
     var tableControlsArea: NSRect {
-        NSRect(x: bounds.minX, y: topInset, width: bounds.width, height: bounds.maxY - topInset)
+        NSRect(x: bounds.minX, y: topInset, width: pageWidth, height: bounds.maxY - topInset)
+    }
+
+    /// The frame of the table of a cell in this view, at the scroll
+    /// offset of now.
+    func tableFrame(of cell: mdcore_table_cell) -> NSRect {
+        convert(NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height), from: page)
     }
 
     /// The place of the pointer in this view from the system: the
@@ -1929,7 +1940,7 @@ final class NativeRendererView: NSView {
         var cell = mdcore_table_cell()
         let found = mdcore_table_cell_near(ctx, point.x, point.y, TableHandles.rowBand, &cell)
         guard found > 0 else { return found < 0 ? .busy : .none }
-        let all = convert(NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height), from: page)
+        let all = tableFrame(of: cell)
         // The page is not turned or scaled in this view: the places of
         // the column and the row move as the frame of the table does.
         let dx = all.minX - cell.frame_x, dy = all.minY - cell.frame_y
@@ -1941,9 +1952,9 @@ final class NativeRendererView: NSView {
     }
 
     /// The pointer is at `point` of the page, or not on the page (`nil`):
-    /// the controls of the table there show (Expand Table, and in Edit
-    /// Mode the controls on its edges).
-    private func hoverTable(at point: NSPoint?) {
+    /// the controls of the table there show (the pill with Copy and
+    /// Expand Table, and in Edit Mode the controls on its edges).
+    fileprivate func hoverTable(at point: NSPoint?) {
         guard let point else {
             tableHandles?.show(nil)
             return
@@ -1955,7 +1966,7 @@ final class NativeRendererView: NSView {
             if tableHandles?.covers(pointer) != true { tableHandles?.show(nil) }
             return
         }
-        if tableHandles?.follows(pointer) == true || tableHandles?.holdsExpand(at: pointer) == true { return }
+        if tableHandles?.follows(pointer) == true { return }
         switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
@@ -1964,6 +1975,26 @@ final class NativeRendererView: NSView {
             tableHandles?.show(target)
         }
     }
+
+    #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.debugTableControls
+    /// "x,y"` show the controls of a table for a pointer at that point of
+    /// the view, and with a third number first scroll the page to that
+    /// offset: for a check in a window that is not in front, where the
+    /// app looks at no pointer.
+    fileprivate func debugTableControls() {
+        guard let value = UserDefaults.standard.string(forKey: "MarkdownPreview.debugTableControls") else { return }
+        let numbers = value.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count >= 2 else { return }
+        if numbers.count > 2 { scroll(toY: numbers[2]) }
+        // After the scroll: its frame has the core for a short time.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, case .cell(let target) = self.tableTarget(at: NSPoint(x: numbers[0], y: numbers[1])) else { return }
+            if self.tableHandles == nil { self.tableHandles = TableHandles(host: self, above: self.scrollView) }
+            self.tableHandles?.show(target)
+        }
+    }
+    #endif
 
     /// The core worked on a frame: what the pointer shows stays, and one
     /// call a little later asks again.
@@ -2199,13 +2230,26 @@ final class NativeRendererView: NSView {
     /// `top` is the top of the table in the page: the title of the window
     /// is the heading above it.
     func expandTable(_ id: Int, top: CGFloat) {
+        guard let markdown = tableMarkdown(id) else { return }
+        let title = sectionTitle(atTop: top)
+        appParts?.presentTable(markdown: markdown, title: title, of: self)
+    }
+
+    /// Puts the source of a table on the pasteboard, as Copy of the
+    /// window of a table does.
+    func copyTable(_ id: Int) {
+        guard let markdown = tableMarkdown(id) else { return }
+        putOnPasteboard(markdown)
+    }
+
+    /// A table alone as a Markdown table, with the source of each cell
+    /// (a table of HTML: its HTML).
+    private func tableMarkdown(_ id: Int) -> String? {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
-        guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return }
-        let markdown = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        let title = sectionTitle(atTop: top)
-        appParts?.presentTable(markdown: markdown, title: title, of: self)
+        guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
     /// The title of the section that a height of the page is in: the
@@ -2645,8 +2689,9 @@ final class NativeRendererView: NSView {
 
     @objc private func windowDidResignKey() {
         // The pointer is not this window's now: no event says when it
-        // leaves a link.
+        // leaves a link, or a table.
         hoverLink(false)
+        hoverTable(at: nil)
         updateCaretIndicator()
     }
 
@@ -3305,10 +3350,11 @@ private final class PageArea: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
-    /// The pointer is on no footnote of the page now, and on no diagram,
-    /// and the cursor of the page does not go with it.
+    /// The pointer is on no footnote of the page now, on no table, and
+    /// on no diagram, and the cursor of the page does not go with it.
     override func mouseExited(with event: NSEvent) {
         owner?.pointerLeftPage()
+        owner?.hoverTable(at: nil)
         owner?.hoverFigure(nil)
         owner?.dropPageCursor()
     }
