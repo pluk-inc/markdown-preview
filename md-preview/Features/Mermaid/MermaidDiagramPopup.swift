@@ -4,7 +4,8 @@
 //
 //  One diagram alone in a window with a stable 16:9 viewport. The window
 //  has the look of the system's Quick Look panel (`PreviewPanelWindow`), as
-//  the window of an expanded table, and Escape closes it. The diagram is fit
+//  the window of an expanded table, and Escape closes it (in full screen,
+//  Escape leaves full screen first). The diagram is fit
 //  only when larger than the viewport; smaller diagrams keep their natural
 //  size. Mouse-wheel zoom and pointer dragging navigate the diagram
 //  independently of the window size. Space restores the initial diagram scale

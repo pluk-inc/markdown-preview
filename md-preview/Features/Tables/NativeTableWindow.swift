@@ -5,7 +5,8 @@ import AppKit
 /// theme and the fonts of the document. The document and its edit state
 /// stay as they are. The window has the look of the system's Quick Look
 /// panel (`PreviewPanelWindow`): the reader makes it full screen, minimizes
-/// it, or resizes it, and Escape closes it. It opens at the text size of
+/// it, or resizes it, and Escape closes it (in full screen, Escape leaves
+/// full screen first). It opens at the text size of
 /// the view it came from; a zoom in it does not change the saved text size.
 @MainActor
 final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
