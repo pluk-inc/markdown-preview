@@ -2011,13 +2011,18 @@ of print and export):
   replaces one that is not drawn yet.
 - The render loop's clock is a `CVDisplayLink`, and frames are drawn on
   its thread. Do not change it for a display link from AppKit
-  (`NSView.displayLink`, and the ones of a window or a screen): on a
-  120 Hz display those fire 64 times a second whatever rate they are asked
-  for, and `CVDisplayLink` 130 (see Numbers). `CAMetalDisplayLink` has the
-  full rate, but most of its frames did not reach the screen for a window
-  that is not in front, and its callbacks stopped with a transparent
-  layer. `CVDisplayLink` is deprecated since macOS 15, so the build has
-  warnings for it.
+  (`NSView.displayLink`, and the ones of a window or a screen), for two
+  reasons, each measured on a 120 Hz display (see Numbers). On macOS
+  27.0.1 those fired 64 times a second whatever rate they were asked
+  for, and `CVDisplayLink` 130. On macOS 27.2.1 they fire 120 times, but
+  at the start of a refresh, before the app handles the scroll event of
+  that refresh, where `CVDisplayLink` calls about 5 ms into it: a step
+  of a scroll comes to the screen one refresh later with them (15 ms
+  against 6.7; `BENCHMARKS.md`, "The clock of the render loop").
+  `CAMetalDisplayLink` has the full rate, but most of its frames did not
+  reach the screen for a window that is not in front, and its callbacks
+  stopped with a transparent layer. `CVDisplayLink` is deprecated since
+  macOS 15, so the build has warnings for it.
 - Frames run off the main thread, and the layout that they need runs
   in them. A draw can wait for a
   drawable and can make glyph bitmaps, and on the main thread that held
@@ -2266,6 +2271,13 @@ keyboard scroll of 14 pages: with `NSView.displayLink` all 172 frame gaps
 were 16.7 ms; with `CVDisplayLink` 314 of 322 are 8.3 ms. A screen
 recording of the maintainer's trackpad scroll before the change showed 55
 updates a second, one in five late by a refresh.
+
+Frame rate again, 2026-12-18, the same Mac with macOS 27.2.1 (it had
+27.0.1 on 2026-11-23): `NSView.displayLink` calls 120 times a second,
+also with no frame drawn. It is still not the clock: in a test build
+of the app, a step of a scroll came to the screen in 15.0 ms with it
+and in 6.7 ms with `CVDisplayLink` (medians; `BENCHMARKS.md`, "The
+clock of the render loop").
 
 GPU memory, 2026-11-23: while frames are drawn, the app's footprint has
 about 89 MB of GPU driver memory that is not ours (the device reports 14
@@ -6165,3 +6177,31 @@ in (Decisions, "Syntax colors"); what is open of them is above
   window from the web page (a test reads `source` in its message), full
   screen, a second diagram opened while the window shows, and the menu
   commands with two documents open.
+- **2026-12-19** — The clock of the render loop, measured again (no
+  code changed). A framework for apps in Rust moved from `CVDisplayLink`
+  to the display link of a view, on the main run loop, and the
+  maintainer asked if the native renderer can use that. On macOS 27.2.1
+  the display link of a view has the full rate (120 calls a second; 64
+  on 27.0.1, the entry of 2026-11-23), so the reason of the rule was
+  no longer true on this system. A test build with the clock as a
+  launch argument gave another reason, which is the rule now: the
+  system gives the app the scroll events at the start of a refresh,
+  the display link of a view calls there too, before the event is
+  handled, and `CVDisplayLink` calls about 5 ms later. So a step of a
+  scroll is on the screen at the next refresh with `CVDisplayLink` and
+  one refresh later with the other one (6.7 against 15.0 ms). The
+  frames a second are the same, a key does not use the clock (24.8 ms
+  to its frame on the screen with each), and no clock had a long wait
+  for a drawable. The pauses of 50 to 67 ms of the entry of 2026-12-02
+  did not come again in the bare program, with each clock, while the
+  ColorSync processes used no CPU: that fits them as the cause, and
+  does not prove it. A lesson for tests: a first driver that scrolled
+  with a timer in the app gave `CVDisplayLink` a fifth fewer frames,
+  only because its steps came at the time of the clock's call, where no
+  event comes; scroll events that are posted to the system from another
+  process have the timing of the system. The framework's reason for
+  its change was a wait of 33 ms in `nextDrawable` on base M4 and M5
+  Macs, with frames that are drawn on the main thread after a call on
+  the link's thread; the native renderer draws on the link's thread,
+  and no such Mac was measured. Numbers: `BENCHMARKS.md`, "The clock of
+  the render loop".
