@@ -37,8 +37,8 @@ nonisolated struct NativeRendererStyle {
     enum Width {
         /// The reader's column, padding, and margins.
         case column
-        /// All of the width, with the padding of a page and no margins
-        /// (a window of one table).
+        /// All of the width, with the padding of a page at the sides and
+        /// at the top, and no margins (a window of one table).
         case fillsWidth
         /// All of the width, for a layout of paper whose pages have this
         /// height, in points (`mdcore_paper_lay_out`): the paper has its
@@ -144,6 +144,9 @@ nonisolated struct NativeRendererStyle {
         case .fillsWidth:
             style.column_width = 0
             style.page_padding = MarkdownHTML.pagePaddingHorizontal
+            // The table is the first block: the room above it is the room
+            // at its sides, not the smaller one above the text of a page.
+            style.page_top = style.page_padding
             style.column_inset = 0
         case .paper(let height, let look):
             style.paper = height
@@ -155,6 +158,7 @@ nonisolated struct NativeRendererStyle {
         // keeps its words at each text size.
         style.column_width *= zoom
         style.page_padding *= zoom
+        style.page_top *= zoom
         style.column_inset *= zoom
         // Settings → Reading → Text alignment, as the web page gives it
         // to paragraphs, headings, and list items (`TextAlignmentSetting`).

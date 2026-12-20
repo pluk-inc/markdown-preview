@@ -636,7 +636,9 @@ final class NativeRendererView: NSView {
     }
 
     /// The text has all of the width of the view, whatever the width of
-    /// the text in the settings is: a window of one table.
+    /// the text in the settings is: a window of one table. The room above
+    /// the first block is then the room at its sides, and the scroller of
+    /// a table that scrolls sideways is at the bottom of the view.
     var fillsWidth = false {
         didSet { if fillsWidth != oldValue { applyStyle() } }
     }
@@ -2227,12 +2229,14 @@ final class NativeRendererView: NSView {
     }
 
     /// Opens a table alone in a window, at all of its width (Expand).
-    /// `top` is the top of the table in the page: the title of the window
-    /// is the heading above it.
-    func expandTable(_ id: Int, top: CGFloat) {
-        guard let markdown = tableMarkdown(id) else { return }
-        let title = sectionTitle(atTop: top)
-        appParts?.presentTable(markdown: markdown, title: title, of: self)
+    /// `cell` is a cell of it, with the frame of the table in the page:
+    /// the title of the window is the heading above it, and the window
+    /// grows from it.
+    func expandTable(at cell: mdcore_table_cell) {
+        guard let markdown = tableMarkdown(cell.id) else { return }
+        let title = sectionTitle(atTop: cell.frame_y)
+        let frame = NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height)
+        appParts?.presentTable(markdown: markdown, title: title, of: self, sourceFrame: screenFrameSource(of: frame))
     }
 
     /// Puts the source of a table on the pasteboard, as Copy of the
@@ -2250,6 +2254,27 @@ final class NativeRendererView: NSView {
         var length = 0
         guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return nil }
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    /// Gives where a rectangle of the page is on the screen, for a window
+    /// of one block that grows from the block and goes back to it: the
+    /// part of it that shows below the toolbar, at the scroll position of
+    /// the time of the call. `nil` when none of it shows (the page is on
+    /// another Space, in a tab that does not show, or scrolled away), and
+    /// when the page shows another file by then. The rectangle is of the
+    /// layout of now, as the one of a picture for the system's panel: after
+    /// a new layout of the same file, it is where the block was.
+    private func screenFrameSource(of pageRect: NSRect) -> () -> NSRect? {
+        let document = documentURL
+        return { [weak self] in
+            guard let self, self.documentURL == document, let window = self.window, window.isVisible,
+                  window.isOnActiveSpace, !self.isHiddenOrHasHiddenAncestor else { return nil }
+            let shown = NSRect(x: 0, y: self.topInset, width: self.bounds.width,
+                               height: self.bounds.height - self.topInset - self.bottomInset)
+            let part = self.convert(pageRect, from: self.page).intersection(shown)
+            guard part.width >= 1, part.height >= 1 else { return nil }
+            return window.convertToScreen(self.convert(part, to: nil))
+        }
     }
 
     /// The title of the section that a height of the page is in: the
@@ -2416,18 +2441,23 @@ final class NativeRendererView: NSView {
     /// its scroller and its scrolling (the wheel, the trackpad with its
     /// momentum and its bounce). The core draws the text and moves it to
     /// where the scroll view is. By the number of the block.
+    /// In a window of one table (`fillsWidth`) the scroll view goes down
+    /// to the end of the page, which is the bottom of the window or lower:
+    /// the scroller is at the edge of the window, not under the table.
     private var codeScrollers: [Int: CodeScrollView] = [:]
     private var spareCodeScrollers: [CodeScrollView] = []
     private var codeScrollerBuffer = [mdcore_scrolling_code](repeating: mdcore_scrolling_code(), count: 16)
-    /// The range of the page that the scroll views are for, and its layout.
-    private var codeScrollerRange: (top: CGFloat, bottom: CGFloat, revision: Int)?
+    /// The range of the page that the scroll views are for, its layout,
+    /// and the end of the page that they go down to (0 when they do not).
+    private var codeScrollerRange: (top: CGFloat, bottom: CGFloat, revision: Int, pageEnd: CGFloat)?
 
     /// As `updateTaskCheckBoxes`, for the scroll views of code blocks.
     private func updateCodeScrollers() {
         let viewHeight = scrollView.contentView.bounds.height
+        let pageEnd = fillsWidth ? page.frame.maxY : 0
         if let range = codeScrollerRange,
            scrollY - viewHeight / 4 >= range.top, scrollY + viewHeight * 1.25 <= range.bottom,
-           range.revision == layoutRevision { return }
+           range.revision == layoutRevision, range.pageEnd == pageEnd { return }
         var count = 0
         if hasDocument {
             // A view of room above and below, but not while the window
@@ -2439,7 +2469,7 @@ final class NativeRendererView: NSView {
                 codeScrollerBuffer = Array(repeating: mdcore_scrolling_code(), count: count)
                 count = min(mdcore_scrolling_codes(ctx, top, bottom, &codeScrollerBuffer, count), count)
             }
-            codeScrollerRange = (top, bottom, layoutRevision)
+            codeScrollerRange = (top, bottom, layoutRevision, pageEnd)
         }
         // No animation of a move: the view goes with the text, which has
         // none.
@@ -2461,8 +2491,9 @@ final class NativeRendererView: NSView {
                 return made
             }()
             scroller.id = block.id
-            scroller.show(card: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
-                          scrollX: block.scroll_x, mostX: block.most_x)
+            var card = NSRect(x: block.x, y: block.y, width: block.width, height: block.height)
+            if fillsWidth { card.size.height = max(card.height, pageEnd - card.minY) }
+            scroller.show(card: card, scrollX: block.scroll_x, mostX: block.most_x)
             shown[block.id] = scroller
         }
         for scroller in codeScrollers.values {
@@ -3789,7 +3820,7 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// The Expand Table item of the menu of the right button.
     @objc private func expandTableItem(_ sender: NSMenuItem) {
         guard let cell = sender.representedObject as? mdcore_table_cell else { return }
-        expandTable(cell.id, top: cell.frame_y)
+        expandTable(at: cell)
     }
 
     /// An item of the Row or the Column submenu: its edit, at its cell.
@@ -6048,7 +6079,7 @@ extension NativeRendererView {
         case "reset":
             if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
         case "copy": copyFigureSource(block)
-        case "popup": openFigureInWindow(block, top: figure.y)
+        case "popup": openFigureInWindow(figure)
         default: break
         }
     }
@@ -6160,13 +6191,15 @@ extension NativeRendererView {
     /// The diagram in a window of its own, the one of the web page
     /// (`NativeRendererAppParts.presentDiagram`), with the title of the heading above it
     /// and the text of the diagram for the Share and Copy of that window.
-    private func openFigureInWindow(_ block: Int, top: CGFloat) {
+    private func openFigureInWindow(_ figure: mdcore_figure) {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
-        guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
+        guard let bytes = mdcore_figure_markup(ctx, figure.block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        appParts?.presentDiagram(svg: svg, source: figureSource(block) ?? "", title: sectionTitle(atTop: top), of: self)
+        let frame = NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height)
+        appParts?.presentDiagram(svg: svg, source: figureSource(figure.block) ?? "", title: sectionTitle(atTop: figure.y),
+                                 of: self, sourceFrame: screenFrameSource(of: frame))
     }
 }
 
@@ -6227,7 +6260,8 @@ private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
 /// the ends) and its scroller. It holds an empty view as wide as the
 /// lines; the core draws the text where the scroll view is (`scrolled`).
 /// It takes the pointer on its scroller and a sideways scroll over the
-/// card (`NativeRendererView.noteScroll`); a click on the text goes to the
+/// card (`NativeRendererView.noteScroll`; in a window of one table, also
+/// below the card, down to its scroller); a click on the text goes to the
 /// page. No `scrollWheel` of its own: that would turn off AppKit's
 /// responsive scrolling for it.
 private final class CodeScrollView: NSScrollView {

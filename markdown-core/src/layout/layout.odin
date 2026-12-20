@@ -579,9 +579,15 @@ TOP_PAD :: 0.6 // the room above the first block, in page paddings
 
 // The room above the panel of front matter, or the first block when there
 // is none: none on paper, whose margin is that room. Below the panel the
-// room is the one of the page, on paper too (`panel_begin`).
+// room is the one of the page, on paper too (`panel_begin`). A host can
+// give another room than the layout's own (`Style.page_top`): at a whole
+// point, as the left edge of the column is (`column_x`), so the room of
+// the sides gives the same room above at each zoom.
 page_top :: proc(l: ^Layout) -> f32 {
-	return on_paper(l) ? 0 : l.m.page_pad * TOP_PAD
+	if on_paper(l) {
+		return 0
+	}
+	return l.style.page_top > 0 ? math.floor(f32(l.style.page_top)) : l.m.page_pad * TOP_PAD
 }
 
 // The room below the last block: none on paper, whose margin is that room.

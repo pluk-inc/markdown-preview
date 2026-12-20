@@ -114,6 +114,11 @@ typedef struct {
     // picture of raw HTML with a <source> for prefers-color-scheme: dark
     // shows that picture, as a browser shows it.
     bool dark;
+    // The room above the first block of the page, in points; 0 for the
+    // core's own one (0.6 of the page padding). A page of one table has
+    // the room of its sides there. The core uses the whole points of it,
+    // as for the left edge of the column.
+    double page_top;
 } mdcore_style;
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

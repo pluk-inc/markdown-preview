@@ -5352,3 +5352,39 @@ Mac, where that framework had waits of 33 ms in `nextDrawable` with
 `CVDisplayLink` (zed-industries/zed#65472; its frames were drawn on
 the main thread after a call on the link's thread, and the native
 renderer draws on the link's thread).
+
+## The room above the first block, and the table and diagram windows (2026-12-20)
+
+`Style.page_top` gives the page of a table window the room of its sides
+above the first block (one comparison in `page_top` of the layout; the
+document page gives 0 and has the room of before). In the host, the
+scroll views of code read one flag more, and the table and diagram
+windows grow from their block with a move of the window server, which a
+launch does not run.
+
+`core.py --base origin/main --documents all`, four runs, the Mac with
+load 3 to 4. No difference that counts in the layout: the instructions
+of the first view, a later view, the end, a new width at the end, and
+all of the document are within 0.5 % in each of the 12 documents. The
+report marks one count of instructions, `diagrams`, a change of the
+text in its middle: +1.3 % (7.16 to 7.94 ms, ±13 %), not measured
+again. The seven other marked rows are times with the same
+instructions. "Source: a new width at the end" has instructions from
+-23 % to +59 % and is not marked: the runs of one build are 12 to 33 %
+apart in that row.
+
+The walk of the caret, which `core.py` runs first, stops on
+`bench/short.md` with "text typed after Up from a list mark is not where
+the caret is". The core of `origin/main` (`1f74d0c8`) stops the same
+way, so this run names each case (`--case open` … `--case describe`),
+which leaves the walk out and measures the same work.
+
+`app.py` with Release builds of the base (`1f74d0c8`) and of the
+change, native, short and long, ten launches each: no difference that
+counts. To the drawn frame 538 / 549 ms (the base 538 / 550), the
+instructions of the app process 2991 / 3409 million (the base 2985 /
+3406), its memory 63.6 / 83.5 MB (the base 63.5 / 83.5), the highest
+158 / 174 MB (the base too).
+
+Not measured: the move of a window that opens or closes, and a window
+of one table.
