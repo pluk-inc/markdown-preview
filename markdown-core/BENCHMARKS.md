@@ -2878,7 +2878,7 @@ bare Metal layer and no work in its frames, 16 s each:
 | External 60 Hz display, two drawables (10 s) | 16 | 17 |
 
 The pauses came in one pattern again every 5 s on each display, so
-they are of the system, not of the app (see `AGENTS.md`, timeline
+they are of the system, not of the app (see `TIMELINE.md`,
 2026-12-02). The hidden display set to 120 Hz shows 60 frames a second
 (the bare program's frames come 16.7 ms apart there too).
 

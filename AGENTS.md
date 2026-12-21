@@ -174,7 +174,7 @@ See the `release-process` skill for branch/PR naming, exactly what `scripts/rele
 
 ## Release references
 
-- `Info.plist` currently sets `SUFeedURL` to `https://release.md-preview.app/v1/apps/sh.pluk.md-preview/appcast.xml`. Check the current plist and Amore configuration before releasing; do not assume an old hostname or mismatch still applies.
+- `Info.plist` sets `SUFeedURL` to `https://release.md-preview.app/v1/apps/sh.pluk.md-preview/appcast.xml`. Before a release, check that the plist and the Amore configuration agree.
 - The bundle id was `doc.md-preview` up to 0.0.74. Copies from before the move read the old feed path, `/v1/apps/doc.md-preview/appcast.xml`, and a Workers Route on `release.md-preview.app` answers it with the feed at the path above (`server/share-worker/src/update-feed.ts`): without that route those copies never update. The first launch under the new id copies the old container's settings and files (`BundleIdentifierMigration`). The app group, the exported type ids (`doc.md-preview.mdown` …), and the share-link Keychain service keep the old name on purpose; do not rename them.
 - The Quick Look extension builds as `MarkdownPreviewQuickLook.appex` (the target and the source folder are still `quick-look`). Up to 0.0.75 the file was `quick-look.appex`. 0.0.75 changed the extension id at the same path, and readers then saw "Extension … not found" in Quick Look (#688, #723). The cause was found with a test preview host, not with Finder itself: a process that showed a preview before the update keeps the extension's `Info.plist` in memory by file path, asks for the old id's service, and fails until it restarts. A file name that the process has never read does not have this problem. If the extension id changes again, change `PRODUCT_NAME` of the `quick-look` target in the same release.
 - The canonical GitHub repository is `pluk-inc/markdown-preview`. Older remotes may redirect from `pluk-inc/md-preview.app`; check `git remote -v` and `gh repo view` before publishing.
@@ -184,8 +184,8 @@ See the `release-process` skill for branch/PR naming, exactly what `scripts/rele
 xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
 xcodebuild -resolvePackageDependencies -project md-preview.xcodeproj
 ```
-The app build compiles `markdown-core/` (the experimental native renderer,
-written in Odin) in its "Build Markdown Core" phase, so it needs the Odin
+The app build compiles `markdown-core/` (the native renderer, written in
+Odin) in its "Build Markdown Core" phase, so it needs the Odin
 compiler: `brew install odin`. See `markdown-core/README.md`.
 After a change in `markdown-core/`, run its unit tests: `markdown-core/test.sh`.
 Its main numbers over time (first frame, CPU, memory) and the programs that
