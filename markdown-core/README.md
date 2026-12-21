@@ -33,7 +33,8 @@ markdown-core/
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
   BENCHMARKS.md    the main numbers over time, and how to measure them
-  AGENTS.md        state, decisions, and open work of the project
+  AGENTS.md        state, decisions, and rules of all of the core; read it first
+  guide/           decisions, rules, and open work, one file for each subject
   TIMELINE.md      the project log, by date
 ```
 

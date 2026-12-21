@@ -1,6 +1,6 @@
 # Markdown core — timeline
 
-The project log of `markdown-core/`. `AGENTS.md` has the state, the decisions,
+The project log of `markdown-core/`. `AGENTS.md` and the files of `guide/` have the state, the decisions,
 and the open work. Add an entry here when a session changes one of them. Do
 not rewrite the history.
 
