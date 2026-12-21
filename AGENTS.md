@@ -10,8 +10,8 @@ Every session reads this file in full, so each line costs context in every
 session. Add a line only if an agent gets the work wrong without it. Leave out
 what the code, the project files, or `git log` already say, and advice that an
 agent follows anyway. A workflow goes in a skill, and a fact about the native
-renderer goes in `markdown-core/AGENTS.md`: those load only when the work needs
-them. When you edit this file, also remove the lines that are obvious or stale
+renderer goes in the file of its subject in `markdown-core/guide/`: those load
+only when the work needs them. When you edit this file, also remove the lines that are obvious or stale
 by now.
 
 ## No code comments
@@ -19,7 +19,7 @@ by now.
 Do not write code comments. An agent reads the code and understands it, and a
 comment is one more thing that goes stale. A fact that the code cannot show (a
 decision, a trap, a measure) goes in the agent guide: this file, or
-`markdown-core/AGENTS.md` for the native renderer. Leave the comments that are
+`markdown-core/AGENTS.md` and its `guide/` files for the native renderer. Leave the comments that are
 there, unless your change makes one false; then correct or delete it.
 
 ## Workflow
@@ -30,8 +30,8 @@ there, unless your change makes one false; then correct or delete it.
 - The maintainer uses Nushell. Match the syntax to the shell that runs the
   command.
 - Load the `pull-requests` skill before creating a branch or a PR.
-- Read `markdown-core/AGENTS.md` before work on the native renderer, and keep
-  it current. Its numbers over time are in `markdown-core/BENCHMARKS.md`.
+- Read `markdown-core/AGENTS.md` before work on the native renderer, then the
+  file of your subject in `markdown-core/guide/`, and keep them current. Its numbers over time are in `markdown-core/BENCHMARKS.md`.
 
 ## Build and verify
 
