@@ -2,9 +2,9 @@
 
 The native renderer of Markdown Preview, written in
 [Odin](https://odin-lang.org). It parses a Markdown document, lays it out,
-and draws it on the GPU, without a web view. The app shows it when
-**Settings → Advanced → Use the experimental native renderer** is on; the
-web view stays the default renderer until this one has all of its features.
+and draws it on the GPU, without a web view. A new install starts with
+it. An install that used the app before keeps the web view, until
+**Settings → Advanced → Use the classic renderer** is off.
 
 The core is a static library with a C API. It knows nothing about the app:
 a host gives it a surface to draw into, a style, and a document, and sends
@@ -33,7 +33,8 @@ markdown-core/
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
   BENCHMARKS.md    the main numbers over time, and how to measure them
-  AGENTS.md        state, decisions, open work, and timeline of the project
+  AGENTS.md        state, decisions, and open work of the project
+  TIMELINE.md      the project log, by date
 ```
 
 ## How it works
