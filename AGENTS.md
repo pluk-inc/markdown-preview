@@ -1,110 +1,85 @@
 # Markdown Preview — agent guide
 
-A macOS app for previewing Markdown files. AppKit, sandboxed, ships with a Quick Look extension. Updates via Sparkle, distributed via Amore.
+A macOS app (AppKit, sandboxed, macOS 15 and later) that shows and edits
+Markdown files, with a Quick Look extension. Sparkle updates it; Amore
+distributes the releases.
 
-## Project facts
+## Keep this guide small
 
-| Thing             | Value                                                       |
-| ----------------- | ----------------------------------------------------------- |
-| Bundle id         | `sh.pluk.md-preview`                                        |
-| Product name      | `Markdown Preview`                                          |
-| Scheme            | `md-preview`                                                |
-| Quick Look target | `quick-look` (embedded extension)                           |
-| Min macOS         | 15.0                                                        |
-| Sandboxed         | yes — uses Sparkle XPC services for updates                 |
-| Auto-updater      | Sparkle 2.x (Swift package)                                 |
-| Distribution      | Amore (managed); appcast at `release.md-preview.app` |
+Every session reads this file in full, so each line costs context in every
+session. Add a line only if an agent gets the work wrong without it. Leave out
+what the code, the project files, or `git log` already say, and advice that an
+agent follows anyway. A workflow goes in a skill, and a fact about the native
+renderer goes in `markdown-core/AGENTS.md`: those load only when the work needs
+them. When you edit this file, also remove the lines that are obvious or stale
+by now.
 
-Version is managed centrally in `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). Both the app and the quick-look extension inherit from it.
+## No code comments
 
-## Codex development workflow
+Do not write code comments. An agent reads the code and understands it, and a
+comment is one more thing that goes stale. A fact that the code cannot show (a
+decision, a trap, a measure) goes in the agent guide: this file, or
+`markdown-core/AGENTS.md` for the native renderer. Leave the comments that are
+there, unless your change makes one false; then correct or delete it.
 
-- `.codex/config.toml` pins `gpt-6-astra` with `medium` reasoning for trusted project sessions. Explicit session overrides can take precedence. This config controls the coding agent; the app's Open in LLM action delegates to external apps.
-- Open PRs ready for review, never as drafts. Never use a `codex/` branch prefix.
-- The maintainer uses Nushell and has `gh` authentication available. Match shell syntax to the actual execution shell.
-- Complete work authorized by the user's request, making reasonable routine implementation choices. A request for a plan authorizes planning only.
-- Apply skills within their stated scope. If an instruction blocks authorized work, identify the exact file and instruction rather than inferring an extra approval requirement.
-- Keep verification proportional: config and documentation changes need validation and diff review; Swift changes need an app build; visible behavior changes need runtime verification. Tests run only before opening a PR; review fixes are pushed after an app build, and CI runs the tests on the push (`pull-requests` skill).
+## Workflow
 
-## While iterating: build and run, no tests
+- Do the work that the request authorizes, without asking for more approval. A
+  request for a plan authorizes only the plan. If an instruction blocks the
+  work, name the file and the instruction.
+- The maintainer uses Nushell. Match the syntax to the shell that runs the
+  command.
+- Load the `pull-requests` skill before creating a branch or a PR.
+- Read `markdown-core/AGENTS.md` before work on the native renderer, and keep
+  it current. Its numbers over time are in `markdown-core/BENCHMARKS.md`.
 
-For a small fix, a UI tweak, or a design round, build the app and launch it to
-check the change on screen. Do not run the test suites at this stage — they are
-slow and the change will move again. Run them only when the user asks, or
-before opening a PR. Push fixes for review findings after an app build, without
-running the suites first: CI runs them on the push, and a red check gets fixed
-in the next push.
+## Build and verify
 
-When you do run tests before the PR step, run only the test classes that cover
-the code you changed, in parallel:
+```bash
+xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
+```
+
+The build compiles `markdown-core/` (Odin), so it needs `brew install odin`.
+After a change in `markdown-core/`, run `markdown-core/test.sh`.
+
+Match the check to the change: read the diff for config and documentation,
+build the app for Swift, look at the app on screen for visible behavior. Do not
+run the test suites while iterating or before pushing a review fix (CI runs
+them on the push). Run them when the user asks, or before opening a PR: first
+the classes that cover your change, then the full suite once.
 
 ```bash
 swift test --package-path tests/swift-tests --parallel --filter 'EditorFormattingTests|EditorScrollAnchorTests'
 ```
 
-`--filter` takes a regular expression over `Class/testName`. Find the classes
-with `grep -rl <changed type or function> tests/swift-tests/Tests`. The full
-suite runs once, before opening the PR.
-
-To check the app on screen without taking over the user's screen, mouse, or
-focus, drive it in the background with Cua Driver (`brew install --cask
-cuadriver`; the `cua-driver` MCP server, or `cua-driver call <tool> '<json>'`
-from a shell). It launches the app without bringing it to the front, takes a
-screenshot of one window, and sends clicks, scrolls, and keys to that window
-only. `cua-driver call get_guide '{}'` lists its own instructions. What this
-app needs on top of them:
+To look at the app without taking the user's screen, mouse, or focus, drive it
+with Cua Driver (`brew install --cask cuadriver`; the `cua-driver` MCP server,
+or `cua-driver call <tool> '<json>'`; `get_guide` has its own instructions).
+What this app needs on top of them:
 
 - Launch your own build with `launch_app` (`name` = the `.app` path,
-  `creates_new_application_instance: true`) and keep the `pid` it returns:
-  other sessions run debug builds too.
-- From a shell, pass the same `session` label on every call. Without it the
-  element tokens of the last snapshot are refused as stale.
+  `creates_new_application_instance: true`) and keep the `pid`: other sessions
+  run debug builds too.
+- From a shell, pass the same `session` label on every call, or the element
+  tokens of the last snapshot are refused as stale.
 - Element numbers change between snapshots. Take the token from the snapshot
-  you just read, never from an earlier one: an old number can be the window's
-  close button.
-- The native renderer's page has accessibility elements for its blocks
-  (headings, paragraphs, list items, tasks, alerts, code, table cells) and
-  for the links, footnote numbers, and pictures in a text, with their
-  frames, so you can find them in the tree and press a task, a link, or an
-  alert that folds. In Edit Mode the page is one text area of the
-  Markdown source instead (`AXTextArea`, focused while the page has the
-  keys): its value is the source, and a set of `AXSelectedTextRange`
-  moves the caret or selects. It has no elements for blocks; to type in
-  the page, click and scroll by `x, y` from the screenshot (the field of
-  a front matter value that is open is a real one).
-  There are no elements for the controls that show on hover.
-  The driver reports these page actions as `unverifiable`, so confirm each
-  one with a new screenshot.
-
-## Pull requests
-
-Branch naming, PR titles and descriptions, what to run before opening a PR
-(`/simplify`, then the CI checks), and how to wait for and handle the
-CodeRabbit and Greptile reviews are in the `pull-requests` skill. Load it
-before creating a branch or a PR.
+  you just read: an old number can be the window's close button.
+- In Read mode the native page has accessibility elements for its blocks and
+  for the links, footnote numbers, and pictures in a text, so you can press a
+  task, a link, or an alert that folds. In Edit Mode the page is one
+  `AXTextArea` of the Markdown source: set `AXSelectedTextRange` to move the
+  caret or select, and click and scroll by `x, y` from the screenshot. The
+  controls that show on hover have no elements.
+- The driver reports these page actions as `unverifiable`: confirm each one
+  with a new screenshot.
 
 ## Documentation that describes behaviour is part of the behaviour
 
-**If a change makes a documented claim false, updating that claim is part of the
-change — same commit, not a follow-up.** This applies to `README.md`, sample and
-fixture files, and any comment that tells a reader what to expect on screen.
-
-The reason is not tidiness. A stale claim asserts the *opposite* of what the
-code does, and people trust it, so it is worse than saying nothing at all. It
-produces two specific failures:
-
-- A correct result gets reported as a bug, because the documentation says
-  something else should happen.
-- A real regression gets waved through as a known limitation, because the
-  documentation says it never worked.
-
-The second one is not hypothetical here. `README.md` said Mermaid diagrams
-render in both the app and Quick Look previews. They had stopped rendering in
-Quick Look, and the mismatch was read as documentation drift rather than as the
-bug it was — which is part of why it survived several releases before anyone
-chased it (#338, fixed in #343).
-
-So when you change what the reader sees, grep for what says otherwise:
+If a change makes a documented claim false, correct the claim in the same
+commit. This applies to `README.md`, sample and fixture files, and the agent
+guides. A stale claim makes a correct result look like a bug, and a real
+regression look like a known limit: Mermaid in Quick Look stayed broken for
+several releases that way (#338).
 
 ```bash
 grep -rn "<the behaviour you changed>" README.md samples/ tests/fixtures/ docs/
@@ -112,10 +87,9 @@ grep -rn "<the behaviour you changed>" README.md samples/ tests/fixtures/ docs/
 
 ## Translations go through Lokalise
 
-The app's languages (`md-preview/*.lproj`) are managed in the Lokalise project
-`Markdown Preview`. When a change adds or rewords a user-facing string, use the
-Lokalise MCP server (`lokalise_sd`, or `lokalise_pm`) rather than writing the
-translations yourself:
+The languages (`md-preview/*.lproj`) are managed in the Lokalise project
+`Markdown Preview`. For a new or reworded user-facing string, use the Lokalise
+MCP server (`lokalise_sd`, or `lokalise_pm`):
 
 1. Add the string to `en.lproj` and add the key to Lokalise. A key is named
    after its English text (or the object id, such as `tXI-mr-wws.title`, for
@@ -124,73 +98,55 @@ translations yourself:
 2. Start an AI translation task for the other languages and wait for it.
 3. Copy the results into the other `.lproj` files.
 
-If the session has no Lokalise MCP server, or it cannot sign in, skip this:
-write the translations by hand, and say in the PR description that the new
-strings are not in Lokalise yet.
+If the server is not there or cannot sign in, write the translations by hand
+and say in the PR description that the strings are not in Lokalise yet.
 
 ## Signing & secrets — do not touch without asking
 
-- `DEVELOPMENT_TEAM = 5P3TSMNV42` (`project.pbxproj`, both targets) is the
-  maintainer's Apple Developer Team ID, hardcoded in the shared Xcode project.
-  Never change it, regenerate signing, or let Xcode "fix" it automatically —
-  building locally without the team's certificates can make Xcode silently
-  rewrite `DEVELOPMENT_TEAM` to your own personal team on save. Check
-  `git diff` on `project.pbxproj` before committing anything and revert that
-  hunk if it shows up.
-- `CODE_SIGN_IDENTITY` / `CODE_SIGN_STYLE = Automatic` — same story, leave as-is.
-- Secrets (currently `POSTHOG_PROJECT_TOKEN`) live in `Secrets.xcconfig`,
-  gitignored — copy `Secrets.xcconfig.example` to `Secrets.xcconfig` locally.
-  Never hardcode a real token into a tracked file, Info.plist, or a commit.
-- The Sparkle/Amore signing material (EdDSA key, notary keychain profile) is
-  documented in the `release-process` skill. Don't touch `SUPublicEDKey` in
-  `Info.plist` or the entitlements' `mach-lookup` names without reading that
-  skill first — they're paired with private material outside the repo (login
-  Keychain / Amore), so an unmatched change breaks Sparkle updates silently.
-- `md-preview.entitlements` / `quick-look.entitlements` — the sandbox
-  `temporary-exception` entries (Sparkle XPC mach-lookup names, the read-only
-  filesystem exception) are narrowly scoped, notarization-review-sensitive
-  capabilities. Don't broaden or "clean up" them without understanding why
-  they're there (see the inline comments in each file).
-- `quick-look-web-pictures/` is an XPC service inside the Quick Look extension
-  (`MarkdownPreviewWebPictures.xpc`). The system gives a Quick Look extension
-  no network, also with the entitlement, so this service loads the pictures of
-  the web for a preview in the native page. Its entitlements are the sandbox
-  and outgoing network only: do not add file access to it.
-- A release PR must update **both** `MARKETING_VERSION` and
-  `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, together with the matching
-  `CHANGELOG.md` entry. Edit the version file directly during PR preparation.
-  `scripts/release.sh` builds and publishes; run it only when release execution
-  is requested, not merely to create the PR.
+- `DEVELOPMENT_TEAM = 5P3TSMNV42`, `CODE_SIGN_IDENTITY`, and
+  `CODE_SIGN_STYLE = Automatic` in `project.pbxproj`: never change them. Xcode
+  can rewrite the team to a personal one on save, so check `git diff` on
+  `project.pbxproj` before a commit and revert that hunk.
+- Secrets (`POSTHOG_PROJECT_TOKEN`) live in the gitignored `Secrets.xcconfig`
+  (copy `Secrets.xcconfig.example`). Never put a real token in a tracked file.
+- `SUPublicEDKey` in `Info.plist` and the `mach-lookup` names in the
+  entitlements are paired with private material outside the repo. A change
+  that does not match breaks Sparkle updates silently: read the
+  `release-process` skill first.
+- The `temporary-exception` entries in `md-preview.entitlements` and
+  `quick-look.entitlements` are narrow on purpose and sensitive in
+  notarization review. Do not broaden or clean them up.
+- `quick-look-web-pictures/` is an XPC service in the Quick Look extension. It
+  is there because the system gives the extension no network, also with the
+  entitlement. Its entitlements are the sandbox and outgoing network only: do
+  not add file access.
 
 ## Releasing
 
-Every release PR must have the `release` GitHub label. Apply it when creating
-the PR (`gh pr create --label release`), or add it to an existing release PR
-with `gh pr edit <PR> --add-label release`. If the label does not exist in the
-repository, create it first. Verify the label is present before handing off
-the release PR.
+Load the `release-process` skill. The rules and traps to know before that:
 
-See the `release-process` skill for branch/PR naming, exactly what `scripts/release.sh` and `scripts/rollback-release.sh` do, and the Amore config already wired for this project.
-
-## Release references
-
-- `Info.plist` sets `SUFeedURL` to `https://release.md-preview.app/v1/apps/sh.pluk.md-preview/appcast.xml`. Before a release, check that the plist and the Amore configuration agree.
-- The bundle id was `doc.md-preview` up to 0.0.74. Copies from before the move read the old feed path, `/v1/apps/doc.md-preview/appcast.xml`, and a Workers Route on `release.md-preview.app` answers it with the feed at the path above (`server/share-worker/src/update-feed.ts`): without that route those copies never update. The first launch under the new id copies the old container's settings and files (`BundleIdentifierMigration`). The app group, the exported type ids (`doc.md-preview.mdown` …), and the share-link Keychain service keep the old name on purpose; do not rename them.
-- The Quick Look extension builds as `MarkdownPreviewQuickLook.appex` (the target and the source folder are still `quick-look`). Up to 0.0.75 the file was `quick-look.appex`. 0.0.75 changed the extension id at the same path, and readers then saw "Extension … not found" in Quick Look (#688, #723). The cause was found with a test preview host, not with Finder itself: a process that showed a preview before the update keeps the extension's `Info.plist` in memory by file path, asks for the old id's service, and fails until it restarts. A file name that the process has never read does not have this problem. If the extension id changes again, change `PRODUCT_NAME` of the `quick-look` target in the same release.
-- The canonical GitHub repository is `pluk-inc/markdown-preview`. Older remotes may redirect from `pluk-inc/md-preview.app`; check `git remote -v` and `gh repo view` before publishing.
-
-## Common Xcode tasks
-```bash
-xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
-xcodebuild -resolvePackageDependencies -project md-preview.xcodeproj
-```
-The app build compiles `markdown-core/` (the native renderer, written in
-Odin) in its "Build Markdown Core" phase, so it needs the Odin
-compiler: `brew install odin`. See `markdown-core/README.md`.
-After a change in `markdown-core/`, run its unit tests: `markdown-core/test.sh`.
-Its main numbers over time (first frame, CPU, memory) and the programs that
-measure them are in `markdown-core/BENCHMARKS.md`.
-The state, the decisions, and the open work of the native renderer are in
-`markdown-core/AGENTS.md`. Read it first and keep it current.
-Sparkle helper tools (sign_update / generate_keys / generate_appcast) live at:
-`~/Library/Developer/Xcode/DerivedData/md-preview-*/SourcePackages/artifacts/sparkle/Sparkle/bin/`
+- Every release PR has the `release` GitHub label (`gh pr create --label
+  release`; create the label if the repository does not have it). Check that
+  it is there before handoff.
+- `scripts/release.sh` publishes. Run it only when the user asks for the
+  release itself, not for a release PR.
+- The version is in `Version.xcconfig` for both targets.
+- The GitHub repository is `pluk-inc/markdown-preview`. An older remote can
+  redirect from `pluk-inc/md-preview.app`.
+- The Sparkle tools (`sign_update`, `generate_keys`, `generate_appcast`) are in
+  `~/Library/Developer/Xcode/DerivedData/md-preview-*/SourcePackages/artifacts/sparkle/Sparkle/bin/`.
+- The bundle id was `doc.md-preview` up to 0.0.74. Those copies read the feed
+  at `/v1/apps/doc.md-preview/appcast.xml`, and a Workers Route on
+  `release.md-preview.app` answers it with the feed of the new id
+  (`server/share-worker/src/update-feed.ts`): without the route they never
+  update. The first launch under the new id copies the old container
+  (`BundleIdentifierMigration`). The app group, the exported type ids
+  (`doc.md-preview.mdown` …), and the share-link Keychain service keep the old
+  name on purpose: do not rename them.
+- The Quick Look extension builds as `MarkdownPreviewQuickLook.appex`; the
+  target and the source folder are still `quick-look`. A process that showed a
+  preview keeps the extension's `Info.plist` in memory by file path. 0.0.75
+  changed the extension id at the same path, and readers saw "Extension … not
+  found" until that process restarted (#688, #723). If the extension id
+  changes again, change `PRODUCT_NAME` of the `quick-look` target in the same
+  release.
