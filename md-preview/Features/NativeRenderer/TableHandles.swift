@@ -48,6 +48,9 @@ final class TableHandles {
     /// It is more than the pill and the room under it, so the pill is
     /// there before the pointer reaches its top.
     static let approach: CGFloat = 48
+    /// The step of the looks in that room (`hoverTarget`): `approach` is
+    /// a whole number of them.
+    static let approachStep: CGFloat = 12
 
     private weak var host: NativeRendererView?
     private let columnControl = HandleControl(vertical: false)

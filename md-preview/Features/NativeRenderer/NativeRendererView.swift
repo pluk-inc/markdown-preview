@@ -1959,11 +1959,13 @@ final class NativeRendererView: NSView {
         var found = tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero)
         // A pointer a little above a table, on no table, shows the pill of
         // that table: it is there when the pointer comes down to it. The
-        // look is first at half of that height: one at the full height
-        // goes past the bottom of a table of one row from near its top.
+        // look goes down in steps, the nearest first: one look at the full
+        // height goes past the bottom of a low table from near its top. A
+        // step is less than the height of a table of one row at the
+        // smallest text size, so no table is between two looks.
         // Of the edge controls, only one that such a pointer is on shows
         // (`TableHandles.show`).
-        for reach in [TableHandles.approach / 2, TableHandles.approach] {
+        for reach in stride(from: TableHandles.approachStep, through: TableHandles.approach, by: TableHandles.approachStep) {
             guard case .none = found, canExpandTables else { break }
             found = tableTarget(at: pointer, probe: NSSize(width: 0, height: reach))
         }

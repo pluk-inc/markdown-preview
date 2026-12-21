@@ -2585,9 +2585,10 @@ not rewrite the history.
   the pill before the pill was there). It is room for the pointer only:
   the space above a table does not change. The host looks a second time
   for a pointer on no table, at a point under it (`hoverTarget`,
-  `TableHandles.approach`), at half of the height first: a look at the
-  full height goes past the bottom of a table of one row from a pointer
-  near its top. In Edit Mode such a pointer gets only an edge control
+  `TableHandles.approach`), in steps of 12 points, the nearest first: a
+  look at the full height alone goes past the bottom of a low table
+  from a pointer near its top, and a table of one row at the smallest
+  text size (about 20 points) is higher than a step. In Edit Mode such a pointer gets only an edge control
   that it is on, as a pointer on its way to the pill did. A pointer
   beside a table or under it gets no pill, and the look that follows
   the pointer while a menu is open does not change. No core code
