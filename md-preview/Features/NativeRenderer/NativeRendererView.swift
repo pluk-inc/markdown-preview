@@ -1953,6 +1953,25 @@ final class NativeRendererView: NSView {
             tableFrame: all, pointer: pointer))
     }
 
+    /// The table that shows its controls for a pointer at a point of this
+    /// view: the one that the pointer is on, or one a little under it.
+    private func hoverTarget(at pointer: NSPoint) -> TableHandles.Pointer {
+        var found = tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero)
+        // A pointer a little above a table, on no table, shows the pill of
+        // that table: it is there when the pointer comes down to it. The
+        // look goes down in steps, the nearest first: one look at the full
+        // height goes past the bottom of a low table from near its top. A
+        // step is less than the height of a table of one row at the
+        // smallest text size, so no table is between two looks.
+        // Of the edge controls, only one that such a pointer is on shows
+        // (`TableHandles.show`).
+        for reach in stride(from: TableHandles.approachStep, through: TableHandles.approach, by: TableHandles.approachStep) {
+            guard case .none = found, canExpandTables else { break }
+            found = tableTarget(at: pointer, probe: NSSize(width: 0, height: reach))
+        }
+        return found
+    }
+
     /// The pointer is at `point` of the page, or not on the page (`nil`):
     /// the controls of the table there show (the pill with Copy and
     /// Expand Table, and in Edit Mode the controls on its edges).
@@ -1969,7 +1988,7 @@ final class NativeRendererView: NSView {
             return
         }
         if tableHandles?.follows(pointer) == true { return }
-        switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
+        switch hoverTarget(at: pointer) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
         case .cell(let target):
@@ -1991,7 +2010,7 @@ final class NativeRendererView: NSView {
         if numbers.count > 2 { scroll(toY: numbers[2]) }
         // After the scroll: its frame has the core for a short time.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, case .cell(let target) = self.tableTarget(at: NSPoint(x: numbers[0], y: numbers[1])) else { return }
+            guard let self, case .cell(let target) = self.hoverTarget(at: NSPoint(x: numbers[0], y: numbers[1])) else { return }
             if self.tableHandles == nil { self.tableHandles = TableHandles(host: self, above: self.scrollView) }
             self.tableHandles?.show(target)
         }
