@@ -43,6 +43,11 @@ final class TableHandles {
     /// How far from the left edge of a table the host needs the row of
     /// the pointer: where the control of a row shows or has the pointer.
     static let rowBand = 2 * reach
+    /// How far above a table a pointer shows its pill: a pointer that
+    /// comes down to the table gets the pill before it is on the table.
+    /// It is more than the pill and the room under it, so the pill is
+    /// there before the pointer reaches its top.
+    static let approach: CGFloat = 48
 
     private weak var host: NativeRendererView?
     private let columnControl = HandleControl(vertical: false)
