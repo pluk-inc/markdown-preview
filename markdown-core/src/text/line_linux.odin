@@ -465,33 +465,47 @@ caret_in_room :: proc(line: Line, at: int) -> f64 {
 	back := f64(run.after) * (at < line.end ? 0.5 : 1)
 	for v in line.handle.visuals {
 		if at > int(v.start) && at <= int(v.end) {
-			return p.items[v.item].level & 1 == 1 ? back : -back
+			item := p.items[v.item]
+			return item.kind == .Break ? 0 : item.level & 1 == 1 ? back : -back
 		}
 	}
 	return 0
 }
 
+@(private)
+caret_edges :: proc(line: Line, at: int) -> (after, before: f64) {
+	has_after, has_before: bool
+	after, has_after = caret_edge(line, at, at)
+	before, has_before = caret_edge(line, at - 1, at)
+	if !has_after {
+		after = before
+	}
+	if !has_before {
+		before = after
+	}
+	if room := caret_in_room(line, at); room != 0 {
+		if abs(after - before) < 0.01 {
+			after += room
+		}
+		before += room
+	}
+	return
+}
+
 line_x_pair_for_index :: proc(line: Line, index: int) -> (primary, secondary: f32) {
-	at := clamp(index, line.start, line.end)
-	a, has_a := caret_edge(line, at, at)
-	b, has_b := caret_edge(line, at - 1, at)
-	if !has_a {
-		a = b
-	}
-	if !has_b {
-		b = a
-	}
-	room := caret_in_room(line, at)
-	return f32(a + room), f32(b + room)
+	after, before := caret_edges(line, clamp(index, line.start, line.end))
+	return f32(after), f32(before)
 }
 
 line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	at := clamp(index, line.start, line.end)
-	x, found := caret_edge(line, at, at)
-	if !found {
-		x, _ = caret_edge(line, at - 1, at)
+	if !line.para.spaced {
+		if x, found := caret_edge(line, at, at); found {
+			return f32(x)
+		}
 	}
-	return f32(x + caret_in_room(line, at))
+	after, _ := caret_edges(line, at)
+	return f32(after)
 }
 
 line_index_for_x :: proc(line: Line, x: f32) -> int {
@@ -531,7 +545,8 @@ line_index_for_x :: proc(line: Line, x: f32) -> int {
 				if i < c.end && .Caret not_in p.marks[i] {
 					continue
 				}
-				if d := abs(cluster_edge(p, c, i) - x); d < distance {
+				room := i == c.end ? caret_in_room(line, i) : 0
+				if d := abs(cluster_edge(p, c, i) + room - x); d < distance {
 					best, distance = i, d
 				}
 			}
