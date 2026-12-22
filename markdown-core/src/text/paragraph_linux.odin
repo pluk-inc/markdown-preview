@@ -27,7 +27,7 @@ Item :: struct {
 	first, count: i32,
 	font:         ^Font,
 	script:       u32,
-	level:        u8,
+	level, base:  u8,
 	spaced:       bool,
 	kind:         Item_Kind,
 }
@@ -55,7 +55,6 @@ Paragraph :: struct {
 	items:  [dynamic]Item,
 	glyphs: [dynamic]Shaped,
 	marks:  []Marks,
-	rtl:    bool,
 	spaced: bool,
 }
 
@@ -154,13 +153,14 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 				next += n
 				end = next
 			}
+			base: u8
 			if end > start {
 				from := len(p.items)
-				itemize(p, start, end, ascii)
+				base = itemize(p, start, end, ascii)
 				cut_special(p, from)
 			}
 			if next > end {
-				append(&p.items, Item{start = i32(end), end = i32(next), font = font_of(run_at(p, end).font), level = u8(p.rtl), kind = .Break})
+				append(&p.items, Item{start = i32(end), end = i32(next), font = font_of(run_at(p, end).font), level = base, base = base, kind = .Break})
 			}
 			start = next
 		}
@@ -303,7 +303,7 @@ Fallback_Known :: struct {
 }
 
 @(private)
-itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) {
+itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) -> (base: u8) {
 	if ascii {
 		itemize_ascii(p, start, end)
 		return
@@ -327,9 +327,7 @@ itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) {
 		fribidi_get_bracket_types(raw_data(runes), i32(n), raw_data(types), raw_data(brackets))
 		direction := FRIBIDI_NEUTRAL
 		fribidi_get_par_embedding_levels_ex(raw_data(types), raw_data(brackets), i32(n), &direction, raw_data(levels))
-		if start == 0 {
-			p.rtl = direction & 1 != 0
-		}
+		base = u8(direction & 1)
 	}
 	scripts := scripts_of(runes[:n])
 	run := run_at(p, start)
@@ -371,8 +369,9 @@ itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) {
 				continue
 			}
 		}
-		append(&p.items, Item{start = at[i], end = at[i + 1], font = f, script = script, level = u8(levels[i]), spaced = spaced})
+		append(&p.items, Item{start = at[i], end = at[i + 1], font = f, script = script, level = u8(levels[i]), base = base, spaced = spaced})
 	}
+	return
 }
 
 @(private)
@@ -467,12 +466,13 @@ item_shape :: proc(p: ^Paragraph, item: Item, start, end: int, buffer: rawptr, o
 	glyphs := out[first:]
 	for from := 0; from < len(glyphs); {
 		cluster, to := cluster_next(glyphs, end, rtl, from, 0)
-		run := run_at(p, cluster.start)
+		k := run_index(p, cluster.start)
+		run := p.runs[k]
 		if run.object == nil {
 			glyphs[to - 1].advance += run.letter + (space_at(p.text, cluster.start) > 0 ? run.word : 0)
 		}
-		if cluster.end >= run.end {
-			glyphs[to - 1].advance += run.after
+		for ; k < len(p.runs) && p.runs[k].end <= cluster.end; k += 1 {
+			glyphs[to - 1].advance += p.runs[k].after
 		}
 		from = to
 	}

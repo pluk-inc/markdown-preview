@@ -98,13 +98,14 @@ handle_make :: proc(p: ^Paragraph, start, end: int) -> Line_Handle {
 	}
 	edge := shape.edge
 	visuals := make([dynamic]Visual, 0, 8, context.temp_allocator)
-	base_level := u8(p.rtl)
+	first := item_at(p, start)
+	base_level := first < len(p.items) ? p.items[first].base : 0
 	highest: u8
 	shown: f64
-	for k := item_at(p, start); k < len(p.items) && int(p.items[k].start) < end; k += 1 {
+	for k := first; k < len(p.items) && int(p.items[k].start) < end; k += 1 {
 		item := p.items[k]
 		a, b := max(start, int(item.start)), min(end, int(item.end))
-		cut := edge > a && edge < b && item.level != base_level ? edge : b
+		cut := edge > a && edge < b && item.level | base_level != 0 ? edge : b
 		for a < b {
 			glyphs, safe := slice_glyphs(p, item, a, cut)
 			if !safe {
