@@ -43,7 +43,8 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates clang curl \
             libcairo2-dev libfontconfig-dev libfreetype-dev libfribidi-dev \
-            libharfbuzz-dev libthai-dev libunibreak-dev \
+            libegl-dev libgles-dev libharfbuzz-dev libthai-dev libunibreak-dev \
+            libegl-mesa0 libgl1-mesa-dri pkg-config \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono
 
       - name: Install Odin
@@ -56,3 +57,14 @@ jobs:
 
       - name: Test the core
         run: markdown-core/test.sh
+
+      - name: Draw the samples
+        run: markdown-core/tests/frames/run.sh /tmp/frames
+
+      - name: Keep the pictures that do not agree
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frames-${{ matrix.arch }}
+          path: /tmp/frames/pictures
+          if-no-files-found: ignore

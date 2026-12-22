@@ -5442,3 +5442,24 @@ are within 0.7 % of the base, but for a step of the caret in `cjk`
 
 Not measured: `app.py`. The host did not change, and the instructions of
 the core are the same.
+
+## A frame on Linux (2026-12-22)
+
+`mdcore_draw` for 300 steps of a scroll of 7 points in `samples/full.md`,
+in a virtual machine (Ubuntu 26.04, arm64, 6 cores) with no GPU: Mesa draws
+on the processor. With the copy of the pixels to the memory of the host.
+
+| Size | Median | 95 % |
+| --- | --- | --- |
+| 1920 by 1080, scale 1 | 1.12 ms | 1.82 ms |
+| 3840 by 2160, scale 2 | 3.42 ms | 5.47 ms |
+
+On the Mac the same samples have the same pixels as before the change,
+byte for byte (13 frames).
+`core.py` on the Mac, short and long, the cases `type` and `scroll`: the
+instructions are within 1 % of the base. One time was marked (long, the
+frame after a jump to the top, 3.7 to 6.4 ms) with the same instructions
+(+0.1 %), so it is noise of the computer.
+
+Not measured: a real GPU, a real screen, and the work of a host to show
+the frame.

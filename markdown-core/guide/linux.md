@@ -1,8 +1,8 @@
 # Linux
 
-The core on Linux. State: text, SVG, formulas, and the layout work, and
-`test.sh` runs the unit tests of every package. The renderer, paper, and
-the library itself do not build there yet. There is no app.
+The core on Linux. State: `build.sh` builds the library, which lays out,
+draws frames, and draws paper; `test.sh` runs the unit tests of every
+package. There is no app.
 
 ## Decisions
 
@@ -45,6 +45,12 @@ the library itself do not build there yet. There is no app.
   ASCII, which skips FriBidi in every other case.
 - The white space at the end of a line from right to left is left of its
   text, at a negative x, as in CoreText. The text itself starts at 0.
+- That white space can have another direction than its text
+  (`Visual.level`, not the level of its item): its caret places are then
+  the other way (`visual_mirrored`).
+- The caret after a run with room (`Run.after`) is in the middle of the
+  room, and before it at the end of a line, as in CoreText: the layout
+  makes the box of inline code from this.
 - Many fonts of Linux join "fi" in one glyph (the font of the Mac does
   not). A word with it has no sum of widths, so it is shaped one time,
   and a table cell with it is shaped when it wraps.
@@ -69,6 +75,35 @@ the library itself do not build there yet. There is no app.
   element, the approximation that the SVG specification gives. An element
   outside the picture casts no shadow into it (no diagram has one).
 
+## How a frame is drawn
+
+- **All GL calls are in `frame_draw`, on the thread that draws.** The other
+  calls copy what the GPU needs to memory (`Object.uploads`), on any
+  thread, and the next frame that draws the object uploads it. A freed
+  object puts its GL name in a list, which the next frame deletes.
+- **One context for the process**, with no window (`EGL_MESA_platform_surfaceless`),
+  and a lock for each frame. Two views draw one after the other. The
+  context that the thread had before (that of a host) is current again after.
+- The host gives memory for each frame (`mdcore_surface`), and the frame is
+  copied there. A test with a render thread showed that this is fast
+  enough up to 1080p; 4K has to be measured on a real GPU, and can need a
+  shared GPU buffer (DMABUF) in the place of the copy.
+- The pixels of pictures and colored glyphs are blue first, those of a
+  frame red first: the textures swap the two (`TEXTURE_SWIZZLE_R`).
+- An upload that fails keeps its pixels, and the frame is given back as
+  not drawn (`give` with `drawn` false).
+- A texture has at most 4096 pixels on a side (`text.TEXTURE_MOST`), the
+  limit of small GPUs. A larger picture is made smaller, and the atlas of
+  the glyphs is wider (`ATLAS_WIDER`), so that it holds as much as on the
+  Mac, where it can be 16384 high.
+- The shaders are the twins of `shaders/quad.metal`: change them together.
+- On paper, text goes through the same guard as in an SVG (`glyphs_show`).
+
+A host links the library with `cairo`, `cairo-ft`, `egl`, `glesv2`,
+`harfbuzz`, `fontconfig`, `freetype2`, `fribidi`, `libthai`, and
+`unibreak` (`tests/frames/run.sh` has the full command). It cannot give
+the fonts of a style yet: null is the font of the system.
+
 ## Tests
 
 `markdown-core/test.sh` works on Linux with the system packages that
@@ -77,6 +112,17 @@ arm64. A test that depends on a font of the Mac has its part in
 `when ODIN_OS == .Darwin` or in a `*_darwin_test.odin` file with
 `#+build darwin`.
 
+`tests/frames/run.sh <output folder>` draws the first screen of each sample
+and of `tests/frames/pictures.md` through the C API, and compares it with
+the pictures in that folder (at most 0.1 % of the pixels can differ much).
+It also writes each one as a PDF. It uses the fonts of `fonts.conf` only,
+and the software renderer of Mesa, so the pictures are the same on each
+machine. When a difference is intended, run it with `--update` on Linux,
+look at the new pictures, and commit them.
+
+The same pages drawn on a Mac with the same Noto fonts have the same
+layout: only fallback fonts (Arabic, Hebrew, some symbols) differ.
+
 Type-check the Linux files on a Mac with
 `odin check markdown-core/src/text -no-entry-point -target:linux_arm64`.
 Odin does not link for Linux on a Mac.
@@ -84,4 +130,5 @@ Odin does not link for Linux on a Mac.
 ## Not tested
 
 A computer with a real desktop, other fonts than Noto and DejaVu, bitmap
-fonts, and a PDF from the paper procedures.
+fonts, a real GPU, and a graphics driver without
+`EGL_MESA_platform_surfaceless`: no frame is drawn there.

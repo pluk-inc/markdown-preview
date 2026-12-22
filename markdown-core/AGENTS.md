@@ -247,7 +247,9 @@ release.
   This works for every package but two. It fails for `renderer` and for
   `src` itself, because `metal_darwin.odin` loads
   `quad.metallib`, a file that only `build.sh` makes, in a copy of the
-  source. Those two are checked by the app build.
+  source. Those two are checked by the app build,
+  and their Linux files by `odin check markdown-core/src -no-entry-point
+  -target:linux_arm64`.
 - Take a new compiler flag from `odin help build` (or `check`, `test`),
   and put it in `build.sh` or `test.sh`, which hold the flags of the
   project.
@@ -286,7 +288,10 @@ Things that cost time before:
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
 - No CI job builds the Xcode app or tests the core on a Mac. The job
-  "core test" runs the tests of the core that work on Linux.
+  "core test" runs the tests of the core that work on Linux, and compares
+  the frames of `samples/` with the pictures in `tests/frames/`. After a
+  change of the look of the page, or of a sample, make them again
+  (`guide/linux.md`).
 
 ## Numbers
 

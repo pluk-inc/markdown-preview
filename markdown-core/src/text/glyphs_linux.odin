@@ -7,6 +7,8 @@ import "core:math"
 import "core:strings"
 import "core:sync"
 
+TEXTURE_MOST :: 4096
+
 @(private)
 SCRATCH :: 256
 
@@ -141,6 +143,47 @@ line_way :: proc(cr: ^cairo.Context, size: f32) -> Line_Way {
 	return max(across, down) <= PIXELS_MOST && (upright || square) ? .Glyphs : .Outlines
 }
 
+@(private)
+glyphs_show :: proc(cr: ^cairo.Context, font: ^Font, glyphs: []cairo.Glyph) {
+	if len(glyphs) == 0 {
+		return
+	}
+	switch line_way(cr, font.size) {
+	case .Nothing:
+	case .Outlines:
+		cairo.new_path(cr)
+		glyphs_path(cr, font, glyphs)
+		cairo.fill(cr)
+	case .Glyphs:
+		cairo.set_font_face(cr, face_cairo(font.face))
+		cairo.set_font_size(cr, f64(font.size))
+		cairo.show_glyphs(cr, raw_data(glyphs), i32(len(glyphs)))
+	}
+}
+
+@(private)
+glyphs_path :: proc(cr: ^cairo.Context, font: ^Font, glyphs: []cairo.Glyph) {
+	steps := make([dynamic]base.Step, context.temp_allocator)
+	for g in glyphs {
+		clear(&steps)
+		glyph_steps(font, u32(g.index), &steps)
+		cairo.save(cr)
+		cairo.translate(cr, g.x, g.y)
+		steps_path(cr, steps[:])
+		cairo.restore(cr)
+	}
+}
+
+@(private)
+visual_glyphs :: proc(v: Visual, x, y: f64, out: ^[dynamic]cairo.Glyph) {
+	clear(out)
+	pen := x + v.x
+	for g in v.glyphs {
+		append(out, cairo.Glyph{uint(g.id), pen + f64(g.dx), y - f64(g.dy)})
+		pen += f64(g.advance)
+	}
+}
+
 line_show :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
 	if line.handle == nil {
 		return
@@ -148,29 +191,10 @@ line_show :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
 	options_set(cr)
 	glyphs := make([dynamic]cairo.Glyph, context.temp_allocator)
 	for v in line.handle.visuals {
-		item := line.para.items[v.item]
-		if item.kind != .Text || len(v.glyphs) == 0 {
-			continue
+		if item := line.para.items[v.item]; item.kind == .Text {
+			visual_glyphs(v, x, y, &glyphs)
+			glyphs_show(cr, item.font, glyphs[:])
 		}
-		switch line_way(cr, item.font.size) {
-		case .Nothing:
-			continue
-		case .Outlines:
-			cairo.new_path(cr)
-			visual_path(cr, item.font, v, x, y)
-			cairo.fill(cr)
-			continue
-		case .Glyphs:
-		}
-		cairo.set_font_face(cr, face_cairo(item.font.face))
-		cairo.set_font_size(cr, f64(item.font.size))
-		clear(&glyphs)
-		pen := x + v.x
-		for g in v.glyphs {
-			append(&glyphs, cairo.Glyph{uint(g.id), pen + f64(g.dx), y - f64(g.dy)})
-			pen += f64(g.advance)
-		}
-		cairo.show_glyphs(cr, raw_data(glyphs), i32(len(glyphs)))
 	}
 }
 
@@ -178,25 +202,12 @@ line_path :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
 	if line.handle == nil {
 		return
 	}
+	glyphs := make([dynamic]cairo.Glyph, context.temp_allocator)
 	for v in line.handle.visuals {
 		if item := line.para.items[v.item]; item.kind == .Text {
-			visual_path(cr, item.font, v, x, y)
+			visual_glyphs(v, x, y, &glyphs)
+			glyphs_path(cr, item.font, glyphs[:])
 		}
-	}
-}
-
-@(private)
-visual_path :: proc(cr: ^cairo.Context, font: ^Font, v: Visual, x, y: f64) {
-	steps := make([dynamic]base.Step, context.temp_allocator)
-	pen := x + v.x
-	for g in v.glyphs {
-		clear(&steps)
-		glyph_steps(font, u32(g.id), &steps)
-		cairo.save(cr)
-		cairo.translate(cr, pen + f64(g.dx), y - f64(g.dy))
-		steps_path(cr, steps[:])
-		cairo.restore(cr)
-		pen += f64(g.advance)
 	}
 }
 
@@ -212,8 +223,6 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 		if item.kind != .Text {
 			continue
 		}
-		cairo.set_font_face(cr, face_cairo(item.font.face))
-		cairo.set_font_size(cr, f64(item.font.size))
 		clear(&glyphs)
 		piece := -1
 		pen := f64(x) + v.x
@@ -226,22 +235,22 @@ paper_draw_line :: proc(line: Line, ctx: rawptr, x, baseline: f32, pieces: []Col
 				own += 1
 			}
 			if own != piece {
-				paper_show(cr, pieces, piece, glyphs[:])
+				paper_show(cr, item.font, pieces, piece, glyphs[:])
 				clear(&glyphs)
 				piece = own
 			}
 			append(&glyphs, cairo.Glyph{uint(g.id), pen + f64(g.dx), f64(baseline - pieces[own].raise - g.dy)})
 			pen += f64(g.advance)
 		}
-		paper_show(cr, pieces, piece, glyphs[:])
+		paper_show(cr, item.font, pieces, piece, glyphs[:])
 	}
 }
 
 @(private)
-paper_show :: proc(cr: ^cairo.Context, pieces: []Color_Piece, piece: int, glyphs: []cairo.Glyph) {
+paper_show :: proc(cr: ^cairo.Context, font: ^Font, pieces: []Color_Piece, piece: int, glyphs: []cairo.Glyph) {
 	if len(glyphs) > 0 {
 		paper_set_color(cr, pieces[piece].color)
-		cairo.show_glyphs(cr, raw_data(glyphs), i32(len(glyphs)))
+		glyphs_show(cr, font, glyphs)
 	}
 }
 
@@ -249,10 +258,7 @@ paper_draw_glyph :: proc(font: base.Font, glyph: u16, ctx: rawptr, x, baseline: 
 	cr := cast(^cairo.Context)ctx
 	options_set(cr)
 	paper_set_color(cr, color)
-	cairo.set_font_face(cr, face_cairo(font_of(font).face))
-	cairo.set_font_size(cr, f64(font_of(font).size))
-	one := cairo.Glyph{uint(glyph), f64(x), f64(baseline)}
-	cairo.show_glyphs(cr, &one, 1)
+	glyphs_show(cr, font_of(font), {{uint(glyph), f64(x), f64(baseline)}})
 }
 
 paper_set_color :: proc(cr: ^cairo.Context, c: base.Color) {
