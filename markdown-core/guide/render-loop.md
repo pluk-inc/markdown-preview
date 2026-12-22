@@ -115,6 +115,20 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
 - The working memory of a call is the view's own (`ctx.temp`), not the
   thread's: a queue's threads come and go, and each would leave its own
   behind. An export sets `context.temp_allocator` from it.
+- `renderer/pictures.odin` keeps the pictures of a renderer for each
+  backend: which ones have pixels, and which go when they are too many.
+  A backend gives the type `Picture_Pixels` (nil for none), has
+  `using store: Picture_Store` in its `Renderer`, and follows these rules.
+  `picture_make` and `picture_drop` come from any thread, with no
+  renderer and no lock, so a backend whose GPU calls belong to one thread
+  keeps the work for its next frame. The pixels that `picture_make` gets
+  are valid only during the call: such a backend copies them first. A frame that began before a
+  `picture_drop` still draws the pixels. `set_display` calls
+  `picture_quads` each time, also with no picture, because the call
+  counts the display lists (the age that `pictures_trim` reads), and
+  clears `draws` when it has no quads to draw them with. `frame_begin`
+  looks up the pixels of each draw by number: they can change with no new
+  display list.
 
 ## Numbers of the first versions
 

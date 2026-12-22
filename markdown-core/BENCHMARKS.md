@@ -5388,3 +5388,26 @@ instructions of the app process 2991 / 3409 million (the base 2985 /
 
 Not measured: the move of a window that opens or closes, and a window
 of one table.
+
+## The store of the pictures in shared code (2026-12-22)
+
+The pictures of a renderer moved from the Metal backend to
+`renderer/pictures.odin`. Base `0238a18b`. The Mac was in use (load 20 to
+50), so the change is judged from the instructions.
+
+`core.py`, short, long, and pictures, each case by name (the walk of the
+caret stops on `bench/short.md`, as in the section above): one count of
+instructions was marked, a typed character in the middle of `short`,
++2.0 %. With ten runs of the cases `type` and `scroll` on `short` and
+`pictures` it is -0.3 %, each other count is within 1 %, and no
+difference counts.
+
+`app.py`, native, short, ten launches each: no difference that counts. To
+the drawn frame 543 ms (the base 523, with runs 23 % apart), 2996 million
+instructions and 59.6 MB (the base 2999 and 59.4).
+
+Not measured: the pixels of images. `bench.m` gives the core none, so its
+run of `pictures` is the text and the places of the images. The copies of the app for `app.py`, of
+the base too, showed the document `pictures` with its places empty, so
+that run is left out. A signed Debug build draws its images and the
+diagrams of another document.

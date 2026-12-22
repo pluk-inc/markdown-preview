@@ -85,7 +85,7 @@ the name. Everything else is the same on every platform.
 | Package | Shared | Apple systems |
 | --- | --- | --- |
 | `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
-| `renderer` | `renderer.odin` (what a backend must have) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
 `text/shape_darwin.odin` is of the same kind: a font from the bytes of
 a font file, and the pixels of a shape from its outline, for formulas.
