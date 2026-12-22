@@ -1,8 +1,8 @@
 # Linux
 
-The core on Linux. State: text and SVG work, and `test.sh` runs the
-packages that need no other backend. Formulas, the layout, the renderer,
-and the library itself do not build there yet. There is no app.
+The core on Linux. State: text, SVG, formulas, and the layout work, and
+`test.sh` runs the unit tests of every package. The renderer, paper, and
+the library itself do not build there yet. There is no app.
 
 ## Decisions
 
@@ -45,6 +45,9 @@ and the library itself do not build there yet. There is no app.
   ASCII, which skips FriBidi in every other case.
 - The white space at the end of a line from right to left is left of its
   text, at a negative x, as in CoreText. The text itself starts at 0.
+- Many fonts of Linux join "fi" in one glyph (the font of the Mac does
+  not). A word with it has no sum of widths, so it is shaped one time,
+  and a table cell with it is shaped when it wraps.
 - At a change of direction, the first caret place is the start of the
   character after the caret, and the second one the end of the character
   before it. CoreText gives the two in another order there.
@@ -68,7 +71,7 @@ and the library itself do not build there yet. There is no app.
 
 ## Tests
 
-`markdown-core/test.sh` works on Linux with the packages that
+`markdown-core/test.sh` works on Linux with the system packages that
 `.github/workflows/core-linux.yml` installs; that job runs it on amd64 and
 arm64. A test that depends on a font of the Mac has its part in
 `when ODIN_OS == .Darwin` or in a `*_darwin_test.odin` file with
