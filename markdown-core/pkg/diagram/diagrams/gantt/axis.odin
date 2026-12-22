@@ -263,9 +263,9 @@ range :: proc(calendar: Calendar, start, stop: f64, limit: f64) -> ([]f64, bool)
 tick_step :: proc(start, stop, count: f64) -> f64 {
 	step := (stop - start) / layout.js_max(0, count)
 	power := math.floor(shared.js_log10(step))
-	error := step / math.pow(10, power)
+	error := step / shared.power_of_ten(power)
 	factor: f64 = error >= math.sqrt(f64(50)) ? 10 : error >= math.sqrt(f64(10)) ? 5 : error >= math.SQRT_TWO ? 2 : 1
-	return math.pow(10, power) * factor
+	return shared.power_of_ten(power) * factor
 }
 
 @(private = "file")

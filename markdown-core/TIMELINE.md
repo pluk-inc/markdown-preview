@@ -2650,3 +2650,9 @@ not rewrite the history.
   state of a line (`text/line.odin`), the spaces of word spacing, and the
   box of a shape are shared code, for a second text backend. No change of
   what the app does.
+- **2026-12-22** — A text backend for Linux (HarfBuzz, FreeType,
+  Fontconfig, Cairo), after a measured comparison with Pango
+  (`guide/linux.md`). `test.sh` runs on Linux too, and its packages side
+  by side; a CI job runs it on amd64 and arm64. A chart with numbers near
+  10^-205 had other grid lines on Linux, because `math.pow` is the one of
+  the system: powers of ten are parsed from their text now.

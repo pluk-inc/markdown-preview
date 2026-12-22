@@ -1,0 +1,198 @@
+package text
+
+import "../base"
+import "core:sync"
+import "core:strings"
+import "core:testing"
+import "core:thread"
+
+@(private = "file")
+plain :: proc(s: string, font: base.Font) -> ^Paragraph {
+	return paragraph_create(s, {{start = 0, end = len(s), font = font}})
+}
+
+@(private = "file")
+MIXED :: "English שלום 123 مرحبا (with brackets) 中文字符 日本語 ไทย 🙂 and Привет мир, naïve café — in one line"
+
+@(test)
+test_a_justified_line_is_as_wide_as_its_room_also_after_its_release :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	for s in ([]string{"some words in a line that is spread over its room", "日本語の文章を正しい位置で改行できるかを確認します。"}) {
+		p := plain(s, font)
+		defer paragraph_destroy(p)
+		line, ok := paragraph_next_line(p, 0, 200)
+		defer line_destroy(line)
+		testing.expect(t, ok && line.end < len(s) && line.width < 200)
+		line_justify(&line, 200)
+		testing.expect(t, line.justified, s)
+		testing.expect_value(t, line.width, 200)
+		last := line.end
+		for last > 0 && s[last - 1] == ' ' {
+			last -= 1
+		}
+		edge := line_x_for_index(line, last)
+		testing.expectf(t, abs(edge - 200) < 0.1, "%q ends at %v", s, edge)
+		line_release(&line)
+		testing.expect(t, !line_shaped(line))
+		line_restore(&line, p)
+		testing.expect(t, abs(line_x_for_index(line, last) - edge) < 0.001)
+	}
+}
+
+@(test)
+test_a_tab_goes_to_the_next_stop :: proc(t: ^testing.T) {
+	font := font_system(.Mono, 13)
+	defer font_release(font)
+	p := plain("\ta\tb", font)
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 1000)
+	defer line_destroy(line)
+	testing.expect_value(t, line.end, 4)
+	testing.expect(t, abs(line_x_for_index(line, 1) - 28) < 0.01)
+	testing.expect(t, abs(line_x_for_index(line, 3) - 56) < 0.01)
+}
+
+@(test)
+test_a_restored_line_has_the_glyphs_of_before :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	p := plain(MIXED, font)
+	defer paragraph_destroy(p)
+	before, after: Glyph_Buffer
+	defer glyph_buffer_destroy(&before)
+	defer glyph_buffer_destroy(&after)
+	for start := 0; start < len(MIXED); {
+		line, ok := paragraph_next_line(p, start, 160)
+		testing.expect(t, ok && line.end > start)
+		defer line_destroy(line)
+		line_glyphs(line, &before)
+		line_release(&line)
+		line_restore(&line, p)
+		line_glyphs(line, &after)
+		testing.expect_value(t, len(after.glyphs), len(before.glyphs))
+		for i in 0 ..< len(before.glyphs) {
+			testing.expect_value(t, after.glyphs[i], before.glyphs[i])
+		}
+		start = line.end
+	}
+}
+
+@(test)
+test_a_click_in_the_middle_of_a_character_is_beside_it :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	p := plain(MIXED, font)
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 5000)
+	defer line_destroy(line)
+	testing.expect_value(t, line.end, len(MIXED))
+	mixed := MIXED
+	starts := make([dynamic]int, context.temp_allocator)
+	for _, i in MIXED {
+		append(&starts, i)
+	}
+	append(&starts, len(MIXED))
+	for i in 0 ..< len(starts) - 1 {
+		from, to := starts[i], starts[i + 1]
+		left, right := line_char_edges(line, from, to)
+		if right - left < 2 {
+			continue
+		}
+		near := line_index_for_x(line, left + (right - left) * 0.25)
+		far := line_index_for_x(line, left + (right - left) * 0.75)
+		testing.expectf(t, near >= from - 4 && near <= to + 4 && far >= from - 4 && far <= to + 4, "%q at %d: %d and %d", mixed[from:to], from, near, far)
+	}
+	testing.expect_value(t, line_index_for_x(line, -10), 0)
+	testing.expect_value(t, line_index_for_x(line, 5000), len(MIXED))
+}
+
+@(test)
+test_a_paragraph_with_a_line_break_has_an_empty_line_at_its_end :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	p := plain("one\ntwo\n", font)
+	defer paragraph_destroy(p)
+	first, _ := paragraph_next_line(p, 0, 1000)
+	defer line_destroy(first)
+	testing.expect_value(t, first.end, 4)
+	second, _ := paragraph_next_line(p, first.end, 1000)
+	defer line_destroy(second)
+	testing.expect_value(t, second.end, 8)
+	_, more := paragraph_next_line(p, second.end, 1000)
+	testing.expect(t, !more)
+	last, ok := paragraph_end_line(p, second)
+	defer line_destroy(last)
+	testing.expect(t, ok && last.start == 8 && last.ascent == second.ascent)
+	testing.expect_value(t, line_x_for_index(last, 8), 0)
+}
+
+@(test)
+test_the_space_at_the_end_of_a_line_from_right_to_left_is_left_of_its_text :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	s := "שלום  "
+	p := plain(s, font)
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 1000)
+	defer line_destroy(line)
+	testing.expect(t, abs(line_x_for_index(line, 0) - line.width) < 0.01)
+	testing.expect(t, abs(line_x_for_index(line, 8)) < 0.01)
+	testing.expect(t, line_x_for_index(line, len(s)) < -1)
+}
+
+@(test)
+test_the_carets_of_a_long_line_go_from_its_start_to_its_end :: proc(t: ^testing.T) {
+	font := font_system(.Mono, 13)
+	defer font_release(font)
+	s := strings.repeat("abcd", 100, context.temp_allocator)
+	p := plain(s, font)
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 100000)
+	defer line_destroy(line)
+	each := line.width / f32(len(s))
+	for i in 0 ..= len(s) {
+		testing.expect(t, abs(line_x_for_index(line, i) - f32(i) * each) < 0.05)
+	}
+}
+
+@(test)
+test_the_room_after_each_character_and_each_space :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	s := "a b\u00a0c"
+	width := text_width(s, font)
+	p := paragraph_create(s, {{start = 0, end = len(s), font = font, letter = 2, word = 10, after = 7}})
+	defer paragraph_destroy(p)
+	testing.expect(t, abs(paragraph_natural_width(p) - width - 5 * 2 - 2 * 10 - 7) < 0.5)
+}
+
+@(test)
+test_threads_that_share_a_font_shape_the_same_text :: proc(t: ^testing.T) {
+	Work :: struct {
+		font:   base.Font,
+		wide:   f32,
+		faults: int,
+	}
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	work := Work{font = font, wide = text_width(MIXED, font)}
+	threads: [4]^thread.Thread
+	for &one in threads {
+		one = thread.create_and_start_with_poly_data(&work, proc(work: ^Work) {
+			for _ in 0 ..< 200 {
+				sized := font_sized(work.font, 15)
+				if text_width(MIXED, sized) != work.wide {
+					sync.atomic_add(&work.faults, 1)
+				}
+				font_release(sized)
+			}
+			free_all(context.temp_allocator)
+		})
+	}
+	for one in threads {
+		thread.join(one)
+		thread.destroy(one)
+	}
+	testing.expect_value(t, work.faults, 0)
+}

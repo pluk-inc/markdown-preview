@@ -659,22 +659,6 @@ handle_numbers :: proc(handle: CT.LineRef) -> (width, ascent, descent: f32) {
 	return f32(all - CT.LineGetTrailingWhitespaceWidth(handle)), f32(up), f32(down)
 }
 
-// The empty line after `last`, the last line of a paragraph whose text
-// ends with a line break: where a caret after that break is, and where
-// text that is typed there goes. It has the heights of `last`. False
-// when `last` does not end the paragraph.
-paragraph_end_line :: proc(p: ^Paragraph, last: Line) -> (line: Line, ok: bool) {
-	if p == nil || p.len == 0 || last.end < p.len {
-		return
-	}
-	// A range of no length from the end: a line with no glyph.
-	handle := CT.TypesetterCreateLine(typesetter(p), CF.Range{to_16(p, p.len), 0})
-	if handle == nil {
-		return
-	}
-	return Line{handle = handle, para = p, start = p.len, end = p.len, ascent = last.ascent, descent = last.descent}, true
-}
-
 // Spreads the glyphs of a shaped line over `width`, as text that is
 // justified: the room goes between its words. A line that the text
 // system cannot justify stays as it is.
@@ -740,24 +724,6 @@ line_flush_x :: proc(line: Line, flush, room: f32) -> f32 {
 	return f32(CT.LineGetPenOffsetForFlush(line.handle, CG.Float(flush), f64(room)))
 }
 
-// The left and the right edge of the text from the byte `from` to the
-// byte `to` of a line, for text of one direction: from the side of
-// `from` that its character starts at, to the side of `to` that the
-// character before it ends at. (Where the direction changes, the two
-// are one place for `line_x_for_index`: a word of Latin letters in a
-// line of Hebrew, with a space on each side, would have no width.)
-line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
-	first, second := line_x_directed(line, from, to)
-	return min(first, second), max(first, second)
-}
-
-line_x_directed :: proc(line: Line, from, to: int) -> (start, end: f32) {
-	second: CG.Float
-	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, from), nil)
-	CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, to), &second)
-	return f32(first), f32(second)
-}
-
 line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
 	clear(out)
 	if line.handle == nil || from >= to {
@@ -766,20 +732,6 @@ line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
 	from16, to16 := to_16(line.para, from), to_16(line.para, to)
 	if from16 >= to16 {
 		return
-	}
-	append_span :: proc(out: ^[dynamic][2]f32, lo, hi: f32) {
-		if hi <= lo {
-			return
-		}
-		if len(out) > 0 {
-			last := &out[len(out) - 1]
-			if lo <= last[1] + 0.5 && hi >= last[0] - 0.5 {
-				last[0] = min(last[0], lo)
-				last[1] = max(last[1], hi)
-				return
-			}
-		}
-		append(out, [2]f32{lo, hi})
 	}
 	runs := CT.LineGetGlyphRuns(line.handle)
 	for r in 0 ..< CF.ArrayGetCount(runs) {
@@ -795,13 +747,13 @@ line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
 		run_hi := run_lo + f32(CT.RunGetTypographicBounds(run, CF.Range{0, 0}, nil, nil, nil))
 		lo16, hi16 := max(rr.location, from16), min(run_end, to16)
 		if lo16 == rr.location && hi16 == run_end {
-			append_span(out, run_lo, run_hi)
+			span_append(out, run_lo, run_hi)
 			continue
 		}
 		run_rtl := .RightToLeft in CT.RunGetStatus(run)
 		x0 := lo16 == rr.location ? (run_rtl ? run_hi : run_lo) : f32(CT.LineGetOffsetForStringIndex(line.handle, lo16, nil))
 		x1 := hi16 == run_end ? (run_rtl ? run_lo : run_hi) : f32(CT.LineGetOffsetForStringIndex(line.handle, hi16, nil))
-		append_span(out, min(x0, x1), max(x0, x1))
+		span_append(out, min(x0, x1), max(x0, x1))
 	}
 	if len(out) == 0 {
 		lo, hi := line_x_span(line, from, to)
