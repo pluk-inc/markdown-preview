@@ -39,6 +39,7 @@ Page :: struct {
 	figures:       Figures,
 	boxes:         Boxes,
 	wide:          Wide,
+	images:        Images,
 	folder:        string,
 	waiting_place: string,
 	link_opened:   Link_Opened,
@@ -90,6 +91,7 @@ page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
 	page.goal = nil
 	mdcore.mdcore_select_none(page.frames.core)
 	mdcore.mdcore_set_markdown(page.frames.core, raw_data(markdown), i64(len(markdown)))
+	images_open(page)
 	mdcore.mdcore_forget_code_views(page.frames.core)
 	wide_end(page)
 	page.figures.dragged = nil
@@ -117,6 +119,7 @@ page_frame_done :: proc(page: ^Page) {
 	pointer_update(page)
 	figures_ask(page)
 	figures_wait(page)
+	images_ask(page)
 	wide_update(page)
 	if page.shown < page.frames.done {
 		gtk.widget_queue_draw(page)
@@ -207,6 +210,7 @@ dispose :: proc "c" (object: ^gobj.Object) {
 		figures_end(page)
 		boxes_end(page)
 		wide_end(page)
+		images_close(page)
 		delete(page.folder)
 		delete(page.waiting_place)
 		frames_stop(page.frames)
@@ -426,11 +430,18 @@ scale_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
 }
 
 @(private = "file")
+state_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
+	context = runtime.default_context()
+	images_ask(page)
+}
+
+@(private = "file")
 realize :: proc "c" (widget: ^gtk.Widget) {
 	parent_class.realize(widget)
 	page := cast(^Page)widget
 	page.surface = gtk.native_get_surface(gtk.widget_get_native(widget))
 	gobj.signal_connect(page.surface, "notify::scale", scale_changed, page)
+	gobj.signal_connect(page.surface, "notify::state", state_changed, page)
 }
 
 @(private = "file")

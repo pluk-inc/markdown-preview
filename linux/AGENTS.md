@@ -4,7 +4,7 @@ A GTK 4 and libadwaita app in Odin that shows Markdown files. The page is
 drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
-reader window. No pictures, no buttons on code and diagrams, a check box of
+reader window. No pictures of the web, no buttons on code and diagrams, a check box of
 a task cannot be clicked, no tabs, no settings, no package, and only English; a file is read on the
 main thread.
 
@@ -45,6 +45,13 @@ main thread.
   versions of GTK let such a window take a vertical scroll too, so the page
   turns its scroll controllers off for one (`wide_direct`). CI cannot show
   this: its GTK does not do it, and its wheel has no touchpad.
+- `src/images.odin` answers what the core asks of pictures, with the decoder of
+  the system (`gdk-pixbuf`, which runs each decode in a sandbox of its own on
+  new systems). It gives no size without a full decode, so sizes come in groups
+  of 8 and not all in one layout. Each picture that moves has a decoder of its
+  own, which only its task uses: `gdk-pixbuf` changes the animation when it is
+  read. It starts again when it comes back into the view. How many times it
+  plays is what the decoder says; the new one of `gdk-pixbuf` plays forever.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
 - GTK paints the page color (the CSS class `view`), and the frame is
   transparent. The colors of text, links, and selections are those of the
