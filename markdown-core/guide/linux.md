@@ -2,7 +2,7 @@
 
 The core on Linux. State: `build.sh` builds the library, which lays out,
 draws frames, and draws paper; `test.sh` runs the unit tests of every
-package. There is no app.
+package. The app is in `linux/` (`linux/AGENTS.md`).
 
 ## Decisions
 
@@ -101,8 +101,9 @@ package. There is no app.
 
 A host links the library with `cairo`, `cairo-ft`, `egl`, `glesv2`,
 `harfbuzz`, `fontconfig`, `freetype2`, `fribidi`, `libthai`, and
-`unibreak` (`tests/frames/run.sh` has the full command). It cannot give
-the fonts of a style yet: null is the font of the system.
+`unibreak` (`tests/frames/run.sh` has the full command). The fonts
+of a style come from `text.font_styled`, which only a host in Odin can call;
+null is the font of the system. A host in Odin imports `src` as a package.
 
 ## Tests
 
