@@ -417,6 +417,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
         fileWatcher = nil
+        mainSplit?.stopWatchingImages()
         themesPopoverEscapeMonitor.stop()
         stopAutoSaveTimer()
         autoSaveFeedbackResetWork?.cancel()

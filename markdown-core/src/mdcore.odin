@@ -79,7 +79,7 @@ Ctx :: struct {
 	// What the host told of the pictures of the images, by address
 	// (`mdcore_set_image_sizes`). The layout reads it.
 	pictures:        layout.Pictures,
-	address_out:     [dynamic]u8, // the address that `mdcore_image_wanted` gave last
+	address_out:     [dynamic]u8, // the last address returned to the host
 	front_out:       [dynamic]u8, // the text that `mdcore_front_value_of` gave last
 	front_line:      [dynamic]u8, // the line that `mdcore_front_entry_line` gave last
 	// The figures that wait for their pixels, which the core makes
@@ -546,9 +546,7 @@ figure_job :: proc(ctx: ^Ctx, job: Figure_Job) {
 	append(&ctx.figure_jobs, job)
 }
 
-// Frees the pixels of the figures and of the pictures of zooms whose
-// records went (`layout.Pictures.gone`), and their asks that wait: their
-// numbers can be another picture's now.
+// Release pixels and pending figure jobs before reusing picture IDs.
 @(private)
 free_gone :: proc(ctx: ^Ctx) {
 	if len(ctx.pictures.gone) == 0 {
@@ -2047,9 +2045,7 @@ commit_held :: proc(ctx: ^Ctx, pending: ^document.Pending) {
 	// them, so a reader who is in such a block stays there.
 	ctx.selection.anchor, _ = document.moved(change, ctx.selection.anchor)
 	ctx.selection.focus, _ = document.moved(change, ctx.selection.focus)
-	// The figures of blocks that the change took out go, with their
-	// pixels, and the pictures of their zooms.
-	layout.figures_sweep(&ctx.pictures, &ctx.doc, &ctx.zooms)
+	layout.pictures_sweep(&ctx.pictures, &ctx.doc, &ctx.zooms, change.removed_picture)
 	free_gone(ctx)
 	if change.count == 0 {
 		ctx.selection, ctx.place = {}, {}
@@ -4400,10 +4396,30 @@ mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_heig
 	// call can free.
 	wanted := ctx.pictures.wanted[0]
 	ordered_remove(&ctx.pictures.wanted, 0)
-	clear(&ctx.address_out)
-	append(&ctx.address_out, wanted.address)
-	length^ = c.long(len(ctx.address_out))
 	pixel_width^, pixel_height^ = c.long(wanted.pixels[0]), c.long(wanted.pixels[1])
+	return image_address_out(ctx, wanted.address, length)
+}
+
+// See the header.
+@(export)
+mdcore_image_removed :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if len(ctx.pictures.removed) == 0 {
+		return nil
+	}
+	address := pop(&ctx.pictures.removed)
+	defer delete(address)
+	return image_address_out(ctx, address, length)
+}
+
+@(private)
+image_address_out :: proc(ctx: ^Ctx, address: string, length: ^c.long) -> [^]u8 {
+	clear(&ctx.address_out)
+	append(&ctx.address_out, address)
+	length^ = c.long(len(ctx.address_out))
 	// An address with no byte is an address too.
 	if len(ctx.address_out) == 0 {
 		reserve(&ctx.address_out, 1)
@@ -4417,7 +4433,7 @@ mdcore_wants_images :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
-	return len(ctx.pictures.wanted) > 0 || len(ctx.figure_jobs) > 0
+	return len(ctx.pictures.wanted) > 0 || len(ctx.pictures.removed) > 0 || len(ctx.figure_jobs) > 0
 }
 
 // See the header.
@@ -4668,6 +4684,13 @@ mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, c
 	changed := false
 	for size in sizes[:max(count, 0)] {
 		name := size.length > 0 ? string(size.address[:size.length]) : ""
+		// A second size replaces the picture even when the dimensions
+		// are unchanged. The next display asks for its pixels if shown.
+		if record, known := &ctx.pictures.by_address[name]; known && record.state == .Sized && !record.figure {
+			renderer.picture_remove(&ctx.gpu, record.id)
+			record.asked = {}
+			ctx.display_valid = false
+		}
 		if size.width > 0 && size.height > 0 {
 			changed |= layout.picture_set(&ctx.pictures, name, .Sized, f32(size.width), f32(size.height), i32(max(size.pixels_wide, 0)))
 		} else {

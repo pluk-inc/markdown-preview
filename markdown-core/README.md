@@ -289,12 +289,16 @@ the caret at it: its Markdown never shows. A click on it there opens a
 popover with its description (the alternative text), the name of its
 file, and three buttons: Replace… (another file, which is copied to the
 pictures folder beside the document, as a pasted picture is), Show in
-Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
-is none) shows as a small box, with no alternative text in it and with
-no new try while the document is open; the double click for the preview
-panel and Show in Finder are for a file, not for a picture of the web; a picture of a file
-that changes on the disk stays as it was until the document is opened
-again (a new text of the same document keeps its pictures); no key
+Finder, and Remove. The app reloads a local picture and its size when
+the file changes. A file missing on first load has no watch. After a
+rename or deletion the app tries the original path once after 200 ms
+to catch an atomic save. If the file is still missing, the watch ends.
+Removing the last reference to an image releases its watch and cached
+picture. Closing the window stops all its image watches.
+
+The limits: an image with no picture shows as a small box without its
+alternative text. The preview panel and Show in Finder are for files
+only. No key
 opens the popover of a picture or the preview panel, only the mouse;
 the popover does not change the title of an image or an address of the
 web (a new file keeps the title, in double quotes), and Replace… is off

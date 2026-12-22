@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs the unit tests of the Markdown core. They need no window and no GPU,
-# but the build of the library for the tests of paper needs Xcode's Metal
-# compiler, as the app build does.
+# Runs the unit tests without a window. Only the picture replacement test
+# uses a GPU and skips if none is available. The library build needs Xcode's
+# Metal compiler, as the app build does.
 #
 #   markdown-core/test.sh
 set -eu
@@ -31,9 +31,7 @@ done
 # The diagram library, all of its packages.
 odin test "$SRC/pkg/diagram" -all-packages -out:"$WORK/diagram-tests" -debug
 
-# Paper (print and export) through the C API: the library, with a
-# renderer that has no surface, so no window and no GPU. The library
-# build needs Xcode's Metal compiler, as the app build does.
+# Paper and picture replacement through the C API.
 "$SRC/build.sh" "$WORK/lib"
 xcrun clang -fobjc-arc -O1 -I"$SRC/include" "$SRC/tests/paper.m" "$WORK/lib/libmdcore.a" \
     -framework Foundation -framework CoreText -framework CoreGraphics -framework QuartzCore \

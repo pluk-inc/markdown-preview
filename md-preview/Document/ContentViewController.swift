@@ -39,6 +39,9 @@ final class ContentViewController: NSViewController {
     private var pendingNavigationScrollTarget: NavigationScrollTarget?
     private var shouldApplyNavigationTargetOnHeight = false
     private var exportSource: ExportSource?
+    private var imageWatch: ImageWatches?
+    private var imageLookup: Task<Void, Never>? { didSet { oldValue?.cancel() } }
+
     /// A received share waiting for its remote-content rules. A newer
     /// display or a clear cancels it, so it never renders over them.
     private var pendingShareDisplay: Task<Void, Never>?
@@ -140,6 +143,7 @@ final class ContentViewController: NSViewController {
             self?.applyPendingScrollAnchorIfNeeded()
             self?.updatePointerTracking()
             guard let self, self.webView.hasRequestedDocument else { return }
+            if !self.isShowingNativeRenderer { self.watchWebImages() }
             LaunchSignposts.event("domReady")
             self.handleFirstDocumentPaint()
             SpareReaderPool.shared.documentDidPaint()
@@ -281,6 +285,11 @@ final class ContentViewController: NSViewController {
         // it): the native reader stays at its place. A window shows one
         // document, so a second text with no file is its draft again.
         let isSameFile = exportSource != nil && exportSource?.sourceURL == sourceURL
+        let useNative = renderer(for: markdown) == .native
+        imageLookup = nil
+        if !isSameFile || assetBaseURL != exportSource?.assetBaseURL || useNative != isShowingNativeRenderer {
+            imageWatch = assetBaseURL == nil ? nil : makeImageWatch()
+        }
         exportSource = ExportSource(
             markdown: markdown,
             sourceURL: sourceURL,
@@ -296,7 +305,7 @@ final class ContentViewController: NSViewController {
             scheduleNavigationTargetAttempt()
         }
         resetScrollspy()
-        if renderer(for: markdown) == .native {
+        if useNative {
             // The saved picture of the web page is not this renderer's page.
             removeSnapshotOverlay()
             showNativeRenderer(markdown: markdown, keepsScroll: isSameFile)
@@ -431,6 +440,7 @@ final class ContentViewController: NSViewController {
                 window.makeFirstResponder(renderer)
             }
         }
+        nativeRenderer?.imageFilesChanged = { [weak imageWatch] in imageWatch?.watch($0, removing: $1) }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
         nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
@@ -496,9 +506,16 @@ final class ContentViewController: NSViewController {
     /// DocumentWindowController stops on it.
     private(set) var hasPaintedFirstDocument = false
 
-    func clearContent() {
+    func stopWatchingImages() {
+        // A pending display could start watching again after the window closed.
         pendingShareDisplay?.cancel()
         pendingShareDisplay = nil
+        imageLookup = nil
+        imageWatch = nil
+    }
+
+    func clearContent() {
+        stopWatchingImages()
         exportSource = nil
         resetScrollspy()
         installedWebView?.clearContent()
@@ -541,10 +558,85 @@ final class ContentViewController: NSViewController {
             sourceURL: sourceURL,
             assetBaseURL: sourceURL.deletingLastPathComponent()
         )
-        // The pictures of the native page are files of the new folder.
+        if source.assetBaseURL != exportSource?.assetBaseURL {
+            imageLookup = nil
+            imageWatch = makeImageWatch()
+            nativeRenderer?.imageFilesChanged = { [weak imageWatch] in imageWatch?.watch($0, removing: $1) }
+            if !isShowingNativeRenderer {
+                installedWebView?.display(markdown: source.markdown, assetBaseURL: exportSource?.assetBaseURL)
+            }
+        }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
         nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.reloadImagesOfAnotherFolder()
+    }
+
+    deinit { imageLookup?.cancel() }
+
+    private func makeImageWatch() -> ImageWatches {
+        ImageWatches { [weak self] changed in
+            if let renderer = self?.nativeRenderer { renderer.reloadImages(changed) }
+            else if let watch = self?.imageWatch {
+                Task { [weak self, weak watch] in
+                    guard let self, let watch, self.imageWatch === watch else { return }
+                    _ = await self.webImages(Array(changed))
+                }
+            }
+        }
+    }
+
+    private func watchWebImages() {
+        guard let imageWatch else { return }
+        let known = imageWatch.addresses
+        imageLookup = Task { @concurrent [weak self, weak imageWatch] in
+            guard !Task.isCancelled, let sources = await self?.webImages([]) else { return }
+            var files: [String: URL] = [:]
+            for src in sources {
+                guard !Task.isCancelled else { return }
+                guard let url = URL(string: src) else { continue }
+                if let file = MarkdownAssetResolution.servableFile(for: url) {
+                    files[src] = file.url
+                } else if let file = MarkdownAssetResolution.fileURL(for: url),
+                          known[file]?.contains(src) == true {
+                    files[src] = file // Temporarily missing during a save.
+                }
+            }
+            await imageWatch?.watch(files, replacing: true)
+        }
+    }
+
+    private func webImages(_ reload: [String]) async -> [String]? {
+        let result = try? await installedWebView?.webView.callAsyncJavaScript(#"""
+            const sources = new Set(), changed = new Set(reload);
+            const version = Date.now(), base = document.baseURI;
+            function image(src) {
+                let href = src;
+                if (!href.startsWith('md-asset:')) {
+                    try { href = new URL(src, base).href; } catch { return src; }
+                    if (!href.startsWith('md-asset:')) return src;
+                }
+                // Our token is always last, before the fragment. Leave other query bytes alone.
+                const key = href.includes('mdp-reload=') ?
+                    href.replace(/^([^#]*)[?&]mdp-reload=\d+(?=#|$)/, '$1') : href;
+                if (!changed.size) sources.add(key);
+                if (!changed.has(key)) return src;
+                return key.replace(/^[^#]*/, path =>
+                    path + (path.includes('?') ? '&' : '?') + 'mdp-reload=' + version);
+            }
+            for (const el of document.querySelectorAll('img, picture source')) {
+                const src = el.tagName === 'IMG' && el.src;
+                if (src && src.startsWith('md-asset:')) {
+                    const next = image(src);
+                    if (next !== src) el.src = next;
+                }
+                // Keep the density/width descriptors and commas in data URLs.
+                const set = el.srcset?.replace(/(\S+),(?=\s|$)|(\S+)[^,]*,?/g,
+                    (part, bare, sized) => image(bare || sized) + part.slice((bare || sized).length));
+                if (set && set !== el.srcset) el.srcset = set;
+            }
+            return Array.from(sources);
+            """#, arguments: ["reload": reload], in: nil, contentWorld: .page)
+        return result as? [String]
     }
 
     /// Drops scrollspy state before a doc swap so the previous doc's

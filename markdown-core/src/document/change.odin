@@ -82,6 +82,7 @@ next_source :: proc(doc: ^Document, e: Edit) -> (out: []u8, room: int) {
 Change :: struct {
 	first:         int, // the number of the first block of the range
 	removed:       int, // how many blocks of the document before were in it
+	removed_picture: bool, // a block that went had an image
 	added:         int, // how many blocks are in it now
 	count:         int, // the blocks of the document now
 	// The parts of the document that were made again: `parts_removed`
@@ -814,6 +815,7 @@ commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 			} else if change.added == 1 {
 				compare_rows(&change, a, b, links_before, doc.links[:])
 			}
+			change.removed_picture = change.removed_picture || a.pictured
 			block_destroy(a)
 			a^, b^ = b^, {}
 			walk_next(&old)
@@ -874,6 +876,7 @@ rebuild :: proc(doc, fresh: ^Document, from: int, change: ^Change) {
 		from := p == first ? keep_before : 0
 		to := p == last ? keep_from : part.count
 		for &b in part.blocks[from:to] {
+			change.removed_picture = change.removed_picture || b.pictured
 			block_destroy(&b)
 		}
 		free(part)

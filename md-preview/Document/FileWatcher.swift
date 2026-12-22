@@ -2,7 +2,7 @@
 //  FileWatcher.swift
 //  md-preview
 //
-//  Watches an open document's file for changes, renames, and deletion.
+//  Watches a document or a local image for changes, renames, and deletion.
 //
 
 import Foundation
@@ -12,6 +12,7 @@ final class FileWatcher {
     private static let moveResolutionDelay: TimeInterval = 0.20
 
     private let url: URL
+    private let isImage: Bool
     private let onChange: () -> Void
     /// Fired when the watched file is renamed or moved (in Finder, by an
     /// editor, etc.). Detected via `F_GETPATH` on the still-open FD —
@@ -27,10 +28,13 @@ final class FileWatcher {
     /// it opens. Tests wait on it.
     private(set) var failedReopenCount = 0
 
-    init(url: URL, onChange: @escaping () -> Void) {
+    fileprivate var isWatching: Bool { source != nil }
+
+    init(url: URL, isImage: Bool = false, onChange: @escaping () -> Void) {
         self.url = url
+        self.isImage = isImage
         self.onChange = onChange
-        if !open() {
+        if !open(), !isImage {
             reopenWhenAvailable(attempt: 0)
         }
     }
@@ -41,6 +45,13 @@ final class FileWatcher {
     private func open() -> Bool {
         let fd = Darwin.open(url.path, O_EVTONLY)
         guard fd >= 0 else { return false }
+        if isImage {
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+                Darwin.close(fd)
+                return false
+            }
+        }
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
@@ -55,7 +66,7 @@ final class FileWatcher {
             // For an actual user-visible rename, the FD's resolved path
             // differs from the watcher's URL — surface that to the host.
             if !event.intersection([.delete, .rename, .revoke]).isEmpty {
-                self.resolveMove(afterSettlingAt: Self.currentPath(of: fd))
+                self.resolveMove(afterSettlingAt: self.isImage ? nil : Self.currentPath(of: fd))
                 return
             }
             self.scheduleChange()
@@ -78,7 +89,12 @@ final class FileWatcher {
 
         schedulePending(after: Self.moveResolutionDelay) { [weak self] in
             guard let self else { return }
-            if let newURL = FileWatcherMoveResolution.renameTarget(
+            // An image link keeps its original path. Try once after an
+            // atomic save and report a missing image if it is still gone.
+            if self.isImage {
+                self.open()
+                self.onChange()
+            } else if let newURL = FileWatcherMoveResolution.renameTarget(
                 originalURL: self.url,
                 movedURL: movedURL,
                 fileExists: { FileManager.default.fileExists(atPath: $0.path) }
@@ -134,5 +150,58 @@ final class FileWatcher {
         pendingWork?.cancel()
         source?.cancel()
         source = nil
+    }
+
+    isolated deinit { cancel() }
+}
+
+/// One FileWatcher per local file, shared by all its image links in the document.
+@MainActor
+final class ImageWatches {
+    private var watchers: [URL: FileWatcher] = [:]
+    private(set) var addresses: [URL: Set<String>] = [:]
+    private let onChange: (Set<String>) -> Void
+    private var pending = Set<String>()
+
+    init(onChange: @escaping (Set<String>) -> Void) { self.onChange = onChange }
+
+    /// The native page reports changes. WebKit supplies a snapshot.
+    func watch(_ files: [String: URL], removing removed: Set<String> = [], replacing: Bool = false) {
+        guard !Task.isCancelled else { return }
+        if replacing { addresses = [:] }
+        if !removed.isEmpty {
+            pending.subtract(removed)
+            for (file, links) in addresses where !links.isDisjoint(with: removed) {
+                let kept = links.subtracting(removed)
+                addresses[file] = kept.isEmpty ? nil : kept
+            }
+        }
+        for (address, file) in files { addresses[file, default: []].insert(address) }
+        if replacing || !removed.isEmpty {
+            for file in watchers.keys where addresses[file] == nil { watchers[file] = nil }
+        }
+
+        for file in files.values where watchers[file] == nil && addresses[file] != nil {
+            let watcher = FileWatcher(url: file, isImage: true) { [weak self] in self?.changed(file) }
+            if watcher.isWatching { watchers[file] = watcher }
+            else { addresses[file] = nil }
+        }
+    }
+
+    private func changed(_ file: URL) {
+        guard let watcher = watchers[file], let links = addresses[file] else { return }
+        if !watcher.isWatching {
+            watchers[file] = nil
+            addresses[file] = nil
+        }
+        // One WebKit pass or native size request for changes in the same turn.
+        let scheduled = !pending.isEmpty
+        pending.formUnion(links)
+        guard !scheduled else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.pending.isEmpty else { return }
+            self.onChange(self.pending)
+            self.pending = []
+        }
     }
 }

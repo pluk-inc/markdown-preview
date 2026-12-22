@@ -798,7 +798,12 @@ bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 // and after each frame that showed more of the page.
 const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long *pixel_height);
 
-// True when mdcore_image_wanted has an address to give, or when a figure
+// An address whose last image went away, with the same lifetime as
+// mdcore_image_wanted. Drain these before new requests, so an address
+// used again gets a fresh picture and watch. Null when none remain.
+const char *mdcore_image_removed(void *ctx, long *length);
+
+// True when either call has an address to give, or when a figure
 // waits for its pixels (mdcore_wants_figures): a host looks after each
 // frame, which can show an image or a figure for the first time.
 bool mdcore_wants_images(void *ctx);
@@ -947,7 +952,8 @@ typedef struct {
 // with these images get their new height in one pass, and the text that
 // the reader is at stays where it is in the view. A host that has many
 // answers at one time gives them in one call. An answer for an address
-// that the core did not ask for is kept too.
+// that the core did not ask for is kept too. Giving the size again
+// discards the previous pixels, even if the size stayed the same.
 void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long count);
 
 // The pixels of the picture of an address: rows from the top down, 4
@@ -995,8 +1001,8 @@ typedef struct {
 // reader change an image uses mdcore_set_image and mdcore_remove_image
 // with its source_start. With a null `out` the call only says if an
 // image is there, with no look at the source. The three texts are valid
-// until the next call of mdcore_image_at or mdcore_image_wanted for the
-// same renderer.
+// until the next call of mdcore_image_at, mdcore_image_removed or
+// mdcore_image_wanted for the same renderer.
 bool mdcore_image_at(void *ctx, double x, double y, mdcore_image *out);
 
 // Front matter: the page shows it as a panel of keys and values at its

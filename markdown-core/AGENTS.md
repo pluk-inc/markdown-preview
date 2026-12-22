@@ -2984,16 +2984,14 @@ Design, before the features that need it:
   the core until the document is opened again, the same as an address
   with no picture; a call that forgets one address
   (`mdcore_forget_image`) would let the host try again when the network
-  is back, and would serve a file that changes on the disk too. The
+  is back. The
   store reads a picture of the web with a loop of its own, beside the
   one of Share as Link (`ShareLinkAssets.fetchWebImage`), which has
   another limit and no cache: one function with the session and the
   limit as its inputs would serve the two. An SVG has the size that the
   system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
-  the alternative
-  text in the box of an image with no picture, a file that changes on
-  the disk, a click and
+  the alternative text in the box of an image with no picture, a click and
   a menu on a picture, a pasted picture for a document with no file,
   the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
@@ -6367,3 +6365,18 @@ in (Decisions, "Syntax colors"); what is open of them is above
   window of a diagram (`-MarkdownPreview.debugFigureControls "4,popup"`)
   open and close. Not checked: macOS 26 and before, two displays, a
   close in full screen (it has no move by the code), and Reduce Motion.
+- **2026-12-20** — One FSEvents stream watches local images per document.
+  The native page keeps the store and replaces only the changed pictures,
+  including when their dimensions stay the same. Not built or run yet.
+- **2026-12-21** — The image watch matches /private paths from FSEvents.
+  Same-size replacement has a pixel test in Swift and a request test
+  with an offscreen Metal layer in tests/paper.m. Neither run yet.
+- **2026-12-21** — The native page groups writes during an image read
+  into one follow-up read per address. No build or app run yet.
+- **2026-12-21** — Both renderers now share one FileWatcher per local
+  image path in a document. After a rename or deletion it tries that
+  path once after 200 ms. No build or test run yet.
+- **2026-12-21** — When a block with an image goes, the existing sweep
+  checks the remaining image references. The host drains
+  `mdcore_image_removed` before new requests, stops animations, releases
+  watches and drops cached images. No build or project tests yet.

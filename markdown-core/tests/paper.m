@@ -1,6 +1,7 @@
 // Tests of paper (print and export) through the C API of the core, with no
 // window and no GPU: a renderer with no surface (mdcore_create(NULL)) lays
-// out a full document for a page height.
+// out a full document for a page height. One additional test uses an
+// offscreen layer when Metal is available to check picture replacement.
 //
 //   mdcore-paper-tests <samples folder>
 //
@@ -9,6 +10,8 @@
 #import <Foundation/Foundation.h>
 #import <CoreText/CoreText.h>
 #import <PDFKit/PDFKit.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
 #include "mdcore.h"
 
 static int failures = 0;
@@ -124,6 +127,47 @@ static void test_pictures_settle(void) {
     mdcore_page_area(ctx, &top, &after);
     EXPECT(after > before + PAPER_HEIGHT / 2, "the page did not grow: %f, %f", before, after);
     EXPECT(after < before + PAPER_HEIGHT + 100, "the picture is higher than a page: %f, %f", before, after);
+
+    mdcore_set_markdown(ctx, "", 0);
+    long length;
+    const char *removed = mdcore_image_removed(ctx, &length);
+    EXPECT(removed && length == 8 && !memcmp(removed, "tall.png", 8), "missing removed image");
+    EXPECT(!mdcore_image_removed(ctx, &length), "duplicate removal");
+    const char source[] = "![](tall.png)";
+    mdcore_set_markdown(ctx, source, sizeof(source) - 1);
+    EXPECT(!mdcore_paper_lay_out(ctx), "reinserted image reused the old size");
+    mdcore_destroy(ctx);
+}
+
+// A second size must clear both the texture and the previous pixel
+// request. Keeping either would suppress the second request below.
+static void test_same_size_replacement(void) {
+    if (!MTLCreateSystemDefaultDevice()) {
+        fprintf(stderr, "Skipping picture replacement (no Metal device)\n");
+        return;
+    }
+    __attribute__((objc_precise_lifetime)) CAMetalLayer *layer = [CAMetalLayer layer];
+    void *ctx = mdcore_create((__bridge void *)layer);
+    const char source[] = "![](x.png)";
+    mdcore_set_markdown(ctx, source, sizeof(source) - 1);
+    mdcore_resize(ctx, 320, 240, 1);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    long length, w, h;
+    EXPECT(mdcore_image_wanted(ctx, &length, &w, &h) && !w && !h, "expected a size request");
+    mdcore_image_size size = {"x.png", 5, 16, 16, 16};
+    uint32_t pixels[16 * 16];
+    for (int pass = 0; pass < 2; pass++) {
+        mdcore_set_image_sizes(ctx, &size, 1);
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        const char *name = mdcore_image_wanted(ctx, &length, &w, &h);
+        EXPECT(name && length == 5 && !memcmp(name, "x.png", 5) && w == 16 && h == 16,
+               "missing pixel request on pass %d", pass);
+        for (int i = 0; i < 16 * 16; i++) pixels[i] = pass ? 0xff0000ff : 0xffff0000;
+        mdcore_set_image_pixels(ctx, "x.png", 5, pixels, 16, 16, 16 * 4);
+        @autoreleasepool { mdcore_draw(ctx, 0); }
+        EXPECT(mdcore_image_shown(ctx, "x.png", 5, &w, &h) && !mdcore_wants_images(ctx),
+               "picture did not settle on pass %d", pass);
+    }
     mdcore_destroy(ctx);
 }
 
@@ -334,6 +378,7 @@ int main(int argc, char **argv) {
         NSString *samples = @(argv[1]);
         test_full_sample(samples);
         test_pictures_settle();
+        test_same_size_replacement();
         test_full_sample_pdf(samples);
         test_text_after_diagram();
         test_book_text();

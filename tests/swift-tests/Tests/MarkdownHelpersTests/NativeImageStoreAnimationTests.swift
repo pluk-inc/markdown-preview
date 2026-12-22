@@ -4,13 +4,14 @@ import XCTest
 /// The pictures of an animation, as the native page's store gives them to
 /// the view: each one complete, with its time and the number of plays.
 final class NativeImageStoreAnimationTests: XCTestCase {
-    /// An animated GIF with no compression. The first picture fills the
-    /// canvas with red; each later one is a blue square of a quarter of
-    /// the canvas at its top left, and keeps the rest (disposal: keep).
+    /// An animated GIF with no compression. The first frame fills the
+    /// canvas with palette entry 0 (red) or 1 (blue). Later frames draw
+    /// a blue square in the top left and keep the rest.
     /// `plays`: the number in the loop extension (0: with no end, N:
     /// starts again N times); `nil` for a file with no such extension,
     /// which plays one time.
-    private func gif(width: Int = 16, height: Int = 16, frames: Int = 3, delay: Int = 20, plays: Int? = 0) -> Data {
+    private func gif(width: Int = 16, height: Int = 16, frames: Int = 3, delay: Int = 20,
+                     plays: Int? = 0, firstColor: UInt8 = 0) -> Data {
         func le(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
         func lzw(_ pixels: [UInt8]) -> [UInt8] {
             var bits: [Bool] = []
@@ -61,7 +62,7 @@ final class NativeImageStoreAnimationTests: XCTestCase {
             file.append(0x2C)
             for value in [0, 0, wide, high] { file += le(value) }
             file.append(0)
-            file += lzw([UInt8](repeating: whole ? 0 : 1, count: wide * high))
+            file += lzw([UInt8](repeating: whole ? firstColor : 1, count: wide * high))
         }
         file.append(0x3B)
         return Data(file)
@@ -81,6 +82,37 @@ final class NativeImageStoreAnimationTests: XCTestCase {
     private func animation(of address: String, frame: Int = 0) async throws -> NativeImageStore.Animation {
         let pixels = try await pixels(of: address, frame: frame)
         return try XCTUnwrap(pixels.animation)
+    }
+
+    @MainActor
+    func testReloadReplacesCachedSizeAndAnimationInTheSameStore() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("pic.gif")
+        let images = NativeImageStore(assetBase: folder, loadsWebImages: false)
+        try gif(width: 16, frames: 2).write(to: file)
+        var watched: URL?
+        await images.sizes(of: ["pic.gif"], watch: { watched = $0["pic.gif"] }) {
+            XCTAssertEqual($0.first?.size?.width, 16)
+        }
+        XCTAssertEqual(watched, file.resolvingSymlinksInPath())
+
+        let before = await images.pixels(of: "pic.gif", width: 16, height: 16)
+        XCTAssertEqual(Array(try XCTUnwrap(before).bytes.prefix(4)), [0, 0, 255, 255])
+
+        // Same address, size and frame count, but the first frame is blue.
+        try gif(frames: 2, firstColor: 1).write(to: file, options: .atomic)
+        await images.sizes(of: ["pic.gif"], reload: true) { XCTAssertEqual($0.first?.size?.width, 16) }
+        let after = await images.pixels(of: "pic.gif", width: 16, height: 16)
+        XCTAssertEqual(Array(try XCTUnwrap(after).bytes.prefix(4)), [255, 0, 0, 255])
+
+        // The last link went away. Re-adding it reads the new file without a reload event.
+        await images.forget(["pic.gif"])
+        try gif(width: 24, frames: 1).write(to: file, options: .atomic)
+        await images.sizes(of: ["pic.gif"]) { XCTAssertEqual($0.first?.size?.width, 24) }
+        let pixels = await images.pixels(of: "pic.gif", width: 24, height: 16)
+        XCTAssertNil(try XCTUnwrap(pixels).animation)
     }
 
     func testEachPictureOfAnAnimationHasItsNumberAndItsTime() async throws {

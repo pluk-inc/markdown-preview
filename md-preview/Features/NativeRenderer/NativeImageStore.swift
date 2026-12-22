@@ -89,6 +89,8 @@ actor NativeImageStore {
     /// The size of each address that was asked for, or the read that
     /// gets it.
     private var sizes: [String: Task<Size?, Never>] = [:]
+    // A link may disappear while an earlier file in the same batch is being read.
+    private var queuedSizes = Set<String>()
     /// The loads of pictures that go on.
     private var loads: [String: Task<Picture?, Never>] = [:]
     /// The pictures that were loaded, while the system has room for them:
@@ -128,25 +130,45 @@ actor NativeImageStore {
     /// The store's page shows another document now: it loads no picture.
     var isClosed: Bool { closed }
 
+    func forget(_ addresses: some Sequence<String>) {
+        for address in addresses {
+            queuedSizes.remove(address)
+            sizes.removeValue(forKey: address)?.cancel()
+            loads.removeValue(forKey: address)?.cancel()
+            pictures.removeObject(forKey: address as NSString)
+        }
+    }
+
     /// The sizes of the pictures of some addresses, given to `answer` on
     /// the main thread: the ones of files in one call, so the page gets
     /// one new layout for all of them; then the one of each picture of
     /// the web in a call of its own, when the read of its start ends.
     /// `nil` for an address with no picture.
-    func sizes(of addresses: [String], answer: @escaping @MainActor @Sendable ([(address: String, size: Size?)]) -> Void) async {
-        var local: [(address: String, size: Size?)] = []
+    func sizes(of addresses: [String], reload: Bool = false,
+               watch: (@MainActor @Sendable ([String: URL]) -> Void)? = nil,
+               answer: @escaping @MainActor @Sendable ([(address: String, size: Size?)]) -> Void) async {
         var web: [String] = []
+        var files: [String: URL] = [:]
+        var local: [String] = []
+        guard !closed else { return }
+        if reload { forget(addresses) }
+        queuedSizes.formUnion(addresses)
         for address in addresses {
-            if case .web = source(of: address) {
-                web.append(address)
-            } else {
-                local.append((address, await size(of: address)))
+            if !reload {
+                switch source(of: address) {
+                case .web: web.append(address); continue
+                case .file(let url) where watch != nil: files[address] = url
+                default: break
+                }
             }
+            local.append(address)
         }
-        if !local.isEmpty {
-            let answers = local
-            await MainActor.run { answer(answers) }
-        }
+        // Watch before reading, so a change during the read is delivered.
+        if !files.isEmpty { await watch?(files) }
+        var answers: [(address: String, size: Size?)] = []
+        for address in local { answers.append((address, await size(of: address))) }
+        if !answers.isEmpty { await answer(answers) }
+        guard !web.isEmpty else { return }
         await withTaskGroup(of: Void.self) { group in
             for address in web {
                 group.addTask {
@@ -172,7 +194,9 @@ actor NativeImageStore {
 
     private func size(of address: String) async -> Size? {
         guard !closed else { return nil }
+        let queued = queuedSizes.remove(address) != nil
         if let known = sizes[address] { return await known.value }
+        guard queued else { return nil }
         let read = Task { await self.readSize(of: address) }
         sizes[address] = read
         return await read.value
@@ -491,13 +515,13 @@ actor NativeImageStore {
 
     /// The picture of an address: the one that the store has, or a load.
     private func picture(of address: String) async -> Picture? {
-        guard !closed else { return nil }
+        guard !closed, !Task.isCancelled else { return nil }
         if let kept = pictures.object(forKey: address as NSString) { return kept }
         if let load = loads[address] { return await load.value }
         let load = Task { await self.load(address) }
         loads[address] = load
         let picture = await load.value
-        loads[address] = nil
+        if loads[address] == load { loads[address] = nil }
         return picture
     }
 
@@ -522,6 +546,7 @@ actor NativeImageStore {
     }
 
     private func keep(_ picture: Picture?, for address: String, cost: Int) -> Picture? {
+        guard !Task.isCancelled else { return nil }
         if let picture { pictures.setObject(picture, forKey: address as NSString, cost: cost) }
         return picture
     }

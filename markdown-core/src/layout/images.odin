@@ -79,8 +79,7 @@ Picture :: struct {
 	// (`figure_draw_failed`).
 	failures:      u8,
 	retry_at:      time.Tick,
-	// A block of the document has the figure, or a zoom has the
-	// picture (`figures_sweep`).
+	// A block or zoom still uses the picture during a sweep.
 	kept:          bool,
 }
 
@@ -101,7 +100,8 @@ Pictures :: struct {
 	// What the host was not asked for yet, in the order that a layout
 	// and the owner met it.
 	wanted:     [dynamic]Wanted,
-	// The numbers of pictures whose records went (`figures_sweep`): their
+	removed:    [dynamic]string, // old image keys until the host takes them
+	// The numbers of pictures whose records went (`pictures_sweep`): their
 	// place in `addresses` is `FREE_SLOT`, and a new picture takes one.
 	free_ids:   [dynamic]u32,
 	// How many times a figure was made, for the life of the owner: each
@@ -110,14 +110,14 @@ Pictures :: struct {
 	// picture is another one's: pixels of a markup that a draw took
 	// before that are of no record then.
 	made:       u32,
-	// A figure was made since the last `figures_sweep`.
+	// A figure was made since the last `pictures_sweep`.
 	figures_new: bool,
-	// The numbers of figures and pictures of zooms whose records went
+	// The numbers of pictures whose records went
 	// (`picture_free`): the owner frees their pixels, and empties this.
 	gone:       [dynamic]u32,
 }
 
-// The address of a number whose picture went (`figures_sweep`): a key of
+// The address of a number whose picture went (`pictures_sweep`): a key of
 // no record, as no address of an image starts with a zero byte and the
 // key of a figure has its language after it.
 @(private)
@@ -135,6 +135,10 @@ pictures_destroy :: proc(p: ^Pictures) {
 	delete(p.by_address)
 	delete(p.addresses)
 	delete(p.wanted)
+	for address in p.removed {
+		delete(address)
+	}
+	delete(p.removed)
 	delete(p.free_ids)
 	delete(p.gone)
 	p^ = {}
@@ -181,6 +185,25 @@ picture_numbered :: proc(p: ^Pictures, id: u32) -> ^Picture {
 // for its size.
 picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
 	append(&p.wanted, Wanted{p.addresses[record.id - 1], pixels})
+}
+
+// Both themes of a <picture> can have a record.
+@(private)
+keep_images :: proc(p: ^Pictures, doc: ^document.Document, b: ^document.Block) {
+	for &t in document.block_texts(b) {
+		for span in t.spans {
+			target, ok := document.image_target(doc, span)
+			if !ok || target.math != .None {
+				continue
+			}
+			if record, has := &p.by_address[target.address]; has {
+				record.kept = true
+			}
+			if record, has := &p.by_address[target.dark]; target.dark != "" && has {
+				record.kept = true
+			}
+		}
+	}
 }
 
 // The address of the picture that the page shows for an image: on a
