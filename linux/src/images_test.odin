@@ -77,6 +77,7 @@ test_svg_size :: proc(t: ^testing.T) {
 	testing.expect_value(t, size("<?xml version='1.0'?>\n<!-- <svg width='1' height='1'> -->\n<svg stroke-width='9' viewBox='0,0 300 200'>"), [2]f64{300, 200})
 	testing.expect_value(t, size("<svg width='200' viewBox='0 0 100 50'>"), [2]f64{200, 100})
 	testing.expect_value(t, size("<svg width='&w;' height='5'>"), [2]f64{})
+	testing.expect_value(t, size("<svg width='9' style='max-width: 5px; width: 600px;height:300px'>"), [2]f64{600, 300})
 	testing.expect_value(t, size("<svg>"), [2]f64{})
 	testing.expect_value(t, size("<!-- <svg width='1'"), [2]f64{})
 }

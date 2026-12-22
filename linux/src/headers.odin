@@ -100,6 +100,20 @@ svg_size :: proc(text: string) -> (size: [2]f64, ok: bool) {
 	tag := rest[:close]
 	width, has_width := svg_length(svg_attribute(tag, "width"))
 	height, has_height := svg_length(svg_attribute(tag, "height"))
+	style := svg_attribute(tag, "style")
+	for part in strings.split_iterator(&style, ";") {
+		colon := strings.index_byte(part, ':')
+		if colon < 0 {
+			continue
+		}
+		value, ok := svg_length(strings.trim_space(part[colon + 1:]))
+		switch strings.trim_space(part[:colon]) {
+		case "width":
+			width, has_width = value, ok
+		case "height":
+			height, has_height = value, ok
+		}
+	}
 	if !has_width || !has_height {
 		box := svg_attribute(tag, "viewBox")
 		numbers: [4]f64
