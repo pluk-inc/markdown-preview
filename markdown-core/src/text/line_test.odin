@@ -258,3 +258,39 @@ test_the_caret_is_in_the_middle_of_the_room_after_a_run :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(of(p, 5) - of(plain, 5) - 8) < 0.1, "after it: %v", of(p, 5) - of(plain, 5))
 	testing.expectf(t, abs(of(p, 9) - of(plain, 9) - 8) < 0.1, "at the end: %v", of(p, 9) - of(plain, 9))
 }
+
+@(test)
+test_the_room_after_a_run_is_not_in_the_text_beside_it :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	line_of :: proc(s: string, font: base.Font, end: int, after: f32) -> (^Paragraph, Line) {
+		p := paragraph_create(s, {{start = 0, end = end, font = font, after = after}, {start = end, end = len(s), font = font}})
+		line, _ := paragraph_next_line(p, 0, 5000)
+		return p, line
+	}
+	plain, a := line_of("aאב", font, 1, 0)
+	defer paragraph_destroy(plain)
+	defer line_destroy(a)
+	spaced, b := line_of("aאב", font, 1, 8)
+	defer paragraph_destroy(spaced)
+	defer line_destroy(b)
+	left, right := line_x_span(a, 1, 3)
+	wide_left, wide_right := line_x_span(b, 1, 3)
+	when ODIN_OS != .Darwin {
+		testing.expectf(t, abs((wide_right - wide_left) - (right - left)) < 0.1, "%v and %v", wide_right - wide_left, right - left)
+	}
+
+	alone := paragraph_create("a", {{start = 0, end = 1, font = font, after = 20}})
+	defer paragraph_destroy(alone)
+	one, _ := paragraph_next_line(alone, 0, 5000)
+	defer line_destroy(one)
+	testing.expect_value(t, line_index_for_x(one, line_x_for_index(one, 1)), 1)
+
+	broken := paragraph_create("\n", {{start = 0, end = 1, font = font, after = 8}})
+	defer paragraph_destroy(broken)
+	empty, _ := paragraph_next_line(broken, 0, 5000)
+	defer line_destroy(empty)
+	when ODIN_OS != .Darwin {
+		testing.expect_value(t, line_x_for_index(empty, 1), 0)
+	}
+}
