@@ -10,6 +10,7 @@ if [ -z "${PART:-}" ]; then
     export GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none
     export GSETTINGS_BACKEND=keyfile ADW_DISABLE_PORTAL=1
     PIDS=()
+    trap 'kill "${PIDS[@]}" 2>/dev/null; exit 1' INT TERM
     for part in "$HERE"/*.test.sh; do
         name=$(basename "$part" .test.sh)
         PART="$part" XDG_CONFIG_HOME=$(mktemp -d) xvfb-run -a -s "-screen 0 1000x900x24" \
@@ -67,7 +68,12 @@ start() {
     "$APP" "$1" 2>"$LOG" &
     PID=$!
     WINDOW=$(timeout 20 xdotool search --sync --onlyvisible --name "^$(basename "$1")\$" | head -1)
-    [ -n "$WINDOW" ] || { fail "no window for $1"; return 1; }
+    if [ -z "$WINDOW" ]; then
+        fail "no window for $1"
+        kill "$PID" 2>/dev/null
+        wait "$PID"
+        return 1
+    fi
     if ! xdotool windowmove "$WINDOW" 0 0 windowfocus --sync "$WINDOW"; then
         fail "the window of $1 went away"
         kill "$PID" 2>/dev/null
