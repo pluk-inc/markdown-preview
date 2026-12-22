@@ -97,8 +97,8 @@ handle_make :: proc(p: ^Paragraph, start, end: int) -> Line_Handle {
 		shape.edge -= n
 	}
 	edge := shape.edge
-	visuals := make([dynamic]Visual, 0, 8, context.temp_allocator)
-	first := item_at(p, start)
+	first, last := item_at(p, start), item_at(p, end - 1)
+	visuals := make([dynamic]Visual, 0, last - first + 2, context.temp_allocator)
 	base_level := first < len(p.items) ? p.items[first].base : 0
 	highest: u8
 	shown: f64

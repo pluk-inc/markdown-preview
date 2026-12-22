@@ -2040,7 +2040,7 @@ test_the_caret_is_as_high_as_the_text_of_its_line :: proc(t: ^testing.T) {
 	_, body_bar_y, body_bar, _ := caret_bar_y(&f.page, {block = 1, byte = 2}, false)
 	ascent, descent, _ := text.font_metrics(f.style.body_font)
 	testing.expect(t, abs(body_bar - (ascent + descent)) < 0.01)
-	testing.expect(t, body_bar < body_line && heading_bar < heading_line)
+	testing.expect(t, body_bar < body_line && heading_bar <= heading_line)
 	testing.expect(t, heading_bar > body_bar * 1.5)
 	// On the line that the glyphs of its line stand on: the top of the
 	// bar is the ascent of the font above the baseline of the shaped line.

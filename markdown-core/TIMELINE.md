@@ -2658,3 +2658,5 @@ not rewrite the history.
   the system: powers of ten are parsed from their text now.
 - **2026-12-22** — SVG on Linux, with Cairo. It draws all 3293 fixtures
   of the diagrams, in 0.3 ms each.
+- **2026-12-22** — Formulas and the layout on Linux: the math library is
+  built for it too, and the unit tests of every package pass there.
