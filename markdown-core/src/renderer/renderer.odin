@@ -14,16 +14,10 @@
 //   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale
 //   set_display(r, rects, glyphs, pictures)  replaces the display list
-//   picture_make(pixels, w, h, stride)     the pixels of a picture
-//                                          (premultiplied BGRA) on the GPU
-//   picture_put(r, id, picture)            gives them to a renderer, for
-//                                          the quads with that number
-//   picture_drop(picture)                  frees ones that none took
-//   picture_size(r, id)                    of the pixels that it has
-//   pictures_trim(r, evicted)              frees pixels of pictures that
-//                                          the display list does not have,
-//                                          over a limit of memory
-//   pictures_clear(r)                      frees the pixels of each picture
+//   picture_make(pixels, w, h, stride)     a copy of the pixels of a picture
+//                                          (premultiplied BGRA) for the GPU
+//   picture_drop(picture)                  frees them; a frame that began
+//                                          before still draws them
 //   set_selection(r, quads)                replaces the selection highlight
 //   set_overlay(r, quads)                  replaces what is drawn over the
 //                                          page for a short time (the bounce
@@ -45,6 +39,18 @@
 //                                          and sends it to the display
 //
 // The type `Drawable` is the backend's image of the surface.
+//
+// `picture_make` and `picture_drop` come from any thread, with no renderer
+// and no lock. A backend whose GPU calls belong to one thread keeps the
+// work for its next frame.
+//
+// `pictures.odin` keeps the pictures. For it a backend has the type
+// `Picture_Pixels` (nil for none) and `using store: Picture_Store` in its
+// `Renderer`. Its `set_display` calls `picture_quads` each time, also with
+// no picture (the call counts the display lists), and clears `draws` when
+// it has no quads to draw them with. Its `frame_begin` looks up the pixels
+// of each draw by number, because they can change with no new display
+// list. Its `destroy` calls `pictures_destroy`.
 //
 // A frame draws the rectangles, then the selection, then the pictures,
 // then the glyphs, then the overlay. The
