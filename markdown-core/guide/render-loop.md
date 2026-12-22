@@ -121,7 +121,8 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   `using store: Picture_Store` in its `Renderer`, and follows these rules.
   `picture_make` and `picture_drop` come from any thread, with no
   renderer and no lock, so a backend whose GPU calls belong to one thread
-  keeps the work for its next frame. A frame that began before a
+  keeps the work for its next frame. The pixels that `picture_make` gets
+  are valid only during the call: such a backend copies them first. A frame that began before a
   `picture_drop` still draws the pixels. `set_display` calls
   `picture_quads` each time, also with no picture, because the call
   counts the display lists (the age that `pictures_trim` reads), and
