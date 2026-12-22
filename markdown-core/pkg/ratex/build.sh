@@ -20,7 +20,11 @@ export MACOSX_DEPLOYMENT_TARGET=15.0
 # No path of the computer of the build in the library.
 export RUSTFLAGS="--remap-path-prefix=$HOME=~ --remap-path-prefix=$(pwd)=."
 
-STRIP="$(ls /opt/homebrew/opt/llvm*/bin/llvm-strip | tail -1)"
+STRIP="$(command -v llvm-strip || ls -d /opt/homebrew/opt/llvm*/bin/llvm-strip /usr/local/opt/llvm*/bin/llvm-strip 2>/dev/null | tail -1)"
+if [ ! -x "$STRIP" ]; then
+    echo "error: llvm-strip is required. Install it with: brew install llvm" >&2
+    exit 1
+fi
 for arch in arm64 amd64; do
     case "$arch" in
         arm64) target=aarch64-unknown-linux-gnu ;;

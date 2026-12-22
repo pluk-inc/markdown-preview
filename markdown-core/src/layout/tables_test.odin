@@ -629,12 +629,13 @@ test_a_table_of_real_cells_shapes_its_words_one_time :: proc(t: ^testing.T) {
 	// The words with no sum: the two Cyrillic words. "12:30" and "To:"
 	// are sums. In a font that joins "fi" in one glyph, "fi", "office",
 	// and "file-name.md" are none, in the regular and the bold font.
-	joined := joins_fi(f.style.body_font)
+	regular_joins, bold_joins := joins_fi(f.style.body_font), joins_fi(f.style.bold_font)
+	joined := regular_joins || bold_joins
 	kept := 0
 	for widths in f.page.widths {
 		kept += len(widths.words)
 	}
-	testing.expect_value(t, kept, joined ? 8 : 2)
+	testing.expect_value(t, kept, 2 + (regular_joins ? 3 : 0) + (bold_joins ? 3 : 0))
 	all_of(&f.page)
 	expect_ok(t, &f.page)
 	decorated := 0
@@ -1342,7 +1343,7 @@ test_a_key_that_changes_the_width_of_a_column_moves_the_rows :: proc(t: ^testing
 			// The first key keeps the widths of the cells, and so does a
 			// later one while the cell is not wider than the name of its
 			// column; each other one moves the rows that are laid out.
-			testing.expectf(t, f.page.kept.moves >= 12, "%d keys moved the rows of column %s", f.page.kept.moves, column)
+			testing.expectf(t, f.page.kept.moves >= (ODIN_OS == .Darwin ? 14 : 12), "%d keys moved the rows of column %s", f.page.kept.moves, column)
 			if !complete {
 				all_of(&f.page)
 				expect_fresh(t, &f.page, string(f.doc.source), 900, fmt.tprintf("keys in column %s of a table in progress", column))
