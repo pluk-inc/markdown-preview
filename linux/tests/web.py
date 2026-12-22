@@ -1,3 +1,4 @@
+import contextlib
 import http.server
 import os
 import sys
@@ -31,12 +32,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         sent = 0
-        try:
+        with contextlib.suppress(OSError):
             while body and sent < MOST:
                 self.wfile.write(PIECE)
                 sent += len(PIECE)
-        except OSError:
-            pass
         if body:
             print("sent", self.path, sent, flush=True)
         self.close_connection = True

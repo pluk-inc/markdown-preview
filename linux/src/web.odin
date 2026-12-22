@@ -15,6 +15,7 @@ KEPT_DOWNLOADS :: 64 << 20
 WEB_TIMEOUT :: 30
 WEB_PIECE :: 64 << 10
 MOST_REDIRECTS :: 5
+MOST_DOWNLOADS :: 6
 SOUP_MESSAGE_NO_REDIRECT :: 1 << 1
 
 Soup_Session :: struct {}
@@ -38,8 +39,14 @@ foreign soup {
 Downloads :: struct {
 	session: ^Soup_Session,
 	running: map[^Download]struct {},
+	waiting: [dynamic]Waiting_Download,
 	pieces:  map[string]^glib.Bytes,
 	kept:    int,
+}
+
+Waiting_Download :: struct {
+	job:     ^Image_Job,
+	address: string,
 }
 
 Download :: struct {
@@ -62,6 +69,11 @@ downloads_close :: proc(d: ^Downloads) {
 		delete(address)
 		glib.bytes_unref(bytes)
 	}
+	for waiting in d.waiting {
+		delete(waiting.address)
+		job_run(waiting.job)
+	}
+	delete(d.waiting)
 	delete(d.running)
 	delete(d.pieces)
 	d^ = {}
@@ -103,6 +115,10 @@ web_ask :: proc(d: ^Downloads, job: ^Image_Job, address: string) {
 	}
 	if store_has(job.store, item.address, item.wanted) {
 		job_run(job)
+		return
+	}
+	if len(d.running) >= MOST_DOWNLOADS {
+		append(&d.waiting, Waiting_Download{job, strings.clone(address)})
 		return
 	}
 	if d.session == nil {
@@ -263,4 +279,10 @@ web_end :: proc(download: ^Download, whole: bool) {
 	}
 	glib.bytes_unref(bytes)
 	job_run(job)
+	for page != nil && len(page.images.web.waiting) > 0 && len(page.images.web.running) < MOST_DOWNLOADS {
+		next := page.images.web.waiting[0]
+		ordered_remove(&page.images.web.waiting, 0)
+		web_ask(&page.images.web, next.job, next.address)
+		delete(next.address)
+	}
 }

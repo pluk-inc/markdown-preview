@@ -388,6 +388,9 @@ data_bytes :: proc(address: string) -> ^glib.Bytes {
 picture_read :: proc(bytes: ^glib.Bytes, local: bool) -> (picture: Picture, ok: bool) {
 	length: glib.size
 	data := cast([^]u8)glib.bytes_get_data(bytes, &length)
+	if text := svg_text(string(data[:length])); text != "" {
+		return drawing_read(bytes, text)
+	}
 	if area, known := picture_area(data[:length]); area > LARGEST_DECODE || (!known && !local) {
 		return
 	}
@@ -403,16 +406,28 @@ picture_read :: proc(bytes: ^glib.Bytes, local: bool) -> (picture: Picture, ok: 
 		return
 	}
 	picture.size = {int(pixbuf.pixbuf_get_width(still)), int(pixbuf.pixbuf_get_height(still))}
-	picture.drawing = svg_text(string(data[:length])) != ""
-	if picture.drawing {
-		gobj.object_unref(still)
-	} else {
-		picture.still = still
-	}
+	picture.still = still
 	moves := !pixbuf.pixbuf_animation_is_static_image(frames) && picture.size.x * picture.size.y <= LARGEST_MOVING
-	if picture.drawing || moves {
+	if moves {
 		picture.bytes = glib.bytes_ref(bytes)
 	}
+	return picture, true
+}
+
+@(private = "file")
+drawing_read :: proc(bytes: ^glib.Bytes, text: string) -> (picture: Picture, ok: bool) {
+	stream := gio.memory_input_stream_new_from_bytes(bytes)
+	defer gobj.object_unref(stream)
+	drawn := pixbuf.pixbuf_new_from_stream_at_scale(stream, 300, 150, true, nil, nil)
+	if drawn == nil {
+		return
+	}
+	defer gobj.object_unref(drawn)
+	picture.size = {int(pixbuf.pixbuf_get_width(drawn)), int(pixbuf.pixbuf_get_height(drawn))}
+	if size, known := svg_size(text); known {
+		picture.size = {int(math.round(size.x)), int(math.round(size.y))}
+	}
+	picture.drawing, picture.bytes = true, glib.bytes_ref(bytes)
 	return picture, true
 }
 

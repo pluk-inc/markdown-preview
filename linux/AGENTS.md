@@ -55,9 +55,10 @@ main thread.
   plays is what the decoder says; the new one of `gdk-pixbuf` plays forever.
 - `src/headers.odin` reads the size of a picture before the decode and refuses
   more than 64 megapixels: the decoder of the system took 3 GB for a PNG of
-  150 KB. A format it does not know is shown only from a file, not from the web.
+  150 KB. An SVG is never decoded at the size it gives, only at the size that is
+  shown. A format it does not know is shown only from a file, not from the web.
 - `src/web.odin` loads the pictures of the web with `libsoup`, on the main loop,
-  and stops at 32 MB. It follows redirects itself, so that none goes to plain
+  6 at a time, and stops each at 32 MB. It follows redirects itself, so that none goes to plain
   `http`, and ends each other answer than 200 at its headers. It asks `http` addresses as `https`, as the macOS app
   does. `MARKDOWN_PREVIEW_TEST_WEB` permits plain `http` to `127.0.0.1`, only
   for `tests/web.test.sh`.

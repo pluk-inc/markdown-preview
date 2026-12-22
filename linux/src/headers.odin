@@ -52,8 +52,6 @@ picture_area :: proc(bytes: []u8) -> (area: f64, known: bool) {
 			known = true
 		}
 		return
-	case svg_text(text) != "":
-		return svg_area(svg_text(text)), true
 	}
 	return
 }
@@ -85,41 +83,48 @@ jpeg_area :: proc(bytes: []u8) -> (area: f64, known: bool) {
 	return
 }
 
-@(private = "file")
-svg_area :: proc(text: string) -> f64 {
-	start := strings.index(text, "<svg")
-	if start < 0 {
-		return max(f64)
+svg_size :: proc(text: string) -> (size: [2]f64, ok: bool) {
+	rest := text
+	for !strings.has_prefix(rest, "<svg") {
+		end := strings.has_prefix(rest, "<!--") ? "-->" : ">"
+		found := strings.index(rest, end)
+		if found < 0 {
+			return
+		}
+		rest = strings.trim_left_space(rest[found + len(end):])
 	}
-	end := strings.index_byte(text[start:], '>')
-	if end < 0 {
-		return max(f64)
+	close := strings.index_byte(rest, '>')
+	if close < 0 {
+		return
 	}
-	tag := text[start:][:end]
+	tag := rest[:close]
 	width, has_width := svg_length(svg_attribute(tag, "width"))
 	height, has_height := svg_length(svg_attribute(tag, "height"))
-	if has_width && has_height {
-		return width * height
-	}
-	box := svg_attribute(tag, "viewBox")
-	numbers: [4]f64
-	for &number in numbers {
-		box = strings.trim_left(box, " \t\r\n,")
-		length: int
-		number, length, _ = strconv.parse_f64_prefix(box)
-		if length == 0 {
-			return max(width, 1000) * max(height, 1000)
+	if !has_width || !has_height {
+		box := svg_attribute(tag, "viewBox")
+		numbers: [4]f64
+		for &number in numbers {
+			box = strings.trim_left(box, " \t\r\n,")
+			length: int
+			number, length, _ = strconv.parse_f64_prefix(box)
+			if length == 0 {
+				return
+			}
+			box = box[length:]
 		}
-		box = box[length:]
+		if !(numbers[2] > 0) || !(numbers[3] > 0) {
+			return
+		}
+		switch {
+		case has_width:
+			height = width * numbers[3] / numbers[2]
+		case has_height:
+			width = height * numbers[2] / numbers[3]
+		case:
+			width, height = numbers[2], numbers[3]
+		}
 	}
-	across, down := max(numbers[2], 1), max(numbers[3], 1)
-	if has_width {
-		return width * width * down / across
-	}
-	if has_height {
-		return height * height * across / down
-	}
-	return across * down
+	return {width, height}, width >= 1 && height >= 1 && width <= 1e6 && height <= 1e6
 }
 
 @(private = "file")

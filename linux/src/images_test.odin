@@ -67,8 +67,16 @@ test_picture_area :: proc(t: ^testing.T) {
 	testing.expect_value(t, text("RIFF....WEBPVP8X........\x63\x00\x00\x31\x00\x00"), 5000)
 	testing.expect_value(t, text("\x00\x00\x00\x18ftypavif....ispe\x00\x00\x00\x00\x00\x00\x00\x64\x00\x00\x00\x32"), 5000)
 	testing.expect_value(t, text("\x89PNG\r\n\x1a\n"), 1e15)
-	testing.expect_value(t, text("<svg width='100' height=\"50px\" viewBox='0 0 9 9'>"), 5000)
-	testing.expect_value(t, text("<?xml version='1.0'?><svg stroke-width='9' viewBox='0,0 30000 30000'>"), 900_000_000)
-	testing.expect_value(t, text("<svg width='200' viewBox='0 0 100 50'>"), 20000)
 	testing.expect_value(t, text("II*\x00"), -1)
+}
+
+@(test)
+test_svg_size :: proc(t: ^testing.T) {
+	size :: proc(text: string) -> [2]f64 {return svg_size(text) or_else {}}
+	testing.expect_value(t, size("<svg width='100' height=\"50px\" viewBox='0 0 9 9'>"), [2]f64{100, 50})
+	testing.expect_value(t, size("<?xml version='1.0'?>\n<!-- <svg width='1' height='1'> -->\n<svg stroke-width='9' viewBox='0,0 300 200'>"), [2]f64{300, 200})
+	testing.expect_value(t, size("<svg width='200' viewBox='0 0 100 50'>"), [2]f64{200, 100})
+	testing.expect_value(t, size("<svg width='&w;' height='5'>"), [2]f64{})
+	testing.expect_value(t, size("<svg>"), [2]f64{})
+	testing.expect_value(t, size("<!-- <svg width='1'"), [2]f64{})
 }
