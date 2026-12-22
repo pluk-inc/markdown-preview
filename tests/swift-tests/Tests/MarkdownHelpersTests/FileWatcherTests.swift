@@ -67,10 +67,8 @@ final class FileWatcherTests: XCTestCase {
         XCTAssertEqual(changed, ["pic.svg", "./pic.svg"])
 
         changed = []
-        watcher.watch([:], removing: ["./pic.svg"])
-        XCTAssertEqual(watcher.addresses[file], ["pic.svg"])
-        watcher.watch(["pic.svg": file], replacing: true)
-        XCTAssertEqual(watcher.addresses.count, 1)
+        watcher.watch([:], removing: ["./pic.svg", "note.md"])
+        XCTAssertEqual(watcher.addresses, [file: ["pic.svg"]])
         try Data("c".utf8).write(to: file)
         try await waitUntil { !changed.isEmpty }
         XCTAssertEqual(changed, ["pic.svg"])
@@ -86,7 +84,7 @@ final class FileWatcherTests: XCTestCase {
         try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: false)
         try await waitUntil { changed }
         XCTAssertTrue(watcher.addresses.isEmpty)
-        watcher.watch(["pic.png": fileURL], replacing: true)
+        watcher.watch(["pic.png": fileURL])
         XCTAssertTrue(watcher.addresses.isEmpty)
     }
 

@@ -289,10 +289,11 @@ the caret at it: its Markdown never shows. A click on it there opens a
 popover with its description (the alternative text), the name of its
 file, and three buttons: Replace… (another file, which is copied to the
 pictures folder beside the document, as a pasted picture is), Show in
-Finder, and Remove. The app reloads a local picture and its size when
-the file changes. A file missing on first load has no watch. After a
-rename or deletion the app tries the original path once after 200 ms
-to catch an atomic save. If the file is still missing, the watch ends.
+Finder, and Remove. In the app, the native renderer reloads a local
+picture and its size when the file changes. A file missing on first
+load has no watch. After a rename or deletion the app tries the original
+path once after 200 ms to catch an atomic save. If the file is still
+missing, the watch ends.
 Removing the last reference to an image releases its watch and cached
 picture. Closing the window stops all its image watches.
 

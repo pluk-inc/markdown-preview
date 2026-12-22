@@ -6380,3 +6380,5 @@ in (Decisions, "Syntax colors"); what is open of them is above
   checks the remaining image references. The host drains
   `mdcore_image_removed` before new requests, stops animations, releases
   watches and drops cached images. No build or project tests yet.
+- **2026-12-22** — Only the native document view watches local images.
+  Switching to the classic renderer releases the watches.

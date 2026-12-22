@@ -414,6 +414,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func windowWillClose(_ notification: Notification) {
         searchOpenRequestID = nil
+        cancelFileLoadIndicator()
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
         fileWatcher = nil

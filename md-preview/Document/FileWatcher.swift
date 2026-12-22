@@ -165,22 +165,16 @@ final class ImageWatches {
 
     init(onChange: @escaping (Set<String>) -> Void) { self.onChange = onChange }
 
-    /// The native page reports changes. WebKit supplies a snapshot.
-    func watch(_ files: [String: URL], removing removed: Set<String> = [], replacing: Bool = false) {
-        guard !Task.isCancelled else { return }
-        if replacing { addresses = [:] }
+    func watch(_ files: [String: URL], removing removed: Set<String> = []) {
         if !removed.isEmpty {
             pending.subtract(removed)
             for (file, links) in addresses where !links.isDisjoint(with: removed) {
                 let kept = links.subtracting(removed)
                 addresses[file] = kept.isEmpty ? nil : kept
+                if kept.isEmpty { watchers[file] = nil }
             }
         }
         for (address, file) in files { addresses[file, default: []].insert(address) }
-        if replacing || !removed.isEmpty {
-            for file in watchers.keys where addresses[file] == nil { watchers[file] = nil }
-        }
-
         for file in files.values where watchers[file] == nil && addresses[file] != nil {
             let watcher = FileWatcher(url: file, isImage: true) { [weak self] in self?.changed(file) }
             if watcher.isWatching { watchers[file] = watcher }
@@ -194,7 +188,7 @@ final class ImageWatches {
             watchers[file] = nil
             addresses[file] = nil
         }
-        // One WebKit pass or native size request for changes in the same turn.
+        // One size request for changes in the same turn.
         let scheduled = !pending.isEmpty
         pending.formUnion(links)
         guard !scheduled else { return }
