@@ -430,6 +430,12 @@ scale_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
 }
 
 @(private = "file")
+animations_changed :: proc "c" (_: ^gtk.Settings, _: ^gobj.ParamSpec, page: ^Page) {
+	context = runtime.default_context()
+	images_ask(page)
+}
+
+@(private = "file")
 state_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
 	context = runtime.default_context()
 	images_ask(page)
@@ -442,12 +448,14 @@ realize :: proc "c" (widget: ^gtk.Widget) {
 	page.surface = gtk.native_get_surface(gtk.widget_get_native(widget))
 	gobj.signal_connect(page.surface, "notify::scale", scale_changed, page)
 	gobj.signal_connect(page.surface, "notify::state", state_changed, page)
+	gobj.signal_connect(gtk.settings_get_default(), "notify::gtk-enable-animations", animations_changed, page)
 }
 
 @(private = "file")
 unrealize :: proc "c" (widget: ^gtk.Widget) {
 	page := cast(^Page)widget
 	gobj.signal_handlers_disconnect_matched(page.surface, .MATCH_DATA, 0, 0, nil, nil, page)
+	gobj.signal_handlers_disconnect_matched(gtk.settings_get_default(), .MATCH_DATA, 0, 0, nil, nil, page)
 	page.surface = nil
 	parent_class.unrealize(widget)
 }

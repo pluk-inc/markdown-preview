@@ -495,6 +495,14 @@ moving_wait :: proc(moving: ^Moving) {
 }
 
 @(private = "file")
+moving_rest :: proc(moving: ^Moving) {
+	if moving.frames != nil {
+		gobj.object_unref(moving.frames)
+	}
+	moving.frames, moving.clock, moving.delay = nil, 0, -1
+}
+
+@(private = "file")
 moving_due :: proc "c" (data: rawptr) -> glib.boolean {
 	context = runtime.default_context()
 	moving := cast(^Moving)data
@@ -503,8 +511,7 @@ moving_due :: proc "c" (data: rawptr) -> glib.boolean {
 		return false
 	}
 	if _, shows := moving_shows(moving); !shows {
-		gobj.object_unref(moving.frames)
-		moving.frames, moving.clock, moving.delay = nil, 0, -1
+		moving_rest(moving)
 	} else if bool(adw.get_enable_animations(moving.page)) {
 		moving_work(moving, true)
 	}
@@ -562,8 +569,14 @@ moving_done :: proc "c" (_: ^gobj.Object, result: [^]gio.AsyncResult, _: rawptr)
 	}
 	width, height := c.long(moving.size.x), c.long(moving.size.y)
 	mdcore.mdcore_set_image_frame(page.frames.core, raw_data(moving.address), c.long(len(moving.address)), raw_data(moving.pixels), width, height, width * 4)
+	delete(moving.pixels)
+	moving.pixels = nil
 	ask_frame(page)
-	moving_start(moving)
+	if _, shows := moving_shows(moving); shows {
+		moving_start(moving)
+	} else {
+		moving_rest(moving)
+	}
 }
 
 @(private = "file")
