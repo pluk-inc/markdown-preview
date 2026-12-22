@@ -113,7 +113,8 @@ web_ask :: proc(d: ^Downloads, job: ^Image_Job, address: string) {
 		job_run(job)
 		return
 	}
-	if store_has(job.store, item.address, item.wanted) {
+	if held, has := store_hold(job.store, item.address, item.wanted); has {
+		item.held = held
 		job_run(job)
 		return
 	}

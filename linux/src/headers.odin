@@ -93,14 +93,22 @@ svg_size :: proc(text: string) -> (size: [2]f64, ok: bool) {
 		}
 		rest = strings.trim_left_space(rest[found + len(end):])
 	}
-	close := strings.index_byte(rest, '>')
-	if close < 0 {
-		return
+	width, height: f64
+	has_width, has_height: bool
+	box, style: string
+	tag := rest[len("<svg"):]
+	for name, value in svg_attribute(&tag) {
+		switch name {
+		case "width":
+			width, has_width = svg_length(value)
+		case "height":
+			height, has_height = svg_length(value)
+		case "viewBox":
+			box = value
+		case "style":
+			style = value
+		}
 	}
-	tag := rest[:close]
-	width, has_width := svg_length(svg_attribute(tag, "width"))
-	height, has_height := svg_length(svg_attribute(tag, "height"))
-	style := svg_attribute(tag, "style")
 	for part in strings.split_iterator(&style, ";") {
 		colon := strings.index_byte(part, ':')
 		if colon < 0 {
@@ -115,7 +123,6 @@ svg_size :: proc(text: string) -> (size: [2]f64, ok: bool) {
 		}
 	}
 	if !has_width || !has_height {
-		box := svg_attribute(tag, "viewBox")
 		numbers: [4]f64
 		for &number in numbers {
 			box = strings.trim_left(box, " \t\r\n,")
@@ -142,47 +149,39 @@ svg_size :: proc(text: string) -> (size: [2]f64, ok: bool) {
 }
 
 @(private = "file")
-svg_attribute :: proc(tag, name: string) -> string {
-	for start := 0; start < len(tag); {
-		found := strings.index(tag[start:], name)
-		if found < 0 {
-			return ""
-		}
-		before := start + found - 1
-		start += found + len(name)
-		rest := strings.trim_left_space(tag[start:])
-		if before < 0 || !strings.is_space(rune(tag[before])) || !strings.has_prefix(rest, "=") {
-			continue
-		}
-		rest = strings.trim_left_space(rest[1:])
-		if rest == "" || (rest[0] != '"' && rest[0] != '\'') {
-			return ""
-		}
-		end := strings.index_byte(rest[1:], rest[0])
-		return end < 0 ? "" : strings.trim_space(rest[1:][:end])
+svg_attribute :: proc(tag: ^string) -> (name, value: string, ok: bool) {
+	rest := strings.trim_left_space(tag^)
+	equals := strings.index_byte(rest, '=')
+	if equals < 0 || strings.index_any(rest[:equals], "<>/") >= 0 {
+		return
 	}
-	return ""
+	name = strings.trim_space(rest[:equals])
+	rest = strings.trim_left_space(rest[equals + 1:])
+	if rest == "" || (rest[0] != '"' && rest[0] != '\'') {
+		return
+	}
+	end := strings.index_byte(rest[1:], rest[0])
+	if end < 0 {
+		return
+	}
+	value = strings.trim_space(rest[1:][:end])
+	tag^ = rest[end + 2:]
+	return name, value, true
 }
 
 @(private = "file")
 svg_length :: proc(text: string) -> (points: f64, ok: bool) {
-	value, length, _ := strconv.parse_f64_prefix(text)
-	if length == 0 {
-		return
+	Unit :: struct {
+		name:   string,
+		points: f64,
 	}
-	switch strings.trim_space(text[length:]) {
-	case "", "px":
-		return value, true
-	case "%":
-		return
-	case "pt":
-		return value * 96 / 72, true
-	case "mm":
-		return value * 96 / 25.4, true
-	case "cm":
-		return value * 96 / 2.54, true
-	case "in":
-		return value * 96, true
+	number, scale := text, 1.0
+	for unit in ([]Unit{{"px", 1}, {"pt", 96.0 / 72}, {"mm", 96 / 25.4}, {"cm", 96 / 2.54}, {"in", 96}, {"em", 16}}) {
+		if strings.has_suffix(text, unit.name) {
+			number, scale = strings.trim_space(text[:len(text) - len(unit.name)]), unit.points
+			break
+		}
 	}
-	return value * 16, true
+	points = strconv.parse_f64(number) or_return
+	return points * scale, true
 }

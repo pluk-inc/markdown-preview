@@ -77,6 +77,7 @@ Image_Item :: struct {
 	pixels:  []u8,
 	moving:  ^glib.Bytes,
 	bytes:   ^glib.Bytes,
+	held:    Maybe(Picture),
 }
 
 images_open :: proc(page: ^Page) {
@@ -167,6 +168,9 @@ job_free :: proc "c" (data: rawptr) {
 		if item.bytes != nil {
 			glib.bytes_unref(item.bytes)
 		}
+		if held, has := item.held.?; has {
+			picture_drop(held)
+		}
 	}
 	delete(job.items)
 	store_leave(job.store)
@@ -250,31 +254,30 @@ store_find :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (pic
 	return
 }
 
-store_has :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> bool {
+store_hold :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (picture: Picture, ok: bool) {
 	sync.guard(&store.lock)
-	_, ok := store_find(store, address, wanted)
-	return ok
+	picture = store_find(store, address, wanted) or_return
+	return picture_hold(picture), true
+}
+
+@(private = "file")
+picture_hold :: proc(picture: Picture) -> Picture {
+	if picture.still != nil {
+		gobj.object_ref(picture.still)
+	}
+	if picture.bytes != nil {
+		glib.bytes_ref(picture.bytes)
+	}
+	return picture
 }
 
 @(private = "file")
 store_picture :: proc(store: ^Image_Store, item: Image_Item) -> (picture: Picture, ok: bool) {
 	address, wanted := item.address, item.wanted
-	hold :: proc(picture: Picture) -> Picture {
-		if picture.still != nil {
-			gobj.object_ref(picture.still)
-		}
-		if picture.bytes != nil {
-			glib.bytes_ref(picture.bytes)
-		}
-		return picture
+	if held, has := item.held.?; has {
+		return picture_hold(held), true
 	}
-	sync.lock(&store.lock)
-	picture, ok = store_find(store, address, wanted)
-	if ok {
-		picture = hold(picture)
-	}
-	sync.unlock(&store.lock)
-	if ok {
+	if picture, ok = store_hold(store, address, wanted); ok {
 		return
 	}
 	bytes := item.bytes != nil ? glib.bytes_ref(item.bytes) : image_bytes(address, store.folder)
@@ -283,7 +286,7 @@ store_picture :: proc(store: ^Image_Store, item: Image_Item) -> (picture: Pictur
 	}
 	defer glib.bytes_unref(bytes)
 	picture = picture_read(bytes, item.bytes == nil) or_return
-	kept := hold(picture)
+	kept := picture_hold(picture)
 	if area := picture.size.x * picture.size.y; !picture.drawing && area > LARGEST_STILL {
 		scale := max(math.sqrt(f64(LARGEST_STILL) / f64(area)), min(f64(wanted.x) / f64(picture.size.x), 1))
 		size := [2]int{max(int(f64(picture.size.x) * scale), 1), max(int(f64(picture.size.y) * scale), 1)}

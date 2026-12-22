@@ -78,6 +78,8 @@ test_svg_size :: proc(t: ^testing.T) {
 	testing.expect_value(t, size("<svg width='200' viewBox='0 0 100 50'>"), [2]f64{200, 100})
 	testing.expect_value(t, size("<svg width='&w;' height='5'>"), [2]f64{})
 	testing.expect_value(t, size("<svg width='9' style='max-width: 5px; width: 600px;height:300px'>"), [2]f64{600, 300})
+	testing.expect_value(t, size("<svg aria-label=\" a > b width='1' height='1'\" width=\"600\" height = '300'><rect width='5'/>"), [2]f64{600, 300})
+	testing.expect_value(t, size("<svg width='10vw' height='2em' viewBox='0 0 20 10'>"), [2]f64{64, 32})
 	testing.expect_value(t, size("<svg>"), [2]f64{})
 	testing.expect_value(t, size("<!-- <svg width='1'"), [2]f64{})
 }
