@@ -619,6 +619,30 @@ test_the_opacity_of_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, shown, 0, 18, 50), RED)
 }
 
+@(test)
+test_text_of_any_size_keeps_the_rest_of_the_drawing :: proc(t: ^testing.T) {
+	for text in ([]string{
+		`<text font-size="0.001">a 😀</text>`,
+		`<text font-size="13" transform="scale(1 0.001)">a 😀</text>`,
+		`<text font-size="13" transform="scale(3 0.15) rotate(-90)">a 😀</text>`,
+		`<text font-size="13" transform="scale(30000)">a 😀</text>`,
+	}) {
+		source := strings.concatenate({`<svg viewBox="0 0 100 100"><g opacity="0.5">`, text, `</g><rect x="50" y="50" width="50" height="50" fill="#ff0000"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 0, 75, 75), RED)
+	}
+}
+
+@(test)
+test_a_shadow_is_soft_and_beside_its_shape :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><defs><filter id="f"><feDropShadow dx="20" dy="0" stdDeviation="4" flood-color="#0000ff" flood-opacity="1"/></filter></defs><rect x="20" y="20" width="40" height="60" fill="#ff0000" filter="url(#f)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	near, edge, far := pixel(t, source, 0, 64, 50), pixel(t, source, 0, 80, 50), pixel(t, source, 0, 97, 50)
+	testing.expect(t, near[0] > 240 && near[2] == 0)
+	testing.expect(t, edge[3] > 90 && edge[3] < 165)
+	testing.expect(t, far[3] < 10)
+	testing.expect(t, pixel(t, source, 0, 5, 50)[3] < 10)
+}
+
 // A picture in the drawing is not drawn here, so the drawing is refused:
 // the host draws it, with the picture. A figure is not refused.
 @(test)

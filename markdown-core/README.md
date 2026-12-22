@@ -87,8 +87,8 @@ the name. Everything else is the same on every platform.
 | `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) | `fonts_linux.odin`, `paragraph_linux.odin`, `line_linux.odin`, `glyphs_linux.odin` (HarfBuzz, Fontconfig, Cairo) |
 | `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) | not yet |
 
-`text/shape_darwin.odin` is of the same kind: it draws the path of a
-shape.
+`text/shape_darwin.odin`, `svg/draw_darwin.odin`, and `svg/draw_linux.odin`
+are of the same kind: they draw the path of a shape, and an SVG.
 
 A formula of math ("$…$", "$$…$$", a fenced block of the language
 `math`) is one object of the text of its block, as an image is. Its
