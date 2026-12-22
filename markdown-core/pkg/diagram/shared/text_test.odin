@@ -508,9 +508,9 @@ test_label_linear_time :: proc(t: ^testing.T) {
 	// Many pieces without width wrap in linear time (the upstream test allows a second).
 	for hint in ([]string{"\u00ad", "\u200b"}) {
 		text := strings.concatenate({strings.repeat("a", 22), strings.repeat(strings.concatenate({"\u0300", hint}), 24000), "i xx"})
-		start := time.tick_now()
+		start := cpu_time()
 		layout_label(text, false, METRICS_MEASURER, 16, 200)
-		testing.expect(t, time.tick_since(start) < time.Second)
+		testing.expect(t, cpu_time() - start < time.Second)
 	}
 	free_all(context.temp_allocator)
 }
