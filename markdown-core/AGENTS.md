@@ -35,7 +35,7 @@ finds something that does not work.
 | | |
 | --- | --- |
 | Where | `markdown-core/` (the core), `md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
-| How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a build with `RendererSetting.startNativeOnce` stores `native` in every install, also over a stored `web`, one time only; a choice after that stays. With no Metal device it stores nothing, and `web` is the fallback. |
+| How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a build with `RendererSetting.startNativeOnce` stores `native` in every install, also over a stored `web`, one time only; a choice after that stays. With no Metal device it stores nothing, and `web` is the fallback. The call must come before the first read of `RendererSetting.current`. It is a stored value and not a native fallback, because a fallback needs a Metal check on the main thread at each launch. |
 | For one launch | `--args -MarkdownPreview.renderer native` |
 | First pull request | #665 |
 
