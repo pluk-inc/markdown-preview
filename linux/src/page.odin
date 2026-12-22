@@ -3,6 +3,7 @@ package main
 import "base:runtime"
 import "core:fmt"
 import "core:math"
+import "core:strings"
 import "core:time"
 
 import mdcore "../../markdown-core/src"
@@ -33,6 +34,11 @@ Page :: struct {
 	stale_style:   bool,
 	refreshes:     bool,
 	ink:           gtk.RGBA,
+	pointer:       Pointer,
+	folder:        string,
+	waiting_place: string,
+	link_opened:   Link_Opened,
+	link_data:     rawptr,
 }
 
 Page_Class :: struct {
@@ -73,18 +79,35 @@ page_new :: proc() -> ^Page {
 	return cast(^Page)gobj.object_new(page_get_type(), nil)
 }
 
-page_open :: proc(page: ^Page, markdown: string) {
+page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
+	delete(page.folder)
+	page.folder = strings.clone(folder)
 	page.has_document = true
 	page.goal = nil
 	mdcore.mdcore_select_none(page.frames.core)
 	mdcore.mdcore_set_markdown(page.frames.core, raw_data(markdown), i64(len(markdown)))
 	page_lay_out(page)
 	scroll_to(page, gtk.adjustment_get_lower(page.adjustments[.VERTICAL]))
+	pointer_forget(page)
+	delete(page.waiting_place)
+	page.waiting_place = strings.clone(fragment)
+	go_to_waiting_place(page)
 	gtk.widget_queue_draw(page)
+}
+
+@(private = "file")
+go_to_waiting_place :: proc(page: ^Page) {
+	if page.waiting_place != "" && page.fitted.scale != 0 {
+		page_go(page, page.waiting_place)
+		delete(page.waiting_place)
+		page.waiting_place = ""
+		free_all(context.temp_allocator)
+	}
 }
 
 page_frame_done :: proc(page: ^Page) {
 	update_area(page)
+	pointer_update(page)
 	if page.shown < page.frames.done {
 		gtk.widget_queue_draw(page)
 	}
@@ -132,6 +155,7 @@ class_init :: proc "c" (class: ^gobj.TypeClass, _: glib.pointer) {
 	gobj.object_class_override_property(object, u32(Property.VAdjustment), "vadjustment")
 	gobj.object_class_override_property(object, u32(Property.HScroll_Policy), "hscroll-policy")
 	gobj.object_class_override_property(object, u32(Property.VScroll_Policy), "vscroll-policy")
+	pointer_class(widget)
 	gtk.widget_class_set_css_name(widget, "mdpage")
 }
 
@@ -150,9 +174,7 @@ instance_init :: proc "c" (instance: ^gobj.TypeInstance, _: glib.pointer) {
 	keys := gtk.event_controller_key_new()
 	gobj.signal_connect(keys, "key-pressed", key_pressed, page)
 	gtk.widget_add_controller(page, keys)
-	click := gtk.gesture_click_new()
-	gobj.signal_connect(click, "pressed", pressed, page)
-	gtk.widget_add_controller(page, cast(^gtk.EventController)click)
+	pointer_init(page)
 
 	manager := adw.style_manager_get_default()
 	for signal in ([]cstring{"notify::dark", "notify::accent-color", "notify::document-font-name", "notify::monospace-font-name"}) {
@@ -169,6 +191,9 @@ dispose :: proc "c" (object: ^gobj.Object) {
 		drop_adjustment(page, orientation)
 	}
 	if page.frames != nil {
+		pointer_end(page)
+		delete(page.folder)
+		delete(page.waiting_place)
 		frames_stop(page.frames)
 		page.frames = nil
 	}
@@ -228,7 +253,6 @@ set_adjustment :: proc(page: ^Page, orientation: gtk.Orientation, wanted: ^gtk.A
 	update_area(page)
 }
 
-@(private = "file")
 update_area :: proc(page: ^Page) {
 	vertical, horizontal := page.adjustments[.VERTICAL], page.adjustments[.HORIZONTAL]
 	if page.frames == nil || vertical == nil || page.fitted.scale == 0 {
@@ -248,8 +272,8 @@ update_area :: proc(page: ^Page) {
 	}
 }
 
-@(private = "file")
 scroll_to :: proc(page: ^Page, y: f64) {
+	page.goal = nil
 	gtk.adjustment_set_value(page.adjustments[.VERTICAL], y)
 }
 
@@ -268,7 +292,6 @@ scrolled :: proc "c" (_: ^gtk.Adjustment, page: ^Page) {
 	ask_frame(page)
 }
 
-@(private = "file")
 ask_frame :: proc(page: ^Page) {
 	if !page.has_document || page.fitted.scale == 0 || !gtk.widget_get_mapped(page) {
 		return
@@ -314,6 +337,7 @@ page_lay_out :: proc(page: ^Page) {
 		style_give(core, page)
 	}
 	page.fitted = place
+	clear(&page.pointer.note_returns)
 	mdcore.mdcore_resize(core, f64(place.width) / place.scale, f64(place.height) / place.scale, place.scale)
 	update_area(page)
 	ask_frame(page)
@@ -336,7 +360,12 @@ fit :: proc(page: ^Page) {
 @(private = "file")
 size_allocate :: proc "c" (widget: ^gtk.Widget, width, height, baseline: i32) {
 	context = runtime.default_context()
-	fit(cast(^Page)widget)
+	page := cast(^Page)widget
+	fit(page)
+	go_to_waiting_place(page)
+	if page.pointer.menu != nil {
+		gtk.popover_present(cast(^gtk.Popover)page.pointer.menu)
+	}
 }
 
 @(private = "file")
@@ -422,11 +451,6 @@ css_changed :: proc "c" (widget: ^gtk.Widget, change: ^gtk.CssStyleChange) {
 style_changed :: proc "c" (_: ^adw.StyleManager, _: ^gobj.ParamSpec, page: ^Page) {
 	page.stale_style = true
 	gtk.widget_queue_allocate(page)
-}
-
-@(private = "file")
-pressed :: proc "c" (_: ^gtk.GestureClick, _: i32, _, _: f64, page: ^Page) {
-	gtk.widget_grab_focus(page)
 }
 
 @(private = "file")

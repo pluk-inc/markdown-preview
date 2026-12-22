@@ -64,6 +64,19 @@ same() {
     [ "$(different "$1" "$2")" = no ] || fail "$3"
 }
 
+# The clipboard, or the selection that the middle button pastes (`primary`).
+copied() {
+    got=$(timeout 5 xclip -o -selection "$1")
+    [ "$got" = "$2" ] || fail "$3: \"$got\""
+}
+
+click() {
+    xdotool mousemove "$1" "$2"
+    sleep 0.1
+    xdotool click --repeat "${3:-1}" --delay 60 "${4:-1}"
+    sleep 0.4
+}
+
 start() {
     "$APP" "$1" 2>"$LOG" &
     PID=$!

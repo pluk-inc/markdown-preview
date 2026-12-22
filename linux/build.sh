@@ -12,5 +12,10 @@ case "$(uname -m)" in
 esac
 mkdir -p "$OUT"
 "$CORE/pkg/md4c/build.sh" "$OUT"
-odin build "$HERE/src" -out:"$OUT/markdown-preview" -o:speed \
-    -collection:gtk="$HERE/bindings" -extra-linker-flags:"-L$OUT -L$MATH" "$@"
+if [ "${1:-}" = test ]; then
+    shift
+    set -- test "$HERE/src" -out:"$OUT/tests" "$@"
+else
+    set -- build "$HERE/src" -out:"$OUT/markdown-preview" -o:speed "$@"
+fi
+odin "$@" -collection:gtk="$HERE/bindings" -extra-linker-flags:"-L$OUT -L$MATH"
