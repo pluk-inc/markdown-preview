@@ -1,7 +1,6 @@
 package renderer
 
 import "../base"
-import "../text"
 import "core:fmt"
 import "core:mem"
 import "core:sync"
@@ -22,21 +21,48 @@ foreign libobjc {
 }
 
 @(private)
+object_retain :: proc(object: rawptr) {
+	if object != nil {
+		objc_retain(object)
+	}
+}
+
+@(private)
+object_release :: proc(object: rawptr) {
+	if object != nil {
+		objc_release(object)
+	}
+}
+
+@(private)
+buffer_make :: proc(quads: []base.Quad) -> Buffer {
+	size := len(quads) * size_of(base.Quad)
+	buffer := shared.device->newBufferWithLength(NS.UInteger(size), {})
+	if buffer != nil {
+		mem.copy_non_overlapping(buffer->contents(), raw_data(quads), size)
+	}
+	return buffer
+}
+
+@(private)
+texture_make :: proc(kind: Texture_Kind, width, height: int) -> Texture {
+	format: MTL.PixelFormat = kind == .Gray ? .R8Unorm : .BGRA8Unorm
+	desc := MTL.TextureDescriptor.texture2DDescriptorWithPixelFormat(format, NS.UInteger(width), NS.UInteger(height), false)
+	return shared.device->newTextureWithDescriptor(desc)
+}
+
+@(private)
+texture_write :: proc(texture: Texture, y, rows, row_size, stride: int, pixels: [^]u8) -> bool {
+	region := MTL.Region{{0, NS.UInteger(y), 0}, {texture->width(), NS.UInteger(rows), 1}}
+	texture->replaceRegion(region, 0, pixels, NS.UInteger(stride))
+	return true
+}
+
+@(private)
 Uniforms :: struct {
 	viewport: [2]f32,
 	scroll:   [2]f32,
 	fade:     [2]f32, // x: how much of each quad shows, 0 to 1; y: not used
-}
-
-// A frame that shows a part of the page moved up: the page from `cut`
-// of the view on (px from its top) shows what is `shift` px below it, so
-// the part of the page between is out of the frame. Between `fade_top`
-// and `cut`, the text and the pictures show by `alpha` (0 to 1) and the
-// rest as it is. The display list is as it is: for a part of the page
-// that comes into view or goes out of it over some frames.
-Slide :: struct {
-	cut, shift:      f32,
-	fade_top, alpha: f32,
 }
 
 // The device, the command queue and the pipeline are the same for every
@@ -94,24 +120,16 @@ shared_make :: proc() {
 	objc_release(library)
 }
 
-// Quads on the GPU. Each new list gets a new buffer, so a frame that the
-// GPU still draws keeps the buffer it was given.
-@(private)
-Quad_Buffer :: struct {
-	buffer: ^MTL.Buffer,
-	count:  int,
-}
-
-@(private)
-Atlas_Texture :: struct {
-	texture:    ^MTL.Texture,
-	generation: int,
-}
-
 // The pixels of a picture on the GPU: a texture of its own, not a place
 // in an atlas, so a picture of any size is one more texture and goes
 // when it is not shown.
-Picture_Pixels :: ^MTL.Texture
+Picture_Pixels :: Texture
+
+@(private)
+Buffer :: ^MTL.Buffer
+
+@(private)
+Texture :: ^MTL.Texture
 
 Renderer :: struct {
 	layer:         ^CA.MetalLayer,
@@ -157,12 +175,6 @@ has_surface :: proc(r: ^Renderer) -> bool {
 	return r.layer != nil
 }
 
-destroy :: proc(r: ^Renderer) {
-	release_objects(r)
-	pictures_destroy(r)
-	r^ = {}
-}
-
 // `page_width`: nothing of the page is drawn right of it, also not a table
 // that is wider than the page.
 resize :: proc(r: ^Renderer, width, height, scale, page_width: f32) {
@@ -173,35 +185,6 @@ resize :: proc(r: ^Renderer, width, height, scale, page_width: f32) {
 	}
 	r.layer->setContentsScale(f64(scale))
 	r.layer->setDrawableSize(CG.Size{f64(width * scale), f64(height * scale)})
-}
-
-@(private)
-replace_quads :: proc(q: ^Quad_Buffer, quads: []base.Quad) {
-	fresh: ^MTL.Buffer
-	if len(quads) > 0 {
-		size := len(quads) * size_of(base.Quad)
-		fresh = shared.device->newBufferWithLength(NS.UInteger(size), {})
-		if fresh == nil {
-			return // out of memory: keep what the GPU has
-		}
-		mem.copy_non_overlapping(fresh->contents(), raw_data(quads), size)
-	}
-	if q.buffer != nil {
-		objc_release(q.buffer)
-	}
-	q.buffer, q.count = fresh, len(quads)
-}
-
-set_display :: proc(r: ^Renderer, rects, glyphs: []base.Quad, pictures: []base.Shown_Picture) {
-	replace_quads(&r.rects, rects)
-	replace_quads(&r.glyphs, glyphs)
-	quads := picture_quads(r, pictures)
-	replace_quads(&r.pictures, quads)
-	// With no room for the new quads the buffer is the one of before:
-	// no picture is drawn from it with the numbers of the new list.
-	if r.pictures.count != len(quads) {
-		clear(&r.draws)
-	}
 }
 
 // Makes the pixels of a picture on the GPU: rows of premultiplied BGRA
@@ -215,73 +198,16 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 		return
 	}
 	shared_init()
-	desc := MTL.TextureDescriptor.texture2DDescriptorWithPixelFormat(.BGRA8Unorm, NS.UInteger(width), NS.UInteger(height), false)
-	texture := shared.device->newTextureWithDescriptor(desc)
+	texture := texture_make(.Color, width, height)
 	if texture == nil {
 		return
 	}
-	region := MTL.Region{{0, 0, 0}, {NS.UInteger(width), NS.UInteger(height), 1}}
-	texture->replaceRegion(region, 0, pixels, NS.UInteger(stride))
+	texture_write(texture, 0, height, width * 4, stride, pixels)
 	return {texture = texture, width = width, height = height}
 }
 
 picture_drop :: proc(picture: Picture_Texture) {
-	if picture.texture != nil {
-		objc_release(picture.texture)
-	}
-}
-
-set_selection :: proc(r: ^Renderer, quads: []base.Quad) {
-	if !has_surface(r) {
-		return
-	}
-	replace_quads(&r.selection, quads)
-}
-
-set_overlay :: proc(r: ^Renderer, quads: []base.Quad) {
-	replace_quads(&r.overlay, quads)
-}
-
-// Sends the atlas rows that changed since the last call. `always` makes the
-// texture also when the atlas is empty.
-@(private)
-sync_atlas :: proc(atlas: ^text.Atlas, t: ^Atlas_Texture, format: MTL.PixelFormat, always := false) {
-	dirty := atlas.dirty_y1 > atlas.dirty_y0 && atlas.pixels != nil
-	if t.texture != nil && t.generation != atlas.generation {
-		// The atlas was emptied or grew. A new texture, so a frame that the
-		// GPU still draws keeps the old pixels.
-		objc_release(t.texture)
-		t.texture = nil
-		if atlas.pixels != nil && atlas.pen_y + atlas.row_h > 0 {
-			atlas.dirty_y0, atlas.dirty_y1 = 0, atlas.pen_y + atlas.row_h
-			dirty = true
-		}
-	}
-	if !dirty && !(always && t.texture == nil) {
-		return
-	}
-	if t.texture == nil {
-		desc := MTL.TextureDescriptor.texture2DDescriptorWithPixelFormat(format, NS.UInteger(atlas.w), NS.UInteger(atlas.h), false)
-		t.texture = shared.device->newTextureWithDescriptor(desc)
-		t.generation = atlas.generation
-	}
-	if t.texture == nil || !dirty {
-		return // no texture: the rows stay dirty for the next call
-	}
-	y0, rows := atlas.dirty_y0, atlas.dirty_y1 - atlas.dirty_y0
-	region := MTL.Region{{0, NS.UInteger(y0), 0}, {NS.UInteger(atlas.w), NS.UInteger(rows), 1}}
-	t.texture->replaceRegion(region, 0, &atlas.pixels[y0 * atlas.w * atlas.bpp], NS.UInteger(atlas.w * atlas.bpp))
-	atlas.dirty_y0, atlas.dirty_y1 = atlas.h, 0
-}
-
-sync_atlases :: proc(r: ^Renderer, cache: ^text.Glyph_Cache) {
-	if cache.gray.w == 0 {
-		return // no scale yet
-	}
-	// The gray texture always exists, so a page with no text (a rule, only
-	// emoji) still draws.
-	sync_atlas(&cache.gray, &r.gray, .R8Unorm, true)
-	sync_atlas(&cache.color, &r.color, .BGRA8Unorm)
+	object_release(picture.texture)
 }
 
 @(private)
@@ -291,67 +217,6 @@ draw_quads :: proc(enc: ^MTL.RenderCommandEncoder, q: ^Quad_Buffer) {
 	}
 	enc->setVertexBuffer(q.buffer, 0, 0)
 	enc->drawPrimitives(.TriangleStrip, 0, 4, NS.UInteger(q.count))
-}
-
-// All that one frame draws: a copy of the renderer's state with its own
-// references to the buffers and the textures. It is taken while the caller
-// holds the view's state and drawn after, so the wait for a drawable holds
-// no other call.
-Frame :: struct {
-	// The list of the pictures (`draws`) is a copy, memory of the frame,
-	// with a reference to each texture; the textures by number are not
-	// the frame's.
-	using state: Renderer,
-	scroll_px:   f32,
-	slide:       Maybe(Slide),
-}
-
-// The GPU objects that a renderer, or a frame, has a reference to: the
-// buffers and the textures of the glyphs. The textures of the pictures
-// are the renderer's (`Renderer.textures`); a frame has its own
-// references to the ones that it draws.
-@(private)
-objects :: proc(r: ^Renderer) -> [7]rawptr {
-	return {r.rects.buffer, r.selection.buffer, r.glyphs.buffer, r.overlay.buffer, r.gray.texture, r.color.texture, r.pictures.buffer}
-}
-
-@(private)
-release_objects :: proc(r: ^Renderer) {
-	for object in objects(r) {
-		if object != nil {
-			objc_release(object)
-		}
-	}
-}
-
-frame_begin :: proc(r: ^Renderer, scroll_px: f32, slide: Maybe(Slide) = nil) -> Frame {
-	for object in objects(r) {
-		if object != nil {
-			objc_retain(object)
-		}
-	}
-	frame := Frame{state = r^, scroll_px = scroll_px, slide = slide}
-	frame.textures, frame.draws = nil, nil
-	if len(r.draws) > 0 {
-		frame.draws = make([dynamic]Picture_Draw, 0, len(r.draws))
-		for draw in r.draws {
-			if entry, has := r.textures[draw.id]; has {
-				objc_retain(entry.texture)
-				append(&frame.draws, Picture_Draw{draw.id, draw.quad, entry.texture})
-			}
-		}
-	}
-	return frame
-}
-
-@(private)
-frame_release :: proc(f: ^Frame) {
-	release_objects(&f.state)
-	for draw in f.draws {
-		objc_release(draw.texture)
-	}
-	delete(f.draws)
-	f.draws = nil
 }
 
 // An image of the layer that a frame draws into.
@@ -427,17 +292,7 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 		enc->setRenderPipelineState(shared.pipeline)
 		enc->setFragmentTexture(f.gray.texture, 0)
 		enc->setFragmentTexture(f.color.texture != nil ? f.color.texture : f.gray.texture, 1)
-		// The bands of a slide (`Slide`): the page down to the part that
-		// fades, that part down to the cut, and from the cut on what is
-		// `shift` below it. With no slide, all of the view is the last.
-		slide := f.slide.? or_else Slide{}
-		cut := min(NS.UInteger(max(slide.cut, 0)), height)
-		top := min(NS.UInteger(max(slide.fade_top, 0)), cut)
-		bands := [3]struct {
-			y, end:        NS.UInteger,
-			scroll, alpha: f32,
-		}{{0, top, f.scroll_px, 1}, {top, cut, f.scroll_px, slide.alpha}, {cut, height, f.scroll_px + slide.shift, 1}}
-		for band in bands {
+		for band in frame_bands(f, int(height)) {
 			if band.end <= band.y {
 				continue
 			}
@@ -446,7 +301,7 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 				scroll   = {0, band.scroll},
 				fade     = {1, 0},
 			}
-			MTL.RenderCommandEncoder_setScissorRects_slice(enc, {MTL.ScissorRect{y = band.y, width = width, height = band.end - band.y}})
+			MTL.RenderCommandEncoder_setScissorRects_slice(enc, {MTL.ScissorRect{y = NS.UInteger(band.y), width = width, height = NS.UInteger(band.end - band.y)}})
 			enc->setVertexBytes(&uniforms, size_of(Uniforms), 1)
 			// A texture in each place that the shader has, also with no picture.
 			enc->setFragmentTexture(f.gray.texture, 2)

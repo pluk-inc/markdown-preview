@@ -85,7 +85,7 @@ the name. Everything else is the same on every platform.
 | Package | Shared | Apple systems | Linux |
 | --- | --- | --- | --- |
 | `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) | `fonts_linux.odin`, `paragraph_linux.odin`, `line_linux.odin`, `glyphs_linux.odin` (HarfBuzz, Fontconfig, Cairo) |
-| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) | not yet |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels), `frame.odin` (what a frame draws), `paper.odin`, `paper_svg.odin` (print and export) | `metal_darwin.odin`, `shaders/quad.metal` (Metal), `paper_darwin.odin` | `gl_linux.odin`, `shaders/quad.vert`, `shaders/quad.frag` (OpenGL ES 3), `paper_linux.odin` |
 
 `text/shape_darwin.odin`, `svg/draw_darwin.odin`, and `svg/draw_linux.odin`
 are of the same kind: they draw the path of a shape, and an SVG.
@@ -123,6 +123,9 @@ needs the Odin compiler and Xcode's C and Metal compilers:
 ```bash
 brew install odin
 ```
+
+On Linux `build.sh` builds the library for the machine that it runs on;
+`guide/linux.md` has what it needs.
 
 To build the library by hand:
 
