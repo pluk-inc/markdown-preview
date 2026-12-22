@@ -7,7 +7,7 @@ VEC2_LEN :: 2
 VEC3_LEN :: 3
 VEC4_LEN :: 4
 
-simd4f_t :: struct {
+simd4f_t :: struct #align(16) {
     x: f32,
     y: f32,
     z: f32,

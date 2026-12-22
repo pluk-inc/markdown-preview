@@ -76,12 +76,14 @@ TYPE_GLYPH_ITEM :: glyph_item_get_type
 TYPE_GLYPH_ITEM_ITER :: glyph_item_iter_get_type 
 TYPE_TAB_ARRAY :: tab_array_get_type 
 TYPE_LAYOUT :: layout_get_type 
-ERROR :: `(pango_layout_deserialize_error_quark ())`
+ERROR :: layout_deserialize_error_quark
 TYPE_LAYOUT_LINE :: layout_line_get_type 
 TYPE_LAYOUT_ITER :: layout_iter_get_type 
 TYPE_RENDERER :: renderer_get_type
 
-hb_feature_t :: rawptr
+hb_feature_t :: struct {
+    tag, value, start, end: u32,
+}
 hb_font_t :: rawptr
 Coverage :: struct #packed {}
 
