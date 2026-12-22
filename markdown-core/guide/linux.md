@@ -63,7 +63,8 @@ and the library itself do not build there yet. There is no app.
   outlines from HarfBuzz for text that is very large, or both turned and
   stretched. A tiny emoji is such an error too.
 - Cairo has no blur: a shadow is three box blurs of the cover of the
-  element, the approximation that the SVG specification gives.
+  element, the approximation that the SVG specification gives. An element
+  outside the picture casts no shadow into it (no diagram has one).
 
 ## Tests
 

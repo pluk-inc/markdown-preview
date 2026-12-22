@@ -1523,8 +1523,6 @@ opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
 	return 1
 }
 
-// Where an SVG in the drawing shows, which clips it, and the transform
-// from its view box to that place. False when it has no size.
 viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, ok: bool) {
 	x, _ := live_number(s, id, "x")
 	y, _ := live_number(s, id, "y")
@@ -1555,8 +1553,6 @@ viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matri
 	return place, viewport_matrix({box[0], box[1], box[2], box[3]}, place, align, slice), true
 }
 
-// The number of an attribute, or `fallback` when it has none; and the one
-// at the time of the draw.
 attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> f64 {
 	value, has := attr(s, id, key)
 	return has ? number(value, fallback) : fallback
@@ -1568,15 +1564,12 @@ live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, ha
 	return number(written), has
 }
 
-// The element that an attribute refers to ("url(#name)").
 referred :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (element: xml.Element_ID, known: bool) {
 	written := attr(s, id, key) or_return
 	name := url_of(written) or_return
 	return s.ids[name]
 }
 
-// The shadow of an element, in the pixels of the picture and not in the
-// units of the drawing. `m`: the transform to the pixels.
 Shadow :: struct {
 	dx, dy, blur: f64,
 	color:        [4]f64,

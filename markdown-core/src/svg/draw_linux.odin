@@ -162,7 +162,11 @@ shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, o
 	cairo.paint(drawn)
 	cairo.destroy(drawn)
 	cairo.surface_flush(cover)
-	blur(cairo.image_surface_get_data(cover), w, h, int(cairo.image_surface_get_stride(cover)), shadow.blur)
+	pixels := cairo.image_surface_get_data(cover)
+	if pixels == nil {
+		return
+	}
+	blur(pixels, w, h, int(cairo.image_surface_get_stride(cover)), shadow.blur)
 	cairo.surface_mark_dirty(cover)
 	cairo.set_source_rgba(cr, shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a * opacity)
 	cairo.mask_surface(cr, cover, x0 + shadow.dx, y0 + shadow.dy)
