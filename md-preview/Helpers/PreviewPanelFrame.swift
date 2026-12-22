@@ -261,7 +261,6 @@ private final class PreviewPanelFrame: NSView {
     private weak var fullScreenMaterial: NSView?
     private var frameBeforeFill: NSRect?
     private let card = NSView()
-    /// The frame of the card in the window, or `nil` with no window.
     var contentFrameInWindow: NSRect? {
         guard window != nil else { return nil }
         layoutSubtreeIfNeeded()
