@@ -20,18 +20,14 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     /// (about 4 ms of a launch).
     static func sharedDefaults() -> UserDefaults? { cachedSharedDefaults }
 
-    /// The name of the shared settings' domain; nil with no app group.
-    static let sharedSuiteName: String? = {
+    // `UserDefaults` is thread-safe; it is not marked Sendable.
+    nonisolated(unsafe) private static let cachedSharedDefaults: UserDefaults? = {
         guard let identifier = Bundle.main.object(
             forInfoDictionaryKey: appGroupInfoKey
         ) as? String,
               !identifier.isEmpty else { return nil }
-        return identifier
+        return UserDefaults(suiteName: identifier)
     }()
-
-    // `UserDefaults` is thread-safe; it is not marked Sendable.
-    nonisolated(unsafe) private static let cachedSharedDefaults: UserDefaults? =
-        sharedSuiteName.flatMap(UserDefaults.init(suiteName:))
 
     static func read(from defaults: UserDefaults?) -> Self {
         guard let rawValue = defaults?.string(forKey: defaultsKey),

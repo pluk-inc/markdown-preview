@@ -90,7 +90,7 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
     }
 
     /// `sourceFrame` gives where the diagram is on the screen
-    /// (`PreviewPanelWindow.sourceFrame`).
+    /// (`PreviewPanelWindow.setSource`).
     func present(_ request: Request, relativeTo parentWindow: NSWindow?, sourceFrame: (() -> NSRect?)? = nil) {
         guard MermaidPopupSizing.canPresent(svgHTML: request.svgHTML) else { return }
 
@@ -101,7 +101,7 @@ final class MermaidDiagramPopup: NSObject, WKNavigationDelegate, NSWindowDelegat
         window.title = Self.title(for: request.sectionTitle)
         window.text = request.source
         load(svgHTML: request.svgHTML)
-        window.sourceFrame = sourceFrame
+        window.setSource(frame: sourceFrame, in: parentWindow)
         // A new window grows from the diagram when the web view has drawn it.
         window.present(waitsForContent: true)
         window.makeFirstResponder(webView)

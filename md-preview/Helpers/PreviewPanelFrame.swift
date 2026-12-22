@@ -20,16 +20,29 @@ final class PreviewPanelWindow: NSWindow {
     }
 
     /// Where the item that the window shows is on the screen now, or `nil`
-    /// when none of it shows. The window grows from there when it opens
-    /// and goes back to it when it closes, as the system's panel does
-    /// (`WindowZoomTransition`). With none, it opens as a new window of
-    /// the system does, and closes with no move.
-    var sourceFrame: (() -> NSRect?)?
+    /// when none of it shows, and the window of its page. The window grows
+    /// from there when it opens and goes back to it when it closes, as the
+    /// system's panel does (`WindowZoomTransition`), and a picture of the
+    /// item in its page turns into the content on the way. With no place,
+    /// it opens as a new window of the system does, and closes with no move.
+    func setSource(frame: (() -> NSRect?)?, in page: NSWindow?) {
+        sourceFrame = frame
+        sourceWindow = page
+    }
 
-    private lazy var zoom = WindowZoomTransition(window: self)
-    /// The window is on the screen and not seen: it grows from this
-    /// rectangle at `reveal`.
-    private var waitingSource: NSRect?
+    private var sourceFrame: (() -> NSRect?)?
+    private weak var sourceWindow: NSWindow?
+
+    private lazy var zoom = WindowZoomTransition(
+        window: self,
+        contentFrame: { [weak self] in self?.panelFrame?.contentFrameInWindow },
+        picture: { [weak self] frame in
+            guard let page = self?.sourceWindow, page.isVisible else { return nil }
+            return page.serverPicture(of: frame)
+        })
+    /// The window is on the screen and not seen: it grows from its item
+    /// at `reveal`.
+    private var isWaiting = false
     private var isClosing = false
     /// How many waits for content started: the end of an old one does nothing.
     private var waits = 0
@@ -108,7 +121,7 @@ final class PreviewPanelWindow: NSWindow {
     }
 
     /// Shows the window and gives it the keys. A window that was not on
-    /// the screen grows from its item (`sourceFrame`): at once, or with
+    /// the screen grows from its item (`setSource`): at once, or with
     /// `waitsForContent` at `reveal`, so that it grows with its content
     /// in it.
     func present(waitsForContent: Bool = false) {
@@ -123,8 +136,8 @@ final class PreviewPanelWindow: NSWindow {
             // A window that still waits for its content has another item
             // now: it grows from that one, or shows with no move when
             // that one has no place.
-            if waitingSource != nil {
-                waitingSource = source
+            if isWaiting {
+                isWaiting = source != nil
                 if let source {
                     zoom.prepareToOpen(from: source)
                     startWait()
@@ -139,8 +152,8 @@ final class PreviewPanelWindow: NSWindow {
         animationBehavior = .none
         zoom.prepareToOpen(from: source)
         makeKeyAndOrderFront(nil)
-        guard waitsForContent else { return zoom.run(.open, source: source) }
-        waitingSource = source
+        guard waitsForContent else { return zoom.open() }
+        isWaiting = true
         startWait()
     }
 
@@ -157,31 +170,35 @@ final class PreviewPanelWindow: NSWindow {
 
     /// The content of a window that waited for it is ready.
     func reveal() {
-        guard let source = waitingSource else { return }
-        waitingSource = nil
-        zoom.run(.open, source: source)
+        guard isWaiting else { return }
+        isWaiting = false
+        zoom.open()
     }
 
     override func close() {
         guard !isClosing else { return }
-        let waited = waitingSource != nil
-        waitingSource = nil
+        let waited = isWaiting
+        isWaiting = false
         guard !waited, isVisible, !styleMask.contains(.fullScreen), WindowZoomTransition.isAvailable,
               let source = sourceFrame?() else {
             // The window goes first: it never shows at its full size here.
-            let moved = waited || zoom.isRunning
-            super.close()
+            let moved = waited || zoom.isActive
+            closeAndReleaseFrameName()
             if moved { zoom.cancel() }
             return
         }
         isClosing = true
-        zoom.run(.close, source: source) { [weak self] in self?.finishClose() }
+        zoom.close(to: source) { [weak self] in self?.finishClose() }
     }
 
     private func finishClose() {
         isClosing = false
+        closeAndReleaseFrameName()
+    }
+
+    private func closeAndReleaseFrameName() {
         super.close()
-        zoom.reset()
+        setFrameAutosaveName("")
     }
 
     // The system moves the window itself to full screen and to the Dock:
@@ -199,8 +216,8 @@ final class PreviewPanelWindow: NSWindow {
     /// its frame after this.
     private func endMoveForSystem() -> Bool {
         guard !isClosing else { return false }
-        if waitingSource != nil || zoom.isRunning {
-            waitingSource = nil
+        if isWaiting || zoom.isActive {
+            isWaiting = false
             zoom.cancel()
         }
         return true
@@ -249,6 +266,11 @@ private final class PreviewPanelFrame: NSView {
     private weak var fullScreenMaterial: NSView?
     private var frameBeforeFill: NSRect?
     private let card = NSView()
+    var contentFrameInWindow: NSRect? {
+        guard window != nil else { return nil }
+        layoutSubtreeIfNeeded()
+        return card.convert(card.bounds, to: nil)
+    }
     private var circleButtons: [(button: NSButton, image: NSImage)] = []
 
     fileprivate enum Metrics {

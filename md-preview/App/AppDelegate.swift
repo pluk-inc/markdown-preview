@@ -145,13 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
-        RendererSetting.moveToSharedSettings()
+        RendererSetting.startNativeOnce()
         ReleaseNotes.noteLaunch()
-        // Settings of the old bundle id that macOS kept out of reach move
-        // at a later launch: that install used the app before.
-        RendererSetting.chooseForNewInstall(
-            hasUsedAppBefore: ReleaseNotes.hadUsedAppBeforeLaunch
-                || BundleIdentifierMigration.isWaitingForSettings)
         NativeRendererWarmUp.start()
     }
 

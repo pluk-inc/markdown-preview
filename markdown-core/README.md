@@ -2,9 +2,9 @@
 
 The native renderer of Markdown Preview, written in
 [Odin](https://odin-lang.org). It parses a Markdown document, lays it out,
-and draws it on the GPU, without a web view. The app shows it when
-**Settings → Advanced → Use the experimental native renderer** is on; the
-web view stays the default renderer until this one has all of its features.
+and draws it on the GPU, without a web view. The app starts with
+it; **Settings → Advanced → Use the classic renderer** goes back to the web
+view.
 
 The core is a static library with a C API. It knows nothing about the app:
 a host gives it a surface to draw into, a style, and a document, and sends
@@ -33,7 +33,9 @@ markdown-core/
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
   BENCHMARKS.md    the main numbers over time, and how to measure them
-  AGENTS.md        state, decisions, open work, and timeline of the project
+  AGENTS.md        state, decisions, and rules of all of the core; read it first
+  guide/           decisions, rules, and open work, one file for each subject
+  TIMELINE.md      the project log, by date
 ```
 
 ## How it works
@@ -83,7 +85,7 @@ the name. Everything else is the same on every platform.
 | Package | Shared | Apple systems |
 | --- | --- | --- |
 | `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
-| `renderer` | `renderer.odin` (what a backend must have) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
 `text/shape_darwin.odin` is of the same kind: a font from the bytes of
 a font file, and the pixels of a shape from its outline, for formulas.

@@ -203,7 +203,7 @@ enum ReleaseNotes {
     /// Whether this install used the app before this launch: a build of
     /// any release wrote a key of use or recorded its build. Set by
     /// `noteLaunch()`.
-    private(set) static var hadUsedAppBeforeLaunch = false
+    private static var hadUsedAppBeforeLaunch = false
     private static var isAnnouncementScheduled = false
     private static var didHandleAnnouncement = false
 
