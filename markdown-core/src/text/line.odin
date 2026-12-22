@@ -54,6 +54,55 @@ line_restore :: proc(line: ^Line, p: ^Paragraph) {
 	}
 }
 
+// The empty line after `last`, the last line of a paragraph whose text
+// ends with a line break: where a caret after that break is, and where
+// text that is typed there goes. It has the heights of `last`. False
+// when `last` does not end the paragraph.
+paragraph_end_line :: proc(p: ^Paragraph, last: Line) -> (line: Line, ok: bool) {
+	if p == nil || p.len == 0 || last.end < p.len {
+		return
+	}
+	// A range of no length from the end: a line with no glyph.
+	handle := handle_make(p, p.len, p.len)
+	if handle == nil {
+		return
+	}
+	return Line{handle = handle, para = p, start = p.len, end = p.len, ascent = last.ascent, descent = last.descent}, true
+}
+
+// The left and the right edge of the text from the byte `from` to the
+// byte `to` of a line, for text of one direction: from the side of
+// `from` that its character starts at, to the side of `to` that the
+// character before it ends at. (Where the direction changes, the two
+// are one place for `line_x_for_index`: a word of Latin letters in a
+// line of Hebrew, with a space on each side, would have no width.)
+line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	first, second := line_x_directed(line, from, to)
+	return min(first, second), max(first, second)
+}
+
+line_x_directed :: proc(line: Line, from, to: int) -> (start, end: f32) {
+	start, _ = line_x_pair_for_index(line, from)
+	_, end = line_x_pair_for_index(line, to)
+	return
+}
+
+@(private)
+span_append :: proc(out: ^[dynamic][2]f32, lo, hi: f32) {
+	if hi <= lo {
+		return
+	}
+	if len(out) > 0 {
+		last := &out[len(out) - 1]
+		if lo <= last[1] + 0.5 && hi >= last[0] - 0.5 {
+			last[0] = min(last[0], lo)
+			last[1] = max(last[1], hi)
+			return
+		}
+	}
+	append(out, [2]f32{lo, hi})
+}
+
 // The line of the bytes `start` to `end` of a text, with no shaping: a
 // released line (`line_release`) with the width of `Widths` and the
 // heights of its fonts. `line_restore` shapes it.

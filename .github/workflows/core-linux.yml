@@ -1,0 +1,58 @@
+name: Core on Linux
+
+on:
+  pull_request:
+    paths:
+      - markdown-core/**
+      - samples/**
+      - .github/workflows/core-linux.yml
+  push:
+    branches: [main]
+    paths:
+      - markdown-core/**
+      - samples/**
+      - .github/workflows/core-linux.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: core test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            sha256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            sha256: 5bdba22447ea46a99765235e401c2ad83930f967f987aab1531ed76c3aa7ea3b
+    env:
+      ODIN: dev-2026-11
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries and the fonts
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates clang curl \
+            libcairo2-dev libfontconfig-dev libfreetype-dev libfribidi-dev \
+            libharfbuzz-dev libthai-dev libunibreak-dev \
+            fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono
+
+      - name: Install Odin
+        run: |
+          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-${{ matrix.arch }}-$ODIN.tar.gz"
+          echo "${{ matrix.sha256 }}  /tmp/odin.tar.gz" | sha256sum -c
+          mkdir /opt/odin
+          tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1
+          echo /opt/odin >> "$GITHUB_PATH"
+
+      - name: Test the core
+        run: markdown-core/test.sh

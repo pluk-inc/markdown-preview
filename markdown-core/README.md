@@ -82,10 +82,10 @@ the package `extensions/syntax`, with 38 languages.
 Two packages have a part for each platform, in files with the platform in
 the name. Everything else is the same on every platform.
 
-| Package | Shared | Apple systems |
-| --- | --- | --- |
-| `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) |
-| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
+| Package | Shared | Apple systems | Linux |
+| --- | --- | --- | --- |
+| `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) | `fonts_linux.odin`, `paragraph_linux.odin`, `line_linux.odin`, `glyphs_linux.odin` (HarfBuzz, Fontconfig, Cairo) |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) | not yet |
 
 `text/shape_darwin.odin` is of the same kind: it draws the path of a
 shape.

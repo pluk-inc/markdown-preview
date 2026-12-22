@@ -40,7 +40,9 @@
 package diagram_shared
 
 import "base:intrinsics"
+import "core:fmt"
 import "core:math"
+import "core:strconv"
 
 @(private = "file")
 fma :: #force_inline proc "contextless" (a, b, c: f64) -> f64 {
@@ -715,4 +717,13 @@ js_log2 :: proc "contextless" (x: f64) -> f64 {
 	val_lo += (y - ww) + val_hi
 	val_hi = ww
 	return val_lo + val_hi
+}
+
+power_of_ten :: proc(power: f64) -> f64 {
+	if math.is_nan(power) || math.is_inf(power) {
+		return math.pow(10, power)
+	}
+	buffer: [16]u8
+	value, _ := strconv.parse_f64(fmt.bprintf(buffer[:], "1e%d", int(power)))
+	return value
 }

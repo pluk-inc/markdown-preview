@@ -176,13 +176,14 @@ its subject.
 | `guide/page-look.md` | colors, list marks, alignment, line breaks, spacing |
 | `guide/accessibility.md` | VoiceOver in Read mode and Edit Mode |
 | `guide/quick-look.md` | the Quick Look extension |
+| `guide/linux.md` | the core on Linux |
 | `guide/paper.md` | print and export (PDF, PNG, HTML, EPUB) |
 
 ## Rules for the code
 
-- Platform code goes only in `text/*_darwin.odin`,
-  `renderer/*_darwin.odin`, and `svg/*_darwin.odin`
-  (`text/shape_darwin.odin` is one of the first). No CoreText,
+- Platform code goes only in files with the platform at the end of
+  their name (`text/*_darwin.odin`, `text/*_linux.odin`), in `text`,
+  `renderer`, and `svg`. No CoreText,
   CoreGraphics, or Metal type anywhere else, and none in the document
   model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
@@ -256,6 +257,7 @@ release.
 
 ```bash
 markdown-core/test.sh                      # unit tests, no window
+markdown-core/test.sh src/text             # the tests of some packages
 xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
 ```
 
@@ -282,8 +284,8 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- No CI job builds the Xcode app or has Odin, so CI does not compile the
-  core or run its tests yet.
+- No CI job builds the Xcode app or tests the core on a Mac. The job
+  "core test" runs the tests of the core that work on Linux.
 
 ## Numbers
 
