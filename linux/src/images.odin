@@ -6,6 +6,7 @@ import "core:math"
 import "core:slice"
 import "core:strings"
 import "core:sync"
+import "core:sys/posix"
 
 import mdcore "../../markdown-core/src"
 import adw "gtk:adwaita"
@@ -318,22 +319,28 @@ image_bytes :: proc(address, folder: string) -> ^glib.Bytes {
 		return nil
 	}
 	name := strings.clone_to_cstring(file.path, context.temp_allocator)
-	handle := gio.file_new_for_path(name)
-	defer gobj.object_unref(handle)
-	info := gio.file_query_info(handle, "standard::type,standard::size", .NONE, nil, nil)
-	if info == nil {
+	handle := posix.open(name, {.NONBLOCK, .CLOEXEC, .NOCTTY})
+	if handle < 0 {
 		return nil
 	}
-	defer gobj.object_unref(info)
-	if gio.file_info_get_file_type(info) != .REGULAR || gio.file_info_get_size(info) <= 0 || gio.file_info_get_size(info) > LARGEST_FILE {
+	defer posix.close(handle)
+	about: posix.stat_t
+	if posix.fstat(handle, &about) != .OK || !posix.S_ISREG(about.st_mode) || about.st_size <= 0 || about.st_size > LARGEST_FILE {
 		return nil
 	}
-	contents: cstring
-	length: glib.size
-	if !glib.file_get_contents(name, &contents, &length, nil) {
+	contents := cast([^]u8)glib.try_malloc(glib.size(about.st_size))
+	if contents == nil {
 		return nil
 	}
-	return glib.bytes_new_take(rawptr(contents), length)
+	length := 0
+	for length < int(about.st_size) {
+		count := posix.read(handle, contents[length:], uint(int(about.st_size) - length))
+		if count <= 0 {
+			break
+		}
+		length += int(count)
+	}
+	return glib.bytes_new_take(contents, glib.size(length))
 }
 
 @(private = "file")

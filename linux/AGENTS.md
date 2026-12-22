@@ -50,7 +50,8 @@ main thread.
   new systems). It gives no size without a full decode, so sizes come in groups
   of 8 and not all in one layout. Each picture that moves has a decoder of its
   own, which only its task uses: `gdk-pixbuf` changes the animation when it is
-  read. It starts again when it comes back into the view. How many times it
+  read. It starts again when it comes back into the view,
+  or goes on when it was away for less than one of its pictures. How many times it
   plays is what the decoder says; the new one of `gdk-pixbuf` plays forever.
 - A task that uses the temporary memory of Odin gives it back at its end: a
   thread of the pool of GLib that ends would keep its 4 MB.
