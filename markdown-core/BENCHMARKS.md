@@ -5406,7 +5406,8 @@ difference counts.
 the drawn frame 543 ms (the base 523, with runs 23 % apart), 2996 million
 instructions and 59.6 MB (the base 2999 and 59.4).
 
-Not measured: images in the app. The copies of the app for `app.py`, of
+Not measured: the pixels of images. `bench.m` gives the core none, so its
+run of `pictures` is the text and the places of the images. The copies of the app for `app.py`, of
 the base too, showed the document `pictures` with its places empty, so
 that run is left out. A signed Debug build draws its images and the
 diagrams of another document.
