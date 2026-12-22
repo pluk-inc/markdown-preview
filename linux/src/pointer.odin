@@ -312,10 +312,7 @@ drag_ended :: proc "c" (_: ^gtk.GestureDrag, _, _: f64, page: ^Page) {
 	was_drag := p.dragging
 	p.dragging = false
 	if was_drag || p.presses >= 2 {
-		if copied := selection(page); copied != nil {
-			gtk.gdk_clipboard_set_text(gtk.widget_get_primary_clipboard(page), copied)
-			delete(copied)
-		}
+		selection_offer(page)
 	}
 	if !was_drag {
 		clicked(page)
@@ -380,6 +377,14 @@ selection :: proc(page: ^Page) -> cstring {
 }
 
 @(private = "file")
+selection_offer :: proc(page: ^Page) {
+	if copied := selection(page); copied != nil {
+		gtk.gdk_clipboard_set_text(gtk.widget_get_primary_clipboard(page), copied)
+		delete(copied)
+	}
+}
+
+@(private = "file")
 actions_update :: proc(page: ^Page) {
 	has := page.has_document && mdcore.mdcore_has_selection(page.frames.core)
 	gtk.widget_action_set_enabled(page, "clipboard.copy", b32(has))
@@ -400,6 +405,7 @@ select_all_action :: proc "c" (widget: ^gtk.Widget, _: cstring, _: ^glib.Variant
 	context = runtime.default_context()
 	page := cast(^Page)widget
 	mdcore.mdcore_select_all(page.frames.core)
+	selection_offer(page)
 	actions_update(page)
 	ask_frame(page)
 }

@@ -64,7 +64,6 @@ same() {
     [ "$(different "$1" "$2")" = no ] || fail "$3"
 }
 
-# The clipboard, or the selection that the middle button pastes (`primary`).
 copied() {
     got=$(timeout 5 xclip -o -selection "$1")
     [ "$got" = "$2" ] || fail "$3: \"$got\""
