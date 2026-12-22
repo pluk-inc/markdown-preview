@@ -220,6 +220,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
 | 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
 | 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
+| 2026-12-22 | Local image refresh, M1 Pro, macOS 27.3.1 (see below) | – | – | – | 11.6 / 13.8 | 7.44 / 985 | 0.252 / 0.279 | 6.84 / 20.3 |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -5411,3 +5412,18 @@ run of `pictures` is the text and the places of the images. The copies of the ap
 the base too, showed the document `pictures` with its places empty, so
 that run is left out. A signed Debug build draws its images and the
 diagrams of another document.
+
+## Local image refresh (2026-12-22)
+
+Four alternating runs of all core cases on all 12 documents compared
+`e293e1f` with `aa2d70b` on an M1 Pro running macOS 27.3.1. The Mac
+was busy. The cases ran individually because the separate caret walk
+failed after moving up from a list marker on both builds.
+
+On the pictures document the core heap after layout was 7.99 MB on
+the base and 7.97 MB with the change. Typing at a caret placed by a
+click took 2.2% more instructions. A ten-run check of the typing case
+on prose and pictures measured 1.7% more for that step on pictures.
+The initial increase for a caret step in prose did not repeat.
+These measurements cover the core only. The app and its file watchers
+were outside the benchmark.
