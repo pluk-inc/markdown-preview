@@ -198,7 +198,7 @@ picture_drop :: proc(picture: Picture) {
 @(private = "file")
 job_work :: proc "c" (task: ^gio.Task, _, data: rawptr, _: ^gio.Cancellable) {
 	context = runtime.default_context()
-	defer free_all(context.temp_allocator)
+	defer runtime.default_temp_allocator_destroy(cast(^runtime.Default_Temp_Allocator)context.temp_allocator.data)
 	job := cast(^Image_Job)data
 	for &item in job.items {
 		if sync.atomic_load(&job.store.closed) {

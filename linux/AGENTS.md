@@ -52,6 +52,8 @@ main thread.
   own, which only its task uses: `gdk-pixbuf` changes the animation when it is
   read. It starts again when it comes back into the view. How many times it
   plays is what the decoder says; the new one of `gdk-pixbuf` plays forever.
+- A task that uses the temporary memory of Odin gives it back at its end: a
+  thread of the pool of GLib that ends would keep its 4 MB.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
 - GTK paints the page color (the CSS class `view`), and the frame is
   transparent. The colors of text, links, and selections are those of the
