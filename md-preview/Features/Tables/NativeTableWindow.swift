@@ -19,7 +19,7 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
 
     /// `documentURL` and `openMarkdownFile` are of the page that the table
     /// came from: a link of the table goes where it goes there. `sourceFrame`
-    /// gives where the table is on the screen (`PreviewPanelWindow.sourceFrame`).
+    /// gives where the table is on the screen (`PreviewPanelWindow.setSource`).
     func present(markdown: String, title: String?, assetBaseURL: URL?, textZoom: CGFloat,
                  documentURL: URL?, openMarkdownFile: ((URL, Bool) -> Bool)?, relativeTo parent: NSWindow?,
                  sourceFrame: (() -> NSRect?)? = nil) {
@@ -61,7 +61,7 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         // change of them, as the table window of the web page.
         if renderer.textZoom != textZoom { renderer.textZoom = textZoom } else { renderer.applyStyle() }
         renderer.open(markdown, keepsScroll: false)
-        window.sourceFrame = sourceFrame
+        window.setSource(frame: sourceFrame, in: parent)
         window.present()
         window.makeFirstResponder(renderer)
         NSApp.activate()

@@ -2578,6 +2578,7 @@ not rewrite the history.
   window of a diagram (`-MarkdownPreview.debugFigureControls "4,popup"`)
   open and close. Not checked: macOS 26 and before, two displays, a
   close in full screen (it has no move by the code), and Reduce Motion.
+  The entry of 2026-12-22 replaces the way the move is made and its times.
 - **2026-12-21** — The pill of a table shows for a pointer up to 48
   points above the table, in the width of the table (the maintainer
   asked for it: the pill showed only when the pointer was on the table,
@@ -2599,3 +2600,27 @@ not rewrite the history.
   choice of the reader, so the switch moves both, one time for each
   install (`RendererSetting.startNativeOnce`). The classic renderer stays
   in Settings, and a reader who turns it on after the switch keeps it.
+- **2026-12-22** — The windows of a table and of a diagram open and close
+  with the effect of the system's Quick Look panel itself, in place of
+  our own move (the maintainer saw that the first frame was a half
+  transparent window of another size over the page, where a picture in
+  the panel starts solid and exactly on itself). `WindowZoomTransition`
+  gets the effect from `QLWindowEffectsLibrary` of QuickLookUI, a class
+  that is not in its headers, looked up by name; with none, and with
+  Reduce Motion, the windows open and close with no move.
+  `CGSSetWindowTransform` is no longer used. The times are the panel's:
+  0.5 s to open, 0.2 s to close. The content of the window, not the
+  whole window, is on the block at the start, and a picture of the block
+  (`CGWindowListCreateImage` of the page's window) is in front of it.
+  The fades of the effect are taken out, because the page showed through
+  the window around a flat block: the window is solid on all of the way,
+  and only the picture fades, in 0.03 s. Known: the window of a table
+  shows the table at its normal text size and not at the width of the
+  window, so the table changes its size during that fade, at the start
+  of an opening and at the end of a close. A debug build with
+  `-MarkdownPreview.panelZoomSlowdown 10` moves ten times slower.
+  Checked in a Debug build on macOS 27.2 with recordings of the app's
+  windows (ScreenCaptureKit), both windows, open and close, at normal
+  speed and ten times slower, and a close during an opening. Not
+  checked: macOS 26 and before, dark mode, two displays, and Reduce
+  Motion.
