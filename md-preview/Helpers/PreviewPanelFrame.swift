@@ -183,7 +183,7 @@ final class PreviewPanelWindow: NSWindow {
               let source = sourceFrame?() else {
             // The window goes first: it never shows at its full size here.
             let moved = waited || zoom.isActive
-            super.close()
+            closeAndReleaseFrameName()
             if moved { zoom.cancel() }
             return
         }
@@ -193,7 +193,12 @@ final class PreviewPanelWindow: NSWindow {
 
     private func finishClose() {
         isClosing = false
+        closeAndReleaseFrameName()
+    }
+
+    private func closeAndReleaseFrameName() {
         super.close()
+        setFrameAutosaveName("")
     }
 
     // The system moves the window itself to full screen and to the Dock:
