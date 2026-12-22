@@ -335,8 +335,12 @@ image_bytes :: proc(address, folder: string) -> ^glib.Bytes {
 	length := 0
 	for length < int(about.st_size) {
 		count := posix.read(handle, contents[length:], uint(int(about.st_size) - length))
+		if count < 0 && posix.errno() == .EINTR {
+			continue
+		}
 		if count <= 0 {
-			break
+			glib.free(contents)
+			return nil
 		}
 		length += int(count)
 	}
