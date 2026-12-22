@@ -1,6 +1,3 @@
-// The pixels of the pictures of a renderer, by their numbers: which ones
-// it has, and which ones go when they are too many. The same on each
-// platform. `renderer.odin` says what a backend gives for it.
 package renderer
 
 import "../base"
@@ -10,9 +7,8 @@ import "../base"
 // display list are not counted.
 PICTURES_KEPT :: 64 * 1024 * 1024
 
-// The pixels of a picture on the GPU.
 Picture_Texture :: struct {
-	texture:       Picture_Pixels, // nil: none
+	texture:       Picture_Pixels,
 	width, height: int, // px
 	used:          u64, // the display list that had it last (`Picture_Store.shown`)
 }
@@ -29,24 +25,21 @@ Picture_Draw :: struct {
 	texture: Picture_Pixels,
 }
 
-// The pictures of a renderer: their pixels by number, and the ones that
-// the display list draws. `shown` counts the display lists.
 Picture_Store :: struct {
 	textures: map[u32]Picture_Texture,
 	draws:    [dynamic]Picture_Draw,
 	shown:    u64,
 }
 
-// The instances of the pictures of a new display list for the shader,
-// in working memory, and in `draws` the ones that the renderer has pixels
-// for. An instance has the part of the pixels that its quad shows in
-// `uv` and `uvsize`, and the radius of its corners (`uv.x` of the
-// display list) as the bits of its color, which a picture does not use.
 picture_quads :: proc(r: ^Renderer, pictures: []base.Shown_Picture) -> []base.Quad {
 	r.shown += 1
 	clear(&r.draws)
 	quads := make([]base.Quad, len(pictures), context.temp_allocator)
 	for picture, i in pictures {
+		// The instance of a picture for the shader: the part of its
+		// pixels that it shows in `uv` and `uvsize`, and the radius of
+		// its corners (`uv.x` of the display list) as the bits of its
+		// color, which a picture does not use.
 		quad := picture.quad
 		radius := quad.uv[0]
 		quad.uv = {picture.view[0], picture.view[1]}

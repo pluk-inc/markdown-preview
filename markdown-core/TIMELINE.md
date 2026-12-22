@@ -2627,7 +2627,7 @@ not rewrite the history.
 - **2026-12-22** — The pictures of a renderer are shared code
   (`renderer/pictures.odin`, `Picture_Store`): which ones have pixels,
   and which go when they are too many. A backend gives the type of the
-  pixels, `picture_make`, and `picture_drop`. `renderer.odin` says what
-  it must do for them, also from which threads the two come. The reason:
+  pixels, `picture_make`, and `picture_drop`. `guide/render-loop.md` says
+  what it must do for them, also from which threads the two come. The reason:
   a second backend (the web, later OpenGL) had to copy all of it. No
   change of what the app does.

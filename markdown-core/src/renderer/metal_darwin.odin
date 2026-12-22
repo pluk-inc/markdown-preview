@@ -108,9 +108,9 @@ Atlas_Texture :: struct {
 	generation: int,
 }
 
-// The pixels of a picture on the GPU (`Picture_Texture`): a texture of its
-// own, not a place in an atlas, so a picture of any size is one more
-// texture and goes when it is not shown.
+// The pixels of a picture on the GPU: a texture of its own, not a place
+// in an atlas, so a picture of any size is one more texture and goes
+// when it is not shown.
 Picture_Pixels :: ^MTL.Texture
 
 Renderer :: struct {
@@ -124,8 +124,6 @@ Renderer :: struct {
 	overlay:       Quad_Buffer,
 	gray:          Atlas_Texture,
 	color:         Atlas_Texture,
-	// The quads of the pictures of the display list, and the pictures
-	// (`pictures.odin`).
 	pictures:      Quad_Buffer,
 	using store:   Picture_Store,
 }
@@ -227,8 +225,6 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 	return {texture = texture, width = width, height = height}
 }
 
-// Frees the pixels of a picture. A frame that the GPU still draws has its
-// own reference.
 picture_drop :: proc(picture: Picture_Texture) {
 	if picture.texture != nil {
 		objc_release(picture.texture)
