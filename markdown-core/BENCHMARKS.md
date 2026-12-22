@@ -5428,3 +5428,17 @@ or `front`. `prose`, `paragraph`, `html`, `notes`, `pictures`, and
 full layout was -0.4 % and total CPU instructions stayed flat.
 
 Not measured: `app.py` (no Swift host changes).
+
+## The text measuring in shared code (2026-12-22)
+
+The widths with no shaping, the state of a line, and the box of a shape
+moved from the CoreText backend to files that each backend shares. Base
+`aa2d70b9`.
+
+`core.py`, short, table, cjk, and paragraph, the cases `open`, `layout`,
+and `type`: no difference that counts. The instructions of each number
+are within 0.7 % of the base, but for a step of the caret in `cjk`
+(-2.8 %, not marked).
+
+Not measured: `app.py`. The host did not change, and the instructions of
+the core are the same.

@@ -2646,3 +2646,7 @@ not rewrite the history.
   lines. Checked visually on `samples/rtl-test.md` and an RTL math /
   table / alert fixture, plus unit tests in `text/bidi_test.odin` and
   `layout/rtl_test.odin` and `paper.m`.
+- **2026-12-22** — The widths with no shaping (`text/widths.odin`), the
+  state of a line (`text/line.odin`), the spaces of word spacing, and the
+  box of a shape are shared code, for a second text backend. No change of
+  what the app does.
