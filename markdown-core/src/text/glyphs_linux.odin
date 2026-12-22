@@ -83,6 +83,7 @@ shape_draw :: proc(bitmap: Bitmap, steps: []base.Step, size, stroke: f32) -> boo
 	}
 	cairo.translate(cr, f64(-bitmap.left), f64(bitmap.top))
 	cairo.scale(cr, f64(size), f64(size))
+	cairo.new_path(cr)
 	steps_path(cr, steps)
 	if stroke == 0 {
 		cairo.fill(cr)
@@ -99,7 +100,6 @@ shape_draw :: proc(bitmap: Bitmap, steps: []base.Step, size, stroke: f32) -> boo
 }
 
 steps_path :: proc(cr: ^cairo.Context, steps: []base.Step) {
-	cairo.new_path(cr)
 	for step in steps {
 		x, y := f64(step.x), f64(step.y)
 		switch step.op {
@@ -117,6 +117,86 @@ steps_path :: proc(cr: ^cairo.Context, steps: []base.Step) {
 		case .Close:
 			cairo.close_path(cr)
 		}
+	}
+}
+
+Line_Way :: enum {
+	Nothing,
+	Glyphs,
+	Outlines,
+}
+
+@(private)
+line_way :: proc(cr: ^cairo.Context, size: f32) -> Line_Way {
+	PIXELS_LEAST :: 0.5
+	PIXELS_MOST :: 512
+	m: [6]f64
+	cairo.get_matrix(cr, &m)
+	across, down := math.hypot(m[0], m[1]) * f64(size), math.hypot(m[2], m[3]) * f64(size)
+	if !(min(across, down) >= PIXELS_LEAST) {
+		return .Nothing
+	}
+	upright := m[1] == 0 && m[2] == 0
+	square := abs(m[0] * m[2] + m[1] * m[3]) * f64(size) * f64(size) < 0.01 * across * down && abs(across - down) < 0.01 * across
+	return max(across, down) <= PIXELS_MOST && (upright || square) ? .Glyphs : .Outlines
+}
+
+line_show :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
+	if line.handle == nil {
+		return
+	}
+	options_set(cr)
+	glyphs := make([dynamic]cairo.Glyph, context.temp_allocator)
+	for v in line.handle.visuals {
+		item := line.para.items[v.item]
+		if item.kind != .Text || len(v.glyphs) == 0 {
+			continue
+		}
+		switch line_way(cr, item.font.size) {
+		case .Nothing:
+			continue
+		case .Outlines:
+			cairo.new_path(cr)
+			visual_path(cr, item.font, v, x, y)
+			cairo.fill(cr)
+			continue
+		case .Glyphs:
+		}
+		cairo.set_font_face(cr, face_cairo(item.font.face))
+		cairo.set_font_size(cr, f64(item.font.size))
+		clear(&glyphs)
+		pen := x + v.x
+		for g in v.glyphs {
+			append(&glyphs, cairo.Glyph{uint(g.id), pen + f64(g.dx), y - f64(g.dy)})
+			pen += f64(g.advance)
+		}
+		cairo.show_glyphs(cr, raw_data(glyphs), i32(len(glyphs)))
+	}
+}
+
+line_path :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
+	if line.handle == nil {
+		return
+	}
+	for v in line.handle.visuals {
+		if item := line.para.items[v.item]; item.kind == .Text {
+			visual_path(cr, item.font, v, x, y)
+		}
+	}
+}
+
+@(private)
+visual_path :: proc(cr: ^cairo.Context, font: ^Font, v: Visual, x, y: f64) {
+	steps := make([dynamic]base.Step, context.temp_allocator)
+	pen := x + v.x
+	for g in v.glyphs {
+		clear(&steps)
+		glyph_steps(font, u32(g.id), &steps)
+		cairo.save(cr)
+		cairo.translate(cr, pen + f64(g.dx), y - f64(g.dy))
+		steps_path(cr, steps[:])
+		cairo.restore(cr)
+		pen += f64(g.advance)
 	}
 }
 
@@ -185,46 +265,59 @@ outline_funcs: rawptr
 outline_once: sync.Once
 
 @(private)
-Outline :: struct {
-	out:  ^strings.Builder,
-	x, y: f64,
-}
-
-glyph_svg_path :: proc(font: base.Font, glyph: u16, x, y: f32, out: ^strings.Builder) {
-	step :: proc(data: rawptr, letter: u8, points: ..[2]f32) {
-		o := cast(^Outline)data
-		strings.write_byte(o.out, letter)
-		for p in points {
-			base.write_number(o.out, o.x + f64(p.x) * UNIT)
-			strings.write_byte(o.out, ' ')
-			base.write_number(o.out, o.y - f64(p.y) * UNIT)
-			strings.write_byte(o.out, ' ')
-		}
+glyph_steps :: proc(font: ^Font, glyph: u32, out: ^[dynamic]base.Step) {
+	add :: proc "contextless" (out: rawptr, step: base.Step) {
+		context = runtime.default_context()
+		append(cast(^[dynamic]base.Step)out, step)
 	}
 	sync.once_do(&outline_once, proc() {
 		outline_funcs = hb_draw_funcs_create()
-		hb_draw_funcs_set_move_to_func(outline_funcs, proc "c" (_, data, _: rawptr, x, y: f32, _: rawptr) {
-			context = runtime.default_context()
-			step(data, 'M', [2]f32{x, y})
+		hb_draw_funcs_set_move_to_func(outline_funcs, proc "c" (_, out, _: rawptr, x, y: f32, _: rawptr) {
+			add(out, {op = .Move, x = x * UNIT, y = -y * UNIT})
 		}, nil, nil)
-		hb_draw_funcs_set_line_to_func(outline_funcs, proc "c" (_, data, _: rawptr, x, y: f32, _: rawptr) {
-			context = runtime.default_context()
-			step(data, 'L', [2]f32{x, y})
+		hb_draw_funcs_set_line_to_func(outline_funcs, proc "c" (_, out, _: rawptr, x, y: f32, _: rawptr) {
+			add(out, {op = .Line, x = x * UNIT, y = -y * UNIT})
 		}, nil, nil)
-		hb_draw_funcs_set_quadratic_to_func(outline_funcs, proc "c" (_, data, _: rawptr, x1, y1, x, y: f32, _: rawptr) {
-			context = runtime.default_context()
-			step(data, 'Q', [2]f32{x1, y1}, [2]f32{x, y})
+		hb_draw_funcs_set_quadratic_to_func(outline_funcs, proc "c" (_, out, _: rawptr, x1, y1, x, y: f32, _: rawptr) {
+			add(out, {op = .Quad, x1 = x1 * UNIT, y1 = -y1 * UNIT, x = x * UNIT, y = -y * UNIT})
 		}, nil, nil)
-		hb_draw_funcs_set_cubic_to_func(outline_funcs, proc "c" (_, data, _: rawptr, x1, y1, x2, y2, x, y: f32, _: rawptr) {
-			context = runtime.default_context()
-			step(data, 'C', [2]f32{x1, y1}, [2]f32{x2, y2}, [2]f32{x, y})
+		hb_draw_funcs_set_cubic_to_func(outline_funcs, proc "c" (_, out, _: rawptr, x1, y1, x2, y2, x, y: f32, _: rawptr) {
+			add(out, {op = .Cubic, x1 = x1 * UNIT, y1 = -y1 * UNIT, x2 = x2 * UNIT, y2 = -y2 * UNIT, x = x * UNIT, y = -y * UNIT})
 		}, nil, nil)
-		hb_draw_funcs_set_close_path_func(outline_funcs, proc "c" (_, data, _: rawptr, _: rawptr) {
-			context = runtime.default_context()
-			step(data, 'Z')
+		hb_draw_funcs_set_close_path_func(outline_funcs, proc "c" (_, out, _: rawptr, _: rawptr) {
+			add(out, {op = .Close})
 		}, nil, nil)
 		hb_draw_funcs_make_immutable(outline_funcs)
 	})
-	outline := Outline{out, f64(x), f64(y)}
-	hb_font_draw_glyph(font_of(font).hb, u32(glyph), outline_funcs, &outline)
+	hb_font_draw_glyph(font.hb, glyph, outline_funcs, out)
+}
+
+glyph_svg_path :: proc(font: base.Font, glyph: u16, x, y: f32, out: ^strings.Builder) {
+	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+	steps := make([dynamic]base.Step, context.temp_allocator)
+	glyph_steps(font_of(font), u32(glyph), &steps)
+	for step in steps {
+		points := [3][2]f32{{step.x1, step.y1}, {step.x2, step.y2}, {step.x, step.y}}
+		letter: u8
+		used: []int
+		switch step.op {
+		case .Move:
+			letter, used = 'M', {2}
+		case .Line:
+			letter, used = 'L', {2}
+		case .Quad:
+			letter, used = 'Q', {0, 2}
+		case .Cubic:
+			letter, used = 'C', {0, 1, 2}
+		case .Close:
+			letter = 'Z'
+		}
+		strings.write_byte(out, letter)
+		for k in used {
+			base.write_number(out, f64(x) + f64(points[k].x))
+			strings.write_byte(out, ' ')
+			base.write_number(out, f64(y) + f64(points[k].y))
+			strings.write_byte(out, ' ')
+		}
+	}
 }
