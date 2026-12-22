@@ -129,16 +129,20 @@ test_a_paragraph_with_a_line_break_has_an_empty_line_at_its_end :: proc(t: ^test
 
 @(test)
 test_the_space_at_the_end_of_a_line_from_right_to_left_is_left_of_its_text :: proc(t: ^testing.T) {
-	font := font_system(.Regular, 15)
-	defer font_release(font)
-	s := "שלום  "
-	p := plain(s, font)
-	defer paragraph_destroy(p)
-	line, _ := paragraph_next_line(p, 0, 1000)
-	defer line_destroy(line)
-	testing.expect(t, abs(line_x_for_index(line, 0) - line.width) < 0.01)
-	testing.expect(t, abs(line_x_for_index(line, 8)) < 0.01)
-	testing.expect(t, line_x_for_index(line, len(s)) < -1)
+	for name in ([]cstring{"DejaVu Sans", "Arial", "sans-serif"}) {
+		font := font_named(name, 15)
+		defer font_release(font)
+		for s, k in ([]string{"שלום  ", "a\nשלום  "}) {
+			p := plain(s, font)
+			defer paragraph_destroy(p)
+			start := 2 * k
+			line, _ := paragraph_next_line(p, start, 1000)
+			defer line_destroy(line)
+			testing.expect(t, abs(line_x_for_index(line, start) - line.width) < 0.01)
+			testing.expect(t, abs(line_x_for_index(line, start + 8)) < 0.01)
+			testing.expect(t, line_x_for_index(line, len(s)) < -1)
+		}
+	}
 }
 
 @(test)
@@ -168,6 +172,18 @@ test_the_room_after_each_character_and_each_space :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_the_room_after_a_run_in_a_ligature :: proc(t: ^testing.T) {
+	font := font_named("DejaVu Sans", 15)
+	defer font_release(font)
+	of :: proc(font: base.Font, after: f32) -> f32 {
+		p := paragraph_create("fi", {{start = 0, end = 1, font = font}, {start = 1, end = 2, font = font, after = after}})
+		defer paragraph_destroy(p)
+		return paragraph_natural_width(p)
+	}
+	testing.expect(t, of(font, 7) - of(font, 0) > 6)
+}
+
+@(test)
 test_threads_that_share_a_font_shape_the_same_text :: proc(t: ^testing.T) {
 	Work :: struct {
 		font:   base.Font,
@@ -176,7 +192,9 @@ test_threads_that_share_a_font_shape_the_same_text :: proc(t: ^testing.T) {
 	}
 	font := font_system(.Regular, 15)
 	defer font_release(font)
-	work := Work{font = font, wide = text_width(MIXED, font)}
+	first := font_system(.Regular, 15)
+	work := Work{font = font, wide = text_width(MIXED, first)}
+	font_release(first)
 	threads: [4]^thread.Thread
 	for &one in threads {
 		one = thread.create_and_start_with_poly_data(&work, proc(work: ^Work) {
@@ -186,6 +204,9 @@ test_threads_that_share_a_font_shape_the_same_text :: proc(t: ^testing.T) {
 					sync.atomic_add(&work.faults, 1)
 				}
 				font_release(sized)
+				if text_width(MIXED, work.font) != work.wide {
+					sync.atomic_add(&work.faults, 1)
+				}
 			}
 			free_all(context.temp_allocator)
 		})
