@@ -56,6 +56,10 @@ different() {
     esac
 }
 
+part() {
+    convert "$SHOTS/$1.png" -crop "$2" +repage "$SHOTS/$3.png"
+}
+
 changed() {
     [ "$(different "$1" "$2")" = yes ] || fail "$3"
 }

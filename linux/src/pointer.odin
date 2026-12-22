@@ -137,7 +137,9 @@ pointer_update :: proc(page: ^Page) {
 		name = "text"
 	case .Link, .Note, .Picture:
 		name = "pointer"
-	case .Default, .Figure, .Column:
+	case .Figure:
+		name = "grab"
+	case .Default, .Column:
 	}
 	if name != p.cursor {
 		p.cursor = name
@@ -170,7 +172,6 @@ page_go :: proc(page: ^Page, fragment: string) -> bool {
 	return false
 }
 
-@(private = "file")
 document_point :: proc(page: ^Page, at: [2]f64) -> [2]f64 {
 	return {at.x, at.y + gtk.adjustment_get_value(page.adjustments[.VERTICAL])}
 }
@@ -222,7 +223,12 @@ pressed :: proc "c" (_: ^gtk.GestureClick, presses: i32, x, y: f64, page: ^Page)
 	}
 	p := &page.pointer
 	at := document_point(page, {x, y})
+	p.at = {x, y}
 	p.down, p.presses, p.dragging = at, presses, false
+	if figure_pressed(page, at, presses) {
+		p.note, p.fold = nil, false
+		return
+	}
 	p.note = note_at(page, at)
 	delete(p.link)
 	p.link = strings.clone(p.note == nil ? link_at(page, at) : "")
@@ -253,6 +259,11 @@ dragged :: proc "c" (gesture: ^gtk.GestureDrag, dx, dy: f64, page: ^Page) {
 		return
 	}
 	p.dragging = true
+	if figure_dragged(page, p.at) {
+		p.cursor = "grabbing"
+		gtk.widget_set_cursor_from_name(page, p.cursor)
+		return
+	}
 	mouse(page, at, 1)
 	height := f64(gtk.widget_get_height(page))
 	outside := p.at.y < 0 || p.at.y > height
@@ -299,6 +310,7 @@ press_cancelled :: proc "c" (_: ^gtk.Gesture, _: ^gtk.EventSequence, page: ^Page
 	p := &page.pointer
 	drag_scroll_stop(page)
 	p.presses, p.dragging, p.note, p.fold = 0, false, nil, false
+	page.figures.dragged = nil
 }
 
 @(private = "file")
@@ -311,6 +323,11 @@ drag_ended :: proc "c" (_: ^gtk.GestureDrag, _, _: f64, page: ^Page) {
 	drag_scroll_stop(page)
 	was_drag := p.dragging
 	p.dragging = false
+	if page.figures.dragged != nil {
+		page.figures.dragged = nil
+		pointer_update(page)
+		return
+	}
 	if was_drag || p.presses >= 2 {
 		selection_offer(page)
 	}

@@ -27,6 +27,7 @@ Page :: struct {
 	policies:      [gtk.Orientation]gtk.ScrollablePolicy,
 	surface:       ^gtk.Surface,
 	fitted:        Place,
+	revision:      int,
 	shown:         int,
 	goal:          Maybe(f64),
 	goal_distance: f64,
@@ -35,6 +36,9 @@ Page :: struct {
 	refreshes:     bool,
 	ink:           gtk.RGBA,
 	pointer:       Pointer,
+	figures:       Figures,
+	boxes:         Boxes,
+	wide:          Wide,
 	folder:        string,
 	waiting_place: string,
 	link_opened:   Link_Opened,
@@ -86,6 +90,9 @@ page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
 	page.goal = nil
 	mdcore.mdcore_select_none(page.frames.core)
 	mdcore.mdcore_set_markdown(page.frames.core, raw_data(markdown), i64(len(markdown)))
+	mdcore.mdcore_forget_code_views(page.frames.core)
+	wide_end(page)
+	page.figures.dragged = nil
 	page_lay_out(page)
 	scroll_to(page, gtk.adjustment_get_lower(page.adjustments[.VERTICAL]))
 	pointer_forget(page)
@@ -108,6 +115,8 @@ go_to_waiting_place :: proc(page: ^Page) {
 page_frame_done :: proc(page: ^Page) {
 	update_area(page)
 	pointer_update(page)
+	figures_ask(page)
+	wide_update(page)
 	if page.shown < page.frames.done {
 		gtk.widget_queue_draw(page)
 	}
@@ -175,6 +184,8 @@ instance_init :: proc "c" (instance: ^gobj.TypeInstance, _: glib.pointer) {
 	gobj.signal_connect(keys, "key-pressed", key_pressed, page)
 	gtk.widget_add_controller(page, keys)
 	pointer_init(page)
+	figures_init(page)
+	boxes_init(page)
 
 	manager := adw.style_manager_get_default()
 	for signal in ([]cstring{"notify::dark", "notify::accent-color", "notify::document-font-name", "notify::monospace-font-name"}) {
@@ -192,6 +203,9 @@ dispose :: proc "c" (object: ^gobj.Object) {
 	}
 	if page.frames != nil {
 		pointer_end(page)
+		figures_end(page)
+		boxes_end(page)
+		wide_end(page)
 		delete(page.folder)
 		delete(page.waiting_place)
 		frames_stop(page.frames)
@@ -261,7 +275,7 @@ update_area :: proc(page: ^Page) {
 	width := f64(gtk.widget_get_width(page))
 	view := f64(page.fitted.height) / page.fitted.scale
 	top, height: f64
-	mdcore.mdcore_page_area(page.frames.core, &top, &height)
+	page.revision = int(mdcore.mdcore_page_area(page.frames.core, &top, &height))
 	upper := max(top + height, top + view)
 	gtk.adjustment_configure(
 		vertical, clamp(gtk.adjustment_get_value(vertical), top, upper - view),
@@ -289,6 +303,7 @@ scrolled :: proc "c" (_: ^gtk.Adjustment, page: ^Page) {
 		page.goal_distance = distance
 	}
 	mdcore.mdcore_note_scroll(page.frames.core, y)
+	wide_scrolled(page)
 	ask_frame(page)
 }
 
@@ -297,7 +312,7 @@ ask_frame :: proc(page: ^Page) {
 		return
 	}
 	y := gtk.adjustment_get_value(page.adjustments[.VERTICAL])
-	frames_ask(page.frames, {y = y, target = page.goal.? or_else y})
+	frames_ask(page.frames, {y = y, target = page.goal.? or_else y, height = f64(page.fitted.height) / page.fitted.scale})
 	gtk.widget_queue_draw(page)
 }
 
@@ -363,6 +378,8 @@ size_allocate :: proc "c" (widget: ^gtk.Widget, width, height, baseline: i32) {
 	page := cast(^Page)widget
 	fit(page)
 	go_to_waiting_place(page)
+	boxes_place(page)
+	wide_place(page)
 	if page.pointer.menu != nil {
 		gtk.popover_present(cast(^gtk.Popover)page.pointer.menu)
 	}
@@ -380,7 +397,8 @@ snapshot :: proc "c" (widget: ^gtk.Widget, target: ^gtk.Snapshot) {
 		refresh_later(page)
 	}
 	start := time.tick_now()
-	frame := frames_newest(page.frames, place.width, place.height, FRAME_WAIT, SIZE_WAIT)
+	defer free_all(context.temp_allocator)
+	frame, tasks := frames_newest(page.frames, place.width, place.height, FRAME_WAIT, SIZE_WAIT)
 	when TIMES {
 		fits := frame.width == place.width && frame.height == place.height
 		fmt.eprintfln("snapshot %.2f %v %v", time.duration_milliseconds(time.tick_since(start)), frame.number == page.frames.number, fits)
@@ -396,7 +414,9 @@ snapshot :: proc "c" (widget: ^gtk.Widget, target: ^gtk.Snapshot) {
 	clip, bounds := rect(place, place.width, place.height), rect(place, frame.width, frame.height)
 	gtk.snapshot_push_clip(target, &clip)
 	gtk.snapshot_append_texture(target, frame.texture, &bounds)
+	boxes_snapshot(page, target, place, tasks, frame.y)
 	gtk.snapshot_pop(target)
+	wide_snapshot(page, target)
 }
 
 @(private = "file")

@@ -4,7 +4,8 @@ A GTK 4 and libadwaita app in Odin that shows Markdown files. The page is
 drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
-reader window. No pictures, diagrams, or check boxes of tasks, no tabs, no settings, no package, and only English; a file is read on the
+reader window. No pictures, no buttons on code and diagrams, a check box of
+a task cannot be clicked, no tabs, no settings, no package, and only English; a file is read on the
 main thread.
 
 ## Rules
@@ -33,6 +34,17 @@ main thread.
   of the drag too: only `press_cancelled` keeps it from a click on a link.
 - A link to a Markdown file opens a window: there are no tabs, and no way
   back in a window.
+- `src/figures.odin` draws diagrams off the main thread, in a `GTask` with no
+  source object: a task that holds the page lets its `dispose` run on the
+  thread of the task. `Figure_Drawer` lives as long as its last task.
+- `src/boxes.odin` has two real check buttons, and `snapshot` draws one of them
+  at each task. The tasks come from the render thread with their frame, so a
+  late frame has its own boxes.
+- `src/wide.odin` puts a real scrolled window on each wide code block and
+  table, for its scroll bar and its momentum; the core draws the text. Some
+  versions of GTK let such a window take a vertical scroll too, so the page
+  turns its scroll controllers off for one (`wide_direct`). CI cannot show
+  this: its GTK does not do it, and its wheel has no touchpad.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
 - GTK paints the page color (the CSS class `view`), and the frame is
   transparent. The colors of text, links, and selections are those of the

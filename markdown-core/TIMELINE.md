@@ -2676,3 +2676,6 @@ not rewrite the history.
   footnotes, folds alerts, and has a context menu (`linux/src/pointer.odin`).
   The rules of links are written again in `linux/src/links.odin`, with the
   cases of `MarkdownLinkTargetTests` as its tests.
+- **2026-12-22** — The Linux window shows diagrams (zoom and move too), the
+  check boxes of tasks, and wide code and tables that scroll sideways, with
+  the controls of GTK. The scroll has the same times as before them.
