@@ -41,3 +41,34 @@ test_image_bytes :: proc(t: ^testing.T) {
 	testing.expect_value(t, text("https://example.com/a.png"), "none")
 	testing.expect_value(t, text("file:///etc/hostname"), "none")
 }
+
+@(test)
+test_web_address :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	at :: proc(address: string) -> string {return web_address(address) or_else "none"}
+	testing.expect_value(t, at("http://a.b/c.png?d#e"), "https://a.b/c.png?d#e")
+	testing.expect_value(t, at(" HTTPS://a.b/c.png "), "HTTPS://a.b/c.png")
+	testing.expect_value(t, at("http://127.0.0.1:8000/c.png"), "https://127.0.0.1:8000/c.png")
+	testing.expect_value(t, at("ftp://a.b/c.png"), "none")
+	testing.expect_value(t, at("//a.b/c.png"), "none")
+	testing.expect_value(t, at("pic.png"), "none")
+}
+
+@(test)
+test_picture_area :: proc(t: ^testing.T) {
+	area :: proc(bytes: []u8) -> int {
+		found, known := picture_area(bytes)
+		return known ? int(min(found, 1e15)) : -1
+	}
+	testing.expect_value(t, area(#load("../tests/pictures/red.png")), 6000)
+	testing.expect_value(t, area(#load("../tests/pictures/once.gif")), 4000)
+	testing.expect_value(t, area(#load("../tests/pictures/turned.jpg")), 12000)
+	text :: proc(text: string) -> int {return area(transmute([]u8)text)}
+	testing.expect_value(t, text("RIFF....WEBPVP8X........\x63\x00\x00\x31\x00\x00"), 5000)
+	testing.expect_value(t, text("\x00\x00\x00\x18ftypavif....ispe\x00\x00\x00\x00\x00\x00\x00\x64\x00\x00\x00\x32"), 5000)
+	testing.expect_value(t, text("\x89PNG\r\n\x1a\n"), 1e15)
+	testing.expect_value(t, text("<svg width='100' height=\"50px\" viewBox='0 0 9 9'>"), 5000)
+	testing.expect_value(t, text("<?xml version='1.0'?><svg stroke-width='9' viewBox='0,0 30000 30000'>"), 900_000_000)
+	testing.expect_value(t, text("<svg width='200' viewBox='0 0 100 50'>"), 20000)
+	testing.expect_value(t, text("II*\x00"), -1)
+}
