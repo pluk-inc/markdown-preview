@@ -23,6 +23,8 @@ if start "$SAMPLES/full.md"; then
         xdotool windowsize "$WINDOW" $((940 - i * 12)) $((860 - i * 8))
     done
     shot scroll-narrow
+    [ "$(convert "$SHOTS/scroll-narrow.png" -crop 500x500+60+60 +repage -format '%[fx:minima<0.4&&mean>0.7&&mean<0.99]' info:)" = 1 ] || fail "a narrow page shows no text"
+    [ "$(convert "$SHOTS/scroll-narrow.png" -crop 12x560+672+80 +repage -format '%[fx:standard_deviation<0.02]' info:)" = 1 ] || fail "a narrow page has text in its margin"
     xdotool windowsize --sync "$WINDOW" 940 860
     shot scroll-wide
     same scroll-top scroll-wide "the page is another one after a resize"

@@ -6,13 +6,31 @@ mkdir -p "${2:?usage: run.sh <folder of the app> <folder for the pictures>}"
 SHOTS="$(cd "$2" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SAMPLES="$HERE/../../samples"
-if [ -z "${INSIDE:-}" ]; then
-    XDG_CONFIG_HOME=$(mktemp -d)
-    export XDG_CONFIG_HOME GSETTINGS_BACKEND=keyfile ADW_DISABLE_PORTAL=1
-    export INSIDE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none
-    exec xvfb-run -a -s "-screen 0 1000x900x24" dbus-run-session -- bash "$0" "$(dirname "$APP")" "$SHOTS"
+if [ -z "${PART:-}" ]; then
+    export GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none
+    export GSETTINGS_BACKEND=keyfile ADW_DISABLE_PORTAL=1
+    PIDS=()
+    for part in "$HERE"/*.test.sh; do
+        name=$(basename "$part" .test.sh)
+        PART="$part" XDG_CONFIG_HOME=$(mktemp -d) xvfb-run -a -s "-screen 0 1000x900x24" \
+            dbus-run-session -- bash "$0" "$(dirname "$APP")" "$SHOTS" >"$SHOTS/$name.txt" 2>&1 &
+        PIDS+=($!)
+        sleep 0.3
+    done
+    FAILED=0
+    for pid in "${PIDS[@]}"; do
+        wait "$pid" || FAILED=1
+    done
+    for part in "$HERE"/*.test.sh; do
+        name=$(basename "$part" .test.sh)
+        echo "$name"
+        cat "$SHOTS/$name.txt"
+    done
+    [ "$FAILED" = 0 ] && echo "all passed"
+    exit "$FAILED"
 fi
 
+LOG="$SHOTS/$(basename "$PART" .test.sh).log"
 FAILURES=0
 PID=
 WINDOW=
@@ -29,11 +47,11 @@ shot() {
 }
 
 different() {
-    compare -extract 900x880+0+0 -metric AE -fuzz 10% "$SHOTS/$1.png" "$SHOTS/$2.png" null: >/dev/null 2>"$SHOTS/compared"
+    compare -extract 900x880+0+0 -metric AE -fuzz 10% "$SHOTS/$1.png" "$SHOTS/$2.png" null: >/dev/null 2>"$LOG.compared"
     case $? in
         0) echo no ;;
         1) echo yes ;;
-        *) cat "$SHOTS/compared" ;;
+        *) cat "$LOG.compared" ;;
     esac
 }
 
@@ -46,11 +64,16 @@ same() {
 }
 
 start() {
-    "$APP" "$1" 2>"$SHOTS/log" &
+    "$APP" "$1" 2>"$LOG" &
     PID=$!
     WINDOW=$(timeout 20 xdotool search --sync --onlyvisible --name "^$(basename "$1")\$" | head -1)
     [ -n "$WINDOW" ] || { fail "no window for $1"; return 1; }
-    xdotool windowmove "$WINDOW" 0 0 windowfocus --sync "$WINDOW"
+    if ! xdotool windowmove "$WINDOW" 0 0 windowfocus --sync "$WINDOW"; then
+        fail "the window of $1 went away"
+        kill "$PID" 2>/dev/null
+        wait "$PID"
+        return 1
+    fi
 }
 
 stop() {
@@ -64,14 +87,10 @@ stop() {
         fail "the app did not end with its window"
     fi
     wait "$PID" || fail "the app ended with an error"
-    if grep -E "CRITICAL|WARNING.*(Gtk|GLib|Gdk)|(Gtk|GLib|Gdk|Adwaita).*(WARNING|CRITICAL)" "$SHOTS/log"; then
+    if grep -E "CRITICAL|WARNING.*(Gtk|GLib|Gdk)|(Gtk|GLib|Gdk|Adwaita).*(WARNING|CRITICAL)" "$LOG"; then
         fail "GTK reported an error"
     fi
 }
 
-for part in "$HERE"/*.test.sh; do
-    echo "$(basename "$part" .test.sh)"
-    . "$part"
-done
-[ "$FAILURES" = 0 ] && echo "all passed"
+. "$PART"
 exit "$((FAILURES > 0))"
