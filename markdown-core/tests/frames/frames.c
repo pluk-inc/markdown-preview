@@ -80,9 +80,10 @@ static void compare(const char *name, cairo_surface_t *got, const char *path) {
     cairo_surface_destroy(want);
 }
 
+enum { W = 160, H = 100 };
+static uint8_t pixels[W * H * 4];
+
 static void give_images(void *ctx) {
-    enum { W = 160, H = 100 };
-    static uint8_t pixels[W * H * 4];
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
             uint8_t *p = pixels + (y * W + x) * 4;
@@ -102,6 +103,17 @@ static void give_images(void *ctx) {
     }
 }
 
+static void paper_picture(cairo_t *cr, const mdcore_paper_image *at) {
+    cairo_surface_t *picture = cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_ARGB32, W, H, W * 4);
+    cairo_save(cr);
+    cairo_translate(cr, at->x, at->y);
+    cairo_scale(cr, at->w / W, at->h / H);
+    cairo_set_source_surface(cr, picture, 0, 0);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(picture);
+}
+
 static void paper(const char *name, const char *text, long length, const char *out) {
     void *ctx = mdcore_create(NULL);
     mdcore_style style = {.body_size = 12, .line_height = 1.6, .text = {0, 0, 0, 255}, .secondary = {100, 100, 100, 255}, .link = {0, 0, 200, 255}, .paper = PAPER_HEIGHT};
@@ -119,7 +131,20 @@ static void paper(const char *name, const char *text, long length, const char *o
     for (long i = 0; i < pages; i++) {
         cairo_save(cr);
         cairo_translate(cr, 54, 36);
-        mdcore_paper_draw(ctx, i, cr);
+        cairo_surface_t *content = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, NULL);
+        cairo_t *drawing = cairo_create(content);
+        mdcore_paper_draw(ctx, i, drawing);
+        mdcore_paper_image images[16];
+        long count = mdcore_paper_images(ctx, i, images, 16);
+        for (long j = 0; j < count && j < 16; j++) paper_picture(drawing, &images[j]);
+        double x, y, width, height;
+        cairo_recording_surface_ink_extents(content, &x, &y, &width, &height);
+        if (width < 10 || height < 10) fail(name, "a page of paper is empty");
+        if (x < -20 || y < -20 || x + width > PAPER_WIDTH + 20 || y + height > PAPER_HEIGHT + 20) fail(name, "a page of paper has something outside it");
+        cairo_destroy(drawing);
+        cairo_set_source_surface(cr, content, 0, 0);
+        cairo_paint(cr);
+        cairo_surface_destroy(content);
         cairo_restore(cr);
         cairo_show_page(cr);
     }
