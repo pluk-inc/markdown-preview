@@ -68,7 +68,10 @@ figures_ask :: proc(page: ^Page) {
 
 figures_wait :: proc(page: ^Page) {
 	wait := mdcore.mdcore_figures_retry_in(page.frames.core)
-	if wait >= 0 && page.figures.retry == 0 {
+	if wait >= 0 {
+		if page.figures.retry != 0 {
+			glib.source_remove(page.figures.retry)
+		}
 		page.figures.retry = glib.timeout_add(glib.uint_(math.ceil(wait * 1000)), figures_again, page)
 	}
 }
