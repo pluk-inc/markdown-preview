@@ -184,6 +184,25 @@ These came from the maintainer. Do not undo one without asking.
   table for a range from one cell to another (`Held.cover`). A test
   compares the map of each row with the one of all of the table for
   each offset of the row, with the marks shown and not.
+- **The windows of a table and of a diagram open as a picture does in
+  Quick Look** (2026-12-22, the maintainer saw a half transparent first
+  frame of the wrong size). `WindowZoomTransition` uses the scale effect
+  of the system's panel (`QLWindowEffectsLibrary` of QuickLookUI, not in
+  its headers, looked up by name). An effect with other parts than the
+  known ones is not used, and the window then opens with no move.
+  - The fades of the effect are taken out on purpose: a flat block does
+    not cover the window, and the page showed through around it. The
+    window is solid on all of the way, and only the picture of the block
+    in front of it fades (0.03 s).
+  - The part of the card that starts on the block has the shape of the
+    block, or the picture and the window get different scales.
+  - The picture is from `CGWindowListCreateImage` through `dlsym`: it is
+    not in the Swift SDK, and ScreenCaptureKit asks the reader for the
+    screen. A window of this app needs no permission.
+  - Known: the window shows the table at its normal text size, so two
+    sizes of it overlap during that fade.
+  - `-MarkdownPreview.panelZoomSlowdown 10` makes a Debug build move ten
+    times slower. The windows move only on the Space that shows.
 
 ## Open work
 
