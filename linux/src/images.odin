@@ -263,16 +263,24 @@ store_picture :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (
 	picture = picture_read(bytes) or_return
 	kept := hold(picture)
 	if area := picture.size.x * picture.size.y; !picture.drawing && area > LARGEST_STILL {
-		scale := math.sqrt(f64(LARGEST_STILL) / f64(area))
+		scale := max(math.sqrt(f64(LARGEST_STILL) / f64(area)), min(f64(wanted.x) / f64(picture.size.x), 1))
 		size := [2]int{max(int(f64(picture.size.x) * scale), 1), max(int(f64(picture.size.y) * scale), 1)}
 		gobj.object_unref(kept.still)
 		kept.still = pixbuf.pixbuf_scale_simple(picture.still, i32(size.x), i32(size.y), .BILINEAR)
 	}
 	cost := picture_cost(kept)
 	sync.guard(&store.lock)
-	if cost > KEPT_PIXELS || address in store.pictures || (kept.still == nil && !kept.drawing) {
+	older, has := store.pictures[address]
+	wider := has && !kept.drawing && kept.still != nil && pixbuf.pixbuf_get_width(kept.still) > pixbuf.pixbuf_get_width(older.still)
+	if cost > KEPT_PIXELS || (has && !wider) || (kept.still == nil && !kept.drawing) {
 		picture_drop(kept)
 		return picture, true
+	}
+	if has {
+		name, _ := delete_key(&store.pictures, address)
+		store.kept -= picture_cost(older)
+		delete(name)
+		picture_drop(older)
 	}
 	for store.kept + cost > KEPT_PIXELS && len(store.pictures) > 0 {
 		old: string
