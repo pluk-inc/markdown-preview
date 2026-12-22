@@ -201,6 +201,9 @@ These came from the maintainer. Do not undo one without asking.
     screen. A window of this app needs no permission.
   - Known: the window shows the table at its normal text size, so two
     sizes of it overlap during that fade.
+  - AppKit keeps a closed window in memory for a time, and one window at
+    a time can have a frame autosave name. `PreviewPanelWindow` gives its
+    name up when it closes, or the next window opens at its first size.
   - `-MarkdownPreview.panelZoomSlowdown 10` makes a Debug build move ten
     times slower. The windows move only on the Space that shows.
 
