@@ -25,18 +25,17 @@ that you did not read.
 
 Replace the web view as the reader's renderer with a renderer that draws in
 the app process: text on screen with the window, less memory, and one core
-that can later build for other platforms and the web. A new install
+that can later build for other platforms and the web. Every install
 starts with the native renderer (the web view on a Mac with no Metal
-device); an install that used the app before
-keeps the web view until the native renderer has every feature. Features
-move over one at a time.
+device). The web view stays as a choice in Settings, for a reader who
+finds something that does not work.
 
 ## State
 
 | | |
 | --- | --- |
 | Where | `markdown-core/` (the core), `md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
-| How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a new install stores `native` (`web` with no Metal device); an install that used the app before gets `web` (`RendererSetting.chooseForNewInstall`). |
+| How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a build with `RendererSetting.startNativeOnce` stores `native` in every install, also over a stored `web`, one time only; a choice after that stays. With no Metal device it stores nothing, and `web` is the fallback. |
 | For one launch | `--args -MarkdownPreview.renderer native` |
 | First pull request | #665 |
 

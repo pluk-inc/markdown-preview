@@ -10,8 +10,7 @@ These came from the maintainer. Do not undo one without asking.
 
 With the renderer setting on native, the Quick Look extension shows a
 preview in `NativeRendererView`, not in a web view. The setting is in
-the app group, which the extension reads (`RendererSetting`; the app
-moves an older value at its launch). No Metal device, or the setting on
+the app group, which the extension reads (`RendererSetting`). No Metal device, or the setting on
 web: the web page, as before, and the web view is made only then.
 
 - The page of a preview only shows. It has no owner that saves, so the
