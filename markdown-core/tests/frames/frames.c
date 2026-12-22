@@ -136,6 +136,7 @@ static void paper(const char *name, const char *text, long length, const char *o
         mdcore_paper_draw(ctx, i, drawing);
         mdcore_paper_image images[16];
         long count = mdcore_paper_images(ctx, i, images, 16);
+        if (count > 16) fail(name, "a page of paper has more pictures than the test can hold");
         for (long j = 0; j < count && j < 16; j++) paper_picture(drawing, &images[j]);
         double x, y, width, height;
         cairo_recording_surface_ink_extents(content, &x, &y, &width, &height);
