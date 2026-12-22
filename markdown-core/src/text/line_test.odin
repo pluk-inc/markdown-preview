@@ -217,3 +217,44 @@ test_threads_that_share_a_font_shape_the_same_text :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, work.faults, 0)
 }
+
+@(test)
+test_the_caret_in_white_space_that_goes_the_other_way :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	s := "שלום code   \nab"
+	end := strings.index_byte(s, '\n')
+	text_end := end - 3
+	p := paragraph_create(s, {{start = 0, end = len(s), font = font}})
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 5000)
+	defer line_destroy(line)
+	at_text := line_x_for_index(line, text_end)
+	testing.expectf(t, abs(at_text) < 0.5, "after the text: %v", at_text)
+	before := at_text
+	for at in text_end + 1 ..< end {
+		x := line_x_for_index(line, at)
+		testing.expectf(t, x < before, "%d: %v is not left of %v", at, x, before)
+		testing.expect_value(t, line_index_for_x(line, x), at)
+		before = x
+	}
+}
+
+@(test)
+test_the_caret_is_in_the_middle_of_the_room_after_a_run :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 15)
+	defer font_release(font)
+	s := "code text"
+	plain := paragraph_create(s, {{start = 0, end = len(s), font = font}})
+	defer paragraph_destroy(plain)
+	p := paragraph_create(s, {{start = 0, end = 4, font = font, after = 8}, {start = 4, end = len(s), font = font, after = 6}})
+	defer paragraph_destroy(p)
+	of :: proc(p: ^Paragraph, at: int) -> f32 {
+		line, _ := paragraph_next_line(p, 0, 5000)
+		defer line_destroy(line)
+		return line_x_for_index(line, at)
+	}
+	testing.expectf(t, abs(of(p, 4) - of(plain, 4) - 4) < 0.1, "in the middle: %v", of(p, 4) - of(plain, 4))
+	testing.expectf(t, abs(of(p, 5) - of(plain, 5) - 8) < 0.1, "after it: %v", of(p, 5) - of(plain, 5))
+	testing.expectf(t, abs(of(p, 9) - of(plain, 9) - 8) < 0.1, "at the end: %v", of(p, 9) - of(plain, 9))
+}
