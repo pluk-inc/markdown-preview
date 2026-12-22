@@ -316,7 +316,7 @@ final class ContentViewController: NSViewController {
             .toggleTaskCheckbox(onLine: line, checked: checked)
     }
 
-    // MARK: - Experimental native renderer
+    // MARK: - Native renderer
 
     /// The native renderer's view while it shows the document. In Edit
     /// mode it is the editor too (`MainSplitViewController`).

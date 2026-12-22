@@ -2,7 +2,7 @@
 //  NativeRendererView.swift
 //  md-preview
 //
-//  The experimental native renderer's view (`RendererSetting.native`). The
+//  The native renderer's view (`RendererSetting.native`). The
 //  Markdown core in `markdown-core/` (Odin) does the work: md4c parses,
 //  CoreText shapes the text and breaks the lines, and Metal draws one quad
 //  per glyph into a layer of this view. This view owns the layer, the

@@ -7,9 +7,8 @@ import Foundation
 import Metal
 
 /// Which renderer draws a document in Read mode, and a Quick Look preview.
-/// The native renderer is faster to open; the web view has every feature.
-/// The first renderer of an install depends on whether it used the app
-/// before (`chooseForNewInstall`); the reader can switch in Settings.
+/// Every install starts with the native renderer (`startNativeOnce`); the
+/// reader can go back to the web view in Settings.
 enum RendererSetting: String {
     case web
     case native
@@ -32,9 +31,6 @@ enum RendererSetting: String {
         }
         set {
             chosenThisLaunch = newValue
-            // The web view is stored too, not as no value: with no value,
-            // a build that did not move its old value yet would bring
-            // "native" back at its next launch (`moveToSharedSettings`).
             store.set(newValue.rawValue, forKey: defaultsKey)
         }
     }
@@ -47,34 +43,11 @@ enum RendererSetting: String {
     /// which draws a preview with the renderer of the app.
     private static var store: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
 
-    /// Stores the first renderer of an install that has no choice yet:
-    /// native for a new install, the web view for one that used the app
-    /// before or for a Mac with no Metal device, where the native page
-    /// cannot draw. Stored, not read from the fallback of `current`, so the
-    /// Quick Look extension draws with the same renderer, and so a later
-    /// change of the fallback does not move a reader. Call at launch after
-    /// `moveToSharedSettings()`, before the first read of `current`.
-    static func chooseForNewInstall(hasUsedAppBefore: Bool) {
-        // The stored value only: a launch argument is in `store` too, and
-        // is for this launch alone.
-        let domain = AppearanceMode.sharedSuiteName ?? Bundle.main.bundleIdentifier ?? ""
-        guard store.persistentDomain(forName: domain)?[defaultsKey] == nil else { return }
-        let startsNative = !hasUsedAppBefore && MTLCreateSystemDefaultDevice() != nil
-        store.set((startsNative ? native : web).rawValue, forKey: defaultsKey)
-    }
+    private static let didStartNativeKey = "MarkdownPreview.didStartNativeRenderer"
 
-    /// Up to 0.0.77 the choice was in the app's own settings, which the
-    /// extension cannot read: the app moves it at its launch.
-    static func moveToSharedSettings() {
-        // The usual launch has nothing to move: one read of the key says so.
-        guard UserDefaults.standard.object(forKey: defaultsKey) != nil,
-              let shared = AppearanceMode.sharedDefaults(),
-              let own = Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:)),
-              let chosen = own[defaultsKey] as? String else { return }
-        // The old value goes also when the shared settings have a choice
-        // (another build of the app moved its own, or the reader chose
-        // in that build since): the newer choice stays.
-        if shared.string(forKey: defaultsKey) == nil { shared.set(chosen, forKey: defaultsKey) }
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    static func startNativeOnce() {
+        guard !store.bool(forKey: didStartNativeKey), MTLCreateSystemDefaultDevice() != nil else { return }
+        store.set(native.rawValue, forKey: defaultsKey)
+        store.set(true, forKey: didStartNativeKey)
     }
 }

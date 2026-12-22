@@ -2593,3 +2593,9 @@ not rewrite the history.
   beside a table or under it gets no pill, and the look that follows
   the pointer while a menu is open does not change. No core code
   changed.
+- **2026-12-22** — Every install starts with the native renderer (the
+  maintainer's decision). Since #888 only new installs did, and the app
+  stored `web` for the others. That stored value looks the same as a
+  choice of the reader, so the switch moves both, one time for each
+  install (`RendererSetting.startNativeOnce`). The classic renderer stays
+  in Settings, and a reader who turns it on after the switch keeps it.

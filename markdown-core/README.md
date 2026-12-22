@@ -2,9 +2,9 @@
 
 The native renderer of Markdown Preview, written in
 [Odin](https://odin-lang.org). It parses a Markdown document, lays it out,
-and draws it on the GPU, without a web view. A new install starts with
-it. An install that used the app before keeps the web view, until
-**Settings → Advanced → Use the classic renderer** is off.
+and draws it on the GPU, without a web view. The app starts with
+it; **Settings → Advanced → Use the classic renderer** goes back to the web
+view.
 
 The core is a static library with a C API. It knows nothing about the app:
 a host gives it a surface to draw into, a style, and a document, and sends
