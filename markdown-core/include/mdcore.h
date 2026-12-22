@@ -21,9 +21,11 @@
 #include <stdint.h>
 
 // The surface of a view on Linux: memory for the pixels of a frame. The core
-// draws a frame on the GPU and copies it there. Both functions are called
-// on the thread that draws, and not with the state of the renderer held:
-// `take` can wait until the host has free memory.
+// draws a frame on the GPU and copies it there. `take` is called on the
+// thread that draws, and can wait until the host has free memory. `give` is
+// called there too, or in mdcore_resize, mdcore_release_drawables, and
+// mdcore_destroy for memory that waited for a frame. The state of the
+// renderer is not held then: `give` can ask for the page area.
 typedef struct {
     void *user;
     // Memory for a frame of `width` by `height` pixels, or NULL for none:

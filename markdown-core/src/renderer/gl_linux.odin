@@ -176,11 +176,12 @@ picture_make :: proc(pixels: [^]u8, width, height, stride: int) -> (picture: Pic
 		}
 		for y in 0 ..< h {
 			for x in 0 ..< w {
-				right, bottom := min((x + 1) * every, width), min((y + 1) * every, height)
+				left, top := x * width / w, y * height / h
+				right, bottom := (x + 1) * width / w, (y + 1) * height / h
 				sums: [4]int
 				count := 0
-				for sy in y * every ..< bottom {
-					for sx in x * every ..< right {
+				for sy in top ..< bottom {
+					for sx in left ..< right {
 						for c in 0 ..< 4 {
 							sums[c] += int(pixels[sy * stride + sx * 4 + c])
 						}
@@ -546,10 +547,11 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 			gl.glUniform1f(gpu.fade, band.alpha)
 			for draw in f.draws {
 				gl.glActiveTexture(gl.TEXTURE0 + 2)
-				if object_ready(draw.texture) {
-					texture_use(2, draw.texture)
-					draw_quads(f.pictures, draw.quad, 1)
+				if !object_ready(draw.texture) {
+					return
 				}
+				texture_use(2, draw.texture)
+				draw_quads(f.pictures, draw.quad, 1)
 			}
 			draw_quads(f.glyphs)
 			gl.glUniform1f(gpu.fade, 1)

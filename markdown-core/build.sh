@@ -80,15 +80,17 @@ if [ "$(uname)" = Linux ]; then
     for file in md4c entity; do
         cc -c -O2 -fPIC $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
     done
-    ar -M <<SCRIPT
-CREATE $WORK/libmdcore.a
-ADDLIB $WORK/odin.a
-ADDLIB $SRC/pkg/ratex/lib/linux_$arch/libmdcore_math.a
-ADDMOD $WORK/md4c.o
-ADDMOD $WORK/entity.o
+    cp "$SRC/pkg/ratex/lib/linux_$arch/libmdcore_math.a" "$WORK/math.a"
+    (cd "$WORK" && ar -M <<SCRIPT
+CREATE libmdcore.a
+ADDLIB odin.a
+ADDLIB math.a
+ADDMOD md4c.o
+ADDMOD entity.o
 SAVE
 END
 SCRIPT
+    )
     mv "$WORK/libmdcore.a" "$LIB"
     touch -r "$WORK/started" "$LIB"
     echo "$STATE" > "$STAMP"

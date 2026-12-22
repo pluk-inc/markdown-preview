@@ -1,12 +1,6 @@
 // Paper: the steps of a page of paper (`layout.paper_page_ops`) drawn
 // into a context of the system, as vector graphics and text (a PDF, a
 // page of a printer, or the pixels of the preview of the print panel).
-//
-// A backend defines the type `Paper`, the context, and these procedures:
-// `paper_save` and `paper_restore` (its state), `paper_move`,
-// `paper_scale`, `paper_path` (a new path), `rounded_rect` (adds one to the
-// path), `paper_fill_path`, `paper_stroke_path`, `clip_to_page`, and
-// `paper_image`.
 package renderer
 
 import "../layout"

@@ -872,8 +872,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	// locks go with the state.
 	sync.lock(&ctx.draw_lock)
 	sync.lock(&ctx.figure_lock)
-	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
+	sync.lock(&ctx.lock)
 	layout.destroy(&ctx.page)
 	plain_end(ctx)
 	delete(ctx.plain_pieces)
@@ -3894,6 +3894,8 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	// Not in the middle of a frame, which has the old size.
 	sync.lock(&ctx.draw_lock)
 	defer sync.unlock(&ctx.draw_lock)
+	// A drawable that waits for a frame has the old size.
+	drop_kept_drawable(ctx)
 	hold(ctx)
 	if f32(scale) != ctx.cache.scale {
 		// Every glyph bitmap has the old size.
@@ -3914,8 +3916,6 @@ mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
 	ctx.height, ctx.scale = f32(height), f32(scale)
 	keep_window(ctx)
 	renderer.resize(&ctx.gpu, ctx.width, ctx.height, ctx.scale, page_width)
-	// A drawable that waits for a frame has the old size.
-	drop_kept_drawable(ctx)
 	// No layout here: the next frame lays out what it shows, where the
 	// host draws it (a place can be at another height in a new layout).
 }
