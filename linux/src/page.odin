@@ -116,6 +116,7 @@ page_frame_done :: proc(page: ^Page) {
 	update_area(page)
 	pointer_update(page)
 	figures_ask(page)
+	figures_wait(page)
 	wide_update(page)
 	if page.shown < page.frames.done {
 		gtk.widget_queue_draw(page)

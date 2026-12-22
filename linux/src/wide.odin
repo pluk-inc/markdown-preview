@@ -42,7 +42,6 @@ wide_end :: proc(page: ^Page) {
 }
 
 wide_update :: proc(page: ^Page) {
-	blocks: [64]mdcore.Host_Scrolling_Code
 	view := f64(gtk.widget_get_height(page))
 	y := gtk.adjustment_get_value(page.adjustments[.VERTICAL])
 	w := &page.wide
@@ -50,12 +49,21 @@ wide_update :: proc(page: ^Page) {
 		return
 	}
 	w.revision, w.top, w.bottom = page.revision, y - view, y + 2 * view
-	count := mdcore.mdcore_scrolling_codes(page.frames.core, w.top, w.bottom, raw_data(&blocks), len(blocks))
+	blocks := make([dynamic]mdcore.Host_Scrolling_Code, 64)
+	defer delete(blocks)
+	count := 0
+	for {
+		count = int(mdcore.mdcore_scrolling_codes(page.frames.core, w.top, w.bottom, raw_data(blocks), c.long(len(blocks))))
+		if count <= len(blocks) {
+			break
+		}
+		resize(&blocks, count)
+	}
 	changed := false
 	for &wide in page.wide.blocks {
 		wide.listed = false
 	}
-	next: for block in blocks[:min(int(count), len(blocks))] {
+	next: for block in blocks[:count] {
 		for &wide in page.wide.blocks {
 			if wide.id == block.id {
 				wide.listed = true
@@ -69,7 +77,11 @@ wide_update :: proc(page: ^Page) {
 				continue next
 			}
 		}
-		append(&page.wide.blocks, wide_open(page, block))
+		wide := wide_open(page, block)
+		if sideways, known := w.sideways.?; known {
+			wide_aim(wide, sideways)
+		}
+		append(&page.wide.blocks, wide)
 		changed = true
 	}
 	#reverse for wide, i in page.wide.blocks {
@@ -127,10 +139,15 @@ wide_direct :: proc(page: ^Page, sideways, wheel: bool) {
 	}
 	page.wide.sideways = sideways
 	for wide in page.wide.blocks {
-		for w in wide.wheels {
-			if w.controller != nil {
-				gtk.event_controller_set_propagation_phase(w.controller, sideways ? w.phase : .PHASE_NONE)
-			}
+		wide_aim(wide, sideways)
+	}
+}
+
+@(private = "file")
+wide_aim :: proc(wide: Wide_Block, sideways: bool) {
+	for w in wide.wheels {
+		if w.controller != nil {
+			gtk.event_controller_set_propagation_phase(w.controller, sideways ? w.phase : .PHASE_NONE)
 		}
 	}
 }

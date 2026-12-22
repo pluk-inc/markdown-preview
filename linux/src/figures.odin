@@ -66,6 +66,13 @@ figures_ask :: proc(page: ^Page) {
 	gobj.object_unref(task)
 }
 
+figures_wait :: proc(page: ^Page) {
+	wait := mdcore.mdcore_figures_retry_in(page.frames.core)
+	if wait >= 0 && page.figures.retry == 0 {
+		page.figures.retry = glib.timeout_add(glib.uint_(math.ceil(wait * 1000)), figures_again, page)
+	}
+}
+
 figure_pressed :: proc(page: ^Page, at: [2]f64, presses: i32) -> bool {
 	core := page.frames.core
 	figure, has := figure_at(page, at)
@@ -175,10 +182,7 @@ figures_drawn :: proc "c" (_: ^gobj.Object, result: [^]gio.AsyncResult, _: rawpt
 	} else {
 		figures_ask(page)
 	}
-	wait := mdcore.mdcore_figures_retry_in(page.frames.core)
-	if wait >= 0 && f.retry == 0 {
-		f.retry = glib.timeout_add(glib.uint_(math.ceil(wait * 1000)), figures_again, page)
-	}
+	figures_wait(page)
 }
 
 @(private = "file")
