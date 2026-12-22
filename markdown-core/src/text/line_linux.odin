@@ -429,6 +429,11 @@ glyph_x :: proc(v: ^Visual, glyph: int) -> f64 {
 }
 
 @(private)
+visual_mirrored :: proc(p: ^Paragraph, v: Visual, x: f64) -> f64 {
+	return (v.level ~ p.items[v.item].level) & 1 == 0 ? x : 2 * v.x + v.width - x
+}
+
+@(private)
 caret_edge :: proc(line: Line, inside, at: int) -> (edge: f64, found: bool) {
 	for &v in line.handle.visuals {
 		if inside < int(v.start) || inside >= int(v.end) {
@@ -442,9 +447,28 @@ caret_edge :: proc(line: Line, inside, at: int) -> (edge: f64, found: bool) {
 			continue
 		}
 		c, _ := cluster_next(v.glyphs, int(v.end), rtl, from, glyph_x(&v, from))
-		return cluster_edge(line.para, c, at), true
+		return visual_mirrored(line.para, v, cluster_edge(line.para, c, at)), true
 	}
 	return 0, false
+}
+
+@(private)
+caret_in_room :: proc(line: Line, at: int) -> f64 {
+	p := line.para
+	if !p.spaced || at <= line.start {
+		return 0
+	}
+	run := p.runs[run_index(p, at - 1)]
+	if run.end != at || run.after == 0 {
+		return 0
+	}
+	back := f64(run.after) * (at < line.end ? 0.5 : 1)
+	for v in line.handle.visuals {
+		if at > int(v.start) && at <= int(v.end) {
+			return p.items[v.item].level & 1 == 1 ? back : -back
+		}
+	}
+	return 0
 }
 
 line_x_pair_for_index :: proc(line: Line, index: int) -> (primary, secondary: f32) {
@@ -457,7 +481,8 @@ line_x_pair_for_index :: proc(line: Line, index: int) -> (primary, secondary: f3
 	if !has_b {
 		b = a
 	}
-	return f32(a), f32(b)
+	room := caret_in_room(line, at)
+	return f32(a + room), f32(b + room)
 }
 
 line_x_for_index :: proc(line: Line, index: int) -> f32 {
@@ -466,7 +491,7 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	if !found {
 		x, _ = caret_edge(line, at - 1, at)
 	}
-	return f32(x)
+	return f32(x + caret_in_room(line, at))
 }
 
 line_index_for_x :: proc(line: Line, x: f32) -> int {
@@ -484,28 +509,29 @@ line_index_for_x :: proc(line: Line, x: f32) -> int {
 	visuals := line.handle.visuals[first:last + 1]
 	if f64(x) <= visuals[0].x {
 		v := visuals[0]
-		return int(p.items[v.item].level & 1 == 1 ? v.end : v.start)
+		return int(v.level & 1 == 1 ? v.end : v.start)
 	}
 	for v in visuals {
 		if f64(x) >= v.x + v.width {
 			continue
 		}
 		left := v.x
+		x := visual_mirrored(p, v, f64(x))
 		for from := 0; from < len(v.glyphs); {
 			c, to := cluster_next(v.glyphs, int(v.end), p.items[v.item].level & 1 == 1, from, left)
 			left += c.width
 			from = to
-			if f64(x) >= left && from < len(v.glyphs) {
+			if x >= left && from < len(v.glyphs) {
 				continue
 			}
 			best := c.start
-			distance := abs(cluster_edge(p, c, c.start) - f64(x))
+			distance := abs(cluster_edge(p, c, c.start) - x)
 			next := cluster_whole(p, c) ? c.end : c.start + 1
 			for i in next ..= c.end {
 				if i < c.end && .Caret not_in p.marks[i] {
 					continue
 				}
-				if d := abs(cluster_edge(p, c, i) - f64(x)); d < distance {
+				if d := abs(cluster_edge(p, c, i) - x); d < distance {
 					best, distance = i, d
 				}
 			}
@@ -513,7 +539,7 @@ line_index_for_x :: proc(line: Line, x: f32) -> int {
 		}
 	}
 	v := visuals[len(visuals) - 1]
-	return int(p.items[v.item].level & 1 == 1 ? v.start : v.end)
+	return int(v.level & 1 == 1 ? v.start : v.end)
 }
 
 @(private)
