@@ -458,6 +458,7 @@ menu_pressed :: proc "c" (gesture: ^gtk.GestureClick, _: i32, x, y: f64, page: ^
 		delete(p.menu_link)
 		p.menu_link = ""
 		mdcore.mdcore_select_word(page.frames.core, at.x, at.y)
+		selection_offer(page)
 		actions_update(page)
 		ask_frame(page)
 	}
