@@ -1,11 +1,4 @@
 #!/bin/sh
-# Builds the parser as a library, libmdcore_md4c.a, for a program of Odin
-# that has the core in it (the tests, the Linux app).
-#
-#   markdown-core/pkg/md4c/build.sh <output directory>
-#
-# The public names are changed, so that a host with its own copy of the
-# parser has no symbol conflict.
 set -eu
 
 OUT="${1:?usage: build.sh <output directory>}"

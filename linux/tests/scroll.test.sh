@@ -4,10 +4,11 @@ if start "$SAMPLES/full.md"; then
     shot scroll-page
     changed scroll-start scroll-page "Page Down does not scroll"
     xdotool key Prior
-    shot scroll-back
+    shot scroll-back 1
+    same scroll-start scroll-back "Page Up does not go back"
     xdotool mousemove 400 400 click --repeat 3 --delay 30 5
     shot scroll-wheel 1.5
-    changed scroll-start scroll-wheel "the wheel does not scroll"
+    changed scroll-back scroll-wheel "the wheel does not scroll"
     xdotool key End
     shot scroll-end 1.5
     xdotool key Down

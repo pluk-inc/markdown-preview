@@ -5,14 +5,16 @@ drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
 reader window. No pictures, diagrams, or check boxes of tasks, no selection,
-no tabs, no settings, no package; a file is read on the main thread.
+no tabs, no settings, no package, and only English; a file is read on the
+main thread.
 
 ## Rules
 
 - `src/frames.odin` owns the core of a page and its render thread. Each frame
   is a `GdkTexture` over memory from a pool.
 - **A scroll asks for its frame at once, and `snapshot` waits for it**, at
-  most 8 ms (100 ms for a new size, which must not show the old one). So the
+  most 8 ms (100 ms for a new size, so that a resize does not show the old
+  one; after that it does, because an empty page flashes). So the
   frame is on the screen in the refresh of its event; a frame that is shown
   when it is ready came one refresh later. With a frame that is late,
   `snapshot` shows the one before, and `frame_done` asks for a new snapshot.
@@ -31,8 +33,7 @@ no tabs, no settings, no package; a file is read on the main thread.
   theme and the accent color; the colors of code, alerts, and charts are
   those of the macOS app: `style.odin` is the twin of
   `NativeRendererStyle.swift` and of `codePalette`, so change them together.
-- The bindings are a copy (`bindings/README.md`). `gio.application_run`
-  loses two small blocks of memory, one time.
+- The bindings are a copy (`bindings/README.md`).
 
 ## Build and check
 
@@ -44,7 +45,8 @@ linux/tests/run.sh /tmp/app /tmp/shots
 ```
 
 `tests/run.sh` drives the app with real key, wheel, and pointer events on a
-virtual screen, and keeps a picture of each step. Look at the pictures after
-a change of the page. `-define:TIMES=true` after the output folder of
+virtual screen, and keeps a picture of each step. A comparison leaves out the
+strip of the scroll bar, which fades. Look at the pictures after a change of
+the page. It does not test a fractional scale: the virtual screen has none. `-define:TIMES=true` after the output folder of
 `build.sh` prints how long each `snapshot` waited, and if its frame was the
 newest and had the right size.

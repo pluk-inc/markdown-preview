@@ -1,8 +1,4 @@
 #!/bin/bash
-# Drives the built app on a virtual screen with real events, and checks what
-# the window shows after each one.
-#
-#   linux/tests/run.sh <folder of the app> <folder for the pictures>
 set -uo pipefail
 
 APP="$(cd "${1:?usage: run.sh <folder of the app> <folder for the pictures>}" && pwd)/markdown-preview"
@@ -11,6 +7,8 @@ SHOTS="$(cd "$2" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SAMPLES="$HERE/../../samples"
 if [ -z "${INSIDE:-}" ]; then
+    XDG_CONFIG_HOME=$(mktemp -d)
+    export XDG_CONFIG_HOME GSETTINGS_BACKEND=keyfile ADW_DISABLE_PORTAL=1
     export INSIDE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none
     exec xvfb-run -a -s "-screen 0 1000x900x24" dbus-run-session -- bash "$0" "$(dirname "$APP")" "$SHOTS"
 fi
@@ -26,20 +24,25 @@ fail() {
 
 shot() {
     sleep "${2:-0.5}"
-    import -window root "$SHOTS/$1.png"
+    rm -f "$SHOTS/$1.png"
+    import -window root "$SHOTS/$1.png" || fail "no picture $1"
 }
 
-# The strip of the scroll bar, which fades, does not count.
 different() {
-    compare -extract 900x880+0+0 -metric AE -fuzz 10% "$SHOTS/$1.png" "$SHOTS/$2.png" null: 2>&1 | sed 's/[ (].*//;s/e+.*//'
+    compare -extract 900x880+0+0 -metric AE -fuzz 10% "$SHOTS/$1.png" "$SHOTS/$2.png" null: >/dev/null 2>"$SHOTS/compared"
+    case $? in
+        0) echo no ;;
+        1) echo yes ;;
+        *) cat "$SHOTS/compared" ;;
+    esac
 }
 
 changed() {
-    [ "$(different "$1" "$2")" != 0 ] || fail "$3"
+    [ "$(different "$1" "$2")" = yes ] || fail "$3"
 }
 
 same() {
-    [ "$(different "$1" "$2")" = 0 ] || fail "$3"
+    [ "$(different "$1" "$2")" = no ] || fail "$3"
 }
 
 start() {

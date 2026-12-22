@@ -1,11 +1,4 @@
 #!/bin/sh
-# Builds the Linux app: the window in linux/src and the Markdown core, as
-# one Odin program.
-#
-#   linux/build.sh <output directory> [more flags for odin]
-#
-# It needs Odin, `cc`, and the packages that .github/workflows/linux.yml
-# installs.
 set -eu
 
 OUT="${1:?usage: build.sh <output directory> [flags]}"
