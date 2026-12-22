@@ -43,7 +43,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates clang curl \
             libadwaita-1-dev libegl-dev libgles-dev libgtk-4-dev libthai-dev libunibreak-dev \
-            libegl-mesa0 libgl1-mesa-dri adwaita-icon-theme \
+            libegl-mesa0 libgl1-mesa-dri adwaita-icon-theme gsettings-desktop-schemas \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono \
             dbus-daemon imagemagick xauth xdotool xvfb
 
