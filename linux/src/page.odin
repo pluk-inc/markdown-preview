@@ -104,6 +104,18 @@ page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
 	gtk.widget_queue_draw(page)
 }
 
+page_reload :: proc(page: ^Page, markdown: string, moved: bool) {
+	mdcore.mdcore_set_markdown(page.frames.core, raw_data(markdown), i64(len(markdown)))
+	if moved {
+		images_open(page)
+	}
+	page.goal = nil
+	press_forget(page)
+	pointer_forget(page)
+	update_area(page)
+	ask_frame(page)
+}
+
 @(private = "file")
 go_to_waiting_place :: proc(page: ^Page) {
 	if page.waiting_place != "" && page.fitted.scale != 0 {
