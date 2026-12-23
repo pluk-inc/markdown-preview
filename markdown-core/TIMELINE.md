@@ -2692,3 +2692,4 @@ not rewrite the history.
   the core.
 - **2026-12-23** — The Linux app has the themes of the macOS app, zoom, and
   preferences that stay.
+- **2026-12-23** — The Linux app can be built as a Flatpak.

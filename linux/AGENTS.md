@@ -5,7 +5,7 @@ drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
 reader window. No buttons on code and diagrams, a check box of
-a task cannot be clicked, no package, and only English.
+a task cannot be clicked, not in a store, and only English.
 
 ## Rules
 
@@ -118,3 +118,26 @@ the page. `xdotool` sends Alt with a function key: send its number (F9 is 75).
 It does not test a fractional scale: the virtual screen has none. `-define:TIMES=true` after the output folder of
 `build.sh` prints how long each `snapshot` waited, and if its frame was the
 newest and had the right size.
+
+## The package
+
+`sh.pluk.md-preview.yml` builds the Flatpak, and `install.sh` puts a
+build in a prefix for any other package:
+
+```bash
+flatpak-builder --user --install --force-clean --state-dir=state out linux/sh.pluk.md-preview.yml
+```
+
+- The app may read all files of the user (`--filesystem=host:ro`): a file from
+  a portal comes alone, without the pictures beside it, and a change of it is
+  not seen. It has no right to write.
+- `/tmp` is not in that right, so a file there has the limits of the portal.
+- The dark look of the desktop comes only through the portal. The driven tests
+  turn it off, so `look` fails on an installed Flatpak; and all its runs share
+  one folder of settings, so run the parts one at a time.
+- A new Odin version changes three files together: this manifest, and
+  `linux.yml` and `core-linux.yml` in `.github/workflows/`. CI does not build
+  the Flatpak, so an old version there does not show.
+- Before a store takes it, the metadata needs a release and pictures of the
+  app, and the formula library (`markdown-core/pkg/ratex/lib`) must be built
+  from its source.

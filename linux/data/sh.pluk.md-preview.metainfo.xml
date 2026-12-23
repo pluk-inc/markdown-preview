@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>sh.pluk.md-preview</id>
+  <name>Markdown Preview</name>
+  <summary>Read Markdown files</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="sh.pluk">
+    <name>Pluk</name>
+  </developer>
+  <description>
+    <p>
+      Markdown Preview shows a Markdown file as a page that is easy to read. It
+      opens large files at once and shows a file again when it changes.
+    </p>
+    <ul>
+      <li>Tables, tasks, footnotes, alerts, formulas, and code with colors</li>
+      <li>Diagrams and pictures, also from the web</li>
+      <li>Tabs, an outline of the headings, and Find</li>
+      <li>Nine themes, light and dark</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">sh.pluk.md-preview.desktop</launchable>
+  <url type="homepage">https://github.com/pluk-inc/markdown-preview</url>
+  <url type="bugtracker">https://github.com/pluk-inc/markdown-preview/issues</url>
+  <url type="vcs-browser">https://github.com/pluk-inc/markdown-preview</url>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <branding>
+    <color type="primary" scheme_preference="light">#e4e4e6</color>
+    <color type="primary" scheme_preference="dark">#3a3a3d</color>
+  </branding>
+</component>

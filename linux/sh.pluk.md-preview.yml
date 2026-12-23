@@ -1,0 +1,45 @@
+id: sh.pluk.md-preview
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: markdown-preview
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=host:ro
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - '*.la'
+modules:
+  - name: libunibreak
+    config-opts: [--disable-static]
+    sources:
+      - type: archive
+        url: https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-6.1.tar.gz
+        sha256: cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f
+  - name: markdown-preview
+    buildsystem: simple
+    build-options:
+      env:
+        ODIN_CLANG_PATH: gcc
+    build-commands:
+      - PATH="$PWD/odin:$PATH" LIBRARY_PATH=/app/lib linux/build.sh out
+      - linux/install.sh out /app
+    sources:
+      - type: dir
+        path: ..
+        skip: [.git, server, tests, md-preview, markdown-core/build]
+      - type: archive
+        only-arches: [x86_64]
+        url: https://github.com/odin-lang/Odin/releases/download/dev-2026-11/odin-linux-amd64-dev-2026-11.tar.gz
+        sha256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
+        dest: odin
+      - type: archive
+        only-arches: [aarch64]
+        url: https://github.com/odin-lang/Odin/releases/download/dev-2026-11/odin-linux-arm64-dev-2026-11.tar.gz
+        sha256: 5bdba22447ea46a99765235e401c2ad83930f967f987aab1531ed76c3aa7ea3b
+        dest: odin
