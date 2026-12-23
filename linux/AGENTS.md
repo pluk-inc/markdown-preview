@@ -42,6 +42,9 @@ a task cannot be clicked, no settings, no package, and only English.
   target of one has a monitor of its own. A link in the middle of the path has
   none: `document_check` looks at it when the window becomes active. A file that goes away leaves its
   page, because an editor that saves can remove the file first.
+- `src/find.odin`: each document has its own search bar. `GtkSearchBar` empties
+  its field while it closes, and that is a change of the text too: a search
+  that opens the bar there opens it again without end.
 - `src/outline.odin` asks `mdcore_heading_at` after each frame, not at each
   scroll: the core has no answer while it draws. After a click the row stays
   marked until the page moves, because the last headings of a document cannot

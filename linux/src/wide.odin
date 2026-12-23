@@ -67,6 +67,10 @@ wide_update :: proc(page: ^Page) {
 		for &wide in page.wide.blocks {
 			if wide.id == block.id {
 				wide.listed = true
+				horizontal := gtk.scrolled_window_get_hadjustment(cast(^gtk.ScrolledWindow)wide.window)
+				if abs(gtk.adjustment_get_value(horizontal) - block.scroll_x) >= 1 {
+					gtk.adjustment_configure(horizontal, block.scroll_x, 0, block.width + block.most_x, 0, 0, block.width)
+				}
 				moved := wide.block
 				moved.scroll_x = block.scroll_x
 				if moved != block {

@@ -14,6 +14,8 @@ DOCUMENT_KEY :: "md-document"
 
 Document :: struct {
 	view:     ^gtk.Widget,
+	stack:    ^gtk.Stack,
+	find:     Find,
 	page:     ^Page,
 	scroller: ^gtk.Widget,
 	failure:  ^gtk.Widget,
@@ -60,8 +62,12 @@ document_new :: proc(file: ^gio.File, fragment: string, changed: proc(d: ^Docume
 	d.scroller = gtk.scrolled_window_new()
 	gtk.scrolled_window_set_policy(cast(^gtk.ScrolledWindow)d.scroller, .POLICY_NEVER, .POLICY_AUTOMATIC)
 	gtk.scrolled_window_set_child(cast(^gtk.ScrolledWindow)d.scroller, d.page)
-	d.view = gtk.stack_new()
-	gtk.stack_add_child(cast(^gtk.Stack)d.view, d.scroller)
+	d.stack = cast(^gtk.Stack)gtk.stack_new()
+	gtk.stack_add_child(d.stack, d.scroller)
+	find_init(&d.find, d.page)
+	d.view = gtk.box_new(.VERTICAL, 0)
+	gtk.box_append(cast(^gtk.Box)d.view, d.find.bar)
+	gtk.box_append(cast(^gtk.Box)d.view, cast(^gtk.Widget)d.stack)
 	gobj.object_set_data(cast(^gobj.Object)d.view, DOCUMENT_KEY, d)
 	gobj.signal_connect(d.view, "destroy", document_end, d)
 
@@ -111,6 +117,7 @@ document_end :: proc "c" (view: ^gtk.Widget, d: ^Document) {
 	delete(d.folder)
 	delete(d.fragment)
 	delete(d.real)
+	find_free(&d.find)
 	free(d)
 }
 
@@ -214,15 +221,16 @@ show :: proc(d: ^Document, markdown: string) {
 	if d.page.has_document {
 		page_reload(d.page, markdown, d.moved)
 		d.moved = false
+		find_count(&d.find)
 		return
 	}
 	page_open(d.page, markdown, d.folder, d.fragment)
-	stack := cast(^gtk.Stack)d.view
 	if d.failure != nil {
-		gtk.stack_set_visible_child(stack, d.scroller)
-		gtk.stack_remove(stack, d.failure)
+		gtk.stack_set_visible_child(d.stack, d.scroller)
+		gtk.stack_remove(d.stack, d.failure)
 		d.failure = nil
 	}
+	find_count(&d.find)
 }
 
 @(private = "file")
@@ -232,8 +240,8 @@ show_failure :: proc(d: ^Document, message: cstring) {
 		status := cast(^adw.StatusPage)d.failure
 		adw.status_page_set_icon_name(status, "dialog-warning-symbolic")
 		adw.status_page_set_title(status, "The file could not be opened")
-		gtk.stack_add_child(cast(^gtk.Stack)d.view, d.failure)
-		gtk.stack_set_visible_child(cast(^gtk.Stack)d.view, d.failure)
+		gtk.stack_add_child(d.stack, d.failure)
+		gtk.stack_set_visible_child(d.stack, d.failure)
 	}
 	text := glib.markup_escape_text(message, -1)
 	adw.status_page_set_description(cast(^adw.StatusPage)d.failure, text)
