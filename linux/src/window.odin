@@ -14,12 +14,15 @@ APP_NAME :: "Markdown Preview"
 WINDOW_KEY :: "md-window"
 
 Window :: struct {
-	window: ^gtk.Window,
-	title:  ^adw.WindowTitle,
-	stack:  ^gtk.Stack,
-	empty:  ^gtk.Widget,
-	tabs:   ^adw.TabView,
-	marked: ^adw.TabPage,
+	window:  ^gtk.Window,
+	title:   ^adw.WindowTitle,
+	split:   ^adw.OverlaySplitView,
+	stack:   ^gtk.Stack,
+	empty:   ^gtk.Widget,
+	tabs:    ^adw.TabView,
+	marked:  ^adw.TabPage,
+	outline: Outline,
+	beside:  bool,
 }
 
 window_new :: proc(app: ^gtk.Application) -> ^Window {
@@ -38,6 +41,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	w.title = cast(^adw.WindowTitle)adw.window_title_new(APP_NAME, "")
 	header := cast(^adw.HeaderBar)adw.header_bar_new()
 	adw.header_bar_set_title_widget(header, cast(^gtk.Widget)w.title)
+	adw.header_bar_pack_start(header, outline_button())
 	adw.header_bar_pack_start(header, open_button())
 
 	w.empty = adw.status_page_new()
@@ -69,9 +73,30 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)header)
 	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)bar)
 	adw.toolbar_view_set_content(content, cast(^gtk.Widget)w.stack)
-	adw.application_window_set_content(cast(^adw.ApplicationWindow)w.window, cast(^gtk.Widget)content)
+
+	outline_init(&w.outline)
+	w.outline.chosen, w.outline.data = outline_uncover, w
+	w.split = cast(^adw.OverlaySplitView)adw.overlay_split_view_new()
+	adw.overlay_split_view_set_pin_sidebar(w.split, true)
+	adw.overlay_split_view_set_show_sidebar(w.split, glib.boolean(w.beside))
+	gobj.signal_connect(w.split, "notify::show-sidebar", outline_toggled, w)
+	gobj.signal_connect(w.split, "notify::collapsed", outline_collapsed, w)
+	adw.overlay_split_view_set_sidebar(w.split, w.outline.view)
+	adw.overlay_split_view_set_content(w.split, cast(^gtk.Widget)content)
+	action := gio.property_action_new("outline", w.split, "show-sidebar")
+	gio.action_map_add_action(cast(^gio.ActionMap)w.window, cast(^gio.Action)action)
+	gobj.object_unref(action)
+	narrow := adw.breakpoint_new(adw.breakpoint_condition_parse("max-width: 640sp"))
+	collapsed: gobj.Value
+	gobj.value_init(&collapsed, gobj.TYPE_BOOLEAN)
+	gobj.value_set_boolean(&collapsed, true)
+	adw.breakpoint_add_setter(narrow, cast(^gobj.Object)w.split, "collapsed", &collapsed)
+	adw.application_window_add_breakpoint(cast(^adw.ApplicationWindow)w.window, narrow)
+	gtk.widget_set_size_request(cast(^gtk.Widget)w.window, 360, 240)
+	adw.application_window_set_content(cast(^adw.ApplicationWindow)w.window, cast(^gtk.Widget)w.split)
 
 	gobj.signal_connect(w.window, "notify::is-active", window_activated, w)
+	gobj.signal_connect(w.window, "destroy", window_destroyed, w)
 	drop := gtk.drop_target_new(gtk.gdk_file_list_get_type(), .ACTION_COPY)
 	gobj.signal_connect(drop, "drop", files_dropped, w)
 	gtk.widget_add_controller(cast(^gtk.Widget)w.window, cast(^gtk.EventController)drop)
@@ -107,6 +132,7 @@ window_open :: proc(w: ^Window, file: ^gio.File, fragment := "", source: ^adw.Ta
 			tab := adw.tab_view_get_nth_page(other.tabs, i)
 			d := document_of(adw.tab_page_get_child(tab))
 			if gio.file_equal(d.file, file) || (target != nil && leads_to(d.file, target)) {
+				outline_uncover(other)
 				adw.tab_view_set_selected_page(other.tabs, tab)
 				gtk.window_present(other.window)
 				document_focus(d)
@@ -117,8 +143,10 @@ window_open :: proc(w: ^Window, file: ^gio.File, fragment := "", source: ^adw.Ta
 			}
 		}
 	}
-	d := document_new(file, fragment)
+	outline_uncover(w)
+	d := document_new(file, fragment, document_changed)
 	d.page.link_opened, d.page.link_data = link_opened, d
+	d.page.framed, d.page.framed_data = document_framed, d
 	tab := adw.tab_view_add_page(w.tabs, d.view, source)
 	adw.tab_page_set_title(tab, d.name)
 	path := gio.file_get_parse_name(file)
@@ -153,6 +181,7 @@ tab_selected :: proc "c" (_: ^adw.TabView, _: ^gobj.ParamSpec, w: ^Window) {
 	adw.window_title_set_title(w.title, name)
 	gtk.window_set_title(w.window, name)
 	gtk.stack_set_visible_child(w.stack, d == nil ? w.empty : cast(^gtk.Widget)w.tabs)
+	outline_show(&w.outline, d == nil ? nil : d.page)
 	if d != nil {
 		document_check(d)
 	}
@@ -213,6 +242,57 @@ close_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, data: rawpt
 }
 
 @(private = "file")
+outline_button :: proc() -> ^gtk.Widget {
+	button := gtk.toggle_button_new()
+	gtk.button_set_icon_name(cast(^gtk.Button)button, "sidebar-show-symbolic")
+	gtk.widget_set_tooltip_text(button, "Outline")
+	gtk.actionable_set_action_name(cast(^gtk.Actionable)button, "win.outline")
+	return button
+}
+
+@(private = "file")
+outline_toggled :: proc "c" (split: ^adw.OverlaySplitView, _: ^gobj.ParamSpec, w: ^Window) {
+	if !adw.overlay_split_view_get_collapsed(split) {
+		w.beside = bool(adw.overlay_split_view_get_show_sidebar(split))
+	}
+}
+
+@(private = "file")
+outline_collapsed :: proc "c" (split: ^adw.OverlaySplitView, _: ^gobj.ParamSpec, w: ^Window) {
+	collapsed := bool(adw.overlay_split_view_get_collapsed(split))
+	adw.overlay_split_view_set_show_sidebar(split, glib.boolean(!collapsed && w.beside))
+}
+
+@(private = "file")
+outline_uncover :: proc(data: rawptr) {
+	w := cast(^Window)data
+	if adw.overlay_split_view_get_collapsed(w.split) {
+		adw.overlay_split_view_set_show_sidebar(w.split, false)
+	}
+}
+
+@(private = "file")
+document_window :: proc(d: ^Document) -> ^Window {
+	root := gtk.widget_get_root(d.view)
+	return root == nil ? nil : window_of(cast(^gobj.Object)root)
+}
+
+@(private = "file")
+document_changed :: proc(d: ^Document) {
+	if w := document_window(d); w != nil && selected_document(w) == d {
+		outline_show(&w.outline, d.page)
+	}
+}
+
+@(private = "file")
+document_framed :: proc(data: rawptr) {
+	d := cast(^Document)data
+	if w := document_window(d); w != nil && selected_document(w) == d {
+		outline_follow(&w.outline)
+	}
+}
+
+@(private = "file")
 open_button :: proc() -> ^gtk.Widget {
 	button := gtk.button_new_with_mnemonic("_Open")
 	gtk.actionable_set_action_name(cast(^gtk.Actionable)button, "win.open")
@@ -225,8 +305,16 @@ window_of :: proc(window: ^gobj.Object) -> ^Window {
 }
 
 @(private = "file")
-window_free :: proc "c" (w: rawptr) {
+window_destroyed :: proc "c" (_: ^gtk.Widget, w: ^Window) {
+	gobj.signal_handlers_disconnect_matched(w.tabs, .MATCH_DATA, 0, 0, nil, nil, w)
+	gobj.signal_handlers_disconnect_matched(w.split, .MATCH_DATA, 0, 0, nil, nil, w)
+}
+
+@(private = "file")
+window_free :: proc "c" (data: rawptr) {
 	context = runtime.default_context()
+	w := cast(^Window)data
+	outline_free(&w.outline)
 	free(w)
 }
 
@@ -289,12 +377,11 @@ files_dropped :: proc "c" (_: ^gtk.DropTarget, value: ^gobj.Value, _, _: f64, w:
 
 @(private = "file")
 link_opened :: proc(data: rawptr, target: Link_Target) {
-	view := (cast(^Document)data).view
-	root := gtk.widget_get_root(view)
-	if root == nil {
+	d := cast(^Document)data
+	w := document_window(d)
+	if w == nil {
 		return
 	}
-	w := window_of(cast(^gobj.Object)root)
 	switch link in target {
 	case Fragment:
 	case External:
@@ -305,7 +392,7 @@ link_opened :: proc(data: rawptr, target: Link_Target) {
 		file := gio.file_new_for_path(strings.clone_to_cstring(link.path, context.temp_allocator))
 		defer gobj.object_unref(file)
 		if link.markdown {
-			window_open(w, file, link.fragment, adw.tab_view_get_page(w.tabs, view))
+			window_open(w, file, link.fragment, adw.tab_view_get_page(w.tabs, d.view))
 			return
 		}
 		launcher := gtk.file_launcher_new(file)

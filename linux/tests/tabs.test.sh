@@ -5,10 +5,6 @@ done
 windows() {
     [ "$(xdotool search --onlyvisible --name '\.md$' | wc -l)" = "$1" ] || fail "$2"
 }
-press() {
-    xdotool key "$@"
-    sleep 0.6
-}
 if start "$DOCS/one.md"; then
     shot tabs-single 1
     "$APP" "$DOCS/two.md" "$DOCS/three.md"

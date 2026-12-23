@@ -147,14 +147,37 @@ pointer_update :: proc(page: ^Page) {
 	}
 }
 
-page_go :: proc(page: ^Page, fragment: string) -> bool {
-	core := page.frames.core
+Heading :: struct {
+	level: i32,
+	title: string,
+}
+
+page_headings :: proc(page: ^Page) -> []Heading {
 	count: c.long
 	bytes: [^]u8
-	outline := mdcore.mdcore_outline(core, &count, &bytes)
-	titles := make([]string, int(count), context.temp_allocator)
-	for &title, i in titles {
-		title = string(bytes[outline[i].title_start:outline[i].title_end])
+	outline := mdcore.mdcore_outline(page.frames.core, &count, &bytes)
+	headings := make([]Heading, int(count), context.temp_allocator)
+	for &heading, i in headings {
+		heading = {i32(outline[i].level), string(bytes[outline[i].title_start:outline[i].title_end])}
+	}
+	return headings
+}
+
+page_go_heading :: proc(page: ^Page, index: int) -> bool {
+	y: f64
+	if !mdcore.mdcore_heading_top(page.frames.core, c.long(index), &y) {
+		return false
+	}
+	update_area(page)
+	scroll_to(page, y - HEADING_ROOM)
+	return true
+}
+
+page_go :: proc(page: ^Page, fragment: string) -> bool {
+	headings := page_headings(page)
+	titles := make([]string, len(headings), context.temp_allocator)
+	for heading, i in headings {
+		titles[i] = heading.title
 	}
 	switch place in fragment_place(fragment, titles) {
 	case Top:
@@ -162,12 +185,7 @@ page_go :: proc(page: ^Page, fragment: string) -> bool {
 		scroll_to(page, gtk.adjustment_get_lower(page.adjustments[.VERTICAL]))
 		return true
 	case int:
-		y: f64
-		if mdcore.mdcore_heading_top(core, c.long(place), &y) {
-			update_area(page)
-			scroll_to(page, y - HEADING_ROOM)
-			return true
-		}
+		return page_go_heading(page, place)
 	}
 	return false
 }
