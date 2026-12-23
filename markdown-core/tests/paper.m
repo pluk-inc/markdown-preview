@@ -139,8 +139,6 @@ static void test_pictures_settle(void) {
     mdcore_destroy(ctx);
 }
 
-// A second size must clear both the texture and the previous pixel
-// request. Keeping either would suppress the second request below.
 static void test_same_size_replacement(void) {
     if (!MTLCreateSystemDefaultDevice()) {
         fprintf(stderr, "Skipping picture replacement (no Metal device)\n");

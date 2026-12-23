@@ -29,6 +29,7 @@ final class FileWatcher {
     private(set) var failedReopenCount = 0
 
     fileprivate var isWatching: Bool { source != nil }
+    fileprivate private(set) var imageLimitReached = false
 
     init(url: URL, isImage: Bool = false, onChange: @escaping () -> Void) {
         self.url = url
@@ -43,11 +44,13 @@ final class FileWatcher {
     /// file is not there (yet).
     @discardableResult
     private func open() -> Bool {
-        let fd = Darwin.open(url.path, O_EVTONLY)
+        let fd = Darwin.open(url.path, isImage ? O_EVTONLY | O_SYMLINK : O_EVTONLY)
         guard fd >= 0 else { return false }
         if isImage {
             var info = stat()
-            guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+            imageLimitReached = fd >= min(256, sysconf(_SC_OPEN_MAX) / 2)
+            guard !imageLimitReached, fstat(fd, &info) == 0,
+                  [mode_t(S_IFREG), mode_t(S_IFLNK)].contains(info.st_mode & mode_t(S_IFMT)) else {
                 Darwin.close(fd)
                 return false
             }
@@ -89,10 +92,7 @@ final class FileWatcher {
 
         schedulePending(after: Self.moveResolutionDelay) { [weak self] in
             guard let self else { return }
-            // An image link keeps its original path. Try once after an
-            // atomic save and report a missing image if it is still gone.
             if self.isImage {
-                self.open()
                 self.onChange()
             } else if let newURL = FileWatcherMoveResolution.renameTarget(
                 originalURL: self.url,
@@ -155,7 +155,6 @@ final class FileWatcher {
     isolated deinit { cancel() }
 }
 
-/// One FileWatcher per local file, shared by all its image links in the document.
 @MainActor
 final class ImageWatches {
     private var watchers: [URL: FileWatcher] = [:]
@@ -165,7 +164,7 @@ final class ImageWatches {
 
     init(onChange: @escaping (Set<String>) -> Void) { self.onChange = onChange }
 
-    func watch(_ files: [String: URL], removing removed: Set<String> = []) {
+    func watch(_ files: [String: [URL]], removing removed: Set<String> = []) {
         if !removed.isEmpty {
             pending.subtract(removed)
             for (file, links) in addresses where !links.isDisjoint(with: removed) {
@@ -174,21 +173,24 @@ final class ImageWatches {
                 if kept.isEmpty { watchers[file] = nil }
             }
         }
-        for (address, file) in files { addresses[file, default: []].insert(address) }
-        for file in files.values where watchers[file] == nil && addresses[file] != nil {
-            let watcher = FileWatcher(url: file, isImage: true) { [weak self] in self?.changed(file) }
-            if watcher.isWatching { watchers[file] = watcher }
-            else { addresses[file] = nil }
+        var full = false
+        for (address, paths) in files {
+            for file in paths {
+                if watchers[file] == nil {
+                    guard !full else { continue }
+                    let watcher = FileWatcher(url: file, isImage: true) { [weak self] in self?.changed(file) }
+                    full = watcher.imageLimitReached
+                    guard watcher.isWatching else { continue }
+                    watchers[file] = watcher
+                }
+                addresses[file, default: []].insert(address)
+            }
         }
     }
 
     private func changed(_ file: URL) {
         guard let watcher = watchers[file], let links = addresses[file] else { return }
-        if !watcher.isWatching {
-            watchers[file] = nil
-            addresses[file] = nil
-        }
-        // One size request for changes in the same turn.
+        if !watcher.isWatching { watch([:], removing: links) }
         let scheduled = !pending.isEmpty
         pending.formUnion(links)
         guard !scheduled else { return }

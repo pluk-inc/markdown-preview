@@ -100,7 +100,7 @@ Pictures :: struct {
 	// What the host was not asked for yet, in the order that a layout
 	// and the owner met it.
 	wanted:     [dynamic]Wanted,
-	removed:    [dynamic]string, // old image keys until the host takes them
+	removed:    [dynamic]string,
 	// The numbers of pictures whose records went (`pictures_sweep`): their
 	// place in `addresses` is `FREE_SLOT`, and a new picture takes one.
 	free_ids:   [dynamic]u32,
@@ -187,7 +187,6 @@ picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
 	append(&p.wanted, Wanted{p.addresses[record.id - 1], pixels})
 }
 
-// Both themes of a <picture> can have a record.
 @(private)
 keep_images :: proc(p: ^Pictures, doc: ^document.Document, b: ^document.Block) {
 	for &t in document.block_texts(b) {

@@ -4400,7 +4400,6 @@ mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_heig
 	return image_address_out(ctx, wanted.address, length)
 }
 
-// See the header.
 @(export)
 mdcore_image_removed :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 	context = runtime.default_context()
@@ -4684,8 +4683,6 @@ mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, c
 	changed := false
 	for size in sizes[:max(count, 0)] {
 		name := size.length > 0 ? string(size.address[:size.length]) : ""
-		// A second size replaces the picture even when the dimensions
-		// are unchanged. The next display asks for its pixels if shown.
 		if record, known := &ctx.pictures.by_address[name]; known && record.state == .Sized && !record.figure {
 			renderer.picture_remove(&ctx.gpu, record.id)
 			record.asked = {}

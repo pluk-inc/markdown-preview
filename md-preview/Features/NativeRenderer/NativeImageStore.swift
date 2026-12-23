@@ -80,6 +80,7 @@ actor NativeImageStore {
         let plays: Int
     }
 
+    private let preview: NativeImageStore?
     private let assetBase: URL?
     private let loadsWebImages: Bool
     /// The bytes of an address of the web, or only its first bytes; nil
@@ -89,7 +90,6 @@ actor NativeImageStore {
     /// The size of each address that was asked for, or the read that
     /// gets it.
     private var sizes: [String: Task<Size?, Never>] = [:]
-    // A link may disappear while an earlier file in the same batch is being read.
     private var queuedSizes = Set<String>()
     /// The loads of pictures that go on.
     private var loads: [String: Task<Picture?, Never>] = [:]
@@ -108,9 +108,17 @@ actor NativeImageStore {
     ///     an image with such an address has no picture.
     ///   - webLoader: loads a picture of the web, or its first bytes.
     init(assetBase: URL?, loadsWebImages: Bool, webLoader: @escaping WebLoader = WebPictureDownload.load) {
+        preview = nil
         self.webLoader = webLoader
         self.assetBase = assetBase
         self.loadsWebImages = loadsWebImages
+    }
+
+    init(forPaper preview: NativeImageStore) {
+        self.preview = preview
+        assetBase = preview.assetBase
+        loadsWebImages = preview.loadsWebImages
+        webLoader = preview.webLoader
     }
 
     // MARK: - What the view asks for
@@ -145,25 +153,28 @@ actor NativeImageStore {
     /// the web in a call of its own, when the read of its start ends.
     /// `nil` for an address with no picture.
     func sizes(of addresses: [String], reload: Bool = false,
-               watch: (@MainActor @Sendable ([String: URL]) -> Void)? = nil,
+               watch: (@MainActor @Sendable ([String: [URL]]) -> Void)? = nil,
                answer: @escaping @MainActor @Sendable ([(address: String, size: Size?)]) -> Void) async {
         var web: [String] = []
-        var files: [String: URL] = [:]
+        var files: [String: [URL]] = [:]
         var local: [String] = []
         guard !closed else { return }
         if reload { forget(addresses) }
         queuedSizes.formUnion(addresses)
         for address in addresses {
-            if !reload {
-                switch source(of: address) {
-                case .web: web.append(address); continue
-                case .file(let url) where watch != nil: files[address] = url
-                default: break
+            switch source(of: address) {
+            case .web: web.append(address); continue
+            case .file(let file, let asset) where watch != nil:
+                let path = URL(fileURLWithPath: asset.path, isDirectory: false)
+                if path != file, (try? path.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                    files[address] = [file, path]
+                } else {
+                    files[address] = [file]
                 }
+            default: break
             }
             local.append(address)
         }
-        // Watch before reading, so a change during the read is delivered.
         if !files.isEmpty { await watch?(files) }
         var answers: [(address: String, size: Size?)] = []
         for address in local { answers.append((address, await size(of: address))) }
@@ -205,7 +216,7 @@ actor NativeImageStore {
     // MARK: - Where the bytes of a picture are
 
     private enum Source {
-        case file(URL)
+        case file(URL, asset: URL)
         case web(URL)
         /// A picture in its address, with the type that the address names.
         case bytes(Data, isDrawing: Bool)
@@ -226,7 +237,7 @@ actor NativeImageStore {
         case MarkdownAssetResolution.scheme:
             // A document with no folder has no files, as in the web page.
             guard assetBase != nil, let file = MarkdownAssetResolution.servableFile(for: url) else { return nil }
-            return .file(file.url)
+            return .file(file.url, asset: url)
         default:
             return nil
         }
@@ -280,12 +291,14 @@ actor NativeImageStore {
             case vector(NativeVectorDrawing)
         }
 
+        let byteCount: Int
         private let form: Form
         private let lock = NSLock()
 
         /// From a file of pixels, read from the disk as far as an ask
         /// needs it (its start for its size), or from an SVG file.
         init?(file: URL) {
+            byteCount = 0
             if let pixels = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(pixels) > 0 {
                 form = .pixels(pixels)
             } else if file.pathExtension.lowercased() == "svg", let data = try? Data(contentsOf: file),
@@ -300,6 +313,7 @@ actor NativeImageStore {
         /// they are SVG; with false, bytes that start as SVG are read as
         /// one too (a server that names no type).
         init?(bytes: Data, isDrawing: Bool) {
+            byteCount = bytes.count
             if !isDrawing, let pixels = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(pixels) > 0 {
                 form = .pixels(pixels)
             } else if isDrawing || String(decoding: bytes.prefix(4096), as: UTF8.self).contains("<svg"),
@@ -516,7 +530,7 @@ actor NativeImageStore {
     /// The picture of an address: the one that the store has, or a load.
     private func picture(of address: String) async -> Picture? {
         guard !closed, !Task.isCancelled else { return nil }
-        if let kept = pictures.object(forKey: address as NSString) { return kept }
+        if let kept = cached(address) { return kept }
         if let load = loads[address] { return await load.value }
         let load = Task { await self.load(address) }
         loads[address] = load
@@ -527,7 +541,7 @@ actor NativeImageStore {
 
     private func load(_ address: String) async -> Picture? {
         switch source(of: address) {
-        case .file(let file):
+        case .file(let file, _):
             // Not kept: a file is opened again with no cost. But an
             // animation is: its decoder makes each picture from the one
             // before, and a new one starts at the first each time.
@@ -536,18 +550,22 @@ actor NativeImageStore {
             let length = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             return keep(picture, for: address, cost: length)
         case .bytes(let data, let isDrawing):
-            return keep(Picture(bytes: data, isDrawing: isDrawing), for: address, cost: data.count)
+            return keep(Picture(bytes: data, isDrawing: isDrawing), for: address)
         case .web(let url):
             guard let loaded = await queuedDownload(url) else { return nil }
-            return keep(Picture(bytes: loaded.data, isDrawing: loaded.isDrawing), for: address, cost: loaded.data.count)
+            return keep(Picture(bytes: loaded.data, isDrawing: loaded.isDrawing), for: address)
         case nil:
             return nil
         }
     }
 
-    private func keep(_ picture: Picture?, for address: String, cost: Int) -> Picture? {
+    private func cached(_ address: String) -> Picture? {
+        pictures.object(forKey: address as NSString)
+    }
+
+    private func keep(_ picture: Picture?, for address: String, cost: Int? = nil) -> Picture? {
         guard !Task.isCancelled else { return nil }
-        if let picture { pictures.setObject(picture, forKey: address as NSString, cost: cost) }
+        if let picture { pictures.setObject(picture, forKey: address as NSString, cost: cost ?? picture.byteCount) }
         return picture
     }
 
@@ -555,13 +573,16 @@ actor NativeImageStore {
     /// from its start only, when the server gives a part of a picture
     /// and the start has the size; if not, from all of it.
     private func readSize(of address: String) async -> Size? {
-        guard case .web(let url) = source(of: address), pictures.object(forKey: address as NSString) == nil else {
+        guard case .web(let url) = source(of: address), cached(address) == nil else {
             return await picture(of: address)?.size
+        }
+        if let preview, let picture = await preview.cached(address) {
+            return keep(picture, for: address)?.size
         }
         guard let start = await queuedDownload(url, first: Self.startLength) else { return nil }
         if start.whole {
             // All of it came: a small picture, or a server with no parts.
-            return keep(Picture(bytes: start.data, isDrawing: start.isDrawing), for: address, cost: start.data.count)?.size
+            return keep(Picture(bytes: start.data, isDrawing: start.isDrawing), for: address)?.size
         }
         if !start.isDrawing {
             let source = CGImageSourceCreateIncremental(nil)

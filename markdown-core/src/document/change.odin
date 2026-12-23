@@ -82,7 +82,7 @@ next_source :: proc(doc: ^Document, e: Edit) -> (out: []u8, room: int) {
 Change :: struct {
 	first:         int, // the number of the first block of the range
 	removed:       int, // how many blocks of the document before were in it
-	removed_picture: bool, // a block that went had an image
+	removed_picture: bool,
 	added:         int, // how many blocks are in it now
 	count:         int, // the blocks of the document now
 	// The parts of the document that were made again: `parts_removed`

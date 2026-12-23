@@ -63,8 +63,6 @@ enum NativePaperEPUB {
 
     /// The value of a task, or nil as soon as the export is cancelled: a
     /// web picture that is slow to end does not hold a cancelled export.
-    /// The load itself goes on in the store of pictures, which the page
-    /// shares.
     private static func valueUnlessCancelled<Value: Sendable>(_ task: Task<Value?, Never>) async -> Value? {
         let first = FirstValue<Value>()
         return await withTaskCancellationHandler {

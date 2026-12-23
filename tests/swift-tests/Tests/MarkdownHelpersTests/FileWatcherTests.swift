@@ -59,15 +59,17 @@ final class FileWatcherTests: XCTestCase {
         try Data("a".utf8).write(to: file)
         var changed = Set<String>()
         let watcher = ImageWatches { changed.formUnion($0) }
-        watcher.watch(["pic.svg": file])
-        watcher.watch(["./pic.svg": file, "note.md": fileURL.resolvingSymlinksInPath()])
+        let images = NativeImageStore(assetBase: directory, loadsWebImages: false)
+        let names = ["pic.svg", "./pic.svg"]
+        await images.sizes(of: names, watch: { watcher.watch($0) }) { _ in }
 
         try Data("b".utf8).write(to: file, options: .atomic)
         try await waitUntil { !changed.isEmpty }
         XCTAssertEqual(changed, ["pic.svg", "./pic.svg"])
 
+        await images.sizes(of: Array(changed), reload: true, watch: { watcher.watch($0) }) { _ in }
         changed = []
-        watcher.watch([:], removing: ["./pic.svg", "note.md"])
+        watcher.watch([:], removing: ["./pic.svg"])
         XCTAssertEqual(watcher.addresses, [file: ["pic.svg"]])
         try Data("c".utf8).write(to: file)
         try await waitUntil { !changed.isEmpty }
@@ -76,15 +78,43 @@ final class FileWatcherTests: XCTestCase {
         XCTAssertTrue(watcher.addresses.isEmpty)
     }
 
+    func testReplacingAnImageLinkRechecksItsTarget() async throws {
+        let folder = directory.resolvingSymlinksInPath()
+        let target = folder.appendingPathComponent("original.png")
+        let link = folder.appendingPathComponent("pic.png")
+        let next = folder.appendingPathComponent("next")
+        try Data().write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let images = NativeImageStore(assetBase: folder, loadsWebImages: false)
+        var changed = Set<String>()
+        let watcher = ImageWatches { changed.formUnion($0) }
+        let name = "pic.png"
+        await images.sizes(of: [name], watch: { watcher.watch($0) }) { _ in }
+        XCTAssertEqual(watcher.addresses, [target: [name], link: [name]])
+
+        try Data().write(to: next)
+        XCTAssertEqual(rename(next.path, link.path), 0)
+        try await waitUntil { changed == [name] }
+        await images.sizes(of: [name], reload: true, watch: { watcher.watch($0) }) { _ in }
+        XCTAssertEqual(watcher.addresses, [link: [name]])
+
+        changed = []
+        try FileManager.default.createSymbolicLink(at: next, withDestinationURL: fileURL)
+        XCTAssertEqual(rename(next.path, link.path), 0)
+        try await waitUntil { changed == [name] }
+        await images.sizes(of: [name], reload: true, watch: { watcher.watch($0) }) { _ in }
+        XCTAssertTrue(watcher.addresses.isEmpty)
+    }
+
     func testImageWatchRejectsADirectoryAfterReplacement() async throws {
         var changed = false
         let watcher = ImageWatches { _ in changed = true }
-        watcher.watch(["pic.png": fileURL])
+        watcher.watch(["pic.png": [fileURL]])
         try FileManager.default.removeItem(at: fileURL)
         try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: false)
         try await waitUntil { changed }
         XCTAssertTrue(watcher.addresses.isEmpty)
-        watcher.watch(["pic.png": fileURL])
+        watcher.watch(["pic.png": [fileURL]])
         XCTAssertTrue(watcher.addresses.isEmpty)
     }
 
@@ -95,7 +125,7 @@ final class FileWatcherTests: XCTestCase {
         try Data().write(to: second)
         var changed = Set<String>()
         let watcher = ImageWatches { changed.formUnion($0) }
-        watcher.watch(["first.png": first, "second.png": second])
+        watcher.watch(["first.png": [first], "second.png": [second]])
 
         try FileManager.default.removeItem(at: first)
         try FileManager.default.moveItem(at: second, to: directory.appendingPathComponent("moved.png"))

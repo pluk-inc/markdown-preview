@@ -2648,3 +2648,8 @@ not rewrite the history.
   watches and drops cached images. No build or project tests yet.
 - **2026-12-22** — Only the native document view watches local images.
   Switching to the classic renderer releases the watches.
+- **2026-12-23** — Limited image watches across windows, covered symbolic
+  link replacement and checked replacement files through the media
+  resolver. New reads wait for cache eviction. Print and export own
+  their reads and can reuse cached web pictures. No build or project
+  tests run for this change.

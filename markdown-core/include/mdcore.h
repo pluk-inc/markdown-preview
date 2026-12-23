@@ -798,9 +798,6 @@ bool mdcore_set_task_checked(void *ctx, long line, bool checked);
 // and after each frame that showed more of the page.
 const char *mdcore_image_wanted(void *ctx, long *length, long *pixel_width, long *pixel_height);
 
-// An address whose last image went away, with the same lifetime as
-// mdcore_image_wanted. Drain these before new requests, so an address
-// used again gets a fresh picture and watch. Null when none remain.
 const char *mdcore_image_removed(void *ctx, long *length);
 
 // True when either call has an address to give, or when a figure
@@ -952,8 +949,7 @@ typedef struct {
 // with these images get their new height in one pass, and the text that
 // the reader is at stays where it is in the view. A host that has many
 // answers at one time gives them in one call. An answer for an address
-// that the core did not ask for is kept too. Giving the size again
-// discards the previous pixels, even if the size stayed the same.
+// that the core did not ask for is kept too.
 void mdcore_set_image_sizes(void *ctx, const mdcore_image_size *sizes, long count);
 
 // The pixels of the picture of an address: rows from the top down, 4

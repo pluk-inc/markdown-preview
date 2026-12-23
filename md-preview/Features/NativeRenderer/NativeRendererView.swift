@@ -1101,9 +1101,8 @@ final class NativeRendererView: NSView {
     /// store before is the answer for another file.
     private var imageStore = NativeImageStore(assetBase: nil, loadsWebImages: true)
 
-    var imageFilesChanged: (@MainActor @Sendable ([String: URL], Set<String>) -> Void)?
+    var imageFilesChanged: (@MainActor @Sendable ([String: [URL]], Set<String>) -> Void)?
 
-    // An address can go away and return while a read is in flight.
     private struct ImageRead {
         let batch: UUID
         var sizing = true
@@ -1111,6 +1110,7 @@ final class NativeRendererView: NSView {
         var reload = false
     }
     private var imageReads: [String: ImageRead] = [:]
+    private var imageEviction: Task<Void, Never>?
 
     func reloadImages(_ addresses: Set<String>) {
         var ready: [String] = []
@@ -1132,6 +1132,7 @@ final class NativeRendererView: NSView {
         let old = imageStore
         imageStore = store
         imageReads = [:]
+        imageEviction = nil
         imageAnimator.reset(store: store)
         Task { await old.close() }
     }
@@ -1168,7 +1169,10 @@ final class NativeRendererView: NSView {
         guard !removed.isEmpty else { return }
         imageFilesChanged?([:], removed)
         pendingImageSizes.removeAll { removed.contains($0.address) }
-        Task { [imageStore, removed] in await imageStore.forget(removed) }
+        imageEviction = Task { [previous = imageEviction, imageStore, removed] in
+            await previous?.value
+            await imageStore.forget(removed)
+        }
     }
 
     /// Reads what the core asks for of the pictures of its images, off
@@ -1188,7 +1192,6 @@ final class NativeRendererView: NSView {
                 unsized.append(address)
                 continue
             }
-            // The core will ask again after it gets the replacement's size.
             guard let read = imageReads[address], !read.sizing, !read.reload else { continue }
             let width = pixelWidth, height = pixelHeight
             imageReads[address]?.pixels += 1
@@ -1215,7 +1218,7 @@ final class NativeRendererView: NSView {
         let store = imageStore
         let batch = UUID()
         for address in addresses { imageReads[address] = ImageRead(batch: batch) }
-        var watch: (@MainActor @Sendable ([String: URL]) -> Void)?
+        var watch: (@MainActor @Sendable ([String: [URL]]) -> Void)?
         if let imageFilesChanged {
             watch = { [weak self] files in
                 guard let self else { return }
@@ -1224,8 +1227,11 @@ final class NativeRendererView: NSView {
                 imageFilesChanged(current, [])
             }
         }
-        Task { [weak self, watch] in
-            await store.sizes(of: addresses, reload: reload, watch: watch) { [weak self] answers in
+        Task { [weak self, watch, imageEviction] in
+            await imageEviction?.value
+            let current = addresses.filter { self?.imageReads[$0]?.batch == batch }
+            guard !current.isEmpty else { return }
+            await store.sizes(of: current, reload: reload, watch: watch) { [weak self] answers in
                 guard let self, store === self.imageStore else { return }
                 for answer in answers where self.imageReads[answer.address]?.batch == batch {
                     self.pendingImageSizes.append(answer)

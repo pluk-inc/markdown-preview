@@ -92,27 +92,48 @@ final class NativeImageStoreAnimationTests: XCTestCase {
         let file = folder.appendingPathComponent("pic.gif")
         let images = NativeImageStore(assetBase: folder, loadsWebImages: false)
         try gif(width: 16, frames: 2).write(to: file)
-        var watched: URL?
+        var watched: [URL]?
         await images.sizes(of: ["pic.gif"], watch: { watched = $0["pic.gif"] }) {
             XCTAssertEqual($0.first?.size?.width, 16)
         }
-        XCTAssertEqual(watched, file.resolvingSymlinksInPath())
+        XCTAssertEqual(watched, [file.resolvingSymlinksInPath()])
 
         let before = await images.pixels(of: "pic.gif", width: 16, height: 16)
         XCTAssertEqual(Array(try XCTUnwrap(before).bytes.prefix(4)), [0, 0, 255, 255])
 
-        // Same address, size and frame count, but the first frame is blue.
         try gif(frames: 2, firstColor: 1).write(to: file, options: .atomic)
         await images.sizes(of: ["pic.gif"], reload: true) { XCTAssertEqual($0.first?.size?.width, 16) }
         let after = await images.pixels(of: "pic.gif", width: 16, height: 16)
         XCTAssertEqual(Array(try XCTUnwrap(after).bytes.prefix(4)), [255, 0, 0, 255])
 
-        // The last link went away. Re-adding it reads the new file without a reload event.
+        let paper = NativeImageStore(forPaper: images)
+        await paper.sizes(of: ["pic.gif"]) { XCTAssertEqual($0.first?.size?.width, 16) }
         await images.forget(["pic.gif"])
         try gif(width: 24, frames: 1).write(to: file, options: .atomic)
+        await paper.sizes(of: ["pic.gif"]) { XCTAssertEqual($0.first?.size?.width, 16) }
+        await paper.close()
         await images.sizes(of: ["pic.gif"]) { XCTAssertEqual($0.first?.size?.width, 24) }
         let pixels = await images.pixels(of: "pic.gif", width: 24, height: 16)
         XCTAssertNil(try XCTUnwrap(pixels).animation)
+    }
+
+    func testPaperReusesAWebPictureAfterPreviewRemoval() async throws {
+        let data = gif()
+        let downloads = expectation(description: "one download")
+        downloads.assertForOverFulfill = true
+        let images = NativeImageStore(assetBase: nil, loadsWebImages: true) { _, _ in
+            downloads.fulfill()
+            return .init(data: data, whole: true, isDrawing: false)
+        }
+        let name = "https://example.org/pic.gif"
+        await images.sizes(of: [name]) { XCTAssertEqual($0.first?.size?.width, 16) }
+        let paper = NativeImageStore(forPaper: images)
+        await paper.sizes(of: [name]) { XCTAssertEqual($0.first?.size?.width, 16) }
+        await images.forget([name])
+        let pixels = await paper.pixels(of: name, width: 16, height: 16)
+        XCTAssertNotNil(pixels)
+        await paper.close()
+        await fulfillment(of: [downloads], timeout: 1)
     }
 
     func testEachPictureOfAnAnimationHasItsNumberAndItsTime() async throws {

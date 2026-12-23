@@ -502,7 +502,6 @@ final class ContentViewController: NSViewController {
     private(set) var hasPaintedFirstDocument = false
 
     func stopWatchingImages() {
-        // A pending display could start watching again after the window closed.
         pendingShareDisplay?.cancel()
         pendingShareDisplay = nil
         deferredNativeMarkdown = nil

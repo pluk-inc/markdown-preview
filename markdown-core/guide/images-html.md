@@ -65,11 +65,28 @@ These came from the maintainer. Do not undo one without asking.
   preview panel, and the pointer over a picture is the arrow (the
   maintainer asked for the two).
 
-The native document view watches each local image file once, even
-when several links point to it. Removing the last link releases the
-watch and the cached picture. Switching to the classic renderer or
-closing the window releases all image watches. After an atomic save,
-the watcher tries the original path once after 200 ms.
+## Local image changes
+
+The native document view shares one watch per path across image
+addresses. For a symbolic link it watches both the link itself
+(`O_SYMLINK`) and the resolved file. Each watch needs a descriptor.
+Across windows the app keeps only image descriptors below 256 and
+below half the process limit. Other pictures still load. Switching to
+the classic renderer or closing the window releases all watches.
+
+After a rename or deletion the view requests the image again after
+200 ms. Only `MarkdownAssetResolution.servableFile` can offer paths
+for a new watch. Watches start before reading the size. A change during
+a read schedules one more read. Giving the core the size again drops
+old pixels even when the dimensions match.
+
+When a block with images goes away, the core checks both themes of each
+remaining image. Requests borrow address keys, so the core drops stale
+requests before handing removed keys to the host. Drain
+`mdcore_image_removed` before `mdcore_image_wanted`. Copy the address
+before the next address call. The view drops watches, animations and
+pending answers for removed addresses. New size requests wait for cache
+eviction, including when Undo restores a link immediately.
 
 ## Open work
 

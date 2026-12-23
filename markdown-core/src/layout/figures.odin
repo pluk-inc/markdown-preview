@@ -383,8 +383,6 @@ pictures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = ni
 		}
 		picture_free(p, address)
 	}
-	// Requests borrow the keys. Drop obsolete requests before the host
-	// takes the keys in p.removed.
 	if images && len(p.wanted) > 0 {
 		n := 0
 		for request in p.wanted {
