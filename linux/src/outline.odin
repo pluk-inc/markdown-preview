@@ -104,7 +104,7 @@ outline_follow :: proc(o: ^Outline) {
 		return
 	}
 	o.jumped = nil
-	at := mdcore.mdcore_heading_at(o.page.frames.core, y + PAGE_PADDING + 1)
+	at := mdcore.mdcore_heading_at(o.page.frames.core, y + PAGE_PADDING * zoom_now() + 1)
 	if at == BUSY || at >= c.long(len(o.levels)) {
 		return
 	}

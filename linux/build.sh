@@ -16,6 +16,8 @@ if [ "${1:-}" = test ]; then
     shift
     set -- test "$HERE/src" -out:"$OUT/tests" "$@"
 else
-    set -- build "$HERE/src" -out:"$OUT/markdown-preview" -o:speed "$@"
+    VERSION="$(sed -n 's/^MARKETING_VERSION = //p' "$HERE/../Version.xcconfig")"
+    glib-compile-schemas --strict --targetdir="$OUT" "$HERE/data"
+    set -- build "$HERE/src" -out:"$OUT/markdown-preview" -o:speed -define:VERSION="$VERSION" "$@"
 fi
 odin "$@" -collection:gtk="$HERE/bindings" -extra-linker-flags:"-L$OUT -L$MATH"

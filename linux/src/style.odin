@@ -30,21 +30,23 @@ style_give :: proc(core: rawptr, widget: ^gtk.Widget) {
 	adw.accent_color_to_standalone_rgba(accent, b32(dark), &link)
 	adw.accent_color_to_rgba(accent, &edge)
 
+	theme, zoom := theme_now(), zoom_now()
+	size := BODY_SIZE * zoom
 	style := base.Style {
-		body_size    = BODY_SIZE,
+		body_size    = size,
 		line_height  = 1.6,
-		column_width = COLUMN_WIDTH,
-		page_padding = PAGE_PADDING,
-		zoom         = 1,
+		column_width = COLUMN_WIDTH * zoom,
+		page_padding = PAGE_PADDING * zoom,
+		zoom         = zoom,
 		dark         = dark,
 	}
 	defer free_all(context.temp_allocator)
-	body := font_family(adw.style_manager_get_document_font_name(manager), "sans-serif")
+	body := theme.serif ? "serif" : font_family(adw.style_manager_get_document_font_name(manager), "sans-serif")
 	code := font_family(adw.style_manager_get_monospace_font_name(manager), "monospace")
-	style.body_font = text.font_styled(body, BODY_SIZE, 400, false)
-	style.bold_font = text.font_styled(body, BODY_SIZE, 700, false)
-	style.heading_font = text.font_styled(body, BODY_SIZE, 600, false)
-	style.code_font = text.font_styled(code, BODY_SIZE, 400, false)
+	style.body_font = text.font_styled(body, f32(size), theme.bold ? 600 : 400, false)
+	style.bold_font = text.font_styled(body, f32(size), 700, false)
+	style.heading_font = text.font_styled(body, f32(size), 600, false)
+	style.code_font = text.font_styled(code, f32(size), 400, false)
 
 	style.text = color(ink)
 	style.secondary = color(ink, 0.55)
@@ -58,6 +60,11 @@ style_give :: proc(core: rawptr, widget: ^gtk.Widget) {
 	style.code_background = hex(dark ? 0x2a2a2e : 0xf9f9f9)
 	style.code_border = hex(dark ? 0x36363a : 0xf0f0f0)
 	style.code_block = hex(dark ? 0x28282c : 0xf6f6f6)
+	if theme.look != .DEFAULT {
+		style.link = hex(theme.accent)
+		style.code_background = hex(theme.code)
+		style.code_block = hex(theme.code)
+	}
 	style.find = hex(dark ? 0x6b5a12 : 0xffd84d)
 	style.find_active = hex(dark ? 0xb07500 : 0xffbf00)
 	style.highlight = hex(0xffd84d)

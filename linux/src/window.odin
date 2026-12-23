@@ -25,6 +25,11 @@ Window :: struct {
 	beside:  bool,
 }
 
+@(private = "file")
+WINDOW_SETTINGS := [?]struct {
+	key, property: cstring,
+}{{"window-width", "default-width"}, {"window-height", "default-height"}, {"window-maximized", "maximized"}}
+
 window_new :: proc(app: ^gtk.Application) -> ^Window {
 	w := new(Window)
 	w.window = cast(^gtk.Window)adw.application_window_new(app)
@@ -46,6 +51,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	adw.header_bar_set_title_widget(header, cast(^gtk.Widget)w.title)
 	adw.header_bar_pack_start(header, outline_button())
 	adw.header_bar_pack_start(header, open_button())
+	adw.header_bar_pack_end(header, menu_button())
 	adw.header_bar_pack_end(header, find_button())
 
 	w.empty = adw.status_page_new()
@@ -81,6 +87,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	outline_init(&w.outline)
 	w.outline.chosen, w.outline.data = outline_uncover, w
 	w.split = cast(^adw.OverlaySplitView)adw.overlay_split_view_new()
+	w.beside = bool(gio.settings_get_boolean(settings, "outline"))
 	adw.overlay_split_view_set_pin_sidebar(w.split, true)
 	adw.overlay_split_view_set_show_sidebar(w.split, glib.boolean(w.beside))
 	gobj.signal_connect(w.split, "notify::show-sidebar", outline_toggled, w)
@@ -106,7 +113,9 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	gtk.widget_add_controller(cast(^gtk.Widget)w.window, cast(^gtk.EventController)drop)
 
 	tab_selected(nil, nil, w)
-	gtk.window_set_default_size(w.window, 940, 860)
+	for bound in WINDOW_SETTINGS {
+		gio.settings_bind(settings, bound.key, w.window, bound.property, gio.SettingsBindFlags(u32(gio.SettingsBindFlags.GET) | u32(gio.SettingsBindFlags.SET) | u32(gio.SettingsBindFlags.GET_NO_CHANGES) | u32(gio.SettingsBindFlags.NO_SENSITIVITY)))
+	}
 	gtk.window_present(w.window)
 	return w
 }
@@ -291,7 +300,36 @@ outline_button :: proc() -> ^gtk.Widget {
 outline_toggled :: proc "c" (split: ^adw.OverlaySplitView, _: ^gobj.ParamSpec, w: ^Window) {
 	if !adw.overlay_split_view_get_collapsed(split) {
 		w.beside = bool(adw.overlay_split_view_get_show_sidebar(split))
+		gio.settings_set_boolean(settings, "outline", glib.boolean(w.beside))
 	}
+}
+
+@(private = "file")
+menu_button :: proc() -> ^gtk.Widget {
+	Item :: struct {
+		label, action: cstring,
+	}
+	sections := [][]Item {
+		{{"_New Window", "app.new-window"}},
+		{{"Zoom _In", "app.zoom-in"}, {"Zoom _Out", "app.zoom-out"}, {"Normal _Size", "app.zoom-normal"}},
+		{{"_Preferences", "app.preferences"}, {"_Keyboard Shortcuts", "app.shortcuts"}, {"_About " + APP_NAME, "app.about"}},
+	}
+	menu := gio.menu_new()
+	for items in sections {
+		section := gio.menu_new()
+		for item in items {
+			gio.menu_append(section, item.label, item.action)
+		}
+		gio.menu_append_section(menu, nil, cast(^gio.MenuModel)section)
+		gobj.object_unref(section)
+	}
+	button := gtk.menu_button_new()
+	gtk.menu_button_set_icon_name(cast(^gtk.MenuButton)button, "open-menu-symbolic")
+	gtk.menu_button_set_menu_model(cast(^gtk.MenuButton)button, cast(^gio.MenuModel)menu)
+	gtk.menu_button_set_primary(cast(^gtk.MenuButton)button, true)
+	gtk.widget_set_tooltip_text(button, "Main Menu")
+	gobj.object_unref(menu)
+	return button
 }
 
 @(private = "file")

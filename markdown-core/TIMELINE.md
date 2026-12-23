@@ -2690,3 +2690,5 @@ not rewrite the history.
   the heading that the reader is at.
 - **2026-12-23** — The Linux app has Find, with the matches and the count of
   the core.
+- **2026-12-23** — The Linux app has the themes of the macOS app, zoom, and
+  preferences that stay.
