@@ -80,6 +80,14 @@ click() {
     sleep 0.4
 }
 
+titled() {
+    for _ in $(seq 30); do
+        [ "$(xdotool getwindowname "$WINDOW")" = "$1" ] && return
+        sleep 0.1
+    done
+    fail "$2: \"$(xdotool getwindowname "$WINDOW")\""
+}
+
 start() {
     "$APP" "$1" 2>"$LOG" &
     PID=$!

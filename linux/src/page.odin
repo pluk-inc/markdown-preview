@@ -98,10 +98,14 @@ page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
 	page_lay_out(page)
 	scroll_to(page, gtk.adjustment_get_lower(page.adjustments[.VERTICAL]))
 	pointer_forget(page)
+	page_go_later(page, fragment)
+	gtk.widget_queue_draw(page)
+}
+
+page_go_later :: proc(page: ^Page, fragment: string) {
 	delete(page.waiting_place)
 	page.waiting_place = strings.clone(fragment)
 	go_to_waiting_place(page)
-	gtk.widget_queue_draw(page)
 }
 
 page_reload :: proc(page: ^Page, markdown: string, moved: bool) {
@@ -306,6 +310,7 @@ update_area :: proc(page: ^Page) {
 scroll_to :: proc(page: ^Page, y: f64) {
 	page.goal = nil
 	gtk.adjustment_set_value(page.adjustments[.VERTICAL], y)
+	ask_frame(page)
 }
 
 @(private = "file")

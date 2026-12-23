@@ -5,7 +5,7 @@ drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
 reader window. No buttons on code and diagrams, a check box of
-a task cannot be clicked, no tabs, no settings, no package, and only English.
+a task cannot be clicked, no settings, no package, and only English.
 
 ## Rules
 
@@ -31,8 +31,11 @@ a task cannot be clicked, no tabs, no settings, no package, and only English.
   frame that is drawn, so they come after a press, or for a tooltip on a link.
 - A scroll by touch cancels the press of the page, and GTK then sends the end
   of the drag too: only `press_cancelled` keeps it from a click on a link.
-- A link to a Markdown file opens a window: there are no tabs, and no way
-  back in a window.
+- A link to a Markdown file opens a tab beside its page, and a tab that closes
+  goes back to the page of its link, or first to another tab of that page. A file that is open already comes to the
+  front, in its window. There is no way back in a tab.
+- `AdwTabView` takes Ctrl+Home and Ctrl+End for the first and the last tab;
+  `window.odin` turns that off, because they are keys of the page.
 - `src/document.odin` has one file for its whole life, and reads it again when
   `GFileMonitor` says that a change is done, never at each change: a file that
   is half written would show. The monitor does not follow a link, so the
