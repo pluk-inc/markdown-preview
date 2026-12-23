@@ -37,7 +37,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(PIECE)
                 sent += len(PIECE)
         if body:
-            print("sent", self.path, sent, flush=True)
+            sys.stdout.write(f"sent {self.path} {sent}\n")
         self.close_connection = True
 
 
