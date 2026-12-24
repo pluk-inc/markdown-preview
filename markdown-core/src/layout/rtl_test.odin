@@ -323,7 +323,15 @@ test_rtl_quote_edit_refreshes_later_blocks :: proc(t: ^testing.T) {
 		testing.expect(t, abs(bar.x - col_left) < 1.0)
 	}
 
-	prep := document.prepare(&f.doc, {2, 7, "שלום"})
+	second_handle := f.page.parts[0].paras[f.page.parts[0].boxes[1].para_first].handle
+	same_dir := document.prepare(&f.doc, {7, 7, "!"})
+	same_change := document.commit(&f.doc, &same_dir)
+	document.discard(&same_dir)
+	apply_change(&f.page, same_change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+	testing.expect_value(t, f.page.parts[0].paras[f.page.parts[0].boxes[1].para_first].handle, second_handle)
+
+	prep := document.prepare(&f.doc, {2, 8, "שלום"})
 	change := document.commit(&f.doc, &prep)
 	document.discard(&prep)
 	apply_change(&f.page, change)

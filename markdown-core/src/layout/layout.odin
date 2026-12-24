@@ -519,6 +519,10 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
+		was_rtl, rtl_known := false, false
+		if change.added == 1 {
+			was_rtl, rtl_known = block_was_rtl(l, change.first)
+		}
 		rows := false
 		if change.added == 1 {
 			p, slot := document.locate(l.doc, change.first)
@@ -528,7 +532,8 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 			remake_range(l, change.first, change.added)
 		}
 		after := remake_after(l, change)
-		spread := container_spread(l, change)
+		dir_changed := !rtl_known || was_rtl != block_rtl(document.block_at(l.doc, change.first))
+		spread := dir_changed && container_spread(l, change)
 		if folds_spread(l, change) || spread || change.added > 0 || after {
 			sum_tops(l)
 			when ODIN_DEBUG {
@@ -1163,6 +1168,28 @@ aligned :: proc(align: base.Align, room: f32, rtl := false) -> f32 {
 		return room
 	}
 	return 0
+}
+
+@(private)
+block_was_rtl :: proc(l: ^Layout, block: int) -> (rtl, known: bool) {
+	if block < 0 || block >= l.doc.count {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	part := &l.parts[p]
+	if slot >= len(part.boxes) {
+		return
+	}
+	box := part.boxes[slot]
+	if box.row_end > box.row_first {
+		return false, true
+	}
+	for para in part.paras[box.para_first:box.para_end] {
+		if para.src != nil {
+			return !para.mono && para.rtl, true
+		}
+	}
+	return false, true
 }
 
 @(private)
