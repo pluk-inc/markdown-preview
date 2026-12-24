@@ -515,6 +515,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 		sum_tops(l)
 	}
 	kept_change(l)
+	fold_memo_clear(l)
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
@@ -527,7 +528,8 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 			remake_range(l, change.first, change.added)
 		}
 		after := remake_after(l, change)
-		if folds_spread(l, change) || change.added > 0 || after {
+		spread := container_spread(l, change)
+		if folds_spread(l, change) || spread || change.added > 0 || after {
 			sum_tops(l)
 			when ODIN_DEBUG {
 				problem := check(l)
@@ -549,6 +551,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 		inject_at(&l.parts, p, part_new(l, p))
 	}
 	remake_after(l, change)
+	container_spread(l, change)
 	folds_spread(l, change)
 	sum_tops(l)
 	when ODIN_DEBUG {
@@ -1168,22 +1171,6 @@ block_rtl :: proc(b: ^document.Block) -> bool {
 		return false
 	}
 	return text.reads_left(string(b.text.bytes))
-}
-
-@(private)
-quote_rtl :: proc(l: ^Layout, block, level: int) -> bool {
-	if l.doc == nil || block < 0 || block >= l.doc.count {
-		return false
-	}
-	first := block
-	for first > 0 {
-		bk := document.block_at(l.doc, first)
-		if level >= document.nest_depth(bk) - document.nest_opens(bk) {
-			break
-		}
-		first -= 1
-	}
-	return block_rtl(document.block_at(l.doc, first))
 }
 
 // Where the lines of a paragraph or a heading stand: the reader's
@@ -1864,7 +1851,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	// The mean width of a character, in sizes of its font.
 	CHAR :: 0.5
 	MONO_CHAR :: 0.6
-	x, right := nest_x(l, b, block)
+	x, right := nest_x(l, b)
 	width := max(l.column - x - right, ROOM_LEAST)
 	size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 	height: f32
@@ -1927,25 +1914,58 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 }
 
 nest_x :: proc(l: ^Layout, b: ^document.Block, block := -1) -> (left, right: f32) {
-	rtl := block_rtl(b)
-	if rtl {
-		right = list_x(l, b)
-	} else {
-		left = list_x(l, b)
-	}
-	if document.quote_bars(b) == 0 {
+	depth := document.nest_depth(b)
+	if depth == 0 {
 		return
 	}
-	quotes := 0
-	for level in 0 ..< document.nest_depth(b) {
+	rtl := block_rtl(b)
+	if block < 0 {
+		if rtl {
+			right = list_x(l, b)
+		} else {
+			left = list_x(l, b)
+		}
+		if document.quote_bars(b) == 0 {
+			return
+		}
+		quotes := 0
+		for level in 0 ..< depth {
+			#partial switch level_kind(b, level, quotes) {
+			case .Alert:
+				pad, _, _ := alert_pad(l)
+				left += pad
+				right += pad
+				quotes += 1
+			case .Quote, .Html_Quote:
+				if rtl {
+					right += l.m.quote_indent
+				} else {
+					left += l.m.quote_indent
+				}
+				quotes += 1
+			}
+		}
+		return
+	}
+	quotes, items := 0, 0
+	for level in 0 ..< depth {
 		#partial switch level_kind(b, level, quotes) {
+		case .Item:
+			if !(b.typed && items == b.list_depth - 1) {
+				if container_rtl(l, block, b, level) {
+					right += l.m.list_indent
+				} else {
+					left += l.m.list_indent
+				}
+			}
+			items += 1
 		case .Alert:
 			pad, _, _ := alert_pad(l)
 			left += pad
 			right += pad
 			quotes += 1
 		case .Quote, .Html_Quote:
-			if block >= 0 ? quote_rtl(l, block, level) : rtl {
+			if container_rtl(l, block, b, level) {
 				right += l.m.quote_indent
 			} else {
 				left += l.m.quote_indent
@@ -2011,20 +2031,22 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 		return
 	}
 	block := l.doc.starts[l.open] + len(l.work.boxes) - 1
-	rtl := block_rtl(b)
 	depth := document.nest_depth(b)
 	opens := depth - document.nest_opens(b)
 	x := l.column_x
 	right := l.column_x + l.column
-	records := 0
+	records, items := 0, 0
 	for level in 0 ..< depth {
 		kind := level_kind(b, level, records)
 		if kind == .Item {
-			if rtl {
-				right -= l.m.list_indent
-			} else {
-				x += l.m.list_indent
+			if !(b.typed && items == b.list_depth - 1) {
+				if container_rtl(l, block, b, level) {
+					right -= l.m.list_indent
+				} else {
+					x += l.m.list_indent
+				}
 			}
+			items += 1
 			continue
 		}
 		// A "<details>" has no bar, no card, and no room.
@@ -2049,7 +2071,7 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 			pad, _, _ := alert_pad(l)
 			x += pad
 			right -= pad
-		} else if quote_rtl(l, block, level) {
+		} else if container_rtl(l, block, b, level) {
 			append(&l.work.decor, Decor{x = right - 3, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
 			right -= l.m.quote_indent
 		} else {

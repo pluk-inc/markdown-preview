@@ -1634,44 +1634,23 @@ line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
 	for r in 0 ..< CF.ArrayGetCount(runs) {
 		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
 		rr := CT.RunGetStringRange(run)
-		if rr.location + rr.length <= from16 || rr.location >= to16 {
+		run_end := rr.location + rr.length
+		if run_end <= from16 || rr.location >= to16 || CT.RunGetGlyphCount(run) == 0 {
 			continue
 		}
-		n := int(CT.RunGetGlyphCount(run))
-		if n == 0 {
+		pos: CG.Point
+		CT.RunGetPositions(run, CF.Range{0, 1}, &pos)
+		run_lo := f32(pos.x)
+		run_hi := run_lo + f32(CT.RunGetTypographicBounds(run, CF.Range{0, 0}, nil, nil, nil))
+		lo16, hi16 := max(rr.location, from16), min(run_end, to16)
+		if lo16 == rr.location && hi16 == run_end {
+			append_span(out, run_lo, run_hi)
 			continue
 		}
-		if rr.location >= from16 && rr.location + rr.length <= to16 {
-			pos: CG.Point
-			CT.RunGetPositions(run, CF.Range{0, 1}, &pos)
-			w := CT.RunGetTypographicBounds(run, CF.Range{0, 0}, nil, nil, nil)
-			append_span(out, f32(pos.x), f32(pos.x) + f32(w))
-			continue
-		}
-		stack_indices: [256]CF.Index
-		heap_indices: []CF.Index
-		indices := stack_indices[:min(n, len(stack_indices))]
-		if n > len(stack_indices) {
-			heap_indices = make([]CF.Index, n)
-			indices = heap_indices
-		}
-		defer delete(heap_indices)
-		CT.RunGetStringIndices(run, CF.Range{0, 0}, raw_data(indices))
-		g := 0
-		for g < n {
-			if indices[g] < from16 || indices[g] >= to16 {
-				g += 1
-				continue
-			}
-			g0 := g
-			for g < n && indices[g] >= from16 && indices[g] < to16 {
-				g += 1
-			}
-			pos: CG.Point
-			CT.RunGetPositions(run, CF.Range{CF.Index(g0), 1}, &pos)
-			w := CT.RunGetTypographicBounds(run, CF.Range{CF.Index(g0), CF.Index(g - g0)}, nil, nil, nil)
-			append_span(out, f32(pos.x), f32(pos.x) + f32(w))
-		}
+		run_rtl := .RightToLeft in CT.RunGetStatus(run)
+		x0 := lo16 == rr.location ? (run_rtl ? run_hi : run_lo) : f32(CT.LineGetOffsetForStringIndex(line.handle, lo16, nil))
+		x1 := hi16 == run_end ? (run_rtl ? run_lo : run_hi) : f32(CT.LineGetOffsetForStringIndex(line.handle, hi16, nil))
+		append_span(out, min(x0, x1), max(x0, x1))
 	}
 	if len(out) == 0 {
 		lo, hi := line_x_span(line, from, to)

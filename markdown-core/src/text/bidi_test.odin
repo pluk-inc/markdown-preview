@@ -14,6 +14,8 @@ test_reads_left_first_strong_character :: proc(t: ^testing.T) {
 	testing.expect(t, !reads_left("\uFFFC is a square"))
 	testing.expect(t, reads_left("١٢٣ مرحبا"))
 	testing.expect(t, !reads_left("١٢٣ hello"))
+	testing.expect(t, reads_left("\u06E5abc"))
+	testing.expect(t, reads_left("\u06E6abc"))
 	testing.expect(t, reads_left("\u200Fabc"))
 	testing.expect(t, reads_left("\u061Cabc"))
 	testing.expect(t, !reads_left("\u200Eשלום"))
@@ -94,4 +96,23 @@ test_line_x_ranges_mixed_bidi :: proc(t: ^testing.T) {
 		total_w += r[1] - r[0]
 	}
 	testing.expect(t, total_w > 20 && total_w < line.width)
+
+	georgia := font_named("Georgia", 16)
+	if georgia != nil {
+		defer font_release(georgia)
+		lig := "fi"
+		lig_runs := [1]Run{{start = 0, end = len(lig), font = georgia}}
+		lp := paragraph_create(lig, lig_runs[:])
+		defer paragraph_destroy(lp)
+		ll, ok_l := paragraph_next_line(lp, 0, 200)
+		testing.expect(t, ok_l)
+		defer line_destroy(ll)
+		line_x_ranges(ll, 0, 1, &ranges)
+		testing.expect_value(t, len(ranges), 1)
+		first_w := len(ranges) == 1 ? ranges[0][1] - ranges[0][0] : 0
+		line_x_ranges(ll, 1, 2, &ranges)
+		testing.expect_value(t, len(ranges), 1)
+		second_w := len(ranges) == 1 ? ranges[0][1] - ranges[0][0] : 0
+		testing.expect(t, first_w > 0 && second_w > 0 && first_w < ll.width && second_w < ll.width)
+	}
 }

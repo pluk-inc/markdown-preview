@@ -302,7 +302,7 @@ mdcore_table_aligns :: proc "c" (handle: rawptr, block: c.long, out: [^]c.int, c
 		return 0
 	}
 	for align, i in b.aligns[:min(len(b.aligns), max(int(capacity), 0))] {
-		out[i] = c.int(align)
+		out[i] = align == .Force_Left ? 0 : c.int(align)
 	}
 	return c.long(len(b.aligns))
 }

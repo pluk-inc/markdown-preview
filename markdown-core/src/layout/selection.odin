@@ -190,9 +190,19 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 	if b.kind == .Table {
 		// The cells of the row at y are side by side: each line of the
 		// row is a candidate.
+		frame, framed := table_frame_of(part, box, b)
+		pad_x, _ := cell_pad(l)
 		first, end := lines_near(part, box, y)
 		for line in part.lines[first:end] {
-			if on_line(l, part, line, x, y, line.x, l.column_x + l.column) {
+			min_x := line.x
+			if framed {
+				para := &part.paras[line.para]
+				if para.src != nil && para.rtl {
+					col := document.cell_of(b, para.src) % max(b.columns, 1)
+					min_x = column_left(frame, b, col) + pad_x
+				}
+			}
+			if on_line(l, part, line, x, y, min_x, l.column_x + l.column) {
 				return true
 			}
 		}

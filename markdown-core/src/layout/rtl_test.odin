@@ -307,3 +307,78 @@ test_rtl_alert_and_details_mirror_icons :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, chevron_found)
 }
+
+@(test)
+test_rtl_quote_edit_refreshes_later_blocks :: proc(t: ^testing.T) {
+	source := "> hello\n>\n> world\n"
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+	f.page.unfolded = true
+
+	col_left := f.page.column_x
+	col_right := f.page.column_x + f.page.column
+	for slot in 0 ..< 2 {
+		bar := f.page.parts[0].decor[f.page.parts[0].boxes[slot].decor_first]
+		testing.expect(t, abs(bar.x - col_left) < 1.0)
+	}
+
+	prep := document.prepare(&f.doc, {2, 7, "שלום"})
+	change := document.commit(&f.doc, &prep)
+	document.discard(&prep)
+	apply_change(&f.page, change)
+	lay_out(&f.page, -1e30, 1e30, 0)
+
+	for slot in 0 ..< 2 {
+		bar := f.page.parts[0].decor[f.page.parts[0].boxes[slot].decor_first]
+		testing.expectf(t, abs(bar.x - (col_right - 3)) < 1.0, "slot %d bar.x=%v want %v", slot, bar.x, col_right - 3)
+	}
+}
+
+@(test)
+test_rtl_list_item_keeps_nested_quote_bar_aligned :: proc(t: ^testing.T) {
+	source := "- > שלום\n  >\n  > English\n"
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+
+	bars := make([dynamic]Decor)
+	defer delete(bars)
+	for d in f.page.parts[0].decor {
+		if d.kind == .Bar {
+			append(&bars, d)
+		}
+	}
+	testing.expect_value(t, len(bars), 2)
+	if len(bars) == 2 {
+		testing.expect(t, abs(bars[0].x - bars[1].x) < 0.01)
+		testing.expect(t, bars[0].x > f.page.column_x + f.page.column / 2)
+	}
+}
+
+@(test)
+test_rtl_table_cell_text_at_left_blank_area :: proc(t: ^testing.T) {
+	source := "| כותרת ארוכה מאוד בעברית |\n|---|\n| א |\n"
+	f: Fixture
+	setup(&f, source, 600)
+	defer teardown(&f)
+
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	b := &f.doc.parts[0].blocks[0]
+	frame, ok := table_frame_of(part, box, b)
+	testing.expect(t, ok)
+	pad_x, _ := cell_pad(&f.page)
+	cell := &b.cells[1]
+	found: Line
+	for line in part.lines[box.line_first:box.line_end] {
+		if part.paras[line.para].src == cell {
+			found = line
+			break
+		}
+	}
+	y := part.top + f64(found.top + found.height / 2)
+	left_blank := column_left(frame, b, 0) + pad_x + 2
+	testing.expect(t, left_blank < found.x)
+	testing.expect(t, text_at(&f.page, left_blank, y))
+}

@@ -37,6 +37,7 @@ Fold_Memo :: struct {
 	block:  int, // the block that asked, -1 for none
 	first:  int, // the first block of its container at the level
 	closed: bool, // that block is the title of a closed alert
+	rtl:    bool,
 }
 
 @(private)
@@ -84,9 +85,25 @@ opens_level :: proc(b: ^document.Block, level: int) -> bool {
 // alert.
 @(private)
 container_first :: proc(l: ^Layout, block: int, b: ^document.Block, level: int) -> (first: int, closed: bool) {
+	first, closed, _ = container_info(l, block, b, level)
+	return
+}
+
+@(private)
+container_rtl :: proc(l: ^Layout, block: int, b: ^document.Block, level: int) -> bool {
+	if l.doc == nil || block < 0 || block >= l.doc.count {
+		return block_rtl(b)
+	}
+	_, _, rtl := container_info(l, block, b, level)
+	return rtl
+}
+
+@(private)
+container_info :: proc(l: ^Layout, block: int, b: ^document.Block, level: int) -> (first: int, closed, rtl: bool) {
 	remembers := level < FOLD_MEMO
 	if remembers && l.fold_memo[level].block == block {
-		return l.fold_memo[level].first, l.fold_memo[level].closed
+		m := l.fold_memo[level]
+		return m.first, m.closed, m.rtl
 	}
 	found := false
 	at, head := block, b
@@ -94,17 +111,18 @@ container_first :: proc(l: ^Layout, block: int, b: ^document.Block, level: int) 
 		// The block before is in the same container: one that does not
 		// start at a block goes on from the block before it.
 		if remembers && l.fold_memo[level].block == at - 1 {
-			first, closed, found = l.fold_memo[level].first, l.fold_memo[level].closed, true
+			m := l.fold_memo[level]
+			first, closed, rtl, found = m.first, m.closed, m.rtl, true
 			break
 		}
 		at -= 1
 		head = document.block_at(l.doc, at)
 	}
 	if !found {
-		first, closed = at, alert_closed(l, at, head)
+		first, closed, rtl = at, alert_closed(l, at, head), block_rtl(head)
 	}
 	if remembers {
-		l.fold_memo[level] = {block, first, closed}
+		l.fold_memo[level] = {block, first, closed, rtl}
 	}
 	return
 }
@@ -262,6 +280,31 @@ folds_spread :: proc(l: ^Layout, change: document.Change) -> (changed: bool) {
 		}
 	}
 	return
+}
+
+@(private)
+container_spread :: proc(l: ^Layout, change: document.Change) -> bool {
+	end := change.first + change.added
+	if end >= l.doc.count {
+		return false
+	}
+	b := document.block_at(l.doc, end)
+	depth := min(document.nest_depth(b), document.NEST_MOST)
+	for level in 0 ..< depth {
+		if opens_level(b, level) {
+			continue
+		}
+		kind := document.nest_at(b, level)
+		if kind != .Quote && kind != .Html_Quote && kind != .Item {
+			continue
+		}
+		first, _ := container_first(l, end, b, level)
+		if first >= change.first && first < end {
+			remake_range(l, end, container_last(l, end, level) + 1 - end)
+			return true
+		}
+	}
+	return false
 }
 
 // The blocks of the alert of a title block are laid out again: it is
