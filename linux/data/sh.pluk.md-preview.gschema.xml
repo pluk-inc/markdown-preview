@@ -2,7 +2,7 @@
 <schemalist>
   <schema id="sh.pluk.md-preview" path="/sh/pluk/md-preview/">
     <key name="theme" type="s">
-      <default>'original'</default>
+      <default>'system'</default>
       <summary>The theme of the page and the window</summary>
     </key>
     <key name="appearance" type="s">

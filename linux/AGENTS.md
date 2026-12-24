@@ -76,6 +76,28 @@ a task cannot be clicked, not in a store, and only English.
   runs with no install. The themes are the presets of the macOS app
   (`ThemePreset.swift`) with the serif font of the system. Zoom makes the page
   larger, not the window: sizes, column and padding, as on macOS.
+- `src/colors.odin`: the System theme, the default, takes its colors from
+  `~/.config/markdown-preview/colors`, a file that the user or a tool of the
+  desktop writes. The app knows no desktop: a tool that has a palette writes
+  the file. A line is `name = #rrggbb`, and a line that is not is passed over.
+  `background` and `foreground` make the theme; without the two it looks as
+  Original does. `accent`, `code-background`, `sidebar-background` and the
+  names of `CODE_NAMES` (`code-string`) are optional; without
+  `accent` it is that of the system. The light or the dark look follows the
+  background. The order of `CODE_NAMES` is that of `nativeCodeRoles` in
+  the macOS app. In a Flatpak `XDG_CONFIG_HOME` is the folder of the sandbox,
+  so the app asks `HOST_XDG_CONFIG_HOME` first.
+- The color file becomes the row of the theme in `THEMES`. A change of it
+  emits `changed::theme`, as a choice of the user does, with an interned name:
+  a binding of GSettings compares the address of the name and ends the app when
+  it is another. If the folder of the file did not exist when the app started,
+  GIO looks for it every few seconds. If the file is a link, each link on
+  the way and its end are watched (`link_chain`), because a change of one does
+  not change the others. GIO takes `..` out of a path without a look at links,
+  so the chain has real folders.
+- The `nil` that ends the arguments of a C function such as
+  `g_build_filename` needs a type (`cstring(nil)`): a bare one does not reach C
+  as a null.
 - The outline of a wide window is a choice that stays (`Window.beside` and the
   settings); the one over a narrow page is not, and `outline_uncover` closes
   it before anything on the page needs the keys.
