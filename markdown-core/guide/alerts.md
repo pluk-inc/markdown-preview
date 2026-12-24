@@ -43,7 +43,11 @@ These came from the maintainer. Do not undo one without asking.
   drawn as shapes of the gray atlas) and its color (`Style.alert`, the
   web page's colors from the host). With no authored title, a built-in type
   uses the host's translation. An unknown type uses its own name
-  (`alert_default_title`).
+  (`alert_default_title`). The window and the print and export session
+  each call `mdcore_set_alert_titles` before loading the first document.
+  The core copies `count` pairs of NUL-terminated UTF-8 strings, each a
+  lowercase tag followed by its title. If the titles change later, call
+  `mdcore_resize` afterward to lay out the new titles.
 - **A closed alert is blocks with no height, and a slide is of the
   frame, not of the layout** (2026-12-09, `layout/folds.odin`). An alert
   with a fold mark has a chevron after its title and folds in Read mode

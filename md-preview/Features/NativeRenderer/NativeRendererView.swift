@@ -71,11 +71,7 @@ final class NativeRendererView: NSView {
         renderLoop = NativeRenderLoop(ctx: ctx)
         figureDrawer = NativeFigureDrawer(ctx: ctx)
         Self.giveFigureMessages(to: ctx)
-        let alertTitles = EscapingHTMLFormatter.calloutTitles
-        let titleStorage = alertTitles.flatMap { [strdup($0.key), strdup($0.value)] }
-        let pairs = titleStorage.map { $0.map { UnsafePointer<CChar>($0) } }
-        pairs.withUnsafeBufferPointer { mdcore_set_alert_titles(ctx, $0.baseAddress, alertTitles.count) }
-        titleStorage.forEach { free($0) }
+        Self.giveAlertTitles(to: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -6010,6 +6006,14 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 /// back to 100 %). The core keeps the zoom of each diagram and draws it
 /// again at each zoom (`mdcore_figure_zoom`).
 extension NativeRendererView {
+    nonisolated static func giveAlertTitles(to ctx: UnsafeMutableRawPointer?) {
+        let alertTitles = EscapingHTMLFormatter.calloutTitles
+        let titleStorage = alertTitles.flatMap { [strdup($0.key), strdup($0.value)] }
+        let pairs = titleStorage.map { $0.map { UnsafePointer<CChar>($0) } }
+        pairs.withUnsafeBufferPointer { mdcore_set_alert_titles(ctx, $0.baseAddress, alertTitles.count) }
+        titleStorage.forEach { free($0) }
+    }
+
     /// The words of the messages of a diagram that has an error, the
     /// ones of the web page (`MarkdownHTML.diagramMessagesJS`).
     nonisolated static func giveFigureMessages(to ctx: UnsafeMutableRawPointer?) {

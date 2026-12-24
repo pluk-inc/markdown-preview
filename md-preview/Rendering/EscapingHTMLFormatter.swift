@@ -1311,7 +1311,6 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
             length = 2 + name.count + 1 + (fold == nil ? 0 : 1)
         }
 
-        /// Use the original tag's name for a custom callout type.
         var defaultTitle: String {
             EscapingHTMLFormatter.calloutTitles[type] ?? (type.prefix(1).uppercased() + type.dropFirst())
         }

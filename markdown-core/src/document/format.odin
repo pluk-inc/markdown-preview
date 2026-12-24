@@ -1567,7 +1567,6 @@ uncode_edit :: proc(doc: ^Document, block: int, from, to: int, allocator := cont
 	return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
 }
 
-// Default headers for callers that do not supply localized values.
 DEFAULT_TABLE_HEADINGS :: [2]string{"Column 1", "Column 2"}
 
 // The edit that puts a new table after a block, and the range of the

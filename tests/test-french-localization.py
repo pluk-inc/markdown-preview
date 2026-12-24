@@ -75,7 +75,6 @@ def format_signature(value):
 def swift_keys(path, content):
     for match in LOOKUP.finditer(content):
         key = match.group(1)
-        # Text interpolations and Swift escapes require language-aware extraction.
         if not key or "\\(" in key or key.startswith(("http://", "https://")):
             continue
         try:
