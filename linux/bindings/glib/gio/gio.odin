@@ -410,7 +410,7 @@ ResolverRecordType :: enum u32 {RESOLVER_RECORD_SRV = 1, RESOLVER_RECORD_MX = 2,
 ResourceError :: enum u32 {NOT_FOUND = 0, INTERNAL = 1 }
 ResourceFlags :: enum u32 {NONE = 0, COMPRESSED = 1 }
 ResourceLookupFlags :: enum u32 {NONE = 0 }
-SocketFamily :: enum u32 {INVALID = 0, UNIX = 1, IPV4 = 2, IPV6 = 23 }
+SocketFamily :: enum u32 {INVALID = 0, UNIX = 1, IPV4 = 2, IPV6 = 23 when ODIN_OS == .Windows else 10 }
 SocketType :: enum u32 {INVALID = 0, STREAM = 1, DATAGRAM = 2, SEQPACKET = 3 }
 SocketMsgFlags :: enum u32 {NONE = 0, OOB = 1, PEEK = 2, DONTROUTE = 4 }
 SocketProtocol :: enum i32 {UNKNOWN = -1, DEFAULT = 0, TCP = 6, UDP = 17, SCTP = 132 }

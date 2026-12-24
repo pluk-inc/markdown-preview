@@ -69,3 +69,28 @@ if start "$DOCS/late.md"; then
     changed reload-failure reload-late "a file that comes later does not show"
     stop
 fi
+mkdir "$DOCS/elsewhere"
+ln -s elsewhere/target.md "$DOCS/middle.md"
+ln -s middle.md "$DOCS/dangling.md"
+if start "$DOCS/dangling.md"; then
+    shot reload-dangling 1
+    lines first >"$DOCS/elsewhere/target.md"
+    shot reload-target-late 1
+    changed reload-dangling reload-target-late "the target of a link that comes later does not show"
+    stop
+fi
+lines first >"$DOCS/closed.md"
+chmod 000 "$DOCS/closed.md"
+if [ "$(id -u)" = 0 ]; then
+    CAPS=-dac_override,-dac_read_search
+    printf '#!/bin/sh\nexec setpriv --bounding-set %s --inh-caps %s "%s" "$@"\n' "$CAPS" "$CAPS" "$APP" >"$DOCS/app"
+    chmod +x "$DOCS/app"
+    APP="$DOCS/app"
+fi
+if start "$DOCS/closed.md"; then
+    shot reload-unreadable 1
+    chmod 644 "$DOCS/closed.md"
+    shot reload-readable 1
+    changed reload-unreadable reload-readable "a file that the reader may read again does not show"
+    stop
+fi

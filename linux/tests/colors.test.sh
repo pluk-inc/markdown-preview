@@ -47,5 +47,16 @@ if start "$SAMPLES/full.md"; then
     ln -sfn palettes/one "$FOLDER/middle"
     shot colors-chain-middle 3
     page_is colors-chain-middle FEDCBA "a change of a link in the middle does not show"
-    stop
+    mkdir "$FOLDER/night"
+    printf 'background = #654321\nforeground = #ffeedd\n' >"$FOLDER/night/one"
+    ln -s palettes "$FOLDER/current"
+    ln -sfn current/one "$FOLDER/colors"
+    sleep 3
+    ln -sfn night "$FOLDER/current"
+    press ctrl+n
+    xdotool windowraise "$WINDOW" windowfocus --sync "$WINDOW"
+    shot colors-folder 1.5
+    page_is colors-folder 654321 "a folder link that moved keeps the old colors when the window becomes active"
+    press ctrl+q
+    wait "$PID" || fail "the app ended with an error"
 fi

@@ -98,3 +98,31 @@ if start "$DOCS/closed.md"; then
     changed tabs-folded tabs-unfolded "a link to a heading in a closed alert does not open it"
     stop
 fi
+echo "[there](two.md)" >>"$DOCS/three.md"
+if start "$DOCS/one.md"; then
+    "$APP" "$DOCS/three.md"
+    titled three.md "a second file does not open"
+    press ctrl+End
+    shot tabs-before-move 1
+    click 700 70 1 3
+    shot tabs-menu 0.5
+    press m
+    MOVED=$(timeout 5 xdotool search --sync --onlyvisible --name '^three.md$' | head -1)
+    titled one.md "the tab stays in its window"
+    [ -n "$MOVED" ] && [ "$MOVED" != "$WINDOW" ] || fail "the tab has no window of its own"
+    SOURCE=$WINDOW WINDOW=$MOVED
+    xdotool windowmove "$WINDOW" 0 0 windowraise "$WINDOW" windowfocus --sync "$WINDOW"
+    shot tabs-moved 1
+    press End
+    shot tabs-moved-end 1
+    same tabs-moved tabs-moved-end "a tab loses its place when it moves"
+    click 78 804
+    titled two.md "a link in a tab that moved does not open in its new window"
+    WINDOW=$SOURCE
+    titled one.md "a link in a tab that moved opens in the old window"
+    xdotool windowmove "$WINDOW" 0 0 windowraise "$WINDOW" windowfocus --sync "$WINDOW"
+    press ctrl+w
+    WINDOW=$MOVED
+    xdotool windowfocus --sync "$WINDOW"
+    stop
+fi

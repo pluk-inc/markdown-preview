@@ -14,8 +14,8 @@ changes below again.
 Changed here, because the copy was wrong: two leaks in
 `glib/gio/wrapper.odin`, `SOURCE_REMOVE` and `SOURCE_CONTINUE`, the alignment
 of `simd4f_t` in `graphene` (a call that passes a `simd4f_t` by value still
-does not have the C calling convention), and `ERROR` and `hb_feature_t` in
-`pango`.
+does not have the C calling convention), `ERROR` and `hb_feature_t` in
+`pango`, and `SocketFamily.IPV6`, which had the value of Windows.
 
 Left out: `glib/gmodule`, `glib/girepository`, `gtk/layer-shell`,
 `pango/pangocairo`, `helper`, `glib/context.odin` and `graphene/inline.odin`
